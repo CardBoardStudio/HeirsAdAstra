@@ -472,6 +472,24 @@ test('a shared battle at seat two selects locally and sends one explicit commit'
   game.dom.lastQuery('[data-combat-action]')[0].click();
   assert.equal(sent.length,1);assert.equal(sent[0][0].type,'combat_tactic');assert.equal(sent[0][0].tactic,'defensiveScreen');
 });
+for(const attacker of [0,1])test(`shared Phoenix selects a map hex before sending recovery (human ${attacker===0?'attacker':'defender'})`,()=>{
+ const state=JSON.parse(combatStorage(attacker,'tactic').getItem(SAVE_KEY)),b=state.pendingCombat,side=attacker===0?'attacker':'defender',other=attacker===0?'defender':'attacker';
+ b.stage='aftermath';b.resolved=true;b.aftermathDone={[side]:false,[other]:true};b.outcome='The battle finished.';b.prestigeWinner=null;
+ b[side+'Pieces'].forEach(piece=>piece.damage=piece.hull);delete state.fleets[b.coord][0];
+ const yard=state.clusters.find(c=>state.planets[c.center].owner===0).coords[1];Object.assign(state.planets[yard],{owner:0,upgrade:'starbase'});
+ state.players[0].hand=[{id:'phoenix',key:'phoenixCrucible'}];const sent=[];
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state},busy:()=>false,act:commands=>{sent.push(JSON.parse(JSON.stringify(commands)));return true;}};
+ const game=boot(createStorage(),1729,undefined,{network});
+ assert(!game.dialog('combat').open);assert.match(game.dom.element('relic-map-controls').innerHTML,/Pick a glowing friendly Shipyard/);
+ game.dom.hex(yard).click();assert.deepEqual(sent,[],'Map selection sends no command');
+ assert.match(game.dom.element('relic-map-controls').innerHTML,/1 Fleet/);game.dom.element('relic-map-confirm').onclick();
+ assert.deepEqual(sent,[[{type:'combat_relic',card:'phoenix',ability:'phoenix',destination:yard,units:{settler:0,explorer:0,fleet:1}}]]);
+ const context=vm.createContext({});vm.runInContext(adapterSource+source,context);let engine;
+ const create=context.createGalacticAdapter;context.createGalacticAdapter=e=>{engine=e;return create(e);};
+ const authority=context.createGalacticReach({headless:true});Object.assign(engine.state,JSON.parse(JSON.stringify(state)));
+ authority.applyAction(0,sent[0][0]);assert.equal(engine.state.fleets[yard][0].fleet,1);assert(!engine.state.pendingCombat);assert(!engine.state.pendingMove);
+ assert.equal(engine.state.log.filter(l=>/ moved .+ from /.test(l)).length,1,'The suspended Move finishes once');
+});
 
 test('paid Explorer escape stays a preview until its explicit confirmation',()=>{
   const storage=combatStorage(0,'escape'),state=JSON.parse(storage.getItem(SAVE_KEY));state.pendingCombat.stage='escape';state.pendingCombat.escapeDone={attacker:false,defender:true};
@@ -1410,6 +1428,24 @@ test('Shared Max UI Reservoir sends one batch of existing legal commands only on
  const authority=context.createGalacticReach({headless:true});Object.assign(engine.state,JSON.parse(JSON.stringify(state)));
  for(const command of sent[0])authority.applyAction(0,command);
  assert.deepEqual(JSON.parse(JSON.stringify(engine.state.players[0].resourceLimits)),{matter:7,energy:4,biomass:4,data:5});assert(!engine.state.pendingRelic);
+});
+for(const resumed of [false,true])test(`a rival finishes Reservoir without human input (${resumed?'saved draft':'new draft'})`,()=>{
+ const storage=createStorage(),state=boot(storage).saved(),p=state.players[1],yard=state.clusters.find(c=>state.planets[c.center].owner===1).coords[1];
+ state.activePlayer=1;state.phase='operations';state.turnStage='ai';state.fleets={};
+ state.players.forEach((p,id)=>{p.passed=id>1;p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});
+ state.players[0].hand=[{id:'human-move',key:'move',starter:true}];
+ Object.assign(state.planets[yard],{owner:1,upgrade:'starbase'});
+ p.hand=[{id:'rival-reservoir',key:'prismaticReservoir'}];p.strategy='economy';
+ p.resources={matter:0,energy:0,biomass:0,data:5};p.resourceLimits={matter:4,energy:4,biomass:4,data:8};
+ state.market=[{id:'engine',key:'worldEngine'}];
+ state.marketDecks=Object.fromEntries(Object.keys(state.marketDecks).map(tier=>[tier,[]]));
+ state.pendingRelic=resumed?{playerId:1,card:'rival-reservoir',limits:{matter:5,energy:4,biomass:4,data:7}}:null;
+ writeSave(storage,state);const game=boot(storage),after=game.saved();
+ assert(!after.pendingRelic);assert.equal(after.activePlayer,0);assert.equal(after.round,state.round);
+ assert(after.players[1].inPlay.some(c=>c.id==='rival-reservoir'));assert.equal(after.players[1].resourceLimits.matter,6);
+ assert.deepEqual(after.players[1].resources,p.resources);assert.deepEqual(after.players[0].hand,state.players[0].hand);
+ assert.equal(after.log.filter(l=>l.includes('redistributed its capacity')).length,1,'The action completes exactly once');
+ assert(!game.dialog('relic-action').open);assert(!game.dialog('storage-allocation').open);
 });
 
 // A Capacity Module in hand: choosing its order opens the split; cancelling plays nothing.

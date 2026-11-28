@@ -88,6 +88,18 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
 {
  const g=battle({attackCards:['crownOfTheUsurper'],attacker:1,defender:2});assert.equal(g.s.pendingCombat.stage,'opening');act(g,'combat_relic',a=>a.ability==='crown');assert.equal(g.s.fleets[g.coord][0].fleet,2);assert.equal(g.s.fleets[g.coord][1].fleet,1);assert.equal(g.s.pendingCombat.stage,'tactic');checkpoint(g);
 }
+// Crown is symmetrical; the five-Fleet hex cap and ten-Fleet component cap still apply.
+{
+ const defending=battle({defendCards:['crownOfTheUsurper'],attacker:2,defender:1});
+ act(defending,'combat_relic',a=>a.ability==='crown',1);assert.equal(defending.s.fleets[defending.coord][1].fleet,2);
+ const full=battle({attackCards:['crownOfTheUsurper'],attacker:5,defender:3});
+ assert(!legal(full).some(a=>a.ability==='crown'));assert(full.p.hand.some(c=>c.key==='crownOfTheUsurper'));
+ const limit=battle({attackCards:['crownOfTheUsurper'],attacker:4,defender:3}),home=limit.s.clusters[0];
+ limit.s.fleets[home.coords[1]]={0:{fleet:3}};limit.s.fleets[home.coords[2]]={0:{fleet:3}};
+ assert(!legal(limit).some(a=>a.ability==='crown'));
+ delete limit.s.fleets[home.coords[2]];assert(legal(limit).some(a=>a.ability==='crown'));
+ act(limit,'combat_continue');assert(!legal(limit).some(a=>a.ability==='crown'),'Passing opening relics closes the Crown window');
+}
 {
  const g=battle({defendCards:['horizonSail']}),near=Object.keys(g.s.planets).find(c=>c!==g.coord&&g.e.travelDistance(c,g.coord)<=6);g.s.fleets[near]={1:{fleet:2,explorer:0,settler:0}};
  // The opening was established before the reinforcement source existed; refresh eligible windows.
@@ -105,6 +117,17 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
 {
  const g=battle({defendCards:['phoenixCrucible'],attacker:3,defender:1,defendExtra:{explorer:1}}),yard=friendlyYard(g,1),beforeCards=g.s.players[1].discard.length;checkpoint(g);tactics(g);assert.equal(g.s.pendingCombat.stage,'aftermath');assert.equal(g.e.combatActor(),1);
  act(g,'combat_relic',a=>a.ability==='phoenix'&&a.destination===yard&&a.units.fleet===1&&a.units.explorer===1,1);assert(!g.s.pendingCombat);assert.equal(g.s.fleets[yard][1].fleet,1);assert.equal(g.s.fleets[yard][1].explorer,1);assert.equal(g.s.players[1].discard.length,beforeCards);assert.equal(g.s.players[0].combatVictories,1);checkpoint(g);
+}
+// Attackers recover too, even after losing; reloading preserves the authoritative window.
+{
+ const g=battle({attackCards:['phoenixCrucible'],attacker:1,defender:3}),yard=friendlyYard(g,0);tactics(g);
+ assert.equal(g.s.pendingCombat.stage,'aftermath');assert.equal(g.e.combatActor(),0);
+ const restored=checkpoint(g),before=restored.s.players[0].hand.length;
+ act(restored,'combat_relic',a=>a.ability==='phoenix'&&a.destination===yard&&a.units.fleet===1);
+ assert.equal(restored.s.fleets[yard][0].fleet,1);assert.equal(restored.s.players[0].hand.length,before-1);
+ assert.equal(restored.s.players[1].combatVictories,1,'Recovery does not reverse the defender’s victory');
+ assert(!restored.s.pendingCombat);assert(!legal(restored).some(a=>a.ability==='phoenix'));
+ const skipped=checkpoint(g);act(skipped,'combat_continue');assert(skipped.s.players[0].hand.some(c=>c.key==='phoenixCrucible'));assert(!skipped.s.fleets[yard]);
 }
 {
  const g=setup('worldseed'),at=g.s.clusters.find(c=>c.kind==='world'&&g.s.planets[c.center].owner===null).center;assert(!legal(g).some(a=>a.ability==='worldseed'));g.p.resources.biomass=3;act(g,'relic',a=>a.ability==='worldseed'&&a.destination===at);assert.equal(g.p.resources.biomass,0);assert(g.s.planets[at].hasColony);assert.equal(g.s.planets[at].owner,0);assert(Object.values(g.s.fleets).every(group=>!group[0]?.settler));checkpoint(g);
