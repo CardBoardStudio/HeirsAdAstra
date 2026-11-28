@@ -26,6 +26,11 @@ cp prototypes/galactic-reach/cards.html dist/galactic-reach/cards.html
 rm -rf dist/galactic-reach/card-art && cp -R prototypes/galactic-reach/card-art dist/galactic-reach/card-art
 cp prototypes/galactic-reach/shared.js dist/galactic-reach/shared.js
 cp prototypes/galactic-reach/tabletop-controls.js prototypes/galactic-reach/tabletop-controls.css dist/galactic-reach/
+cp prototypes/galactic-reach/music.js prototypes/galactic-reach/music.css prototypes/galactic-reach/music-playlist.json dist/galactic-reach/
+# Docker packages music in a separate Node stage; local and CI builds verify it here.
+if [ "${SKIP_MUSIC:-0}" != 1 ]; then
+  node scripts/package-music.cjs dist/galactic-reach/music
+fi
 cp prototypes/galactic-reach/market-drawer.css dist/galactic-reach/
 # Phones: the sideways layout and the prompt to turn an upright phone.
 cp prototypes/galactic-reach/phone.css prototypes/galactic-reach/phone.js dist/galactic-reach/

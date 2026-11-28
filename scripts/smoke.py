@@ -13,14 +13,16 @@ ORIGIN = os.environ.get("SMOKE_ORIGIN", "https://preview.example")
 CODE = os.environ["SMOKE_PREVIEW_CODE"]
 
 
-def request(path, body=None, cookie="", origin=ORIGIN, timeout=120):
+def request(path, body=None, cookie="", origin=ORIGIN, timeout=120, extra_headers=None, method=None):
     headers = {"Origin": origin, "x-drawing-board": "1"}
     if cookie:
         headers["Cookie"] = cookie
+    if extra_headers:
+        headers.update(extra_headers)
     data = None if body is None else json.dumps(body).encode()
     if data is not None:
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(BASE + path, data=data, headers=headers)
+    req = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
     try:
         response = urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as error:
@@ -68,6 +70,18 @@ assert b'<meta name="rules-version" content="galactic-reach/39.44">' in rulebook
 assert b'id="victory"' in rulebook and b'id="victory-target"' in rulebook and b'Prestige target' in rulebook
 status, headers, css = request("/galactic-reach/rulebook.css")
 assert status == 200 and "text/css" in headers["Content-Type"] and b'.book-layout' in css
+
+# All soundtrack files ship with the image and support streaming from this origin.
+status, headers, soundtrack = request("/galactic-reach/music-playlist.json")
+assert status == 200 and len(soundtrack["tracks"]) == 13
+for track in soundtrack["tracks"]:
+    path = "/galactic-reach/music/" + track["file"]
+    status, headers, _ = request(path, method="HEAD")
+    assert status == 200 and int(headers["Content-Length"]) == track["bytes"], path
+    assert "audio/" in headers["Content-Type"] or "video/mp4" in headers["Content-Type"], path
+    status, headers, beginning = request(path, extra_headers={"Range": "bytes=0-31"})
+    assert status == 206 and len(beginning) == 32 and beginning[4:8] == b"ftyp", path
+    assert headers["Content-Range"] == f"bytes 0-31/{track['bytes']}", path
 
 session = request("/api/session")[2]
 assert session["preview_auth"] and not session["dev_auth"]

@@ -1,0 +1,35 @@
+/* Soundtrack controls are independent of the table, cards and both interfaces. */
+.music-dialog {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 20px;
+  overflow: auto;
+  border: 1px solid var(--line-bright, #71857b);
+  border-radius: 14px;
+  background: var(--panel, #172b28);
+  color: var(--text, #f1efe4);
+  box-shadow: 0 20px 80px #0008;
+}
+.music-dialog::backdrop { background: #0009; }
+.music-dialog .music-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.music-dialog h2 { margin: 0; font-size: 20px; }
+.music-dialog p { margin: 8px 0; line-height: 1.5; font-size: 13px; }
+.music-dialog a { color: var(--gold, #e7ca8e); text-underline-offset: 3px; }
+.music-dialog label { display: block; margin: 14px 0 6px; font-size: 13px; }
+.music-dialog select { width: 100%; min-width: 0; min-height: 44px; padding: 8px; background: var(--bg, #10211f); color: inherit; border: 1px solid var(--line-bright, #71857b); border-radius: 6px; }
+.music-dialog .music-transport { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 8px; margin-top: 14px; }
+.music-dialog .button { min-height: 44px; min-width: 44px; justify-content: center; }
+.music-dialog .music-volume { display: flex; align-items: center; gap: 12px; }
+.music-dialog input[type="range"] { min-width: 0; min-height: 44px; flex: 1; width: 100%; accent-color: var(--gold, #e7ca8e); touch-action: pan-y; }
+.music-dialog output { min-width: 3ch; font-variant-numeric: tabular-nums; }
+.music-dialog #music-status { min-height: 2.7em; margin-top: 12px; }
+.music-dialog .music-credit { font-size: 12px; }
+.music-dialog :is(button, select, input, a):focus-visible { outline: 2px solid var(--gold, #e7ca8e); outline-offset: 3px; }
+@media (max-height: 450px) {
+  .music-dialog { padding: 12px 16px; }
+  .music-dialog p { margin: 4px 0; }
+  .music-dialog .music-heading { margin-bottom: 4px; }
+  .music-dialog label { margin-top: 6px; }
+  .music-dialog .music-transport { margin-top: 8px; }
+  .music-dialog #music-status { min-height: 0; margin: 6px 0; }
+}

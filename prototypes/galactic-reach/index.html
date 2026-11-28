@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="market-drawer.css?v=1">
   <link rel="stylesheet" href="max-ui.css?v=1">
   <link rel="stylesheet" href="phone.css?v=3">
+  <link rel="stylesheet" href="music.css?v=1">
 </head>
 <body>
   <!-- Phones are played sideways (rules #shared-board): held upright, a phone sees only this (phone.js). -->
@@ -47,6 +48,7 @@
         <button class="button button-ghost" id="guide-toggle" type="button" aria-pressed="true">Guidance: on</button>
         <button class="button button-ghost" id="undo-turn-button" type="button" disabled title="Available after you complete a turn">Undo turn</button>
         <button class="button button-ghost" id="rules-button" type="button">Rules</button>
+        <button class="button button-ghost" id="music-button" type="button" aria-haspopup="dialog" aria-controls="music-dialog">Music: off</button>
         <button class="button button-ghost" id="statistics-toggle" type="button" aria-pressed="true">Statistics table: on</button>
         <button class="button button-ghost" id="symbol-legend-toggle" type="button" aria-pressed="true">Symbol legend: on</button>
         <button class="button button-ghost" id="background-toggle" type="button" aria-pressed="false">Max’s UI</button>
@@ -592,6 +594,23 @@
     </div>
   </dialog>
 
+  <dialog id="music-dialog" class="music-dialog" aria-labelledby="music-heading">
+    <div class="music-heading"><h2 id="music-heading">Background music</h2><button class="button button-ghost" id="music-close" type="button" aria-label="Close music controls">Close</button></div>
+    <p>Space music by <a href="https://iotomusic.bandcamp.com/" target="_blank" rel="noopener noreferrer">IOTO</a>.</p>
+    <label for="music-track">Track</label>
+    <select id="music-track" disabled><option>Open Music to load the playlist</option></select>
+    <div class="music-transport">
+      <button class="button" id="music-previous" type="button" aria-label="Previous music track" disabled>Previous</button>
+      <button class="button button-primary" id="music-play" type="button" aria-label="Play music" disabled>Play</button>
+      <button class="button" id="music-next" type="button" aria-label="Next music track" disabled>Next</button>
+    </div>
+    <label for="music-volume">Volume</label>
+    <div class="music-volume"><input id="music-volume" type="range" min="0" max="100" step="1" value="30" disabled><output id="music-level" for="music-volume">30%</output><button class="button" id="music-mute" type="button" aria-pressed="false" disabled>Mute</button></div>
+    <p id="music-status" role="status" aria-live="polite">Music starts when you choose Play.</p>
+    <p class="music-credit"><a href="https://www.youtube.com/playlist?list=PLBbyFsOmU7Ts" target="_blank" rel="noopener noreferrer">Original playlist</a> · 13 tracks · Loops in playlist order</p>
+    <audio id="music-audio" preload="none"></audio>
+  </dialog>
+
   <script src="phone.js?v=1"></script>
   <script src="channel.js"></script>
   <script src="icons.js?v=1"></script>
@@ -606,5 +625,6 @@
   <script type="module" src="/galactic-reach/zk/seat.js"></script>
   <script src="playtest-notes.js?v=2" data-game="Heirs Ad Astra" data-rules="39.44"></script>
   <script src="change-queue.js?v=1"></script>
+  <script src="music.js?v=1"></script>
 </body>
 </html>

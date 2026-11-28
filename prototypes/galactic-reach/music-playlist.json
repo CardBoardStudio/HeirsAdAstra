@@ -1,0 +1,125 @@
+{
+  "artist": "IOTO",
+  "artistUrl": "https://iotomusic.bandcamp.com/",
+  "playlistUrl": "https://www.youtube.com/playlist?list=PLBbyFsOmU7Ts",
+  "assetBaseUrl": "https://github.com/CardBoardStudio/HeirsAdAstra/releases/download/music-ioto-v1/",
+  "tracks": [
+    {
+      "id": "yIXjYMtl92o",
+      "title": "End of Infinity",
+      "file": "01-end-of-infinity.m4a",
+      "duration": 192.725624,
+      "bytes": 3117676,
+      "sha256": "a9e6ba40c246ca0494e2191fa8886f9687aee630c49e4a632fd941b97221adff",
+      "source": "https://www.youtube.com/watch?v=yIXjYMtl92o"
+    },
+    {
+      "id": "YtISfrB24s4",
+      "title": "Giants",
+      "file": "02-giants.m4a",
+      "duration": 768.04644,
+      "bytes": 12421954,
+      "sha256": "0456a0cc3e6a7938d234cd09835df3850d2aba4064b76dc7d79c6420d62feeb3",
+      "source": "https://www.youtube.com/watch?v=YtISfrB24s4"
+    },
+    {
+      "id": "ulyxShdhV0c",
+      "title": "Colossus",
+      "file": "03-colossus.m4a",
+      "duration": 601.721905,
+      "bytes": 9732274,
+      "sha256": "7bd290982c720b8104dfb61736394fd3a02ab90a915f9597518c373720b4f227",
+      "source": "https://www.youtube.com/watch?v=ulyxShdhV0c"
+    },
+    {
+      "id": "LVYeECDDQkE",
+      "title": "New Horizons",
+      "file": "04-new-horizons.m4a",
+      "duration": 459.708662,
+      "bytes": 7435417,
+      "sha256": "b05719424de2a15178e3b130984818bf3fe01e91c66d160447eb968ca9cce21d",
+      "source": "https://www.youtube.com/watch?v=LVYeECDDQkE"
+    },
+    {
+      "id": "xfD7p_bYju8",
+      "title": "Map of the Universe",
+      "file": "05-map-of-the-universe.m4a",
+      "duration": 216.038458,
+      "bytes": 3494973,
+      "sha256": "de9eb457de3edc4e72d0c44f4c83156fc39835035b052ccace06cb0a43b905a6",
+      "source": "https://www.youtube.com/watch?v=xfD7p_bYju8"
+    },
+    {
+      "id": "hws5FAJy6B4",
+      "title": "Eternal Observer",
+      "file": "06-eternal-observer.m4a",
+      "duration": 282.563628,
+      "bytes": 4570569,
+      "sha256": "1eb9e0447b26a2af55b14ce857e2ecc0dbb614f50790495d743031b703927ba5",
+      "source": "https://www.youtube.com/watch?v=hws5FAJy6B4"
+    },
+    {
+      "id": "dnCUqdYZfTI",
+      "title": "Fun with synths",
+      "file": "07-fun-with-synths.m4a",
+      "duration": 65.549932,
+      "bytes": 1060941,
+      "sha256": "2d2e94d4defc0c1983e21b49ceef9e647d60712cbf839ccdf144961c6120a035",
+      "source": "https://www.youtube.com/watch?v=dnCUqdYZfTI"
+    },
+    {
+      "id": "gi5MwwQmAj8",
+      "title": "Optimum",
+      "file": "08-optimum.m4a",
+      "duration": 129.729887,
+      "bytes": 2099245,
+      "sha256": "4813905827bf2f7e781000eec164ab6a12c670bba657b85653473c6dc458c949",
+      "source": "https://www.youtube.com/watch?v=gi5MwwQmAj8"
+    },
+    {
+      "id": "mypSruy6Lrg",
+      "title": "Signals",
+      "file": "09-signals.m4a",
+      "duration": 233.871383,
+      "bytes": 3783378,
+      "sha256": "f838377c0da983a28aeb117beef8e6eb2b38fa8353ad1cc8aa3476ead71dce27",
+      "source": "https://www.youtube.com/watch?v=mypSruy6Lrg"
+    },
+    {
+      "id": "GMZrJvrRGU8",
+      "title": "Atmosphere (feat. Hysteria!)",
+      "file": "10-atmosphere.m4a",
+      "duration": 258.345215,
+      "bytes": 4178898,
+      "sha256": "49d97ca7438d985bbc9586505b4bff82c22976c93220e6e60be65f355ff94ae0",
+      "source": "https://www.youtube.com/watch?v=GMZrJvrRGU8"
+    },
+    {
+      "id": "bv6wcCXmmjQ",
+      "title": "Transit",
+      "file": "11-transit.m4a",
+      "duration": 213.948662,
+      "bytes": 3460905,
+      "sha256": "43deb60919fbca8c0caff8f51a03cd76251947a60d4ab1e6ef92ce2bab88b929",
+      "source": "https://www.youtube.com/watch?v=bv6wcCXmmjQ"
+    },
+    {
+      "id": "iyT2VudwJVQ",
+      "title": "Zentrum",
+      "file": "12-zentrum.m4a",
+      "duration": 235.38068,
+      "bytes": 3807521,
+      "sha256": "7407a5338a033a6e1a0b22eb71cea596244a37bb898222c6881a8da199762fba",
+      "source": "https://www.youtube.com/watch?v=iyT2VudwJVQ"
+    },
+    {
+      "id": "BpetCn9dfEM",
+      "title": "End of Infinity",
+      "file": "13-end-of-infinity.m4a",
+      "duration": 192.68898,
+      "bytes": 3117664,
+      "sha256": "9cbb19a03df9340eefe5c43b1e1f9bf6b40a3909b973039569e3e1bf532abc53",
+      "source": "https://www.youtube.com/watch?v=BpetCn9dfEM"
+    }
+  ]
+}
