@@ -195,9 +195,11 @@
       const library = document.querySelector('.header-actions a');
       if (library) { library.textContent = tabletop ? 'Device setup' : 'Your tables'; library.href = tabletop ? `/tabletop/phone.html?table=${id}` : '/?game=galactic-reach#tables'; }
       shell.inert = false;
+      globalThis.galacticReachLoading?.ready();
       listen();
     } catch (error) {
       status.textContent = error.message;
+      globalThis.galacticReachLoading?.fail(error.message);
       if (error.status === 401 && !tabletop) {
         const link = document.createElement('a'); link.className = 'button button-ghost'; link.textContent = 'Sign in to open this table';
         link.href = `/?return_to=${encodeURIComponent('/galactic-reach/?shared=' + id)}#account`; bar.append(link);
