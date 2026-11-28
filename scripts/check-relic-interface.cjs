@@ -94,7 +94,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
   await b.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   for(const [width,height,touch] of (process.env.CHECK_SIZES?process.env.CHECK_SIZES.split(',').map(v=>{const [w,h]=v.split('x').map(Number);return [w,h,w<1200];}):shard(SIZES))){
    await b.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:touch});await b.send('Emulation.setTouchEmulationEnabled',{enabled:touch,maxTouchPoints:1});
-   if(width<600&&height>width){
+   if(touch&&width<600&&height>width){
     for(const stars of [false,true]){
      await load('phoenix-attacker',stars);
      await wait('document.querySelector("#rotate-prompt")?.getAttribute("aria-hidden")==="false"');
