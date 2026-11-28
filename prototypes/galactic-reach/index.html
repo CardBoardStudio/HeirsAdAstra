@@ -30,7 +30,7 @@
        twinkles after the last. Only opacity and transform move, so it keeps going while scripts run.
        The faint outline is an inline SVG: Safari paints a loading page only once it shows an image
        or a few hundred characters, and this lets it paint the constellation at once. */
-    .table-loading-sky { position: relative; width: 132px; height: 76px; }
+    .table-loading-sky { position: relative; width: 132px; height: 76px; margin: 16px 0; scale: 1.4; }
     .table-loading-sky svg { position: absolute; inset: 0; }
     .table-loading-sky b { position: absolute; height: 1.5px; margin-top: -.75px; transform-origin: 0 50%; }
     .table-loading-sky b i { display: block; height: 100%; background: #d9bd80b3; transform-origin: 0 50%; transform: scaleX(0); animation: table-loading-line 4s ease-in-out infinite; }
@@ -81,9 +81,9 @@
     // galacticReachLoading.ready() (a game in this browser, below app.js; an account table,
     // table.js; a shared table, shared.js), or fail(message) to say what went wrong.
     (() => {
-      const root = document.documentElement, screen = document.getElementById('table-loading');
+      const root = document.documentElement, loading = document.getElementById('table-loading');
       const text = document.getElementById('table-loading-text'), say = document.getElementById('table-loading-status');
-      const actions = screen.querySelector('.table-loading-actions'), retry = document.getElementById('table-loading-retry');
+      const actions = loading.querySelector('.table-loading-actions'), retry = document.getElementById('table-loading-retry');
       let state = 'loading', shown = false, problem = '';
       root.classList.add('table-loading-on');
       try { if (localStorage.getItem('galactic-reach-background') === 'stars') root.classList.add('table-loading-stars'); } catch { /* the green table */ }
@@ -97,7 +97,7 @@
       function stop(words) {
         if (state !== 'loading') return;
         state = 'failed'; timers.forEach(clearTimeout);
-        screen.classList.add('is-failed'); text.removeAttribute('aria-hidden'); actions.hidden = false;
+        loading.classList.add('is-failed'); text.removeAttribute('aria-hidden'); actions.hidden = false;
         message(words); retry.focus();
       }
       // A script that did not download, or an error thrown while the table was being set.
@@ -110,13 +110,13 @@
       function ready() {
         if (state === 'ready') return;
         state = 'ready'; timers.forEach(clearTimeout);
-        // Two frames: the table lays itself out first, then the screen goes.
+        // Two frames: the table lays itself out first, then the loading screen goes.
         requestAnimationFrame(() => requestAnimationFrame(() => {
           root.classList.remove('table-loading-on');
-          if (!shown) { screen.remove(); return; }
+          if (!shown) { loading.remove(); return; }
           say.textContent = 'The table is ready.';
-          screen.classList.add('is-leaving');
-          setTimeout(() => screen.remove(), 260);
+          loading.classList.add('is-leaving');
+          setTimeout(() => loading.remove(), 260);
           setTimeout(() => { say.textContent = ''; }, 4000);
         }));
       }

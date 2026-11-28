@@ -5,7 +5,8 @@
 // Cases: it paints and animates before any stylesheet or script arrives (desktop and a phone held
 // sideways); with JavaScript off it is still and says why; it leaves once the table is drawn (a
 // game in this browser, Learn to play, an account table) and announces loading and ready once;
-// reduced motion shows the still mark; a failed load stops animating and offers Try again.
+// a slow load says so after 8 s; reduced motion shows the still mark; a failed load stops
+// animating and offers Try again.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -189,6 +190,9 @@ async function main() {
       const waiting = await browser.evaluate(LOADER);
       assert(waiting?.visible, 'still loading while the table is fetched');
       assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector('.app-shell')).visibility`), 'hidden', 'no empty board shows through');
+      // Past 8 s it says so plainly, and keeps animating.
+      await until(browser, `document.querySelector('#table-loading-text')?.textContent === 'Still setting the table. This is taking longer than usual.'`, 'the slow-load words', 12000);
+      assert((await browser.evaluate(LOADER)).running >= 7, 'a slow load keeps animating');
       release();
       await until(browser, READY, 'the account table');
     });
