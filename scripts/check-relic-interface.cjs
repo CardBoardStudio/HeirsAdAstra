@@ -74,7 +74,7 @@ const server=http.createServer((req,res)=>{
  res.setHeader('content-type',types[path.extname(file)]||'application/octet-stream');
  if(relative==='index.html'){
   let html=fs.readFileSync(file,'utf8').replace('<script src="channel.js">','<script>globalThis.drawingBoardTableBoot=true;</script><script src="channel.js">');
-  html=html.replace('<script type="module" src="/galactic-reach/zk/seat.js">','<script>createGalacticReach({paused:()=>true});</script><script type="module" src="/galactic-reach/zk/seat.js">');res.end(html);
+  html=html.replace('<script type="module" src="/galactic-reach/zk/seat.js">','<script>createGalacticReach({paused:()=>true});galacticReachLoading.ready();</script><script type="module" src="/galactic-reach/zk/seat.js">');res.end(html);
  }else fs.createReadStream(file).pipe(res);
 });
 async function main(){const chrome=findChrome();assert(chrome,'Chrome is required');await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${server.address().port}`,b=await launch(chrome);

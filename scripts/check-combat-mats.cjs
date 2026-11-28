@@ -49,7 +49,7 @@ async function main() {
     res.setHeader('content-type',types[path.extname(file)] || 'application/octet-stream');
     if (rel === 'index.html') {
       // Pause only AI scheduling, preserving all real UI/authority paths.
-      res.end(fs.readFileSync(file,'utf8').replace('<script src="channel.js">','<script>globalThis.drawingBoardTableBoot=true;</script><script src="channel.js">').replace('<script type="module" src="/galactic-reach/zk/seat.js">','<script>createGalacticReach({paused:()=>true});</script><script type="module" src="/galactic-reach/zk/seat.js">'));
+      res.end(fs.readFileSync(file,'utf8').replace('<script src="channel.js">','<script>globalThis.drawingBoardTableBoot=true;</script><script src="channel.js">').replace('<script type="module" src="/galactic-reach/zk/seat.js">','<script>createGalacticReach({paused:()=>true});galacticReachLoading.ready();</script><script type="module" src="/galactic-reach/zk/seat.js">'));
     } else fs.createReadStream(file).pipe(res);
   });
   await new Promise(r => server.listen(0,'127.0.0.1',r));

@@ -22,7 +22,8 @@
     html.table-loading-stars .table-loading { background: radial-gradient(circle at 15% -10%, rgba(72,160,218,.16), transparent 34rem), radial-gradient(circle at 90% 10%, rgba(133,82,199,.12), transparent 30rem), #060911; }
     html.table-loading-on .app-shell { visibility: hidden; }
     html.table-loading-on .table-save-bar { position: relative; z-index: 2147482001; }
-    .table-loading.is-leaving { opacity: 0; pointer-events: none; }
+    .table-loading.is-done { pointer-events: none; }
+    .table-loading.is-leaving { opacity: 0; }
     /* Nothing shows for the first 200 ms, so a quick load never flickers. */
     .table-loading-sky, .table-loading-text { opacity: 0; animation: table-loading-appear .3s ease-out .2s forwards; }
     .table-loading-text { max-width: 22em; margin: 0; text-wrap: balance; }
@@ -110,9 +111,11 @@
       function ready() {
         if (state === 'ready') return;
         state = 'ready'; timers.forEach(clearTimeout);
-        // Two frames: the table lays itself out first, then the loading screen goes.
+        // The table takes input at once; the screen still covers it for two frames while the
+        // table lays itself out, then goes.
+        root.classList.remove('table-loading-on');
+        loading.classList.add('is-done');
         requestAnimationFrame(() => requestAnimationFrame(() => {
-          root.classList.remove('table-loading-on');
           if (!shown) { loading.remove(); return; }
           say.textContent = 'The table is ready.';
           loading.classList.add('is-leaving');
