@@ -178,6 +178,7 @@ p { line-height: 1.55; }
 .hex:hover::before { filter: brightness(1.35); }
 .hex.selected { background: #fff; z-index: 2; }
 .hex.target { background: var(--gold); animation: target-pulse 1.2s ease-in-out infinite; z-index: 3; }
+.hex.phoenix-target { filter: drop-shadow(0 0 6px var(--gold)); }
 .hex.source { background: var(--cyan); z-index: 3; }
 .hex.space { --hex-fill: rgba(18, 27, 40, .68); }
 .hex.matter { --hex-fill: color-mix(in srgb, var(--matter) 27%, #111a27); }

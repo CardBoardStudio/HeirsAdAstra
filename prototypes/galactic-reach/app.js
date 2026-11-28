@@ -541,7 +541,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Crown of the Usurper",
     "affinity": "Military",
-    "text": "At the start of battle, before escapes, take control of one enemy Fleet. It fights for you and stays yours if it survives. Your Fleet component limit still applies.",
+    "text": "Before escapes, either side may take one enemy Fleet. It fights for you and stays yours if it survives. Requires room below five Fleets here and ten in your faction.",
     "relicAbility": "crown",
     "order": "special",
     "battleRelic": true,
@@ -2385,7 +2385,11 @@ function createGalacticReach(options = {}) {
     const actions=draft?relicDraftActions(seat):relicOperations(seat);
     let best=null,value=0;
     for(const a of actions){const score=relicAiValue(seat,a);if(score>value){best=a;value=score;}}
-    return best?applyRelicAction(seat,best):false;
+    if(!best||!applyRelicAction(seat,best))return false;
+    // Reservoir drafts are several decisions within one action. Local rivals
+    // need another timer after opening or shifting, just like headless callers.
+    if(state.pendingRelic?.playerId===seat&&seat!==ME)scheduleAiTurn('operations',runAiOperation,650);
+    return true;
   }
 
   let relicChoiceCard=null,relicChoiceBattle=false,relicChoiceChosen=false,reservoirCommitting=false;
@@ -2393,6 +2397,7 @@ function createGalacticReach(options = {}) {
   let relicMapDraft=null;
   function relicMapTargets() {
     if(!relicMapDraft)return [];
+    if(relicMapDraft.ability==='phoenix')return [...new Set(availableRelicChoices().filter(a=>a.card===relicChoiceCard).map(a=>a.destination))];
     const d=relicMapDraft,first=d.ability==='horizon'?'destination':'source',second=first==='source'?'destination':'source';
     const actions=availableRelicChoices();
     return [...new Set(actions.filter(a=>!d.anchor||a[first]===d.anchor).map(a=>a[d.anchor?second:first]))];
@@ -2400,7 +2405,8 @@ function createGalacticReach(options = {}) {
   function chooseRelicMapHex(coord) {
     const d=relicMapDraft;if(!d)return false;
     if(!relicMapTargets().includes(coord)){toast('Choose a highlighted hex.');return true;}
-    if(!d.anchor)d.anchor=coord;else d.target=coord;
+    if(d.ability==='phoenix'){d.anchor=coord;d.choice=null;}
+    else if(!d.anchor)d.anchor=coord;else d.target=coord;
     render();return true;
   }
   function renderRelicMap() {
@@ -2408,6 +2414,7 @@ function createGalacticReach(options = {}) {
     if(!panel){panel=document.createElement('section');panel.id='relic-map-controls';panel.className='relic-map-controls';panel.setAttribute('aria-label','Relic map targeting');$('.board-stage').appendChild(panel);}
     panel.hidden=!relicMapDraft;
     if(!relicMapDraft)return;
+    if(relicMapDraft.ability==='phoenix'){renderPhoenixMap(panel);return;}
     const d=relicMapDraft,first=d.ability==='horizon'?'destination':'source',second=first==='source'?'destination':'source';
     const card=state.players[ME].hand.find(c=>c.id===relicChoiceCard);
     const actions=availableRelicChoices().filter(a=>(!d.anchor||a[first]===d.anchor)&&(!d.target||a[second]===d.target));
@@ -2417,6 +2424,22 @@ function createGalacticReach(options = {}) {
     $('#relic-map-reset').onclick=()=>{d.anchor=null;d.target=null;render();};
     $('#relic-map-cancel').onclick=()=>{relicMapDraft=null;relicChoiceCard=null;clearAction();render();};
     if(d.target)$('#relic-map-confirm').onclick=()=>{const chosen=actions[Number($('#relic-map-units').value)];if(!chosen)return;relicMapDraft=null;relicChoiceCard=null;clearAction();applyRelicAction(ME,chosen);render();};
+    if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
+  }
+  function renderPhoenixMap(panel) {
+    const d=relicMapDraft;
+    const actions=availableRelicChoices().filter(a=>a.card===relicChoiceCard&&(!d.anchor||a.destination===d.anchor))
+      .sort((a,b)=>fleetCount(b.units)-fleetCount(a.units)||(b.units.fleet-a.units.fleet)||(b.units.settler-a.units.settler));
+    if(!actions.length){relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;panel.hidden=true;return;}
+    const selected=Math.max(0,actions.findIndex(a=>sameRelicCommand(a,d.choice)));
+    panel.innerHTML=`<strong>Phoenix Crucible · After battle</strong><span role="status">${d.anchor?`Rebuild at ${esc(nameForCoord(d.anchor))} (${esc(d.anchor)}). Choose ships, then confirm.`:'Battle finished. Pick a glowing friendly Shipyard hex to rebuild your lost ships.'}</span>${d.anchor?`<label for="relic-map-units">Ships to rebuild</label><select id="relic-map-units" aria-label="Ships to rebuild">${actions.map((a,i)=>`<option value="${i}" ${i===selected?'selected':''}>${esc(formatFleet(a.units))}</option>`).join('')}</select><button type="button" class="button button-primary" id="relic-map-confirm">Rebuild ships</button><button type="button" class="button" id="relic-map-reset">Choose another hex</button>`:''}<button type="button" class="button" id="phoenix-skip">Skip recovery · keep card</button>`;
+    const clear=()=>{relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;};
+    $('#phoenix-skip').onclick=()=>{clear();applyCombatAction(ME,{type:'combat_continue'});};
+    if(d.anchor){
+      $('#relic-map-units').onchange=()=>{d.choice=actions[Number($('#relic-map-units').value)];};
+      $('#relic-map-reset').onclick=()=>{d.anchor=null;d.choice=null;render();};
+      $('#relic-map-confirm').onclick=()=>{const chosen=actions[Number($('#relic-map-units').value)];if(chosen){clear();applyCombatAction(ME,chosen);}};
+    }
     if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
   }
   function relicCardMode(cardId) {
@@ -2511,6 +2534,13 @@ function createGalacticReach(options = {}) {
   function renderRelicChoice() {
     if(headless||replayMode)return;
     const dialog=$('#relic-action-dialog');if(!dialog)return;
+    const recovery=state.pendingCombat?.stage==='aftermath'?combatActions(ME).find(a=>a.ability==='phoenix'):null;
+    if(recovery){
+      relicChoiceBattle=true;relicChoiceCard=recovery.card;
+      if(relicMapDraft?.ability!=='phoenix')relicMapDraft={ability:'phoenix',anchor:null,choice:null};
+      if(dialog.open)dialog.close();closeRelicCards();renderRelicMap();renderBoard();return;
+    }
+    if(relicMapDraft?.ability==='phoenix'){relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;}
     if(state.pendingRelic?.playerId===ME){relicChoiceCard=state.pendingRelic.card;relicChoiceBattle=false;}
     if(!relicChoiceBattle&&!relicChoiceCard){relicMapDraft=null;renderRelicMap();if(dialog.open)dialog.close();closeRelicCards();return;}
     const actions=availableRelicChoices();
@@ -4203,7 +4233,9 @@ function createGalacticReach(options = {}) {
             if(count<5&&policy.immediateSmallRaid&&travelDistance(source,at)>movementRange(hunters,card))continue;
             if(!aiCanFight(playerId,hunters,at))continue;
             const turns=Math.ceil(travelDistance(source,at)/movementRange(hunters,card));
-            const value=125-fleetPower(enemy)*4-(yardDefense?12:0)-(escape?(policy.escapePenalty??40):0)-turns*policy.distancePenalty-count*policy.countPenalty;
+            // #military-focused-rival: civilians alone cannot earn combat Prestige.
+            const objective=enemy.fleet?24:-12*Math.max(1,turns);
+            const value=125+objective-fleetPower(enemy)*4-(yardDefense?12:0)-(escape?(policy.escapePenalty??40):0)-turns*policy.distancePenalty-count*policy.countPenalty;
             if(add(source,hunters,at,value,'ships',cannotAttack,policy.maxRisk,count<5&&policy.immediateSmallRaid))break;
           }
         }
@@ -5006,6 +5038,7 @@ function createGalacticReach(options = {}) {
       if (state.selected === key) hex.classList.add('selected');
       if (state.moveSource === key) hex.classList.add('source');
       if (relicMapDraft?relicTargets.has(key):state.reachable.includes(key)) hex.classList.add('target');
+      if(relicMapDraft?.ability==='phoenix'&&relicTargets.has(key))hex.classList.add('phoenix-target');
       const fleets = hex.querySelector('.hex-fleets'); const buildings = hex.querySelector('.hex-buildings'); const special = hex.querySelector('.special');
       const shipMarkers=Object.values(state.fleets[key]||{}).reduce((n,fleet)=>n+Object.keys(SHIP_STATS).filter(type=>fleet[type]>0).length,0);
       const markers=shipMarkers+(planet&&known&&hasBuilding(planet)?1:0)+(relicSignal?1:0);
@@ -6316,6 +6349,7 @@ function createGalacticReach(options = {}) {
     if (headless || replayMode) return;
     const dialog=$('#combat-dialog'),b=state.pendingCombat;
     if (!b || (b.attackerId!==ME && b.defenderId!==ME)) {combatTableUi.key=null;if(dialog.open)dialog.close();return;}
+    if(b.stage==='aftermath'){combatTableUi.key=null;if(dialog.open)dialog.close();return;}
     if(!globalThis.document?.body?.classList?.contains('background-stars')) { renderCombatMats(combatView(ME),combatActions(ME)); return; }
     dialog.classList.remove('combat-mats');
     const view=combatView(ME),actor=combatActor(),actions=combatActions(ME),mine=view.sides[view.side],enemy=view.sides[view.side==='attacker'?'defender':'attacker'];
