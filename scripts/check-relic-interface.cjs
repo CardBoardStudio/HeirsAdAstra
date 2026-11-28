@@ -94,6 +94,15 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
   await b.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   for(const [width,height,touch] of (process.env.CHECK_SIZES?process.env.CHECK_SIZES.split(',').map(v=>{const [w,h]=v.split('x').map(Number);return [w,h,w<1200];}):shard(SIZES))){
    await b.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:touch});await b.send('Emulation.setTouchEmulationEnabled',{enabled:touch,maxTouchPoints:1});
+   if(width<600&&height>width){
+    for(const stars of [false,true]){
+     await load('phoenix-attacker',stars);
+     await wait('document.querySelector("#rotate-prompt")?.getAttribute("aria-hidden")==="false"');
+     assert.equal(await evaluate('document.querySelector("#rotate-prompt").getAttribute("aria-modal")'),'true');
+     assert.equal((await saved()).pendingCombat.stage,'aftermath','Turning the phone does not spend recovery');
+    }
+    console.log(`ok - phone portrait requires landscape and preserves recovery ${width}×${height}`);continue;
+   }
    for(const stars of [false,true])for(const side of ['attacker','defender']){
     await load('phoenix-'+side,stars);await wait('document.querySelector("#phoenix-skip")');
     assert.equal(await evaluate('document.querySelector("#combat-dialog").open'),false);
