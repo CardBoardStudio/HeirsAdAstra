@@ -68,13 +68,12 @@ const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.jso
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost');
  if(u.pathname.endsWith('/channel.js')){res.setHeader('content-type','text/javascript');res.end('globalThis.galacticReachChannel=null;');return;}
- if(u.pathname.endsWith('/zk/seat.js')){res.setHeader('content-type','text/javascript');res.end('export {};');return;}
  let relative=u.pathname.replace(/^\/galactic-reach\/?/,'');if(!relative)relative='index.html';
  const file=path.resolve(dir,relative);if(!file.startsWith(dir+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
  res.setHeader('content-type',types[path.extname(file)]||'application/octet-stream');
  if(relative==='index.html'){
   let html=fs.readFileSync(file,'utf8').replace('<script src="channel.js">','<script>globalThis.drawingBoardTableBoot=true;</script><script src="channel.js">');
-  html=html.replace('<script type="module" src="/galactic-reach/zk/seat.js">','<script>createGalacticReach({paused:()=>true});galacticReachLoading.ready();</script><script type="module" src="/galactic-reach/zk/seat.js">');res.end(html);
+  html=html.replace('<script>globalThis.galacticReachLoading?.engineRan();</script>','$&<script>createGalacticReach({paused:()=>true});galacticReachLoading.ready();</script>');res.end(html);
  }else fs.createReadStream(file).pipe(res);
 });
 async function main(){const chrome=findChrome();assert(chrome,'Chrome is required');await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${server.address().port}`,b=await launch(chrome);

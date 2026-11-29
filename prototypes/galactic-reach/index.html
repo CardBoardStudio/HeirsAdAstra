@@ -135,7 +135,6 @@
       };
     })();
   </script>
-  <link rel="stylesheet" href="/galactic-reach/zk/seat.css">
   <link rel="stylesheet" href="styles.css?v=corner-tabs-1">
   <link rel="stylesheet" href="card-feel.css?v=3">
   <link rel="stylesheet" href="playtest-notes.css?v=1">
@@ -724,7 +723,12 @@
   <script src="guide.js?v=4"></script>
   <script src="app.js?v=playtest-2026-11-16-39-44"></script>
   <script>globalThis.galacticReachLoading?.engineRan();</script>
-  <script type="module" src="/galactic-reach/zk/seat.js"></script>
+  <!-- The Testnet seat (zk/web/seat.mjs) and its prover load only in a browser that has a seat: one
+       kept from an earlier visit, or a return from Nido. Any other table makes no request for them.
+       The script stays on one line: a shared table's seat page drops every line naming the zk
+       directory (crates/server/src/tabletop/phones.rs), so it must go whole. Try again reloads the
+       page, as the loading screen's does: a module that failed to download stays failed in this page. -->
+  <script>(() => { const zk = '/galactic-reach/zk/', status = document.getElementById('chain-status'); const load = () => { document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: zk + 'seat.css' })); import(zk + 'seat.js').catch(error => { console.error(error); const retry = Object.assign(document.createElement('button'), { type: 'button', className: 'button button-ghost', textContent: 'Try again' }); retry.addEventListener('click', () => location.reload()); status.replaceChildren('The Testnet seat did not download. Check the connection, then try again. ', retry); }); }; if (['nido_address', 'nido_connect', 'delegation'].some(key => new URLSearchParams(location.search).has(key))) return load(); try { const open = indexedDB.open('galactic-reach-testnet-seat', 1); open.onupgradeneeded = () => open.transaction.abort(); open.onerror = event => event.preventDefault(); open.onsuccess = () => { const db = open.result; try { const get = db.transaction('kv').objectStore('kv').get('seat'); get.onsuccess = () => { db.close(); if (get.result) load(); }; get.onerror = () => db.close(); } catch { db.close(); } }; } catch { /* no IndexedDB, so no seat */ } })();</script>
   <script src="playtest-notes.js?v=2" data-game="Heirs Ad Astra" data-rules="39.44"></script>
   <script src="change-queue.js?v=1"></script>
 </body>

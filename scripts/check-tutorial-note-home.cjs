@@ -18,7 +18,6 @@ const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/htm
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (u.pathname.endsWith('/channel.js')) { res.setHeader('content-type', 'text/javascript'); res.end('globalThis.galacticReachChannel=null;'); return; }
-  if (u.pathname.endsWith('/zk/seat.js')) { res.setHeader('content-type', 'text/javascript'); res.end('export {};'); return; }
   const relative = u.pathname.replace(/^\/galactic-reach\/?/, '') || 'index.html';
   const file = path.resolve(dir, relative);
   if (!file.startsWith(dir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
