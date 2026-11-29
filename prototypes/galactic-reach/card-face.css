@@ -156,11 +156,15 @@
    the board, so the raised face keeps a card's reading width there too. */
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   #hand-row:has(> .face-card) { --raise-w: 280px !important; }
-  /* A raised face (280px wide, with a row of buttons under it) is far taller than the old raised card,
-     so the room it rises into is kept: the row between your mat and your hand (the round's phases)
-     is at least that tall less the hand's own band, and the comms, the mat and the turn's buttons
-     sit above it, clear of a raised card. The map gives up the height. While the supply band is open
-     (your Buy turn) it holds the market and the Upgrades, and the map has no such height to give. */
+}
+/* A tall upright window (a desktop window at least 1500px tall and taller than wide): a raised face
+   (280px wide, with a row of buttons under it) is far taller than the old raised card, so the room it
+   rises into is kept: the row between your mat and your hand (the round's phases) is at least that
+   tall less the hand's own band, and the comms, the mat and the turn's buttons sit above it, clear of
+   a raised card. The map gives up the height, which such a window has to spare; an upright tablet has
+   not (its hexes would shrink by a third), and keeps its layout. While the supply band is open (your
+   Buy turn) it holds the market and the Upgrades, and the map has no such height to give. */
+@media (min-width: 600px) and (min-height: 1500px) and (orientation: portrait) {
   :root.market-closed body:not(.background-stars) :is(.app-shell, .has-saved-table .app-shell, .has-replay .app-shell) {
     --raise-room: calc(280px * 88 / 63 + 44px + 24px - var(--front-h, 96px));
     grid-template-rows: auto auto minmax(0, 1fr) auto auto auto var(--mat-h) minmax(var(--raise-room), auto) var(--front-h) !important; }

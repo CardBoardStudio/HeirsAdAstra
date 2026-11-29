@@ -187,8 +187,7 @@ const longHand = ['move', 'construct', ...MARKET.filter(c => c.code.startsWith('
 // Every card design, starters first, in hands of five (a usual hand).
 const EVERY_CARD = ['move', 'construct', 'probe', ...MARKET.map(c => c.key)];
 const RAISED_NAME_HANDS = Array.from({ length: Math.ceil(EVERY_CARD.length / 5) }, (_, i) => EVERY_CARD.slice(i * 5, i * 5 + 5));
-// Windows taller than wide (an upright tablet, a tall desktop window) keep a raised card clear of the
-// mat, the comms and the turn's buttons (rules #card-face).
+// Tall upright desktop windows keep a raised card clear of the mat, the comms and the turn's buttons.
 const RAISED_NAME_SIZES = ['1280x720', '1440x900', '1600x1600', '1800x2000', '1180x820', '820x1180', '844x390', '667x375'];
 // A real market is three cards from each price row (rulebook #market-tiers). Four pages cycle every
 // design through its row, heaviest text first, so page 1 is each row's worst case.
@@ -1076,7 +1075,9 @@ async function runCase(browser, origin, testCase, viewport) {
         if (under) problems.push('raised name under a corner tab: ' + wanted);
         if (name.scrollWidth > name.clientWidth + 1) problems.push('raised name cut: ' + wanted + ' ' + name.scrollWidth + ' > ' + name.clientWidth);
         // A card raised in the hand may lie over the map, never over the mat, the comms or a control.
-        if (card.closest('#hand-row')) {
+        // (An upright window under 1500px tall, a tablet, has no map height to spare for that room:
+        // card-face.css keeps its layout, and a raised card there may still cover them. A PR decision.)
+        if (card.closest('#hand-row') && !(innerHeight >= innerWidth && innerHeight < 1500)) {
           const r = card.getBoundingClientRect();
           const over = [...document.querySelectorAll('#resource-grid, .log-panel, button, a[href], select, input, summary, .score-card')]
             .find(e => !card.contains(e) && !e.closest('#hand-row, .hex') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (() => { const c = e.getBoundingClientRect(); return c.width > 1 && c.height > 1 && c.left < r.right - 1 && c.right > r.left + 1 && c.top < r.bottom - 1 && c.bottom > r.top + 1; })());
