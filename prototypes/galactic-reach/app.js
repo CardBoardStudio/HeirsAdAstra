@@ -748,12 +748,18 @@ function createGalacticReach(options = {}) {
     const label = present.map(resource => `${cost[resource]} ${RESOURCE_NAMES[resource]}${marks[resource]?.label || ''}`).join(', ');
     return `<span class="cf-price" role="img" aria-label="Price: ${label}">${present.map(resource => `<span class="cf-disc ${resource}${marks[resource]?.mark ? ` ${marks[resource].mark}` : ''}" title="${marks[resource]?.title || `${cost[resource]} ${RESOURCE_NAMES[resource]}`}">${CORNER_RESOURCE_ICONS[resource]}${cost[resource] > 1 ? `<b class="cf-count">${cost[resource]}</b>` : ''}</span>`).join('')}</span>`;
   }
+  // A price of N of any one resource you choose (an upgrade, the Trash pile): one disc of all four
+  // colours with its count, read as "N of any one" (rules #buy).
+  function faceAnyPrice(count, per = '') {
+    return `<span class="cf-price cf-price-any" role="img" aria-label="Price: ${count} of any one resource${per ? ` ${per}` : ''}"><span class="cf-any" aria-hidden="true">any one</span><span class="cf-disc any" title="${count} of any one resource${per ? ` ${per}` : ''}"><b class="cf-count">${count}</b></span></span>`;
+  }
   const faceEsc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // definition: the card's design; card: the copy (its level, whether it converts).
   // price: the price to show (default the printed market price; none for cards not for sale).
   // convert: the resource it converts to (default: a level I starter's).
   // art: false where the art manifest says the card has no picture yet (the gallery knows).
-  function cardFace(definition, card = {}, { price, priceMarks = {}, convert, hidden = false, art = true } = {}) {
+  // anyPrice: instead of a price, that many of any one resource (an upgrade offer).
+  function cardFace(definition, card = {}, { price, priceMarks = {}, anyPrice = 0, convert, hidden = false, art = true } = {}) {
     // The gallery passes a copy of the design carrying its key.
     const key = !art ? '' : FACE_ART_KEYS.get(definition) || (FACE_ART_KEYS.has(ALL_CARDS[definition.key] || BASIC_TACTICS[definition.key]) ? definition.key : '');
     const level = starterLevel(card);
@@ -773,7 +779,7 @@ function createGalacticReach(options = {}) {
       + `<span class="cf-shade"><span class="cf-name">${definition.name}${levelMark}</span>`
       + `<span class="cf-text" aria-hidden="true">${parts.length ? `<span class="cf-headline">${faceHeadline(parts)}</span>` : ''}${parts.length && small ? '<span class="cf-rule"></span>' : ''}${small}</span>`
       + `<span class="sr-only cf-said">${faceEsc(text)}</span>`
-      + `<span class="cf-foot"><span class="cf-left"><span class="cf-convert${gainResource ? ` ${gainResource}` : ''}"${gainResource ? ` role="img" aria-label="Converts to ${gain[gainResource]} ${RESOURCE_NAMES[gainResource]}" title="Converts to ${gain[gainResource]} ${RESOURCE_NAMES[gainResource]}"` : ''}>${gainResource ? CORNER_RESOURCE_ICONS[gainResource] : ''}</span><span class="cf-type">${faceEsc(type)}</span></span>${facePrice(shownPrice, priceMarks)}</span>`
+      + `<span class="cf-foot"><span class="cf-left"><span class="cf-convert${gainResource ? ` ${gainResource}` : ''}"${gainResource ? ` role="img" aria-label="Converts to ${gain[gainResource]} ${RESOURCE_NAMES[gainResource]}" title="Converts to ${gain[gainResource]} ${RESOURCE_NAMES[gainResource]}"` : ''}>${gainResource ? CORNER_RESOURCE_ICONS[gainResource] : ''}</span><span class="cf-type">${faceEsc(type)}</span></span>${anyPrice ? faceAnyPrice(anyPrice) : facePrice(shownPrice, priceMarks)}</span>`
       + `</span><span class="cf-frame" aria-hidden="true"></span></span></span>`;
   }
 
@@ -5889,17 +5895,38 @@ function createGalacticReach(options = {}) {
       // The printed text of the copy you get, in the card vocabulary. A card with no conversion box
       // cannot convert, so it says nothing about conversion.
       const copy={key,starter:true,upgraded:true,level}, extraDraw=level===3&&key!=='construct';
+      const label=`Upgrade ${esc(def.name)} to level ${LEVEL_NAMES[level]} for ${price} of one resource; does not use a purchase${reason?`. Unavailable: ${reason}`:''}`;
+      const payChips=RESOURCES.map(resource=>`<span class="pay-chip ${me.resources[resource]>=price?'can':'cannot'}" data-pay="${resource}"${maxUI?'':` title="Pay ${price} ${RESOURCE_NAMES[resource]}"`}>${resourceDot(resource)}</span>`).join('');
+      // Willem's UI: the copy you get, as its printed face with "N of any one" as its price; the pay
+      // chips beside it choose the resource (rules #card-face).
+      if (!maxUI) return `<button class="game-card upgrade-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="${label}"><span class="card-name sr-only">${def.name} ${LEVEL_NAMES[level]}</span>${cardFace(def,copy,{anyPrice:price,hidden:true})}<span class="offer-side"><span class="upgrade-price pay-options" aria-hidden="true">${payChips}</span><span class="offer-note">${note}</span></span></button>`;
       const effect=iconText(`${upgradedOrderText(copy)}${extraDraw?' Draws one card when used as an order.':''}`);
-      return `<button class="game-card upgrade-offer ${reason?'unavailable':''}${!maxUI&&cardEffectParts(def,copy).length?' has-symbols':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="Upgrade ${esc(def.name)} to level ${LEVEL_NAMES[level]} for ${price} of one resource; does not use a purchase${reason?`. Unavailable: ${reason}`:''}">${maxUI?'':cardSymbols(def,copy)}<span class="card-name">${def.name} ${LEVEL_NAMES[level]}</span>${cardIllustration(def)}<span class="card-effect">${effect}</span><span class="card-footer"><small>Upgrade</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${price}</strong>${RESOURCES.map(resource=>`<span class="pay-chip ${me.resources[resource]>=price?'can':'cannot'}" data-pay="${resource}">${resourceDot(resource)}</span>`).join('')}</span><span class="sr-only">${price} of one resource</span></span><span class="card-limit-note">${note}</span></button>`;
+      return `<button class="game-card upgrade-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="${label}"><span class="card-name">${def.name} ${LEVEL_NAMES[level]}</span>${cardIllustration(def)}<span class="card-effect">${effect}</span><span class="card-footer"><small>Upgrade</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${price}</strong>${payChips}</span><span class="sr-only">${price} of one resource</span></span><span class="card-limit-note">${note}</span></button>`;
     })).join('')+capacityOffer(humanBuy)+trashPile(humanBuy);
     $$('[data-upgrade-offer]').forEach(button=>button.addEventListener('click',event=>openUpgradeChoice(button.dataset.upgradeOffer,event.target.closest?.('.pay-chip.can')?.dataset.pay,Number(button.dataset.upgradeLevel))));
     $$('[data-capacity-offer]').forEach(button=>button.addEventListener('click',()=>{if(buyCard(ME,'capacity','capacityModule')){render();saveGame();}}));
     $('[data-trash-pile]')?.addEventListener('click',()=>$('#open-trash')?.click());
+    $$('#upgrade-market > .face-offer').forEach(button=>['pointerenter','focusin'].forEach(type=>button.addEventListener(type,()=>placeRaisedOffer(button))));
     if ($('#upgrade-dialog').open) renderUpgradeChoice();
   }
-  // The Trash pile lies with the upgrades: during your Buy turn it opens the trash choice.
+  // A raised upgrade face grows leftward from its right edge (card-face.css), clear of its pay chips.
+  // Upright it centres on its slot, moved only as far as it must be to stay on screen. The Buy view
+  // may be scaled, so the sizes are the face's own and the screen's are divided by its scale.
+  function placeRaisedOffer(button) {
+    const face=button.querySelector('.card-face');
+    if (!face?.getBoundingClientRect||!face.offsetHeight||!globalThis.innerHeight) return;
+    const box=face.getBoundingClientRect(), scale=box.height/face.offsetHeight||1, margin=8;
+    const raise=parseFloat(getComputedStyle(face).getPropertyValue('--face-raise'))||250;
+    const tall=Math.max(Math.min(face.offsetWidth,face.offsetHeight*63/88),raise)*88/63;
+    const top=Math.min(Math.max((face.offsetHeight-tall)/2,(margin-box.top)/scale),(innerHeight-margin-box.top)/scale-tall);
+    button.style.setProperty('--raise-dy',`${Math.round(top)}px`);
+  }
+  // The Trash pile lies with the upgrades: during your Buy turn it opens the trash choice. In
+  // Willem's UI it is a place on the table, not a card: a dashed outline filling its slot beside the
+  // faces, with its price in the faces' form (3 of any one, per card).
   function trashPile(humanBuy) {
     const label=($('#open-trash')?.textContent||'Trash a card').replace('Trash a card','').trim();
+    if (!globalThis.document?.body?.classList?.contains('background-stars')) return `<button class="game-card upgrade-offer trash-pile pile-place ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${label?` ${label}`:''}${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="po-name">Trash pile</span><span class="po-text">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span><span class="po-foot" aria-hidden="true">${faceAnyPrice(3,'per card')}</span></button>`;
     return `<button class="game-card upgrade-offer trash-pile ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="card-name">Trash pile</span><span class="card-effect">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span></button>`;
   }
   // Rules #capacity-module: the shared Capacity Module pile lies with the starter upgrades,
@@ -5907,6 +5934,12 @@ function createGalacticReach(options = {}) {
   function capacityOffer(humanBuy) {
     const me=state.players[ME],def=SUPPLY_CARDS.capacityModule,left=state.capacitySupply||0,cost=storageUpgradeCost(ME),stored=(me.storage||[]).length;
     const reason=!humanBuy?'Buy during your Buy turn.':!left?'The capacity pile is empty.':capacityPoints(ME,1)===0?'All resource capacities are at 15.':!canAfford(me,cost)?`Needs ${cost.matter} of each resource.`:'';
+    // Willem's UI: the module's printed face, its price marked where you hold too little; how many
+    // are left and stored beside it.
+    if (!globalThis.document?.body?.classList?.contains('background-stars')) {
+      const priceMarks=Object.fromEntries(RESOURCES.filter(resource=>cost[resource]).map(resource=>[resource,{mark:me.resources[resource]<cost[resource]?'short':'',title:`${cost[resource]} ${RESOURCE_NAMES[resource]}${me.resources[resource]<cost[resource]?` · you hold ${me.resources[resource]}`:''}`}]));
+      return `<button class="game-card upgrade-offer capacity-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-name sr-only">${def.name}</span>${cardFace(def,{},{price:cost,priceMarks,hidden:true})}<span class="offer-side"><span class="offer-note">${left} left · ${stored} stored</span></span></button>`;
+    }
     return `<button class="game-card upgrade-offer capacity-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-type">${left} left</span><span class="card-name">${def.name}</span><span class="card-effect">${iconText('Play in Operations: split 4 points among your resource limits, then store this card.')}</span><span class="card-footer"><small>${stored} stored</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${cost.matter}</strong>${RESOURCES.map(resource => `<span class="pay-chip ${me.resources[resource]>=cost[resource]?'can':'cannot'}">${resourceDot(resource)}</span>`).join('')}</span><span class="sr-only">${cost.matter} of each resource</span></span></button>`;
   }
   function openUpgradeChoice(key, pay, level = 2) {

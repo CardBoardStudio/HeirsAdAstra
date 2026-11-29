@@ -46,10 +46,10 @@
 .card-face .cf-convert { flex: none; display: grid; place-items: center; width: calc(6 * var(--mm)); height: calc(6 * var(--mm)); border-radius: calc(1.2 * var(--mm)); color: var(--face-ink); }
 .card-face .cf-convert svg { width: calc(4.8 * var(--mm)); height: calc(4.8 * var(--mm)); }
 .card-face .cf-type { font: 600 calc(2.3 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--face-mute); white-space: nowrap; }
-.card-face .cf-price { display: flex; flex: none; gap: calc(1 * var(--mm)); padding: 0 calc(.8 * var(--mm)) calc(.8 * var(--mm)) 0; }
-.card-face .cf-disc { position: relative; display: grid; place-items: center; width: calc(6 * var(--mm)); height: calc(6 * var(--mm)); border-radius: 50%; color: var(--face-ink); }
+:is(.card-face, .pile-place) .cf-price { display: flex; flex: none; gap: calc(1 * var(--mm)); padding: 0 calc(.8 * var(--mm)) calc(.8 * var(--mm)) 0; }
+:is(.card-face, .pile-place) .cf-disc { position: relative; display: grid; place-items: center; width: calc(6 * var(--mm)); height: calc(6 * var(--mm)); border-radius: 50%; color: var(--face-ink); }
 .card-face .cf-disc svg { width: calc(4.5 * var(--mm)); height: calc(4.5 * var(--mm)); }
-.card-face .cf-count { position: absolute; right: calc(-.8 * var(--mm)); bottom: calc(-.8 * var(--mm)); display: grid; place-items: center; width: calc(3 * var(--mm)); height: calc(3 * var(--mm));
+:is(.card-face, .pile-place) .cf-count { position: absolute; right: calc(-.8 * var(--mm)); bottom: calc(-.8 * var(--mm)); display: grid; place-items: center; width: calc(3 * var(--mm)); height: calc(3 * var(--mm));
   border-radius: 50%; background: var(--face-light); color: var(--face-ink); font: 700 calc(2.6 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
 .card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).matter { background: var(--matter); }
 .card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).energy { background: var(--energy); }
@@ -179,3 +179,62 @@
 .relic-row > div:has(> .game-card.face-card) { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 .relic-row > div:has(> .button) > .game-card.face-card { flex: 1 1 0; height: auto !important; min-height: 0; }
 .relic-row > div > .game-card.face-card + .button { flex: none; position: static !important; margin: 0 !important; }
+
+/* ==== The Upgrades column (rules #buy), in the market like its other cards: the upgrades and the
+   Capacity Module are faces. An upgrade's price is N of any one resource: one disc of all four
+   colours with its count, after the words "any one"; the pay chips beside the face choose the
+   resource. The Capacity Module's pile counts sit beside its face. The Trash pile is a place on the
+   table, not a card: a dashed outline filling its slot, its price in the faces' form. ==== */
+:is(.card-face, .pile-place) .cf-price-any { align-items: center; gap: calc(1.4 * var(--mm)); }
+:is(.card-face, .pile-place) .cf-any { font: 600 calc(2.3 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--face-mute, #e9dfc9); white-space: nowrap; }
+:is(.card-face, .pile-place) .cf-disc.any { background: conic-gradient(var(--matter) 0 25%, var(--energy) 0 50%, var(--biomass) 0 75%, var(--data) 0); box-shadow: inset 0 0 0 calc(.5 * var(--mm)) #14202a66; }
+#upgrade-market > .game-card.face-card.face-offer:is(#_, .face-offer):is(#_, .face-offer):is(#_, .face-offer) {
+  display: flex !important; flex-flow: row wrap; align-items: center; align-content: center; gap: 2px 6px; height: 100% !important; min-width: 0; container: offer / size; }
+/* The face is as wide as a card of the slot's height, leaving the chips their room. In a short slot
+   (the side panel) the chips sit two by two beside it, the note under them; in a tall one (the Buy
+   view) the chips stand in one column beside the face and the note runs under both. */
+#upgrade-market > .face-card.face-offer > .card-face { flex: none; width: min(calc(100cqw - 58px), calc(100cqh * 63 / 88)); height: 100%; aspect-ratio: auto; }
+#upgrade-market > .face-offer > .card-face .cf-sheet { left: 0; translate: 0 -50%; }
+#upgrade-market > .face-offer > .offer-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; }
+#upgrade-market > .face-offer .pay-options:is(#_, .pay-options) { display: grid !important; grid-template-columns: repeat(2, auto); gap: 4px !important; margin: 0 !important; }
+#upgrade-market > .face-offer .pay-chip { width: 22px; height: 22px; }
+#upgrade-market > .face-offer .offer-note { color: #e9dfc9; font-size: 10.5px; line-height: 1.25; text-shadow: 0 1px 2px #0009; }
+#upgrade-market > .pile-place:is(#_, .pile-place):is(#_, .pile-place):is(#_, .pile-place) {
+  --mm: 3.4px; display: flex !important; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; height: 100% !important; min-height: 0 !important; margin: 0 !important;
+  padding: 8px !important; border: 1.5px dashed #e9dfc9a6 !important; border-radius: 8px !important; background: #0e181e66 !important; box-shadow: none !important; filter: none !important;
+  color: #fbf4e2 !important; text-align: left; overflow: hidden !important; transform: none !important; }
+#upgrade-market > .pile-place .po-name { font: 600 14px / 1.1 Georgia, "Times New Roman", serif; }
+#upgrade-market > .pile-place .po-text { font-size: 11px; line-height: 1.3; color: #e9dfc9; }
+#upgrade-market > .pile-place .po-foot { display: flex; justify-content: flex-end; }
+#upgrade-market > .pile-place.unavailable { opacity: .65; }
+#upgrade-market > .pile-place:not(:disabled):hover { border-color: var(--gold) !important; background: #0e181e8c !important; }
+#upgrade-market > .pile-place:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+@media (min-width: 600px) and (min-height: 600px) {
+  #upgrade-market > .face-offer:is(:hover, :focus-visible) { z-index: 40 !important; }
+  /* Raised, the face grows leftward from its right edge, so its pay chips stay in reach; app.js
+     (placeRaisedOffer) sets --raise-dy to keep it on screen. */
+  #upgrade-market > .face-offer:is(:hover, :focus-visible) .cf-sheet { --sheet-w: max(min(100cqw, 100cqh * 63 / 88), var(--face-raise, 250px)); --face-drop: 0 14px 40px #000a;
+    left: auto; right: 0; top: 0; translate: 0 var(--raise-dy, 0px); }
+}
+@media (pointer: coarse) {
+  #upgrade-market > .face-offer .pay-chip { width: 30px; height: 30px; }
+  #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 74px), calc(100cqh * 63 / 88)); }
+}
+@container offer (min-height: 150px) {
+  #upgrade-market > .face-offer > .offer-side { display: contents; }
+  #upgrade-market > .face-card.face-offer > .card-face { height: calc(100cqh - 20px); width: min(calc(100cqw - 36px), calc((100cqh - 20px) * 63 / 88)); }
+  #upgrade-market > .face-offer .pay-options:is(#_, .pay-options) { grid-template-columns: auto; }
+  #upgrade-market > .face-offer .offer-note { flex: 1 0 100%; }
+}
+@container offer (min-height: 150px) {
+  @media (pointer: coarse) {
+    #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 44px), calc((100cqh - 20px) * 63 / 88)); }
+  }
+}
+/* A phone: the group sits in the Mat drawer, three to a row (styles.css); each slot is a row of
+   fixed height, its face beside its chips. */
+@media (max-width: 599px), (max-height: 599px) {
+  .upgrade-group #upgrade-market:has(> .face-offer) { grid-template-rows: none !important; grid-auto-rows: 104px !important; }
+  #upgrade-market > .face-offer .pay-chip { width: 28px; height: 28px; }
+  #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 70px), calc(100cqh * 63 / 88)); }
+}
