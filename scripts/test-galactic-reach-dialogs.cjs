@@ -350,6 +350,137 @@ test('A dev table whose engine is no longer kept says its save is preserved', ()
     /dealt on dev rules \d+\.\d+\+dev\.2, which this host no longer keeps. Your server save is preserved./);
 });
 
+// A private table's account saves (table.js accountSaves): a clock that can stop at a time,
+// so a test sees what has been uploaded a moment after a change.
+function createClock() {
+  let queue = [], serial = 0, now = 0;
+  return {
+    setTimeout(fn, delay = 0) { serial += 1; queue.push({id:serial, at:now + delay, fn}); return serial; },
+    clearTimeout(id) { queue = queue.filter(timer => timer.id !== id); },
+    // Runs every timer due within `ms` from now (all of them by default).
+    run(ms = Infinity) {
+      const until = now + ms;
+      for (let count = 0; queue.length; count += 1) {
+        assert.ok(count < 20000, 'timers kept rescheduling');
+        queue.sort((a, b) => a.at - b.at || a.id - b.id);
+        if (queue[0].at > until) break;
+        const timer = queue.shift();
+        now = timer.at;
+        timer.fn();
+      }
+      if (Number.isFinite(until)) now = Math.max(now, until);
+    }
+  };
+}
+// A private table on the current engine, played as table.js plays it: the engine's in-memory
+// storage, its onSave, and the account copy, all on one clock. Uploads settle at once.
+function privateTable() {
+  const table = tablePageCode(), clock = createClock(), sent = [], kept = [], changes = [];
+  const storage = table.seededStorage({save:SAVE_KEY,turnHistory:TURN_HISTORY_KEY,history:HISTORY_KEY}, null);
+  const saves = table.accountSaves({send:text => { sent.push(text); return {then:ok => ok()}; }, keep:() => kept.push(saves.pending), saved() {},
+    failed:error => { throw error; }, timers:clock, defer:fn => clock.setTimeout(fn, 0)});
+  const game = boot(createStorage(), 20261129, undefined, {storage, onSave:value => {
+    const text = storage.takeSave();
+    changes.push({text, expected:JSON.stringify(value)});
+    saves.change(text ?? JSON.stringify(value), value.state);
+  }}, {setTimeout:clock.setTimeout, clearTimeout:clock.clearTimeout});
+  const state = () => JSON.parse(storage.getItem(SAVE_KEY));
+  // The human seat's plainest move: pass Operations, finish Buy, answer what interrupts.
+  const decline = () => {
+    const now = state();
+    if (now.pendingCombatReport) game.click('message-continue');
+    else if (now.pendingCombat) continueCombat(game);
+    else if (game.dialog('overflow').open) {
+      for (const resource of ['matter','energy','biomass','data']) game.dom.element('overflow-'+resource).value = String(Math.max(0, now.players[0].resources[resource]-now.players[0].resourceLimits[resource]));
+      fire(game.dom.element('overflow-form'), 'submit', {cancelable:true}); game.settle();
+    } else game.click(now.phase === 'buy' ? 'finish-buy-button' : 'pass-button');
+  };
+  return {game, clock, saves, sent, kept, changes, state, decline};
+}
+
+test('A private table sends the save the engine just wrote, without serialising it again', () => {
+  const {clock, changes, decline, state} = privateTable();
+  clock.run();
+  for (let turn = 0; state().round < 3; turn += 1) { assert(turn < 60, 'the game reaches round 3'); decline(); clock.run(); }
+  assert(changes.length > 20);
+  changes.forEach(({text, expected}, n) => assert.equal(text, expected, `save ${n + 1} is the engine's own text`));
+  // An engine that writes only some keys before onSave (archived releases) is serialised as before.
+  const {seededStorage} = tablePageCode(), keys = {save:'s',turnHistory:'t',history:'h'}, partial = seededStorage(keys, null);
+  partial.setItem('s', '{}');
+  assert.equal(partial.takeSave(), null);
+  ['s','t','h'].forEach(key => partial.setItem(key, '1'));
+  assert.equal(partial.takeSave(), '{"state":1,"turnHistory":1,"gameHistory":1}');
+  assert.equal(partial.takeSave(), null, 'each save is handed over once');
+});
+
+test('A private table uploads when a turn or phase ends or after a quiet moment, not after every change', () => {
+  const {game, clock, saves, sent, kept, changes, state, decline} = privateTable();
+  clock.run();
+  assert.equal(state().activePlayer, 0, 'the rivals wait for the human');
+  assert.equal(sent.at(-1), changes.at(-1).text, 'the position the human faces is on the account');
+  // A change inside the human's turn is kept in this browser at once and uploaded after a pause.
+  const before = sent.length;
+  const convert = game.dom.lastQuery('[data-resource-card]').find(button => !button.disabled);
+  assert(convert, 'a card the human can convert');
+  convert.click(); game.settle();
+  assert(state().players[0].hand.length > 0 && !state().players[0].passed, 'converting one card does not end the turn');
+  clock.run(2999);
+  assert.equal(sent.length, before, 'no upload while the human may still act');
+  assert.equal(kept.at(-1), changes.at(-1).text, 'the browser copy is current');
+  clock.run(2);
+  assert.equal(sent.length, before + 1);
+  assert.equal(sent.at(-1), changes.at(-1).text);
+  // Ending the turn uploads at once.
+  game.click('pass-button');
+  clock.run(1);
+  assert.equal(sent.length, before + 2, 'passing uploads straight away');
+  assert.equal(state().players[0].passed, true);
+  assert.equal(JSON.parse(sent.at(-1)).state.players[0].passed, true, 'the upload carries the finished turn');
+  // A whole game's worth of rounds: far fewer uploads than changes, the latest always last.
+  for (let turn = 0; state().round < 6 && state().winner === null; turn += 1) { assert(turn < 120, 'the game reaches round 6'); decline(); clock.run(); }
+  assert(sent.length * 4 < changes.length, `${sent.length} uploads for ${changes.length} changes`);
+  assert(kept.length < changes.length, 'the browser copy is written once per task, not per save');
+  assert.equal(saves.pending, null, 'nothing is left unsent while the game waits');
+  assert.equal(sent.at(-1), changes.at(-1).text);
+});
+
+test('A private table keeps one upload in flight and only the latest save behind it', () => {
+  const clock = createClock(), sent = [], failures = [];
+  let settle;
+  const saves = tablePageCode().accountSaves({send:text => { sent.push(text); return {then:(ok, fail) => { settle = {ok, fail}; }}; },
+    keep() {}, saved() {}, failed:error => failures.push(error), timers:clock, defer:fn => clock.setTimeout(fn, 0)});
+  const turn = (activePlayer, phase = 'operations') => ({round:1, phase, activePlayer, winner:null});
+  saves.change('a', turn(0)); saves.flush();
+  assert.deepEqual(sent, ['a']);
+  for (const text of ['b','c','d']) { saves.change(text, turn(1)); saves.flush(); }
+  clock.run();
+  assert.deepEqual(sent, ['a'], 'nothing else goes while an upload is running');
+  settle.ok();
+  assert.deepEqual(sent, ['a','d'], 'the latest save follows, the ones between are skipped');
+  // An upload that fails (offline) keeps the save; the next flush (back online) sends it.
+  settle.fail(new Error('offline'));
+  assert.equal(failures.length, 1);
+  assert.equal(saves.pending, 'd');
+  saves.flush();
+  assert.deepEqual(sent, ['a','d','d']);
+  settle.ok();
+  assert.equal(saves.pending, null);
+  // A rival's moves alone wait for the quiet moment; the human's turn ending does not.
+  saves.change('e', turn(1)); saves.change('f', turn(2)); clock.run(10);
+  assert.deepEqual(sent.slice(3), []);
+  saves.change('g', turn(0)); saves.change('h', turn(1)); clock.run(0);
+  assert.deepEqual(sent.slice(3), ['h']);
+  settle.ok();
+  // Each faction starts Buy as it passes (rulebook #round): a rival's pass is not a phase end.
+  saves.change('i', turn(1, 'buy')); saves.change('j', turn(2)); clock.run(0);
+  assert.deepEqual(sent.slice(3), ['h']);
+  saves.change('k', turn(0)); saves.change('l', turn(0, 'buy')); clock.run(0);
+  assert.deepEqual(sent.slice(3), ['h','l'], 'the human passing into Buy uploads at once');
+  settle.ok();
+  saves.change('m', {round:2, phase:'operations', activePlayer:1, winner:null}); clock.run(0);
+  assert.deepEqual(sent.slice(3), ['h','l','m'], 'a new round uploads at once');
+});
+
 test('Released and archived private tables keep their pages', () => {
   const {tablePage} = tablePageCode();
   assert.deepEqual({...tablePage({rules_version:RELEASED_RULES(),save:null}, devChannel(6))}, {path:'/galactic-reach/',format:formatVersion,label:`${formatVersion}.${CURRENT_RULES_REVISION}`});
