@@ -934,7 +934,30 @@
     } catch { /* no saved walkthrough */ }
     $('#guide-reset')?.addEventListener('click', () => { prefs.seen = {}; prefs.enabled = true; savePrefs(); schedule(); });
     // A click can open a dialog or popover without a render: look again afterwards.
-    document.addEventListener('click', () => setTimeout(schedule, 0), true);
+    // Touch's compatibility mouse events can move a fanned card before click, retargeting
+    // that click to the hand. Activate the exact lit corner on a stationary touch release.
+    let cornerTouch = null, swallowCornerClick = false;
+    document.addEventListener('pointerdown', event => {
+      swallowCornerClick = false;
+      const corner = event.target.closest?.('.gr-coach-corner');
+      cornerTouch = event.pointerType === 'touch' && corner && corner === litCorner && !corner.disabled
+        ? {corner, id:event.pointerId, x:event.clientX, y:event.clientY, moved:false} : null;
+    }, true);
+    document.addEventListener('pointermove', event => {
+      if(cornerTouch?.id===event.pointerId && Math.hypot(event.clientX-cornerTouch.x,event.clientY-cornerTouch.y)>6)cornerTouch.moved=true;
+    }, true);
+    document.addEventListener('pointercancel', () => {cornerTouch=null;}, true);
+    document.addEventListener('pointerup', event => {
+      const touch=cornerTouch;cornerTouch=null;
+      if(!touch||touch.id!==event.pointerId||touch.moved||Math.hypot(event.clientX-touch.x,event.clientY-touch.y)>6
+        ||touch.corner!==litCorner||!touch.corner.isConnected||touch.corner.disabled)return;
+      swallowCornerClick=true;
+      touch.corner.click();
+    }, true);
+    document.addEventListener('click', event => {
+      if(swallowCornerClick&&event.detail!==0){swallowCornerClick=false;event.preventDefault();event.stopImmediatePropagation();return;}
+      setTimeout(schedule, 0);
+    }, true);
     document.addEventListener('keydown', () => setTimeout(schedule, 0), true);
     document.addEventListener('pointerup', () => setTimeout(schedule, 0), true);
     for (const type of ['pointerover', 'focusin', 'pointerdown']) document.addEventListener(type, event => {
