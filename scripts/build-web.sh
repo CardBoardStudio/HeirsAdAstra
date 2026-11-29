@@ -288,3 +288,21 @@ for format in 34 35 36; do
   done
   cp prototypes/galactic-reach/table.js "dist/galactic-reach/rules/$format.$revision/table.js"
 done
+
+# Name the scripts and stylesheets of every app page (index.html) by content:
+# `?v=` becomes the first 32 hex digits of the file's SHA-256, replacing the
+# hand-written labels. The server keeps a file in the browser without asking
+# only when `?v=` is the hash of the bytes it serves (crates/server/src/assets.rs);
+# any other reference is revalidated. Files that are not here yet (the Docker
+# seat bundle) keep their reference. Other pages, such as the rulebook, stay
+# byte for byte the reviewed source.
+find dist -name index.html -print0 | xargs -0 perl -0777 -i -MDigest::SHA=sha256_hex -MFile::Basename=dirname -pe '
+  my $dir = dirname($ARGV);
+  s{\b(src|href)="([^"?#:]+\.(?:m?js|css))(?:\?v=[^"]*)?"}{
+    my ($all, $attr, $ref) = ($&, $1, $2);
+    my $file = substr($ref, 0, 1) eq "/" ? "dist$ref" : "$dir/$ref";
+    my $fh;
+    open($fh, "<:raw", $file) ? qq{$attr="$ref?v=} . substr(sha256_hex(do { local $/; <$fh> }), 0, 32) . q{"} : $all;
+  }ge'
+hash=$(perl -MDigest::SHA=sha256_hex -0777 -ne 'print substr(sha256_hex($_), 0, 32)' dist/galactic-reach/app.js)
+grep -q "src=\"app.js?v=$hash\"" dist/galactic-reach/index.html || { echo "dist/galactic-reach/index.html does not name app.js by its hash" >&2; exit 1; }
