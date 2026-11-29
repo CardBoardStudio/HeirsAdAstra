@@ -806,26 +806,31 @@
 
   // The table refits the map just after a render (it may move without resizing) and cards glide
   // between piles: follow it for about half a second, and on while a card is still gliding, so the
-  // note never rests on a hex while the map settles. A frame in which nothing the note is laid
-  // against has moved leaves it alone; the last frame places it once more.
-  let settling = 0, settledAt = '';
+  // note never rests on a hex while the map settles. The note is placed again only in a frame where
+  // something it is laid against has moved, or when a glide has just ended. The anchor counts by its
+  // place in the layout, not its endless animations (the lit target's bounce, a hand's breathing),
+  // which would otherwise move the note with their beat.
+  let settling = 0, settledAt = '', wasGliding = false;
   const rectKey = el => { const r = el?.isConnected && el.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height].map(Math.round).join(',') : ''; };
-  const layoutKey = () => [innerWidth, innerHeight, supplyMoving(), coach.offsetWidth, coach.offsetHeight, rectKey(currentAnchor), rectKey($('#galaxy-board')), rectKey($('.board-map-region')), rectKey($('#hand-row')), $$('.toast').length].join('|');
-  // A card's glide (card-feel.js) or a panel's slide still under way; never the endless ones (a hand's breathing).
+  const layoutBox = el => el instanceof HTMLElement && el.isConnected ? [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight, rectKey(el.offsetParent)].join(',') : rectKey(el);
+  const layoutKey = () => [innerWidth, innerHeight, supplyMoving(), coach.offsetWidth, coach.offsetHeight, layoutBox(currentAnchor), rectKey($('#galaxy-board')), rectKey($('.board-map-region')), rectKey($('#hand-row')), $$('.toast').length].join('|');
+  // A card's glide (card-feel.js) or a panel's slide still under way; never the endless ones.
   const gliding = () => document.getAnimations?.().some(a => a.playState === 'running' && a.effect?.getComputedTiming?.().endTime !== Infinity) || false;
   function settle() {
     const already = settling > 0;
-    settling = 30; settledAt = '';
+    settling = 30;
+    if (coach && !coach.hidden) settledAt = layoutKey();
     if (already) return;
     let extra = 90;
     const step = () => {
-      if (settling === 1 && extra > 0 && gliding()) { extra--; settling++; }
-      const last = --settling <= 0;
+      const moving = gliding();
+      if (settling === 1 && extra > 0 && moving) { extra--; settling++; }
       if (coach && !coach.hidden && coach.dataset.side !== 'inline') {
         const key = layoutKey();
-        if (key !== settledAt || last) { settledAt = key; replace(); }
+        if (key !== settledAt || (wasGliding && !moving)) { settledAt = key; replace(); }
       }
-      if (!last) requestAnimationFrame(step);
+      wasGliding = moving;
+      if (--settling > 0) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }

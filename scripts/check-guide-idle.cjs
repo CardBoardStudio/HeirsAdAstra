@@ -103,7 +103,7 @@ async function main() {
     await load(1280, 720);
     assert.deepEqual(await still('Fresh at 1280x720', 600), resized, 'After a resize the note is where a fresh table puts it');
     assert.deepEqual(browser.errors.filter(e => !/seat\.js|zk\/|channel\.js/.test(e)), [], 'no page errors');
-    console.log(`Guidance idle: no work on your turn (${JSON.stringify(idle)} in 3 s); the note keeps its place, steps aside for a window, makes way for a raised card and follows a resize.`);
+    console.log(`Guidance idle: no work on your turn (${JSON.stringify(idle)} in 3 s); the note keeps its place, steps aside for a window, holds still while a card is raised and follows a resize.`);
   } finally {
     browser.close(); server.close();
   }
