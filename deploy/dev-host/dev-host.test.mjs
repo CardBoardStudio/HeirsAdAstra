@@ -219,6 +219,8 @@ test('update runs dev on the dev channel and stable on the released rules, each 
       `docker run -d --name drawing-board-stable --restart unless-stopped --label commit=${sha} -p 127.0.0.1:3201:3000 -v ${m.dir}/stable/data:/app/data --env-file ${m.dir}/stable/stable.env -e GIT_COMMIT=${sha} drawing-board-stable:0123456789ab`,
     ]);
     assert.match(m.log(), /git fetch --quiet origin main\n[^]*git fetch --quiet origin stable\n/);
+    for (const port of [3200, 3201])
+      assert(m.log().includes(`curl -fsS --user-agent HeirsAdAstra-DeploymentVerifier/1.0 (+https://github.com/CardBoardStudio/HeirsAdAstra) http://127.0.0.1:${port}/api/health`));
   } finally {
     m.done();
   }

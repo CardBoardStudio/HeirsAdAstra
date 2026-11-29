@@ -58,6 +58,7 @@ The discussed battle redesign is not approved by this refinement work. Do not ch
 
 ## Verification
 
+- Use `python3 scripts/check-deployment-health.py <origin> --expected-commit <commit>` for automated post-deployment health checks. It sends the descriptive verifier User-Agent accepted by Cloudflare. Do not use default Python urllib requests for live health checks; a 403/error 1010 can be a client-signature rejection rather than an application failure. See [deployment verification](docs/release.md#dev-host).
 - Run `node scripts/test-rules-contract.cjs` and `node scripts/check-rulebook.cjs` for rules/tooling edits. Run the check against `dist/galactic-reach` after `./scripts/build-web.sh` to verify packaged assets too.
 - Run the relevant Heirs Ad Astra mechanic, dialog, and replay suites for changes affecting their behavior. Rust changes require workspace tests, formatting, and Clippy; build/package changes require the Wasm build and container smoke. See `.github/workflows/ci.yml` for exact commands.
 - In the PR, state the rule sections, gameplay impact, compatibility label, verification performed, and verified preview game/rulebook URLs. Distinguish tests run from checks still pending.

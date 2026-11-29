@@ -2,6 +2,11 @@
 // pr-mixer.test.mjs can cover every rule without git, Docker or GitHub.
 import { createHash } from 'node:crypto';
 
+export const DEPLOYMENT_USER_AGENT = 'HeirsAdAstra-DeploymentVerifier/1.0 (+https://github.com/CardBoardStudio/HeirsAdAstra)';
+export function deploymentHealth(url, signal) {
+  return fetch(url, { headers: { 'user-agent': DEPLOYMENT_USER_AGENT }, signal });
+}
+
 /** Settings from the environment, with the defaults docs/pr-mixer.md lists. */
 export function config(env) {
   const list = (v, d) => (v ?? d).split(',').map((s) => s.trim()).filter(Boolean);

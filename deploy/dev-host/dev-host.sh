@@ -35,6 +35,7 @@ REPO_URL=https://github.com/CardBoardStudio/drawing_board.git
 ENV_FILE=$INSTANCE.env
 UNIT=drawing-board-$INSTANCE-update
 APP_UID=10001 # the image's `app` user (Dockerfile)
+HEALTH_CHECK_USER_AGENT='HeirsAdAstra-DeploymentVerifier/1.0 (+https://github.com/CardBoardStudio/HeirsAdAstra)'
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() { log "$*" >&2; exit 1; }
@@ -75,7 +76,7 @@ cmd_install() {
 
 healthy() {
   for _ in $(seq 60); do
-    curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && return 0
+    curl -fsS --user-agent "$HEALTH_CHECK_USER_AGENT" "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && return 0
     sleep 2
   done
   return 1
@@ -115,7 +116,7 @@ cmd_update() {
 cmd_status() {
   systemctl list-timers "$UNIT.timer" --no-pager || true
   docker ps --filter "name=^$CONTAINER\$" --format '{{.Names}} {{.Status}} {{.Label "commit"}}'
-  curl -fsS "http://127.0.0.1:$PORT/api/health" && echo
+  curl -fsS --user-agent "$HEALTH_CHECK_USER_AGENT" "http://127.0.0.1:$PORT/api/health" && echo
 }
 
 # Stop, copy, start. The database runs in WAL mode, so copying the files of a

@@ -8,6 +8,8 @@ import time
 import urllib.error
 import urllib.request
 
+from lib.deployment_http import deployment_request
+
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:3100"
 ORIGIN = os.environ.get("SMOKE_ORIGIN", "https://preview.example")
 CODE = os.environ["SMOKE_PREVIEW_CODE"]
@@ -20,7 +22,7 @@ def request(path, body=None, cookie="", origin=ORIGIN, timeout=120):
     data = None if body is None else json.dumps(body).encode()
     if data is not None:
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(BASE + path, data=data, headers=headers)
+    req = deployment_request(BASE + path, data=data, headers=headers)
     try:
         response = urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as error:

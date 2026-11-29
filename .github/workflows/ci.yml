@@ -44,7 +44,7 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
           for attempt in $(seq 1 50); do
-            curl -fsS http://127.0.0.1:3324/api/health >/dev/null && break
+            curl -fsS --user-agent 'HeirsAdAstra-DeploymentVerifier/1.0 (+https://github.com/CardBoardStudio/HeirsAdAstra)' http://127.0.0.1:3324/api/health >/dev/null && break
             sleep 1
           done
           TABLETOP_ORIGIN=http://127.0.0.1:3324 node scripts/check-tabletop-roles.cjs
@@ -96,6 +96,7 @@ jobs:
         with:
           node-version: 24
       - run: node --check prototypes/galactic-reach/app.js
+      - run: python3 -m unittest discover -s scripts -p test_deployment_health.py
       - run: node scripts/test-galactic-reach.cjs
       - run: node scripts/check-card-gallery.cjs
       - run: node scripts/check-emblem.cjs
