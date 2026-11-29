@@ -799,16 +799,33 @@
     syncMenu();
   }
 
-  // The table refits the map just after a render (it may move without resizing): follow it for
-  // about half a second, every frame, so the note never rests on a hex while the map settles.
-  let settling = 0;
+  // Lay the note against the table as it is now (a note inside a window keeps its place there).
+  function replace() { if (coach && !coach.hidden && coach.dataset.side !== 'inline') position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null); }
+  let replaceFrame = 0;
+  function replaceSoon() { if (!replaceFrame) replaceFrame = requestAnimationFrame(() => { replaceFrame = 0; replace(); }); }
+
+  // The table refits the map just after a render (it may move without resizing) and cards glide
+  // between piles: follow it for about half a second, and on while a card is still gliding, so the
+  // note never rests on a hex while the map settles. A frame in which nothing the note is laid
+  // against has moved leaves it alone; the last frame places it once more.
+  let settling = 0, settledAt = '';
+  const rectKey = el => { const r = el?.isConnected && el.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height].map(Math.round).join(',') : ''; };
+  const layoutKey = () => [innerWidth, innerHeight, supplyMoving(), coach.offsetWidth, coach.offsetHeight, rectKey(currentAnchor), rectKey($('#galaxy-board')), rectKey($('.board-map-region')), rectKey($('#hand-row')), $$('.toast').length].join('|');
+  // A card's glide (card-feel.js) or a panel's slide still under way; never the endless ones (a hand's breathing).
+  const gliding = () => document.getAnimations?.().some(a => a.playState === 'running' && a.effect?.getComputedTiming?.().endTime !== Infinity) || false;
   function settle() {
     const already = settling > 0;
-    settling = 30;
+    settling = 30; settledAt = '';
     if (already) return;
+    let extra = 90;
     const step = () => {
-      if (coach && !coach.hidden && coach.dataset.side !== 'inline') position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null);
-      if (--settling > 0) requestAnimationFrame(step);
+      if (settling === 1 && extra > 0 && gliding()) { extra--; settling++; }
+      const last = --settling <= 0;
+      if (coach && !coach.hidden && coach.dataset.side !== 'inline') {
+        const key = layoutKey();
+        if (key !== settledAt || last) { settledAt = key; replace(); }
+      }
+      if (!last) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
@@ -939,22 +956,26 @@
         schedule();
       }
     }, true);
-    for (const type of ['pointerover', 'pointerout', 'focusin']) document.addEventListener(type, event => {
-      if (coach && !coach.hidden && event.target.closest?.('.game-card')) requestAnimationFrame(() => position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null));
+    // A raised card moves, and settles when its transition ends: follow it.
+    for (const type of ['pointerover', 'pointerout', 'focusin', 'transitionend']) document.addEventListener(type, event => {
+      if (coach && !coach.hidden && event.target.closest?.('.game-card')) replaceSoon();
     }, true);
     for (const dialog of $$('dialog')) dialog.addEventListener('close', () => setTimeout(schedule, 0));
     addEventListener('resize', schedule);
-    addEventListener('gr-market-settled', () => { schedule(); if (coach && !coach.hidden && coach.dataset.side !== 'inline') position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null); });
-    // Cards animate between piles after a render, and a raised hand card moves: follow the anchor,
-    // and look again now and then for a dialog or popover the table opened without a render.
-    setInterval(() => { if (coach && !coach.hidden && coach.dataset.side !== 'inline' && (currentAnchor || coach.classList.contains('docked') || coach.dataset.side === 'none')) position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null); }, 250);
-    setInterval(schedule, 1000);
+    addEventListener('gr-market-settled', () => { schedule(); replace(); });
+    // Nothing is looked at on a timer: the note is placed again only when something it depends on
+    // changes. A window or popover the table opens without a render (a dialog's open, a popover's
+    // toggle) asks for the note again; a toast coming or going, or a row or the map scrolling, moves it.
+    document.addEventListener('toggle', event => { if (![coach, pointer, stage].includes(event.target)) schedule(); }, true);
+    document.addEventListener('scroll', () => { if (coach && !coach.hidden) replaceSoon(); }, { capture: true, passive: true });
+    if (globalThis.MutationObserver) {
+      new MutationObserver(schedule).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+      new MutationObserver(records => { if (records.some(r => [...r.addedNodes, ...r.removedNodes].some(n => n.classList?.contains('toast')))) replaceSoon(); }).observe(document.body, { childList: true });
+    }
     // Fonts arriving or the table refitting change the note's and the map key's sizes: place it again
     // before the next paint, so it never rests on a hex.
-    const replace = () => { if (coach && !coach.hidden && coach.dataset.side !== 'inline') position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null); };
     if (globalThis.ResizeObserver) {
-      let replaceFrame = 0;
-      const watch = new ResizeObserver(() => { if (!replaceFrame) replaceFrame = requestAnimationFrame(() => { replaceFrame = 0; replace(); }); });
+      const watch = new ResizeObserver(replaceSoon);
       for (const el of [$('#map-legend-corner'), $('#galaxy-board'), document.documentElement]) if (el) watch.observe(el);
       ensureCoach(); watch.observe(coach);
     }
