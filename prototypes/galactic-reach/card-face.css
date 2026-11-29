@@ -156,6 +156,14 @@
    the board, so the raised face keeps a card's reading width there too. */
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   #hand-row:has(> .face-card) { --raise-w: 280px !important; }
+  /* A raised face (280px wide, with a row of buttons under it) is far taller than the old raised card,
+     so the room it rises into is kept: the row between your mat and your hand (the round's phases)
+     is at least that tall less the hand's own band, and the comms, the mat and the turn's buttons
+     sit above it, clear of a raised card. The map gives up the height. */
+  body:not(.background-stars) :is(.app-shell, .has-saved-table .app-shell, .has-replay .app-shell) {
+    --raise-room: calc(280px * 88 / 63 + 44px + 24px - var(--front-h, 96px));
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto var(--mat-h) minmax(var(--raise-room), auto) var(--front-h) !important; }
+  body:not(.background-stars) .phase-stepper { align-self: end !important; }
 }
 /* The raised card's other buttons (Probe, Excavate, Trash…) share a row under the face. */
 @media (min-width: 600px) and (min-height: 600px) {
