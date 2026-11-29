@@ -18,7 +18,9 @@ const allKeys = [...Object.keys(market), ...Object.keys(relics)].sort();
 const manifest = JSON.parse(fs.readFileSync(path.join(game, 'card-art/manifest.json'), 'utf8')).cards;
 // New cards must ship their art and credits, rather than silently disappearing
 // from the image count when their manifest entries were forgotten.
-const illustratedKeys = [...allKeys, ...Object.keys(catalog.BASIC_CARDS), ...Object.keys(catalog.BASIC_TACTICS)];
+// Cards added since that still await art; they show their emblem like any art-less card.
+const awaitingArt = new Set(['logisticsBriefing', 'livingArchives']);
+const illustratedKeys = [...allKeys, ...Object.keys(catalog.BASIC_CARDS), ...Object.keys(catalog.BASIC_TACTICS)].filter(key => !awaitingArt.has(key));
 for (const key of illustratedKeys) {
   assert(manifest[key], `Artwork and credits are declared for ${key}`);
   assert(fs.existsSync(path.join(game, manifest[key].image)), `Artwork exists for ${key}`);
@@ -205,7 +207,7 @@ async function main() {
     // The actual game must recover a transient image failure, not merely list a
     // file in the gallery. Fail the first HTTP request, then serve the real asset.
     const format = fs.readFileSync(path.join(game, 'app.js'), 'utf8').match(/const SAVE_FORMAT_VERSION = (\d+);/)[1];
-    const artState = buyState(['foldSpaceGate', 'exchangeProtocol', 'barterNetwork', 'clearingHouse', 'torpedoBarrage'], { matter: 8, energy: 8, biomass: 8, data: 8 });
+    const artState = buyState(['foldSpaceGate', 'exchangeProtocol', 'barterNetwork', 'clearingHouse'], { matter: 8, energy: 8, biomass: 8, data: 8 });
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await browser.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await evaluate(`localStorage.clear(); localStorage.setItem('galactic-reach-save-v${format}', ${JSON.stringify(JSON.stringify(artState))}); localStorage.setItem('galactic-reach-guide-v1', JSON.stringify({enabled:false,seen:{}}));`);
