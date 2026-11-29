@@ -212,13 +212,13 @@ const CASES = [
   // it keeps its step's card in the fan.
   ...RAISED_NAME_HANDS.flatMap((hand, index) => ['reduce', 'no-preference'].map(motion => ({ name: `operations, every name raised ${index + 1}/${RAISED_NAME_HANDS.length} (${motion === 'reduce' ? 'reduced' : 'full'} motion)`,
     save: operationsState(hand), motion, guidanceOff: true, expect: 'raisedNames', devices: true, sizes: RAISED_NAME_SIZES }))),
-  { name: 'operations, raised hand card (long text)', save: operationsState(['move', 'construct', 'probe', 'construct', 'move']), focus: '#hand-row .game-card:nth-child(3) button' },
+  { name: 'operations, raised hand card (long text)', save: operationsState(['move', 'construct', 'probe', 'construct', 'move']), focus: '#hand-row .game-card[data-order="probe"] button' },
   { name: 'operations, 8-card hand raised', save: operationsState(longHand), focus: '#hand-row .game-card:nth-child(5) button' },
   // A chosen order shows a toast; it must not cover the hand or any control.
   { name: 'operations, order chosen (toast)', save: operationsState(['move', 'construct', 'probe', 'construct', 'move']), click: ['#hand-row .game-card:nth-child(5) [data-order-card]'] },
-  { name: 'operations, Probe chosen, raised', save: operationsState(['move', 'construct', 'construct', 'move', 'probe']), click: ['#hand-row .game-card:nth-child(5) [data-order-mode="probe"]'], focus: '#hand-row .game-card:nth-child(5) [data-order-mode="excavate"]' },
-  { name: 'operations, Excavate chosen, raised', save: operationsState(['move', 'probe', 'construct', 'construct', 'move']), click: ['#hand-row .game-card:nth-child(2) [data-order-mode="excavate"]'], focus: '#hand-row .game-card:nth-child(2) [data-order-mode="excavate"]' },
-  { name: 'operations, 8-card hand, Probe raised', save: operationsState([...longHand.slice(0, 7), 'probe']), focus: '#hand-row .game-card:nth-child(8) [data-order-mode="excavate"]' },
+  { name: 'operations, Probe chosen, raised', save: operationsState(['move', 'construct', 'construct', 'move', 'probe']), click: ['#hand-row .game-card[data-order="probe"] [data-order-mode="probe"]'], focus: '#hand-row .game-card[data-order="probe"] [data-order-mode="excavate"]' },
+  { name: 'operations, Excavate chosen, raised', save: operationsState(['move', 'probe', 'construct', 'construct', 'move']), click: ['#hand-row .game-card[data-order="probe"] [data-order-mode="excavate"]'], focus: '#hand-row .game-card[data-order="probe"] [data-order-mode="excavate"]' },
+  { name: 'operations, 8-card hand, Probe raised', save: operationsState([...longHand.slice(0, 7), 'probe']), focus: '#hand-row .game-card[data-order="probe"] [data-order-mode="excavate"]' },
   { name: 'operations, mid-game piles and comms', save: midGameState(), devices: true },
   { name: 'standings overview (keyboard focus)', save: midGameState(), focus: '#prestige-track [data-score-player="1"]' },
   // The comms log is a small card until it is opened; open, it shows the whole log in place.
