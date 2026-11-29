@@ -150,6 +150,7 @@
         status.textContent='Saving to your account…'; clearTimeout(timer); timer=setTimeout(flush,100);
       }});
       shell.inert=false;
+      globalThis.galacticReachLoading?.ready();
       document.querySelector('#new-game-button').textContent='New table';
       const library = document.querySelector('.header-actions a');
       library.textContent='Your tables'; library.href='/?game=galactic-reach#tables';
@@ -157,6 +158,7 @@
       if (pending) await flush(); else status.textContent='Saved to your account';
     } catch(error) {
       failed(error);
+      globalThis.galacticReachLoading?.fail(error.message);
       if(error.status===401) {
         const link=document.createElement('a'); link.className='button button-ghost'; link.textContent='Sign in to open this table';
         link.href=`/?return_to=${encodeURIComponent('/galactic-reach/?table='+id)}#account`; bar.append(link);
