@@ -16,3 +16,17 @@ The hand and accent changes are presentation only. Sort a copy for display so sp
 Grounding: canonical `#hand-types`, `#orders`, `#gaining-cards`, `#computer-rivals`, `#rival-cards`, `#buy`, `#resources` and `#victory`.
 
 Validation uses focused payment/precedence and information-invariance fixtures, existing mechanics/dialog/replay suites, both interface themes and device sizes, and a prospective archived comparison against exact baseline `95f9ef33717da4ed60620de64866d5ca87327b33`. The private report, checksum, observation code and all comparison sources and game archives are retained under workspace output `hand-types-report-bots-20261130`, outside Git. Fresh simulated results are a pilot, not a calibrated human-difficulty claim.
+
+## Fresh-map pilot
+
+The frozen candidate completed all 16 games: two previously unused map seeds, four seat rotations and complementary two-old/two-new policy allocations at a 30-Prestige target. One seed used Military Focused, Economy, Expansion and another Economy; the other used Military Focused, Military, Economy and Expansion. All eight complementary pairs had identical setup hashes. Every archive verified its source hashes, private-state patch chain, engine counters and random stream. All card data except the presentation-only accents and the entire legal-action adapter matched baseline.
+
+| Measure | Baseline | Updated |
+| --- | ---: | ---: |
+| Wins | 6 | 10 |
+| Mean final Prestige | 21.97 | 24.59 |
+| Mean card Prestige | 3.75 | 7.69 |
+| Mean card purchases, modules included | 8.91 | 8.31 |
+| Mean final Colonies | 3.25 | 2.88 |
+
+Economy won 7 versus 5 games; Military Focused and Expansion each won 1 versus 0, and Military won 1 each. These correlated games support completing valuable scoring purchases, with fewer Colonies and fewer total purchases as a tradeoff. They do not establish a general win rate, improvement on every map or human difficulty. No policy was retuned after viewing these results. The complete games, frozen protocol, exact sources and verification evidence are retained in the persistent `pilot/` subdirectory; no game was omitted or assigned a winner at a limit.
