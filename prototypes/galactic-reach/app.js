@@ -707,10 +707,22 @@ function createGalacticReach(options = {}) {
   // Its picture fills the card; a shade over its foot carries the name, the description and a
   // footer (convert and type left, price right). card-face.css lays it out on a 63 x 88 mm sheet.
   // Symbols appear only inside the description; the hand's corner buttons are a separate layer.
-  // A card with no picture yet (its file is missing) shows its emblem: the picture hides itself.
+  // A picture that fails to load is asked for once more by a fresh address; if that fails too (or
+  // the card has no picture yet), the picture leaves and the face shows its emblem and its words.
   if (typeof globalThis.document?.addEventListener === 'function' && !document.cardFaceArtWatch) {
     document.cardFaceArtWatch = true;
-    document.addEventListener('error', event => { if (event.target?.matches?.('img.cf-art')) event.target.hidden = true; }, true);
+    document.addEventListener('error', event => {
+      const picture = event.target;
+      if (!picture?.matches?.('img.cf-art')) return;
+      if (!picture.dataset.retried) {
+        picture.dataset.retried = 'true';
+        const retry = new URL(picture.src);
+        retry.searchParams.set('retry', '1');
+        picture.src = retry.href;
+        return;
+      }
+      picture.remove();
+    }, true);
   }
   const FACE_ART_KEYS = new Map(Object.entries({ ...ALL_CARDS, ...BASIC_TACTICS }).filter(([, def]) => !def.supply).map(([key, def]) => [def, key]));
   // The headline: the card's effect values (the corners' symbols) as one line, each with its number.

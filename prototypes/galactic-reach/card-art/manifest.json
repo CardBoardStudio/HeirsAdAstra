@@ -794,7 +794,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.2,
+    0.5
+   ]
   },
   "barterNetwork": {
    "family": "Exchange",

@@ -262,7 +262,7 @@ async function main() {
     await browser.send('Network.setCacheDisabled', { cacheDisabled: true });
     await browser.navigate(`${origin}/galactic-reach/index.html`);
     await wait('document.querySelector("#market-row img[src*=foldSpaceGate]")?.naturalWidth > 0');
-    const marketArt = await evaluate(`Promise.all([...document.querySelectorAll('#market-row img.card-picture')].map(async picture => {
+    const marketArt = await evaluate(`Promise.all([...document.querySelectorAll('#market-row img.cf-art')].map(async picture => {
       try { await picture.decode(); return null; } catch { return picture.getAttribute('src'); }
     })).then(results => results.filter(Boolean))`);
     assert.deepEqual(marketArt, [], 'The repaired cards load in the full game market');
@@ -272,11 +272,11 @@ async function main() {
     await wait('document.querySelector("#market-row img[src*=foldSpaceGate]")?.dataset.retried === "true" && document.querySelector("#market-row img[src*=foldSpaceGate]").naturalWidth > 0');
     assert.deepEqual(foldArtRequests, ['?fault=once', '?fault=once&retry=1'], 'A fresh request bypasses the failed URL');
 
-    // A persistent failure leaves readable card text and its emblem, without a
+    // A persistent failure leaves the face's words and its emblem (rulebook #card-art), without a
     // broken image or an unbounded retry loop.
     foldArtFailures = 2; foldArtRequests = [];
     await evaluate('(()=>{const picture=document.querySelector("#market-row img[src*=foldSpaceGate]");delete picture.dataset.retried;picture.src="card-art/foldSpaceGate.webp?fault=persistent";})()');
-    await wait('[...document.querySelectorAll("#market-row .game-card")].some(c=>c.querySelector(".card-name")?.textContent==="Fold-Space Gate" && !c.querySelector("img") && c.querySelector(".card-art:not(.has-picture) .card-emblem"))');
+    await wait('[...document.querySelectorAll("#market-row .game-card")].some(c=>c.querySelector(".card-name")?.textContent==="Fold-Space Gate" && !c.querySelector("img") && c.querySelector(".card-face .cf-backdrop .board-glyph")?.getClientRects().length && c.querySelector(".card-face .cf-name")?.textContent==="Fold-Space Gate")');
     assert.deepEqual(foldArtRequests, ['?fault=persistent', '?fault=persistent&retry=1'], 'A persistent failure stops after one retry');
     assert.deepEqual(browser.errors, [], 'No runtime errors from either image failure');
     console.log('ok - game card artwork, one failed-request retry and persistent-failure fallback');
