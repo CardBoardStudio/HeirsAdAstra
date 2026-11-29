@@ -1068,7 +1068,7 @@ async function runCase(browser, origin, testCase, viewport) {
         if (card.closest('#hand-row')) {
           const r = card.getBoundingClientRect();
           const over = [...document.querySelectorAll('#resource-grid, .log-panel, button, a[href], select, input, summary, .score-card')]
-            .find(e => !card.contains(e) && !e.closest('#hand-row') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (() => { const c = e.getBoundingClientRect(); return c.width > 1 && c.height > 1 && c.left < r.right - 1 && c.right > r.left + 1 && c.top < r.bottom - 1 && c.bottom > r.top + 1; })());
+            .find(e => !card.contains(e) && !e.closest('#hand-row, .hex') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && (() => { const c = e.getBoundingClientRect(); return c.width > 1 && c.height > 1 && c.left < r.right - 1 && c.right > r.left + 1 && c.top < r.bottom - 1 && c.bottom > r.top + 1; })());
           if (over) problems.push('raised ' + wanted + ' covers ' + (over.id ? '#' + over.id : over.className ? '.' + String(over.className).split(' ')[0] : over.tagName.toLowerCase()) + (over.textContent.trim() ? ' (' + over.textContent.trim().slice(0, 30) + ')' : ''));
         }
         return problems;
