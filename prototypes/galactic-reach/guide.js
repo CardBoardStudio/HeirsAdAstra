@@ -708,7 +708,11 @@
     const overHexes = o => hexRects.reduce((n, r) => n + (r.right > o.left && r.left < o.left + width && r.bottom > o.top && r.top < o.top + height ? 1 : 0), 0);
     options.forEach(o => { o.cost = Math.round(covered(o) / 100) * 10 + raised.reduce((n, r) => n + area(o, r), 0) / 10 + texty.reduce((n, r) => n + area(o, r), 0) / 15 + overHexes(o); });
     options.sort((x, y) => (x.cost + x.slide * 3) - (y.cost + y.slide * 3) || sides.indexOf(x.side) - sides.indexOf(y.side));
-    const choice = options.find(o => o.fits) || { side: 'none', left: clampX(a.left), top: clampY(a.top - height - gap) };
+    // The note keeps its place while that place is about as good as the best: an invited card breathes
+    // (it scales a little), and weighing each tick afresh would hop the note between two near-equal places.
+    const best = options.find(o => o.fits), score = o => o.cost + o.slide * 3;
+    const held = box.style.left && options.find(o => o.fits && o.side === box.dataset.side && Math.abs(o.left - parseFloat(box.style.left)) <= 8 && Math.abs(o.top - parseFloat(box.style.top)) <= 8);
+    const choice = (held && best && score(held) <= score(best) + 200 ? held : best) || { side: 'none', left: clampX(a.left), top: clampY(a.top - height - gap) };
     box.style.left = `${Math.round(choice.left)}px`;
     box.style.top = `${Math.round(choice.top)}px`;
     box.dataset.side = choice.side;

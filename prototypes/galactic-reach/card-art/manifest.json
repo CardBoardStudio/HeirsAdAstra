@@ -75,7 +75,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.45,
+    0.5
+   ]
   },
   "probe": {
    "family": "Starter",
@@ -100,7 +104,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.68,
+    0.5
+   ]
   },
   "excavate": {
    "family": "Starter",
@@ -150,7 +158,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.74,
+    0.5
+   ]
   },
   "defensiveScreen": {
    "family": "Basic tactic",
@@ -200,7 +212,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.42,
+    0.5
+   ]
   },
   "slipstreamCharts": {
    "family": "Movement",
@@ -250,7 +266,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.8,
+    0.5
+   ]
   },
   "foldSpaceGate": {
    "family": "Movement",
@@ -300,7 +320,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.42,
+    0.5
+   ]
   },
   "worldEngine": {
    "family": "Industry",
@@ -500,7 +524,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.7,
+    0.5
+   ]
   },
   "surveyNetwork": {
    "family": "Deckcraft",
@@ -525,7 +553,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.6,
+    0.5
+   ]
   },
   "tacticalBriefing": {
    "family": "Deckcraft",
@@ -550,7 +582,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.55,
+    0.5
+   ]
   },
   "cargoExpansion": {
    "family": "Capacity",
@@ -625,7 +661,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.35,
+    0.5
+   ]
   },
   "tradeSyndicate": {
    "family": "Buy",
@@ -700,7 +740,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.42,
+    0.5
+   ]
   },
   "ascendancyCodex": {
    "family": "Prestige",
@@ -719,6 +763,85 @@
     "imageSize": [
      5100,
      3431
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
+  "exchangeProtocol": {
+   "family": "Exchange",
+   "image": "card-art/exchangeProtocol.webp",
+   "ngaObjectId": 32589,
+   "title": "Entrance to the Grand Canal from the Molo, Venice",
+   "artist": "Canaletto",
+   "date": "1742/1744",
+   "medium": "oil on canvas",
+   "accession": "1945.15.4",
+   "creditLine": "Gift of Mrs. Barbara Hutton",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.32589.html",
+   "iiif": "https://api.nga.gov/iiif/619045a2-672b-4e41-bf0d-f87633686d3b/0,1023,8360,4180/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,1023,8360,4180",
+    "imageSize": [
+     8360,
+     6226
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.2,
+    0.5
+   ]
+  },
+  "barterNetwork": {
+   "family": "Exchange",
+   "image": "card-art/barterNetwork.webp",
+   "ngaObjectId": 57418,
+   "title": "The Marketplace in Bergen op Zoom",
+   "artist": "Attributed to Abel Grimmer",
+   "date": "probably 1590 and 1597",
+   "medium": "oil on panel",
+   "accession": "1979.50.1",
+   "creditLine": "Gift of Mr. and Mrs. Earl H. Look",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.57418.html",
+   "iiif": "https://api.nga.gov/iiif/a74f2aea-2c0f-4215-a8b1-894a8cb3997a/0,4034,28983,14492/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,4034,28983,14492",
+    "imageSize": [
+     28983,
+     22560
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
+  "clearingHouse": {
+   "family": "Exchange",
+   "image": "card-art/clearingHouse.webp",
+   "ngaObjectId": 135093,
+   "title": "View Down a Dutch Canal",
+   "artist": "Jan van der Heyden",
+   "date": "c. 1670",
+   "medium": "oil on panel",
+   "accession": "2012.73.2",
+   "creditLine": "Gift of George M. and Linda H. Kaufman",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.135093.html",
+   "iiif": "https://api.nga.gov/iiif/adc4f41a-08a1-4888-aed8-a838a0bfeee5/0,728,4088,2044/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,728,4088,2044",
+    "imageSize": [
+     4088,
+     3500
     ],
     "output": [
      600,
@@ -750,7 +873,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.7,
+    0.5
+   ]
   },
   "deflectorGrid": {
    "family": "Military",
@@ -825,7 +952,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.65,
+    0.5
+   ]
   },
   "hardlightBulwark": {
    "family": "Military",
@@ -850,7 +981,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.4,
+    0.5
+   ]
   },
   "phaseLance": {
    "family": "Military",
@@ -875,7 +1010,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.58,
+    0.5
+   ]
   },
   "novaBarrage": {
    "family": "Military",
@@ -925,7 +1064,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.68,
+    0.5
+   ]
   },
   "victoryDoctrine": {
    "family": "Military",
@@ -944,6 +1087,31 @@
     "imageSize": [
      18962,
      10964
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
+  "torpedoBarrage": {
+   "family": "Military",
+   "image": "card-art/torpedoBarrage.webp",
+   "ngaObjectId": 156252,
+   "title": "A Naval Encounter between Dutch and Spanish Warships",
+   "artist": "Cornelis Verbeeck",
+   "date": "c. 1618/1620",
+   "medium": "oil on panel",
+   "accession": "1995.21.1-2",
+   "creditLine": "Gift of Dorothea V. Hammond",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.156252.html",
+   "iiif": "https://api.nga.gov/iiif/c03e90c9-de57-4cc4-8b4c-fa77545c9564/2212,0,9898,4949/600,300/0/default.jpg",
+   "crop": {
+    "region": "2212,0,9898,4949",
+    "imageSize": [
+     14323,
+     4949
     ],
     "output": [
      600,
@@ -1025,7 +1193,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.4,
+    0.5
+   ]
   },
   "obeliskOfAnnihilation": {
    "family": "Alien Relic",
@@ -1450,7 +1622,11 @@
      300
     ]
    },
-   "license": "CC0 1.0 (NGA Open Access)"
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.43,
+    0.5
+   ]
   },
   "theSilentHour": {
    "family": "Alien Relic",
