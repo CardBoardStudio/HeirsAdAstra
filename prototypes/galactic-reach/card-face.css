@@ -159,8 +159,9 @@
   /* A raised face (280px wide, with a row of buttons under it) is far taller than the old raised card,
      so the room it rises into is kept: the row between your mat and your hand (the round's phases)
      is at least that tall less the hand's own band, and the comms, the mat and the turn's buttons
-     sit above it, clear of a raised card. The map gives up the height. */
-  body:not(.background-stars) :is(.app-shell, .has-saved-table .app-shell, .has-replay .app-shell) {
+     sit above it, clear of a raised card. The map gives up the height. While the supply band is open
+     (your Buy turn) it holds the market and the Upgrades, and the map has no such height to give. */
+  :root.market-closed body:not(.background-stars) :is(.app-shell, .has-saved-table .app-shell, .has-replay .app-shell) {
     --raise-room: calc(280px * 88 / 63 + 44px + 24px - var(--front-h, 96px));
     grid-template-rows: auto auto minmax(0, 1fr) auto auto auto var(--mat-h) minmax(var(--raise-room), auto) var(--front-h) !important; }
   body:not(.background-stars) .phase-stepper { align-self: end !important; }
@@ -219,10 +220,13 @@
 #upgrade-market > .pile-place:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 @media (min-width: 600px) and (min-height: 600px) {
   #upgrade-market > .face-offer:is(:hover, :focus-visible) { z-index: 40 !important; }
+  /* The Upgrades group and the market panel are each a layer (z-index 21); a raised upgrade lifts its
+     group over the market it grows across. */
+  .upgrade-group:has(> #upgrade-market > .face-offer:is(:hover, :focus-visible)) { z-index: 22 !important; }
   /* Raised, the face grows leftward from its right edge, so its pay chips stay in reach; app.js
      (placeRaisedOffer) sets --raise-dy to keep it on screen. */
   #upgrade-market > .face-offer:is(:hover, :focus-visible) .cf-sheet { --sheet-w: max(min(100cqw, 100cqh * 63 / 88), var(--face-raise, 250px)); --face-drop: 0 14px 40px #000a;
-    left: auto; right: 0; top: 0; translate: 0 var(--raise-dy, 0px); }
+    left: auto; right: 0; top: 0; translate: var(--raise-dx, 0px) var(--raise-dy, 0px); }
 }
 @media (pointer: coarse) {
   #upgrade-market > .face-offer .pay-chip { width: 30px; height: 30px; }

@@ -5917,8 +5917,18 @@ function createGalacticReach(options = {}) {
     if (!face?.getBoundingClientRect||!face.offsetHeight||!globalThis.innerHeight) return;
     const box=face.getBoundingClientRect(), scale=box.height/face.offsetHeight||1, margin=8;
     const raise=parseFloat(getComputedStyle(face).getPropertyValue('--face-raise'))||250;
-    const tall=Math.max(Math.min(face.offsetWidth,face.offsetHeight*63/88),raise)*88/63;
-    const top=Math.min(Math.max((face.offsetHeight-tall)/2,(margin-box.top)/scale),(innerHeight-margin-box.top)/scale-tall);
+    const wide=Math.max(Math.min(face.offsetWidth,face.offsetHeight*63/88),raise), tall=wide*88/63;
+    const onScreen=top=>Math.min(Math.max(top,(margin-box.top)/scale),(innerHeight-margin-box.top)/scale-tall);
+    let top=onScreen((face.offsetHeight-tall)/2), shift=0;
+    // A slot at the window's left edge has no room leftward: the face moves right, over its own chips,
+    // so it rises clear of its slot instead (above it, or below where there is no room above).
+    const spare=box.right-wide*scale-margin;
+    if (spare<0) {
+      const slot=button.getBoundingClientRect();
+      shift=-spare/scale;
+      top=slot.top-6-tall*scale>=margin?(slot.top-6-box.top)/scale-tall:onScreen((slot.bottom+6-box.top)/scale);
+    }
+    button.style.setProperty('--raise-dx',`${Math.round(shift)}px`);
     button.style.setProperty('--raise-dy',`${Math.round(top)}px`);
   }
   // The Trash pile lies with the upgrades: during your Buy turn it opens the trash choice. In
