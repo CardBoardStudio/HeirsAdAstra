@@ -191,8 +191,8 @@ function createGalacticReach(options = {}) {
   // buyEffect: Buy-turn card; gainPrestige: permanent Prestige when you buy it.
   const ADVANCED_CARDS = {
     ionThrusters: { code: 'N01', name: 'Ion Thrusters', kind: 'Movement', accent: 'var(--energy)', cost: { energy: 5 }, order: 'move', tag: 'ionThrusters', range: 2, text: 'Move one group with +2 range.' },
-    slipstreamCharts: { code: 'N02', name: 'Slipstream Charts', kind: 'Movement', accent: 'var(--data)', cost: { data: 5 }, order: 'move', tag: 'slipstreamCharts', range: 3, pathfinder: true, text: 'Move one group with +3 range. It cannot enter hostile hexes.' },
-    strikeVector: { code: 'N03', name: 'Strike Vector', kind: 'Movement', accent: 'var(--red)', cost: {"matter": 1, "energy": 4}, order: 'move', tag: 'strikeVector', range: 1, assault: 2, text: 'Move one group with +1 range. If it attacks, add 2 hits to the first volley.' },
+    slipstreamCharts: { code: 'N02', name: 'Slipstream Charts', kind: 'Movement', accent: 'var(--energy)', cost: { data: 5 }, order: 'move', tag: 'slipstreamCharts', range: 3, pathfinder: true, text: 'Move one group with +3 range. It cannot enter hostile hexes.' },
+    strikeVector: { code: 'N03', name: 'Strike Vector', kind: 'Movement', accent: 'var(--energy)', cost: {"matter": 1, "energy": 4}, order: 'move', tag: 'strikeVector', range: 1, assault: 2, text: 'Move one group with +1 range. If it attacks, add 2 hits to the first volley.' },
     foldSpaceGate: { code: 'N04', name: 'Fold-Space Gate', kind: 'Movement', accent: 'var(--energy)', cost: {"energy": 6, "data": 1}, order: 'move', tag: 'foldSpaceGate', range: 5, text: 'Move one group with +5 range.' },
     prefabYards: { code: 'N05', name: 'Prefab Yards', kind: 'Industry', accent: 'var(--matter)', cost: {"matter": 4}, order: 'construct', tag: 'prefabYards', buildDiscount: 'each', secondBuild: true, text: 'Build or commission once, paying 1 less of each resource in its cost; then you may build once more at full price.' },
     worldEngine: { code: 'N07', name: 'World Engine', kind: 'Industry', accent: 'var(--matter)', cost: {"matter": 6, "energy": 1, "biomass": 1}, order: 'construct', tag: 'worldEngine', buildDiscount: 'free', orderDraw: 1, text: 'Build or commission once at no resource cost, then draw one card.' },
@@ -212,8 +212,8 @@ function createGalacticReach(options = {}) {
     signalRelay: { code:'N27', name:'Signal Relay', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "energy": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
     surveyNetwork: { code:'N28', name:'Survey Network', kind:'Deckcraft', accent:'var(--data)', cost:{"energy": 1, "biomass": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
     tacticalBriefing: { code:'N29', name:'Tactical Briefing', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "data": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
-    logisticsBriefing: { code:'N33', name:'Logistics Briefing', kind:'Deckcraft', accent:'var(--matter)', cost:{"matter": 2, "energy": 1}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
-    livingArchives: { code:'N34', name:'Living Archives', kind:'Deckcraft', accent:'var(--biomass)', cost:{"matter": 1, "biomass": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    logisticsBriefing: { code:'N33', name:'Logistics Briefing', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 2, "energy": 1}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    livingArchives: { code:'N34', name:'Living Archives', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "biomass": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
     exchangeProtocol: { code:'N30', name:'Exchange Protocol', kind:'Exchange', accent:'var(--gold)', cost:{"matter": 2, "biomass": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
     barterNetwork: { code:'N31', name:'Barter Network', kind:'Exchange', accent:'var(--gold)', cost:{"biomass": 2, "data": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
     clearingHouse: { code:'N32', name:'Clearing House', kind:'Exchange', accent:'var(--gold)', cost:{"energy": 1, "data": 2}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
@@ -673,6 +673,17 @@ function createGalacticReach(options = {}) {
     const text = parts.map(part => part.label).join(', ');
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
+  // #hand-types: sort only the view, never the saved hand or an effect's input order.
+  function sortedHand(hand) {
+    const types=['Movement','Industry','Expansion','Exploration','Deckcraft','Exchange','Capacity','Prestige','Buy','Alien Relic'];
+    const type=def=>def.kind==='Alien Relic'?def.kind:({move:'Movement',construct:'Industry',colonize:'Expansion',probe:'Exploration',excavate:'Exploration'}[def.order]||({Wonder:'Prestige'}[def.kind]||def.kind));
+    return [...hand].sort((a,b)=>{
+      const x=ALL_CARDS[a.key],y=ALL_CARDS[b.key],xt=type(x),yt=type(y);
+      return types.indexOf(xt)-types.indexOf(yt)
+        || (xt==='Deckcraft'?(x.effect?.draw||0)-(y.effect?.draw||0):0)
+        || x.name.localeCompare(y.name) || starterLevel(a)-starterLevel(b);
+    });
+  }
   function cardSymbolGroups(parts) {
     return parts.map(part => `<span class="corner-group">${cornerRepeat(VOCAB_ICONS[part.key], part.count)}</span>`).join('');
   }
@@ -817,7 +828,7 @@ function createGalacticReach(options = {}) {
     rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS,
     MARKET_SIZE, MARKET_COPIES, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
     // Shared, state-free presentation for the gallery's costs and card descriptions.
-    resourceDots, iconText, maxCardFace, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS
+    resourceDots, iconText, maxCardFace, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS, sortedHand
   };
 
 
@@ -3969,12 +3980,13 @@ function createGalacticReach(options = {}) {
     }
     if(state.pendingConstruct)return goals;
     if(controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')){
-      const keep=aiImmediateProtection(playerId);
+      const keep=aiImmediateProtection(playerId),savings=aiBuyInvestment(playerId);
       for(const card of marketOffers()){
         const value=aiBuyValue(playerId,card.key),def=ALL_CARDS[card.key];
-        goals.push({kind:'market',key:card.key,utility:value,cost:purchaseCost(p,card.key),keep,priority:70+Math.min(60,value)*.25+(def.gainPrestige||0)*4});
+        const protection=savings?.saving&&savings.key!==card.key?Object.fromEntries(RESOURCES.map(r=>[r,Math.max(keep[r]||0,savings.cost[r]||0)])):keep;
+        goals.push({kind:'market',key:card.key,utility:value,cost:purchaseCost(p,card.key),keep:protection,priority:70+Math.min(60,value)*.25+(def.gainPrestige||0)*4});
       }
-      if(state.capacitySupply>0&&!aiUnplayedModules(playerId)&&aiInvestmentHorizon()>=3&&(aiStorageBudget(playerId)||(()=>{const target=aiTargetCard(playerId);return target&&RESOURCES.some(r=>(purchaseCost(p,target.key)[r]||0)>resourceLimits(playerId)[r]);})()))goals.push({kind:'capacity',cost:storageUpgradeCost(playerId),keep,priority:80});
+      if(state.capacitySupply>0&&!aiUnplayedModules(playerId)&&aiInvestmentHorizon()>=3&&(aiStorageBudget(playerId)||(()=>{const target=aiTargetCard(playerId);return target&&RESOURCES.some(r=>(purchaseCost(p,target.key)[r]||0)>resourceLimits(playerId)[r]);})()))goals.push({kind:'capacity',cost:storageUpgradeCost(playerId),keep:savings?.saving?savings.cost:keep,priority:80});
     }
     return goals;
   }
@@ -4128,6 +4140,16 @@ function createGalacticReach(options = {}) {
       &&state.capacitySupply>0&&!aiUnplayedModules(playerId)
       &&RESOURCES.some(r=>(purchaseCost(p,target.key)[r]||0)>resourceLimits(playerId)[r])
       &&canAfford(p,budget(cost)))return {key:'capacityModule',cost:budget(cost)};
+    // A partial payment used to disappear into routine builds/upgrades every round.
+    // Forecast one production to choose a goal; reserve only stock actually held.
+    if(target&&aiBuyValue(playerId,target.key)>=18) {
+      const price=purchaseCost(p,target.key),required=budget(price),income=aiIncome(playerId),limits=resourceLimits(playerId);
+      const delay=ALL_CARDS[target.key].gainPrestige?1:2+Math.ceil(p.deck.length/5);
+      if(aiInvestmentHorizon()>=delay&&RESOURCES.some(r=>Math.min(p.resources[r],price[r]||0)>0)
+        &&RESOURCES.every(r=>required[r]<=limits[r]&&p.resources[r]+income[r]>=required[r])) {
+        return {key:target.key,cost:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(p.resources[r],required[r])])),saving:true};
+      }
+    }
     return null;
   }
 
@@ -4677,7 +4699,9 @@ function createGalacticReach(options = {}) {
       if (!choice.bank) return false;
       const funds={...p.resources},cost=purchaseCost(p,choice.key);
       for (const trade of choice.bank) {funds[trade.giveType]-=bankTradeRate(id,trade.giveType);funds[trade.getType]+=1;}
-      return RESOURCES.every(r=>funds[r]-(cost[r]||0)>=Math.min(immediate[r]||0,funds[r]));
+      const savings=aiBuyInvestment(id);
+      const keep=savings?.saving&&savings.key!==choice.key?savings.cost:immediate;
+      return RESOURCES.every(r=>funds[r]-(cost[r]||0)>=Math.min(keep[r]||0,p.resources[r]));
     };
     const marketChoices=()=>marketOffers().map((card,index)=>({source:catalogMarketEnabled()?'catalog':'market',index,key:card.key})).map(x=>({...x,score:aiBuyValue(id,x.key),bank:bankPlanForCost(p,purchaseCost(p,x.key),immediate)})).filter(x=>x.score>0&&preservesPayment(x)).sort((a,b)=>b.score-a.score||a.bank.length-b.bank.length);
     const purchase=choice=>choice&&choice.bank.every(t=>bankTrade(id,t.giveType,t.getType))&&buyCard(id,choice.source,choice.source==='catalog'?choice.key:choice.index);
@@ -4690,11 +4714,12 @@ function createGalacticReach(options = {}) {
     if(yard&&early&&established&&early.score>=18&&!(p.strategy==='militaryFocused'&&FOCUSED_MILITARY_POLICY.deferOpeningBuys&&openingMoveNeeded()))purchase(early);
     if(established&&!openingMoveNeeded())aiCapacityForTarget(id);
     for(let n=0;yard&&n<(p.strategy==='maxbot'?2:4)&&horizon>3;n++) {
+      const savings=aiBuyInvestment(id),keep=savings?.saving?savings.cost:immediate;
       const candidates=[...p.hand,...p.discard,...p.inPlay].filter(c=>c.starter&&starterLevel(c)<3);
       const rank=c=>openingMoveNeeded()&&c.key==='move'&&starterLevel(c)===1&&aiCards(id).some(c=>c.key==='construct'&&c.upgraded)?60:starterLevel(c)===2?40:c.key==='construct'&&!aiCards(id).some(c=>c.key==='construct'&&c.upgraded)?45:c.key==='construct'?25:20;
-      const upgrade=candidates.sort((a,b)=>rank(b)-rank(a)||a.id.localeCompare(b.id)).find(c=>RESOURCES.some(r=>p.resources[r]>=upgradePrice(c)+(immediate[r]||0)));
+      const upgrade=candidates.sort((a,b)=>rank(b)-rank(a)||a.id.localeCompare(b.id)).find(c=>RESOURCES.some(r=>p.resources[r]>=upgradePrice(c)+(keep[r]||0)));
       if(!upgrade)break;
-      const resource=surplus().find(r=>p.resources[r]>=upgradePrice(upgrade)+(immediate[r]||0));
+      const resource=surplus().find(r=>p.resources[r]>=upgradePrice(upgrade)+(keep[r]||0));
       if(!upgradeStarter(id,upgrade.id,resource))break;
     }
     // 31.36: then raise the limits the target market card needs (cheap starter upgrades come first).
@@ -4814,7 +4839,8 @@ function createGalacticReach(options = {}) {
   function aiManageStorage(playerId, extraGain = {}) {
     if (!canBuyCapacity(playerId) || aiUnplayedModules(playerId)) return false;
     const plan=aiStorageBudget(playerId,extraGain),player=state.players[playerId];
-    if (!plan || !RESOURCES.every(r=>player.resources[r]-plan.cost[r]>=Math.min(player.resources[r],plan.protection[r]||0))) return false;
+    const savings=plan&&aiBuyInvestment(playerId);
+    if (!plan || !RESOURCES.every(r=>player.resources[r]-plan.cost[r]>=Math.min(player.resources[r],Math.max(plan.protection[r]||0,savings?.saving?savings.cost[r]||0:0)))) return false;
     return buyCapacity(playerId);
   }
 
@@ -5731,7 +5757,7 @@ function createGalacticReach(options = {}) {
     $('#in-play-dialog-count').textContent=player.inPlay.length;
     $('#in-play-row').innerHTML=player.inPlay.length?player.inPlay.map(card=>cardMarkup(card,'inPlay')).join(''):'<p class="muted discard-empty">No cards in play. Used cards stay here until the shared round cleanup.</p>';
     $('#discard-dialog-count').textContent=discardCount;
-    $('#hand-row').innerHTML=player.hand.length?player.hand.map(card=>cardMarkup(card,'hand')).join(''):`<p class="muted">${replayMode?`${esc(player.name)}’s hand is empty.`:'Your hand is empty.'}</p>`;
+    $('#hand-row').innerHTML=player.hand.length?sortedHand(player.hand).map(card=>cardMarkup(card,'hand')).join(''):`<p class="muted">${replayMode?`${esc(player.name)}’s hand is empty.`:'Your hand is empty.'}</p>`;
     $('#discard-row').innerHTML=replayMode?'<p class="muted discard-empty">Replays record discard pile size, not its cards.</p>':player.discard.length?[...player.discard].reverse().map(card=>cardMarkup(card,'discard')).join(''):'<p class="muted discard-empty">Your discard pile is empty.</p>';
     $$('[data-resource-card]').forEach(button=>button.addEventListener('click',()=>playResourceMode(button.dataset.resourceCard)));
     $$('[data-order-card]').forEach(button=>button.addEventListener('click',()=>{
