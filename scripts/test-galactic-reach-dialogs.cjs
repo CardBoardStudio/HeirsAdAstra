@@ -413,6 +413,18 @@ test('A private table sends the save the engine just wrote, without serialising 
   assert.equal(partial.takeSave(), null, 'each save is handed over once');
 });
 
+test('A private table reopens without a false conflict when the account took its last save', () => {
+  // The tab closed while its last upload was answered: the browser copy keeps the old revision,
+  // and the account returns the same save with its keys sorted (serde_json).
+  const {sameSave} = tablePageCode(), save = dealPrivateTable(undefined);
+  const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
+  const fromServer = sorted(save);
+  assert.notEqual(JSON.stringify(fromServer), JSON.stringify(save), 'the account copy differs in key order');
+  assert(sameSave(save, fromServer));
+  const moved = JSON.parse(JSON.stringify(save)); moved.state.players[0].resources.matter += 1;
+  assert(!sameSave(moved, fromServer), 'a different game is still a conflict');
+});
+
 test('A private table uploads when a turn or phase ends or after a quiet moment, not after every change', () => {
   const {game, clock, saves, sent, kept, changes, state, decline} = privateTable();
   clock.run();

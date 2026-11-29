@@ -102,7 +102,13 @@
     if (!version) throw new Error(`Rules ${table.rules_version || 'unknown'} are not available on this host. Your table is preserved.`);
     return {path:version.path,format:version.format,label:table.rules_version.split('/')[1]};
   }
-  globalThis.galacticReachTable = {engineKeys,seededStorage,tablePage,accountSaves};
+  // Two saves hold the same game whatever order their keys were written in.
+  function sameSave(a, b) {
+    const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
+      ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])) : value;
+    return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+  }
+  globalThis.galacticReachTable = {engineKeys,seededStorage,tablePage,accountSaves,sameSave};
   // Play alone without an account (home page, ?new=1): once the game in this browser
   // has loaded, offer the engine's own New game choices (Prestige target, rivals).
   const query = new URLSearchParams(location.search);
@@ -197,7 +203,9 @@
       let save = table.save;
       let local = null;
       try { local = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch { /* Account save remains available without browser storage. */ }
-      if (local && local.revision !== revision && JSON.stringify(local.save) !== JSON.stringify(save)) {
+      // A browser copy one revision behind may be the very save the account took as the tab
+      // closed (its reply never arrived). The server stores keys sorted, so compare content.
+      if (local && local.revision !== revision && !sameSave(local.save, save)) {
         saves.hold(JSON.stringify(local.save));
         throw Object.assign(new Error('Another tab or device saved a newer version. Download your local copy or load the latest table.'),{status:409});
       }
