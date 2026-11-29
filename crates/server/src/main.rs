@@ -2,6 +2,7 @@ mod access;
 mod accounts;
 mod admin;
 mod arena;
+mod assets;
 mod card_feedback;
 mod change_queue;
 mod config;
@@ -34,7 +35,6 @@ use std::{
 };
 use store::{Record, Store};
 use subtle::ConstantTimeEq;
-use tower_http::services::{ServeDir, ServeFile};
 
 #[derive(Clone)]
 struct App {
@@ -203,9 +203,12 @@ async fn protect(State(app): State<App>, request: axum::extract::Request, next: 
         Ok(()) => next.run(request).await,
         Err(refused) => refused,
     };
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    // Only the built files may be kept, and only under their own rules (assets.rs).
+    if response.extensions().get::<assets::Cacheable>().is_none() {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    }
     response
         .headers_mut()
         .insert("x-content-type-options", "nosniff".parse().unwrap());
@@ -535,6 +538,10 @@ async fn command(
     Ok(Json(g.view(&u.id).unwrap()))
 }
 fn router(app: App) -> Router {
+    serve(app, "dist")
+}
+/// The API and pages, with the built site in `dist` behind every other path.
+fn serve(app: App, dist: &str) -> Router {
     Router::new()
         .merge(change_queue::routes(Arc::new(change_queue::Config::from_env())))
         .route(
@@ -640,9 +647,7 @@ fn router(app: App) -> Router {
             "/api/{*path}",
             get(|| async { ApiError(StatusCode::NOT_FOUND, "Endpoint not found.".into()) }),
         )
-        .fallback_service(
-            ServeDir::new("dist").not_found_service(ServeFile::new("dist/index.html")),
-        )
+        .fallback_service(assets::service(dist))
         .layer(axum::extract::DefaultBodyLimit::max(16384))
         .layer(middleware::from_fn_with_state(app.clone(), protect))
         .with_state(app)
