@@ -271,7 +271,7 @@ async function start(mix) {
   }
   for (let i = 0; i < 60; i++) {
     try {
-      const r = await fetch(`http://127.0.0.1:${mix.port}/api/health`, { signal: AbortSignal.timeout(2000) });
+      const r = await lib.deploymentHealth(`http://127.0.0.1:${mix.port}/api/health`, AbortSignal.timeout(2000));
       if (r.ok) { mix.status = 'running'; mix.error = null; save(); return; }
     } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 1000));

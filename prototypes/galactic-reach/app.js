@@ -40,25 +40,15 @@ function createGalacticReach(options = {}) {
   if (CHANNEL && typeof document !== 'undefined') document.querySelectorAll('.rules-badge').forEach(badge => { badge.textContent = CHANNEL.label; });
   const COLONY_LIFE_COST = 3;
   const MAX_RESOURCE_LIMIT = 15;
+  const MAX_FLEETS_PER_GROUP = 5;
   const RESOURCES = ['matter', 'energy', 'biomass', 'data'];
   const RESOURCE_NAMES = { matter: 'Matter', energy: 'Energy', biomass: 'Life', data: 'Data' };
   // Every symbol is one of the twenty in icons.js, the set's one source. Symbols drawn under 24 px
   // use its small rendering (solid joins, fuller stars); larger ones its ghost lines. A headless
   // engine (the server, the test harness) has no icon set and draws none.
   const ICON_SET = globalThis.heirsIcons || null;
-  // CSS chooses Max's earlier resource shapes without changing Willem's symbols,
-  // including when switching themes without a reload.
-  const MAX_RESOURCE_SHAPES = {
-    matter: '<path fill="currentColor" d="m12 2 8 7-3 11H7L4 9z"/><path d="m4 9 8 4 8-4M12 13v7M8 6l4 7 4-7"/>',
-    energy: '<path fill="currentColor" d="M13.5 2 5 13h6l-.5 9L19 10h-6z"/>',
-    life: '<path fill="currentColor" d="M20 4C11 4 5 8.5 5 15c0 2.8 2.2 5 5 5 6.5 0 10-7 10-16Z"/><path d="M4 21c2.6-5.1 6.3-8.8 11-11"/>',
-    data: '<circle fill="currentColor" cx="12" cy="5" r="2.5"/><circle fill="currentColor" cx="6" cy="18" r="2.5"/><circle fill="currentColor" cx="18" cy="18" r="2.5"/><path d="m10.7 7.2-3.4 8.6M13.3 7.2l3.4 8.6M8.5 18h7"/>'
-  };
-  const icon = (name, { small = true, className = '' } = {}) => {
-    if (!ICON_SET) return '';
-    const svg=ICON_SET.svg(name, { small, className }),shape=MAX_RESOURCE_SHAPES[name];
-    return shape ? svg.replace('viewBox=', 'data-max-resource="true" viewBox=').replace('</svg>', `<g class="max-resource-shape" display="none" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shape}</g></svg>`) : svg;
-  };
+  // icons.js carries both interfaces' symbols, including static slots and text glyphs.
+  const icon = (name, options = {}) => ICON_SET?.svg(name, { small: true, ...options }) || '';
   const RESOURCE_DETAILS = {
     matter: { purpose: 'Build ships and structures', icon: icon('matter') },
     energy: { purpose: 'Fund fleets and card purchases', icon: icon('energy') },
@@ -149,14 +139,14 @@ function createGalacticReach(options = {}) {
   };
   // 32.37: a Harvester hex produces 2 of its resource (31.36 and earlier: 1).
   const HARVESTER_YIELD = 2;
-  // Rules #victory: Prestige per decisive combat victory (2 from this package; 1 earlier).
-  const COMBAT_VICTORY_PRESTIGE = 2;
+  // Rules #victory: each qualifying decisive victory scores 1 Prestige.
+  const COMBAT_VICTORY_PRESTIGE = 1;
   const RELIC_STORAGE_POINTS = 4;
   const EXCAVATION_COST = {"energy": 1, "data": 3};
   const LEGEND_TOOLTIPS = {
     settler: 'Colony ship. Base movement 1; Move II adds 1. It has 1 attack and 2 hull (4 while defending), reveals worlds by entering them, and is required to colonize. Commission at a Shipyard to receive a Colonize card.',
     explorer: 'Explorer: 1 attack, 1 hull. Before the first volley, pay 1 Energy per Explorer to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Commission at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic, pay 1 Energy and 3 Data, and choose a relic card. Consume one Explorer and trash Excavate.',
-    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to 10 Fleets on the map.',
+    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to 10 Fleets on the map, with at most 5 on one hex.',
     colony: 'Claims a seven-hex world. Colonies must occupy the world’s center hex.',
     harvester: 'Produces 2 of its hex’s resource per round. Buildings have no upgrades.',
     starbase: 'Commissions ships and defends its hex with 3 attack and 3 hull. Cannot be upgraded.',
@@ -208,40 +198,40 @@ function createGalacticReach(options = {}) {
     worldEngine: { code: 'N07', name: 'World Engine', kind: 'Industry', accent: 'var(--matter)', cost: {"matter": 6, "energy": 1, "biomass": 1}, order: 'construct', tag: 'worldEngine', buildDiscount: 'free', orderDraw: 1, text: 'Build or commission once at no resource cost, then draw one card.' },
     seedArk: { code: 'N08', name: 'Seed Ark', kind: 'Expansion', accent: 'var(--biomass)', cost: {"biomass": 4}, order: 'colonize', tag: 'seedArk', colonyCost: 1, text: 'Colonize with a Settler for 1 Life. The Settler is consumed; Seed Ark stays in your deck.' },
     colonyPods: { code: 'N09', name: 'Colony Pods', kind: 'Expansion', accent: 'var(--biomass)', cost: {"energy": 1, "biomass": 4}, order: 'colonize', tag: 'colonyPods', colonyCost: 1, keepSettler: true, text: 'Colonize for 1 Life without consuming the Settler.' },
-    genesisCharter: { code: 'N10', name: 'Genesis Charter', kind: 'Expansion', accent: 'var(--biomass)', cost: { matter: 2, biomass: 7, data: 1 }, order: 'colonize', tag: 'genesisCharter', colonyCost: 0, keepSettler: true, colonyPrestige: 2, text: 'Colonize for 0 Life without consuming the Settler, and gain 2 permanent Prestige.' },
+    genesisCharter: { code: 'N10', name: 'Genesis Charter', kind: 'Expansion', accent: 'var(--biomass)', cost: { matter: 2, biomass: 8, data: 1 }, order: 'colonize', tag: 'genesisCharter', colonyCost: 0, keepSettler: true, colonyPrestige: 2, text: 'Colonize for 0 Life without consuming the Settler, and gain 2 permanent Prestige.' },
     strategyCore: { code: 'N16', name: 'Strategy Core', kind: 'Deckcraft', accent: 'var(--data)', cost: { energy: 1, data: 5 }, order: 'special', tag: 'strategyCore', effect: { draw: 3 }, text: 'Draw three cards.' },
     archivePurge: { code: 'N17', name: 'Archive Purge', kind: 'Deckcraft', accent: 'var(--data)', cost: { biomass: 1, data: 5 }, order: 'special', tag: 'archivePurge', effect: { trashStarters: 2, draw: 1 }, text: 'Choose up to two level I starter cards in your discard pile and trash them permanently, then draw one card.' },
     commandNexus: { code: 'N18', name: 'Command Nexus', kind: 'Deckcraft', accent: 'var(--data)', cost: { energy: 2, data: 6 }, order: 'special', tag: 'commandNexus', effect: { draw: 4 }, text: 'Draw four cards.' },
-    cargoExpansion: { code: 'N19', name: 'Cargo Expansion', kind: 'Capacity', accent: 'var(--gold)', cost: { matter: 5, data: 1 }, order: 'special', tag: 'cargoExpansion', effect: { limits: { matter: 2, energy: 2, biomass: 2, data: 2 }, trashSelf: true }, text: 'Permanently raise each resource limit by 2, then trash this card.' },
-    hyperspaceVaults: { code: 'N20', name: 'Hyperspace Vaults', kind: 'Capacity', accent: 'var(--gold)', cost: { matter: 2, energy: 1, data: 6 }, order: 'special', tag: 'hyperspaceVaults', effect: { limits: { matter: 1, energy: 1, biomass: 1, data: 1 }, draw: 1 }, text: 'Permanently raise each resource limit by 1, then draw one card.' },
+    cargoExpansion: { code: 'N19', name: 'Cargo Expansion', kind: 'Capacity', accent: 'var(--gold)', cost: {"matter": 1, "biomass": 5}, order: 'special', tag: 'cargoExpansion', effect: { limits: { matter: 2, energy: 2, biomass: 2, data: 2 }, trashSelf: true }, text: 'Permanently raise each resource limit by 2, then trash this card.' },
+    hyperspaceVaults: { code: 'N20', name: 'Hyperspace Vaults', kind: 'Capacity', accent: 'var(--gold)', cost: { matter: 2, energy: 1, data: 6 }, order: 'special', tag: 'hyperspaceVaults', effect: { limits: { matter: 2, energy: 2, biomass: 2, data: 2 }, draw: 1 }, text: 'Permanently raise each resource limit by 2, then draw one card.' },
     procurementHub: { code: 'N21', name: 'Procurement Hub', kind: 'Buy', accent: 'var(--gold)', cost: {"biomass": 1, "data": 4}, buyEffect: 'hubDiscount', text: 'Buy turn: your next purchase this Buy costs 1 less of each resource in its cost.' },
     tradeSyndicate: { code: 'N22', name: 'Trade Syndicate', kind: 'Buy', accent: 'var(--gold)', cost: {"energy": 4, "data": 1}, buyEffect: 'discountEach', text: 'Buy turn: your next purchase this Buy costs 1 less of each resource in its cost.' },
     monumentOfAccord: { code: 'N23', name: 'Monument of Accord', kind: 'Wonder', accent: 'var(--gold)', cost: { matter: 6, biomass: 2, data: 2 }, gainPrestige: 3, text: 'When bought, gain 3 permanent Prestige. This card enters discard and has no effect in hand; trash it later to remove it from your deck.' },
-    dysonLattice: { code: 'N25', name: 'Dyson Lattice', kind: 'Wonder', accent: 'var(--gold)', cost: { matter: 4, energy: 8, data: 2 }, gainPrestige: 4, text: 'When bought, gain 4 permanent Prestige. This card enters discard and has no effect in hand; trash it later to remove it from your deck.' },
-    ascendancyCodex: { code: 'N26', name: 'Ascendancy Codex', kind: 'Prestige', accent: 'var(--gold)', cost: { energy: 2, biomass: 4, data: 8 }, order: 'special', tag: 'ascendancyCodex', effect: { prestige: 1 }, text: 'Gain 1 permanent Prestige.' },
-    signalRelay: { code:'N27', name:'Signal Relay', kind:'Deckcraft', accent:'var(--data)', cost:{energy:2,data:1}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
-    surveyNetwork: { code:'N28', name:'Survey Network', kind:'Deckcraft', accent:'var(--data)', cost:{biomass:1,data:2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
-    tacticalBriefing: { code:'N29', name:'Tactical Briefing', kind:'Deckcraft', accent:'var(--data)', cost:{matter:1,data:2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
-    exchangeProtocol: { code:'N30', name:'Exchange Protocol', kind:'Exchange', accent:'var(--gold)', cost:{energy:2,data:1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
-    barterNetwork: { code:'N31', name:'Barter Network', kind:'Exchange', accent:'var(--gold)', cost:{biomass:1,data:2}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
-    clearingHouse: { code:'N32', name:'Clearing House', kind:'Exchange', accent:'var(--gold)', cost:{matter:1,data:2}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
+    dysonLattice: { code: 'N25', name: 'Dyson Lattice', kind: 'Wonder', accent: 'var(--gold)', cost: { matter: 4, energy: 8, data: 2 }, gainPrestige: 5, text: 'When bought, gain 5 permanent Prestige. This card enters discard and has no effect in hand; trash it later to remove it from your deck.' },
+    ascendancyCodex: { code: 'N26', name: 'Ascendancy Codex', kind: 'Prestige', accent: 'var(--gold)', cost: { energy: 2, biomass: 4, data: 8 }, order: 'special', tag: 'ascendancyCodex', effect: { prestige: 2, draw: 1 }, text: 'Gain 2 permanent Prestige, then draw one card.' },
+    signalRelay: { code:'N27', name:'Signal Relay', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "energy": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    surveyNetwork: { code:'N28', name:'Survey Network', kind:'Deckcraft', accent:'var(--data)', cost:{"energy": 1, "biomass": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    tacticalBriefing: { code:'N29', name:'Tactical Briefing', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "data": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    logisticsBriefing: { code:'N33', name:'Logistics Briefing', kind:'Deckcraft', accent:'var(--matter)', cost:{"matter": 2, "energy": 1}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    livingArchives: { code:'N34', name:'Living Archives', kind:'Deckcraft', accent:'var(--biomass)', cost:{"matter": 1, "biomass": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    exchangeProtocol: { code:'N30', name:'Exchange Protocol', kind:'Exchange', accent:'var(--gold)', cost:{"matter": 2, "biomass": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
+    barterNetwork: { code:'N31', name:'Barter Network', kind:'Exchange', accent:'var(--gold)', cost:{"biomass": 2, "data": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
+    clearingHouse: { code:'N32', name:'Clearing House', kind:'Exchange', accent:'var(--gold)', cost:{"energy": 1, "data": 2}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
   };
 
-  // Military-deck market cards (codes M01-M11). Buying one adds it to your military deck,
+  // Military-deck market cards (codes M01-M10). Buying one adds it to your military deck,
   // never your normal deck. Each battle your tactic hand is the four basic tactics plus
   // every military card you own; each card is usable once per battle.
   const MARKET_MILITARY = {
     railBattery: { code: 'M01', name: 'Rail Battery', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 5 }, attack: 2, shield: 0, text: '+2 hits this volley.' },
     deflectorGrid: { code: 'M02', name: 'Deflector Grid', kind: 'Military', military: true, accent: 'var(--red)', cost: { energy: 5 }, attack: 0, shield: 3, text: 'Prevent 3 hits this volley.' },
-    flakScreen: { code: 'M03', name: 'Flak Screen', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 5, biomass: 1 }, attack: 1, shield: 2, text: '+1 hit and prevent 2 hits this volley.' },
+    flakScreen: { code: 'M03', name: 'Flak Screen', kind: 'Military', military: true, accent: 'var(--red)', cost: {"matter": 1, "biomass": 5}, attack: 1, shield: 2, text: '+1 hit and prevent 2 hits this volley.' },
     torpedoSpread: { code: 'M05', name: 'Torpedo Spread', kind: 'Military', military: true, accent: 'var(--red)', cost: { energy: 5, data: 1 }, attack: 3, shield: 0, text: '+3 hits this volley.' },
     hardlightBulwark: { code: 'M06', name: 'Hardlight Bulwark', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 5, energy: 1 }, attack: 0, shield: 5, text: 'Prevent 5 hits this volley.' },
     phaseLance: { code: 'M07', name: 'Phase Lance', kind: 'Military', military: true, accent: 'var(--red)', cost: { energy: 6, data: 2 }, attack: 2, shield: 0, pierce: true, text: '+2 hits this volley. The opponent’s shields prevent none of your hits.' },
     novaBarrage: { code: 'M08', name: 'Nova Barrage', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 3, energy: 7 }, attack: 5, shield: 0, text: '+5 hits this volley.' },
     aegisLattice: { code: 'M09', name: 'Aegis Lattice', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 7, energy: 2 }, attack: 0, shield: 8, text: 'Prevent 8 hits this volley.' },
-    victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 1, energy: 2, data: 6 }, attack: 2, shield: 0, victoryPrestige: 2, text: '+2 hits this volley. If your side wins a decisive combat victory, gain 2 more permanent Prestige.' },
-    // Promoted from the card-evolution study (generated card E1-02, both 2026-11-16 runs).
-    torpedoBarrage: { code: 'M11', name: 'Torpedo Barrage', kind: 'Military', military: true, accent: 'var(--red)', cost: { energy: 6, biomass: 2, data: 2 }, attack: 3, shield: 3, text: '+3 hits and prevent 3 hits this volley.' }
+    victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 1, energy: 2, data: 6 }, attack: 2, shield: 0, victoryPrestige: 2, text: '+2 hits this volley. If your side wins a decisive combat victory against at least one enemy Fleet, gain 2 more permanent Prestige.' }
   };
   const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge'];
   const MARKET_CARDS = Object.fromEntries(Object.entries({ ...ADVANCED_CARDS, ...MARKET_MILITARY }).filter(([key]) => !RETIRED_MARKET_KEYS.includes(key)));
@@ -399,17 +389,16 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "order": "special",
     "tag": "foldedWarehouse",
-    "text": "Increase all resource capacities by 2 (maximum 15 each), draw two cards, then trash this card.",
+    "text": "Increase all resource capacities by 1 (maximum 15 each), then draw two cards.",
     "lore": "A fragment of the civilizations that came before.",
     "effect": {
       "limits": {
-        "matter": 2,
-        "energy": 2,
-        "biomass": 2,
-        "data": 2
+        "matter": 1,
+        "energy": 1,
+        "biomass": 1,
+        "data": 1
       },
-      "draw": 2,
-      "trashSelf": true
+      "draw": 2
     }
   },
   "cinderDrive": {
@@ -501,18 +490,17 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Folded Warehouse",
     "affinity": "Settlement",
-    "text": "Increase all resource capacities by 2 (maximum 15 each), draw two cards, then trash this card.",
+    "text": "Increase all resource capacities by 1 (maximum 15 each), then draw two cards.",
     "order": "special",
     "tag": "foldedWarehouse",
     "effect": {
       "limits": {
-        "matter": 2,
-        "energy": 2,
-        "biomass": 2,
-        "data": 2
+        "matter": 1,
+        "energy": 1,
+        "biomass": 1,
+        "data": 1
       },
-      "draw": 2,
-      "trashSelf": true
+      "draw": 2
     }
   },
   "keepersArchive": {
@@ -553,7 +541,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Crown of the Usurper",
     "affinity": "Military",
-    "text": "At the start of battle, before escapes, take control of one enemy Fleet. It fights for you and stays yours if it survives. Your Fleet component limit still applies.",
+    "text": "Before escapes, either side may take one enemy Fleet. It fights for you and stays yours if it survives. Requires room below five Fleets here and ten in your faction.",
     "relicAbility": "crown",
     "order": "special",
     "battleRelic": true,
@@ -709,12 +697,18 @@ function createGalacticReach(options = {}) {
     return `<span class="resource-dots corner-dots" role="img" aria-label="${label}">${chips}</span>`;
   }
 
+  // One Max card face for the market, relic choices and gallery. Callers supply art and price
+  // markup; the gallery has no live position, affordability marks or purchasing controls.
+  function maxCardFace(def, {name=def.name, text=def.text, illustration='', costMarkup='', note=''} = {}) {
+    return `<span class="card-type">${def.code?def.code+' · ':''}${def.military?'Military deck':def.kind}</span><span class="card-name">${name}</span>${def.resource?`<span class="card-gain" title="Converts for">${eachResourceGain(def.resource)?`<span class="gain-each">${eachResourceGain(def.resource)} each</span>`:resourceDots(def.resource)}</span>`:''}${illustration}<span class="card-effect">${resourceText(text)}</span><span class="card-icons" aria-hidden="true">${iconText(text)}</span><span class="card-footer"><small>${costMarkup?'Buy':'In play'}</small>${costMarkup}</span>${note?`<span class="card-limit-note">${esc(note)}</span>`:''}`;
+  }
+
   // Card data only, for the card gallery page: no galaxy, state, timers or storage.
   if (options.catalog === true) return {
     rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS,
     MARKET_SIZE, MARKET_COPIES, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
     // Shared, state-free presentation for the gallery's costs and card descriptions.
-    resourceDots, iconText, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel
+    resourceDots, iconText, maxCardFace, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel
   };
 
 
@@ -1002,6 +996,7 @@ function createGalacticReach(options = {}) {
       storage.setItem(SAVE_KEY,JSON.stringify(state));
     } catch (_) { historySaveFailed = true; }
     options.onSave?.({state,turnHistory,gameHistory});
+    $$('[data-faction-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.factionPlayer))));
     renderHistoryStatus();
   }
 
@@ -1167,6 +1162,12 @@ function createGalacticReach(options = {}) {
 
   function fleetCount(fleet) {
     return fleet ? (fleet.settler || 0) + (fleet.explorer || 0) + (fleet.fleet || 0) : 0;
+  }
+
+  // Rules #movement: five Fleets per faction per hex; civilians use no Fleet places.
+  // A stationary Move removes and returns the same ships, rather than adding them twice.
+  function canJoinFleet(coord, playerId, units, source = null) {
+    return (getFleet(coord,playerId)?.fleet || 0) + (source===coord ? 0 : units?.fleet || 0) <= MAX_FLEETS_PER_GROUP;
   }
 
   function fleetPower(fleet) {
@@ -1683,7 +1684,8 @@ function createGalacticReach(options = {}) {
     return travelSearch(source,movementEdges,range,next=>!cannotAttack||!hostileAt(next,player),current=>current===source||!hostileAt(current,player));
   }
   function reachableFrom(source,player,range,cannotAttack=false,movingFleet=null) {
-    return [...movementRoutes(source,player,range,cannotAttack).keys()];
+    const moving=movingFleet || fleetGroup(getFleet(source,player),'ships');
+    return [...movementRoutes(source,player,range,cannotAttack).keys()].filter(at=>canJoinFleet(at,player,moving,source));
   }
   // Public travel distance for planning only. Probe keeps ordinary hex distance.
   let travelMetricLinks=null,travelMetricCache=new Map();
@@ -1788,7 +1790,7 @@ function createGalacticReach(options = {}) {
     const relics = position.players[playerId].relicsExcavated || 0;
     const combat = position.players[playerId].combatVictories || 0;
     const cards = position.players[playerId].cardPrestige || 0;
-    // Rules #victory: each decisive combat victory scores 2 Prestige (1 before this package).
+    // Rules #victory: only qualifying victories are stored in combatVictories.
     return {colonies:3*colonies,expansionBonus,relics:2*relics,combat:COMBAT_VICTORY_PRESTIGE*combat,cards,total:3*colonies+2*relics+COMBAT_VICTORY_PRESTIGE*combat+cards};
   }
 
@@ -2195,7 +2197,7 @@ function createGalacticReach(options = {}) {
           :coords.filter(at=>!hostileAt(at,seat)&&(fleetCount(getFleet(at,seat))||state.planets[at].owner===seat&&(state.planets[at].hasColony||state.planets[at].upgrade==='starbase')));
         for(const [source,group] of Object.entries(state.fleets))for(const units of relicGroups(group[seat])) {
           if(ability==='compass'&&!units.explorer)continue;
-          for(const destination of destinations)if(source!==destination&&(ability==='compass'||hexDistance(source,destination)<=6))add({source,destination,units});
+          for(const destination of destinations)if(source!==destination&&(ability==='compass'||hexDistance(source,destination)<=6)&&canJoinFleet(destination,seat,units,source))add({source,destination,units});
         }
       } else if(ability==='gravity') {
         for(const [source,group] of Object.entries(state.fleets))for(const [owner,fleet] of Object.entries(group)) {
@@ -2207,7 +2209,7 @@ function createGalacticReach(options = {}) {
             if(at!==source&&boardHas(at)&&hexDistance(source,at)<=3&&!hasBuilding(state.planets[at])&&!Object.entries(state.fleets[at]||{}).some(([owner,fleet])=>+owner!==seat&&fleetCount(fleet)))destinations.push(at);
           }
           for(const destination of destinations)
-            for(const units of relicGroups(fleet,true))add({owner:+owner,source,destination,units});
+            for(const units of relicGroups(fleet,true))if(canJoinFleet(destination,+owner,units,source))add({owner:+owner,source,destination,units});
         }
       }
     }
@@ -2280,10 +2282,10 @@ function createGalacticReach(options = {}) {
       const ability=ALL_CARDS[card.key]?.relicAbility;
       const add=choice=>actions.push({type:'combat_relic',card:card.id,ability,...choice});
       if(b.stage==='opening'&&!b.relicDone?.[side]) {
-        if(ability==='crown'&&canPlaceShip(seat,'fleet')&&aliveCombatPieces(b[`${other}Pieces`]).some(piece=>piece.type==='fleet'))add({});
+        if(ability==='crown'&&canPlaceShip(seat,'fleet')&&canJoinFleet(b.coord,seat,{fleet:1})&&aliveCombatPieces(b[`${other}Pieces`]).some(piece=>piece.type==='fleet'))add({});
         if(ability==='eclipse')for(const tactic of Object.keys(b.hands[other]).sort())if(b.hands[other][tactic]>0)add({tactic});
         if(ability==='horizon'&&side==='defender')for(const [source,group] of Object.entries(state.fleets))if(source!==b.coord&&hexDistance(source,b.coord)<=6)
-          for(const units of relicGroups(group[seat]))add({source,units});
+          for(const units of relicGroups(group[seat]))if(canJoinFleet(b.coord,seat,units,source))add({source,units});
       } else if(b.stage==='tactic'&&b.commitments[side]===null) {
         if(ability==='warsong')for(const tactic of [...new Set(b.used[side])].sort())add({tactic});
         if(ability==='silent'&&!b.silent?.[side])add({});
@@ -2292,7 +2294,7 @@ function createGalacticReach(options = {}) {
         const available=type=>Math.min(3,lost[type],RELIC_SHIP_CAPS[type]-countPlacedShips(seat,type));
         for(const [destination,planet] of Object.entries(state.planets))if(planet.owner===seat&&planet.upgrade==='starbase'&&!hostileAt(destination,seat))
           for(let fleet=0;fleet<=available('fleet');fleet++)for(let explorer=0;explorer<=available('explorer');explorer++)for(let settler=0;settler<=available('settler');settler++)
-            if(fleet+explorer+settler>0&&fleet+explorer+settler<=3)add({destination,units:{settler,explorer,fleet}});
+            if(fleet+explorer+settler>0&&fleet+explorer+settler<=3&&canJoinFleet(destination,seat,{fleet}))add({destination,units:{settler,explorer,fleet}});
       }
     }
     return actions;
@@ -2383,7 +2385,11 @@ function createGalacticReach(options = {}) {
     const actions=draft?relicDraftActions(seat):relicOperations(seat);
     let best=null,value=0;
     for(const a of actions){const score=relicAiValue(seat,a);if(score>value){best=a;value=score;}}
-    return best?applyRelicAction(seat,best):false;
+    if(!best||!applyRelicAction(seat,best))return false;
+    // Reservoir drafts are several decisions within one action. Local rivals
+    // need another timer after opening or shifting, just like headless callers.
+    if(state.pendingRelic?.playerId===seat&&seat!==ME)scheduleAiTurn('operations',runAiOperation,650);
+    return true;
   }
 
   let relicChoiceCard=null,relicChoiceBattle=false,relicChoiceChosen=false,reservoirCommitting=false;
@@ -2391,6 +2397,7 @@ function createGalacticReach(options = {}) {
   let relicMapDraft=null;
   function relicMapTargets() {
     if(!relicMapDraft)return [];
+    if(relicMapDraft.ability==='phoenix')return [...new Set(availableRelicChoices().filter(a=>a.card===relicChoiceCard).map(a=>a.destination))];
     const d=relicMapDraft,first=d.ability==='horizon'?'destination':'source',second=first==='source'?'destination':'source';
     const actions=availableRelicChoices();
     return [...new Set(actions.filter(a=>!d.anchor||a[first]===d.anchor).map(a=>a[d.anchor?second:first]))];
@@ -2398,7 +2405,8 @@ function createGalacticReach(options = {}) {
   function chooseRelicMapHex(coord) {
     const d=relicMapDraft;if(!d)return false;
     if(!relicMapTargets().includes(coord)){toast('Choose a highlighted hex.');return true;}
-    if(!d.anchor)d.anchor=coord;else d.target=coord;
+    if(d.ability==='phoenix'){d.anchor=coord;d.choice=null;}
+    else if(!d.anchor)d.anchor=coord;else d.target=coord;
     render();return true;
   }
   function renderRelicMap() {
@@ -2406,6 +2414,7 @@ function createGalacticReach(options = {}) {
     if(!panel){panel=document.createElement('section');panel.id='relic-map-controls';panel.className='relic-map-controls';panel.setAttribute('aria-label','Relic map targeting');$('.board-stage').appendChild(panel);}
     panel.hidden=!relicMapDraft;
     if(!relicMapDraft)return;
+    if(relicMapDraft.ability==='phoenix'){renderPhoenixMap(panel);return;}
     const d=relicMapDraft,first=d.ability==='horizon'?'destination':'source',second=first==='source'?'destination':'source';
     const card=state.players[ME].hand.find(c=>c.id===relicChoiceCard);
     const actions=availableRelicChoices().filter(a=>(!d.anchor||a[first]===d.anchor)&&(!d.target||a[second]===d.target));
@@ -2415,6 +2424,22 @@ function createGalacticReach(options = {}) {
     $('#relic-map-reset').onclick=()=>{d.anchor=null;d.target=null;render();};
     $('#relic-map-cancel').onclick=()=>{relicMapDraft=null;relicChoiceCard=null;clearAction();render();};
     if(d.target)$('#relic-map-confirm').onclick=()=>{const chosen=actions[Number($('#relic-map-units').value)];if(!chosen)return;relicMapDraft=null;relicChoiceCard=null;clearAction();applyRelicAction(ME,chosen);render();};
+    if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
+  }
+  function renderPhoenixMap(panel) {
+    const d=relicMapDraft;
+    const actions=availableRelicChoices().filter(a=>a.card===relicChoiceCard&&(!d.anchor||a.destination===d.anchor))
+      .sort((a,b)=>fleetCount(b.units)-fleetCount(a.units)||(b.units.fleet-a.units.fleet)||(b.units.settler-a.units.settler));
+    if(!actions.length){relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;panel.hidden=true;return;}
+    const selected=Math.max(0,actions.findIndex(a=>sameRelicCommand(a,d.choice)));
+    panel.innerHTML=`<strong>Phoenix Crucible · After battle</strong><span role="status">${d.anchor?`Rebuild at ${esc(nameForCoord(d.anchor))} (${esc(d.anchor)}). Choose ships, then confirm.`:'Battle finished. Pick a glowing friendly Shipyard hex to rebuild your lost ships.'}</span>${d.anchor?`<label for="relic-map-units">Ships to rebuild</label><select id="relic-map-units" aria-label="Ships to rebuild">${actions.map((a,i)=>`<option value="${i}" ${i===selected?'selected':''}>${esc(formatFleet(a.units))}</option>`).join('')}</select><button type="button" class="button button-primary" id="relic-map-confirm">Rebuild ships</button><button type="button" class="button" id="relic-map-reset">Choose another hex</button>`:''}<button type="button" class="button" id="phoenix-skip">Skip recovery · keep card</button>`;
+    const clear=()=>{relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;};
+    $('#phoenix-skip').onclick=()=>{clear();applyCombatAction(ME,{type:'combat_continue'});};
+    if(d.anchor){
+      $('#relic-map-units').onchange=()=>{d.choice=actions[Number($('#relic-map-units').value)];};
+      $('#relic-map-reset').onclick=()=>{d.anchor=null;d.choice=null;render();};
+      $('#relic-map-confirm').onclick=()=>{const chosen=actions[Number($('#relic-map-units').value)];if(chosen){clear();applyCombatAction(ME,chosen);}};
+    }
     if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
   }
   function relicCardMode(cardId) {
@@ -2460,8 +2485,8 @@ function createGalacticReach(options = {}) {
     const oldPositions=new Map([...dialog.querySelectorAll('.card-choice-row')].map(row=>[row.dataset.row,row.scrollLeft]));
     dialog.dataset.card=relicChoiceCard;dialog.dataset.mode=mode;
     $('#relic-card-title').textContent=ALL_CARDS[card.key].name;
-    $('#relic-card-help').textContent=mode==='oracle'?'Browse all market designs. Buy one available deck copy at normal cost; normal cards enter your hand.':mode==='keepers'?'Choose a face-up market card, then choose how to reduce its price by two.':'Select up to two other cards In play to return to your hand.';
-    const offers=mode==='oracle'?Object.keys(MARKET_CARDS).map(key=>({key})):mode==='keepers'?[...new Map(state.market.map(c=>[c.key,c])).values()]:player.inPlay.filter(c=>c.id!==relicChoiceCard);
+    $('#relic-card-help').textContent=mode==='oracle'?'Browse designs with a copy left in a market deck. Buy one at normal cost; normal cards enter your hand.':mode==='keepers'?'Choose a face-up market card, then choose how to reduce its price by two.':'Select up to two other cards In play to return to your hand.';
+    const offers=mode==='oracle'?(network?state.oracleMarketKeys||[]:[...new Set(Object.values(state.marketDecks).flat().map(c=>c.key))].sort()).filter(key=>MARKET_CARDS[key]).map(key=>({key})):mode==='keepers'?[...new Map(state.market.map(c=>[c.key,c])).values()]:player.inPlay.filter(c=>c.id!==relicChoiceCard);
     const tiers=mode==='echoes'?[{id:'in-play',name:'In play'}]:MARKET_TIERS;
     $('#relic-card-options').innerHTML=tiers.map(tier=>{
       const cards=offers.filter(c=>mode==='echoes'||marketTier(c.key)===tier.id);
@@ -2509,6 +2534,13 @@ function createGalacticReach(options = {}) {
   function renderRelicChoice() {
     if(headless||replayMode)return;
     const dialog=$('#relic-action-dialog');if(!dialog)return;
+    const recovery=state.pendingCombat?.stage==='aftermath'?combatActions(ME).find(a=>a.ability==='phoenix'):null;
+    if(recovery){
+      relicChoiceBattle=true;relicChoiceCard=recovery.card;
+      if(relicMapDraft?.ability!=='phoenix')relicMapDraft={ability:'phoenix',anchor:null,choice:null};
+      if(dialog.open)dialog.close();closeRelicCards();renderRelicMap();renderBoard();return;
+    }
+    if(relicMapDraft?.ability==='phoenix'){relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;}
     if(state.pendingRelic?.playerId===ME){relicChoiceCard=state.pendingRelic.card;relicChoiceBattle=false;}
     if(!relicChoiceBattle&&!relicChoiceCard){relicMapDraft=null;renderRelicMap();if(dialog.open)dialog.close();closeRelicCards();return;}
     const actions=availableRelicChoices();
@@ -2926,7 +2958,7 @@ function createGalacticReach(options = {}) {
     const sourceFleet = getFleet(source,playerId);
     const sourceSnapshot = options.units ? moveSelection(sourceFleet,options) : fleetGroup(sourceFleet,options.moveGroup || 'all');
     if (!sourceSnapshot) return false;
-    if (state.pendingCombat || !sourceFleet || !fleetCount(sourceSnapshot)) return false;
+    if (state.pendingCombat || !sourceFleet || !fleetCount(sourceSnapshot) || !canJoinFleet(destination,playerId,sourceSnapshot,source)) return false;
     Object.keys(SHIP_STATS).forEach(type => { sourceFleet[type] = Math.max(0,(sourceFleet[type] || 0) - (sourceSnapshot[type] || 0)); });
     if (!fleetCount(sourceFleet)) {
       delete state.fleets[source][playerId];
@@ -3010,15 +3042,15 @@ function createGalacticReach(options = {}) {
   }
 
   function findRetreat(coord, playerId, preferred = null) {
-    const count=fleetCount(getFleet(coord,playerId));
-    const legal=key=>adjacentKeys(coord).includes(key) && !hostileAt(key,playerId);
+    const survivors=getFleet(coord,playerId);
+    const legal=key=>adjacentKeys(coord).includes(key) && !hostileAt(key,playerId) && canJoinFleet(key,playerId,survivors);
     if (preferred && legal(preferred)) return preferred;
     return adjacentKeys(coord).find(legal) || null;
   }
 
   function retreatFleet(coord, destination, playerId) {
     const fleet = getFleet(coord,playerId);
-    if (!fleet || !destination || !adjacentKeys(coord).includes(destination) || hostileAt(destination,playerId)) return false;
+    if (!fleet || !destination || !adjacentKeys(coord).includes(destination) || hostileAt(destination,playerId) || !canJoinFleet(destination,playerId,fleet)) return false;
     const target = ensureFleet(destination,playerId);
     Object.keys(SHIP_STATS).forEach(type => { target[type] += fleet[type]; });
     delete state.fleets[coord][playerId];
@@ -3125,7 +3157,7 @@ function createGalacticReach(options = {}) {
     if (winnerSide) {
       const loserSide=winnerSide==='attacker'?'defender':'attacker';
       const enemyUnits=b[`${loserSide}Pieces`].filter(piece=>SHIP_STATS[piece.type]);
-      if (enemyUnits.length && enemyUnits.every(piece=>piece.damage>=piece.hull) && b.escapedUnits?.[loserSide]===0) {
+      if (enemyUnits.some(piece=>piece.type==='fleet') && enemyUnits.every(piece=>piece.damage>=piece.hull) && b.escapedUnits?.[loserSide]===0) {
         prestigeWinner=b[`${winnerSide}Id`];
         const player=state.players[prestigeWinner];
         player.combatVictories=(player.combatVictories||0)+1;
@@ -3484,7 +3516,7 @@ function createGalacticReach(options = {}) {
     const fleet = getFleet(coord,playerId);
     if (!planet || planet.owner !== playerId) return false;
     if (type === 'explorer' ? !canLaunchExplorer(playerId,coord) : planet.upgrade !== 'starbase') return false;
-    if (!canPlaceShip(playerId,type) || !canAfford(player,discountedCost(SHIP_STATS[type].cost,discountResource),0,0,discountEnergy)) return false;
+    if (!canPlaceShip(playerId,type) || !canJoinFleet(coord,playerId,{[type]:1}) || !canAfford(player,discountedCost(SHIP_STATS[type].cost,discountResource),0,0,discountEnergy)) return false;
     if (dryRun) return true;
     payCost(player,discountedCost(SHIP_STATS[type].cost,discountResource),0,0,discountEnergy);
     ensureFleet(coord,playerId)[type] += 1;
@@ -3559,6 +3591,27 @@ function createGalacticReach(options = {}) {
 
   // Protect a concrete scoring/defense opportunity, rather than reserving a full
   // excavation payment indefinitely for an Explorer many turns from any known site.
+  function aiNearbySettlement(playerId) {
+    const p=state.players[playerId],orders=aiCards(playerId).filter(c=>ALL_CARDS[c.key].order==='colonize');
+    if(!orders.length)return null;
+    const cost={biomass:Math.min(...orders.map(c=>colonyTerms(ALL_CARDS[c.key].tag,false).biomass))};
+    const cards=p.hand.filter(c=>ALL_CARDS[c.key].order==='move'),routes=new Map();
+    for(const [source,groups] of Object.entries(state.fleets))if(groups[playerId]?.settler){
+      const ships=fleetGroup(groups[playerId],'ships');
+      for(const world of state.clusters.filter(c=>c.kind==='world'&&state.planets[c.center].owner===null&&!hasBuilding(state.planets[c.center]))){
+        if(aiThreat(playerId,ships,world.center,source)>.3)continue;
+        if(source===world.center)return cost;
+        for(const card of cards){
+          const range=movementRange(ships,card);
+          if(travelDistance(source,world.center)>range)continue;
+          const path=aiPath(source,world.center,playerId,ships,avoidsHostile(ALL_CARDS[card.key].tag),range,routes);
+          if(path&&pathMovementCost(source,path)<=range)return cost;
+        }
+      }
+    }
+    return null;
+  }
+
   function aiImmediateProtection(playerId) {
     const p=state.players[playerId],keep={matter:0,energy:0,biomass:0,data:0};
     if(p.strategy==='militaryFocused') {
@@ -3568,6 +3621,8 @@ function createGalacticReach(options = {}) {
     }
     const colony=findColonizeTarget(playerId);
     if(colony&&aiCards(playerId).some(c=>ALL_CARDS[c.key].order==='colonize'))keep.biomass=state.planets[colony].owner===null?COLONY_LIFE_COST:1;
+    const nearby=aiNearbySettlement(playerId);
+    if(nearby)keep.biomass=Math.max(keep.biomass,nearby.biomass);
     if(Object.entries(state.planets).some(([coord,planet])=>planet.special==='relic'&&!planet.relicClaimed&&getFleet(coord,playerId)?.explorer&&relicKnown(state.clusters[planet.cluster],playerId)))Object.assign(keep,EXCAVATION_COST,{biomass:keep.biomass});
     if(aiColonyDefense(playerId).some(d=>d.needed>0))RESOURCES.forEach(r=>{keep[r]=Math.max(keep[r],SHIP_STATS.fleet.cost[r]||0);});
     if(!controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase'))Object.assign(keep,STRUCTURES.starbase.cost);
@@ -3795,7 +3850,8 @@ function createGalacticReach(options = {}) {
       }
     }
     if(state.phase==='operations'&&!p.passed&&(state.pendingConstruct||aiConstructCard(p))){
-      for(const build of chooseAiBuild(playerId,true).filter(b=>b.score>=28))goals.push({kind:'build',build:build.kind,coord:build.coord,cost:build.cost,priority:85+Math.min(85,build.score)*.3});
+      const investment=aiBuyInvestment(playerId),settlement=aiNearbySettlement(playerId);
+      for(const build of chooseAiBuild(playerId,true).filter(b=>b.score>=28))goals.push({kind:'build',build:build.kind,coord:build.coord,cost:build.cost,keep:build.urgent?undefined:investment?.cost||settlement||undefined,priority:85+Math.min(85,build.score)*.3});
     }
     if(state.pendingConstruct)return goals;
     if(controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')){
@@ -3941,6 +3997,26 @@ function createGalacticReach(options = {}) {
     return RESOURCES.every(r=>p.resources[r]-(moduleCost[r]||0)>=Math.min(keep[r]||0,p.resources[r]))&&buyCapacity(playerId);
   }
 
+  // #rival-cards: keep an already-payable investment through discretionary builds.
+  // Recompute from held stock, public offers and our unordered cards each decision.
+  function aiBuyInvestment(playerId) {
+    const p=state.players[playerId];
+    if(!controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')
+      ||!aiCards(playerId).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2)
+      ||p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(playerId).forward)return null;
+    const keep=aiImmediateProtection(playerId);
+    const budget=cost=>Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)+Math.min(keep[r]||0,p.resources[r])]));
+    const card=marketOffers().map(card=>({key:card.key,score:aiBuyValue(playerId,card.key),cost:purchaseCost(p,card.key)}))
+      .filter(c=>c.score>=18&&canAfford(p,budget(c.cost))).sort((a,b)=>b.score-a.score)[0];
+    if(card)return {key:card.key,cost:budget(card.cost)};
+    const target=aiTargetCard(playerId),cost=storageUpgradeCost(playerId);
+    if(target&&aiBuyValue(playerId,target.key)>=18&&aiInvestmentHorizon()>=3
+      &&state.capacitySupply>0&&!aiUnplayedModules(playerId)
+      &&RESOURCES.some(r=>(purchaseCost(p,target.key)[r]||0)>resourceLimits(playerId)[r])
+      &&canAfford(p,budget(cost)))return {key:'capacityModule',cost:budget(cost)};
+    return null;
+  }
+
   function aiUseResources(player, exceptCardId, desiredCost = {}) {
     const plan=aiFundingPlan(player,exceptCardId,desiredCost);
     if (!plan) return false;
@@ -3974,7 +4050,7 @@ function createGalacticReach(options = {}) {
   }
 
   // Fixed browser-policy parameters, also frozen with each simulation candidate.
-  const FOCUSED_MILITARY_POLICY = Object.freeze({"minRaid":2,"maxRaid":10,"margin":0,"preferFullGroup":true,"earlyRaidUntil":null,"distancePenalty":8,"countPenalty":0,"maxRisk":1,"productionFloor":0,"doctrineBuy":0,"doctrinePlay":6,"leaderPressure":0.15,"rallyScore":80,"returnScore":75,"openingEconomy":105,"reserveOpening":true,"openingMoves":2,"moveBeforeSettler":true,"deferOpeningBuys":true,"immediateSmallRaid":true,"enemyRange":3,"escapePenalty":40});
+  const FOCUSED_MILITARY_POLICY = Object.freeze({"minRaid":2,"maxRaid":5,"margin":0,"preferFullGroup":true,"earlyRaidUntil":null,"distancePenalty":8,"countPenalty":0,"maxRisk":1,"productionFloor":0,"doctrineBuy":0,"doctrinePlay":6,"leaderPressure":0.15,"rallyScore":80,"returnScore":75,"openingEconomy":105,"reserveOpening":true,"openingMoves":2,"moveBeforeSettler":true,"deferOpeningBuys":true,"immediateSmallRaid":true,"enemyRange":3,"escapePenalty":40});
 
   // #military-focused-rival: founding the second Colony ends expansion permanently.
   // originalFounder survives conquest, so this plan needs no hidden policy state.
@@ -3993,22 +4069,27 @@ function createGalacticReach(options = {}) {
       const yard=yards.find(([,p])=>p.cluster===world.id);
       const site=!yard&&world.coords.filter(coord=>canBuildStructureAt(playerId,coord,'starbase'))
         .sort((a,b)=>hexDistance(a,'0,0')-hexDistance(b,'0,0')||aiCompareCoords(a,b,playerId))[0];
-      if(site)options.push({kind:'starbase',coord:site,score:100});
+      if(site)options.push({kind:'starbase',coord:site,score:100,urgent:true});
       for(const coord of world.coords)if(coord!==site&&canBuildStructureAt(playerId,coord,'harvester')) {
         const resource=state.planets[coord].type;
         const supply=forward&&['matter','energy'].includes(resource)&&income[resource]<FOCUSED_MILITARY_POLICY.productionFloor;
         const opening=!forward&&FOCUSED_MILITARY_POLICY.openingEconomy&&['data','biomass'].includes(resource)&&income[resource]===0;
-        options.push({kind:'harvester',coord,score:opening?FOCUSED_MILITARY_POLICY.openingEconomy+(resource==='data'?1:0):!forward?25:supply?74:income[resource]===0?72:50+Math.max(0,4-income[resource])*3});
+        options.push({kind:'harvester',coord,score:opening?FOCUSED_MILITARY_POLICY.openingEconomy+(resource==='data'?1:0):!forward?25:supply?74:income[resource]===0?72:50+Math.max(0,4-income[resource])*3,urgent:Boolean(opening)});
       }
       if(!yard)continue;
-      if(!forward&&!countPlacedShips(playerId,'settler')&&canPlaceShip(playerId,'settler'))options.push({kind:'settler',coord:yard[0],score:90});
-      if(world===forward&&canPlaceShip(playerId,'fleet'))options.push({kind:'fleet',coord:yard[0],score:68});
+      if(!forward&&!countPlacedShips(playerId,'settler')&&canPlaceShip(playerId,'settler'))options.push({kind:'settler',coord:yard[0],score:90,urgent:true});
+      if(world===forward&&canPlaceShip(playerId,'fleet')&&canJoinFleet(yard[0],playerId,{fleet:1})){
+        const urgent=aiColonyDefense(playerId).some(d=>d.needed>0&&travelDistance(yard[0],d.coord)<=6&&(state.fleets[yard[0]]?.[playerId]?.fleet||0)<d.attackers+1);
+        options.push({kind:'fleet',coord:yard[0],score:68,urgent});
+      }
     }
     return options;
   }
 
   function aiFocusedMilitaryBuildCost(playerId) {
-    const build=aiFocusedMilitaryBuildOptions(playerId).sort((a,b)=>b.score-a.score)[0];
+    // Purchase protection covers actual opening/defense needs. A routine future
+    // Fleet is not a second bill added on top of the held card payment.
+    const build=aiFocusedMilitaryBuildOptions(playerId).filter(b=>b.urgent).sort((a,b)=>b.score-a.score)[0];
     return build?{...(SHIP_STATS[build.kind]?.cost||STRUCTURES[build.kind].cost)}:{};
   }
 
@@ -4045,7 +4126,7 @@ function createGalacticReach(options = {}) {
       options.push({kind:'harvester',coord,score:planet.type==='data'&&!income.data&&state.round<=2?53:shortage&&payback>=3?(maxbot?28:10)+shortage*(maxbot?3:7)+(economy?4:0):maxbot?-1:1});
       const localYard=maxbot&&clusterHasColony(playerId,planet.cluster)&&!yards.some(([,yard])=>yard.cluster===planet.cluster);
       const forward=yards.length<2 && colonyPlanets(playerId).some(([center])=>state.planets[center].cluster===planet.cluster) && yards.every(([y])=>hexDistance(y,coord)>6);
-      if (canBuildStructureAt(playerId,coord,'starbase')) options.push({kind:'starbase',coord,score:!yards.length?50+(!p.initialShipyardCoord&&coord===aiInitialShipyard(playerId)? .1:0):localYard?58:forward?military?15:10:0});
+      if (canBuildStructureAt(playerId,coord,'starbase')) options.push({kind:'starbase',coord,score:!yards.length?50+(!p.initialShipyardCoord&&coord===aiInitialShipyard(playerId)? .1:0):localYard?58:forward?military?15:10:0,urgent:!yards.length});
     }
     for (const [coord] of yards) {
       const group=state.fleets[coord]?.[playerId]||{};
@@ -4054,7 +4135,7 @@ function createGalacticReach(options = {}) {
       const urgent=defense.filter(d=>d.needed>0&&travelDistance(coord,d.coord)<=6).sort((a,b)=>travelDistance(coord,a.coord)-travelDistance(coord,b.coord))[0];
       const desired=maxbot&&maxBotLate(playerId)?8:military?5:enemyFleets?Math.min(3,colonyPlanets(playerId).length):0;
       const alreadyStaging=urgent&&(group.fleet||0)>=urgent.attackers+1;
-      if (canPlaceShip(playerId,'fleet') && (urgent&&!alreadyStaging||fleets<desired)) options.push({kind:'fleet',coord,score:urgent&&!alreadyStaging?85-travelDistance(coord,urgent.coord)*3:military?30:27});
+      if (canPlaceShip(playerId,'fleet') && canJoinFleet(coord,playerId,{fleet:1}) && (urgent&&!alreadyStaging||fleets<desired)) options.push({kind:'fleet',coord,score:urgent&&!alreadyStaging?85-travelDistance(coord,urgent.coord)*3:military?30:27,urgent:Boolean(urgent&&!alreadyStaging)});
     }
     }
     const card=aiConstructCard(p),fundingByCost=new Map();
@@ -4066,7 +4147,20 @@ function createGalacticReach(options = {}) {
       if(!fundingByCost.has(costKey))fundingByCost.set(costKey,aiFundingPlan(p,state.pendingConstruct?null:card?.id,build.cost));
       build.funding=fundingByCost.get(costKey);
     }
-    const ranked=options.filter(b=>b.score>2).sort((a,b)=>b.score-a.score||aiCompareCoords(a.coord,b.coord,playerId));
+    const investment=aiBuyInvestment(playerId),settlement=aiNearbySettlement(playerId);
+    const keepsInvestment=build=>{
+      if(!investment&&!settlement||build.urgent||!build.funding)return true;
+      const funds={...p.resources};
+      for(const step of build.funding.steps) {
+        if(step.type==='bank'){funds[step.giveType]-=bankTradeRate(playerId,step.giveType);funds[step.getType]++;}
+        else {const gain=conversionGain(p.hand.find(c=>c.id===step.card));RESOURCES.forEach(r=>{funds[r]=Math.min(limits[r],funds[r]+(gain[r]||0));});}
+      }
+      RESOURCES.forEach(r=>{funds[r]-=build.cost[r]||0;});
+      const payment={...(investment?.cost||{})};
+      if(settlement)payment.biomass=Math.max(payment.biomass||0,Math.min(p.resources.biomass,settlement.biomass));
+      return canAfford({resources:funds},payment);
+    };
+    const ranked=options.filter(b=>b.score>2&&keepsInvestment(b)).sort((a,b)=>b.score-a.score||aiCompareCoords(a.coord,b.coord,playerId));
     return (!yards.length?ranked[0]:ranked.find(b=>b.funding)||ranked[0])||null;
   }
 
@@ -4139,7 +4233,9 @@ function createGalacticReach(options = {}) {
             if(count<5&&policy.immediateSmallRaid&&travelDistance(source,at)>movementRange(hunters,card))continue;
             if(!aiCanFight(playerId,hunters,at))continue;
             const turns=Math.ceil(travelDistance(source,at)/movementRange(hunters,card));
-            const value=125-fleetPower(enemy)*4-(yardDefense?12:0)-(escape?(policy.escapePenalty??40):0)-turns*policy.distancePenalty-count*policy.countPenalty;
+            // #military-focused-rival: civilians alone cannot earn combat Prestige.
+            const objective=enemy.fleet?24:-12*Math.max(1,turns);
+            const value=125+objective-fleetPower(enemy)*4-(yardDefense?12:0)-(escape?(policy.escapePenalty??40):0)-turns*policy.distancePenalty-count*policy.countPenalty;
             if(add(source,hunters,at,value,'ships',cannotAttack,policy.maxRisk,count<5&&policy.immediateSmallRaid))break;
           }
         }
@@ -4161,11 +4257,14 @@ function createGalacticReach(options = {}) {
     const targets=[],defense=aiColonyDefense(playerId);
     const add=(source,moving,goal,value,moveGroup,cannotAttack,maxRisk=Infinity,immediateOnly=false)=>{
       if (source===goal) return;
-      value+=moveGroup==='ships'?(p.strategy==='militaryFocused'?FOCUSED_MILITARY_POLICY.leaderPressure:1)*(aiLeaderPressure(playerId,state.planets[goal]?.owner)+Math.max(0,...Object.keys(state.fleets[goal]||{}).map(owner=>aiLeaderPressure(playerId,+owner)))):0;
+      // A leader owning and occupying the same hex is one target, not two bonuses.
+      value+=moveGroup==='ships'?(p.strategy==='militaryFocused'?FOCUSED_MILITARY_POLICY.leaderPressure:1)*Math.max(aiLeaderPressure(playerId,state.planets[goal]?.owner),0,...Object.keys(state.fleets[goal]||{}).map(owner=>aiLeaderPressure(playerId,+owner))):0;
       const range=movementRange(moving,card),path=aiPath(source,goal,playerId,moving,cannotAttack,range,routeCache);
       if (!path?.length) return;
       const segment=[];let spent=0,previous=source;
       for(const at of path){const cost=portalExit(previous)===at?PORTAL_MOVEMENT_COST:1;if(spent+cost>range)break;segment.push(at);spent+=cost;previous=at;if(hostileAt(at,playerId))break;}
+      if(!segment.length)return;
+      while(segment.length&&!canJoinFleet(segment.at(-1),playerId,moving,source))segment.pop();
       if(!segment.length)return;
       const destination=segment[segment.length-1],pathCost=pathMovementCost(source,path);
       if(immediateOnly&&(pathCost>range||destination!==goal))return;
@@ -4192,7 +4291,11 @@ function createGalacticReach(options = {}) {
       if (f.fleet) for (const d of defense.filter(d=>d.needed&&d.coord!==source)) {
         const held=defense.find(x=>x.coord===source&&x.attackers),spare=held?Math.max(0,f.fleet-held.attackers-1):f.fleet;
         if (!spare) continue;
-        add(source,{settler:0,explorer:0,fleet:Math.min(spare,d.needed)},d.coord,100,'ships',false);
+        const reinforcing={settler:0,explorer:0,fleet:Math.min(spare,d.needed)};
+        // Use the retreat threshold on the combined defense too. Sending the same
+        // insufficient force back after withdrawing only wastes another Move.
+        if(aiThreat(playerId,reinforcing,d.coord,source)>.6)continue;
+        add(source,reinforcing,d.coord,100,'ships',false);
       }
       if (fleetCount(ships) && danger>.6) {
         // Retreat is a normal Move. Prefer a defended hex or merging with allies.
@@ -4220,7 +4323,19 @@ function createGalacticReach(options = {}) {
           if (capture && !ships.fleet && !captureFleetAt(c.center,playerId)) continue;
           if (capture && !military && !aiLeaderPressure(playerId,planet.owner)&&calculatePrestige(planet.owner)<victoryTarget()*.8 && state.clusters.some(w=>w.kind==='world'&&state.planets[w.center].owner===null)) continue;
           if (groups.some(([at,other])=>at!==source&&other[playerId].settler&&travelDistance(at,c.center)<travelDistance(source,c.center))) continue;
-          add(source,ships,c.center,42+(expansion?5:0)+(capture?military?8:2:0),'ships',avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag));
+          const plan=add(source,ships,c.center,42+(expansion?5:0)+(capture?military?8:2:0),'ships',avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag));
+          if(plan){
+            const path=aiPath(source,c.center,playerId,ships,avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag),movementRange(ships,card),routeCache);
+            const turns=Math.ceil(pathMovementCost(source,path)/movementRange(ships,card));
+            plan.colonyCapture=capture;
+            if(capture)plan.score-=4*Math.max(0,turns-1);
+            else if(plan.destination===c.center&&aiThreat(playerId,ships,c.center,source)<=.3){
+              const income=aiIncome(playerId),limits=resourceLimits(playerId);
+              const forecast={...p,resources:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(limits[r],p.resources[r]+income[r])]))};
+              // This forecast chooses a route only; actual actions still pay from stock.
+              plan.readySettlement=p.hand.some(order=>ALL_CARDS[order.key].order==='colonize'&&aiFundingPlan(forecast,card.id,{biomass:colonyTerms(ALL_CARDS[order.key].tag,false).biomass}));
+            }
+          }
         }
       } else if (hunters) {
         for (const [at,other] of Object.entries(state.fleets)) {
@@ -4245,7 +4360,8 @@ function createGalacticReach(options = {}) {
 
       }
     }
-    return targets.filter(t=>t.score>0).sort((a,b)=>b.score-a.score||aiCompareCoords(a.source,b.source,playerId)||aiCompareCoords(a.goal,b.goal,playerId))[0]||null;
+    const readySettlement=targets.some(t=>t.readySettlement&&t.score>0);
+    return targets.filter(t=>t.score>0&&(!readySettlement||!t.colonyCapture||t.destination===t.goal)).sort((a,b)=>b.score-a.score||aiCompareCoords(a.source,b.source,playerId)||aiCompareCoords(a.goal,b.goal,playerId))[0]||null;
   }
 
   function aiPlayCard(player, card) {
@@ -4437,7 +4553,6 @@ function createGalacticReach(options = {}) {
     if (TUTORIAL) { nextBuyPlayer(); return; }
     const id=state.activePlayer,p=state.players[id];
     while (aiTryExchange(id)) {}
-    aiManageStorage(id);
     const reserve=aiReserves(id);
     for (const card of p.hand.filter(c=>ALL_CARDS[c.key].buyEffect)) {applyBuyEffect(p,ALL_CARDS[card.key]);removeHandCard(p,card.id);logEvent(`${p.name} activated ${ALL_CARDS[card.key].name} during Buy.`);}
     const surplus=()=>[...RESOURCES].sort((a,b)=>(p.resources[b]-reserve[b])-(p.resources[a]-reserve[a]));
@@ -4453,13 +4568,13 @@ function createGalacticReach(options = {}) {
     const marketChoices=()=>marketOffers().map((card,index)=>({source:catalogMarketEnabled()?'catalog':'market',index,key:card.key})).map(x=>({...x,score:aiBuyValue(id,x.key),bank:bankPlanForCost(p,purchaseCost(p,x.key),immediate)})).filter(x=>x.score>0&&preservesPayment(x)).sort((a,b)=>b.score-a.score||a.bank.length-b.bank.length);
     const purchase=choice=>choice&&choice.bank.every(t=>bankTrade(id,t.giveType,t.getType))&&buyCard(id,choice.source,choice.source==='catalog'?choice.key:choice.index);
     const horizon=victoryTarget()-Math.max(...state.players.map((_,i)=>calculatePrestige(i)));
-    const early=marketChoices()[0],marketFirst=['market','maxbot'].includes(p.strategy);
+    const early=marketChoices()[0];
     const established=aiCards(id).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2);
     const openingMoveNeeded=()=>p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(id).forward
       &&(FOCUSED_MILITARY_POLICY.moveBeforeSettler||countPlacedShips(id,'settler')>0)
       &&aiCards(id).filter(c=>c.starter&&c.key==='move'&&starterLevel(c)>=2).length<FOCUSED_MILITARY_POLICY.openingMoves;
-    if(yard&&early&&!(p.strategy==='militaryFocused'&&FOCUSED_MILITARY_POLICY.deferOpeningBuys&&openingMoveNeeded())&&(marketFirst?established&&early.score>=18:established&&early.score>=24))purchase(early);
-    if(marketFirst&&established)aiCapacityForTarget(id);
+    if(yard&&early&&established&&early.score>=18&&!(p.strategy==='militaryFocused'&&FOCUSED_MILITARY_POLICY.deferOpeningBuys&&openingMoveNeeded()))purchase(early);
+    if(established&&!openingMoveNeeded())aiCapacityForTarget(id);
     for(let n=0;yard&&n<(p.strategy==='maxbot'?2:4)&&horizon>3;n++) {
       const candidates=[...p.hand,...p.discard,...p.inPlay].filter(c=>c.starter&&starterLevel(c)<3);
       const rank=c=>openingMoveNeeded()&&c.key==='move'&&starterLevel(c)===1&&aiCards(id).some(c=>c.key==='construct'&&c.upgraded)?60:starterLevel(c)===2?40:c.key==='construct'&&!aiCards(id).some(c=>c.key==='construct'&&c.upgraded)?45:c.key==='construct'?25:20;
@@ -4923,6 +5038,7 @@ function createGalacticReach(options = {}) {
       if (state.selected === key) hex.classList.add('selected');
       if (state.moveSource === key) hex.classList.add('source');
       if (relicMapDraft?relicTargets.has(key):state.reachable.includes(key)) hex.classList.add('target');
+      if(relicMapDraft?.ability==='phoenix'&&relicTargets.has(key))hex.classList.add('phoenix-target');
       const fleets = hex.querySelector('.hex-fleets'); const buildings = hex.querySelector('.hex-buildings'); const special = hex.querySelector('.special');
       const shipMarkers=Object.values(state.fleets[key]||{}).reduce((n,fleet)=>n+Object.keys(SHIP_STATS).filter(type=>fleet[type]>0).length,0);
       const markers=shipMarkers+(planet&&known&&hasBuilding(planet)?1:0)+(relicSignal?1:0);
@@ -4955,10 +5071,20 @@ function createGalacticReach(options = {}) {
     });
   }
 
+  const STRATEGY_DESCRIPTIONS = {
+    militaryFocused: 'Builds a two-world economy, gathers groups of up to five Fleets, and hunts favourable battles. It does not commission Explorers or expand beyond its second Colony.',
+    military: 'Builds and gathers Fleets, defends its Colonies, and seeks favourable battles and captures while still pursuing other scoring opportunities.',
+    economy: 'Favours production, capacity and useful market cards while taking Colony, relic and other scoring opportunities.',
+    expansion: 'Favours Settlers, new Colonies and captures, supported by the movement and resources needed to reach them.',
+    maxbot: 'Prioritises reusable capacity and Harvesters, then Colonies and Shipyards, turning to attacks and quick Prestige as the game nears its target.'
+  };
   function showPrestigeBreakdown(playerId) {
     const points = prestigeBreakdown(playerId);
     $('#prestige-title').textContent = `${state.players[playerId].name} · ${points.total} Prestige`;
     const player = state.players[playerId], colonies = colonyPlanets(playerId).length;
+    const human=player.controller==='human'||(!player.controller&&player.strategy==='human');
+    $('#faction-profile-name').textContent=human?'Human player':`${STRATEGY_NAMES[player.strategy]||player.strategy||'Unknown profile'} bot`;
+    $('#faction-profile-description').textContent=human?'This faction is controlled by a person.':STRATEGY_DESCRIPTIONS[player.strategy]||'This table records no description for this computer profile.';
     $('#prestige-stats').textContent = `${state.activePlayer===playerId && state.winner===null ? 'Acting' : player.passed ? 'Passed' : 'Ready'} · ${colonies} ${colonies===1?'colony':'colonies'} · ${player.cardsPurchased||0} cards bought · ${strongestFleet(playerId)} fleet power`;
     $('#prestige-breakdown').innerHTML = [
       ['Colonies · 3 each',points.colonies],
@@ -5020,10 +5146,11 @@ function createGalacticReach(options = {}) {
     }).join('');
     // Each lane starts with its faction's name (the first word; the full name on hover and in the
     // standings table's row header for screen readers).
-    const names = state.players.map((player,id) => `<span class="prestige-lane-name${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>`).join('');
-    $('#prestige-track').innerHTML = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span><div class="prestige-names" aria-hidden="true">${names}</div><div class="prestige-line">${ticks}${lanes}</div>${standingsTable(tag)}`;
+    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" class="faction-name-button prestige-lane-name${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</button>`).join('');
+    $('#prestige-track').innerHTML = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span><div class="prestige-names">${names}</div><div class="prestige-line">${ticks}${lanes}</div>${standingsTable(tag)}`;
     $('.app-shell')?.style.setProperty('--lanes', state.players.length);
     $$('[data-score-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.scorePlayer))));
+    $$('[data-faction-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.factionPlayer))));
     renderHistoryStatus();
   }
 
@@ -5097,7 +5224,7 @@ function createGalacticReach(options = {}) {
       const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
       return `
       <article class="resource-box ${resource} mat-rings${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}"${fill?` data-fill="${fill}"`:''} aria-label="${label}${fill==='over-cap'?', above the limit':fill==='at-cap'?', full':fill==='will-cap'?', next round would pass the limit':''}">
-        ${resourceDot(resource)}
+        ${resourceDot(resource, '', true)}
         <span class="resource-name">${RESOURCE_NAMES[resource]}</span>
         <span class="mat-pips rate mat-classic" aria-hidden="true">${pips(next, was.next)}</span>
         <span class="resource-production" aria-hidden="true">+${next}</span>
@@ -5517,7 +5644,7 @@ function createGalacticReach(options = {}) {
     const level=card.starter&&starterLevel(card)>1?` ${starterLevel(card)===3?'III':'II'}`:'';
     const text=def.text+(level?` ${level.trim()}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:'');
     const note=cost?marketBlockReason(player,cost,true).note:'';
-    return `<button type="button" class="game-card ${def.military?'military-market-card':''} ${disabled?'unavailable':''}" style="--card-accent:${def.accent}" ${attributes} ${disabled?`disabled title="${esc(why)}"`:''} aria-label="${esc(tier.name)}: ${esc(def.code||'')} ${esc(def.name+level)}${def.military?', military deck':''}${disabled?`. Unavailable: ${esc(why)}`:''}"><span class="card-type">${def.code?def.code+' · ':''}${def.military?'Military deck':def.kind}</span><span class="card-name">${def.name}${level}</span>${def.resource?`<span class="card-gain" title="Converts for">${eachResourceGain(def.resource)?`<span class="gain-each">${eachResourceGain(def.resource)} each</span>`:resourceDots(def.resource)}</span>`:''}${cardIllustration(def)}<span class="card-effect">${resourceText(text)}</span><span class="card-icons" aria-hidden="true">${iconText(text)}</span><span class="card-footer"><small>${cost?'Buy':'In play'}</small>${cost?maxMarketCostDots(player,cost):''}</span>${note?`<span class="card-limit-note">${esc(note)}</span>`:''}</button>`;
+    return `<button type="button" class="game-card ${def.military?'military-market-card':''} ${disabled?'unavailable':''}" style="--card-accent:${def.accent}" ${attributes} ${disabled?`disabled title="${esc(why)}"`:''} aria-label="${esc(tier.name)}: ${esc(def.code||'')} ${esc(def.name+level)}${def.military?', military deck':''}${disabled?`. Unavailable: ${esc(why)}`:''}">${maxCardFace(def,{name:def.name+level,text,illustration:cardIllustration(def),costMarkup:cost?maxMarketCostDots(player,cost):'',note})}</button>`;
   }
 
   function marketCardMarkup(card,tier,cost,enabled,why,attributes='') {
@@ -6225,6 +6352,7 @@ function createGalacticReach(options = {}) {
     if (headless || replayMode) return;
     const dialog=$('#combat-dialog'),b=state.pendingCombat;
     if (!b || (b.attackerId!==ME && b.defenderId!==ME)) {combatTableUi.key=null;if(dialog.open)dialog.close();return;}
+    if(b.stage==='aftermath'){combatTableUi.key=null;if(dialog.open)dialog.close();return;}
     if(!globalThis.document?.body?.classList?.contains('background-stars')) { renderCombatMats(combatView(ME),combatActions(ME)); return; }
     dialog.classList.remove('combat-mats');
     const view=combatView(ME),actor=combatActor(),actions=combatActions(ME),mine=view.sides[view.side],enemy=view.sides[view.side==='attacker'?'defender':'attacker'];
@@ -6571,6 +6699,8 @@ function createGalacticReach(options = {}) {
     handle.title = open ? 'Close the market' : marketBuyKey ? 'Open the market: your Buy turn' : 'Open the market';
     handle.dataset.buying = String(Boolean(marketBuyKey));
     size.hidden = !open || marketUpright();
+    const gallery=$('#market-gallery');
+    if(gallery)gallery.hidden=!open;
     size.firstElementChild.textContent = view === 'full' ? 'Smaller' : 'Larger';
     size.setAttribute('aria-label', view === 'full' ? 'Smaller market: the side panel' : 'Larger market: whole cards');
   }
@@ -7016,7 +7146,17 @@ function createGalacticReach(options = {}) {
     if (keyboard) $('#close-sector-scan').focus();
   }
 
+  function syncGalleryLinks() {
+    const ui=document.body.classList.contains('background-stars')?'max':'willem';
+    $$('[data-card-gallery]').forEach(link=>{
+      const url=new URL(link.getAttribute('href'),location.href);
+      url.searchParams.set('ui',ui);
+      link.href=url.href;
+    });
+  }
   function wireUi() {
+    syncGalleryLinks();
+    globalThis.addEventListener?.('galactic-reach-themechange',syncGalleryLinks);
     globalThis.addEventListener?.('galactic-reach-themechange',()=>{renderSymbolLegend();render();});
     globalThis.addEventListener?.('resize',()=>requestAnimationFrame(positionMaxResourceGuides));
     $('#development-tools').hidden=!developmentMode;
@@ -7420,7 +7560,7 @@ function createGalacticReach(options = {}) {
       removeHandCard, passOperations, completeAction, nextBuyPlayer, buyCard, upgradeStarter,
       decommission, trashEligibleCards, excavatedRelicCount, useBuyEffect, resolveHumanSpecial,
       colonizePlanet, buildUpgrade, probeStatus, probeRelic, excavate, buildShip, getFleet, fleetCount,
-      BOARD_RADIUS, PORTAL_MOVEMENT_COST, portalExit, movementRoutes, travelDistance, fleetGroup, moveSelection, fleetMove, fleetPower, reachableFrom, executeMove, performMoveOrder, combatActor, combatView, combatActions, applyCombatAction, nearestUnscannedRelicCluster,
+      BOARD_RADIUS, MAX_FLEETS_PER_GROUP, canJoinFleet, findRetreat, retreatFleet, PORTAL_MOVEMENT_COST, portalExit, movementRoutes, travelDistance, fleetGroup, moveSelection, fleetMove, fleetPower, reachableFrom, executeMove, performMoveOrder, combatActor, combatView, combatActions, applyCombatAction, nearestUnscannedRelicCluster,
       clusterKnown, clusterRevealed, clusterScanned, relicKnown, relicCoordInCluster, calculatePrestige, colonyPlanets,
       totalResources, playerCapacity, resourceLimits, resourceExcess, totalResourceExcess, storageAllocations, validStorageAllocation, capacityPoints, capacityAllocations, validCapacityAllocation, MAX_RESOURCE_LIMIT, aiLeaderPressure, overflowPlayer, discardOverflow,
       canConsortiumGain, canConsortiumExchange, consortiumGain, consortiumExchange, finishConsortium,

@@ -19,6 +19,7 @@ UNIT=drawing-board-pr-mixer
 BUILDER=pr-mixer
 SRC=$(cd "$(dirname "$0")" && pwd)
 MIN_CPUS=4 MIN_MEM_GB=8 MIN_DISK_GB=40
+HEALTH_CHECK_USER_AGENT='HeirsAdAstra-DeploymentVerifier/1.0 (+https://github.com/CardBoardStudio/HeirsAdAstra)'
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
@@ -97,7 +98,7 @@ cmd_gate() {
     -p "127.0.0.1:$port:3000" -v "$GATE:/app/data" \
     -e "APP_ORIGIN=$GATE_ORIGIN" -e ACCESS=invite-only -e "NIDO_WALLET_HOST=${NIDO_WALLET_HOST:-test.nido.fyi}" \
     -e GALACTIC_REACH_CHANNEL=dev -e "GIT_COMMIT=$commit" "$GATE:${commit:0:12}" >/dev/null
-  for _ in $(seq 60); do curl -fsS "http://127.0.0.1:$port/api/health" >/dev/null 2>&1 && break; sleep 1; done
+  for _ in $(seq 60); do curl -fsS --user-agent "$HEALTH_CHECK_USER_AGENT" "http://127.0.0.1:$port/api/health" >/dev/null 2>&1 && break; sleep 1; done
   docker exec "$GATE" drawing-board grant-admin "$wallet"
   log "sign-in server up; expose it tailnet-only once: tailscale serve --bg --https=$port http://127.0.0.1:$port"
 }

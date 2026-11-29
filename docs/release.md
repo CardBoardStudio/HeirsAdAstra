@@ -118,6 +118,10 @@ Name a new test `heavy_…` when it plays a whole match or takes more than a few
 
 ## Dev host
 
+For automated deployment verification, run `python3 scripts/check-deployment-health.py https://dev.heirsadastra.app --expected-commit <merged-commit>`. The check requires a healthy JSON response and the expected running commit; the server may report the first seven commit characters. Omit `--expected-commit` for a local readiness check.
+
+Python, shell and mixer health probes identify themselves as `HeirsAdAstra-DeploymentVerifier/1.0 (+https://github.com/CardBoardStudio/HeirsAdAstra)`. Cloudflare can reject Python's default User-Agent with [HTTP 403/error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/) before the request reaches the app. Use the descriptive client identity; keep the site's access controls intact.
+
 Any Linux machine with Docker, git and systemd can be the dev host. `deploy/dev-host/dev-host.sh` keeps everything under `/opt/drawing-board-dev` (`DEV_HOST_ROOT`): the checkout, a persistent `data/` directory for the dev SQLite database and kept engines, `dev.env` (the server's environment, mode 600), and `dev-host.conf` (`BRANCH`, `PORT`).
 
 The server listens only on `127.0.0.1:<PORT>`. Put an HTTPS tunnel or reverse proxy in front of that port (a Cloudflare Tunnel, Caddy, nginx or `tailscale serve`, for example) and give its public origin to `install` as `APP_ORIGIN`:

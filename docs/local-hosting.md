@@ -21,14 +21,14 @@ cargo build --release -p server --locked
 
 ```sh
 ./scripts/local-host.sh start
-curl --fail http://127.0.0.1:3100/api/health
+python3 scripts/check-deployment-health.py http://127.0.0.1:3100
 # Verify DEV_AUTH and PREVIEW_AUTH are both false:
 curl --fail http://127.0.0.1:3100/api/session
 tailscale funnel --bg --https=10000 http://127.0.0.1:3100
 tailscale funnel status
 ```
 
-Use the URL Tailscale returns and verify `/api/health` over HTTPS. If Tailscale returns an enablement URL, a tailnet administrator must authorize Funnel for this node; a private Serve link does not substitute for a public test. Do not reset the whole Funnel configuration because it may host unrelated services.
+Use the URL Tailscale returns with `python3 scripts/check-deployment-health.py <origin> --expected-commit <deployed-commit>` to verify `/api/health` over HTTPS. If Tailscale returns an enablement URL, a tailnet administrator must authorize Funnel for this node; a private Serve link does not substitute for a public test. Do not reset the whole Funnel configuration because it may host unrelated services.
 
 If Funnel is unavailable on your plan, you can explicitly test privately instead:
 

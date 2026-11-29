@@ -472,6 +472,24 @@ test('a shared battle at seat two selects locally and sends one explicit commit'
   game.dom.lastQuery('[data-combat-action]')[0].click();
   assert.equal(sent.length,1);assert.equal(sent[0][0].type,'combat_tactic');assert.equal(sent[0][0].tactic,'defensiveScreen');
 });
+for(const attacker of [0,1])test(`shared Phoenix selects a map hex before sending recovery (human ${attacker===0?'attacker':'defender'})`,()=>{
+ const state=JSON.parse(combatStorage(attacker,'tactic').getItem(SAVE_KEY)),b=state.pendingCombat,side=attacker===0?'attacker':'defender',other=attacker===0?'defender':'attacker';
+ b.stage='aftermath';b.resolved=true;b.aftermathDone={[side]:false,[other]:true};b.outcome='The battle finished.';b.prestigeWinner=null;
+ b[side+'Pieces'].forEach(piece=>piece.damage=piece.hull);delete state.fleets[b.coord][0];
+ const yard=state.clusters.find(c=>state.planets[c.center].owner===0).coords[1];Object.assign(state.planets[yard],{owner:0,upgrade:'starbase'});
+ state.players[0].hand=[{id:'phoenix',key:'phoenixCrucible'}];const sent=[];
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state},busy:()=>false,act:commands=>{sent.push(JSON.parse(JSON.stringify(commands)));return true;}};
+ const game=boot(createStorage(),1729,undefined,{network});
+ assert(!game.dialog('combat').open);assert.match(game.dom.element('relic-map-controls').innerHTML,/Pick a glowing friendly Shipyard/);
+ game.dom.hex(yard).click();assert.deepEqual(sent,[],'Map selection sends no command');
+ assert.match(game.dom.element('relic-map-controls').innerHTML,/1 Fleet/);game.dom.element('relic-map-confirm').onclick();
+ assert.deepEqual(sent,[[{type:'combat_relic',card:'phoenix',ability:'phoenix',destination:yard,units:{settler:0,explorer:0,fleet:1}}]]);
+ const context=vm.createContext({});vm.runInContext(adapterSource+source,context);let engine;
+ const create=context.createGalacticAdapter;context.createGalacticAdapter=e=>{engine=e;return create(e);};
+ const authority=context.createGalacticReach({headless:true});Object.assign(engine.state,JSON.parse(JSON.stringify(state)));
+ authority.applyAction(0,sent[0][0]);assert.equal(engine.state.fleets[yard][0].fleet,1);assert(!engine.state.pendingCombat);assert(!engine.state.pendingMove);
+ assert.equal(engine.state.log.filter(l=>/ moved .+ from /.test(l)).length,1,'The suspended Move finishes once');
+});
 
 test('paid Explorer escape stays a preview until its explicit confirmation',()=>{
   const storage=combatStorage(0,'escape'),state=JSON.parse(storage.getItem(SAVE_KEY));state.pendingCombat.stage='escape';state.pendingCombat.escapeDone={attacker:false,defender:true};
@@ -923,7 +941,7 @@ test('Probe distinguishes all excavated sites from all discovered sites and anno
 test('Market permits repeated affordable purchases and reloads with no purchase cap',()=>{
  const storage=createStorage(),state=boot(storage).saved();
  Object.assign(state,{phase:'buy',activePlayer:0,turnStage:'buy'});
- Object.assign(state.players[0],{passed:true,hand:[],deck:[],discard:[],inPlay:[],buyStartDiscardIds:[],buyStartInPlayIds:[],buyLimit:1,resources:{matter:0,energy:6,biomass:0,data:3},resourceLimits:{matter:4,energy:10,biomass:4,data:10}});
+ Object.assign(state.players[0],{passed:true,hand:[],deck:[],discard:[],inPlay:[],buyStartDiscardIds:[],buyStartInPlayIds:[],buyLimit:1,resources:{matter:3,energy:6,biomass:0,data:0},resourceLimits:{matter:4,energy:10,biomass:4,data:10}});
  state.market=[{id:'purchase-1',key:'signalRelay'},{id:'purchase-2',key:'signalRelay'}];state.marketDecks={expensive:[],medium:[],cheap:[{id:'refill-3',key:'signalRelay'}]};
  writeSave(storage,state);let game=boot(storage);
  assert.match(game.dom.element('market-help').textContent,/as many cards as you can afford/);
@@ -1111,13 +1129,13 @@ test('Buildings have no upgrade actions; Shipyard still offers commissions', () 
 
 test('decisive combat awards Prestige once and the saved report preserves it', () => {
  const storage=combatStorage(0,'tactic'),state=JSON.parse(storage.getItem(SAVE_KEY));
- state.pendingCombat.defenderPieces=[{type:'settler',hull:4,power:1,damage:0}];
- state.fleets['9,-10'][1]={settler:1,explorer:0,fleet:0};writeSave(storage,state);
+ state.pendingCombat.defenderPieces=[{type:'fleet',hull:7,power:3,damage:6}];
+ state.fleets['9,-10'][1]={settler:0,explorer:0,fleet:1};writeSave(storage,state);
  const game=boot(storage);let choices=0;
  while(game.saved().pendingCombat){assert(choices++<8);continueCombat(game);}
  assert.equal(game.saved().players[0].combatVictories,1);
  assert.equal(game.saved().lastCombat.prestigeWinner,0);
- assert.match(game.dom.element('message-details').innerHTML,/gained 2 Prestige/);
+ assert.match(game.dom.element('message-details').innerHTML,/gained 1 Prestige/);
  assert(game.dialog('message').open);
  const reloaded=boot(storage);assert(reloaded.dialog('message').open);
  assert.equal(reloaded.saved().players[0].combatVictories,1);
@@ -1135,12 +1153,24 @@ test('point buttons show all scoring components and ignore yards and purchases',
  const game=boot(storage),before=storage.snapshot(),randomBefore=game.randomCalls();
  const button=game.dom.lastQuery('[data-score-player]').find(b=>b.dataset.scorePlayer==='0');
  assert(button);button.click();assert(game.dialog('prestige').open);
- assert.match(game.dom.element('prestige-title').textContent,/15 Prestige/,'34.39: a decisive win scores 2');
+ assert.match(game.dom.element('prestige-title').textContent,/14 Prestige/,'A qualifying decisive win scores 1');
  const rows=game.dom.element('prestige-breakdown').innerHTML;
  assert.match(rows,/Colonies · 3 each<\/dt><dd>9/);assert(!rows.includes('Expansion bonus'));
- assert.match(rows,/Excavated relics · 2 each<\/dt><dd>4/);assert.match(rows,/Decisive combat victories · 2 each<\/dt><dd>2/);
+ assert.match(rows,/Excavated relics · 2 each<\/dt><dd>4/);assert.match(rows,/Decisive combat victories · 1 each<\/dt><dd>1/);
  assert(!/Shipyard|Purchased/.test(rows));game.click('close-prestige');
  assert.deepEqual(storage.snapshot(),before);assert.equal(game.randomCalls(),randomBefore);
+});
+
+test('faction names inspect the assigned rival profile and distinguish human seats without changing the save',()=>{
+ const labels={militaryFocused:'Military Focused',military:'Military',economy:'Economy',expansion:'Expansion',maxbot:'MaxBot'};
+ for(const [strategy,label] of Object.entries(labels)){
+  const storage=createStorage(),state=boot(storage).saved();state.players[1].strategy=strategy;state.players[1].name='Renamed rival';writeSave(storage,state);
+  const game=boot(storage),before=storage.snapshot(),rng=game.randomCalls();
+  const name=game.dom.lastQuery('[data-faction-player]').find(b=>b.dataset.factionPlayer==='1');assert(name);name.click();assert(game.dialog('prestige').open);
+  assert.equal(game.dom.element('faction-profile-name').textContent,label+' bot');assert(game.dom.element('faction-profile-description').textContent.length>40);game.click('close-prestige');
+  assert.deepEqual(storage.snapshot(),before);assert.equal(game.randomCalls(),rng);
+ }
+ const storage=createStorage(),state=boot(storage).saved();state.players[1].controller='human';writeSave(storage,state);const game=boot(storage);game.dom.lastQuery('[data-faction-player]').find(b=>b.dataset.factionPlayer==='1').click();assert.equal(game.dom.element('faction-profile-name').textContent,'Human player');
 });
 
 test('export downloads a private read-only report without using RNG or changing the save', () => {
@@ -1331,14 +1361,14 @@ function cardChooserSave(kind='oracle',key='signalRelay') {
  writeSave(storage,state);return storage;
 }
 function maxCardChooser(storage){const game=boot(storage);game.dom.document.body.classList.contains=name=>name==='background-stars';game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();game.settle();assert(game.dialog('relic-card').open);return game;}
-test('Max UI Oracle shows every design, guards unavailable cards and purchases the selected real copy',()=>{
+test('Max UI Oracle hides sold-out designs, retains unaffordable deck designs and purchases the selected real copy',()=>{
  const storage=cardChooserSave(),state=JSON.parse(storage.getItem(SAVE_KEY));
  // Leave the face-up row full, so restoring the fixture does not consume its hidden offer.
- state.marketDecks.cheap.push({id:'spare-one',key:'barterNetwork'},{id:'spare-two',key:'clearingHouse'},{id:'spare-three',key:'exchangeProtocol'});writeSave(storage,state);
+ state.marketDecks.expensive=[{id:'unaffordable-copy',key:'worldEngine'}];state.marketDecks.cheap.push({id:'spare-one',key:'barterNetwork'},{id:'spare-two',key:'clearingHouse'},{id:'spare-three',key:'exchangeProtocol'});writeSave(storage,state);
  const game=maxCardChooser(storage),before=game.saved(),cards=game.dom.lastQuery('[data-relic-card]');
- assert.equal(cards.length,28);assert(cards.some(b=>b.disabled));const unavailable=cards.find(b=>b.dataset.relicCard==='worldEngine');assert(unavailable.disabled);unavailable.click();assert.deepEqual(game.saved(),before);
+ assert.equal(cards.length,5);assert(!cards.some(b=>b.dataset.relicCard==='dysonLattice'),'A sold-out design is hidden');assert(cards.some(b=>b.disabled));const unavailable=cards.find(b=>b.dataset.relicCard==='worldEngine');assert(unavailable.disabled);unavailable.click();assert.deepEqual(game.saved(),before);
  const offer=cards.find(b=>b.dataset.relicCard==='signalRelay');assert(!offer.disabled);offer.click();assert.deepEqual(game.saved(),before,'Selecting spends nothing');game.click('relic-card-confirm');
- assert(game.saved().players[0].hand.some(c=>c.id==='oracle-copy'));assert(!game.saved().marketDecks.cheap.some(c=>c.id==='oracle-copy'));assert.equal(game.saved().players[0].resources.energy,2);assert.equal(game.saved().players[0].resources.data,3);
+ assert(game.saved().players[0].hand.some(c=>c.id==='oracle-copy'));assert(!game.saved().marketDecks.cheap.some(c=>c.id==='oracle-copy'));assert.equal(game.saved().players[0].resources.energy,2);assert.equal(game.saved().players[0].resources.data,4);
 });
 test('Max UI Echoes selects individual used cards, keeps the two-card limit and cancels freely',()=>{
  const storage=cardChooserSave('echoes'),state=JSON.parse(storage.getItem(SAVE_KEY));
@@ -1349,13 +1379,13 @@ test('Max UI Echoes selects individual used cards, keeps the two-card limit and 
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();const again=game.dom.lastQuery('[data-relic-card]');again.find(b=>b.dataset.relicCard==='return-two').click();again.find(b=>b.dataset.relicCard==='return-one').click();game.click('relic-card-confirm');
  const p=game.saved().players[0];assert(p.hand.some(c=>c.id==='return-one'&&c.level===3));assert(p.hand.some(c=>c.id==='return-two'));assert(p.inPlay.some(c=>c.id==='return-three'));assert(p.inPlay.some(c=>c.id==='chooser'));
 });
-test('Shared Max UI Oracle renders the public catalog with redacted decks and sends only a legal purchase',()=>{
+test('Shared Max UI Oracle renders private remaining designs with redacted decks and sends only a legal purchase',()=>{
  const context=vm.createContext({});vm.runInContext(adapterSource+source,context);let engine;const factory=context.createGalacticAdapter;context.createGalacticAdapter=e=>{engine=e;return factory(e);};const authority=context.createGalacticReach({headless:true});
- const state=JSON.parse(cardChooserSave('oracle','phaseLance').getItem(SAVE_KEY));Object.assign(engine.state,state);
+ const state=JSON.parse(cardChooserSave('oracle','phaseLance').getItem(SAVE_KEY));state.marketDecks.expensive.push({id:'hidden-world',key:'worldEngine'});state.players[0].resources={matter:0,energy:6,biomass:0,data:2};Object.assign(engine.state,state);
  const sent=[],view={seq:1,state:authority.privateState(0),hints:authority.hints(0)};
- assert(view.state.marketDecks.expensive.every(c=>c.hidden&&!c.key));const network={seat:0,rules:authority.rulesVersion,initial:view,busy:()=>false,act:commands=>{sent.push(JSON.parse(JSON.stringify(commands)));return true;}};
+ assert.deepEqual(JSON.parse(JSON.stringify(view.state.oracleMarketKeys)),['phaseLance','worldEngine']);assert.equal(authority.privateState(1).oracleMarketKeys.length,0);assert(!('oracleMarketKeys' in authority.publicState()));assert(view.state.marketDecks.expensive.every(c=>c.hidden&&!c.key));const network={seat:0,rules:authority.rulesVersion,initial:view,busy:()=>false,act:commands=>{sent.push(JSON.parse(JSON.stringify(commands)));return true;}};
  const game=boot(createStorage(),1729,undefined,{network});game.dom.document.body.classList.contains=name=>name==='background-stars';game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();
- const cards=game.dom.lastQuery('[data-relic-card]');assert.equal(cards.length,28);cards.find(b=>b.dataset.relicCard==='phaseLance').click();assert.deepEqual(sent,[]);game.click('relic-card-confirm');assert.equal(sent.length,1);assert.equal(sent[0].length,1);assert.equal(sent[0][0].purchase,'oracle-copy');authority.applyAction(0,sent[0][0]);assert(engine.state.players[0].military.some(c=>c.id==='oracle-copy'));
+ const cards=game.dom.lastQuery('[data-relic-card]');assert.equal(cards.length,2);assert(cards.find(b=>b.dataset.relicCard==='worldEngine').disabled,'Available but unaffordable designs remain visible');cards.find(b=>b.dataset.relicCard==='phaseLance').click();assert.deepEqual(sent,[]);game.click('relic-card-confirm');assert.equal(sent.length,1);assert.equal(sent[0].length,1);assert.equal(sent[0][0].purchase,'oracle-copy');authority.applyAction(0,sent[0][0]);assert(engine.state.players[0].military.some(c=>c.id==='oracle-copy'));
 });
 
 function reservoirSave(pending=false) {
@@ -1398,6 +1428,24 @@ test('Shared Max UI Reservoir sends one batch of existing legal commands only on
  const authority=context.createGalacticReach({headless:true});Object.assign(engine.state,JSON.parse(JSON.stringify(state)));
  for(const command of sent[0])authority.applyAction(0,command);
  assert.deepEqual(JSON.parse(JSON.stringify(engine.state.players[0].resourceLimits)),{matter:7,energy:4,biomass:4,data:5});assert(!engine.state.pendingRelic);
+});
+for(const resumed of [false,true])test(`a rival finishes Reservoir without human input (${resumed?'saved draft':'new draft'})`,()=>{
+ const storage=createStorage(),state=boot(storage).saved(),p=state.players[1],yard=state.clusters.find(c=>state.planets[c.center].owner===1).coords[1];
+ state.activePlayer=1;state.phase='operations';state.turnStage='ai';state.fleets={};
+ state.players.forEach((p,id)=>{p.passed=id>1;p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});
+ state.players[0].hand=[{id:'human-move',key:'move',starter:true}];
+ Object.assign(state.planets[yard],{owner:1,upgrade:'starbase'});
+ p.hand=[{id:'rival-reservoir',key:'prismaticReservoir'}];p.strategy='economy';
+ p.resources={matter:0,energy:0,biomass:0,data:5};p.resourceLimits={matter:4,energy:4,biomass:4,data:8};
+ state.market=[{id:'engine',key:'worldEngine'}];
+ state.marketDecks=Object.fromEntries(Object.keys(state.marketDecks).map(tier=>[tier,[]]));
+ state.pendingRelic=resumed?{playerId:1,card:'rival-reservoir',limits:{matter:5,energy:4,biomass:4,data:7}}:null;
+ writeSave(storage,state);const game=boot(storage),after=game.saved();
+ assert(!after.pendingRelic);assert.equal(after.activePlayer,0);assert.equal(after.round,state.round);
+ assert(after.players[1].inPlay.some(c=>c.id==='rival-reservoir'));assert.equal(after.players[1].resourceLimits.matter,6);
+ assert.deepEqual(after.players[1].resources,p.resources);assert.deepEqual(after.players[0].hand,state.players[0].hand);
+ assert.equal(after.log.filter(l=>l.includes('redistributed its capacity')).length,1,'The action completes exactly once');
+ assert(!game.dialog('relic-action').open);assert(!game.dialog('storage-allocation').open);
 });
 
 // A Capacity Module in hand: choosing its order opens the split; cancelling plays nothing.

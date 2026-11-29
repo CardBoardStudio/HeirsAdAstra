@@ -178,6 +178,7 @@ p { line-height: 1.55; }
 .hex:hover::before { filter: brightness(1.35); }
 .hex.selected { background: #fff; z-index: 2; }
 .hex.target { background: var(--gold); animation: target-pulse 1.2s ease-in-out infinite; z-index: 3; }
+.hex.phoenix-target { filter: drop-shadow(0 0 6px var(--gold)); }
 .hex.source { background: var(--cyan); z-index: 3; }
 .hex.space { --hex-fill: rgba(18, 27, 40, .68); }
 .hex.matter { --hex-fill: color-mix(in srgb, var(--matter) 27%, #111a27); }
@@ -2476,6 +2477,15 @@ body:not(.background-stars) #resource-grid { --mat-slot-count: 20; }
 
 #resource-grid .mat-stock { display: contents; }
 #resource-grid .mat-stars { display: none !important; }
+/* Each row is led by its resource's symbol, drawn 24 px across inside its 30 px ring: large enough
+   for the ghost rendering (icons.js; the symbol carries both, and its box picks one, as a card
+   corner's does). The symbol's column grows and the gap beside it narrows, so the pips keep their
+   spacing; the rows stay aligned on one column. Max's UI keeps its own mat. */
+body:not(.background-stars) #resource-grid { --mat-symbol: 30px; }
+body:not(.background-stars) #resource-grid > .resource-box { grid-template-columns: var(--mat-symbol) minmax(0, 1fr) !important; column-gap: 5px !important; }
+body:not(.background-stars) #resource-grid .resource-box > .resource-symbol { width: var(--mat-symbol) !important; height: var(--mat-symbol) !important; padding: 2px; container: hx-box / size; }
+/* The legend's Rate, Now and Capacity marks, in proportion beside the larger symbols. */
+body:not(.background-stars) #resource-grid .mat-key i { width: 10px; height: 10px; }
 body.background-stars #resource-grid .mat-classic { display: none !important; }
 body.background-stars #resource-grid .mat-stock.mat-stars { display: contents !important; }
 body.background-stars #resource-grid > .mat-head.mat-stars { display: flex !important; }
@@ -4411,3 +4421,16 @@ body:not(.background-stars) .battle-page-button:hover { background: #38513d; }
 
 body:not(.background-stars) .battle-card strong { overflow-wrap: anywhere; }
 body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-right: 18px; }
+
+/* Faction names open the public profile and score inspector in either interface. */
+.faction-name-button { appearance: none; border: 0; border-radius: 3px; padding: 0; margin: 0; background: transparent; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.faction-name-button:hover { text-decoration: underline; }
+.faction-name-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.faction-profile p { line-height: 1.5; color: var(--muted); }
+
+.max-bank-actions { display: flex; align-items: center; gap: 8px; }
+
+@media (min-width: 600px) and (min-height: 600px) {
+  body:not(.background-stars) #market-panel .section-intro [data-card-gallery] { display: none; }
+  :root.market-drawer .market-gallery { text-decoration: none; }
+}

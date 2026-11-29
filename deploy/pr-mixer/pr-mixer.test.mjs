@@ -13,6 +13,21 @@ import * as G from './git.mjs';
 
 const cfg = lib.config({ HOME: '/home/t', MIXER_AUTH: 'local' });
 
+test('health probes send the descriptive deployment identity over HTTP', async (t) => {
+  let received;
+  const server = http.createServer((req, res) => {
+    received = req.headers['user-agent'];
+    res.writeHead(received === lib.DEPLOYMENT_USER_AGENT ? 200 : 403, { 'content-type': 'application/json', connection: 'close' });
+    res.end(JSON.stringify({ ok: true }));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const response = await lib.deploymentHealth(`http://127.0.0.1:${server.address().port}/api/health`, AbortSignal.timeout(2000));
+  assert(response.ok);
+  assert.equal(received, 'HeirsAdAstra-DeploymentVerifier/1.0 (+https://github.com/CardBoardStudio/HeirsAdAstra)');
+  assert.deepEqual(await response.json(), { ok: true });
+});
+
 test('config refuses open access, non-loopback binds and unknown modes', () => {
   assert.throws(() => lib.config({ MIXER_AUTH: 'local', MIXER_ORIGIN: 'https://bitswell.example.ts.net:3300' }), /loopback http/);
   assert.throws(() => lib.config({ MIXER_BIND: '0.0.0.0' }), /loopback/);

@@ -1,4 +1,4 @@
-// Balance package: captures need a Fleet, decisive wins score 2, Wonder trim, cheap-card fixes,
+// Balance package: captures need a Fleet, decisive Fleet wins score 1, Wonder trim, cheap-card fixes,
 // Archive Purge choice and the dealt solo lineup. Rules: rulebook #combat, #victory, #cards,
 // #buy, #construct-two-builds, #setup, #rival-cards.
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
@@ -62,21 +62,20 @@ for (const key of ['colonize', 'colonyPods']) {
   assert(!move || move.source !== center || move.units?.fleet === 0, 'The escort stays on the capturable center');
 }
 
-// #victory: a decisive combat victory is worth 2 Prestige; the observation says so.
+// #victory: a qualifying decisive combat victory is worth 1 Prestige.
 {
   const g = game(), { s, e } = g;
-  assert.equal(e.COMBAT_VICTORY_PRESTIGE, 2);
+  assert.equal(e.COMBAT_VICTORY_PRESTIGE, 1);
   s.players[0].combatVictories = 3; assert.equal(plain(e.state.players[0]).combatVictories, 3);
-  assert.equal(e.calculatePrestige(0), 3 + 6, 'Home Colony 3 + three decisive wins at 2');
+  assert.equal(e.calculatePrestige(0), 3 + 3, 'Home Colony 3 + three qualifying decisive wins at 1');
   const view = g.adapter().observe(0);
-  assert.equal(view.combatVictoryPrestige, 2); assert.equal(view.captureNeedsFleet, true);
+  assert.equal(view.combatVictoryPrestige, 1); assert.equal(view.captureNeedsFleet, true);
 }
 
 // #cards: printed values of the trimmed Wonders and reworked cheap cards.
 {
   const { e } = game(), C = e.ALL_CARDS;
-  // Rebalance b2 (2026-11-16 card-evolution study) trims Dyson Lattice again, 5 -> 4.
-  assert.equal(C.dysonLattice.gainPrestige, 4); assert.match(C.dysonLattice.text, /gain 4 permanent Prestige/);
+  assert.equal(C.dysonLattice.gainPrestige, 5); assert.match(C.dysonLattice.text, /gain 5 permanent Prestige/);
   assert(!C.senateSeat);
   assert(!C.boardingMarines);
   assert(!C.miningCharter && !C.bioReactor);
@@ -90,7 +89,7 @@ for (const key of ['colonize', 'colonyPods']) {
   const g = game(), { s, p } = g; s.phase = 'buy'; s.activePlayer = 0; p.passed = true; big(p);
   s.market = [{ key: 'monumentOfAccord', id: 'senate' }, { key: 'dysonLattice', id: 'dyson' }, { key: 'railBattery', id: 'marines' }];
   const view = g.adapter().observe(0);
-  assert.deepEqual(plain(view.marketPrestige), [3, 4, 0]);
+  assert.deepEqual(plain(view.marketPrestige), [3, 5, 0]);
   assert.deepEqual(plain(view.tacticStats.railBattery), { attack: 2, shield: 0, pierce: false });
   assert.deepEqual(plain(view.tacticStats.phaseLance), { attack: 2, shield: 0, pierce: true });
   act(g, 0, 'buy', a => a.key === 'monumentOfAccord'); assert.equal(p.cardPrestige, 3);
