@@ -722,19 +722,23 @@ function createGalacticReach(options = {}) {
       : key === 'miss' ? `${count}${sym('miss')}` : `+${count}${sym(key)}`).join('<span class="cf-sep" aria-hidden="true">·</span>');
   }
   // The description: two choices on one card ("Probe: … Excavate: …") read as two with an "or"
-  // rule between them; any other text is one block. The symbols are iconText's.
+  // rule between them; any other text is one block. The symbols are iconText's, keeping every rules
+  // word ("this volley", "permanent", "then") that the hand's shorter symbol lines leave out.
   // A first sentence that only repeats the headline in symbols ("+2 hits this volley.") is left to
-  // the headline; the rest of the text follows it unchanged.
+  // the headline, except its rules words, which open the description ("This volley."); the rest of
+  // the text follows unchanged.
+  const FACE_KEPT_WORDS = [[/\bthis volley\b/i, 'This volley.'], [/\bpermanent Prestige\b/i, 'Permanent @prestige@.']];
   function faceText(text, parts = []) {
+    const words = shown => iconText(shown, true);
     const choices = String(text).match(/^(Probe): (.+?) (Excavate): (.+)$/);
     if (!choices) {
       const [first, ...rest] = String(text).split(/(?<=\.) /), tokens = iconTokens(first);
       const said = [...tokens.matchAll(/(\d+) @(\w+)@/g)].map(([, n, key]) => `${n}${key}`).sort().join();
       const repeats = parts.length && !/[a-z]/i.test(tokens.replace(/@\w+@/g, '').replace(/\band\b/g, '')) && said === parts.map(part => `${part.count}${part.key}`).sort().join();
-      const shown = repeats ? rest.join(' ') : text;
-      return shown ? `<span class="cf-small">${iconText(shown)}</span>` : '';
+      const shown = repeats ? [...FACE_KEPT_WORDS.filter(([kept]) => kept.test(first)).map(([, line]) => line), ...rest].join(' ') : text;
+      return shown ? `<span class="cf-small">${words(shown)}</span>` : '';
     }
-    return `<span class="cf-small"><b>${choices[1]}:</b> ${iconText(choices[2])}</span><span class="cf-or">or</span><span class="cf-small"><b>${choices[3]}:</b> ${iconText(choices[4])}</span>`;
+    return `<span class="cf-small"><b>${choices[1]}:</b> ${words(choices[2])}</span><span class="cf-or">or</span><span class="cf-small"><b>${choices[3]}:</b> ${words(choices[4])}</span>`;
   }
   // A price as one disc per resource, its count on a badge when more than one (rules #card-face).
   // marks: per resource { mark: 'short'|'locked', title } for a market price you cannot pay yet.
@@ -1414,24 +1418,26 @@ function createGalacticReach(options = {}) {
   }
 
   // A card's effect in the vocabulary: the same sentence with its recurring ideas as glyphs.
-  function iconText(text) {
-    return resourceText(iconTokens(text)).replace(/@(prestige|draw|hit|miss|build|colonize|move|limit)@/g, (m, key) => VOCAB_ICONS[key]);
+  function iconText(text, keepRulesWords = false) {
+    return resourceText(iconTokens(text, keepRulesWords)).replace(/@(prestige|draw|hit|miss|build|colonize|move|limit)@/g, (m, key) => VOCAB_ICONS[key]);
   }
   // The same sentence with each recurring idea as an @key@ token, before any markup.
-  function iconTokens(text) {
-    const count = word => COUNT_WORDS[String(word).toLowerCase()] || word;
+  // keepRulesWords (the printed card face): keep the words the symbols do not say: a hit's
+  // "this volley", Prestige's "permanent", a draw's "then" and the whole no-effect sentence.
+  function iconTokens(text, keepRulesWords = false) {
+    const count = word => COUNT_WORDS[String(word).toLowerCase()] || word, kept = words => keepRulesWords && words ? words : '';
     return String(text)
-      .replace(/This card enters discard and has no effect in hand; trash it later to remove it from your deck\./g, 'No effect in hand.')
-      .replace(/When bought, gain (\d+) permanent Prestige\./g, (m, n) => `On purchase: +${n} @prestige@.`)
-      .replace(/\bgain (\d+) (?:more )?permanent Prestige/gi, (m, n) => `+${n} @prestige@`)
+      .replace(/This card enters discard and has no effect in hand; trash it later to remove it from your deck\./g, m => keepRulesWords ? m : 'No effect in hand.')
+      .replace(/When bought, gain (\d+) permanent Prestige\./g, (m, n) => `On purchase: +${n} ${kept('permanent ')}@prestige@.`)
+      .replace(/\bgain (\d+) (more )?permanent Prestige/gi, (m, n, more) => `+${n} ${kept(more)}${kept('permanent ')}@prestige@`)
       .replace(/\bgain (\d+) Prestige/gi, (m, n) => `+${n} @prestige@`)
-      .replace(/\b(?:then )?draws? (one|two|three|four|five|\d+) cards?/gi, (m, w) => `+${count(w)} @draw@`)
+      .replace(/\b(then )?draws? (one|two|three|four|five|\d+) cards?/gi, (m, then, w) => `${kept(then)}+${count(w)} @draw@`)
       .replace(/\bdraw (one|two|three|\d+)\b(?! card)/gi, (m, w) => `+${count(w)} @draw@`)
       .replace(/\+(\d+) movement\b/gi, (m, n) => `+${n} @move@`)
       .replace(/\bBuild up to (two|three|\d+)(?: ships or structures)?/g, (m, w) => `@build@ up to ${count(w)}`)
       .replace(/\badd (\d+) hits/gi, (m, n) => `+${n} @hit@`)
-      .replace(/\+(\d+) hits?(?: this volley)?/gi, (m, n) => `+${n} @hit@`)
-      .replace(/\bprevent (\d+) hits?(?: this volley)?/gi, (m, n) => `${n} @miss@`)
+      .replace(/\+(\d+) hits?( this volley)?/gi, (m, n, volley) => `+${n} @hit@${kept(volley)}`)
+      .replace(/\bprevent (\d+) hits?( this volley)?/gi, (m, n, volley) => `${n} @miss@${kept(volley)}`)
       .replace(/\bMove (one|\d+) groups?/g, (m, w) => `@move@ ${count(w)} group`)
       .replace(/\braise each resource limit by (\d+)/gi, (m, n) => `+${n} @limit@ on each resource`)
       .replace(/\bRaise your (Matter|Energy|Life|Data) limit by (\d+)/g, (m, r, n) => `+${n} ${r} @limit@`)
