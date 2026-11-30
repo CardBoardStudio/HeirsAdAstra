@@ -4493,9 +4493,11 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
 :root body:not(.background-stars) #resource-grid.resource-card > .resource-face.cf-drop-yield { box-shadow: inset 0 0 0 2px var(--resource), 0 0 14px color-mix(in srgb, var(--resource) 55%, transparent) !important; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  /* A wide table: the four faces in one line at the bottom right, where the mat was; Convert all
-     sits above the line's right end and the hand takes the column it had. */
-  :root.table-wide body:not(.background-stars) .app-shell { --mat-w: calc(4 * var(--card-face, 112px) + 3 * 10px + 2 * 8px + 2px) !important; --side-w: 0px !important; }
+  /* A wide table: the four faces in one line at the bottom right, where the mat was, with Convert all
+     above the line's right end. The card takes at least the mat's place (--mat-w), so your hand,
+     and every card raised from it, keeps its place; a larger card widens it. */
+  :root.table-wide body:not(.background-stars) .app-shell { --mat-w: max(550px, calc(4 * var(--card-face, 112px) + 3 * 10px + 2 * 8px + 2px)) !important; }
+  :root body:not(.background-stars) #resource-grid.resource-card { width: max-content !important; }
   :root.table-wide body:not(.background-stars) #hand-panel .hand-tools #convert-all-button {
     top: calc(var(--band-h) - var(--card-face, 112px) - 2 * 8px - 2px - 6px - 30px - 10px); right: calc(100% + 14px); width: auto !important; height: 30px; min-height: 0 !important;
     padding: 0 12px !important; border-radius: 8px !important; font-size: 13px !important; white-space: nowrap;
@@ -4503,7 +4505,7 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
   :root.table-wide body:not(.background-stars) #convert-all-button .conversion-symbols { display: none !important; }
   /* A squarer table keeps the hand's room: two faces to a row, rising from the band beside the map
      (fitMap keeps every hex clear of it). Convert all stays above Discard. */
-  :root:not(.table-wide) body:not(.background-stars) .app-shell { --mat-w: calc(2 * var(--card-face, 112px) + 10px + 2 * 8px + 2px) !important; }
+  :root:not(.table-wide) body:not(.background-stars) .app-shell { --mat-w: max(340px, calc(2 * var(--card-face, 112px) + 10px + 2 * 8px + 2px)) !important; }
   :root.table-wide body:not(.background-stars) #resource-grid.resource-card { flex-wrap: nowrap; }
   :root:not(.table-wide) body:not(.background-stars) #resource-grid.resource-card { display: grid !important; grid-template-columns: repeat(2, var(--face)) !important; justify-content: center; }
   :root body:not(.background-stars) #resource-grid.resource-card { height: auto !important; }
