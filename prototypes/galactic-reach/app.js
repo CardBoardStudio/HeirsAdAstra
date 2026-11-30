@@ -5372,6 +5372,8 @@ function createGalacticReach(options = {}) {
     const root = globalThis.document?.documentElement?.style;
     if (!(hex > 0) || !root) return;
     const symbol = Math.ceil(hex - 0.01);
+    // Under 24 px on screen a symbol shows its small rendering (icons.js), whatever its box's CSS size.
+    globalThis.document.documentElement.classList.toggle('card-small-symbols', symbol * (Number(root.getPropertyValue('--table-zoom')) || 1) <= 24);
     if (symbol === cardSymbol && root.getPropertyValue('--card-symbol')) return;
     cardSymbol = symbol;
     root.setProperty('--card-symbol', `${symbol}px`);

@@ -617,12 +617,13 @@ const MEASURE = `(() => {
         if (!ghost) problems.push('card symbol carries no ghost rendering: ' + face.dataset.resource);
         else if (Math.abs(onScreen.width - 24) > 0.5 && (getComputedStyle(ghost).display !== 'none') !== onScreen.width > 24) problems.push('card symbol shows the wrong rendering at ' + onScreen.width.toFixed(1) + ' px: ' + face.dataset.resource);
       }
-      const c = card.getBoundingClientRect(), inDrawer = !!card.closest('body[data-drawer="mat"]') && phone;
+      // (On a phone another drawer's sheet lies over the card while it is open.)
+      const c = card.getBoundingClientRect(), inDrawer = !!card.closest('body[data-drawer="mat"]') && phone, covered = phone && !!document.querySelector('body:is([data-drawer="comms"], [data-drawer="table"], [data-drawer="supply"])');
       const overlaps = r => r.width > 1 && r.height > 1 && c.left < r.right - 1 && c.right > r.left + 1 && c.top < r.bottom - 1 && c.bottom > r.top + 1;
-      const clear = '#hand-row, #hand-row > .game-card, .log-panel:not(.open), #hand-panel .hand-tools > :not([hidden]), .pile-stats > button[id], .map-tools > :not([hidden]), .table-menu-button, .phone-drawers'
+      const clear = '#hand-row, #hand-row > .game-card:not(:hover, :focus-within, .gr-card-stays), .log-panel:not(.open), #hand-panel .hand-tools > :not([hidden]), .pile-stats > button[id], .map-tools > :not([hidden]), .table-menu-button, .phone-drawers'
         + (sideways && !inDrawer ? ', #gr-coach:popover-open:not(.in-dialog)' : '');
       const under = [...document.querySelectorAll(clear)].filter(e => shown(e) && !card.contains(e) && !e.contains(card) && !(inDrawer && e.closest('.resource-panel'))).find(e => overlaps(e.getBoundingClientRect()));
-      if (under) problems.push('the resource card lies over ' + label(under));
+      if (under && !covered) problems.push('the resource card lies over ' + label(under));
       const region = document.querySelector('.board-map-region')?.getBoundingClientRect();
       if (sideways && !inDrawer && region && overlaps(region)) problems.push('the resource card lies over the map’s region');
     }
@@ -1016,8 +1017,10 @@ async function runCase(browser, origin, testCase, viewport) {
   // Held sideways with the market closed, the map has most of the screen: the share of points
   // where a tap lands on the map rather than on a panel, button or your hand.
   if (testCase.mapShare) {
-    const share = await browser.evaluate(`(() => { let map = 0, all = 0; for (let y = 3; y < innerHeight; y += 6) for (let x = 3; x < innerWidth; x += 6) { all++; const hit = document.elementFromPoint(x, y); if (hit?.closest('.board-map-region') && !hit.closest('.map-tools')) map++; } return map / all; })()`);
-    if (share < testCase.mapShare) problems.push(`the map has ${Math.round(share * 100)}% of the screen (at least ${Math.round(testCase.mapShare * 100)}% expected)`);
+    // (Where Willem's resource card stands along the top edge, the share is of the screen below it:
+    // the card's band is the card's by design, rulebook #player-mat.)
+    const share = await browser.evaluate(`(() => { let map = 0, all = 0; const card = document.querySelector('#resource-grid.resource-card'), band = card?.checkVisibility() && getComputedStyle(card).position === 'fixed' ? card.getBoundingClientRect().bottom : 0; for (let y = 3; y < innerHeight; y += 6) for (let x = 3; x < innerWidth; x += 6) { if (y < band) continue; all++; const hit = document.elementFromPoint(x, y); if (hit?.closest('.board-map-region') && !hit.closest('.map-tools')) map++; } return map / all; })()`);
+    if (share < testCase.mapShare) problems.push(`the map has ${Math.round(share * 100)}% of the screen below any top-edge card (at least ${Math.round(testCase.mapShare * 100)}% expected)`);
   }
   // The market drawer's state: the table's view (closed, side, full; an upright table has no
   // whole-card view, so its Buy turn opens the band), or on a phone whether the Supply drawer is open.

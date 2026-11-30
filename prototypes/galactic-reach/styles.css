@@ -4458,6 +4458,8 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
   grid-area: auto !important; width: calc(var(--face) * var(--card-symbol-share, .43)) !important; height: calc(var(--face) * var(--card-symbol-share, .43)) !important;
   margin: 0; padding: 0 !important; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--resource); container: hx-box / size; pointer-events: none;
 }
+/* Under 24 px on screen (a zoomed-out table, a small map) the symbol keeps its small rendering. */
+:root.card-small-symbols body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-symbol { container: none; }
 /* The face's trade button covers the whole dial: press it, or drag from it onto another face. */
 #resource-grid .resource-face-trade { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; cursor: grab; touch-action: none; }
 #resource-grid .resource-face-trade:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
