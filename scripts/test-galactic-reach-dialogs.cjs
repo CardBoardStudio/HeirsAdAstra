@@ -555,6 +555,23 @@ function overflowStorage() {
   return storage;
 }
 
+test('Hand types group the display while saving and reloading the original card order',()=>{
+ const storage=createStorage(),state=boot(storage).saved();
+ Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});
+ const hand=[{id:'draw-four',key:'commandNexus'},{id:'construct-II',key:'construct',starter:true,upgraded:true,level:2},
+  {id:'draw-two-a',key:'livingArchives'},{id:'move-III',key:'move',starter:true,upgraded:true,level:3},
+  {id:'move-I',key:'move',starter:true},{id:'construct-I',key:'construct',starter:true},
+  {id:'draw-two-b',key:'logisticsBriefing'},{id:'exchange',key:'barterNetwork'}];
+ state.players[0].hand=hand;writeSave(storage,state);
+ const expected=['move-I','move-III','construct-I','construct-II','draw-two-a','draw-two-b','draw-four','exchange'];
+ for(const game of [boot(storage),boot(storage)]) {
+  const shown=[...game.dom.element('hand-row').innerHTML.matchAll(/<article[^>]*data-card-id="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(shown,expected);assert.deepEqual(game.saved().players[0].hand,hand);
+  const draws=game.dom.element('hand-row').innerHTML.match(/<article[^>]*--card-accent:var\(--data\)[^>]*data-card-id="draw-two-[ab]"/g)||[];
+  assert.equal(draws.length,2,'Draw 2 prices never determine their card accent');
+ }
+});
+
 test('Only level I starters show conversion controls; bulk conversion preserves other cards',()=>{
  const storage=createStorage(),state=boot(storage).saved();
  Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});

@@ -212,13 +212,13 @@ const CASES = [
   // it keeps its step's card in the fan.
   ...RAISED_NAME_HANDS.flatMap((hand, index) => ['reduce', 'no-preference'].map(motion => ({ name: `operations, every name raised ${index + 1}/${RAISED_NAME_HANDS.length} (${motion === 'reduce' ? 'reduced' : 'full'} motion)`,
     save: operationsState(hand), motion, guidanceOff: true, expect: 'raisedNames', devices: true, sizes: RAISED_NAME_SIZES }))),
-  { name: 'operations, raised hand card (long text)', save: operationsState(['move', 'construct', 'probe', 'construct', 'move']), focus: '#hand-row .game-card:nth-child(3) button' },
+  { name: 'operations, raised hand card (long text)', save: operationsState(['move', 'construct', 'probe', 'construct', 'move']), focus: '#hand-row .game-card[data-order="probe"] button' },
   { name: 'operations, 8-card hand raised', save: operationsState(longHand), focus: '#hand-row .game-card:nth-child(5) button' },
   // A chosen order shows a toast; it must not cover the hand or any control.
   { name: 'operations, order chosen (toast)', save: operationsState(['move', 'construct', 'probe', 'construct', 'move']), click: ['#hand-row .game-card:nth-child(5) [data-order-card]'] },
-  { name: 'operations, Probe chosen, raised', save: operationsState(['move', 'construct', 'construct', 'move', 'probe']), click: ['#hand-row .game-card:nth-child(5) [data-order-mode="probe"]'], focus: '#hand-row .game-card:nth-child(5) [data-order-mode="excavate"]' },
-  { name: 'operations, Excavate chosen, raised', save: operationsState(['move', 'probe', 'construct', 'construct', 'move']), click: ['#hand-row .game-card:nth-child(2) [data-order-mode="excavate"]'], focus: '#hand-row .game-card:nth-child(2) [data-order-mode="excavate"]' },
-  { name: 'operations, 8-card hand, Probe raised', save: operationsState([...longHand.slice(0, 7), 'probe']), focus: '#hand-row .game-card:nth-child(8) [data-order-mode="excavate"]' },
+  { name: 'operations, Probe chosen, raised', save: operationsState(['move', 'construct', 'construct', 'move', 'probe']), click: ['#hand-row .game-card[data-order="probe"] [data-order-mode="probe"]'], focus: '#hand-row .game-card[data-order="probe"] [data-order-mode="excavate"]' },
+  { name: 'operations, Excavate chosen, raised', save: operationsState(['move', 'probe', 'construct', 'construct', 'move']), click: ['#hand-row .game-card[data-order="probe"] [data-order-mode="excavate"]'], focus: '#hand-row .game-card[data-order="probe"] [data-order-mode="excavate"]' },
+  { name: 'operations, 8-card hand, Probe raised', save: operationsState([...longHand.slice(0, 7), 'probe']), focus: '#hand-row .game-card[data-order="probe"] [data-order-mode="excavate"]' },
   { name: 'operations, mid-game piles and comms', save: midGameState(), devices: true },
   { name: 'standings overview (keyboard focus)', save: midGameState(), focus: '#prestige-track [data-score-player="1"]' },
   // The comms log is a small card until it is opened; open, it shows the whole log in place.
@@ -820,11 +820,25 @@ async function runCase(browser, origin, testCase, viewport) {
   // Learn to play on a phone: tapping the cued card reveals the note and keeps the card in the
   // fan; its lit corner is on top and converts it; the step's mat row, the hand and the note do not overlap.
   if (testCase.cueTap) {
+    const start=await browser.evaluate(`({energy:+document.querySelector('#resource-grid .resource-box[data-resource="energy"] .resource-amount')?.textContent,id:document.querySelector('#hand-row .game-card.gr-coach-card-cue')?.dataset.cardId})`);
+    const cancelAt=await centre('#hand-row .gr-card-stays .gr-coach-corner');
+    if(cancelAt){
+      await mouse('mousePressed',cancelAt.x,cancelAt.y);
+      await browser.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});touching=false;
+      await browser.evaluate('new Promise(r=>setTimeout(r,150))');
+      if(await browser.evaluate('+document.querySelector(\'#resource-grid .resource-box[data-resource="energy"] .resource-amount\')?.textContent')!==start.energy)return ['a cancelled tutorial touch converted a card'];
+    }
     // (Tap the card's visible strip at its foot, below its corners: a lit corner acts on the first tap.)
-    const at = await browser.evaluate(`(() => { const e = document.querySelector('#hand-row .game-card.gr-coach-card-cue'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 20), y: Math.min(innerHeight - 3, r.bottom - 6) }; })()`);
+    const at = await browser.evaluate(`(() => { const e = document.querySelector('#hand-row .game-card[data-card-id="${start.id}"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 20), y: Math.min(innerHeight - 3, r.bottom - 6) }; })()`);
     if (!at) return ['no cued card in Learn to play'];
     await mouse('mousePressed', at.x, at.y); await mouse('mouseReleased', at.x, at.y);
     await browser.evaluate('new Promise(r => setTimeout(r, 600))');
+    // On the shortest hand band the corner's enlarged touch area reaches this strip.
+    // A tap there may correctly finish the step at once; do not then test the next lesson as step 1.
+    if(await browser.evaluate('+document.querySelector(\'#resource-grid .resource-box[data-resource="energy"] .resource-amount\')?.textContent')===start.energy+1) {
+      const left=await browser.evaluate(`!!document.querySelector('#hand-row [data-card-id="${start.id}"]')`);
+      return left?['the tutorial converted a different card']:[];
+    }
     const seen = await browser.evaluate(`(() => {
       const problems = [], over = (a, b) => a && b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
       if (document.querySelector('.phone-card-sheet:not([hidden])')) problems.push('the step opened the card whole over the table');
@@ -844,7 +858,7 @@ async function runCase(browser, origin, testCase, viewport) {
     problems0.push(...seen.problems);
     await mouse('mousePressed', seen.x, seen.y); await mouse('mouseReleased', seen.x, seen.y);
     await browser.evaluate('new Promise(r => setTimeout(r, 500))');
-    if (!(await browser.evaluate('+document.querySelector(\'#resource-grid .resource-box[data-resource="energy"] .resource-amount\')?.textContent > window.__energy'))) problems0.push('pressing the lit corner did not convert the card');
+    if (!(await browser.evaluate('+document.querySelector(\'#resource-grid .resource-box[data-resource="energy"] .resource-amount\')?.textContent === window.__energy + 1'))) problems0.push('pressing the lit corner did not convert exactly one card');
   }
   // A real click on a raised card's button (press and release without moving) is still a click.
   if (testCase.tap) {
