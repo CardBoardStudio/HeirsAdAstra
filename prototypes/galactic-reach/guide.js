@@ -803,15 +803,37 @@
     syncMenu();
   }
 
-  // The table refits the map just after a render (it may move without resizing): follow it for
-  // about half a second, every frame, so the note never rests on a hex while the map settles.
-  let settling = 0;
+  // Lay the note against the table as it is now (a note inside a window keeps its place there).
+  function replace() { if (coach && !coach.hidden && coach.dataset.side !== 'inline') position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null); }
+  let replaceFrame = 0;
+  function replaceSoon() { if (!replaceFrame) replaceFrame = requestAnimationFrame(() => { replaceFrame = 0; replace(); }); }
+
+  // The table refits the map just after a render (it may move without resizing) and cards glide
+  // between piles: follow it for about half a second, and on while a card is still gliding, so the
+  // note never rests on a hex while the map settles. The note is placed again only in a frame where
+  // something it is laid against has moved, or when a glide has just ended. The anchor counts by its
+  // place in the layout, not its endless animations (the lit target's bounce, a hand's breathing),
+  // which would otherwise move the note with their beat.
+  let settling = 0, settledAt = '', wasGliding = false;
+  const rectKey = el => { const r = el?.isConnected && el.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height].map(Math.round).join(',') : ''; };
+  const layoutBox = el => el instanceof HTMLElement && el.isConnected ? [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight, rectKey(el.offsetParent)].join(',') : rectKey(el);
+  const layoutKey = () => [innerWidth, innerHeight, supplyMoving(), coach.offsetWidth, coach.offsetHeight, layoutBox(currentAnchor), rectKey($('#galaxy-board')), rectKey($('.board-map-region')), rectKey($('#hand-row')), $$('.toast').length].join('|');
+  // A card's glide (card-feel.js) or a panel's slide still under way; never the endless ones.
+  const gliding = () => document.getAnimations?.().some(a => a.playState === 'running' && a.effect?.getComputedTiming?.().endTime !== Infinity) || false;
   function settle() {
     const already = settling > 0;
     settling = 30;
+    if (coach && !coach.hidden) settledAt = layoutKey();
     if (already) return;
+    let extra = 90;
     const step = () => {
-      if (coach && !coach.hidden && coach.dataset.side !== 'inline') position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null);
+      const moving = gliding();
+      if (settling === 1 && extra > 0 && moving) { extra--; settling++; }
+      if (coach && !coach.hidden && coach.dataset.side !== 'inline') {
+        const key = layoutKey();
+        if (key !== settledAt || (wasGliding && !moving)) { settledAt = key; replace(); }
+      }
+      wasGliding = moving;
       if (--settling > 0) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -966,22 +988,26 @@
         schedule();
       }
     }, true);
-    for (const type of ['pointerover', 'pointerout', 'focusin']) document.addEventListener(type, event => {
-      if (coach && !coach.hidden && event.target.closest?.('.game-card')) requestAnimationFrame(() => position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null));
+    // A raised card moves, and settles when its transition ends: follow it.
+    for (const type of ['pointerover', 'pointerout', 'focusin', 'transitionend']) document.addEventListener(type, event => {
+      if (coach && !coach.hidden && event.target.closest?.('.game-card')) replaceSoon();
     }, true);
     for (const dialog of $$('dialog')) dialog.addEventListener('close', () => setTimeout(schedule, 0));
     addEventListener('resize', schedule);
-    addEventListener('gr-market-settled', () => { schedule(); if (coach && !coach.hidden && coach.dataset.side !== 'inline') position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null); });
-    // Cards animate between piles after a render, and a raised hand card moves: follow the anchor,
-    // and look again now and then for a dialog or popover the table opened without a render.
-    setInterval(() => { if (coach && !coach.hidden && coach.dataset.side !== 'inline' && (currentAnchor || coach.classList.contains('docked') || coach.dataset.side === 'none')) position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null); }, 250);
-    setInterval(schedule, 1000);
+    addEventListener('gr-market-settled', () => { schedule(); replace(); });
+    // Nothing is looked at on a timer: the note is placed again only when something it depends on
+    // changes. A window or popover the table opens without a render (a dialog's open, a popover's
+    // toggle) asks for the note again; a toast coming or going, or a row or the map scrolling, moves it.
+    document.addEventListener('toggle', event => { if (![coach, pointer, stage].includes(event.target)) schedule(); }, true);
+    document.addEventListener('scroll', () => { if (coach && !coach.hidden) replaceSoon(); }, { capture: true, passive: true });
+    if (globalThis.MutationObserver) {
+      new MutationObserver(schedule).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+      new MutationObserver(records => { if (records.some(r => [...r.addedNodes, ...r.removedNodes].some(n => n.classList?.contains('toast')))) replaceSoon(); }).observe(document.body, { childList: true });
+    }
     // Fonts arriving or the table refitting change the note's and the map key's sizes: place it again
     // before the next paint, so it never rests on a hex.
-    const replace = () => { if (coach && !coach.hidden && coach.dataset.side !== 'inline') position(coach, currentAnchor && shown(currentAnchor) ? currentAnchor : null); };
     if (globalThis.ResizeObserver) {
-      let replaceFrame = 0;
-      const watch = new ResizeObserver(() => { if (!replaceFrame) replaceFrame = requestAnimationFrame(() => { replaceFrame = 0; replace(); }); });
+      const watch = new ResizeObserver(replaceSoon);
       for (const el of [$('#map-legend-corner'), $('#galaxy-board'), document.documentElement]) if (el) watch.observe(el);
       ensureCoach(); watch.observe(coach);
     }
