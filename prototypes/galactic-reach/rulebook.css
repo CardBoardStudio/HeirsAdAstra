@@ -296,28 +296,28 @@ ul.rb-ex li { margin: 4px 0; }
 .rb-svg .ov-btn { fill: var(--button); stroke: var(--button-edge); }
 .rb-svg .ov-pass { fill: var(--danger); stroke: var(--danger-edge); }
 .rb-svg .ov-dots { fill: none; stroke: #0a1514; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 0 7; }
-.rb-svg .mat-icon { fill: var(--bg); stroke-width: 1.6; }
 .rb-svg .mat-glyph { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.rb-svg :is(.mat-icon, .mat-glyph).matter { stroke: var(--matter); }
-.rb-svg :is(.mat-icon, .mat-glyph).energy { stroke: var(--energy); }
-.rb-svg :is(.mat-icon, .mat-glyph).biomass { stroke: var(--biomass); }
-.rb-svg :is(.mat-icon, .mat-glyph).data { stroke: var(--data); }
-.rb-svg .sock, .rb-svg .hole { fill: #0a1514; }
-.rb-svg .hole.closed { fill: none; stroke: #3d5a51; stroke-width: 1; }
-.rb-svg .rim { fill: none; stroke: #b9ab8e; stroke-width: 1; }
-.rb-svg .cube.matter, .rb-svg .now.matter { color: var(--matter); }
-.rb-svg .cube.energy, .rb-svg .now.energy { color: var(--energy); }
-.rb-svg .cube.biomass, .rb-svg .now.biomass { color: var(--biomass); }
-.rb-svg .cube.data, .rb-svg .now.data { color: var(--data); }
-.rb-svg .cube .front, .rb-svg .now { fill: currentColor; }
-.rb-svg .cube .top { fill: color-mix(in srgb, currentColor 55%, #fff); }
-.rb-svg .cube .side { fill: color-mix(in srgb, currentColor 65%, #000); }
-.rb-svg .cap { fill: #f3e2a6; stroke: var(--gold); }
-.rb-svg .cap-ring { fill: none; stroke: var(--gold); stroke-width: 2.4; }
+.rb-svg .mat-glyph.matter { stroke: var(--matter); color: var(--matter); }
+.rb-svg .mat-glyph.energy { stroke: var(--energy); color: var(--energy); }
+.rb-svg .mat-glyph.biomass { stroke: var(--biomass); color: var(--biomass); }
+.rb-svg .mat-glyph.data { stroke: var(--data); color: var(--data); }
+/* The resource card's dials, as the table draws them (styles.css .resource-dial). */
+.rb-dial.matter { --resource: var(--matter); } .rb-dial.energy { --resource: var(--energy); } .rb-dial.biomass { --resource: var(--biomass); } .rb-dial.data { --resource: var(--data); }
+.rb-svg .rb-dial polygon { stroke-linejoin: round; }
+.rb-svg .dial-now { fill: var(--resource); }
+.rb-svg .dial-gain { fill: none; stroke: var(--resource); stroke-width: 1.4; }
+.rb-svg .dial-room { fill: #d9bd8050; }
+.rb-svg .dial-past { fill: #ffffff14; }
+.rb-svg .dial-limit { stroke: var(--gold); stroke-width: 2; }
+.rb-svg .dial-reached { stroke-width: 2.6; filter: drop-shadow(0 0 3px #d9bd80); }
+.rb-svg .dial-numeral { fill: #ece6d4; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; text-anchor: middle; dominant-baseline: central; }
+.rb-svg .dial-numeral.dial-past { fill: #ffffff3d; }
+.rb-svg .ov-dials circle { fill: none; stroke: var(--line-bright); stroke-width: 2.4; stroke-dasharray: 1.5 2.3; }
 .rb-mat-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 10px; font-size: .72rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.rb-mat-key i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; border-radius: 50%; background: var(--muted); }
-.rb-mat-key i.cube { border-radius: 2px; background: var(--matter); }
-.rb-mat-key i.cap { background: #f3e2a6; }
+.rb-mat-key i { display: inline-block; width: 10px; height: 11.5px; margin-right: 5px; vertical-align: -1px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: var(--matter); }
+.rb-mat-key i.gain { background: radial-gradient(closest-side, var(--bg) 62%, var(--matter) 64%); }
+.rb-mat-key i.room { background: #d9bd8050; }
+.rb-mat-key i.limit { background: radial-gradient(closest-side, #d9bd8050 58%, var(--gold) 62%); }
 .rb-readout { margin: 12px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 6px 18px; font-size: .9rem; line-height: 1.45; }
 .rb-readout li { margin: 0; padding: 0; }
 
