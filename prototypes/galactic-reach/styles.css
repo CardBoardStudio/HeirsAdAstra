@@ -4495,14 +4495,22 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
   /* A wide table: the four faces in one line at the bottom right, where the mat was; Convert all
      sits above the line's right end and the hand takes the column it had. */
-  :root.table-wide body:not(.background-stars) .app-shell { --mat-w: calc(4 * var(--card-face, 112px) + 3 * 10px + 2 * 8px) !important; --side-w: 0px !important; }
+  :root.table-wide body:not(.background-stars) .app-shell { --mat-w: calc(4 * var(--card-face, 112px) + 3 * 10px + 2 * 8px + 2px) !important; --side-w: 0px !important; }
   :root.table-wide body:not(.background-stars) #hand-panel .hand-tools #convert-all-button {
-    top: calc(var(--band-h) - var(--card-face, 112px) - 2 * 8px - 6px - 30px - 10px); right: calc(100% + 14px); width: auto !important; height: 30px; min-height: 0 !important;
+    top: calc(var(--band-h) - var(--card-face, 112px) - 2 * 8px - 2px - 6px - 30px - 10px); right: calc(100% + 14px); width: auto !important; height: 30px; min-height: 0 !important;
     padding: 0 12px !important; border-radius: 8px !important; font-size: 13px !important; white-space: nowrap;
   }
   :root.table-wide body:not(.background-stars) #convert-all-button .conversion-symbols { display: none !important; }
   /* A squarer table keeps the hand's room: two faces to a row, rising from the band beside the map
      (fitMap keeps every hex clear of it). Convert all stays above Discard. */
-  :root:not(.table-wide) body:not(.background-stars) .app-shell { --mat-w: calc(2 * var(--card-face, 112px) + 10px + 2 * 8px) !important; }
+  :root:not(.table-wide) body:not(.background-stars) .app-shell { --mat-w: calc(2 * var(--card-face, 112px) + 10px + 2 * 8px + 2px) !important; }
+  :root.table-wide body:not(.background-stars) #resource-grid.resource-card { flex-wrap: nowrap; }
+  :root:not(.table-wide) body:not(.background-stars) #resource-grid.resource-card { display: grid !important; grid-template-columns: repeat(2, var(--face)) !important; justify-content: center; }
   :root body:not(.background-stars) #resource-grid.resource-card { height: auto !important; }
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
+  /* An upright table: the four faces in one line at the top of the comms row, across its two
+     right-hand columns above the turn's buttons (the row keeps its height, so the map does not
+     change with the card). */
+  :root body:not(.background-stars) #resource-grid.resource-card { grid-column: 2 / 4 !important; justify-self: end !important; align-self: start !important; width: auto !important; flex-wrap: nowrap; margin: 0 !important; }
 }

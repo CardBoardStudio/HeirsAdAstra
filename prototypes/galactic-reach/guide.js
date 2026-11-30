@@ -104,7 +104,7 @@
       anchor: () => firstShown('#discard-button'), show: () => ({ ghost: { from: firstShown('#hand-row'), to: firstShown('#discard-button') }, callouts: [{ el: firstShown('#discard-button'), label: 'Last round’s cards', side: 'left' }, { el: firstShown('#hand-row'), label: 'Five new cards' }] }) },
     // Production, the moment the mat's pieces have moved: the hexes that paid flash.
     { id: 'production', when: c => c.ops && c.state.round >= 2 && prefs.seen.cleanup, title: 'Production', rule: 'resources',
-      text: () => 'Each hex you own paid out: the pieces on your mat moved up.',
+      text: () => document.body.classList.contains('background-stars') ? 'Each hex you own paid out: the pieces on your mat moved up.' : 'Each hex you own paid out: the dials on your mat filled up.',
       anchor: () => firstShown('#resource-grid'), show: c => ({ callouts: [{ el: firstShown('#resource-grid'), label: 'New resources', side: 'left' }, ...producers(c).slice(0, 3).map(coord => ({ el: hex(coord), label: `+${RESOURCE_NAMES[c.state.planets[coord].type]}` }))] }) },
     // Reshuffle, only when the deck has actually run out and the discard was shuffled in.
     { id: 'reshuffle', when: c => c.ops && reshuffled, title: 'Reshuffle', rule: 'round',
@@ -118,7 +118,7 @@
       anchor: () => firstShown('[data-upgrade-offer]:not([disabled])'), show: () => ({ callouts: [{ el: firstShown('[data-upgrade-offer]:not([disabled])'), label: 'Stronger order' }] }) },
     { id: 'capacity-offer', when: c => c.buy && port.canBuyCapacity(), title: 'Capacity Module', rule: 'capacity-module',
       text: () => 'A Capacity Module card raises your resource limits once you play it.',
-      anchor: () => firstShown('[data-capacity-offer]:not([disabled])'), show: () => ({ callouts: [{ el: firstShown('#resource-grid .mat-pips.now i.cap'), label: 'Your limit', side: 'left' }] }) },
+      anchor: () => firstShown('[data-capacity-offer]:not([disabled])'), show: () => ({ callouts: [{ el: firstShown('#resource-grid .mat-pips.now i.cap, #resource-grid [data-dial~="limit"]'), label: 'Your limit', side: 'left' }] }) },
     { id: 'shipyard', when: c => c.ops && c.shipyards.length > 0, title: 'Your Shipyard', rule: 'building',
       text: () => 'Use a Construct card’s order here to commission ships.',
       anchor: c => hex(c.shipyards[0]), show: c => ({ callouts: [{ el: hex(c.shipyards[0]), label: 'Your Shipyard' }] }) },
@@ -138,7 +138,7 @@
     { id: 'capacity-full', when: c => c.myTurn && port.resources.some(r => c.player.resources[r] >= port.limits()[r]), title: 'A full resource', rule: 'resources',
       text: () => { const r = port.resources.find(x => port.state.players[port.me].resources[x] >= port.limits()[x]); return `Your ${RESOURCE_NAMES[r]} is at its limit: any more is lost.`; },
       anchor: () => { const r = port.resources.find(x => port.state.players[port.me].resources[x] >= port.limits()[x]); return firstShown(`#resource-grid .resource-box[data-resource="${r}"]`); },
-      show: () => { const r = port.resources.find(x => port.state.players[port.me].resources[x] >= port.limits()[x]); return { callouts: [{ el: firstShown(`#resource-grid .resource-box[data-resource="${r}"] i.cap`), label: 'Limit', side: 'left' }] }; } },
+      show: () => { const r = port.resources.find(x => port.state.players[port.me].resources[x] >= port.limits()[x]); return { callouts: [{ el: firstShown(`#resource-grid .resource-box[data-resource="${r}"] :is(i.cap, [data-dial~="limit"])`), label: 'Limit', side: 'left' }] }; } },
     { id: 'capacity-module', when: c => c.ops && c.player.hand.some(card => card.key === 'capacityModule'), title: 'Capacity Module card', rule: 'storage-allocation',
       text: () => 'Play it to split up to 4 points among your limits, for good. Each resource can reach at most 15.',
       anchor: c => handCard(c.player.hand.find(card => card.key === 'capacityModule').id) },
@@ -852,7 +852,10 @@
   // handle instead, lit and labelled with where it is.
   const DRAWERS = [['.resource-panel', 'mat', 'Mat'], ['#prestige-track', 'table', 'Table'], ['.board-shared', 'comms', 'Comms'], ['#relics-panel, #market-panel', 'supply', 'Supply']];
   const sideways = () => matchMedia('(max-height: 599px) and (orientation: landscape)').matches;
-  const drawerOf = el => DRAWERS.find(([sel]) => el?.closest?.(sel));
+  // The resource card lies along the top edge in Willem's UI (phone.css), in no drawer, unless the
+  // phone is too narrow for it (.card-in-drawer) and it stays in the Mat drawer.
+  const onTopEdge = el => el?.closest?.('#resource-grid.resource-card') && !document.documentElement.classList.contains('card-in-drawer');
+  const drawerOf = el => onTopEdge(el) ? undefined : DRAWERS.find(([sel]) => el?.closest?.(sel));
   const drawerHandle = drawer => { const handle = drawer && $(`.phone-drawers [data-drawer="${drawer[1]}"]`); return handle && shown(handle) ? handle : null; };
   let drawerKey = '';
   function drawerTip(tip) {
@@ -889,7 +892,7 @@
   let stayingCard = null, litCorner = null;
   function keepCardInHand(tip) {
     const g = tip?.show?.ghost, card = sideways() && globalThis.galacticReachTutorial?.active && g?.from?.closest?.('#hand-row > .game-card') && g.to ? g.from.closest('#hand-row > .game-card') : null;
-    const corner = card && (drawerOf(g.to) ? card.querySelector(':scope > .card-footer.corner-button') : card.querySelector(':scope > .card-symbols.corner-button'));
+    const corner = card && (g.to.closest?.('#resource-grid') || drawerOf(g.to) ? card.querySelector(':scope > .card-footer.corner-button') : card.querySelector(':scope > .card-symbols.corner-button'));
     if (stayingCard !== card) { stayingCard?.classList.remove('gr-card-stays'); card?.classList.add('gr-card-stays'); stayingCard = card; }
     if (litCorner !== corner) { litCorner?.classList.remove('gr-coach-corner'); corner?.classList.add('gr-coach-corner'); litCorner = corner; }
     // A render replaces the hand's cards: mark the new ones.

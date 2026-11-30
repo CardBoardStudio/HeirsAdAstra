@@ -178,6 +178,8 @@ let bootWarnings = [];
 function boot(storage, seed = 20261013, location = {hostname:'localhost',search:''}, engineOptions = {}, globals = {}) {
   const timers = createTimers();
   const dom = createDom(timers);
+  // Max's UI (body.background-stars) from the first render.
+  if (globals.backgroundStars) dom.document.body.classList.contains = name => name === 'background-stars';
   const errors = [];
   const downloads = [];
   let randomCalls = 0;
@@ -1009,15 +1011,17 @@ function productionNumbers(game) {
  const html=game.dom.element('resource-grid').innerHTML;
  return Object.fromEntries(['matter','energy','biomass','data'].map(resource=>{
   const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))?.[0];assert(article);
-  const amount=Number(article.match(/class="resource-production"[^>]*>\+(\d+)/)?.[1]);assert(Number.isInteger(amount));
-  assert(article.includes('+'+amount+' per round'),'Accessible name explains production');return [resource,amount];
+  const amount=Number(article.match(/aria-label="[^"]*: \d+ of \d+, \+(\d+) per round/)?.[1]);assert(Number.isInteger(amount),'Accessible name explains production');
+  return [resource,amount];
  }));
 }
-test('Resource counters show starting production separately from available stock',()=>{
- const game=boot(createStorage());assert.deepEqual(productionNumbers(game),{matter:1,energy:0,biomass:0,data:0});
+test("Max's UI keeps its mat: production rings, the hidden green track and the star columns",()=>{
+ const game=boot(createStorage(),undefined,undefined,undefined,{backgroundStars:true});assert.deepEqual(productionNumbers(game),{matter:1,energy:0,biomass:0,data:0});
  const html=game.dom.element('resource-grid').innerHTML;
- assert(html.includes('mat-pips rate mat-classic'),'Green background retains production squares');
- assert(html.includes('mat-key cap'),'Green background retains its capacity marker');
+ assert(!html.includes('resource-dial'),'No clock faces in Max\'s UI');
+ assert(html.includes('mat-pips rate mat-classic'),'The hidden green track keeps its production squares');
+ assert(html.includes('mat-key cap'),'The hidden green track keeps its capacity marker');
+ assert(html.includes('max-resource-dividers'),'The star columns keep their five-count dividers');
  for(const resource of ['matter','energy','biomass','data']){
   const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))[0];
   const pips=[...article.matchAll(/<i aria-hidden="true" class="([^"]*)"><\/i>/g)].map(m=>m[1].trim().split(/\s+/));
@@ -1025,28 +1029,57 @@ test('Resource counters show starting production separately from available stock
   assert.equal(pips.filter(p=>p.includes('producing')).length,resource==='matter'?1:0);
   assert.equal(pips.filter(p=>p.includes('full')).length,resource==='energy'?0:1);
  }
-
 });
-test('Green mat starts at one and keeps zero-value Now and Rate pieces off the mat',()=>{
+// Rules #player-mat: one clock face per resource in Willem's UI. Hex v (1-23) on the ring counts v;
+// the top hex is 0. Each hex's part: now (filled), gain (outlined, next round up to the limit),
+// room (faint, up to the limit) or past (beyond it). No red: nothing marks what would be lost.
+function dialOf(html,resource){
+ const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))?.[0];assert(article,resource);
+ const hexes=[...article.matchAll(/<polygon class="([^"]*)"/g)].map(m=>m[1].split(/\s+/));
+ const numerals=[...article.matchAll(/<text class="([^"]*)"[^>]*>(\d+)<\/text>/g)].map(m=>({value:Number(m[2]),past:m[1].includes('dial-past')}));
+ const part=v=>hexes[v].find(c=>/^dial-(now|gain|room|past)$/.test(c)).slice(5);
+ return {article,hexes,numerals,part,parts:hexes.map((_,v)=>part(v)),limit:hexes.flatMap((c,v)=>c.includes('dial-limit')?[v]:[]),reached:hexes.some(c=>c.includes('dial-reached')),label:article.match(/aria-label="([^"]*)"/)[1]};
+}
+test('Resource card: a clock face per resource reads stock, next round up to the limit, and the limit',()=>{
  const storage=createStorage(),state=boot(storage).saved();
+ // Matter at zero (+1 from the Colony), Energy part full, Life full, Data above its limit.
  state.players[0].resources={matter:0,energy:2,biomass:4,data:6};writeSave(storage,state);
- const game=boot(storage),html=game.dom.element('resource-grid').innerHTML,production=productionNumbers(game);
- const slots=(article,open)=>[...article.split(open)[1].split('</span>')[0].matchAll(/<i class="([^"]*)"><\/i>/g)].map(m=>m[1].trim().split(/\s+/));
- for(const [resource,have] of Object.entries({matter:0,energy:2,biomass:4,data:6})){
-  const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))[0];
-  const now=slots(article,'<span class="mat-classic mat-stock" aria-hidden="true">'),rate=slots(article,'<span class="mat-pips rate mat-classic" aria-hidden="true">');
-  for(const row of [now,rate]){
-   assert.equal(row.length,20,'Slots for the values 1 to 20, with no zero hole');
-   assert.deepEqual(row.flatMap((c,i)=>c.includes('five')?[i+1]:[]),[5,10,15,20],'Rimmed slots mark 5, 10, 15 and 20');
-  }
-  assert.deepEqual(now.flatMap((c,i)=>c.includes('full')?[i+1]:[]),have?[have]:[],'Stock at zero leaves its piece off the mat');
-  assert.deepEqual(rate.flatMap((c,i)=>c.includes('full')?[i+1]:[]),production[resource]?[production[resource]]:[],'Production at zero leaves its cube off the mat');
-  assert.deepEqual(now.flatMap((c,i)=>c.includes('cap')?[i+1]:[]),[4],'The capacity marker keeps its slot');
-  assert.equal(now[3].includes('full'),have===4,'Stock at its limit stands on the capacity marker');
-  assert.deepEqual(now.flatMap((c,i)=>c.includes('over')?[i+1]:[]),have>4?[have]:[],'Stock past the limit is marked beyond the marker');
-  assert.equal(now.filter(c=>c.includes('shut')).length,have>4?15:16,'Slots past the limit are closed');
-  assert(article.includes(`${have} of 4, +${production[resource]} per round`),'Accessible name still states the values');
+ const game=boot(storage),html=game.dom.element('resource-grid').innerHTML;
+ assert.deepEqual(productionNumbers(game),{matter:1,energy:0,biomass:0,data:0});
+ assert(!/mat-pips|mat-head|resource-amount|resource-production/.test(html),'No track, legend or printed count');
+ assert(!/class="[^"]*(red|spill|over|lose|loss)/.test(html),'Nothing is drawn in red or as a loss');
+ const runs=(dial,from,to,part)=>{for(let v=from;v<=to;v++)assert.equal(dial.part(v),part,`hex ${v} is ${part}`);};
+ for(const resource of ['matter','energy','biomass','data']){
+  const dial=dialOf(html,resource);
+  assert.equal(dial.hexes.length,24,'24 hexes: 0 to 23 on a 0-24 scale');
+  assert.deepEqual(dial.numerals.map(n=>n.value),[0,3,6,9,12,15,18,21],'Numerals every third hex and no other number');
+  assert.deepEqual(dial.numerals.filter(n=>n.past).map(n=>n.value),[6,9,12,15,18,21],'Numerals past the limit of 4 are dimmed');
+  assert.deepEqual(dial.limit,[4],'The limit\'s hex is edged in gold');
+  assert.equal(dial.part(0),'room','The top hex is 0, never filled');
+  runs(dial,7,23,'past');
+  assert.match(dial.article,/<button type="button" class="resource-face-trade" data-mat-trade="/,'The face is the bank trade\'s target');
  }
+ const matter=dialOf(html,'matter');
+ assert.equal(matter.parts.filter(p=>p==='now').length,0,'At zero no hex is filled');
+ assert.equal(matter.part(1),'gain','Next round\'s +1 is outlined');runs(matter,2,4,'room');assert(!matter.reached);
+ assert.match(matter.label,/^Matter: 0 of 4, \+1 per round$/);
+ const energy=dialOf(html,'energy');runs(energy,1,2,'now');runs(energy,3,4,'room');assert(!energy.reached);
+ const life=dialOf(html,'biomass');runs(life,1,4,'now');assert(life.reached,'A full resource lights its limit');assert.match(life.label,/4 of 4, \+0 per round, full$/);
+ const data=dialOf(html,'data');runs(data,1,6,'now');assert(data.hexes[4].includes('dial-limit'),'Stock above the limit fills past the gold hex, with no red');assert.match(data.label,/6 of 4, \+0 per round, above the limit$/);
+});
+test('Resource card: a gain that would pass the limit stops at it, and the limit glows',()=>{
+ const storage=createStorage(),state=boot(storage).saved();
+ const [home]=Object.entries(state.planets).find(([,p])=>p.owner===0&&p.hasColony);
+ const site=Object.keys(state.planets).find(k=>state.planets[k].cluster===state.planets[home].cluster&&k!==home&&state.planets[k].type==='matter');
+ Object.assign(state.planets[site],{owner:0,upgrade:'harvester',upgradeLevel:1});
+ state.players[0].resources={matter:3,energy:3,biomass:0,data:0};writeSave(storage,state);
+ const game=boot(storage),html=game.dom.element('resource-grid').innerHTML,rate=productionNumbers(game).matter;
+ assert(rate>=2,'Matter makes at least 2 a round');
+ const matter=dialOf(html,'matter');
+ assert.deepEqual(matter.parts.slice(1,6),['now','now','now','gain','past'],'Next round fills only up to the limit');
+ assert(matter.hexes[4].includes('dial-limit')&&matter.reached,'The limit hex glows: next round reaches it');
+ assert.match(matter.label,new RegExp(`Matter: 3 of 4, \\+${rate} per round, next round would pass the limit$`));
+ const energy=dialOf(html,'energy');assert(!energy.reached,'Without production the limit stays unlit');
 });
 test('Production readout includes Harvesters and per-group collection and reacts to control changes',()=>{
  const storage=createStorage(),state=boot(storage).saved();
