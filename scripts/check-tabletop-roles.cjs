@@ -1,6 +1,7 @@
 // Real start/device flow against an isolated local DEV_AUTH server. No mocks.
 // Build web + server first, then TABLETOP_ORIGIN=http://127.0.0.1:PORT node scripts/check-tabletop-roles.cjs
-// CI runs this file; it first runs check-start-flow.cjs (Play alone) against the same server.
+// CI runs this file; it first runs check-start-flow.cjs (Play alone) and
+// check-testnet-seat-loading.cjs (which tables load the Testnet seat) against the same server.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,7 +9,7 @@ const {execFileSync} = require('node:child_process');
 const {findChrome, launch} = require('./check-viewport-fit.cjs');
 const origin = process.env.TABLETOP_ORIGIN;
 assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin || ''), 'Use an isolated loopback DEV_AUTH server');
-if (require.main === module) execFileSync(process.execPath, [path.join(__dirname, 'check-start-flow.cjs')], {stdio:'inherit'});
+if (require.main === module) for (const check of ['check-start-flow.cjs', 'check-testnet-seat-loading.cjs']) execFileSync(process.execPath, [path.join(__dirname, check)], {stdio:'inherit'});
 async function wait(browser, expression) {
   for (let n = 0; n < 200; n++) {
     if (await browser.evaluate(expression)) return;

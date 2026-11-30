@@ -43,13 +43,13 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
 async function main() {
   const server = http.createServer((req,res) => {
     const rel = new URL(req.url,'http://local').pathname.replace(/^\/galactic-reach\/?/,'') || 'index.html';
-    if (rel === 'channel.js' || rel === 'zk/seat.js') { res.setHeader('content-type','text/javascript');res.end('');return; }
+    if (rel === 'channel.js') { res.setHeader('content-type','text/javascript');res.end('');return; }
     const file = path.resolve(ROOT,rel);
     if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {res.writeHead(404);res.end();return;}
     res.setHeader('content-type',types[path.extname(file)] || 'application/octet-stream');
     if (rel === 'index.html') {
       // Pause only AI scheduling, preserving all real UI/authority paths.
-      res.end(fs.readFileSync(file,'utf8').replace('<script src="channel.js">','<script>globalThis.drawingBoardTableBoot=true;</script><script src="channel.js">').replace('<script type="module" src="/galactic-reach/zk/seat.js">','<script>createGalacticReach({paused:()=>true});galacticReachLoading.ready();</script><script type="module" src="/galactic-reach/zk/seat.js">'));
+      res.end(fs.readFileSync(file,'utf8').replace('<script src="channel.js">','<script>globalThis.drawingBoardTableBoot=true;</script><script src="channel.js">').replace('<script>globalThis.galacticReachLoading?.engineRan();</script>','$&<script>createGalacticReach({paused:()=>true});galacticReachLoading.ready();</script>'));
     } else fs.createReadStream(file).pipe(res);
   });
   await new Promise(r => server.listen(0,'127.0.0.1',r));
