@@ -148,6 +148,19 @@ function matTradeState() {
   state.players[0].resources = { matter: 5, energy: 2, biomass: 3, data: 1 };
   return state;
 }
+// The resource card's states (rulebook #player-mat): Energy at zero, Data mid-way with a gain, Life at
+// its limit, and Matter one short of its limit with a Harvester's gain that the limit cuts off.
+function cardState() {
+  const state = operationsState(['move', 'construct', 'move', 'construct', 'move']);
+  const me = state.players[0], [home] = Object.entries(state.planets).find(([, p]) => p.owner === 0 && p.hasColony);
+  for (const type of ['matter', 'data']) {
+    const site = Object.keys(state.planets).find(k => state.planets[k].cluster === state.planets[home].cluster && k !== home && state.planets[k].type === type && !state.planets[k].upgrade);
+    Object.assign(state.planets[site], { owner: 0, upgrade: 'harvester', upgradeLevel: 1 });
+  }
+  me.resources = { matter: 3, energy: 0, biomass: 4, data: 3 };
+  me.resourceLimits = { matter: 4, energy: 4, biomass: 4, data: 8 };
+  return state;
+}
 function combatState(stage, military = false) {
   const { adapter, engine, state } = freshEngine();
   state.activePlayer = 0; state.phase = 'operations'; state.turnStage = 'action';
@@ -249,7 +262,10 @@ const CASES = [
   { name: 'map pieces on every terrain', save: piecesState() },
   // Trading with the bank on the mat: drag (mouse, and touch on iPads), and tap then tap.
   { name: 'mat: drag Matter onto Data trades 4 for 1', save: matTradeState(), matTrade: { from: 'matter', to: 'data', how: 'drag', expect: { matter: -4, data: 1 } }, devices: 'tablet' },
-  { name: 'mat: tap Matter, then Data', save: matTradeState(), matTrade: { from: 'matter', to: 'data', how: 'tap', expect: { matter: -4, data: 1 } } },
+  { name: 'mat: tap Matter, then Data', save: matTradeState(), matTrade: { from: 'matter', to: 'data', how: 'tap', expect: { matter: -4, data: 1 } }, devices: true },
+  // Willem's resource card at every size: each face's hexes against its values, the gold limit and its
+  // glow, no red anywhere, and each face a whole trade target (on a narrow phone, in the Mat drawer).
+  { name: 'resource card: zero, mid, at its limit and a gain cut at the limit', save: cardState(), cardStates: true, guidanceOff: true, devices: true },
   // The market drawer (rulebook #shared-board): closed by default, the map taking its room; the
   // Market handle opens the side panel (the Supply drawer on phones); your Buy turn shows whole
   // cards over the map, and Smaller returns the side panel.
@@ -570,8 +586,12 @@ const MEASURE = `(() => {
   }
   // Willem's UI (Max's keeps its own): a guidance note, on the table or in a window, prints one step
   // larger than the table's small print (guide.css --note-step), its symbols 1.3 times its text's
-  // height. The mat's row symbols are drawn 24 px across (before the table's zoom) in one column,
-  // and show the ghost rendering exactly where they are 24 px or more on screen (icons.js).
+  // height. The resource card (rulebook #player-mat) shows four clock faces, in one line or in rows
+  // of two; each face's symbol is at least as tall as a hex drawn on the board (measured; a zoomed
+  // map is a magnifier and is not compared) and shows the ghost rendering exactly where it is 24 px
+  // or more on screen (icons.js). The card lies over none of your hand, the comms, the turn's
+  // buttons, the piles or the map tools; on a phone held sideways it also stays clear of the map's
+  // region and the guidance note's column (in the Mat drawer it lies in the sheet above your hand).
   if (!document.body.classList.contains('background-stars')) {
     for (const note of document.querySelectorAll('#gr-coach')) {
       if (note.hidden || !note.getClientRects().length || getComputedStyle(note).display === 'none') continue;
@@ -582,16 +602,30 @@ const MEASURE = `(() => {
         if (shown(glyph) && parseFloat(g.height) < 1.25 * parseFloat(g.fontSize)) problems.push('guidance note symbol under 1.25 times its text: ' + glyph.getAttribute('aria-label'));
       }
     }
-    const symbols = [...document.querySelectorAll('#resource-grid .resource-box > .resource-symbol')].filter(shown);
-    if (symbols.length && Math.max(...symbols.map(s => s.getBoundingClientRect().left)) - Math.min(...symbols.map(s => s.getBoundingClientRect().left)) > 0.5) problems.push('mat symbols out of line');
-    for (const symbol of symbols) {
-      const svg = symbol.querySelector('svg'), ghost = symbol.querySelector('.hx-r-ghost');
-      const drawn = parseFloat(getComputedStyle(svg).width), onScreen = svg.getBoundingClientRect().width;
-      // (A zoomed table keeps the ring's 1 px border whole, so the symbol inside measures a little
-      // less before zoom: 22.7 px at the table's 0.6 zoom under 150% browser zoom. It was 14 to 19 px.)
-      if (drawn < 22.5) problems.push('mat symbol drawn under 24 px: ' + symbol.className + ' ' + drawn + ' px');
-      if (!ghost) problems.push('mat symbol carries no ghost rendering: ' + symbol.className);
-      else if (Math.abs(onScreen - 24) > 0.5 && (getComputedStyle(ghost).display !== 'none') !== onScreen > 24) problems.push('mat symbol shows the wrong rendering at ' + onScreen.toFixed(1) + ' px: ' + symbol.className);
+    const card = document.querySelector('#resource-grid.resource-card');
+    const faces = card && shown(card) ? [...card.querySelectorAll(':scope > .resource-face')].filter(shown) : [];
+    if (card && shown(card) && faces.length !== 4) problems.push('the resource card shows ' + faces.length + ' faces, not 4');
+    if (faces.length === 4) {
+      const hex = document.querySelector('#galaxy-board .hex')?.getBoundingClientRect(), zoomed = document.querySelector('.board-stage.map-zoomed');
+      const rows = [...new Set(faces.map(f => Math.round(f.getBoundingClientRect().top)))];
+      if (!(rows.length === 1 || (rows.length === 2 && faces.filter(f => Math.abs(f.getBoundingClientRect().top - rows[0]) < 1).length === 2))) problems.push('the card’s faces are neither in one line nor in rows of two');
+      for (const face of faces) {
+        const symbol = face.querySelector(':scope > .resource-symbol'), svg = symbol?.querySelector('svg'), ghost = symbol?.querySelector('.hx-r-ghost');
+        if (!svg) { problems.push('a card face has no symbol: ' + face.dataset.resource); continue; }
+        const onScreen = svg.getBoundingClientRect();
+        if (hex?.height && !zoomed && Math.min(onScreen.width, onScreen.height) < hex.height - 0.5) problems.push('card symbol smaller than a board hex: ' + face.dataset.resource + ' ' + onScreen.height.toFixed(1) + ' px, hex ' + hex.height.toFixed(1) + ' px');
+        if (!ghost) problems.push('card symbol carries no ghost rendering: ' + face.dataset.resource);
+        else if (Math.abs(onScreen.width - 24) > 0.5 && (getComputedStyle(ghost).display !== 'none') !== onScreen.width > 24) problems.push('card symbol shows the wrong rendering at ' + onScreen.width.toFixed(1) + ' px: ' + face.dataset.resource);
+      }
+      // (On a phone another drawer's sheet lies over the card while it is open.)
+      const c = card.getBoundingClientRect(), inDrawer = !!card.closest('body[data-drawer="mat"]') && phone, covered = phone && !!document.querySelector('body:is([data-drawer="comms"], [data-drawer="table"], [data-drawer="supply"])');
+      const overlaps = r => r.width > 1 && r.height > 1 && c.left < r.right - 1 && c.right > r.left + 1 && c.top < r.bottom - 1 && c.bottom > r.top + 1;
+      const clear = '#hand-row, #hand-row > .game-card:not(:hover, :focus-within, .gr-card-stays), .log-panel:not(.open), #hand-panel .hand-tools > :not([hidden]), .pile-stats > button[id], .map-tools > :not([hidden]), .table-menu-button, .phone-drawers'
+        + (sideways && !inDrawer ? ', #gr-coach:popover-open:not(.in-dialog)' : '');
+      const under = [...document.querySelectorAll(clear)].filter(e => shown(e) && !card.contains(e) && !e.contains(card) && !(inDrawer && e.closest('.resource-panel'))).find(e => overlaps(e.getBoundingClientRect()));
+      if (under && !covered) problems.push('the resource card lies over ' + label(under));
+      const region = document.querySelector('.board-map-region')?.getBoundingClientRect();
+      if (sideways && !inDrawer && region && overlaps(region)) problems.push('the resource card lies over the map’s region');
     }
   }
   // A toast may lie over reference text, never over a card, a control or the map.
@@ -820,13 +854,13 @@ async function runCase(browser, origin, testCase, viewport) {
   // Learn to play on a phone: tapping the cued card reveals the note and keeps the card in the
   // fan; its lit corner is on top and converts it; the step's mat row, the hand and the note do not overlap.
   if (testCase.cueTap) {
-    const start=await browser.evaluate(`({energy:+document.querySelector('#resource-grid .resource-box[data-resource="energy"] .resource-amount')?.textContent,id:document.querySelector('#hand-row .game-card.gr-coach-card-cue')?.dataset.cardId})`);
+    const start=await browser.evaluate(`({energy:(b => +(b?.dataset.now ?? b?.querySelector('.resource-amount')?.textContent))(document.querySelector('#resource-grid .resource-box[data-resource="energy"]')),id:document.querySelector('#hand-row .game-card.gr-coach-card-cue')?.dataset.cardId})`);
     const cancelAt=await centre('#hand-row .gr-card-stays .gr-coach-corner');
     if(cancelAt){
       await mouse('mousePressed',cancelAt.x,cancelAt.y);
       await browser.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});touching=false;
       await browser.evaluate('new Promise(r=>setTimeout(r,150))');
-      if(await browser.evaluate('+document.querySelector(\'#resource-grid .resource-box[data-resource="energy"] .resource-amount\')?.textContent')!==start.energy)return ['a cancelled tutorial touch converted a card'];
+      if(await browser.evaluate('(b => +(b?.dataset.now ?? b?.querySelector(\'.resource-amount\')?.textContent))(document.querySelector(\'#resource-grid .resource-box[data-resource="energy"]\'))')!==start.energy)return ['a cancelled tutorial touch converted a card'];
     }
     // (Tap the card's visible strip at its foot, below its corners: a lit corner acts on the first tap.)
     const at = await browser.evaluate(`(() => { const e = document.querySelector('#hand-row .game-card[data-card-id="${start.id}"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 20), y: Math.min(innerHeight - 3, r.bottom - 6) }; })()`);
@@ -835,7 +869,7 @@ async function runCase(browser, origin, testCase, viewport) {
     await browser.evaluate('new Promise(r => setTimeout(r, 600))');
     // On the shortest hand band the corner's enlarged touch area reaches this strip.
     // A tap there may correctly finish the step at once; do not then test the next lesson as step 1.
-    if(await browser.evaluate('+document.querySelector(\'#resource-grid .resource-box[data-resource="energy"] .resource-amount\')?.textContent')===start.energy+1) {
+    if(await browser.evaluate('(b => +(b?.dataset.now ?? b?.querySelector(\'.resource-amount\')?.textContent))(document.querySelector(\'#resource-grid .resource-box[data-resource="energy"]\'))')===start.energy+1) {
       const left=await browser.evaluate(`!!document.querySelector('#hand-row [data-card-id="${start.id}"]')`);
       return left?['the tutorial converted a different card']:[];
     }
@@ -851,14 +885,14 @@ async function runCase(browser, origin, testCase, viewport) {
       const note = document.querySelector('#gr-coach:popover-open')?.getBoundingClientRect();
       for (const label of document.querySelectorAll('.gr-stage-label')) { const l = label.getBoundingClientRect(); if ([...document.querySelectorAll('#hand-row > .game-card')].some(card => over(l, card.getBoundingClientRect()))) problems.push('a callout label lies over your hand'); }
       if (over(note, row)) problems.push('the note lies over the mat row');
-      window.__energy = +document.querySelector('#resource-grid .resource-box[data-resource="energy"] .resource-amount')?.textContent;
+      window.__energy = (b => +(b?.dataset.now ?? b?.querySelector('.resource-amount')?.textContent))(document.querySelector('#resource-grid .resource-box[data-resource="energy"]'));
       return { problems, x: c.left + c.width / 2, y: c.top + c.height / 2 };
     })()`);
     if (Array.isArray(seen)) return seen;
     problems0.push(...seen.problems);
     await mouse('mousePressed', seen.x, seen.y); await mouse('mouseReleased', seen.x, seen.y);
     await browser.evaluate('new Promise(r => setTimeout(r, 500))');
-    if (!(await browser.evaluate('+document.querySelector(\'#resource-grid .resource-box[data-resource="energy"] .resource-amount\')?.textContent === window.__energy + 1'))) problems0.push('pressing the lit corner did not convert exactly one card');
+    if (!(await browser.evaluate('(b => +(b?.dataset.now ?? b?.querySelector(\'.resource-amount\')?.textContent))(document.querySelector(\'#resource-grid .resource-box[data-resource="energy"]\')) === window.__energy + 1'))) problems0.push('pressing the lit corner did not convert exactly one card');
   }
   // A real click on a raised card's button (press and release without moving) is still a click.
   if (testCase.tap) {
@@ -867,7 +901,7 @@ async function runCase(browser, origin, testCase, viewport) {
     if (!card) return [`could not find ${testCase.tap}`];
     await mouse('mouseMoved', card.x, card.y);
     await browser.evaluate('new Promise(r => setTimeout(r, 300))');
-    steps.before = await browser.evaluate('({ hand: document.querySelectorAll("#hand-row > .game-card").length, stock: [...document.querySelectorAll(".resource-box .resource-amount")].map(e => +e.textContent) })');
+    steps.before = await browser.evaluate('({ hand: document.querySelectorAll("#hand-row > .game-card").length, stock: [...document.querySelectorAll("#resource-grid .resource-box")].map(b => +(b.dataset.now ?? b.querySelector(".resource-amount")?.textContent)) })');
     const at = await centre(testCase.tap);
     if (!at) return [`could not find ${testCase.tap}`];
     await mouse('mouseMoved', at.x, at.y); await mouse('mousePressed', at.x, at.y); await mouse('mouseReleased', at.x, at.y);
@@ -912,7 +946,7 @@ async function runCase(browser, origin, testCase, viewport) {
     const dropOn = testCase.dropOn || '.hex.cf-drop-target';
     const target = await centre(dropOn);
     if (!target) { await mouse('mouseReleased', from.x, from.y - 18); return [`drag showed no ${testCase.dropOn ? 'marked ' + dropOn : 'legal hex'}`]; }
-    steps.before = await browser.evaluate('({ hand: document.querySelectorAll("#hand-row > .game-card").length, stock: [...document.querySelectorAll(".resource-box .resource-amount")].map(e => +e.textContent) })');
+    steps.before = await browser.evaluate('({ hand: document.querySelectorAll("#hand-row > .game-card").length, stock: [...document.querySelectorAll("#resource-grid .resource-box")].map(b => +(b.dataset.now ?? b.querySelector(".resource-amount")?.textContent)) })');
     for (let i = 1; i <= 6; i++) await mouse('mouseMoved', from.x + (target.x - from.x) * i / 6, from.y - 18 + (target.y - from.y + 18) * i / 6);
     steps.push(await browser.evaluate('({ arrow: !!document.querySelector(".cf-drag-arrow.cf-on-target"), hover: !!document.querySelector(".hex.cf-drop-target.cf-drop-hover"), zone: (() => { const z = document.querySelector(".cf-drop-zone.cf-drop-hover"); return !!z && z.getClientRects().length > 0 && !!z.querySelector(".resource-box"); })(), gain: document.querySelector(".resource-box.cf-drop-yield")?.dataset.cfGain || "", label: document.querySelector(".cf-drop-label:not([hidden])")?.textContent || "" })'));
     // Every drop target says what letting go there will do.
@@ -921,11 +955,46 @@ async function runCase(browser, origin, testCase, viewport) {
     await mouse('mouseMoved', 4, 4);
     await browser.evaluate('new Promise(r => setTimeout(r, 300))');
   }
+  // A narrow phone keeps the resource card in the Mat drawer (phone.css .card-in-drawer).
+  if ((testCase.matTrade || testCase.cardStates) && !(await browser.evaluate('!!document.querySelector("#resource-grid .resource-box")?.checkVisibility()'))) {
+    await browser.evaluate('document.querySelector(\'.phone-drawers [data-drawer="mat"]\')?.click()');
+    await browser.evaluate('new Promise(r => setTimeout(r, 200))');
+  }
+  if (testCase.cardStates) problems0.push(...await browser.evaluate(`(() => {
+    const problems = [], faces = [...document.querySelectorAll('#resource-grid.resource-card > .resource-face')];
+    if (faces.length !== 4) return ['the resource card is not shown: ' + faces.length + ' faces'];
+    const colour = value => { const i = document.createElement('i'); i.style.color = value; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
+    const red = colour('var(--red)'), gold = colour('var(--gold)');
+    const expect = { energy: 'zero', data: 'mid', biomass: 'at its limit', matter: 'gain cut at the limit' };
+    for (const face of faces) {
+      const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate);
+      const hexes = [...face.querySelectorAll('.resource-dial polygon')], numerals = [...face.querySelectorAll('.resource-dial text')];
+      if (hexes.length !== 24 || numerals.length !== 8) { problems.push(r + ': ' + hexes.length + ' hexes and ' + numerals.length + ' numerals'); continue; }
+      hexes.forEach((hex, v) => { const want = v && v <= now ? 'now' : v && v <= gain ? 'gain' : v <= cap ? 'room' : 'past'; if (!hex.classList.contains('dial-' + want)) problems.push(r + ': hex ' + v + ' is not ' + want); });
+      const style = hex => getComputedStyle(hex), limit = style(hexes[cap]);
+      if (limit.stroke !== gold) problems.push(r + ': the limit hex is not edged in gold');
+      if ((now + rate >= cap) !== (limit.filter !== 'none')) problems.push(r + ': the limit hex ' + (now + rate >= cap ? 'does not glow though next round reaches it' : 'glows though next round falls short'));
+      if (hexes.some((hex, v) => v && v <= now && style(hex).fill !== colour('var(--' + r + ')'))) problems.push(r + ': a stock hex is not filled in its colour');
+      if (hexes.some((hex, v) => v > now && v <= gain && (style(hex).fill !== 'none' || style(hex).stroke === 'none'))) problems.push(r + ': a gained hex is not outlined');
+      for (const el of [...hexes, ...numerals]) { const c = style(el); if ([c.fill, c.stroke].includes(red)) { problems.push(r + ': something is drawn in red'); break; } }
+      if (numerals.map(n => +n.textContent).join() !== '0,3,6,9,12,15,18,21' || numerals.some(n => n.classList.contains('dial-past') !== +n.textContent > cap)) problems.push(r + ': numerals are not 0-21, dimmed past the limit');
+      const fits = { zero: now === 0 && !hexes.some(h => h.classList.contains('dial-now')), mid: now > 0 && gain > now && gain < cap, 'at its limit': now === cap, 'gain cut at the limit': now < cap && now + rate > cap }[expect[r]];
+      if (!fits) problems.push(r + ': the fixture is not ' + expect[r] + ' (' + now + ' of ' + cap + ', +' + rate + ')');
+      // The face is the trade target: its whole dial, finger-sized on a touch screen.
+      const button = face.querySelector(':scope > [data-mat-trade]'), f = face.getBoundingClientRect();
+      if (!button || !/Trade \\d+ /.test(button.getAttribute('aria-label') || '')) { problems.push(r + ': no labelled trade button'); continue; }
+      const b = button.getBoundingClientRect();
+      if (Math.abs(b.width - f.width) > 1 || Math.abs(b.height - f.height) > 1) problems.push(r + ': the trade button does not cover the face');
+      if (matchMedia('(pointer: coarse)').matches && Math.min(f.width, f.height) < 44) problems.push(r + ': the face is under 44 px');
+      for (const [x, y] of [[0.5, 0.5], [0.5, 0.1], [0.9, 0.5]]) { const hit = document.elementFromPoint(f.left + f.width * x, f.top + f.height * y); if (!button.contains(hit)) { problems.push(r + ': the face is covered at ' + x + ',' + y + ' by ' + (hit?.id || hit?.className || hit?.tagName)); break; } }
+    }
+    return problems;
+  })()`));
   if (testCase.matTrade) {
     const { from, to, how, expect } = testCase.matTrade;
-    const stock = () => browser.evaluate('Object.fromEntries([...document.querySelectorAll("#resource-grid .resource-box")].map(b => [b.dataset.resource, +b.querySelector(".resource-amount").textContent]))');
+    const stock = () => browser.evaluate('Object.fromEntries([...document.querySelectorAll("#resource-grid .resource-box")].map(b => [b.dataset.resource, +(b.dataset.now ?? b.querySelector(".resource-amount")?.textContent)]))');
     const before = await stock();
-    const a = await centre(`#resource-grid .resource-box[data-resource="${from}"] .mat-pips.now`);
+    const a = await centre(`#resource-grid .resource-box[data-resource="${from}"] [data-mat-trade]`);
     const b = await centre(`#resource-grid .resource-box[data-resource="${to}"]`);
     if (!a || !b) return ['mat trade: could not find the rows'];
     if (how === 'drag') {
@@ -948,8 +1017,10 @@ async function runCase(browser, origin, testCase, viewport) {
   // Held sideways with the market closed, the map has most of the screen: the share of points
   // where a tap lands on the map rather than on a panel, button or your hand.
   if (testCase.mapShare) {
-    const share = await browser.evaluate(`(() => { let map = 0, all = 0; for (let y = 3; y < innerHeight; y += 6) for (let x = 3; x < innerWidth; x += 6) { all++; const hit = document.elementFromPoint(x, y); if (hit?.closest('.board-map-region') && !hit.closest('.map-tools')) map++; } return map / all; })()`);
-    if (share < testCase.mapShare) problems.push(`the map has ${Math.round(share * 100)}% of the screen (at least ${Math.round(testCase.mapShare * 100)}% expected)`);
+    // (Where Willem's resource card stands along the top edge, the share is of the screen below it:
+    // the card's band is the card's by design, rulebook #player-mat.)
+    const share = await browser.evaluate(`(() => { let map = 0, all = 0; const card = document.querySelector('#resource-grid.resource-card'), band = card?.checkVisibility() && getComputedStyle(card).position === 'fixed' ? card.getBoundingClientRect().bottom : 0; for (let y = 3; y < innerHeight; y += 6) for (let x = 3; x < innerWidth; x += 6) { if (y < band) continue; all++; const hit = document.elementFromPoint(x, y); if (hit?.closest('.board-map-region') && !hit.closest('.map-tools')) map++; } return map / all; })()`);
+    if (share < testCase.mapShare) problems.push(`the map has ${Math.round(share * 100)}% of the screen below any top-edge card (at least ${Math.round(testCase.mapShare * 100)}% expected)`);
   }
   // The market drawer's state: the table's view (closed, side, full; an upright table has no
   // whole-card view, so its Buy turn opens the band), or on a phone whether the Supply drawer is open.
@@ -1016,7 +1087,7 @@ async function runCase(browser, origin, testCase, viewport) {
   }
   if (testCase.expect === 'converted') {
     if (!steps[0]?.arrow || !steps[0]?.zone || !/^\+\d/.test(steps[0]?.gain)) problems.push('drag did not light your reserves and the gain');
-    const after = await browser.evaluate('({ hand: document.querySelectorAll("#hand-row > .game-card").length, stock: [...document.querySelectorAll(".resource-box .resource-amount")].map(e => +e.textContent) })');
+    const after = await browser.evaluate('({ hand: document.querySelectorAll("#hand-row > .game-card").length, stock: [...document.querySelectorAll("#resource-grid .resource-box")].map(b => +(b.dataset.now ?? b.querySelector(".resource-amount")?.textContent)) })');
     if (after.hand !== steps.before.hand - 1 || !after.stock.some((n, i) => n > steps.before.stock[i])) problems.push('dropping a card on your reserves did not convert it');
   }
   // Pointing at a hand card raises that card itself into the whole card, in place above the hand:

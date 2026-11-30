@@ -57,9 +57,15 @@
   // The empty Data hex next to your home Colony: the tutorial's first build.
   const dataSite = state => { const home = colony(state); return Object.keys(state.planets).find(c => state.planets[c].cluster === state.planets[home]?.cluster && distance(c, home) === 1 && state.planets[c].type === 'data' && !state.planets[c].upgrade) || null; };
   const shipyardSite = state => { const home = colony(state); return Object.keys(state.planets).find(c => state.planets[c].cluster === state.planets[home]?.cluster && distance(c, home) === 1 && !state.planets[c].upgrade && state.planets[c].type !== 'data') || null; };
-  // Parts of the mat and the home world a step can light or label.
+  // Parts of the mat and the home world a step can light or label. Willem's UI draws each resource
+  // as a dial (app.js resourceCard) whose last filled hex, last outlined hex and gold limit hex are
+  // named in data-dial; Max's mat has tracks of pieces. A part a dial does not show (nothing held,
+  // nothing to gain) is the dial itself.
   const matRow = resource => $(`#resource-grid .resource-box[data-resource="${resource}"]`);
   const matPart = (resource, part) => matRow(resource)?.querySelector(part) || null;
+  const MAT_PART = { now: '.mat-pips.now, [data-dial~="now"]', rate: '.mat-pips.rate, [data-dial~="gain"]', limit: '.mat-pips.now i.cap, [data-dial~="limit"]' };
+  const matStock = resource => matPart(resource, '.mat-pips.now') || matRow(resource);
+  const dials = () => !document.body.classList.contains('background-stars');
   const homeHexes = state => { const home = colony(state); const cluster = state.planets[home]?.cluster; return Object.keys(state.planets).filter(c => state.planets[c].cluster === cluster).map(hexAt); };
   const yard = state => Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].upgrade === 'starbase') || null;
   const unitsAt = (state, type, player = 0) => Object.entries(state.fleets || {}).filter(([, f]) => f?.[player]?.[type] > 0).map(([c]) => c);
@@ -186,7 +192,7 @@
       { id: 'first-construct', title: 'Convert this Move', rule: 'resources',
         prepare: s => { ensureHand(s, ['move', 'move', 'construct', 'construct', 'construct'], true); },
         text: () => 'Convert this Move into 1 Energy: the last thing your first build, a Data Harvester, needs.',
-        show: state => ({ spotlight: [$('#resource-grid'), hand('move')(state)], ghost: { from: hand('move')(state), to: matRow('energy') }, callouts: [{ el: matPart('energy', '.mat-pips.now'), label: 'Energy: +1' }] }),
+        show: state => ({ spotlight: [$('#resource-grid'), hand('move')(state)], ghost: { from: hand('move')(state), to: matRow('energy') }, callouts: [{ el: matStock('energy'), label: 'Energy: +1' }] }),
         anchor: hand('move'), done: (state, base, port) => me(state).resources.energy >= port.structures.harvester.cost.energy },
     ] },
     { id: 'orders', title: 'Orders', steps: [
@@ -214,12 +220,12 @@
         show: state => ({ spotlight: homeHexes(state), callouts: [{ el: hexAt(colony(state)), label: 'Your Colony (3★)' }] }),
         anchor: state => hexAt(colony(state)) },
       { id: 'mat', title: 'Your mat', rule: 'player-mat', info: true,
-        text: () => 'Your mat has one row per resource.',
-        show: state => ({ spotlight: [$('#resource-grid'), hexAt(colony(state))], callouts: [{ el: matPart('matter', '.mat-pips.now'), label: 'Now: the Matter you hold' }, { el: matPart('matter', '.mat-pips.rate'), label: 'Rate: Matter made each round' }, { el: matPart('matter', '.mat-pips.now i.cap'), label: 'Limit: 4 at most' }, { el: hexAt(colony(state)), label: 'Your Colony makes that +1' }] }),
+        text: () => dials() ? 'Your mat has one dial per resource.' : 'Your mat has one row per resource.',
+        show: state => ({ spotlight: [$('#resource-grid'), hexAt(colony(state))], callouts: [{ el: matPart('matter', MAT_PART.now) || matRow('matter'), label: 'Now: the Matter you hold' }, { el: matPart('matter', MAT_PART.rate) || matRow('matter'), label: 'Rate: Matter made each round' }, { el: matPart('matter', MAT_PART.limit), label: 'Limit: 4 at most' }, { el: hexAt(colony(state)), label: 'Your Colony makes that +1' }] }),
         anchor: () => $('#resource-grid') },
       { id: 'convert-construct', title: 'Convert a card', rule: 'resources',
         text: () => 'Drag the marked Construct card onto your mat: +1 Matter.',
-        show: state => ({ spotlight: [$('#resource-grid'), lastHand('construct')(state)], ghost: { from: lastHand('construct')(state), to: matRow('matter') }, callouts: [{ el: matPart('matter', '.mat-pips.now'), label: 'Lands here' }] }),
+        show: state => ({ spotlight: [$('#resource-grid'), lastHand('construct')(state)], ghost: { from: lastHand('construct')(state), to: matRow('matter') }, callouts: [{ el: matStock('matter'), label: 'Lands here' }] }),
         anchor: lastHand('construct'), start: state => ({ matter: me(state).resources.matter }),
         done: (state, base) => me(state).resources.matter > base.matter },
     ] },
@@ -241,7 +247,7 @@
         anchor: () => globalThis.galacticReachGuide.turnButton(), start: state => ({ round: state.round }), done: (state, base) => state.round > base.round },
       { id: 'deck', title: 'A new round', rule: 'cleanup-draw', info: true, wait: state => !myOps(state),
         text: () => 'A new round: a new hand. Your resources stayed; last round’s cards went to the discard pile.',
-        show: state => ({ spotlight: [$('#hand-row'), $('#deck-button'), $('#discard-button'), $('#resource-grid')], callouts: [{ el: $('#hand-row'), label: 'New hand of 5' }, { el: $('#deck-button'), label: 'Cards left to draw' }, { el: $('#discard-button'), label: 'Last round’s cards', side: 'left' }, ...(harvester(state) ? [{ el: matPart('data', '.mat-pips.now'), label: '+2 Data from the Harvester', side: 'left' }] : [])] }),
+        show: state => ({ spotlight: [$('#hand-row'), $('#deck-button'), $('#discard-button'), $('#resource-grid')], callouts: [{ el: $('#hand-row'), label: 'New hand of 5' }, { el: $('#deck-button'), label: 'Cards left to draw' }, { el: $('#discard-button'), label: 'Last round’s cards', side: 'left' }, ...(harvester(state) ? [{ el: matStock('data'), label: '+2 Data from the Harvester', side: 'left' }] : [])] }),
         anchor: () => $('#deck-button') },
     ] },
     { id: 'units', title: 'Ships', steps: [
@@ -356,8 +362,8 @@
         ensure: s => { ensureResources(s, { energy: 4 }); return 'Supplied: 4 Energy.'; },
         needsEnsure: state => (myOps(state) || myBuy(state)) && me(state).resources.energy < 4,
         start: state => ({ data: me(state).resources.data }),
-        text: () => 'Trade at the bank: drag from your Energy row onto your Data row. 4 Energy become 1 Data.',
-        show: () => ({ spotlight: [$('#resource-grid')], ghost: { from: matPart('energy', '.mat-pips.now'), to: matPart('data', '.mat-pips.now') }, callouts: [{ el: matPart('energy', '.mat-pips.now'), label: 'Give 4', side: 'left' }, { el: matPart('data', '.mat-pips.now'), label: 'Get 1', side: 'left' }] }),
+        text: () => `Trade at the bank: drag from your Energy ${dials() ? 'dial' : 'row'} onto your Data ${dials() ? 'dial' : 'row'}. 4 Energy become 1 Data.`,
+        show: () => ({ spotlight: [$('#resource-grid')], ghost: { from: matStock('energy'), to: matStock('data') }, callouts: [{ el: matStock('energy'), label: 'Give 4', side: 'left' }, { el: matStock('data'), label: 'Get 1', side: 'left' }] }),
         anchor: () => $('#resource-grid'), done: (state, base) => me(state).resources.data > base.data },
     ] },
     { id: 'buy', title: 'Your Buy turn', steps: [
@@ -386,7 +392,7 @@
         needsEnsure: (state, port) => myBuy(state) && !port.canBuyCapacity(),
         start: state => ({ modules: modules(me(state)) }),
         text: () => 'Buy a Capacity Module card. Played later, it raises your limits.',
-        show: () => ({ callouts: [{ el: $('[data-capacity-offer]'), label: 'Raises limits by 4' }, { el: matPart('matter', '.mat-pips.now i.cap'), label: 'Limit', side: 'left' }] }),
+        show: () => ({ callouts: [{ el: $('[data-capacity-offer]'), label: 'Raises limits by 4' }, { el: matPart('matter', MAT_PART.limit), label: 'Limit', side: 'left' }] }),
         anchor: () => $('[data-capacity-offer]'), done: (state, base) => modules(me(state)) > base.modules },
       { id: 'trash', buy: true, title: 'Trash a card', rule: 'buy',
         ensure: s => { ensureResources(s, { biomass: 3 }); return 'Supplied: 3 Life.'; },
