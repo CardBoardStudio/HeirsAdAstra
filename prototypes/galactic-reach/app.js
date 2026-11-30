@@ -7152,6 +7152,21 @@ function createGalacticReach(options = {}) {
     if (!hex?.height) return;
     cardHexFor = key;
     sizeResourceCard(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
+    placePhoneCard();
+  }
+  // A sideways phone shows the card's line along the top edge only where it fits between the rail
+  // and both the guidance note's column (measured by .card-room, phone.css) and the map tools;
+  // otherwise the card stays in the Mat drawer (.card-in-drawer). The line's gap and padding are
+  // phone.css's; the faces' size is this file's.
+  function placePhoneCard() {
+    const root = document.documentElement, body = document.body;
+    if (!window.matchMedia?.('(max-height: 599px) and (orientation: landscape)').matches || !body) { root.classList.remove('card-in-drawer'); return; }
+    let room = $('.card-room');
+    if (!room) { room = document.createElement('div'); room.className = 'card-room'; room.setAttribute('aria-hidden', 'true'); body.append(room); }
+    const edge = name => parseFloat(getComputedStyle(body).getPropertyValue(name)) || 0;
+    const line = 4 * dialSize() + 3 * edge('--card-edge-gap') + 2 * edge('--card-edge-pad') + 2;
+    const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
+    root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
   }
   function fitMap() {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
