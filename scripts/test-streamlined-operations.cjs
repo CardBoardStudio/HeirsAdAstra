@@ -16,13 +16,13 @@ for(const finish of [true,false]){
  let legal=g.a().legalActions(0);assert(legal.some(x=>x.type==='finish_construct'));assert(!legal.some(x=>['pass','colonize','move','build','special','trade_offer'].includes(x.type)));
  const pending=JSON.stringify(g.s);assert.throws(()=>g.a().applyAction(0,{type:'build',card:'two',coord:second,kind:'harvester',discountResource:'matter'}),/Illegal/);assert.equal(JSON.stringify(g.s),pending);
  if(finish)action(g,'finish_construct');else{action(g,'resource',a=>a.card==='convert');action(g,'second_build',a=>a.kind==='settler'&&a.coord===first);assert.equal(g.p.resources.matter,28);assert.equal(g.p.discard.at(-1).key,'colonize');}
- assert(!g.s.pendingConstruct);assert.equal(g.s.activePlayer,1);assert.equal(g.p.inPlay.filter(c=>c.id==='two').length,1);assert(!g.e.finishConstruct(0));
+ assert(!g.s.pendingConstruct);assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1);assert.equal(g.p.inPlay.filter(c=>c.id==='two').length,1);assert(!g.e.finishConstruct(0));
 }
 {
  const g=game();g.p.hand=[{key:'construct',id:'two',upgraded:true}];g.p.resources={matter:1,energy:1,biomass:0,data:1};const at=g.s.clusters[0].coords[1];assert(g.e.performConstructOrder(0,at,'harvester',g.p.hand[0]));const before=JSON.stringify(g.s);assert(!g.e.finishConstruct(0,g.s.clusters[0].coords[2],'harvester'));assert.equal(JSON.stringify(g.s),before);action(g,'finish_construct');
 }
 {
- const g=game();full(g.p);g.p.hand=[{key:'construct',id:'plain'}];action(g,'build',a=>a.kind==='harvester');assert.equal(g.s.activePlayer,1);assert(!g.s.pendingConstruct);
+ const g=game();full(g.p);g.p.hand=[{key:'construct',id:'plain'}];action(g,'build',a=>a.kind==='harvester');assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1);assert(!g.s.pendingConstruct);
 }
 {
  const g=game();full(g.p);const yard=g.s.clusters[0].coords[1];Object.assign(g.s.planets[yard],{owner:0,upgrade:'starbase'});g.s.fleets={[yard]:{0:{fleet:4,settler:3,explorer:2}}};assert(g.e.buildShip(0,yard,'fleet'));assert.equal(g.s.fleets[yard][0].fleet,5);assert(!g.e.buildShip(0,yard,'fleet'),'Cannot commission a sixth Fleet on the hex');
@@ -42,7 +42,7 @@ for(const finish of [true,false]){
  const g=game();g.p.resources={matter:2,energy:2,biomass:2,data:2};assert(!g.a().legalActions(0).some(a=>a.type==='increase_storage'));
  const module={id:'module',key:'capacityModule'};g.p.hand.push(module);assert.equal(g.a().legalActions(0).filter(a=>a.type==='special'&&a.card==='module').length,35);
  const before=JSON.stringify(g.s);assert(!g.e.resolveHumanSpecial(module,g.e.ALL_CARDS.capacityModule,0,{matter:1,energy:1,biomass:1,data:0}));assert.equal(JSON.stringify(g.s),before,'An incomplete split plays nothing');
- action(g,'special',a=>a.card==='module'&&Object.values(a.allocation).every(v=>v===1));assert.deepEqual(plain(g.p.resourceLimits),{matter:5,energy:5,biomass:5,data:5});assert.equal(g.e.storageUpgradeCost(0).matter,1,'A stored module leaves the next price at 1 of each');assert.deepEqual(plain(g.p.resources),{matter:2,energy:2,biomass:2,data:2},'Playing a module costs nothing');assert(![...g.p.hand,...g.p.inPlay,...g.p.discard].some(c=>c.id==='module'),'The module leaves the deck cycle');assert.deepEqual(plain(g.p.storage.map(c=>c.id)),['module'],'It is stored');assert.notEqual(g.a().activeSeat(),0,'Playing a module uses the Operations action');
+ action(g,'special',a=>a.card==='module'&&Object.values(a.allocation).every(v=>v===1));assert.deepEqual(plain(g.p.resourceLimits),{matter:5,energy:5,biomass:5,data:5});assert.equal(g.e.storageUpgradeCost(0).matter,1,'A stored module leaves the next price at 1 of each');assert.deepEqual(plain(g.p.resources),{matter:2,energy:2,biomass:2,data:2},'Playing a module costs nothing');assert(![...g.p.hand,...g.p.inPlay,...g.p.discard].some(c=>c.id==='module'),'The module leaves the deck cycle');assert.deepEqual(plain(g.p.storage.map(c=>c.id)),['module'],'It is stored');assert.equal(g.a().activeSeat(),0);assert.equal(g.s.operationsTurn.used,1,'Playing a module uses one non-movement action');
  const h=game();h.p.hand=[{id:'free',key:'foldedWarehouse'}];h.p.resources={matter:0,energy:0,biomass:3,data:0};h.p.deck=[{id:'drawn',key:'move'}];h.p.discard=[];action(h,'special');assert.equal(h.p.resourceLimits.matter,5);assert.equal(h.p.resources.biomass,3);assert.equal(h.p.storagePurchases,0);assert.equal(h.p.inPlay[0].id,'free');assert(h.p.hand.some(c=>c.id==='drawn'));assert.equal(h.e.overflowPlayer(),-1);
 }
 {

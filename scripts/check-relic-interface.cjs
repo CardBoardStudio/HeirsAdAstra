@@ -26,6 +26,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
   for(const at of ['0,0','2,0'])if(s.planets[at])Object.assign(s.planets[at],{owner:null,hasColony:false,upgrade:null});
   s.fleets['0,0']={1:{settler:2,explorer:3,fleet:5}};
  }
+ if(kind==='worldseed'){p.hand=[card('worldseed')];p.resources.biomass=3;const blocked=s.clusters.find(c=>c.kind==='world'&&s.planets[c.center].owner===null).center;s.fleets[blocked]={1:{fleet:1,explorer:0,settler:0}};}
  if(kind==='echoes'){p.hand=[card('firstDawnEchoes')];p.inPlay=[{...card('construct'),starter:true,upgraded:true,level:3},card('foldedWarehouse')];}
  if(kind==='keepers'){p.hand=[card('keepersArchive')];p.resources={matter:10,energy:10,biomass:10,data:10};p.resourceLimits={matter:20,energy:20,biomass:20,data:20};s.market=[card('worldEngine')];}
  if(kind==='reservoir'||kind==='reservoir-draft'){p.hand=[card('prismaticReservoir')];p.resourceLimits={matter:4,energy:4,biomass:4,data:8};p.resources={matter:0,energy:0,biomass:0,data:5};}
@@ -102,6 +103,20 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
     }
     console.log(`ok - phone portrait requires landscape and preserves recovery ${width}×${height}`);continue;
    }
+   for(const stars of [false,true]){
+    await load('worldseed',stars);const before=await saved();await click('[data-order-card]');await wait('document.querySelector("#relic-map-controls") && !document.querySelector("#relic-map-controls").hidden');
+    assert.equal(await evaluate('document.querySelector("#relic-action-dialog").open'),false,'Worldseed uses the map, not a list');
+    const targets=await evaluate('[...document.querySelectorAll(".hex.target")].map(e=>e.dataset.coord)');assert(targets.length>0);
+    assert(targets.every(at=>before.planets[at].owner===null&&!Object.keys(before.fleets[at]||{}).length),'Only unoccupied neutral worlds glow');
+    await pointer(`.hex[data-coord="${targets[0]}"]`,touch);await wait('document.querySelector("#relic-map-confirm")');assert.deepEqual(await saved(),before,'Selecting a world spends nothing');
+    await shot(`worldseed-${stars?'max':'willem'}-${width}x${height}`);
+    const fit=await evaluate('(()=>{const r=document.querySelector("#relic-map-controls").getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;})()');assert(fit,'Worldseed controls fit on screen');
+    await pointer('#relic-map-cancel',touch);assert.deepEqual(await saved(),before,'Cancel preserves the card and Life');
+    await click('[data-order-card]');await pointer(`.hex[data-coord="${targets[0]}"]`,touch);await pointer('#relic-map-confirm',touch);await wait('document.querySelector("#relic-map-controls").hidden');
+    const after=await saved();assert.equal(after.planets[targets[0]].owner,0);assert(after.planets[targets[0]].hasColony);assert.equal(after.players[0].resources.biomass,0);assert(!after.players[0].hand.some(c=>c.key==='worldseed'));assert.equal(after.operationsTurn.used,1);
+    console.log(`ok - Worldseed map selection, cancel and colony payment ${stars?'Max':'Willem'} ${width}×${height}`);
+   }
+   if(process.env.CHECK_WORLDSEED_ONLY)continue;
    for(const stars of [false,true])for(const side of ['attacker','defender']){
     await load('phoenix-'+side,stars);await wait('document.querySelector("#phoenix-skip")');
     assert.equal(await evaluate('document.querySelector("#combat-dialog").open'),false);
@@ -143,8 +158,8 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
    if(process.env.CHECK_PHOENIX_ONLY)continue;
    for(const stars of [false,true]){
     await load('gravity',stars);
-    const shapes=await evaluate(`(()=>{const svg=document.querySelector('#resource-grid .resource-symbol svg[data-max-resource]');return {classic:getComputedStyle(svg.querySelector('.max-resource-shape')).display,modern:getComputedStyle(svg.querySelector(':scope > :not(.max-resource-shape)')).display};})()`);
-    assert.equal(shapes.classic!=='none',stars);assert.equal(shapes.modern!=='none',!stars);
+    const shapes=await evaluate(`(()=>{const svg=document.querySelector('#resource-grid .resource-symbol svg[data-max-resource]');return {classic:getComputedStyle(svg.querySelector('.max-resource-shape')).display,modern:[...svg.children].filter(e=>!e.classList.contains('max-resource-shape')&&e.tagName.toLowerCase()!=='style').some(e=>getComputedStyle(e).display!=='none')};})()`);
+    assert.equal(shapes.classic!=='none',stars);assert.equal(shapes.modern,!stars);
     // Switching the preference changes these same, already-rendered symbols immediately.
     await evaluate('document.body.classList.toggle("background-stars")');
     assert.equal(await evaluate('getComputedStyle(document.querySelector("#resource-grid .max-resource-shape")).display!=="none"'),!stars);

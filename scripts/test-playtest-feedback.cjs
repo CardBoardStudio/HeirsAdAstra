@@ -37,10 +37,10 @@ function battle(g){let n=0;while(g.s.pendingCombat&&n++<15){const a=g.a(),seat=a
  const g=game(),c=card(g,'move','m',{starter:true,upgraded:true,level:3});g.p.deck=[{id:'bonus',key:'construct'}];g.s.fleets={'0,0':{0:unit(0,0,1)}};assert.equal(g.e.movementRange(unit(0,0,1),c),3);const a=g.a().legalActions(0).find(a=>a.type==='move'&&a.destination==='0,0');assert(a);g.a().applyAction(0,a);assert.equal(g.s.activePlayer,1);assert(g.p.hand.some(c=>c.id==='bonus'));assert(g.p.inPlay.some(c=>c.id==='m'));
 }
 {
- const g=game(),moon=g.s.clusters.find(c=>c.kind==='moon'),coord=moon.center,c=card(g,'construct','c',{starter:true,upgraded:true,level:3});moon.revealedBy=[0,1,2,3];g.s.fleets={[coord]:{0:unit(0,1)}};g.p.deck=[{id:'bonus',key:'move'}];assert(!g.e.constructAt(0,coord,'harvester',null,true));assert(g.e.performConstructOrder(0,coord,'starbase',c));assert.equal(g.s.planets[coord].upgrade,'starbase');assert(g.s.pendingConstruct);assert(g.p.hand.some(c=>c.id==='bonus'));assert(g.e.finishConstruct(0));assert.equal(g.s.activePlayer,1);
+ const g=game(),moon=g.s.clusters.find(c=>c.kind==='moon'),coord=moon.center,c=card(g,'construct','c',{starter:true,upgraded:true,level:3});moon.revealedBy=[0,1,2,3];g.s.fleets={[coord]:{0:unit(0,1)}};g.p.deck=[{id:'bonus',key:'move'}];assert(!g.e.constructAt(0,coord,'harvester',null,true));assert(g.e.performConstructOrder(0,coord,'starbase',c));assert.equal(g.s.planets[coord].upgrade,'starbase');assert(g.s.pendingConstruct);assert(g.p.hand.some(c=>c.id==='bonus'));assert(g.e.finishConstruct(0));assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1);
 }
 {
- const g=game(),coord=g.s.clusters[0].coords[1];assert(g.e.buildUpgrade(0,coord,'starbase'));g.s.fleets={[coord]:{1:unit(0,0,1)}};const c=card(g,'construct','c',{starter:true,upgraded:true});assert(g.e.performConstructOrder(0,coord,'fleet',c));assert(g.s.pendingCombat,'Spawning starts battle');assert.equal(g.s.activePlayer,0);assert(g.p.inPlay.some(c=>c.id==='c'));battle(g);assert.equal(g.s.planets[coord].upgrade,'starbase','A commissioning Shipyard is not destroyed as an absent attacking piece');assert(g.s.pendingConstruct,'Second build survives battle');assert.equal(g.s.activePlayer,0);assert(g.e.finishConstruct(0));assert.equal(g.s.activePlayer,1);
+ const g=game(),coord=g.s.clusters[0].coords[1];assert(g.e.buildUpgrade(0,coord,'starbase'));g.s.fleets={[coord]:{1:unit(0,0,1)}};const c=card(g,'construct','c',{starter:true,upgraded:true});assert(g.e.performConstructOrder(0,coord,'fleet',c));assert(g.s.pendingCombat,'Spawning starts battle');assert.equal(g.s.activePlayer,0);assert(g.p.inPlay.some(c=>c.id==='c'));battle(g);assert.equal(g.s.planets[coord].upgrade,'starbase','A commissioning Shipyard is not destroyed as an absent attacking piece');assert(g.s.pendingConstruct,'Second build survives battle');assert.equal(g.s.activePlayer,0);assert(g.e.finishConstruct(0));assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1);
 }
 {
  const g=game(),coord=g.s.clusters[4].coords[1];Object.assign(g.s.planets[coord],{owner:1,upgrade:'starbase'});g.s.fleets={[coord]:{0:unit(0,0,2)}};card(g,'move');const a=g.a().legalActions(0).find(a=>a.type==='move'&&a.source===coord&&a.destination===coord&&a.units.fleet===2);assert(a);g.a().applyAction(0,a);assert(g.s.pendingCombat,'Stationary Move starts a new fight');assert.equal(g.p.inPlay.length,1);battle(g);assert.equal(g.s.activePlayer,1);
@@ -55,7 +55,7 @@ for(const key of ['prefabYards']) {
  g.s.fleets={[coord]:{1:unit(0,0,1)}};const c=card(g,key);
  assert(g.e.performConstructOrder(0,coord,'fleet',c));assert(g.s.pendingCombat);battle(g);
  assert.equal(g.s.pendingConstruct.cardName,g.e.ALL_CARDS[key].name);assert.equal(g.s.activePlayer,0);
- assert(g.e.finishConstruct(0));assert.equal(g.s.activePlayer,1);assert.equal(g.p.inPlay.filter(x=>x.id===c.id).length,1);
+ assert(g.e.finishConstruct(0));assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1);assert.equal(g.p.inPlay.filter(x=>x.id===c.id).length,1);
 }
 // Move III crosses the portal and draws only after its card leaves hand.
 {

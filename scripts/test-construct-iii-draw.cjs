@@ -17,7 +17,7 @@ const action=g=>g.a.legalActions(0).find(a=>a.type==='construct_draw');
  assert(action(g),'No building, ships or resources are required');
  g.a.applyAction(0,action(g));
  assert.deepEqual(plain(g.p.hand.map(c=>c.id)),['drawn']);assert.equal(g.p.inPlay[0].id,'iii');
- assert.equal(g.s.pendingConstruct,null);assert.equal(g.s.activePlayer,1);
+ assert.equal(g.s.pendingConstruct,null);assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1);
  assert.deepEqual(plain({resources:g.p.resources,planets:g.s.planets,fleets:g.s.fleets}),before);
  const saved=g.a.snapshotState(),resumed=game(saved);assert(resumed.p.inPlay.some(c=>c.id==='iii'));
  const state=JSON.stringify(g.a.snapshotState()),calls=g.calls();

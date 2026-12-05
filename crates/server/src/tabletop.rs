@@ -536,10 +536,24 @@ mod tests {
     async fn host_revocation_and_public_projection_survive_reload() {
         let (app, host) = setup().await;
         let cookie = paired(&app, &host).await;
-        let before = app.shared.public_view(ID).await.unwrap();
+        let mut before = app.shared.public_view(ID).await.unwrap();
         app.shared.snapshot_all().await;
         let resumed = table_service(&app.store, std::time::Duration::ZERO);
-        assert_eq!(before, resumed.public_view(ID).await.unwrap());
+        let mut after = resumed.public_view(ID).await.unwrap();
+        for seat in 0..4 {
+            assert!(
+                after["state"]["turnClock"]["elapsedMs"][seat]
+                    .as_u64()
+                    .unwrap()
+                    >= before["state"]["turnClock"]["elapsedMs"][seat]
+                        .as_u64()
+                        .unwrap(),
+                "public clocks retain elapsed time through server reload"
+            );
+        }
+        before["state"].as_object_mut().unwrap().remove("turnClock");
+        after["state"].as_object_mut().unwrap().remove("turnClock");
+        assert_eq!(before, after);
         assert_eq!(
             call(
                 &app,

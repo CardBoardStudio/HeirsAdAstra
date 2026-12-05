@@ -80,6 +80,67 @@ fn store_with(accounts: &[&str]) -> Arc<Store> {
     store
 }
 
+#[tokio::test]
+async fn decision_clocks_are_public_persisted_and_not_rewound_by_undo() {
+    let log = Arc::new(SqliteTableLog(store_with(&["a", "b", "c", "d"])));
+    let service = Service::start(log.clone(), Arc::new(TrustedAuthority), Duration::ZERO);
+    service
+        .open(table(
+            "clocks",
+            &[("a", "Ada"), ("b", "Bo"), ("c", "Cy"), ("d", "Dee")],
+        ))
+        .await
+        .unwrap();
+    service
+        .call(|tables| {
+            tables.live("clocks")?.turn_clock =
+                TurnClock::new(Some(0), now_ms().saturating_sub(1_000));
+            tables.save_snapshot("clocks");
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let ada = service.view("clocks", "a").await.unwrap();
+    assert!(ada["state"]["turnClock"]["elapsedMs"][0].as_u64().unwrap() >= 1_000);
+    let board = service.public_view("clocks").await.unwrap();
+    assert_eq!(board["state"]["turnClock"]["activeSeat"], 0);
+    assert_eq!(board["state"]["turnClock"]["elapsedMs"][1], 0);
+    let card = ada["state"]["players"][0]["hand"][0]["id"]
+        .as_str()
+        .unwrap();
+    let seq = service
+        .act(
+            "clocks",
+            "a",
+            ada["seq"].as_u64().unwrap(),
+            vec![json!({"type":"resource","card":card})],
+        )
+        .await
+        .unwrap()["seq"]
+        .as_u64()
+        .unwrap();
+    let before = service.view("clocks", "a").await.unwrap()["state"]["turnClock"]["elapsedMs"][0]
+        .as_u64()
+        .unwrap();
+    service.undo("clocks", "a", seq).await.unwrap();
+    service
+        .call(|tables| {
+            tables.live.remove("clocks");
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let restored = service.view("clocks", "a").await.unwrap();
+    assert!(
+        restored["state"]["turnClock"]["elapsedMs"][0]
+            .as_u64()
+            .unwrap()
+            >= before
+    );
+    assert_eq!(restored["state"]["turnClock"]["activeSeat"], 0);
+    assert!(log.read("clocks").unwrap().last().unwrap().public["turnClock"].is_object());
+}
+
 #[test]
 fn trusted_shuffles_commit_and_replay_only_their_own_purpose() {
     let a = TrustedAuthority;
@@ -951,10 +1012,9 @@ async fn tables_resume_from_snapshots_and_explain_when_they_cannot() {
         .await
         .unwrap();
     let after = service.view("t4", "a").await.unwrap();
-    assert_eq!(
-        after["state"], resumed,
-        "the table continues from its snapshot"
-    );
+    let mut position = after["state"].clone();
+    position.as_object_mut().unwrap().remove("turnClock");
+    assert_eq!(position, resumed, "the table continues from its snapshot");
     // It keeps playing, and Undo still works on top of the snapshot.
     seq = service
         .act("t4", "a", seq, vec![json!({"type":"pass"})])
@@ -1539,10 +1599,12 @@ async fn undo_reuses_a_reversed_shuffle_and_resumes_its_snapshot() {
         })
         .await
         .unwrap();
-    assert_eq!(
-        service.view("shuffle-undo", "a").await.unwrap()["state"],
-        second["state"]
-    );
+    let mut restored = service.view("shuffle-undo", "a").await.unwrap()["state"].clone();
+    let mut expected = second["state"].clone();
+    // Real elapsed time continues while the identical game position is resumed.
+    restored.as_object_mut().unwrap().remove("turnClock");
+    expected.as_object_mut().unwrap().remove("turnClock");
+    assert_eq!(restored, expected);
 }
 
 /// #corner-portals: the command service enforces the cost-2 aligned crossing.

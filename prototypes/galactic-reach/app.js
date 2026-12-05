@@ -845,6 +845,51 @@ function createGalacticReach(options = {}) {
   let newGameHomeOrder = null;
   let archivePurgeCardId = null;
   let aiTimer = null;
+  let automaticTimer = null;
+  let clockReceivedAt = 0;
+  function turnClockSeat() {
+    if(state.winner!==null||state.pendingCombatReport||!['operations','buy'].includes(state.phase))return null;
+    if(state.pendingCombat)return combatActor();
+    if(state.pendingRelic)return state.pendingRelic.playerId;
+    const overflow=overflowPlayer();
+    return overflow>=0?overflow:state.activePlayer;
+  }
+  function advanceTurnClock(now=options.clockNow?.()??Date.now()) {
+    const clock=state.turnClock||{elapsedMs:[0,0,0,0],activeSeat:null,startedAt:now};
+    const at=Math.max(now,clock.startedAt);
+    if(Number.isInteger(clock.activeSeat)&&clock.activeSeat>=0&&clock.activeSeat<4)
+      clock.elapsedMs[clock.activeSeat]+=Math.max(0,at-clock.startedAt);
+    clock.activeSeat=turnClockSeat();clock.startedAt=at;state.turnClock=clock;
+    return clock;
+  }
+  function turnTimeMs(id,now=options.clockNow?.()??Date.now()) {
+    const clock=state.turnClock;if(!clock)return 0;
+    const since=network?clockReceivedAt:clock.startedAt;
+    return (clock.elapsedMs[id]||0)+(!replayMode&&clock.activeSeat===id?Math.max(0,now-since):0);
+  }
+  function formatTurnTime(ms) {
+    const seconds=Math.floor(Math.max(0,ms)/1000),minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
+    return hours?`${hours}:${String(minutes%60).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`:`${minutes}:${String(seconds%60).padStart(2,'0')}`;
+  }
+  function turnClockMarkup(id,place='name') {
+    return `<time id="turn-clock-${place}-${id}" class="turn-clock" data-turn-clock="${id}" aria-live="off" title="Cumulative time making turn and combat choices">${formatTurnTime(turnTimeMs(id))}</time>`;
+  }
+  function tickTurnClocks() {
+    if(!state)return;
+    $$('[data-turn-clock]').forEach(node=>{
+      const id=Number(node.dataset.turnClock),time=formatTurnTime(turnTimeMs(id));
+      node.textContent=time;node.setAttribute('datetime',`PT${Math.floor(turnTimeMs(id)/1000)}S`);node.setAttribute('aria-label',`${state.players[id].name}: ${time} total turn time`);
+      node.classList.toggle('running',!replayMode&&state.turnClock?.activeSeat===id);
+    });
+  }
+  function queueTurnAutomation() {
+    if(headless||replayMode||network)return;
+    clearTimeout(automaticTimer);
+    automaticTimer=setTimeout(()=>{
+      automaticTimer=null;
+      if(!autoPassIfHandEmpty())autoSkipBuy();
+    },0);
+  }
   let displayingCombatReport = false;
   let turnHistory = { pending: null, undo: null };
   // Browser-only notice for turns the interface finished on the player's behalf
@@ -1025,7 +1070,7 @@ function createGalacticReach(options = {}) {
       ...(solo || validHomeOrder(options.homeOrder) ? {homeOrder:[...homeOrder]} : {}),
       portalLinks: {...CORNER_PORTAL_LINKS}, planets: galaxy.planets, clusters: galaxy.clusters, fleets, marketDecks, market: [], capacitySupply: CAPACITY_SUPPLY,
       selected: null, actionMode: null, actionCardId: null, actionOptions: {}, moveSource: null, reachable: [],
-      turnStage: 'waiting', log: [], winner: null,
+      turnStage: 'waiting', operationsTurn: null, log: [], winner: null,
       lastCombat: null, pendingCombat: null, pendingMove: null, pendingCombatReport: null, relicDeck, relicRow,
       tradeOffers: [], nextTradeOfferId: 1, pendingColonyBuild: null, pendingConstruct: null, pendingConsortium: null,
       visibilityRevision: 4, rulesRevision: RULES_REVISION, ...(CHANNEL ? {devRules: RULES_ID} : {}),
@@ -1042,7 +1087,7 @@ function createGalacticReach(options = {}) {
   // must not duplicate the whole history or reveal private cards to policies.
   function auditPosition(position = state) {
     return {
-      round:position.round, phase:position.phase, activePlayer:position.activePlayer, winner:position.winner,
+      round:position.round, phase:position.phase, activePlayer:position.activePlayer, winner:position.winner, operationsTurn:clone(position.operationsTurn||null), turnClock:clone(position.turnClock||null),
       players:position.players.map(player=>({
         resources:clone(player.resources), resourceLimits:clone(player.resourceLimits), prestige:prestigeBreakdown(player.id,position), storageUpgrades:player.storageUpgrades, storagePurchases:player.storagePurchases,
         cardsPurchased:player.cardsPurchased, relicsExcavated:player.relicsExcavated, combatVictories:player.combatVictories, cardPrestige:player.cardPrestige, cardPrestigeSources:clone(player.cardPrestigeSources||{}), military:clone(player.military),
@@ -1105,6 +1150,7 @@ function createGalacticReach(options = {}) {
   }
 
   function saveGame() {
+    if(!replayMode&&!network&&(!headless||options.clockNow))advanceTurnClock();
     if (headless || replayMode || network) return;
     appendHistory();
     gameHistory.signatureVersion = 2;
@@ -1206,9 +1252,12 @@ function createGalacticReach(options = {}) {
   function undoLastTurn() {
     if (!turnHistory.undo || state.pendingConstruct || state.pendingCombatReport || state.pendingCombat || state.pendingMove || overflowPlayer()>=0) return;
     const snapshot = turnHistory.undo;
+    const clock=state.turnClock;
     clearTimeout(aiTimer);
+    clearTimeout(automaticTimer);
     const lastEvent = gameHistory.events.length;
     state = clone(snapshot.state);
+    if(clock)state.turnClock=clock;
     cardSerial = snapshot.cardSerial;
     turnHistory.undo = null;
     const knownRange = Number.isInteger(snapshot.historyCursor) && snapshot.historyCursor < lastEvent;
@@ -2016,6 +2065,7 @@ function createGalacticReach(options = {}) {
       guard += 1;
     }
     state.turnStage = state.activePlayer === ME ? 'prep' : 'ai';
+    state.operationsTurn = {playerId:state.activePlayer, used:0, limit:state.chainedActions?.playerId===state.activePlayer?1:2, serial:turnSerial};
     appendHistory(`${state.players[state.activePlayer].name} began an Operations turn.`,{kind:'turn',actor:state.activePlayer});
     if (state.activePlayer === ME) {
       captureHumanTurn(`Operations turn in Round ${state.round}`);
@@ -2027,19 +2077,43 @@ function createGalacticReach(options = {}) {
     if (state.activePlayer !== ME) scheduleAiTurn('operations', runAiOperation, 650);
   }
 
-  // Interface automation only: with no cards in hand and no trade offer awaiting an
-  // answer, Pass is the only way forward except posting a trade, so the browser passes
-  // for the player. Undo restores the Operations turn, so no legal choice is lost.
+  function operationsUsed(playerId, position=state) {
+    return position.operationsTurn?.playerId===playerId?position.operationsTurn.used:0;
+  }
+  function movementOperation(definition) {
+    return definition?.order==='move'||['compass','horizon','gravity'].includes(definition?.relicAbility);
+  }
+  function operationAllowed(playerId, movement=false, position=state) {
+    const used=operationsUsed(playerId,position),limit=position.operationsTurn?.playerId===playerId?position.operationsTurn.limit:2;
+    return used<limit&&(!movement||used===0);
+  }
+  function canEndOperationsTurn(playerId) {
+    return state.phase==='operations'&&state.activePlayer===playerId&&state.winner===null&&operationsUsed(playerId)>0
+      &&!state.pendingCombat&&!state.pendingMove&&!state.pendingCombatReport&&!state.pendingRelic&&!state.pendingConstruct&&!state.pendingColonyBuild&&!state.pendingConsortium;
+  }
+  function endOperationsTurn(playerId) {
+    if(!canEndOperationsTurn(playerId))return false;
+    logEvent(`${state.players[playerId].name} ended its Operations turn after one action.`);
+    if(playerId===ME)completeHumanTurn();
+    clearAction();nextOperationsPlayer();return true;
+  }
+  function automaticTurnAction() {
+    return network?serverHints.auto||null:globalThis.createGalacticAdapter(headlessPort()).automaticTurnAction(ME);
+  }
+  // The authority distinguishes a dead hand from a Move held for the next turn.
   function autoPassIfHandEmpty() {
-    if (network?.committedOnly) return false;
     if (headless || replayMode || options.paused?.() || state.phase !== 'operations' || state.activePlayer !== ME || !['prep','action'].includes(state.turnStage)) return false;
     const player = state.players[ME];
-    if (player.passed || player.hand.length || state.pendingCombat || state.pendingCombatReport || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer() >= 0 || state.winner !== null) return false;
-    if (state.tradeOffers.some(offer => tradeResponseAllowed(ME, offer))) return false;
+    if (player.passed || state.pendingCombat || state.pendingCombatReport || state.pendingRelic || state.pendingMove || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer() >= 0 || state.winner !== null) return false;
+    const action=automaticTurnAction();
+    if(!action||!['pass','end_turn'].includes(action.type))return false;
     autoTurn = true;
     try {
-      autoNotice = 'No cards left: moved to Buy.';
-      logEvent('You had no cards left, so the table passed you to Buy.');
+      if(action.type==='end_turn'){
+        autoNotice='Movement waits for your next turn.';toast(autoNotice);return endOperationsTurn(ME);
+      }
+      autoNotice = player.hand.length?'No playable cards: moved to Buy.':'No cards left: moved to Buy.';
+      logEvent(player.hand.length?'You had no playable cards, so the table passed you to Buy.':'You had no cards left, so the table passed you to Buy.');
       return passOperations(ME);
     } finally { autoTurn = false; }
   }
@@ -2047,27 +2121,34 @@ function createGalacticReach(options = {}) {
   // True when the player's Buy turn offers any choice besides finishing: a card to buy,
   // a starter to upgrade, a Buy effect, a card to trash, capacity, or a bank exchange.
   // Mirrors the Buy section of the adapter's legal actions.
-  function humanBuyHasChoice() {
-    const player = state.players[ME];
+  function humanBuyHasChoice(playerId=ME) {
+    const player = state.players[playerId];
     if (marketOffers().some(card => canAfford(player, purchaseCost(player, card.key)))) return true;
     if ([...player.hand,...player.discard,...player.inPlay].some(card=>card.starter&&starterLevel(card)<3&&RESOURCES.some(r=>player.resources[r]>=upgradePrice(card)))) return true;
-    if(player.hand.some(canConvertCard)&&canConvertCards())return true;
-    if (player.hand.some(card => ALL_CARDS[card.key].buyEffect || canPlayExchange(ME,card.id))) return true;
+    if(player.hand.some(canConvertCard)&&canManageResources(playerId))return true;
+    if (player.hand.some(card => ALL_CARDS[card.key].buyEffect || canPlayExchange(playerId,card.id))) return true;
     if (RESOURCES.some(resource => player.resources[resource] >= 3) && trashEligibleCards(player).length) return true;
-    if (canBuyCapacity(ME)) return true;
-    return RESOURCES.some(give => RESOURCES.some(get => canBankTrade(ME, give, get)));
+    if (canBuyCapacity(playerId)) return true;
+    // Exchanges must lead to an actual payment; a pointless exchange is not a purchase.
+    const goals=marketOffers().map(card=>purchaseCost(player,card.key));
+    if(state.capacitySupply>0&&capacityPoints(playerId,1)>0)goals.push(storageUpgradeCost(playerId));
+    for(const card of [...player.hand,...player.discard,...player.inPlay])if(card.starter&&starterLevel(card)<3)
+      goals.push(...RESOURCES.map(r=>({[r]:upgradePrice(card)})));
+    if(trashEligibleCards(player).length)goals.push(...RESOURCES.map(r=>({[r]:3})));
+    return goals.some(cost=>bankPlanForCost(player,cost)!==null);
   }
 
   function autoSkipBuy() {
-    if (network?.committedOnly) return false;
-    if (headless || replayMode || options.paused?.() || state.phase !== 'buy' || state.activePlayer !== ME || overflowPlayer() >= 0 || state.pendingCombat || state.winner !== null || humanBuyHasChoice()) return false;
+    if (headless || replayMode || options.paused?.() || state.phase !== 'buy' || state.activePlayer !== ME || overflowPlayer() >= 0 || state.pendingCombat || state.pendingCombatReport || state.pendingRelic || state.winner !== null || (network?automaticTurnAction()?.type!=='finish_buy':humanBuyHasChoice())) return false;
     const wasAuto = autoTurn;
     autoTurn = true;
     try {
       autoNotice = `${autoNotice ? autoNotice + ' ' : ''}Nothing affordable: Buy finished automatically.`;
-      // Keep Undo pointed at the Operations turn that led here.
-      turnHistory.pending = null; saveTurnHistory();
-      logEvent('You had nothing to buy, upgrade, trash or exchange, so Buy finished automatically.');
+      // A payment belongs to this Buy turn's Undo. An untouched Buy keeps the
+      // Operations snapshot that led here instead of replacing it with a no-op.
+      if(turnHistory.pending&&JSON.stringify(state.players[ME])!==JSON.stringify(turnHistory.pending.state.players[ME]))completeHumanTurn();
+      else {turnHistory.pending = null;saveTurnHistory();}
+      logEvent('You had nothing to buy, upgrade, trash or fund, so Buy finished automatically.');
       toast(autoNotice);
       nextBuyPlayer();
       return true;
@@ -2107,7 +2188,7 @@ function createGalacticReach(options = {}) {
   }
 
   function passOperations(playerId) {
-    if (state.pendingCombat || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== playerId || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium) return false;
+    if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== playerId || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium) return false;
     const player = state.players[playerId];
     if (!player || player.passed) return false;
     if (playerId === ME) completeHumanTurn();
@@ -2129,16 +2210,23 @@ function createGalacticReach(options = {}) {
     state.reachable = [];
   }
 
-  function completeAction(playerId, message) {
+  function completeAction(playerId, message, movement=false) {
     if (state.pendingCombat || state.pendingMove) return;
     state.pendingColonyBuild = null;
     state.pendingConstruct = null;
     if (message) logEvent(message);
-    if (playerId === ME) completeHumanTurn();
     clearAction();
-    if (playerId === ME) state.turnStage = 'waiting';
-    saveGame();
-    nextOperationsPlayer();
+    if(state.operationsTurn?.playerId!==playerId)state.operationsTurn={playerId,used:0,limit:2,serial:turnSerial};
+    const turn=state.operationsTurn;turn.used++;
+    if(playerId===ME&&turnHistory.pending){turnHistory.undo=clone(turnHistory.pending);saveTurnHistory();}
+    if(movement||turn.used>=turn.limit||state.chainedActions?.remaining===3){
+      if(playerId===ME)completeHumanTurn();
+      if(playerId===ME)state.turnStage='waiting';
+      saveGame();nextOperationsPlayer();return;
+    }
+    state.turnStage=playerId===ME?'prep':'ai';render();saveGame();
+    if(playerId===ME&&autoPassIfHandEmpty())return;
+    if(playerId!==ME)scheduleAiTurn('operations',runAiOperation,650);
   }
 
   function conversionGain(card) {
@@ -2157,7 +2245,7 @@ function createGalacticReach(options = {}) {
       if (playResourceMode(card.id, false)) converted++;
       if (overflowPlayer() >= 0) break;
     }
-    if(state.activePlayer===ME&&!state.players[ME].hand.length&&!state.pendingConstruct&&!state.pendingColonyBuild&&!state.pendingConsortium&&!state.pendingCombat){clearAction();state.turnStage='prep';autoPassIfHandEmpty();}
+    if(state.phase==='operations'&&state.activePlayer===ME)autoPassIfHandEmpty();
     toast(`Converted ${converted} card${converted === 1 ? '' : 's'}.`);
     render();
     saveGame();
@@ -2171,6 +2259,7 @@ function createGalacticReach(options = {}) {
     removeHandCard(player,cardId);
     addResources(player,gain);
     logEvent(`${player.name} converted ${ALL_CARDS[card.key].name} into resources.`);
+    queueTurnAutomation();
     return true;
   }
   function drawStarterBonus(playerId,card) {
@@ -2192,7 +2281,7 @@ function createGalacticReach(options = {}) {
     if (!convertCard(ME,cardId)) return false;
     if(canceledSelectedOrder)logEvent('The selected order was canceled by conversion.');
     if (refresh) {
-      if(state.activePlayer===ME&&!state.players[ME].hand.length&&!state.pendingConstruct&&!state.pendingColonyBuild&&!state.pendingConsortium&&!state.pendingCombat){clearAction();state.turnStage='prep';autoPassIfHandEmpty();}
+      if(state.phase==='operations'&&state.activePlayer===ME)autoPassIfHandEmpty();
       if (canceledSelectedOrder) toast('Order canceled and card converted to resources.');
       render();
       saveGame();
@@ -2206,7 +2295,7 @@ function createGalacticReach(options = {}) {
       const exchange=player.hand.find(card=>card.id===cardId);
       resolveHumanSpecial(exchange,ALL_CARDS[exchange.key],ME);return;
     }
-    if (state.pendingCombat || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== ME || !['prep','action'].includes(state.turnStage)) return;
+    if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== ME || !['prep','action'].includes(state.turnStage)) return;
     const card = player.hand.find(item => item.id === cardId);
     if (!card) return;
     if (state.actionCardId === cardId && state.actionMode && (!mode || state.actionMode===mode)) {
@@ -2219,6 +2308,7 @@ function createGalacticReach(options = {}) {
     relicMapDraft=null;relicChoiceCard=null;
     const baseDefinition = ALL_CARDS[card.key];
     const definition = card.key==='probe' && mode==='excavate' ? {...baseDefinition,order:'excavate'} : baseDefinition;
+    if(!operationAllowed(ME,movementOperation(definition))){toast('Movement must be your only action. End this turn to keep it for your next turn.');return;}
     if (definition.reaction || definition.buyEffect) { toast('That card waits for its printed timing.'); return; }
     state.turnStage = 'action';
 
@@ -2286,7 +2376,7 @@ function createGalacticReach(options = {}) {
     const stable=x=>x&&typeof x==='object'?(Array.isArray(x)?x.map(stable):Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])]))):x;
     return JSON.stringify(stable(a))===JSON.stringify(stable(b));
   }
-  function relicOperations(seat, cardId=null) {
+  function relicOperations(seat, cardId=null, allowFutureMovement=false) {
     const p=state.players[seat];
     if(!p||p.passed||state.winner!==null||state.phase!=='operations'||state.activePlayer!==seat||state.pendingCombat||state.pendingRelic||state.pendingConstruct||state.pendingColonyBuild||state.pendingConsortium||overflowPlayer()>=0)return [];
     const actions=[], coords=Object.keys(state.planets);
@@ -2294,6 +2384,7 @@ function createGalacticReach(options = {}) {
       if(cardId&&card.id!==cardId)continue;
       const def=ALL_CARDS[card.key],ability=def?.relicAbility;
       if(!ability||def.battleRelic)continue;
+      if(!allowFutureMovement&&!operationAllowed(seat,movementOperation(def)))continue;
       const add=choice=>actions.push({type:'relic',card:card.id,ability,...choice});
       if(ability==='echoes') {
         const ids=p.inPlay.filter(c=>c.id!==card.id).map(c=>c.id).sort();
@@ -2522,7 +2613,7 @@ function createGalacticReach(options = {}) {
   let relicMapDraft=null;
   function relicMapTargets() {
     if(!relicMapDraft)return [];
-    if(relicMapDraft.ability==='phoenix')return [...new Set(availableRelicChoices().filter(a=>a.card===relicChoiceCard).map(a=>a.destination))];
+    if(['phoenix','worldseed'].includes(relicMapDraft.ability))return [...new Set(availableRelicChoices().filter(a=>a.card===relicChoiceCard).map(a=>a.destination))];
     const d=relicMapDraft,first=d.ability==='horizon'?'destination':'source',second=first==='source'?'destination':'source';
     const actions=availableRelicChoices();
     return [...new Set(actions.filter(a=>!d.anchor||a[first]===d.anchor).map(a=>a[d.anchor?second:first]))];
@@ -2530,7 +2621,7 @@ function createGalacticReach(options = {}) {
   function chooseRelicMapHex(coord) {
     const d=relicMapDraft;if(!d)return false;
     if(!relicMapTargets().includes(coord)){toast('Choose a highlighted hex.');return true;}
-    if(d.ability==='phoenix'){d.anchor=coord;d.choice=null;}
+    if(['phoenix','worldseed'].includes(d.ability)){d.anchor=coord;d.choice=null;}
     else if(!d.anchor)d.anchor=coord;else d.target=coord;
     render();return true;
   }
@@ -2540,6 +2631,7 @@ function createGalacticReach(options = {}) {
     panel.hidden=!relicMapDraft;
     if(!relicMapDraft)return;
     if(relicMapDraft.ability==='phoenix'){renderPhoenixMap(panel);return;}
+    if(relicMapDraft.ability==='worldseed'){renderWorldseedMap(panel);return;}
     const d=relicMapDraft,first=d.ability==='horizon'?'destination':'source',second=first==='source'?'destination':'source';
     const card=state.players[ME].hand.find(c=>c.id===relicChoiceCard);
     const actions=availableRelicChoices().filter(a=>(!d.anchor||a[first]===d.anchor)&&(!d.target||a[second]===d.target));
@@ -2549,6 +2641,22 @@ function createGalacticReach(options = {}) {
     $('#relic-map-reset').onclick=()=>{d.anchor=null;d.target=null;render();};
     $('#relic-map-cancel').onclick=()=>{relicMapDraft=null;relicChoiceCard=null;clearAction();render();};
     if(d.target)$('#relic-map-confirm').onclick=()=>{const chosen=actions[Number($('#relic-map-units').value)];if(!chosen)return;relicMapDraft=null;relicChoiceCard=null;clearAction();applyRelicAction(ME,chosen);render();};
+    if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
+  }
+  function renderWorldseedMap(panel) {
+    const d=relicMapDraft,actions=availableRelicChoices().filter(a=>a.card===relicChoiceCard);
+    if(!actions.length){relicMapDraft=null;relicChoiceCard=null;panel.hidden=true;return;}
+    if(d.anchor&&!actions.some(a=>a.destination===d.anchor))d.anchor=null;
+    panel.innerHTML=`<strong>Worldseed</strong><span role="status">${d.anchor?`Colonize ${esc(nameForCoord(d.anchor))} (${esc(d.anchor)}) for ${COLONY_LIFE_COST} Life.`:'Choose a highlighted neutral world on the map.'}</span>${d.anchor?'<button type="button" class="button button-primary" id="relic-map-confirm">Found colony</button><button type="button" class="button" id="relic-map-reset">Choose another world</button>':''}<button type="button" class="button" id="relic-map-cancel">Cancel</button>`;
+    $('#relic-map-cancel').onclick=()=>{relicMapDraft=null;relicChoiceCard=null;clearAction();render();};
+    if(d.anchor){
+      $('#relic-map-reset').onclick=()=>{d.anchor=null;render();};
+      $('#relic-map-confirm').onclick=()=>{
+        const chosen=availableRelicChoices().find(a=>a.card===relicChoiceCard&&a.destination===d.anchor);
+        if(!chosen){d.anchor=null;render();return;}
+        relicMapDraft=null;relicChoiceCard=null;clearAction();applyRelicAction(ME,chosen);render();
+      };
+    }
     if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
   }
   function renderPhoenixMap(panel) {
@@ -2670,7 +2778,7 @@ function createGalacticReach(options = {}) {
     if(!relicChoiceBattle&&!relicChoiceCard){relicMapDraft=null;renderRelicMap();if(dialog.open)dialog.close();closeRelicCards();return;}
     const actions=availableRelicChoices();
     const mapCard=state.players[ME].hand.find(c=>c.id===relicChoiceCard),mapAbility=mapCard&&ALL_CARDS[mapCard.key].relicAbility;
-    if(!relicChoiceBattle&&['compass','horizon','gravity'].includes(mapAbility)) {
+    if(!relicChoiceBattle&&['compass','horizon','gravity','worldseed'].includes(mapAbility)) {
       if(dialog.open)dialog.close();closeRelicCards();
       if(!relicMapDraft)relicMapDraft={ability:mapAbility,anchor:null,target:null};
       renderRelicMap();renderBoard();return;
@@ -3000,7 +3108,7 @@ function createGalacticReach(options = {}) {
   // combat ships, else the Explorer team)
   // at `key` and highlights where they can reach at the slowest chosen unit's speed.
   function prepareHumanMove(key, units = null) {
-    if (state.pendingCombat) return false;
+    if (!operationAllowed(ME,true)||state.pendingCombat) return false;
     const fleet = getFleet(key,ME);
     const moving = moveSelection(fleet,typeof units === 'string' ? {moveGroup:units} : units ? {units} : {});
     if (!moving) return false;
@@ -3249,7 +3357,7 @@ function createGalacticReach(options = {}) {
     const pending=state.pendingMove;
     if (!pending || state.pendingCombat) return;
     state.pendingMove=null;
-    completeAction(pending.playerId,pending.message);
+    completeAction(pending.playerId,pending.message,true);
   }
 
   function finishCombat() {
@@ -3460,6 +3568,7 @@ function createGalacticReach(options = {}) {
   }
 
   function performMoveOrder(playerId,source,destination,card,options={}) {
+    if(!operationAllowed(playerId,true))return false;
     if (state.pendingConstruct || state.pendingCombat || state.pendingMove || state.phase!=='operations' || state.activePlayer!==playerId || overflowPlayer()>=0 || !state.players[playerId].hand.some(c=>c.id===card?.id) || ALL_CARDS[card.key].order!=='move') return false;
     const moving=moveSelection(getFleet(source,playerId),options);
     if (!moving) return false;
@@ -4388,6 +4497,7 @@ function createGalacticReach(options = {}) {
   }
 
   function chooseAiMove(playerId, card = {}, routeCache = new Map()) {
+    if(!operationAllowed(playerId,true))return null;
     const p=state.players[playerId],military=p.strategy==='military'||maxBotLate(playerId),expansion=['expansion','maxbot'].includes(p.strategy),economy=['economy','market','maxbot'].includes(p.strategy);
     const groups=Object.entries(state.fleets).filter(([,g])=>fleetCount(g[playerId]));
     const targets=[],defense=aiColonyDefense(playerId);
@@ -4574,7 +4684,7 @@ function createGalacticReach(options = {}) {
     if (aiStockpile(id)) {runAiOperation();return;}
     aiManageStorage(id);
     if (aiOfferTrade(id)) return;
-    passOperations(id);
+    if(canEndOperationsTurn(id))endOperationsTurn(id);else passOperations(id);
   }
 
   function startBuyPhase() {
@@ -4631,6 +4741,7 @@ function createGalacticReach(options = {}) {
     if (player.buyHubDiscounts > 0) player.buyHubDiscounts -= 1;
     if (definition.gainPrestige) awardCardPrestige(playerId,card.key,definition.gainPrestige);
     logEvent(`${player.name} acquired ${definition.name}${definition.military ? ' for its military deck' : ''}${definition.gainPrestige ? ` and gained ${definition.gainPrestige} permanent Prestige` : ''}.`);
+    queueTurnAutomation();
     return true;
   }
 
@@ -4648,6 +4759,7 @@ function createGalacticReach(options = {}) {
     applyBuyEffect(player, definition);
     removeHandCard(player,card.id);
     logEvent(`${player.name} activated ${definition.name} during Buy.`);
+    queueTurnAutomation();
     render(); saveGame();
   }
 
@@ -4671,6 +4783,7 @@ function createGalacticReach(options = {}) {
     const [card] = player[pile].splice(index, 1);
     player.resources[resource] -= 3;
     logEvent(`${player.name} trashed ${ALL_CARDS[card.key].name} for 3 ${RESOURCE_NAMES[resource]}.`);
+    queueTurnAutomation();
     return true;
   }
 
@@ -4682,6 +4795,7 @@ function createGalacticReach(options = {}) {
     const price=upgradePrice(card),level=starterLevel(card)+1;
     player.resources[resource]-=price;card.upgraded=true;card.level=level;
     logEvent(`${player.name} upgraded ${ALL_CARDS[card.key].name} to level ${level===3?'III':'II'} for ${price} ${RESOURCE_NAMES[resource]}.`);
+    queueTurnAutomation();
     return true;
   }
 
@@ -4761,6 +4875,7 @@ function createGalacticReach(options = {}) {
     renderCombat();scheduleCombatAi();
     renderOverflow();
     if (overflowPlayer() < 0 && state.pendingConsortium) renderConsortium();
+    queueTurnAutomation();
   }
 
 
@@ -4825,6 +4940,7 @@ function createGalacticReach(options = {}) {
     player.bought += 1;
     player.cardsPurchased = (player.cardsPurchased || 0) + 1;
     logEvent(`${player.name} bought a Capacity Module (${state.capacitySupply} left in the pile).`);
+    queueTurnAutomation();
     return true;
   }
 
@@ -4857,6 +4973,7 @@ function createGalacticReach(options = {}) {
     const player = state.players[playerId];
     if (amount > player.resources[resource]) return false;
     player.resources[resource] -= amount;
+    queueTurnAutomation();
     logEvent(`${player.name} discarded ${amount} ${RESOURCE_NAMES[resource]} to free storage.`);
     render(); saveGame();
     return true;
@@ -4877,6 +4994,7 @@ function createGalacticReach(options = {}) {
     player.resources[giveType] -= rate;
     addResources(player,{[getType]:1});
     logEvent(`${player.name} exchanged ${rate} ${RESOURCE_NAMES[giveType]} for 1 ${RESOURCE_NAMES[getType]} with the bank.`);
+    queueTurnAutomation();
     render(); saveGame();
     return true;
   }
@@ -4937,6 +5055,7 @@ function createGalacticReach(options = {}) {
     }
     offer.responses[playerId]=response==='accept'?'accepted':'rejected';
     if (offer.status==='open' && !offer.responses.includes('pending')) offer.status='rejected';
+    queueTurnAutomation();
     render(); saveGame();
     return true;
   }
@@ -5261,7 +5380,7 @@ function createGalacticReach(options = {}) {
     const head = STANDINGS_COLUMNS.map(([key, label, help, icon]) => `<span role="columnheader" class="standings-head" data-col="${key}" title="${esc(help)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
     const rows = state.players.map((player, id) => {
       const row = standingsRow(id);
-      return `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b></span>${STANDINGS_COLUMNS.map(([key, label]) => `<span role="cell" class="standings-cell${row[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${row[key]} ${esc(label.toLowerCase())}">${row[key]}</span>`).join('')}</div>`;
+      return `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${turnClockMarkup(id,'stats')}</span>${STANDINGS_COLUMNS.map(([key, label]) => `<span role="cell" class="standings-cell${row[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${row[key]} ${esc(label.toLowerCase())}">${row[key]}</span>`).join('')}</div>`;
     }).join('');
     return `<div class="standings-stats" role="table" aria-label="Standings: units, worlds, relics and cards bought per faction" style="--stat-cols:${STANDINGS_COLUMNS.length}"><div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${rows}</div>`;
   }
@@ -5286,12 +5405,13 @@ function createGalacticReach(options = {}) {
     }).join('');
     // Each lane starts with its faction's name (the first word; the full name on hover and in the
     // standings table's row header for screen readers).
-    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" class="faction-name-button prestige-lane-name${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</button>`).join('');
+    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${turnClockMarkup(id)}</button>`).join('');
     $('#prestige-track').innerHTML = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span><div class="prestige-names">${names}</div><div class="prestige-line">${ticks}${lanes}</div>${standingsTable(tag)}`;
     $('.app-shell')?.style.setProperty('--lanes', state.players.length);
     $$('[data-score-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.scorePlayer))));
     $$('[data-faction-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.factionPlayer))));
     renderHistoryStatus();
+    tickTurnClocks();
   }
 
   function renderResourceTools() {
@@ -5390,7 +5510,7 @@ function createGalacticReach(options = {}) {
     const orders = [], seen = new Set();
     for (const card of state.players[ME].hand.filter(item => !onlyCard || item.id === onlyCard)) {
       const def = ALL_CARDS[card.key], signature = `${card.key}:${starterLevel(card)}`;
-      if (seen.has(signature)) continue;
+      if (seen.has(signature)||!operationAllowed(ME,movementOperation(def))) continue;
       seen.add(signature);
       const name = `${def.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}`;
       const add = (type,label,group=null) => orders.push({card:card.id,type,group,label:`${label} · ${name}`,action:label,name});
@@ -5651,7 +5771,7 @@ function createGalacticReach(options = {}) {
     const canResource=location==='hand'&&canConvertCards()&&canConvertCard(card);
     const canStoreCard=overflowPlayer()<0;
     const buyExchange=location==='hand'&&state.phase==='buy'&&canPlayExchange(ME,card.id);
-    const canOrder=location==='hand'&&(isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect;
+    const canOrder=location==='hand'&&(isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&(buyExchange||operationAllowed(ME,movementOperation(definition)));
     const isSelectedOrder=canOrder&&state.actionCardId===card.id&&Boolean(state.actionMode);
     const canBuyEffect=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&definition.buyEffect;
     const canTrash=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&card.id&&trashEligible(state.players[ME],card,'hand');
@@ -5666,7 +5786,7 @@ function createGalacticReach(options = {}) {
     const canResource=location==='hand'&&canConvertCards()&&canConvertCard(card);
     const canStoreCard=overflowPlayer()<0;
     const buyExchange=location==='hand'&&state.phase==='buy'&&canPlayExchange(ME,card.id);
-    const canOrder=location==='hand'&&(isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect;
+    const canOrder=location==='hand'&&(isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&(buyExchange||operationAllowed(ME,movementOperation(definition)));
     const isSelectedOrder=canOrder&&state.actionCardId===card.id&&Boolean(state.actionMode);
     const canBuyEffect=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&definition.buyEffect;
     const canTrash=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&card.id&&trashEligible(state.players[ME],card,'hand');
@@ -5779,6 +5899,7 @@ function createGalacticReach(options = {}) {
     if (replayMode) {
       $('#hand-title').textContent=`${player.name}’s hand`;
       $('#hand-help').textContent=state.pendingColonyBuild?.playerId===viewSeat?'Colonize II: this faction may build once beside its new Colony at full cost, or finish without building.':'Every card this faction holds at this decision. Upgraded starter cards are marked II.';
+    if(!replayMode&&state.phase==='operations'&&state.activePlayer===ME&&['prep','action'].includes(state.turnStage))$('#hand-help').textContent=operationsUsed(ME)?'One non-movement action left. End turn to keep playing this round, or Pass & buy.':state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':'Play up to two non-movement actions, or one movement alone. Conversions and bank exchanges are free.';
       return;
     }
     $('#hand-help').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: choose a second full-cost build, convert cards if needed, or finish after one.`:state.pendingColonyBuild&&state.activePlayer===ME?'Colonize II: choose an adjacent hex for one building at full cost, convert cards if needed, or finish without building.':prep?'Use an order directly on a card, or convert cards for resources.':state.turnStage==='action'&&state.actionMode?`${state.actionOptions.cardName||'Order'} selected. You may still convert cards, cancel it, trade, or pass.`:state.turnStage==='action'?'Convert cards as needed, play one order card, make a Trade action, or pass.':'Keep Buy cards for your Buy turn and reactions for later attacks. Used cards stay in play; remaining hands and cards in play are discarded at shared round cleanup, then everyone draws five.';
@@ -6091,12 +6212,12 @@ function createGalacticReach(options = {}) {
   }
   function renderBoardPrimary() {
     const primary = $('#board-primary');
-    const pass = !$('#pass-button').hidden, finish = !$('#hand-finish-buy-button').hidden;
+    const pass = !$('#pass-button').hidden, finish = !$('#hand-finish-buy-button').hidden, end = !$('#end-turn-button').hidden;
     primary.hidden = replayMode || !(pass || finish);
     // Word groups that never break inside, so a narrow layout can stack them (phone.css).
-    primary.innerHTML = pass ? '<span class="word">Pass &amp;</span> <span class="word">buy</span>' : '<span class="word">Finish</span> <span class="word">Buy</span>';
+    primary.innerHTML = end ? '<span class="word">End</span> <span class="word">turn</span>' : pass ? '<span class="word">Pass &amp;</span> <span class="word">buy</span>' : '<span class="word">Finish</span> <span class="word">Buy</span>';
     primary.className = `button board-primary ${pass ? 'button-danger' : 'button-primary'}`;
-    primary.dataset.target = pass ? 'pass-button' : 'hand-finish-buy-button';
+    primary.dataset.target = end ? 'end-turn-button' : pass ? 'pass-button' : 'hand-finish-buy-button';
   }
 
   function renderHeader() {
@@ -6113,12 +6234,14 @@ function createGalacticReach(options = {}) {
     $('#turn-dot').style.background=state.players[state.activePlayer]?.color||'var(--cyan)';
     $('#turn-title').textContent=state.winner!==null?`${state.players[state.winner].name} won`:humanTurn?'Your turn':`${state.players[state.activePlayer].name} is acting`;
     let instruction='';
-    if(state.phase==='operations')instruction=humanTurn?(state.turnStage==='prep'?'Use an order on a card, convert resources, trade, or pass.':'Choose one order, Trade action, or pass.'):otherHuman?`${state.players[state.activePlayer].name} is choosing an order…`:'Computer rival is evaluating the board…';
+    if(state.phase==='operations')instruction=humanTurn?(state.turnStage==='prep'?operationsUsed(ME)?'One non-movement action remains. End turn to keep movement for next turn.':'Take up to two non-movement actions, or one movement alone.':'Take up to two non-movement actions, or one movement alone.'):otherHuman?`${state.players[state.activePlayer].name} is choosing an order…`:'Computer rival is evaluating the board…';
     else if(state.phase==='buy')instruction=humanTurn?'Buy now, upgrade or trash cards, then finish to let remaining factions continue.':otherHuman?`${state.players[state.activePlayer].name} is shopping the market…`:'Computer rival is shopping the market…';
     else instruction='Resolving automatic bookkeeping…';
     $('#report-button').hidden=!state.lastCombat || !!state.pendingCombat;
     $('#turn-instruction').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: build one more thing at full cost, or finish after one.`:state.pendingCombat?'Battle pending: finish escape and secret tactic choices.':state.pendingConsortium?'Choose your Trade Consortium gain or exchanges.':state.pendingColonyBuild?.playerId===ME?'Colonize II: choose an adjacent building at full cost, or finish without building.':instruction;
     $('#pass-button').hidden=!!state.pendingCombat || !(state.phase==='operations'&&humanTurn&&(state.turnStage==='prep'||state.turnStage==='action'));
+    $('#end-turn-button').hidden=!canEndOperationsTurn(ME)||!humanTurn;
+    $('#pass-rest-button').hidden=$('#end-turn-button').hidden;
     const undoButton=$('#undo-turn-button');
     undoButton.disabled=!!state.pendingConstruct || !!state.pendingCombatReport || !!state.pendingCombat || !turnHistory.undo;
     undoButton.title=turnHistory.undo?`Restore the start of your ${turnHistory.undo.label}`:'Available after you complete a turn';
@@ -6181,6 +6304,7 @@ function createGalacticReach(options = {}) {
       case 'trade_reject': return { text: `Reject offer${offer ? ` from ${names[offer.from]}` : ''}` };
       case 'trade_cancel': return { text: 'Withdraw offer' };
       case 'buy': return { text: `Buy ${ALL_CARDS[action.key]?.name || 'a card'}${action.source === 'market' ? ' from the market' : ''}` };
+      case 'end_turn': return { text: 'End Operations turn; stay in the round' };
       case 'finish_buy': return { text: 'Finish Buy' };
       case 'upgrade': return { text: `Upgrade starter · ${cardName('a starter card')} → II · ${amount(2,action.resource)}` };
       case 'buy_effect': return { text: `Use in Buy · ${cardName('Card')}` };
@@ -6197,7 +6321,7 @@ function createGalacticReach(options = {}) {
     const pending = extra.pendingColonyBuild || null;
     const decision = extra.decision || null;
     state = {
-      round: view.round, phase: view.phase, activePlayer: view.active ?? 0, winner: view.winner ?? null, firstPlayer: 0, victoryTarget: view.victoryTarget,
+      operationsTurn:view.operationsTurn||null,turnClock:view.turnClock||null, round: view.round, phase: view.phase, activePlayer: view.active ?? 0, winner: view.winner ?? null, firstPlayer: 0, victoryTarget: view.victoryTarget,
       players: view.players.map((p, id) => ({ ...p, id, inPlay:p.inPlay || [], military:p.military || [], name: extra.names[id], color: PLAYER_COLORS[id], cardsPurchased: extra.cardsPurchased[id], tradesWith: extra.tradesWith[id] })),
       planets: view.planets, clusters: view.clusters, fleets: view.fleets, relicRow: view.relicRow || [], relicDeck: [], relicDeckCount: view.relicDeckCount || 0, pendingConsortium: view.pendingConsortium || null,
       pendingCombat: view.pendingCombat || null, log: view.log || [], lastCombat: view.lastCombat || null, tradeOffers: view.tradeOffers || [], market: [],
@@ -6380,6 +6504,7 @@ function createGalacticReach(options = {}) {
     $('#message-details').innerHTML='';
     $('#message-dialog').classList.remove('battle-report');
     displayingCombatReport=false;state.pendingCombatReport=null;saveGame();render();
+    queueTurnAutomation();
     if (state.pendingCombat) scheduleCombatAi();
     else if (state.activePlayer!==ME && state.phase==='operations') scheduleAiTurn('operations',runAiOperation,650);
     else if (state.activePlayer!==ME && state.phase==='buy') scheduleAiTurn('buy',runAiBuy,650);
@@ -7499,6 +7624,8 @@ function createGalacticReach(options = {}) {
     $('#skip-colony-build').addEventListener('click',()=>finishColonyBuild(ME));
     $('#finish-buy-button').addEventListener('click',finishHumanBuy);
     $('#hand-finish-buy-button').addEventListener('click',finishHumanBuy);
+    $('#end-turn-button').addEventListener('click',()=>endOperationsTurn(ME));
+    $('#pass-rest-button').addEventListener('click',()=>passOperations(ME));
     $('#pass-button').addEventListener('click',()=>{
       passOperations(ME);
       if (state.phase==='buy' && state.activePlayer===ME) $('#console').scrollIntoView?.({block:'start'});
@@ -7630,6 +7757,7 @@ function createGalacticReach(options = {}) {
     const send = (...intents) => intents.length > 0 && network.act(intents) !== false;
     const mine = id => id === ME;
     const checkExcavate = excavate;
+    endOperationsTurn = id => mine(id) && canEndOperationsTurn(id) && send({type:'end_turn'});
     passOperations = id => mine(id) && state.phase === 'operations' && state.activePlayer === ME && send({type:'pass'});
     finishHumanBuy = () => { if (state.phase === 'buy' && state.activePlayer === ME && overflowPlayer() < 0) send({type:'finish_buy'}); };
     nextBuyPlayer = () => state.phase === 'buy' && state.activePlayer === ME && send({type:'finish_buy'});
@@ -7701,12 +7829,13 @@ function createGalacticReach(options = {}) {
   // keeping only interface choices (selected hex, a half-chosen order) that still apply.
   function adoptServerView(view) {
     const previous = state, next = view.state;
+    clockReceivedAt=options.clockNow?.()??Date.now();
     serverHints = view.hints || {};
     serverUndo = view.undo || {available: false};
     const myTurn = next.winner === null && next.activePlayer === ME;
-    const sameTurn = !!previous && myTurn && previous.winner === null && previous.activePlayer === ME && previous.phase === next.phase && previous.round === next.round;
+    const sameTurn = !!previous && myTurn && previous.winner === null && previous.activePlayer === ME && previous.phase === next.phase && previous.round === next.round && previous.operationsTurn?.serial===next.operationsTurn?.serial;
     const keepOrder = sameTurn && !!previous.actionCardId && previous.turnStage === 'action' && !next.pendingConsortium && !next.pendingColonyBuild && !next.pendingConstruct
-      && next.players[ME].hand.some(card => card.id === previous.actionCardId);
+      && next.players[ME].hand.some(card => card.id === previous.actionCardId && operationAllowed(ME,movementOperation(ALL_CARDS[card.key]),next));
     next.selected = previous?.selected ?? null;
     for (const key of ['actionMode','actionCardId','actionOptions','moveSource','reachable']) next[key] = keepOrder ? previous[key] : null;
     next.actionOptions = next.actionOptions || {};
@@ -7743,6 +7872,8 @@ function createGalacticReach(options = {}) {
     return {
       get state() { return state; }, get turnSerial() { return turnSerial; }, get cardSerial() { return cardSerial; },
       runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
+      operationAllowed, operationsUsed, movementOperation, canEndOperationsTurn, endOperationsTurn, humanBuyHasChoice, bankPlanForCost,
+      advanceTurnClock, turnClockSeat, turnTimeMs, formatTurnTime,
       clone, deckContents, canPlayExchange, COLONY_LIFE_COST, colonyTerms, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, EXCAVATION_COST, nearestProbeRelic,
       canAfford, canConvertCard, cardResources, resourceGainTotal, remainingResourceCapacity, addResources,
       removeHandCard, passOperations, completeAction, nextBuyPlayer, buyCard, upgradeStarter,
@@ -7798,6 +7929,7 @@ function createGalacticReach(options = {}) {
       throw new Error(`This shared table plays rules ${network.rules}, which this page cannot show.`);
     installNetworkClient();
     wireUi();
+    globalThis.setInterval?.(tickTurnClocks,1000);
     $('#new-game-button').hidden = true;
     adoptServerView(network.initial);
     return {
@@ -7812,6 +7944,7 @@ function createGalacticReach(options = {}) {
   }
 
   wireUi();
+  if(!replayMode)globalThis.setInterval?.(tickTurnClocks,1000);
   loadTurnHistory();
   if (!loadGame()) {
     if (options.requireSave) throw new Error("The saved table could not be loaded. Your server save has been preserved.");

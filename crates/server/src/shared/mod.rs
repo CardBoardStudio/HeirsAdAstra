@@ -8,6 +8,7 @@
 //! AI rivals are server-driven seats in the same log.
 pub mod authority;
 pub mod channel;
+mod clock;
 pub mod dev;
 pub mod log;
 
@@ -15,6 +16,7 @@ use crate::*;
 use authority::HiddenInfoAuthority;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use channel::{Channel, Engine};
+use clock::{TurnClock, now_ms};
 #[cfg(test)]
 use galactic_reach::Strategy;
 use galactic_reach::{BrowserProfile, GalacticReach, SHARED_STEP};
@@ -165,6 +167,7 @@ struct Live {
     head: u64,
     agents: HashMap<usize, Box<dyn PlayerAgent<GalacticReach>>>,
     played: Vec<Played>,
+    turn_clock: TurnClock,
 }
 impl Live {
     /// Find the seat's Undo window according to the table's pinned rules.
@@ -371,6 +374,20 @@ fn fold(
             .as_deref()
             .and_then(BrowserProfile::parse)
     }))?;
+    // Timing is log metadata. It survives Undo and never changes pinned rules,
+    // hidden information, deterministic engine snapshots or the random stream.
+    let recorded_clock = events
+        .iter()
+        .rev()
+        .find_map(|event| {
+            serde_json::from_value::<TurnClock>(event.public["turnClock"].clone()).ok()
+        })
+        .or_else(|| {
+            from.and_then(|(_, saved)| serde_json::from_value(saved["turnClock"].clone()).ok())
+        });
+    let timing_recorded = recorded_clock.is_some();
+    let turn_clock =
+        recorded_clock.unwrap_or_else(|| TurnClock::new(engine.active_seat(), now_ms()));
     let mut live = Live {
         table: table.clone(),
         engine,
@@ -378,6 +395,7 @@ fn fold(
         head,
         agents: HashMap::new(),
         played: vec![],
+        turn_clock,
     };
     for event in events
         .iter()
@@ -398,6 +416,9 @@ fn fold(
     }
     if !live.feed.borrow().logged.is_empty() {
         return Err("The table log has shuffles the game never used.".into());
+    }
+    if !timing_recorded {
+        live.turn_clock = TurnClock::new(live.engine.active_seat(), now_ms());
     }
     Ok(live)
 }
@@ -489,6 +510,16 @@ impl Tables {
         let outcome = (|| {
             let live = self.live.get_mut(id).ok_or(Refusal::NotFound)?;
             events.extend(live.take_fresh().map_err(broken)?);
+            live.turn_clock.advance(live.engine.active_seat(), now_ms());
+            // Keep a reused shuffle's public commitment byte-for-byte intact.
+            // Normal timing belongs to the decision; a fresh deal has only shuffles.
+            let clock_event = events
+                .iter()
+                .rposition(|event| event.kind == "action")
+                .or(events.len().checked_sub(1));
+            if let Some(index) = clock_event {
+                events[index].public["turnClock"] = json!(live.turn_clock);
+            }
             let finished = live.engine.scores().is_some() && live.table.status != "finished";
             let first = live.head + 1;
             let mut head = self
@@ -530,7 +561,7 @@ impl Tables {
             self.log.save_snapshot(
                 id,
                 live.head,
-                &json!({"engine": engine, "shuffles": shuffles}),
+                &json!({"engine": engine, "shuffles": shuffles, "turnClock":live.turn_clock}),
             )
         });
         if let Err(e) = saved {
@@ -568,7 +599,8 @@ impl Tables {
         let live = self.live(id)?;
         let seat = live.seat_of(account).ok_or(Refusal::NotFound)?;
         let active = live.engine.active_seat();
-        let state = authority.private_view(&live.engine, seat).map_err(broken)?;
+        let mut state = authority.private_view(&live.engine, seat).map_err(broken)?;
+        state["turnClock"] = live.turn_clock.view(now_ms());
         let hints = if active == Some(seat) {
             live.engine.hints(seat).map_err(broken)?
         } else {
@@ -592,12 +624,13 @@ impl Tables {
         let authority = self.authority.clone();
         let channel = self.channel.clone();
         let live = self.live(id)?;
-        let state = authority.public_view(&live.engine).map_err(broken)?;
+        let mut state = authority.public_view(&live.engine).map_err(broken)?;
         if state.is_null() {
             return Err(Refusal::Conflict(
                 "This older table has no public-board view. Start a fresh table.".into(),
             ));
         }
+        state["turnClock"] = live.turn_clock.view(now_ms());
         Ok(json!({"id":id,"role":"board","name":live.table.name,
             "rules_version":live.table.rules,"client_path":channel.client_path(&live.table.rules),
             "status":live.table.status,"seq":live.head,"state":state,"committed_only":live.table.committed_only}))
@@ -682,7 +715,8 @@ impl Tables {
             ));
         }
         let window = live.undo_window(seat).map_err(Refusal::Conflict)?;
-        let event = NewEvent {
+        let current_clock = live.turn_clock.clone();
+        let mut event = NewEvent {
             kind: "undo",
             seat: Some(seat),
             public: json!({"to": window.to, "actions": window.actions}),
@@ -713,11 +747,16 @@ impl Tables {
                     .into(),
             )
         })?;
+        let mut rolled_back = rolled_back;
+        rolled_back.turn_clock = current_clock;
+        rolled_back
+            .turn_clock
+            .advance(rolled_back.engine.active_seat(), now_ms());
+        event.public["turnClock"] = json!(rolled_back.turn_clock);
         let head = self
             .log
             .append(id, seq, &[event])
             .map_err(Refusal::Conflict)?;
-        let mut rolled_back = rolled_back;
         rolled_back.head = head;
         self.live.insert(id.into(), rolled_back);
         self.save_snapshot(id);

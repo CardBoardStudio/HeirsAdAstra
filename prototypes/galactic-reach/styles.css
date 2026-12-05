@@ -1556,7 +1556,7 @@ body.background-stars .board-stage.map-zoomed .max-resource-legend {
   .board-primary { order: -1; min-height: 32px; padding: 4px 16px; font-size: 14px; }
   .board-primary:not([hidden]) { display: inline-flex; align-items: center; }
   .board-primary[hidden] { display: none; }
-  #pass-button, #hand-finish-buy-button, #finish-buy-button { display: none; }
+  #end-turn-button, #pass-button, #hand-finish-buy-button, #finish-buy-button { display: none; }
   /* The round's phases as a row of chits. */
   .phase-stepper { grid-row: 3; grid-column: 3; justify-self: start; z-index: 5; display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; background: none; font-size: 11.5px; }
   .phase-stepper strong { flex: none; color: var(--gold); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
@@ -2218,7 +2218,7 @@ body.background-stars .board-stage.map-zoomed .max-resource-legend {
   #hand-panel .hand-tools { position: fixed !important; left: 0; right: 0; bottom: var(--tabs-h); height: var(--actions-h); z-index: 52; display: flex !important; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 !important; padding: 4px 8px; overflow-x: auto; background: #10201cf2; border-top: 1px solid #a49c6f40; }
   #hand-panel .hand-tools .button { flex: none; min-height: 36px; padding: 4px 12px; font-size: 13px; white-space: nowrap; }
   #hand-panel .hand-tools .button[hidden] { display: none !important; }
-  #pass-button, #hand-finish-buy-button, #finish-buy-button { display: none !important; }
+  #end-turn-button, #pass-button, #hand-finish-buy-button, #finish-buy-button { display: none !important; }
   .board-primary:not([hidden]) { display: inline-flex !important; }
   /* Drawer tabs along the bottom edge. */
   .phone-drawers { display: flex; position: fixed; left: 0; right: 0; bottom: 0; height: var(--tabs-h); z-index: 55; background: #0b1614; border-top: 1px solid #a49c6f55; }
@@ -4434,3 +4434,14 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
   body:not(.background-stars) #market-panel .section-intro [data-card-gallery] { display: none; }
   :root.market-drawer .market-gallery { text-decoration: none; }
 }
+
+/* Informational cumulative decision time beside each faction, in both interfaces. */
+.turn-clock { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .9em; opacity: .85; }
+.turn-clock.running { opacity: 1; }
+.turn-clock-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prestige-lane-name .turn-clock { margin-left: auto; }
+@media (min-width:600px) and (min-height:600px) {
+  .app-shell { --name-w:90px; }
+  :root.table-wide .app-shell { --name-w:104px !important; }
+}
+.standings-faction .turn-clock { display: inline-block; margin-left: 4px; }
