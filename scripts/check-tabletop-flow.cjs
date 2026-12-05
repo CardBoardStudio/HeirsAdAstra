@@ -36,9 +36,7 @@ async function wait(browser,expression){await browser.evaluate(`new Promise((res
     let before=await privateView();
     await phone.evaluate(`document.querySelector('#tabletop-plan').click();document.querySelector('#tabletop-plan-sector').value='0,0';document.querySelector('#tabletop-plan-card').selectedIndex=1;[...document.querySelectorAll('#tabletop-planner button')].find(b=>b.textContent==='Keep reminder').click()`);
     assert.equal((await privateView()).seq,before.seq,'private reminder sends no game action');
-    await phone.evaluate(`document.querySelector('#convert-all-button').click()`);
-    await wait(phone,"document.querySelector('#tabletop-confirm').open");
-    assert.equal((await privateView()).seq,before.seq,'opening a preview spends nothing');
+    assert.equal(await phone.evaluate("Boolean(document.querySelector('#tabletop-confirm'))"), false);
     await phone.setOffline(true);
     assert(await phone.evaluate(`fetch('/api/tabletop/${id}/seat',{cache:'no-store'}).then(()=>false,()=>true)`),'phone really loses network access');
     const {data:hostView}=await api(`/api/shared/${id}`,host);
@@ -46,14 +44,21 @@ async function wait(browser,expression){await browser.evaluate(`new Promise((res
     await api(`/api/shared/${id}/act`,host,{seq:hostView.seq,actions:[{type:'resource',card:hostCard.id}]});
     await phone.setOffline(false);
     await phone.evaluate("window.dispatchEvent(new Event('online'))");
-    await wait(phone,"document.querySelector('#tabletop-confirm button').disabled");
-    await phone.evaluate(`[...document.querySelectorAll('#tabletop-confirm button')].find(b=>b.textContent==='Back to planning').click()`);
+    const hostConversion=JSON.stringify(hostView.seats[hostView.seat].name+' converted');
+    await wait(phone,`document.querySelector('#game-log').textContent.includes(${hostConversion})`);
     before=await privateView();
-    await phone.evaluate(`document.querySelector('#convert-all-button').click()`);
-    assert.equal((await privateView()).seq,before.seq,'revised preview is still private');
-    await phone.evaluate(`[...document.querySelectorAll('#tabletop-confirm button')].find(b=>b.textContent==='Confirm').click()`);
-    await phone.evaluate(`new Promise((resolve,reject)=>{let tries=0;const timer=setInterval(async()=>{const v=await fetch('/api/tabletop/${id}/seat').then(r=>r.json());if(v.seq>${before.seq}){clearInterval(timer);resolve();}else if(++tries>100){clearInterval(timer);reject(Error('Confirmation was not committed'));}},50);})`);
-    assert.equal((await privateView()).state.players[before.seat].hand.length,0,'explicit confirmation commits the selected conversions');
+    const hand=before.state.players[before.seat].hand;
+    await phone.evaluate("document.querySelector('#convert-all-button').click()");
+    await wait(phone,"!document.querySelector('#undo-turn-button').disabled");
+    const converted=await privateView();
+    assert(converted.seq>before.seq,'one click commits the selected conversions');
+    assert(converted.state.players[before.seat].hand.length<hand.length,'cards were converted');
+    await phone.evaluate("document.querySelector('#undo-turn-button').click()");
+    await wait(phone,"document.querySelector('#table-sync').textContent.startsWith('Took back')");
+    assert.deepEqual((await privateView()).state.players[before.seat].hand,hand,'one click restores the hand');
+    await phone.evaluate("document.querySelector('#convert-all-button').click()");
+    await wait(phone,"!document.querySelector('#undo-turn-button').disabled");
+    assert.equal((await privateView()).state.players[before.seat].hand.length,0);
     // Advance only the other human until this phone is active. An empty hand
     // must still wait for an explicit Pass, including after network recovery.
     for(let i=0;i<100;i++){
@@ -64,15 +69,10 @@ async function wait(browser,expression){await browser.evaluate(`new Promise((res
     before=await privateView();assert.equal(before.active,before.seat);assert.equal(before.state.phase,'operations');
     await phone.evaluate('new Promise(resolve=>setTimeout(resolve,750))');
     assert.equal((await privateView()).seq,before.seq,'empty hand waits for the human');
-    assert.equal(await phone.evaluate("document.querySelector('#tabletop-confirm').open"),false,'no automatic Pass preview');
-    assert.equal(before.undo.available,false);assert.equal(before.committed_only,true);
     await phone.evaluate("document.querySelector('#pass-button').click()");
-    await wait(phone,"document.querySelector('#tabletop-confirm').open");
-    assert.equal((await privateView()).seq,before.seq,'Pass preview sends nothing');
-    await phone.evaluate(`[...document.querySelectorAll('#tabletop-confirm button')].find(b=>b.textContent==='Confirm').click()`);
-    await wait(phone,"!document.querySelector('#tabletop-confirm').open && document.querySelector('#table-sync').textContent!=='Sending…'");
+    await wait(phone,"document.querySelector('#table-sync').textContent!=='Sending…'");
     assert((await privateView()).seq>before.seq,'manual Pass commits once');
-    console.log('ok - private reminders, network recovery, stale preview, confirmed conversion and manual Pass');
+    console.log('ok - private reminders, network recovery, immediate choices, Undo and manual Pass');
 
     for(const [width,height] of [[390,844],[844,390],[1024,768],[768,1024]]){
       await phone.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});

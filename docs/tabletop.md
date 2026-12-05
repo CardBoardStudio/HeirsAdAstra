@@ -156,11 +156,8 @@ Run the web build and server first. The test rejects non-loopback targets.
 
 ## Private interaction
 
-The scoped phone UI wraps outgoing choices in a local confirmation dialog. It
-captures the current authority sequence, sends nothing while previewing, and
-disables Confirm if a newer position arrives. Confirmation sends the original
-choice at the current sequence; the existing authority still validates legality.
-Off-turn resource conversion remains legal and uses the same confirmation.
+The phone sends choices directly, including off-turn resource conversions.
+The authority validates each choice against the current sequence and rules.
 
 The private reminder stores a card and sector only in the current page. It
 survives live updates but never executes, schedules a command, or sends the plan
@@ -174,14 +171,11 @@ acting phone receives it. Inspection never invokes the engine's action-taking
 map click path, and an existing private selection is left for the player to
 finish or cancel. Suggestions are absent from saves, hashes and game reports.
 
-## Committed games and recovery
+## Undo and recovery
 
-Fresh paired games persist `committed_only` in the table record and frozen deal.
-The shared authority rejects Undo for this mode through both account and scoped
-phone endpoints. Old rows and saved deals default to false; their existing Undo
-and automatic-turn behavior stays intact. The current browser also suppresses
-automatic Pass and Finish Buy for this mode, so an empty hand still waits for a
-human. The headless authority already waits for these explicit commands.
+Paired players use the same Undo window as other shared tables on the same rules.
+The persisted `committed_only` flag still keeps Pass and Finish Buy manual in the
+browser for paired games that use it.
 
 An accepted command is logged before its response. A client resynchronizes after
 a dropped response rather than replaying its request; an old sequence cannot
@@ -190,9 +184,9 @@ can be replaced by the host without changing seats. Disconnection never converts
 a human seat to AI. The online server keeps the game while the tablet is asleep;
 the board resynchronizes when visible again. This is not an offline guarantee.
 
-The browser flow check also disconnects the phone during a preview, changes the
-table from another device, reconnects, rejects the stale preview, and verifies
-that an empty hand waits for confirmed Pass. Both browser scripts optionally use
+The browser flow check verifies that the phone resyncs after a disconnection,
+sends choices immediately, undoes a turn and waits for a manual Pass.
+Both browser scripts optionally use
 WebKit with `BROWSER=webkit PLAYWRIGHT_MODULE=/path/to/playwright`; install that
 Playwright version's WebKit runtime first. `PLAYWRIGHT_BROWSERS_PATH` can point to
 a local test cache. These checks do not replace an Android/iPhone playtest.

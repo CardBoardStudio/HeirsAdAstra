@@ -34,7 +34,7 @@ pub struct Table {
     pub seats: Vec<Seat>,
     /// Prestige target chosen in the waiting room (rules 31.36 #victory-target).
     pub victory_target: u32,
-    /// Opt-in for freshly paired tabletop games; old rows/deals preserve Undo.
+    /// Paired games require manual Pass and Finish Buy in the browser.
     #[serde(default)]
     pub committed_only: bool,
 }

@@ -53,7 +53,7 @@
       document.title = `${mine && view.status !== 'finished' ? '● Your move · ' : ''}${view.name} · Heirs Ad Astra`;
       // Say why Undo stops short of the start of the turn: a reveal is final.
       const undo = view.undo || {};
-      const note = view.committed_only ? 'Confirmed choices are final. No Undo in this game.' : !mine ? '' : undo.available && undo.stop ? `Undo goes back only to just after ${undo.stop}.` : !undo.available && /^Undo stops/.test(undo.reason || '') ? undo.reason : '';
+      const note = !mine ? '' : undo.available && undo.stop ? `Undo goes back only to just after ${undo.stop}.` : !undo.available && /^Undo stops/.test(undo.reason || '') ? undo.reason : '';
       undoNote.textContent = note; undoNote.hidden = !note;
     }
     function adopt(view) {
@@ -183,11 +183,11 @@
       bar.querySelector('#saved-table-name').textContent = view.name;
       bar.querySelector('#table-rules').textContent = `Rules ${view.rules_version.split('/')[1]} · shared`;
       describe(view);
-      if (tabletop) controls = globalThis.createTabletopControls({bar, status, current:()=>current, game:()=>game, send, busy:()=>busy});
+      if (tabletop) controls = globalThis.createTabletopControls({bar, status, game:()=>game});
       game = globalThis.createGalacticReach({
         network: {tabletop, committedOnly:view.committed_only===true, seat: view.seat, rules: view.rules_version, initial: view,
-          act: intents=>controls?controls.preview(intents):send(intents), undo, busy: () => busy || !!controls?.pending(), report},
-        paused: () => busy || !!controls?.pending(), newTable: leave
+          act: send, undo, busy: () => busy, report},
+        paused: () => busy, newTable: leave
       });
       controls?.update(view);
       useDevice(deviceView, false);

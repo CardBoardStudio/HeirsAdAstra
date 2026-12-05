@@ -267,14 +267,18 @@ async fn guest_approval_scopes_private_hands_and_reconnects_without_accounts() {
         StatusCode::CONFLICT,
         "a lost response cannot apply the same command twice"
     );
-    for (path, cookie) in [
-        (format!("/api/tabletop/{id}/undo"), &host_phone),
-        (format!("/api/shared/{id}/undo"), &host),
-    ] {
-        let denied = call(&app, "POST", &path, cookie, json!({"seq":head})).await;
-        assert_eq!(denied.0, StatusCode::CONFLICT);
-        assert!(denied.2["error"].as_str().unwrap().contains("final"));
-    }
+    assert_eq!(accepted.2["view"]["undo"]["available"], true);
+    let undone = scoped(&app, &id, "undo", &host_phone, json!({"seq":head})).await;
+    assert_eq!(undone.0, StatusCode::OK, "{}", undone.2);
+    assert_eq!(undone.2["undone"], 1);
+    assert_eq!(
+        undone.2["view"]["state"]["players"][seat]["hand"],
+        host_view["state"]["players"][seat]["hand"],
+        "Undo restores the converted card to the paired player's hand"
+    );
+    let stale = scoped(&app, &id, "undo", &host_phone, json!({"seq":head})).await;
+    assert_eq!(stale.0, StatusCode::CONFLICT, "{}", stale.2);
+    let head = undone.2["view"]["seq"].clone();
     app.shared.kick(&id);
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     assert_eq!(

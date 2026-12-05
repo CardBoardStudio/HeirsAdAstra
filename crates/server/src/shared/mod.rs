@@ -167,12 +167,8 @@ struct Live {
     played: Vec<Played>,
 }
 impl Live {
-    /// Undo (rulebook #shared-tables): only the seat to move, only within its
-    /// current turn, and never back past an action that revealed hidden information.
+    /// Find the seat's Undo window according to the table's pinned rules.
     fn undo_window(&self, seat: usize) -> Result<UndoWindow, String> {
-        if self.table.committed_only {
-            return Err("Confirmed choices are final at this tabletop game.".into());
-        }
         if self.table.status == "finished" {
             return Err("The game is over.".into());
         }
