@@ -17,3 +17,9 @@ Provenance since previously checked main `7a02a8bd8`: PRs #210–#213 are perfor
 ## Worldseed targeting
 
 Worldseed uses the shared relic map controls, with legal destinations from the authoritative action list. Selecting a world spends nothing. Confirmation revalidates the destination before the existing Colony action; cancellation keeps the card and payment. See the canonical [relic reference](../../prototypes/galactic-reach/rulebook.html#relic-targeting).
+
+## Cumulative decision clocks
+
+The canonical `#turn-timers` paragraph defines an informational elapsed-time display, with no deadline or gameplay penalty. Local browsers settle `state.turnClock` at saves and project it for one-second text updates without writing every second. The same seat keeps running through both actions; the active combat decision maker gets combat time. Reload includes time spent away. Undo preserves the current clock rather than restoring the snapshot’s earlier total. Headless simulations do not use wall time unless a test explicitly supplies `clockNow`.
+
+Shared clocks belong to the table service, outside the deterministic rules engine. Commit metadata and resumable snapshots retain them. Private and public DTOs receive the same projected clock, and clients animate from receipt time to avoid device clock offsets. Undo changes the next actor but preserves cumulative totals. Existing histories without timing start at zero when loaded; no old timestamps are invented.

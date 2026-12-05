@@ -199,6 +199,7 @@ const longNames = byTier.flatMap(row => [...row].sort((a, b) => b.name.length - 
 
 // Each case: a save to load, then optional page actions before measuring.
 const CASES = [
+  { name: 'operations, cumulative player clocks', save: {...operationsState(['move','construct','move','construct']),turnClock:{elapsedMs:[65000,125000,0,3601000],activeSeat:0,startedAt:Date.now()}}, expect:'turnClocks', devices:true },
   { name: 'operations, second action controls', save: {...operationsState(['move', 'construct', 'probe']),operationsTurn:{playerId:0,used:1,limit:2,serial:1}}, devices:true },
   { name: 'operations, 5-card hand', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), devices: true },
   { name: 'operations, 8-card hand', save: operationsState(longHand) },
@@ -1130,6 +1131,20 @@ async function runCase(browser, origin, testCase, viewport) {
     if (innerWidth >= 600 && innerHeight >= 500 && (!['top', 'bottom', 'left', 'right'].includes(scan.dataset.side) || getComputedStyle(arrow).display === 'none')) problems.push('the Sector Scan has no arrow at its hex');
     order.click();
     if (!document.querySelector('#hand-row [data-card-id="' + card + '"].order-selected')) problems.push('choosing the order in the Sector Scan did not start it');
+    return problems;
+  })()`));
+  if (testCase.expect === 'turnClocks') problems.push(...await browser.evaluate(`(async()=>{
+    const problems=[],table=document.querySelector('.phone-drawers [data-drawer="table"]');
+    if(table?.checkVisibility()){table.click();await new Promise(r=>setTimeout(r,200));}
+    const clocks=id=>[...document.querySelectorAll('[data-turn-clock="'+id+'"]')].filter(e=>e.checkVisibility());
+    for(let id=0;id<4;id++)if(!clocks(id).length)problems.push('player '+id+' has no visible cumulative timer');
+    if(!clocks(0).length)return problems;
+    if(clocks(1)[0].textContent!=='2:05'||clocks(3)[0].textContent!=='1:00:01')problems.push('inactive clocks show their recorded totals');
+    const before=localStorage.getItem(${JSON.stringify(SAVE_KEY)}),first=clocks(0)[0].textContent;
+    await new Promise(r=>setTimeout(r,1200));
+    if(clocks(0)[0].textContent===first)problems.push('active clock did not tick');
+    if(clocks(1)[0].textContent!=='2:05')problems.push('off-turn clock changed');
+    if(localStorage.getItem(${JSON.stringify(SAVE_KEY)})!==before)problems.push('ticking wrote a new save');
     return problems;
   })()`));
   if (testCase.expect === 'aimed') problems.push(...await browser.evaluate(`(() => {

@@ -4434,3 +4434,14 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
   body:not(.background-stars) #market-panel .section-intro [data-card-gallery] { display: none; }
   :root.market-drawer .market-gallery { text-decoration: none; }
 }
+
+/* Informational cumulative decision time beside each faction, in both interfaces. */
+.turn-clock { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .9em; opacity: .85; }
+.turn-clock.running { opacity: 1; }
+.turn-clock-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prestige-lane-name .turn-clock { margin-left: auto; }
+@media (min-width:600px) and (min-height:600px) {
+  .app-shell { --name-w:90px; }
+  :root.table-wide .app-shell { --name-w:104px !important; }
+}
+.standings-faction .turn-clock { display: block; margin-top: 3px; }

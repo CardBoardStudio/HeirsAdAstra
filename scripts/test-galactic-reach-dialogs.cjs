@@ -753,13 +753,14 @@ test('Construct III offers a separate draw-only control and keeps its used card 
 });
 test('Undo restores the start of a two-action turn before and after its second action, including after reload',()=>{
  for(const count of [1,2]){
+  let clockNow=1000;
   const storage=createStorage(),state=boot(storage).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});
-  const hand=['first','second'].map(id=>({id,key:'construct',starter:true,upgraded:true,level:3}));state.players[0].hand=hand;state.players[0].deck=[{id:'inert1',key:'dysonLattice'},{id:'inert2',key:'monumentOfAccord'}];state.players[0].discard=[];state.players[0].inPlay=[];writeSave(storage,state);
+  const hand=['first','second'].map(id=>({id,key:'construct',starter:true,upgraded:true,level:3}));state.players[0].hand=hand;state.players[0].deck=[{id:'inert1',key:'dysonLattice'},{id:'inert2',key:'monumentOfAccord'}];state.players[0].discard=[];state.players[0].inPlay=[];state.turnClock={elapsedMs:[0,0,0,0],activeSeat:0,startedAt:clockNow};writeSave(storage,state);
   storage.setItem(TURN_HISTORY_KEY,JSON.stringify({pending:{state,cardSerial:1000,label:'Operations turn',historyCursor:0},undo:null}));
-  let game=boot(storage,1729,undefined,{paused:()=>true});const before=game.saved();
-  for(let i=0;i<count;i++){game.dom.lastQuery('[data-construct-draw]').find(b=>b.dataset.constructDraw===hand[i].id).click();game.settle();}
+  let game=boot(storage,1729,undefined,{paused:()=>true,clockNow:()=>clockNow});const before=game.saved();
+  for(let i=0;i<count;i++){clockNow+=1000;game.dom.lastQuery('[data-construct-draw]').find(b=>b.dataset.constructDraw===hand[i].id).click();game.settle();}
   const after=game.saved();assert.equal(after.activePlayer,count===1?0:1);if(count===1)assert.equal(after.operationsTurn.used,1);
-  game=boot(storage,1729,undefined,{paused:()=>true});game.click('undo-turn-button');const restored=game.saved();assert.deepEqual(restored.players[0],before.players[0]);assert.equal(restored.operationsTurn.used,0);assert.equal(restored.activePlayer,0);
+  game=boot(storage,1729,undefined,{paused:()=>true,clockNow:()=>clockNow});game.click('undo-turn-button');const restored=game.saved();assert.deepEqual(restored.players[0],before.players[0]);assert.equal(restored.operationsTurn.used,0);assert.equal(restored.activePlayer,0);assert.equal(restored.turnClock.elapsedMs[0],count*1000,'Undo keeps the elapsed time of both actions');
  }
 });
 test('Shared-table Construct III draw-only control sends the authoritative choice',()=>{
