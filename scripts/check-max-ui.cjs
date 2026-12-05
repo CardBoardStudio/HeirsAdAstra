@@ -155,9 +155,8 @@ async function main() {
       assert.deepEqual(me.hand.map(c=>c.id),mixed.players[0].hand.slice(2).map(c=>c.id),'bulk Convert leaves Colonize and upgraded starters in hand');
       assert.deepEqual(me.inPlay.map(c=>c.id),mixed.players[0].hand.slice(0,2).map(c=>c.id),'both eligible starters go to In play');
       assert.deepEqual(me.resources,{matter:1,energy:1,biomass:0,data:2});
-      assert.equal(converted.phase,'operations');
-      await click('#board-primary');
-      assert.equal((await saved()).phase,'buy','Pass still responds after converting');
+      assert.equal(converted.phase,'buy','Unusable Colonize and Move cards automatically pass after the last useful conversion');
+      assert(await open(),'the automatic pass opens Market');
       await load(operationsState(['move','construct']));
       await click('#convert-all-button');
       assert.equal((await saved()).players[0].hand.length,0);
