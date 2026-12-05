@@ -21,14 +21,14 @@ cargo build --release -p server --locked
 
 ```sh
 ./scripts/local-host.sh start
-curl --fail http://127.0.0.1:3100/api/health
+python3 scripts/check-deployment-health.py http://127.0.0.1:3100
 # Verify DEV_AUTH and PREVIEW_AUTH are both false:
 curl --fail http://127.0.0.1:3100/api/session
 tailscale funnel --bg --https=10000 http://127.0.0.1:3100
 tailscale funnel status
 ```
 
-Use the URL Tailscale returns and verify `/api/health` over HTTPS. If Tailscale returns an enablement URL, a tailnet administrator must authorize Funnel for this node; a private Serve link does not substitute for a public test. Do not reset the whole Funnel configuration because it may host unrelated services.
+Use the URL Tailscale returns with `python3 scripts/check-deployment-health.py <origin> --expected-commit <deployed-commit>` to verify `/api/health` over HTTPS. If Tailscale returns an enablement URL, a tailnet administrator must authorize Funnel for this node; a private Serve link does not substitute for a public test. Do not reset the whole Funnel configuration because it may host unrelated services.
 
 If Funnel is unavailable on your plan, you can explicitly test privately instead:
 
@@ -41,7 +41,7 @@ tailscale serve --https=10000 off
 
 The launchd job runs as your user and restarts the server after failure during the current login session. It is loaded from the repository's `.local/` directory, so it is not installed for automatic loading on future logins: run `start` again after logging in. The checkout must remain at its current path. Logs are `.local/server.log` and `.local/server-error.log`.
 
-For release updates, run the build steps, stop, then start the local job. Do not delete `.local/` when updating. Back up its database using SQLite-aware backup tooling, including account credentials and ratings. Run one server process per database. Named Galactic Reach tables are stored in this database; guest saves remain in each tester's browser.
+For release updates, run the build steps, stop, then start the local job. Do not delete `.local/` when updating. Back up its database using SQLite-aware backup tooling, including account credentials and ratings. Run one server process per database. Named Heirs Ad Astra tables are stored in this database; guest saves remain in each tester's browser.
 
 ## Set up the administrator
 

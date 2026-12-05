@@ -26,13 +26,13 @@ const context = vm.createContext({
   localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   setTimeout:()=>0,clearTimeout:()=>{},console,
 });
-vm.runInContext(source.slice(0,boot)+`
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach/adapter.js'),'utf8')+source.slice(0,boot)+`
   render = () => {}; toast = () => {}; showMessage = () => {}; scheduleAiTurn = () => {};
   return {
     get state(){ return state; }, set state(value){ state=value; },
     newState, generateGalaxy, boardHas, hexDistance, fleetMove, reachableFrom,
     prepareHumanMove, chooseAiMove, calculatePrestige, finishRound, saveGame, loadGame,
-    beginRound, passOperations, runAiOperation, combatActor, combatActions, applyCombatAction, runAiBuy, nextBuyPlayer, overflowPlayer, discardOverflow,
+    beginRound, passOperations, endOperationsTurn, runAiOperation, combatActor, combatActions, applyCombatAction, runAiBuy, nextBuyPlayer, overflowPlayer, discardOverflow,
     SAVE_KEY, TURN_HISTORY_KEY, DEFAULT_VICTORY_TARGET, BOARD_RADIUS,
     canOfferTrade, offerTrade, respondTrade, cancelTrade, tradeBlockReason, startBuyPhase,
     playOrder, cardMarkup, makeCard,
@@ -69,7 +69,7 @@ function assertGalaxy(s) {
   assert.equal(Object.values(s.planets).filter(p=>p.special==='gate').length,0);
   assert(Object.values(s.planets).every(p=>!('rich' in p)&&p.special!=='rich'),'Rich is absent, not just visually hidden');
   const homes=s.clusters.slice(0,4), worlds=s.clusters.filter(c=>c.kind==='world'&&c.id>=4), moons=s.clusters.filter(c=>c.kind==='moon');
-  const expected=['9,-9','-9,9','6,-3','3,-6','-3,-3','-6,3','-3,6','3,3','0,0'];
+  const expected=['8,-8','-8,8','6,-3','3,-6','-3,-3','-6,3','-3,6','3,3','0,0'];
   assert.deepEqual(new Set(Array.from(worlds,w=>w.center)),new Set(expected),'The approved world geometry stays fixed');
   const access=homes.map(h=>Math.min(...moons.map(m=>r.hexDistance(h.center,m.center))));
   assert(access.every(d=>d>=4&&d<=7));assert(Math.max(...access)-Math.min(...access)<=1);
@@ -138,13 +138,13 @@ assert.equal(move.moveGroup,'explorer'); assert.equal(move.destination,'3,0');
 r.state.fleets['1,0']={2:{fleet:1}};
 assert(!r.chooseAiMove(1) || r.chooseAiMove(1).destination!=='3,0','Do not jump through a hostile fleet');
 // The end-of-round rule ends at 10 or above, and never one point below.
-for(const points of [39,40,41]) {
-  // 31.36: new games default to a 40 Prestige target (rules #victory).
+for(const points of [29,30,31]) {
+  // 31.36: new games default to a 30 Prestige target (rules #victory).
   const s=fresh(100); s.players[0].cardPrestige=points-3;
   assert.equal(r.calculatePrestige(0),points);
   r.finishRound();
-  assert.equal(s.winner,points>=40?0:null);
-  assert.equal(s.round,points>=40?1:2);
+  assert.equal(s.winner,points>=30?0:null);
+  assert.equal(s.round,points>=30?1:2);
 }
 fresh(99); r.state.phase='operations'; r.state.activePlayer=0; r.state.turnStage='prep';
 const order=r.makeCard('move'); r.state.players[0].hand=[order];
@@ -153,9 +153,9 @@ r.playOrder(order.id); assert.equal(r.state.actionMode,'move'); assert.equal(r.s
 r.playOrder(order.id); assert.equal(r.state.actionMode,null,'Clicking again cancels without spending the card');
 assert.equal(r.state.players[0].hand.length,1);
 const old='untouched-v4-save'; storage.set('galactic-reach-save-v4',old);
-assert.equal(r.SAVE_KEY,'galactic-reach-save-v38');
-assert.equal(r.TURN_HISTORY_KEY,'galactic-reach-turn-history-v38');
-const saved=JSON.stringify(fresh(123)); r.saveGame(); fresh(456);
+assert.equal(r.SAVE_KEY,'galactic-reach-save-v39');
+assert.equal(r.TURN_HISTORY_KEY,'galactic-reach-turn-history-v39');
+fresh(123);r.saveGame();const saved=JSON.stringify(r.state);fresh(456);
 assert(r.loadGame()); assert.equal(JSON.stringify(r.state),saved,'Reload retains randomized placement');
 assert.equal(storage.get('galactic-reach-save-v4'),old);
 const incompatible=JSON.parse(saved); incompatible.rulesRevision=9;
@@ -189,8 +189,8 @@ tradeFixture();
 const balances=JSON.stringify(r.state.players.map(p=>p.resources));
 assert(r.offerTrade(0,terms));
 assert.equal(JSON.stringify(r.state.players.map(p=>p.resources)),balances,'Publishing does not move resources');
-assert.equal(r.state.activePlayer,1); assert.equal(r.state.tradeOffers[0].status,'open');
-r.saveGame(); fresh(1); assert(r.loadGame());
+assert.equal(r.state.activePlayer,0);assert.equal(r.state.operationsTurn.used,1); assert.equal(r.state.tradeOffers[0].status,'open');
+r.endOperationsTurn(0);r.saveGame(); fresh(1); assert(r.loadGame());
 assert.equal(r.state.tradeOffers[0].status,'open','Offer survives save and reload');
 assert(!r.respondTrade(2,1,'accept'),'Only the current responder may act');
 assert(r.respondTrade(1,1,'reject')); assert.equal(r.state.tradeOffers[0].status,'open');
@@ -217,7 +217,7 @@ assert(!r.offerTrade(0,{...terms,getType:'matter'})); assert(!r.offerTrade(0,{..
 assert(r.offerTrade(0,terms)); r.state.activePlayer=0;
 assert(!r.offerTrade(0,terms),'Only one offer per round'); assert(r.cancelTrade(0,1));
 assert.equal(r.state.tradeOffers[0].status,'withdrawn');
-tradeFixture(); assert(r.offerTrade(0,terms));
+tradeFixture(); assert(r.offerTrade(0,terms));r.endOperationsTurn(0);
 r.passOperations(1);
 assert.equal(r.state.tradeOffers[0].status,'open','An early Buy does not expire offers');
 r.nextBuyPlayer(); r.passOperations(2); r.nextBuyPlayer(); r.passOperations(3); r.nextBuyPlayer(); r.passOperations(0);
