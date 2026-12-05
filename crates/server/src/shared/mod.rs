@@ -516,7 +516,7 @@ impl Tables {
             let clock_event = events
                 .iter()
                 .rposition(|event| event.kind == "action")
-                .or_else(|| events.len().checked_sub(1));
+                .or(events.len().checked_sub(1));
             if let Some(index) = clock_event {
                 events[index].public["turnClock"] = json!(live.turn_clock);
             }
