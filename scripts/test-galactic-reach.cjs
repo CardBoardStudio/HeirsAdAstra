@@ -45,7 +45,7 @@ const t=engine();
 for (const player of t.port.state.players) {player.resourceLimits={matter:10,energy:10,biomass:10,data:10};player.resources={matter:3,energy:3,biomass:0,data:0};}
 const offer=t.adapter.legalActions(0).find(a=>a.type==='trade_offer'&&a.giveType==='matter'&&a.getType==='energy'&&a.giveAmount===2&&a.getAmount===1);
 assert(offer);
-t.adapter.applyAction(0,offer); assert.equal(t.adapter.activeSeat(),1);
+t.adapter.applyAction(0,offer); assert.equal(t.adapter.activeSeat(),0);assert.equal(t.port.state.operationsTurn.used,1);t.adapter.applyAction(0,{type:'end_turn'});assert.equal(t.adapter.activeSeat(),1);
 assert.equal(t.adapter.observe(1).tradeOffers[0].status,'open');
 const accept=t.adapter.legalActions(1).find(a=>a.type==='trade_accept');assert(accept);
 assert.throws(()=>t.adapter.applyAction(2,accept),/Illegal action/);
@@ -84,7 +84,7 @@ for(const finish of ['build','skip']){
   const bonus=options.find(a=>a.type==='colony_build'&&a.kind==='harvester');assert(bonus);
   assert.throws(()=>f.adapter.applyAction(0,{...bonus,coord:s.clusters[0].coords[2]}),/Illegal action/);
   f.adapter.applyAction(0,finish==='build'?bonus:options.find(a=>a.type==='finish_colony_build'));
-  assert.equal(s.pendingColonyBuild,null);assert.equal(s.activePlayer,1);
+  assert.equal(s.pendingColonyBuild,null);assert.equal(s.activePlayer,0);assert.equal(s.operationsTurn.used,1);
   if(finish==='build'){assert.equal(p.resources.matter,0,'Bonus building pays full cost');assert.equal(p.resources.energy,0);assert.equal(p.resources.data,0);}
   else assert.equal(p.resources.matter,1);
 }

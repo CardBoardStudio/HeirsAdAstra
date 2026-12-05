@@ -55,7 +55,7 @@ for (const index of [0,1,2]) {
   assert.equal(g.s.planets[g.coord].special,null,'Relic disappears from map');
   assert(!g.s.planets[g.coord].upgrade && !g.s.planets[g.coord].hasColony,'No station or ownership created');
   assert.equal(g.p.relicsExcavated,1);assert.equal(g.e.calculatePrestige(0),5);
-  assert.equal(g.s.activePlayer,1,'Excavation uses exactly one action');
+  assert.equal(g.s.activePlayer,0,'Excavation leaves one non-movement action');assert.equal(g.s.operationsTurn.used,1);
   assert.equal(g.s.relicRow[index].id,top.id);assert.equal(g.s.relicDeck.length,12);
   row.forEach((card,i)=>{if(i!==index)assert.equal(g.s.relicRow[i].id,card.id);});
   assert.throws(()=>g.a.applyAction(0,action),/Illegal action/,'Cannot repeat a consumed card');

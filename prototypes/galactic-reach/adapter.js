@@ -15,7 +15,7 @@ function createGalacticAdapter(e) {
     if (!Number.isInteger(seat) || seat < 0 || seat >= 4) return null;
     const state = s(),offers=e.marketOffers();
     return e.clone({
-      portalLinks: state.portalLinks, portalMovementCost: e.PORTAL_MOVEMENT_COST, combat: e.combatView(seat), combinedProbe:true, constructDrawOnly:true, investmentPlanning:true, cardPurchasePlanning:true, goalDirectedTrading:true, tradeGoals:e.aiTradeGoals(seat), seat, round: state.round, victoryTarget: e.victoryTarget(),
+      operationsTurn:state.operationsTurn, portalLinks: state.portalLinks, portalMovementCost: e.PORTAL_MOVEMENT_COST, combat: e.combatView(seat), combinedProbe:true, constructDrawOnly:true, investmentPlanning:true, cardPurchasePlanning:true, goalDirectedTrading:true, tradeGoals:e.aiTradeGoals(seat), seat, round: state.round, victoryTarget: e.victoryTarget(),
       // 32.37: public card/build prices and Harvester yield, so server rivals need no rules-specific tables.
       shipCosts: Object.fromEntries(Object.entries(e.SHIP_STATS).map(([kind,stats])=>[kind,stats.cost])), harvesterYield: e.HARVESTER_YIELD, harvesterCost: e.STRUCTURES.harvester.cost, marketPaymentCosts: offers.map(card=>e.purchaseCost(state.players[seat],card.key)), marketCosts: offers.map(card => e.ALL_CARDS[card.key]?.cost || {}),
       // 34.39: printed Wonder Prestige, military card stats and the capture rule, published for the same reason.
@@ -45,7 +45,7 @@ function createGalacticAdapter(e) {
       pendingConsortium: state.pendingConsortium, tradeOffers: state.tradeOffers, pendingConstruct: state.pendingConstruct, pendingColonyBuild: state.pendingColonyBuild
     });
   }
-  function legalActions(seat) {
+  function legalActions(seat, allowFutureMovement=false) {
     if(!Number.isInteger(seat)||seat<0||seat>=4||s().winner!==null)return [];
     if(activeSeat()!==seat) {
       if(!e.canManageResources(seat))return [];
@@ -53,7 +53,7 @@ function createGalacticAdapter(e) {
       for(const giveType of e.RESOURCES)for(const getType of e.RESOURCES)if(e.canBankTrade(seat,giveType,getType))free.push({type:'bank_trade',giveType,getType});
       return e.clone(free);
     }
-    if (cached) return e.clone(cached);
+    if (cached&&!allowFutureMovement) return e.clone(cached);
     const state = s(), p = state.players[seat], actions = [];
     if(state.pendingRelic){cached=e.relicDraftActions(seat);return e.clone(cached);}
     if (state.pendingCombat) {
@@ -99,7 +99,7 @@ function createGalacticAdapter(e) {
           if (p.resources[resource] >= 3) actions.push({type:'decommission',card:card.id,resource});
       });
     } else if (state.phase === 'operations') {
-      if (!state.pendingColonyBuild) actions.push({ type: 'pass' });
+      if (!state.pendingColonyBuild) {actions.push({ type: 'pass' });if(e.canEndOperationsTurn(seat))actions.push({type:'end_turn'});}
       else {
         actions.push({type:'finish_colony_build'});
         for (const coord of Object.keys(state.planets)) for (const kind of Object.keys(e.STRUCTURES))
@@ -124,7 +124,7 @@ function createGalacticAdapter(e) {
         const gain = e.cardResources(card);
         if (e.canConvertCard(card)) actions.push({ type: 'resource', ...base, gain });
         if (state.pendingColonyBuild) return;
-        if(def.relicAbility){actions.push(...e.relicOperations(seat,card.id));return;}
+        if(def.relicAbility){actions.push(...e.relicOperations(seat,card.id,allowFutureMovement));return;}
         if(e.canConstructDraw(seat,card.id))actions.push({type:'construct_draw',...base});
         if (e.canOrderDraw(seat,card.id)) actions.push({type:'order_draw',...base});
         if (def.order === 'colonize') Object.keys(state.planets).forEach(coord => {
@@ -173,8 +173,42 @@ function createGalacticAdapter(e) {
         for (const getType of e.RESOURCES) if (e.canBankTrade(seat,resource,getType)) actions.push({type:'bank_trade',giveType:resource,getType});
       }
     }
-    cached = actions;
-    return e.clone(actions);
+    const legal=allowFutureMovement?actions:actions.filter(action=>!movementAction(action)||e.operationAllowed(seat,true));
+    if(!allowFutureMovement)cached = legal;
+    return e.clone(legal);
+  }
+  function movementAction(action) {
+    return action.type==='move'||action.type==='relic'&&['compass','horizon','gravity'].includes(action.ability);
+  }
+  function automaticTurnAction(seat) {
+    const state=s(),p=state.players[seat];
+    if(activeSeat()!==seat||state.winner!==null||state.pendingCombat||state.pendingMove||state.pendingCombatReport||state.pendingRelic||state.pendingConstruct||state.pendingColonyBuild||state.pendingConsortium)return null;
+    if(state.phase==='buy')return e.humanBuyHasChoice(seat)?null:{type:'finish_buy'};
+    if(state.phase!=='operations'||p.passed)return null;
+    const actions=legalActions(seat),ignored=new Set(['pass','end_turn','trade_offer','trade_cancel','discard_resources','bank_trade']);
+    if(actions.some(a=>!ignored.has(a.type)))return null;
+    if(e.canEndOperationsTurn(seat)&&legalActions(seat,true).some(movementAction))return {type:'end_turn'};
+    if(actions.some(a=>a.type==='bank_trade')&&bankFundsOperation(seat))return null;
+    return {type:'pass'};
+  }
+  function bankFundsOperation(seat) {
+    const state=s(),p=state.players[seat],held=p.resources;
+    let funded;
+    // Legality checks are dry runs. Project limits only while enumerating targets;
+    // restore the actual payment before testing whether bank exchanges can fund it.
+    try {p.resources={...p.resourceLimits};funded=legalActions(seat,true);}
+    finally {p.resources=held;}
+    return funded.some(action=>{
+      if(movementAction(action)&&!e.operationAllowed(seat,true))return false;
+      const card=p.hand.find(c=>c.id===action.card),def=card&&e.ALL_CARDS[card.key];
+      let cost;
+      if(action.type==='build')cost=e.constructionCost(seat,action.coord,action.kind,action.discountResource);
+      else if(action.type==='colonize')cost={biomass:e.colonyTerms(def.tag,state.planets[action.coord].owner!==null).biomass};
+      else if(action.type==='excavate')cost=e.EXCAVATION_COST;
+      else if(action.type==='relic'&&action.ability==='worldseed')cost={biomass:e.COLONY_LIFE_COST};
+      else if(action.type==='relic'&&['keepers','oracle'].includes(action.ability))cost=Object.fromEntries(e.RESOURCES.map(r=>[r,Math.max(0,(e.purchaseCost(p,action.key)[r]||0)-(action.discount[r]||0))]));
+      return cost&&e.bankPlanForCost(p,cost)!==null;
+    });
   }
   // Every unit choice a Move order allows at one hex (rules #movement): combat ships
   // in any counts, or Explorers in any count, never both. Largest groups come first.
@@ -221,6 +255,7 @@ function createGalacticAdapter(e) {
       case 'trade_reject': e.respondTrade(seat,action.offer,'reject'); return;
       case 'trade_cancel': e.cancelTrade(seat,action.offer); return;
       case 'pass': e.passOperations(seat); return;
+      case 'end_turn': e.endOperationsTurn(seat); return;
       case 'finish_buy': e.nextBuyPlayer(); return;
       case 'resource': e.convertCard(seat,action.card); return;
       case 'buy': e.buyCard(seat, action.source, action.source === 'market' ? action.index : action.key); return;
@@ -303,7 +338,7 @@ function createGalacticAdapter(e) {
     const known = c => c.kind !== 'moon' || [0,1,2,3].every(seat => e.clusterRevealed(c, seat));
     const located = c => [0,1,2,3].every(seat => e.relicKnown(c, seat));
     return e.clone({
-      round:state.round, phase:state.phase, active:activeSeat(), winner:state.winner,
+      operationsTurn:state.operationsTurn, round:state.round, phase:state.phase, active:activeSeat(), winner:state.winner,
       victoryTarget:e.victoryTarget(), boardRadius:e.BOARD_RADIUS, portalLinks:state.portalLinks,
       players:state.players.map((p,id) => ({
         id, name:p.name, color:p.color, resources:p.resources, limits:e.resourceLimits(id),
@@ -347,7 +382,7 @@ function createGalacticAdapter(e) {
   // Legal choices a seat's browser cannot check from its private view alone.
   function hints(seat) {
     const actions=legalActions(seat);
-    return { probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
+    return { auto:automaticTurnAction(seat), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
   }
   // Server-only entry point: a registered AI seat uses the unmodified browser policy.
   // Invalidate cached native commands before and after direct browser mutations.
@@ -366,6 +401,6 @@ function createGalacticAdapter(e) {
     const seat = activeSeat();
     return { active: seat, observation: seat === null ? null : observe(seat), legal: legalActions(seat), scores: scores() };
   }
-  return { browserStep, rulesVersion: 'galactic-reach/39.44', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
+  return { automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/39.44', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = createGalacticAdapter;

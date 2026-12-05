@@ -200,7 +200,7 @@
       { id: 'harvester-build', title: 'Build a Harvester', rule: 'building',
         // Closed the Sector Scan, or built something else instead: go back to choosing the hex.
         fallback: state => !harvester(state) && !(scanOpen() && scanButton(/Harvester/)()),
-        text: () => 'Choose Build Harvester. Data pays for Explorers, relics and upgrades.',
+        text: () => 'Choose Build Harvester. You may take two non-movement actions per turn. Data pays for Explorers, relics and upgrades.',
         show: () => ({ callouts: [{ el: scanButton(/Harvester/)(), label: 'This one' }] }),
         anchor: scanButton(/Harvester/), done: state => Boolean(harvester(state)) },
     ] },
@@ -234,8 +234,8 @@
       // An empty hand passes by itself (the table says so), so this step is usually already in Buy.
       // Cards kept back (their resource full) still need Pass & buy.
       { id: 'buy-empty', buy: true, title: 'Finish Buy', rule: 'buy',
-        text: state => !myBuy(state) ? 'Nothing else to afford: choose Pass & buy, then Finish Buy.'
-          : me(state).hand.length ? 'Your Buy turn. Nothing to buy yet: choose Finish Buy.' : 'No cards left, so the table passed you to Buy. Nothing to buy yet: choose Finish Buy.',
+        text: state => !myBuy(state) ? 'Choose Pass & buy when you are done. Buy finishes automatically when nothing is affordable.'
+          : `${me(state).hand.length?'':'No cards left, so the table passed you to Buy. '}Buy cards or upgrades you can afford, or choose Finish Buy. With no purchase or useful funding choice left, Buy finishes automatically.`,
         show: state => !myBuy(state) ? { spotlight: [$('#hand-row'), globalThis.galacticReachGuide.turnButton()], callouts: [{ el: $('#hand-row'), label: 'Left in hand = discarded at round end' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Ends your turns this round', side: 'left' }] }
           : { callouts: [...(me(state).hand.length ? [] : [{ el: autoPassNotice(), label: 'Passed for you: no cards left', side: autoPassNotice()?.closest('#game-log') ? 'right' : undefined }]), { el: $('#market-row'), label: 'The market: buy cards here', side: 'left' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] },
         anchor: () => globalThis.galacticReachGuide.turnButton(), start: state => ({ round: state.round }), done: (state, base) => state.round > base.round },

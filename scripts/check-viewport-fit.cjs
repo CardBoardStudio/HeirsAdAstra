@@ -199,6 +199,7 @@ const longNames = byTier.flatMap(row => [...row].sort((a, b) => b.name.length - 
 
 // Each case: a save to load, then optional page actions before measuring.
 const CASES = [
+  { name: 'operations, second action controls', save: {...operationsState(['move', 'construct', 'probe']),operationsTurn:{playerId:0,used:1,limit:2,serial:1}}, devices:true },
   { name: 'operations, 5-card hand', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), devices: true },
   { name: 'operations, 8-card hand', save: operationsState(longHand) },
   // The hand is a fan (rules #card-corners): every card shows both upper corners, for the smallest,

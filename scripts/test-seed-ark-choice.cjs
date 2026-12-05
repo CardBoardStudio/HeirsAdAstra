@@ -17,7 +17,7 @@ const draw=g=>g.a.legalActions(0).find(a=>a.type==='order_draw');
  const before=plain({resources:g.p.resources,planets:g.s.planets,fleets:g.s.fleets});assert(draw(g));
  const markup=g.e.cardMarkup(g.p.hand[0],'hand');assert(markup.includes('data-order-draw="seed"'));assert(markup.includes('aria-label="Play Seed Ark to draw two cards instead of colonizing"'));
  assert(g.e.describeDecision(0,draw(g),g.s,['You']).text.includes('Draw 2 instead of colonizing'));
- g.a.applyAction(0,draw(g));assert.deepEqual(plain(g.p.hand.map(c=>c.id).sort()),['one','two']);assert.equal(g.p.inPlay[0].id,'seed');assert.equal(g.s.activePlayer,1);
+ g.a.applyAction(0,draw(g));assert.deepEqual(plain(g.p.hand.map(c=>c.id).sort()),['one','two']);assert.equal(g.p.inPlay[0].id,'seed');assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1);
  assert.deepEqual(plain({resources:g.p.resources,planets:g.s.planets,fleets:g.s.fleets}),before);
  const resumed=game(g.a.snapshotState());assert(resumed.p.inPlay.some(c=>c.id==='seed'));assert.equal(resumed.p.hand.length,2);
  const state=JSON.stringify(resumed.a.snapshotState()),calls=resumed.calls();assert.throws(()=>resumed.a.applyAction(0,{type:'order_draw',card:'seed',key:'seedArk'}),/Illegal/);assert.equal(JSON.stringify(resumed.a.snapshotState()),state);assert.equal(resumed.calls(),calls);

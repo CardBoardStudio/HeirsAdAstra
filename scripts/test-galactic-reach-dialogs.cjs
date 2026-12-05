@@ -751,6 +751,17 @@ test('Construct III offers a separate draw-only control and keeps its used card 
  assert.deepEqual(after.players[0].resources,state.players[0].resources);
  assert.equal(boot(storage).dom.lastQuery('[data-construct-draw]').length,0);
 });
+test('Undo restores the start of a two-action turn before and after its second action, including after reload',()=>{
+ for(const count of [1,2]){
+  const storage=createStorage(),state=boot(storage).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});
+  const hand=['first','second'].map(id=>({id,key:'construct',starter:true,upgraded:true,level:3}));state.players[0].hand=hand;state.players[0].deck=[{id:'inert1',key:'dysonLattice'},{id:'inert2',key:'monumentOfAccord'}];state.players[0].discard=[];state.players[0].inPlay=[];writeSave(storage,state);
+  storage.setItem(TURN_HISTORY_KEY,JSON.stringify({pending:{state,cardSerial:1000,label:'Operations turn',historyCursor:0},undo:null}));
+  let game=boot(storage,1729,undefined,{paused:()=>true});const before=game.saved();
+  for(let i=0;i<count;i++){game.dom.lastQuery('[data-construct-draw]').find(b=>b.dataset.constructDraw===hand[i].id).click();game.settle();}
+  const after=game.saved();assert.equal(after.activePlayer,count===1?0:1);if(count===1)assert.equal(after.operationsTurn.used,1);
+  game=boot(storage,1729,undefined,{paused:()=>true});game.click('undo-turn-button');const restored=game.saved();assert.deepEqual(restored.players[0],before.players[0]);assert.equal(restored.operationsTurn.used,0);assert.equal(restored.activePlayer,0);
+ }
+});
 test('Shared-table Construct III draw-only control sends the authoritative choice',()=>{
  const state=boot(createStorage()).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});
  state.players[0].hand=[{id:'iii',key:'construct',starter:true,upgraded:true,level:3}];
@@ -771,11 +782,11 @@ test('Shared-table Seed Ark draw choice sends the authoritative command',()=>{
 });
 test('Wonders in hand have no order or conversion and remain until cleanup or later trash',()=>{
  const storage=createStorage(),state=boot(storage).saved();
- state.players[0].hand=[{key:'monumentOfAccord',id:'monument'},{key:'dysonLattice',id:'dyson'}];writeSave(storage,state);
+ state.players[0].resources={matter:4,energy:4,biomass:4,data:4};state.players[0].hand=[{key:'monumentOfAccord',id:'monument'},{key:'dysonLattice',id:'dyson'}];writeSave(storage,state);
  const game=boot(storage);assert.equal(game.dom.lastQuery('[data-resource-card]').length,0);
  assert.equal(game.dom.lastQuery('[data-order-card]').length,0);assert(game.dom.element('convert-all-button').disabled);
  game.click('convert-all-button');assert.equal(game.saved().players[0].hand.length,2);
- assert.equal(game.saved().phase,'operations');
+ assert.equal(game.saved().phase,'buy','Unplayable wonders pass to Buy automatically');
 });
 test('Shared-table bulk conversion sends only eligible starters and no empty request',()=>{
  const state=boot(createStorage()).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});
@@ -918,11 +929,17 @@ test('convert-all continues after automatic excess loss',()=>{
  const game=boot(storage);game.click('convert-all-button');assert(!game.dialog('overflow').open);assert.equal(game.saved().players[0].resources.matter,4);assert.equal(game.saved().players[0].resources.energy,1);assert.equal(game.saved().players[0].hand.length,0);
 });
 
+test('Buy automatically finishes after its last payment and Undo restores that Buy payment',()=>{
+ const storage=createStorage(),state=boot(storage).saved();Object.assign(state,{phase:'buy',activePlayer:0,turnStage:'buy',market:[],capacitySupply:0});
+ Object.assign(state.players[0],{hand:[],inPlay:[],discard:[{id:'last-trash',key:'move',starter:true}],resources:{matter:0,energy:3,biomass:0,data:0},buyStartDiscardIds:['last-trash'],buyStartHandIds:[],buyStartInPlayIds:[],passed:true});writeSave(storage,state);storage.setItem(TURN_HISTORY_KEY,JSON.stringify({pending:{state,cardSerial:1000,label:'Buy turn',historyCursor:0},undo:null}));
+ const game=boot(storage);game.dom.element('trash-resource').value='energy';fire(game.dom.element('trash-resource'),'change');game.dom.lastQuery('[data-trash]').find(b=>b.dataset.trash==='last-trash').click();game.settle();
+ assert(game.dom.toasts().some(t=>t.includes('Buy finished automatically')));game.click('undo-turn-button');const restored=game.saved();assert.equal(restored.phase,'buy');assert.equal(restored.activePlayer,0);assert.equal(restored.players[0].resources.energy,3);assert(restored.players[0].discard.some(c=>c.id==='last-trash'));
+});
 test('trashing uses three of the selected resource type in the live Buy UI', () => {
   const storage=createStorage(),state=boot(storage).saved();
   Object.assign(state,{phase:'buy',activePlayer:0,turnStage:'human-buy'});
   state.players[0].resources={matter:3,energy:3,biomass:0,data:0};
-  state.players[0].hand=[];
+  state.players[0].hand=[{id:'hold-buy-choice',key:'procurementHub'}];
   state.players[0].discard=[{id:'selected-trash',key:'move',starter:true}];
   state.players[0].buyStartDiscardIds=['selected-trash'];
   writeSave(storage,state);
@@ -1132,12 +1149,12 @@ test('Shared-table Probe uses private server availability and warns after the fi
  assert.equal(game.dom.toasts().at(-1),'You have now discovered all remaining relics.');
  state.activePlayer=0;state.players[0].hand.push(state.players[0].inPlay.pop());game.sync(view());
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='network-probe'&&b.dataset.orderMode==='probe').click();
- assert.equal(sent.length,1,'All-known Probe sends no command');
+ assert.equal(sent.filter(batch=>batch[0].type==='probe').length,1,'All-known Probe sends no Probe command; automatic Pass is allowed');
  assert.equal(game.dom.toasts().at(-1),'You have already discovered all remaining relics. Your card and action are kept.');
  assert(state.players[0].hand.some(c=>c.id==='network-probe'));assert.equal(state.activePlayer,0);
  Object.values(state.planets).filter(p=>p.special==='relic').forEach(p=>{p.relicClaimed=true;});game.sync(view());
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='network-probe'&&b.dataset.orderMode==='probe').click();
- assert.equal(game.dom.toasts().at(-1),'No relics remain. Your card and action are kept.');assert.equal(sent.length,1);
+ assert.equal(game.dom.toasts().at(-1),'No relics remain. Your card and action are kept.');assert.equal(sent.filter(batch=>batch[0].type==='probe').length,1);
 });
 test('Probe UI locates a relic privately and unlocated excavation never redirects to rewards',()=>{
   const {storage,coord}=excavationStorage({affordable:true}),state=JSON.parse(storage.getItem(SAVE_KEY));
@@ -1803,16 +1820,14 @@ test('New game defaults to Military Focused and independently selects, previews 
  const again=boot(storage);again.click('new-game-button');profiles.forEach((profile,i)=>assert.equal(again.dom.element(`new-game-rival-${i+1}`).value,profile));
 });
 
-test('committed tabletop turns wait for explicit Pass and Finish Buy with an empty hand',()=>{
+test('paired and ordinary tables automatically pass and finish Buy once per authority revision',()=>{
  const state=boot(createStorage()).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',tradeOffers:[]});
  Object.assign(state.players[0],{hand:[],discard:[],inPlay:[],resources:{matter:0,energy:0,biomass:0,data:0},passed:false});
- const sent=[],network={committedOnly:true,seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state},busy:()=>false,act:intents=>{sent.push(JSON.parse(JSON.stringify(intents)));return true;}};
+ const sent=[],network={committedOnly:true,seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state,hints:{auto:{type:'pass'}}},busy:()=>false,act:intents=>{sent.push(JSON.parse(JSON.stringify(intents)));return true;}};
  const game=boot(createStorage(),1729,undefined,{network});game.settle();
- assert.deepEqual(sent,[],'an empty hand cannot submit or preview Pass automatically');
- game.click('pass-button');assert.deepEqual(sent,[[{type:'pass'}]]);sent.length=0;
+ assert.deepEqual(sent,[[{type:'pass'}]]);game.sync({seq:1,state,hints:{auto:{type:'pass'}}});game.settle();assert.equal(sent.length,1,'Do not duplicate automatic commands for one revision');sent.length=0;
  const next=JSON.parse(JSON.stringify(state));Object.assign(next,{phase:'buy',turnStage:'buy'});next.players[0].passed=true;
- game.sync({seq:2,state:next});game.settle();assert.deepEqual(sent,[],'empty Buy cannot submit or preview finishing automatically');
- game.click('hand-finish-buy-button');assert.deepEqual(sent,[[{type:'finish_buy'}]]);
+ game.sync({seq:2,state:next,hints:{auto:{type:'finish_buy'}}});game.settle();assert.deepEqual(sent,[[{type:'finish_buy'}]]);
  const ordinary=[];boot(createStorage(),1729,undefined,{network:{...network,committedOnly:false,act:intents=>{ordinary.push(JSON.parse(JSON.stringify(intents)));return true;}}});
  assert.deepEqual(ordinary,[[{type:'pass'}]],'ordinary shared tables retain automatic Pass');
 });
