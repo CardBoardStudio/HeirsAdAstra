@@ -155,7 +155,7 @@ assert.equal(r.state.players[0].hand.length,1);
 const old='untouched-v4-save'; storage.set('galactic-reach-save-v4',old);
 assert.equal(r.SAVE_KEY,'galactic-reach-save-v39');
 assert.equal(r.TURN_HISTORY_KEY,'galactic-reach-turn-history-v39');
-const saved=JSON.stringify(fresh(123)); r.saveGame(); fresh(456);
+fresh(123);r.saveGame();const saved=JSON.stringify(r.state);fresh(456);
 assert(r.loadGame()); assert.equal(JSON.stringify(r.state),saved,'Reload retains randomized placement');
 assert.equal(storage.get('galactic-reach-save-v4'),old);
 const incompatible=JSON.parse(saved); incompatible.rulesRevision=9;

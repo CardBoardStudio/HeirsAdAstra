@@ -437,11 +437,12 @@ async fn board_focus_is_public_ephemeral_and_only_reaches_the_acting_phone() {
             .0,
         StatusCode::OK
     );
-    assert_eq!(
-        before,
-        app.shared.public_view(&id).await.unwrap(),
-        "suggestion never mutates game state or log"
-    );
+    let mut after = app.shared.public_view(&id).await.unwrap();
+    let mut before = before;
+    // Elapsed time is projected at each read; the position and log stay unchanged.
+    before["state"].as_object_mut().unwrap().remove("turnClock");
+    after["state"].as_object_mut().unwrap().remove("turnClock");
+    assert_eq!(before, after, "suggestion never mutates game state or log");
     let mut recipients = 0;
     for cookie in phones {
         let v = view(&app, &id, &cookie).await.2;
