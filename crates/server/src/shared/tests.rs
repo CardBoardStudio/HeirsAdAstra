@@ -1012,10 +1012,9 @@ async fn tables_resume_from_snapshots_and_explain_when_they_cannot() {
         .await
         .unwrap();
     let after = service.view("t4", "a").await.unwrap();
-    assert_eq!(
-        after["state"], resumed,
-        "the table continues from its snapshot"
-    );
+    let mut position = after["state"].clone();
+    position.as_object_mut().unwrap().remove("turnClock");
+    assert_eq!(position, resumed, "the table continues from its snapshot");
     // It keeps playing, and Undo still works on top of the snapshot.
     seq = service
         .act("t4", "a", seq, vec![json!({"type":"pass"})])

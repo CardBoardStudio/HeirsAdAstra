@@ -878,7 +878,7 @@ function createGalacticReach(options = {}) {
     if(!state)return;
     $$('[data-turn-clock]').forEach(node=>{
       const id=Number(node.dataset.turnClock),time=formatTurnTime(turnTimeMs(id));
-      node.textContent=time;node.setAttribute('aria-label',`${state.players[id].name}: ${time} total turn time`);
+      node.textContent=time;node.setAttribute('datetime',`PT${Math.floor(turnTimeMs(id)/1000)}S`);node.setAttribute('aria-label',`${state.players[id].name}: ${time} total turn time`);
       node.classList.toggle('running',!replayMode&&state.turnClock?.activeSeat===id);
     });
   }

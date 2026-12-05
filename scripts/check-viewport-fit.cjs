@@ -1138,7 +1138,11 @@ async function runCase(browser, origin, testCase, viewport) {
     if(table?.checkVisibility()){table.click();await new Promise(r=>setTimeout(r,200));}
     const clocks=id=>[...document.querySelectorAll('[data-turn-clock="'+id+'"]')].filter(e=>e.checkVisibility());
     for(let id=0;id<4;id++)if(!clocks(id).length)problems.push('player '+id+' has no visible cumulative timer');
-    if(!clocks(0).length)return problems;
+    if(problems.length)return problems;
+    for(let id=0;id<4;id++)for(const node of clocks(id)){
+      const r=node.getBoundingClientRect(),p=node.parentElement.getBoundingClientRect();
+      if(r.left<p.left-1||r.right>p.right+1)problems.push('player '+id+' timer is clipped by its label');
+    }
     if(clocks(1)[0].textContent!=='2:05'||clocks(3)[0].textContent!=='1:00:01')problems.push('inactive clocks show their recorded totals');
     const before=localStorage.getItem(${JSON.stringify(SAVE_KEY)}),first=clocks(0)[0].textContent;
     await new Promise(r=>setTimeout(r,1200));

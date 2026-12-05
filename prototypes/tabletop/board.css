@@ -30,4 +30,6 @@
 .card .primary:not(:disabled){border-color:color-mix(in srgb,var(--gold) 55%,var(--ink))}
 .target select:disabled{opacity:1;color:var(--muted);cursor:not-allowed}
 
-.player time { display:block; font-variant-numeric:tabular-nums; font-size:1.1em; margin-top:4px; }
+.player-heading { display:flex; align-items:baseline; gap:8px; }
+.player-heading strong { min-width:0; flex:1; }
+.player time { flex:none; font-variant-numeric:tabular-nums; font-size:1.1em; }

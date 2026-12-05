@@ -1821,6 +1821,14 @@ test('New game defaults to Military Focused and independently selects, previews 
  const again=boot(storage);again.click('new-game-button');profiles.forEach((profile,i)=>assert.equal(again.dom.element(`new-game-rival-${i+1}`).value,profile));
 });
 
+test('shared timers animate authority totals from receipt time without commands or device clock offsets',()=>{
+ const state=boot(createStorage()).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});state.turnClock={elapsedMs:[5000,6000,0,0],activeSeat:1,startedAt:999999999};
+ let now=1000,tick;const sent=[],network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state},busy:()=>false,act:commands=>{sent.push(commands);return true;}};
+ const game=boot(createStorage(),1729,undefined,{network,clockNow:()=>now},{setInterval:fn=>{tick=fn;return 1;}});
+ const text=id=>game.dom.lastQuery('[data-turn-clock]').find(e=>e.dataset.turnClock===String(id)).textContent;
+ assert.equal(text(0),'0:05');assert.equal(text(1),'0:06');now=4000;tick();assert.equal(text(0),'0:05');assert.equal(text(1),'0:09');
+ const next=JSON.parse(JSON.stringify(state));next.turnClock={elapsedMs:[5000,12000,0,0],activeSeat:0,startedAt:42};now=5000;game.sync({seq:2,state:next});now=8000;tick();assert.equal(text(0),'0:08');assert.equal(text(1),'0:12');assert.deepEqual(sent,[],'Clock ticks submit no game commands');
+});
 test('paired and ordinary tables automatically pass and finish Buy once per authority revision',()=>{
  const state=boot(createStorage()).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',tradeOffers:[]});
  Object.assign(state.players[0],{hand:[],discard:[],inPlay:[],resources:{matter:0,energy:0,biomass:0,data:0},passed:false});

@@ -54,7 +54,7 @@
     status.textContent=view.status==='finished'?'Game over · private cards remain on personal devices':`Round ${state.round} · ${state.phase} · ${state.players[state.active]?.name||'Table'} to act`;
     $('rules').href=`${view.client_path}rulebook.html#shared-tables`;
     $('players').replaceChildren(...state.players.map(p=>{const card=el('article');card.className=`player${state.active===p.id?' acting':''}`;card.style.setProperty('--player',p.color||colors[p.id]);
-      const timer=el('time','0:00');timer.dataset.turnClock=p.id;timer.title='Cumulative decision time';card.append(el('strong',p.name),timer,el('p',`${p.prestige} / ${state.victoryTarget} Prestige · ${p.handCount} in hand`),el('p',Object.entries(p.resources).map(([k,v])=>`${k[0].toUpperCase()} ${v}/${p.limits[k]}`).join(' · ')));return card;}));
+      const timer=el('time','0:00');timer.dataset.turnClock=p.id;timer.title='Cumulative decision time';timer.setAttribute('aria-live','off');const heading=el('div');heading.className='player-heading';heading.append(el('strong',p.name),timer);card.append(heading,el('p',`${p.prestige} / ${state.victoryTarget} Prestige · ${p.handCount} in hand`),el('p',Object.entries(p.resources).map(([k,v])=>`${k[0].toUpperCase()} ${v}/${p.limits[k]}`).join(' · ')));return card;}));
     nodes.forEach((node,coord)=>{const p=state.planets[coord];node.dataset.type=p?.type||'space';node.classList.toggle('portal',!!state.portalLinks[coord]);
       while(node.children.length>1)node.lastChild.remove();
       const markers=[];
@@ -88,6 +88,7 @@
       const id=Number(node.dataset.turnClock),ms=(clock.elapsedMs[id]||0)+(clock.activeSeat===id?Math.max(0,Date.now()-clockReceivedAt):0);
       const seconds=Math.floor(ms/1000),minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
       node.textContent=hours?`${hours}:${String(minutes%60).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`:`${minutes}:${String(seconds%60).padStart(2,'0')}`;
+      node.setAttribute('datetime',`PT${seconds}S`);
       node.setAttribute('aria-label',`${current.state.players[id].name}: ${node.textContent} total turn time`);
     });
   }
