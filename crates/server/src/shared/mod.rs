@@ -511,8 +511,14 @@ impl Tables {
             let live = self.live.get_mut(id).ok_or(Refusal::NotFound)?;
             events.extend(live.take_fresh().map_err(broken)?);
             live.turn_clock.advance(live.engine.active_seat(), now_ms());
-            if let Some(event) = events.last_mut() {
-                event.public["turnClock"] = json!(live.turn_clock);
+            // Keep a reused shuffle's public commitment byte-for-byte intact.
+            // Normal timing belongs to the decision; a fresh deal has only shuffles.
+            let clock_event = events
+                .iter()
+                .rposition(|event| event.kind == "action")
+                .or_else(|| events.len().checked_sub(1));
+            if let Some(index) = clock_event {
+                events[index].public["turnClock"] = json!(live.turn_clock);
             }
             let finished = live.engine.scores().is_some() && live.table.status != "finished";
             let first = live.head + 1;

@@ -4444,4 +4444,4 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
   .app-shell { --name-w:90px; }
   :root.table-wide .app-shell { --name-w:104px !important; }
 }
-.standings-faction .turn-clock { display: block; margin-top: 3px; }
+.standings-faction .turn-clock { display: inline-block; margin-left: 4px; }
