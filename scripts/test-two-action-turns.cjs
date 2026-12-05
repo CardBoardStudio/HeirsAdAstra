@@ -32,9 +32,9 @@ function movement(g,key='move'){const c=card(key);g.p.hand.push(c);const source=
  const g=game();g.p.hand=[card('hourglassOfTwoSuns'),card('construct'),card('construct'),card('construct')];g.p.resources={matter:10,energy:10,biomass:10,data:10};action(g,'relic',a=>a.ability==='hourglass');
  assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.limit,1);build(g,g.p.hand[0].id);assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.limit,1);build(g,g.p.hand[0].id);assert.equal(g.s.activePlayer,1);assert.equal(g.p.hand.length,1,'Hourglass gives exactly two bonus cards');
 }
-{
- const g=game(),c=card('construct');g.p.hand=[c,card('gravityScepter')];g.p.resources={matter:10,energy:10,biomass:10,data:10};g.s.fleets['0,0']={1:{fleet:1,explorer:0,settler:0}};build(g,c.id);
- assert(!g.a().legalActions(0).some(a=>a.ability==='gravity'));assert.equal(g.a().automaticTurnAction(0).type,'end_turn','A blocked relic movement is kept for next turn');
+for(const relic of ['gravityScepter','starfarersCompass','horizonSail']){
+ const g=game(),c=card('construct');g.p.hand=[c,card(relic)];g.p.resources={matter:10,energy:10,biomass:10,data:10};g.s.fleets['0,0']={1:{fleet:1,explorer:0,settler:0}};const source=g.s.clusters[0].center,host=g.s.clusters[0].coords[1];g.s.fleets[source]={0:{fleet:0,explorer:1,settler:0}};g.s.fleets[host]={0:{fleet:1,explorer:0,settler:0}};g.s.clusters.forEach(c=>c.scannedBy=[0,1,2,3]);const before=g.a().legalActions(0).find(a=>a.type==='relic');assert(before,`Movement relic is legal first: ${relic}`);build(g,c.id);reject(g,before);
+ assert(!g.a().legalActions(0).some(a=>a.type==='relic'));assert.equal(g.a().automaticTurnAction(0).type,'end_turn','A blocked relic movement is kept for next turn');
 }
 {
  const g=game();g.p.hand=[card('phoenixCrucible')];assert.equal(g.a().automaticTurnAction(0).type,'pass','Unusable cards do not hold Operations open');

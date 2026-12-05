@@ -1691,7 +1691,7 @@ test('an empty hand passes to Buy, and a Buy with no possible choice finishes, w
   const game=boot(forcedTurnStorage());game.settle();
   const saved=game.saved(),log=saved.log.join('\n');
   assert.match(log,/no cards left, so the table passed you to Buy/);
-  assert.match(log,/nothing to buy, upgrade, trash or exchange, so Buy finished automatically/);
+  assert.match(log,/nothing to buy, upgrade, trash or fund, so Buy finished automatically/);
   assert(saved.round>=2,'the round finished and play continued');
   const notice=game.dom.element('turn-notice');
   assert.equal(notice.hidden,false);

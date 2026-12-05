@@ -234,7 +234,7 @@
       // An empty hand passes by itself (the table says so), so this step is usually already in Buy.
       // Cards kept back (their resource full) still need Pass & buy.
       { id: 'buy-empty', buy: true, title: 'Finish Buy', rule: 'buy',
-        text: state => !myBuy(state) ? 'Choose Pass & buy when you are done. Buy finishes automatically when nothing is affordable.'
+        text: state => !myBuy(state) ? 'When you are done, choose Pass & buy. Buy finishes automatically when nothing is affordable.'
           : `${me(state).hand.length?'':'No cards left, so the table passed you to Buy. '}Buy cards or upgrades you can afford, or choose Finish Buy. With no purchase or useful funding choice left, Buy finishes automatically.`,
         show: state => !myBuy(state) ? { spotlight: [$('#hand-row'), globalThis.galacticReachGuide.turnButton()], callouts: [{ el: $('#hand-row'), label: 'Left in hand = discarded at round end' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Ends your turns this round', side: 'left' }] }
           : { callouts: [...(me(state).hand.length ? [] : [{ el: autoPassNotice(), label: 'Passed for you: no cards left', side: autoPassNotice()?.closest('#game-log') ? 'right' : undefined }]), { el: $('#market-row'), label: 'The market: buy cards here', side: 'left' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] },
