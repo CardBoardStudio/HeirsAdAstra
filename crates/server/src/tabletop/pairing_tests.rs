@@ -19,6 +19,13 @@ fn secret(link: &Value, key: &str) -> String {
         .unwrap()
         .into()
 }
+// Compare the game and seat assignment while elapsed display time keeps running.
+fn without_clock(mut view: Value) -> Value {
+    if let Some(state) = view.get_mut("state").and_then(Value::as_object_mut) {
+        state.remove("turnClock");
+    }
+    view
+}
 async fn setup() -> (App, String, String) {
     let app = crate::tests::app(true);
     let (code, h, _) = call(&app, "POST", "/api/auth/dev", "", json!({"name":"Host"})).await;
@@ -202,8 +209,8 @@ async fn guest_approval_scopes_private_hands_and_reconnects_without_accounts() {
         "start retry is idempotent"
     );
     assert_eq!(
-        before,
-        view(&app, &id, &host_phone).await.2,
+        without_clock(before.clone()),
+        without_clock(view(&app, &id, &host_phone).await.2),
         "start never rerolls"
     );
     let guest = view(&app, &id, &cookies[0]).await.2;
@@ -225,8 +232,8 @@ async fn guest_approval_scopes_private_hands_and_reconnects_without_accounts() {
     app.shared.snapshot_all().await;
     app.shared = table_service(&app.store, std::time::Duration::ZERO);
     assert_eq!(
-        guest,
-        view(&app, &id, &cookies[0]).await.2,
+        without_clock(guest.clone()),
+        without_clock(view(&app, &id, &cookies[0]).await.2),
         "cookie resumes the same seat after server reload"
     );
     assert_eq!(
