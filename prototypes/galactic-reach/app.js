@@ -7808,12 +7808,6 @@ function createGalacticReach(options = {}) {
       },
       selectedSector:()=>state.selected,
       cardName(id) { const card=state.players[ME].hand.find(c=>c.id===id);return card?`${ALL_CARDS[card.key].name}${starterLevel(card)>1?' '+starterLevel(card):''}`:'Card no longer in hand'; },
-      describeChoice(intent) {
-        const held=state.players[ME].hand.find(c=>c.id===intent.card);
-        if(intent.type==='upgrade' && held)return `Upgrade ${ALL_CARDS[held.key].name} to level ${starterLevel(held)+1} · ${upgradePrice(held)} ${RESOURCE_NAMES[intent.resource]}`;
-        const action={...intent,...(held?{gain:cardResources(held)}:{})};
-        return describeDecision(ME,action,state,state.players.map(p=>p.name)).text;
-      }
     };
   }
 
