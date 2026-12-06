@@ -17,9 +17,8 @@
        stylesheets below (they sit in the body for that reason), the scripts and any image. -->
   <style>
     .table-loading { position: fixed; inset: 0; z-index: 2147482000; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px 16px;
-      background: radial-gradient(ellipse 85% 75% at 48% 42%, #2c6a55 0%, #235946 45%, #183f33 100%); color: #f0ebdd; text-align: center;
+      background: radial-gradient(circle at 15% -10%, rgba(72,160,218,.16), transparent 34rem), radial-gradient(circle at 90% 10%, rgba(133,82,199,.12), transparent 30rem), #060911; color: #f0ebdd; text-align: center;
       font: 600 17px/1.4 Georgia, 'Times New Roman', serif; transition: opacity .22s ease-out; }
-    html.table-loading-stars .table-loading { background: radial-gradient(circle at 15% -10%, rgba(72,160,218,.16), transparent 34rem), radial-gradient(circle at 90% 10%, rgba(133,82,199,.12), transparent 30rem), #060911; }
     html.table-loading-on .app-shell { visibility: hidden; }
     html.table-loading-on .table-save-bar { position: relative; z-index: 2147482001; }
     .table-loading.is-done { pointer-events: none; }
@@ -87,7 +86,6 @@
       const actions = loading.querySelector('.table-loading-actions'), retry = document.getElementById('table-loading-retry');
       let state = 'loading', shown = false, problem = '';
       root.classList.add('table-loading-on');
-      try { if (localStorage.getItem('galactic-reach-background') === 'stars') root.classList.add('table-loading-stars'); } catch { /* the green table */ }
       retry.addEventListener('click', () => location.reload());
       const message = words => { text.textContent = words; say.textContent = words; };
       const timers = [
