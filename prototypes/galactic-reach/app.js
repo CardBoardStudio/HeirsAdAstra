@@ -7300,6 +7300,24 @@ function createGalacticReach(options = {}) {
     sizeResourceCard(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
     placePhoneCard();
   }
+  // Where a scrolling map starts, as on a phone, whose board is larger than its window. The theme
+  // says (--map-start in the stylesheets, #220): `centre` puts the board's centre in the middle of
+  // the screen, with equal overhang on both sides, as the table centres its board; it still starts
+  // at the top. Otherwise (Max's UI) the map starts at its top left. Placed once per window and
+  // map-window size, and never again in this window once the player has touched or scrolled the
+  // map. Not while the page is still loading: the theme's class is set when it has loaded
+  // (card-feel.js). Phones play sideways; an upright window keeps the map's top-left start.
+  let mapStartFor = '', mapTouchedIn = '';
+  function placeMapStart() {
+    const region = $('.board-map-region'), board = $('#galaxy-board');
+    if (document.readyState === 'loading' || !window.matchMedia?.('(orientation: landscape)').matches || !region?.getBoundingClientRect || !board?.getBoundingClientRect || $('.board-stage.map-zoomed')) return;
+    if (getComputedStyle(document.body).getPropertyValue('--map-start').trim() !== 'centre') return;
+    const r = region.getBoundingClientRect(), b = board.getBoundingClientRect(), screen = `${window.innerWidth}x${window.innerHeight}`;
+    const key = `${screen} ${Math.round(r.width)}x${Math.round(r.height)}`;
+    if (!b.width || key === mapStartFor || mapTouchedIn === screen) return;
+    mapStartFor = key;
+    region.scrollLeft += (b.left + b.right - window.innerWidth) / 2;
+  }
   // A sideways phone shows the card's line along the top edge only where it fits between the rail
   // and both the guidance note's column (measured by .card-room, phone.css) and the map tools;
   // otherwise the card stays in the Mat drawer (.card-in-drawer). The line's gap and padding are
@@ -7318,7 +7336,7 @@ function createGalacticReach(options = {}) {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, region = $('.board-map-region'), board = $('#galaxy-board');
     const landscape = mapFitsTable();
-    if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); return; }
+    if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); return; }
     // The market's whole cards lie over the map: it keeps the place it has beside the column under
     // them (see showMarket), fitted once for that column at the table's current size.
     const sheet = root.classList.contains('market-drawer') && root.classList.contains('market-full');
@@ -7343,15 +7361,18 @@ function createGalacticReach(options = {}) {
     const fixed = [track, rect($('.standings-stats'), [0, 4, 6, 5]), rect($('.prestige-line'), [0, 4, 6, 5]), rect($('.prestige-track-goal'), [0, 4, 6, 5]), log, rect($('.phase-stepper')), rect($('#max-bank-nav')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
       ...[...document.querySelectorAll('.pile-stats > button[id], .table-menu-button')].map(e => rect(e))].filter(Boolean);
     const clear = (blocks, width, top, left) => hexes.every(([l, t, r, bottom]) => blocks.every(([bl, bt, br, bb]) => left + r * width <= bl - gap || left + l * width >= br + gap || top + bottom * width <= bt - gap || top + t * width >= bb + gap));
-    // The map lies against the supply. A map shorter than its space may also slide up or down
-    // (centred first) so its empty corners take the panels above and below. With the market
-    // closed (see showMarket) it is centred, or as near the middle as its corners allow.
-    const centred = globalThis.document?.body?.classList?.contains('background-stars'), closed = root.classList.contains('market-drawer') && marketColumn === 'closed';
+    // The board is centred and symmetric in the middle of the screen, in both interfaces (#220), and
+    // grows until either side meets a panel. With the market drawer (see showMarket) its centre is
+    // the window's; Max's table has no drawer, and its map region is already the table's middle.
+    // Only an open supply column, which takes the table's right-hand side, has the map lie against
+    // it. A map shorter than its space may also slide up or down (centred first) so its empty
+    // corners take the panels above and below.
+    const drawer = root.classList.contains('market-drawer'), closed = drawer && marketColumn === 'closed';
     const fits = (blocks, width) => {
       const slack = box.height - width * ratio, tops = [slack / 2, ...Array.from({ length: 33 }, (_, i) => slack * i / 32)];
-      const side = box.width - width, lefts = closed ? Array.from({ length: 33 }, (_, i) => box.left + side / 2 + (i % 2 ? 1 : -1) * side / 2 * Math.ceil(i / 2) / 16) : [centred ? box.left + side / 2 : box.right - width];
-      for (const left of lefts) { const dy = tops.find(dy => clear(blocks, width, box.top + dy, left)); if (dy !== undefined) return { dy, dx: left - box.left }; }
-      return undefined;
+      const left = !drawer ? box.left + (box.width - width) / 2 : closed ? (root.clientWidth - width) / 2 : box.right - width;
+      const dy = tops.find(dy => clear(blocks, width, box.top + dy, left));
+      return dy === undefined ? undefined : { dy, dx: left - box.left };
     };
     // Hexes are discrete, so a corner piece can clear a larger map and touch a smaller one: scan
     // down from the largest size in 1% steps and take the first that fits.
@@ -7360,7 +7381,7 @@ function createGalacticReach(options = {}) {
     // The resource card's symbols take the hex of the map fitted around every piece but the card and
     // those its size places (the hand and the turn's buttons): that map is at least as large as the
     // final one, and the card's own size never feeds back into it (sizeResourceCard).
-    if (!centred) { const open = widest(fixed); if (open) sizeResourceCard(Math.max(...hexes.map(([, top, , bottom]) => bottom - top)) * open / zoom); }
+    if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(Math.max(...hexes.map(([, top, , bottom]) => bottom - top)) * open / zoom); }
     const blocks = [...fixed, ...[...document.querySelectorAll('#hand-row, #resource-grid, #hand-panel .hand-tools > :not([hidden])')].map(e => rect(e)).filter(Boolean)];
     const width = widest(blocks);
     if (!width) { ['--map-w', '--map-top', '--map-left'].forEach(name => root.style.removeProperty(name)); return; }
@@ -7674,6 +7695,8 @@ function createGalacticReach(options = {}) {
     }
     document.fonts?.ready?.then?.(() => { fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); });
     document.addEventListener('scroll',event=>{if(!$('#sector-popover').contains(event.target))positionSectorScan();},true);
+    // Once the player touches or scrolls the map, placeMapStart leaves it where they put it.
+    ['pointerdown', 'wheel'].forEach(type => $('.board-map-region')?.addEventListener(type, () => { mapTouchedIn = `${window.innerWidth}x${window.innerHeight}`; }, { passive: true }));
     $('#open-map-key').addEventListener('click',()=>$('#map-key-dialog').showModal());
     $('#close-map-key').addEventListener('click',()=>$('#map-key-dialog').close());
     $('#map-zoom').addEventListener('click',()=>{

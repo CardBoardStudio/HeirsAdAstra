@@ -3045,6 +3045,11 @@ body > .starfield {
   -webkit-mask-image: none;
 }
 
+/* Where a scrolling map (a phone's) starts, a theme option read by app.js placeMapStart (#220):
+   the shared interface centres the board in the middle of the screen, as the table does; Max's UI
+   keeps its map's top-left start. */
+body:not(.background-stars) { --map-start: centre; }
+
 /* Keep the decorative stars outside the six-sided game board, including its gaps. */
 .galaxy-board { position: relative; isolation: isolate; }
 .galaxy-board::before {
