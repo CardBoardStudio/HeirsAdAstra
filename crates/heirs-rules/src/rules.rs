@@ -76,7 +76,8 @@ crate::orders! {
 
     /// Build a Harvester. Play {card} and pay {cost}. On a world whose Colony you
     /// hold, build it on an empty, unowned hex next to a hex of that world you
-    /// already own, or on an empty hex you own; the hex becomes yours. After
+    /// already own; the hex becomes yours. On an empty hex you already own, you may
+    /// build too, on any world, even one whose Colony you do not hold. After
     /// capturing a world's Colony you may instead replace another faction's
     /// Harvester anywhere on that world with your own, at the same cost. Never on a
     /// moon. A Harvester produces {harvester_yield} of its hex's resource each round.

@@ -245,7 +245,7 @@ fn to_game(view: &Value, orders_open: bool) -> Game {
             resources,
             hand: held(&js["hand"]),
             in_play: held(&js["inPlay"]),
-            discard: vec![unknown; js["discardCount"].as_u64().unwrap() as usize],
+            discard: vec![unknown; discarded(js)],
             trash: vec![],
         };
     }
@@ -303,11 +303,22 @@ fn to_game(view: &Value, orders_open: bool) -> Game {
         && view["pendingConstruct"].is_null()
         && view["pendingConsortium"].is_null();
     game.turn = if quiet && orders_open {
-        seat_of(&view["active"])
+        // A replay view names the seat to act; a live state, its active player.
+        seat_of(&view["active"]).or(seat_of(&view["activePlayer"]))
     } else {
         None
     };
     game
+}
+
+/// How many cards a player has discarded: a replay view counts them, a live
+/// state lists them.
+fn discarded(js: &Value) -> usize {
+    js["discardCount"]
+        .as_u64()
+        .map(|n| n as usize)
+        .or(js["discard"].as_array().map(Vec::len))
+        .unwrap()
 }
 
 /// The JavaScript command name for a ported order.
@@ -524,4 +535,77 @@ fn heavy_recorded_games_agree_with_the_javascript_engine() {
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
     }
+}
+
+/// Rules #building: you may build on an empty hex you already own, on any world,
+/// even one whose Colony you do not hold. Checked on the JavaScript engine itself,
+/// resumed from a dealt table with that position set up, against this crate.
+#[test]
+fn an_empty_hex_you_already_own_takes_a_building_in_both_engines() {
+    let seats: [(String, bool); 4] = std::array::from_fn(|i| (format!("P{i}"), true));
+    let deal = |n: usize, _: &str| (0..n).collect::<Vec<usize>>();
+    let table = GalacticReach::shared(galactic_reach::RULES, &seats, 30, deal).unwrap();
+    let seat = table.active_seat().unwrap();
+    let mut snapshot: Value = serde_json::from_str(&table.snapshot().unwrap()).unwrap();
+    let state = &mut snapshot["state"];
+
+    // An empty, unowned hex on a world whose Colony another faction holds.
+    let held_by_other = |cluster: &Value, state: &Value| {
+        let center = cluster["center"].as_str().unwrap();
+        cluster["kind"] == "world"
+            && state["planets"][center]["hasColony"] == json!(true)
+            && seat_of(&state["planets"][center]["owner"]).is_some_and(|o| o != seat)
+    };
+    let hex = state["clusters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| held_by_other(c, state))
+        .flat_map(|c| c["coords"].as_array().unwrap().iter())
+        .filter_map(Value::as_str)
+        .find(|coord| {
+            let p = &state["planets"][*coord];
+            p["owner"].is_null() && p["upgrade"].is_null() && p["hasColony"] != json!(true)
+        })
+        .expect("a rival home world has an empty hex")
+        .to_string();
+    state["planets"][&hex]["owner"] = json!(seat);
+    state["planets"][&hex]["conquest"] = json!(false);
+    state["players"][seat]["resources"] =
+        json!({"matter": 4, "energy": 4, "biomass": 4, "data": 4});
+    state["players"][seat]["hand"].as_array_mut().unwrap().push(
+        json!({"key": "construct", "id": "construct-900", "starter": true, "upgraded": false}),
+    );
+
+    let resumed = GalacticReach::shared_on(
+        galactic_reach::RULES,
+        &seats,
+        30,
+        Some(&snapshot.to_string()),
+        deal,
+    )
+    .unwrap();
+    assert_eq!(resumed.active_seat(), Some(seat));
+    let legal = resumed.legal_actions(seat);
+    let open = legal.iter().any(|a| kind(a) == "pass");
+    let game = to_game(&snapshot["state"], open);
+    let hand = &game.players[seat].hand;
+    let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
+    let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
+    assert_eq!(
+        rust, js,
+        "legal orders differ (left: this crate, right: app.js)"
+    );
+
+    let here: BTreeSet<&str> = js
+        .iter()
+        .filter(|(card, coord, _)| card == "construct-900" && *coord == hex)
+        .map(|(_, _, what)| what.as_str())
+        .collect();
+    assert_eq!(
+        here,
+        BTreeSet::from(["harvester", "starbase"]),
+        "builds on {hex}"
+    );
+    assert!(!game.holds_colony_on(game.site(hex.parse().unwrap()).unwrap().cluster, seat));
 }

@@ -288,6 +288,33 @@ fn harvesters_are_built_beside_a_held_colony_or_replace_an_enemy_one() {
 }
 
 #[test]
+fn an_empty_hex_you_already_own_takes_a_building_on_any_world() {
+    says(
+        OrderKind::BuildHarvester,
+        "On an empty hex you already own, you may build too, on any world, even one whose Colony you do not hold",
+    );
+
+    let mut game = table();
+    let [owned, beside, ..] = CENTER.neighbours();
+    // Another faction holds this world's Colony; seat 0 owns one empty hex on it.
+    own(&mut game, CENTER, 1, true, None);
+    own(&mut game, owned, 0, false, None);
+    assert!(!game.holds_colony_on(0, 0));
+    assert!(
+        !can(&game, OrderKind::BuildHarvester, beside),
+        "not owned, no Colony held"
+    );
+    assert!(can(&game, OrderKind::BuildShipyard, owned));
+    play(&mut game, OrderKind::BuildHarvester, owned);
+    assert_eq!(paid(&game), cost(OrderKind::BuildHarvester));
+    let site = game.site(owned).unwrap();
+    assert_eq!(
+        (site.owner, site.building),
+        (Some(0), Some(Building::Harvester))
+    );
+}
+
+#[test]
 fn shipyards_go_on_held_worlds_or_surveyed_moons_with_a_ship() {
     says(
         OrderKind::BuildShipyard,
