@@ -174,7 +174,7 @@ function createGalacticReach(options = {}) {
   // face-up slots, listed in table order (the relic row lies above Expensive).
   const MARKET_TIERS = [
     { id: 'expensive', name: 'Expensive', minPrice: 8 },
-    { id: 'medium', name: 'Medium', minPrice: 6 },
+    { id: 'medium', name: 'Moderate', minPrice: 6 },
     { id: 'cheap', name: 'Cheap', minPrice: 0 }
   ];
   const MARKET_TIER_SLOTS = 3;
@@ -235,7 +235,7 @@ function createGalacticReach(options = {}) {
   };
   const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge'];
   const MARKET_CARDS = Object.fromEntries(Object.entries({ ...ADVANCED_CARDS, ...MARKET_MILITARY }).filter(([key]) => !RETIRED_MARKET_KEYS.includes(key)));
-  // Expensive wins at total 8+; requiring five of one resource raises a card to Medium.
+  // Expensive wins at total 8+; requiring five of one resource raises a card to Moderate.
   function marketTier(key) {
     const price = Object.values(MARKET_CARDS[key]?.cost || {}).reduce((sum, n) => sum + n, 0);
     if (price < 8 && Object.values(MARKET_CARDS[key]?.cost || {}).some(n => n >= 5)) return 'medium';
@@ -1897,7 +1897,7 @@ function createGalacticReach(options = {}) {
     return card;
   }
 
-  // Rules #market: the face-up market lists Expensive, Medium, then Cheap cards, three slots
+  // Rules #market: the face-up market lists Expensive, Moderate, then Cheap cards, three slots
   // each. Each tier refills only from its own deck; an empty deck leaves its slots empty.
   function fillMarket() {
     MARKET_TIERS.forEach(tier => {
@@ -2732,7 +2732,7 @@ function createGalacticReach(options = {}) {
         const why=enabled?'':reason.card||'No copy remains in the eligible market supply.';
         return marketCardMarkup(c,tier,cost,enabled,why,`data-relic-card="${esc(mode==='echoes'?c.id:c.key)}" aria-pressed="false"`);
       }).join('')||'<p class="card-choice-empty">No cards here.</p>';
-      const name=tier.id==='medium'?'Moderate':tier.name,id=`relic-cards-${tier.id}`;
+      const name=tier.name,id=`relic-cards-${tier.id}`;
       return `<section class="card-choice-tier" aria-label="${name} cards"><span class="card-choice-tier-label">${name}</span><button type="button" class="button card-choice-page" data-card-page="-1" data-card-row="${tier.id}" aria-label="Previous ${name} cards" aria-controls="${id}">‹</button><div class="card-choice-row" data-row="${tier.id}" id="${id}" tabindex="0" role="group" aria-label="${name}: ${cards.length} cards">${markup}</div><button type="button" class="button card-choice-page" data-card-page="1" data-card-row="${tier.id}" aria-label="Next ${name} cards" aria-controls="${id}">›</button></section>`;
     }).join('');
     $$('[data-relic-card]').forEach(button=>button.addEventListener('click',()=>{
@@ -5932,9 +5932,9 @@ function createGalacticReach(options = {}) {
   function renderMarket() {
     const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME;
     const me0=state.players[ME];
-    $('#market-help').textContent=replayMode?`${state.players[viewSeat].name} purchased ${state.players[viewSeat].cardsPurchased||0} cards.`:`Buy as many cards as you can afford in your Buy turn${purchaseDiscount(me0)?` (${[me0.buyDiscountEach?'Buy card':'',me0.buyHubDiscounts?'Procurement Hub':''].filter(Boolean).join(' + ')}: ${purchaseDiscount(me0)} less of each resource on your next purchase)`:''}; military cards join your military deck. Rows: Expensive, Medium, Cheap. Starter upgrades are paid separately.`;
+    $('#market-help').textContent=replayMode?`${state.players[viewSeat].name} purchased ${state.players[viewSeat].cardsPurchased||0} cards.`:`Buy as many cards as you can afford in your Buy turn${purchaseDiscount(me0)?` (${[me0.buyDiscountEach?'Buy card':'',me0.buyHubDiscounts?'Procurement Hub':''].filter(Boolean).join(' + ')}: ${purchaseDiscount(me0)} less of each resource on your next purchase)`:''}; military cards join your military deck. Rows: Expensive, Moderate, Cheap. Starter upgrades are paid separately.`;
     $('#basic-market').innerHTML='';
-    // Rules #market: three slots per tier, Expensive then Medium then Cheap; a slot whose deck ran out shows empty.
+    // Rules #market: three slots per tier, Expensive then Moderate then Cheap; a slot whose deck ran out shows empty.
     const slots=MARKET_TIERS.flatMap(tier=>{
       const cards=state.market.map((card,index)=>({card,index,tier})).filter(slot=>marketTier(slot.card.key)===tier.id);
       return [...cards,...Array.from({length:Math.max(0,MARKET_TIER_SLOTS-cards.length)},()=>({tier}))];
@@ -6031,7 +6031,7 @@ function createGalacticReach(options = {}) {
   // The market's rows run from the most expensive cards (just under the relics) to the cheapest,
   // three cards to a row.
   // Rules #market-tiers: each card, or an empty-deck slot, lies in its own price row
-  // (Expensive, Medium, Cheap) as the engine dealt it, three to a row.
+  // (Expensive, Moderate, Cheap) as the engine dealt it, three to a row.
   function tierMarket() {
     [...($('#market-row')?.children || [])].forEach((card, place) => {
       const row = MARKET_TIERS.findIndex(tier => tier.id === card.dataset?.marketTier);

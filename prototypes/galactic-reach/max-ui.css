@@ -862,6 +862,8 @@ body.background-stars #guide-switch-phone, body.background-stars #guide-switch{ 
 @media (min-width:600px) and (min-height:600px){body.background-stars{ height:100dvh; min-height:0; overflow:clip; }}
 body.background-stars #map-legend-corner .legend-cost-table .legend-res > .resource-symbol { display:inline-flex; width:18px; height:18px; flex:none; }
 
+/* The gallery is a scrolling reference page, outside the table's viewport lock. */
+:root:has(body.card-gallery-page) { height: auto; overflow: visible; }
 /* The gallery uses the same card faces as Max’s market, with room for long reference text. */
 body.card-gallery-page { display: block; height: auto; min-height: 100vh; overflow: auto; }
 body.max-card-gallery .gallery-card { border: 0; padding: 0; background: transparent; box-shadow: none; overflow: visible; gap: 8px; }

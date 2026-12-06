@@ -80,6 +80,25 @@ async function main() {
   const wait = condition => evaluate(`new Promise((resolve,reject)=>{const start=Date.now();const poll=()=>{if(${condition})resolve(true);else if(Date.now()-start>8000)reject(new Error('Gallery did not settle'));else setTimeout(poll,30);};poll();})`);
   const click = selector => evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e?.checkVisibility())throw new Error('Control is hidden: '+${JSON.stringify(selector)});e.click();})()`);
   const filter = id => click(`[data-filter="${id}"]`);
+  // Programmatic scrollTo can move even an overflow:hidden page. Exercise actual input.
+  async function scrollGallery(width, height, touch, theme) {
+    await evaluate('scrollTo(0,0)');
+    if (touch) {
+      const x=12, from=height-60, to=Math.round(height/3);
+      await browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:from}]});
+      for(let step=1;step<=8;step++){
+        await browser.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:from+(to-from)*step/8}]});
+        await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      }
+      await browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    } else await browser.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:12,y:height/2,deltaX:0,deltaY:height});
+    try { await wait('scrollY > 100'); }
+    catch(error){throw new Error(`${theme} gallery ${width}×${height}: ${touch?'touch':'wheel'} scrolling is blocked`,{cause:error});}
+    // Stop touch momentum before the next layout case, then leave every check at the top.
+    if(touch){await browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:12,y:height/2}]});await browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+    await evaluate('scrollTo(0,0)');
+  }
+
   // Each gallery card is the game's printed face (rulebook #card-face) with its name, effect and price for screen readers.
   const cards = () => evaluate('[...document.querySelectorAll(".gallery-card")].map(c=>({key:c.dataset.cardKey,code:c.dataset.cardCode,name:c.querySelector("h3").textContent,faceName:c.querySelector(".cf-name").textContent,effect:c.querySelector(".effect").textContent,face:c.querySelector(".gallery-face").innerHTML,cost:c.querySelector(".cf-price")?.getAttribute("aria-label")||undefined,tier:c.closest("[data-market-tier]")?.dataset.marketTier||null,image:c.querySelector(".cf-art")?.getAttribute("src")}))');
   const note = async (code, text) => evaluate(`(()=>{const area=document.querySelector(${JSON.stringify('#note-' + code)});area.value=${JSON.stringify(text)};area.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -226,6 +245,7 @@ async function main() {
         const shot = await browser.send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(path.join(process.env.SHOTS, 'market-gallery-1440x900.png'), Buffer.from(shot.data, 'base64'));
       }
+      await scrollGallery(width,height,touch,'Willem');
       console.log(`ok - gallery ${width}×${height}${touch ? ' touch' : ''}`);
     }
     // Max’s gallery uses its shared in-game card face, numeric prices and every earlier symbol.
@@ -244,6 +264,7 @@ async function main() {
       const fits=await evaluate('({page:document.documentElement.scrollWidth,width:innerWidth,cards:[...document.querySelectorAll(".max-reference-card")].map(c=>{const name=c.querySelector(".card-name"),effect=c.querySelector(".card-effect"),cost=c.querySelector(".card-footer"),n=name.getBoundingClientRect(),p=cost.getBoundingClientRect();return {height:c.getBoundingClientRect().height,name:name.scrollHeight<=name.clientHeight+1,effect:effect.scrollHeight<=effect.clientHeight+1,price:!cost.querySelector(".resource-dots")||n.right<=p.left+2,width:c.scrollWidth<=c.clientWidth+2};})})');
       assert(fits.page<=fits.width+1,`Max gallery ${width}×${height}: no horizontal scrolling`);assert(fits.cards.every(c=>c.height>=300&&c.name&&c.effect&&c.price&&c.width),`Max gallery ${width}×${height}: full names, effects and numeric prices fit ${JSON.stringify(fits.cards.filter(c=>!c.name||!c.effect||!c.price||!c.width))}`);
       if(process.env.SHOTS){fs.mkdirSync(process.env.SHOTS,{recursive:true});fs.writeFileSync(path.join(process.env.SHOTS,`max-gallery-${width}x${height}.png`),Buffer.from((await browser.send('Page.captureScreenshot',{format:'png'})).data,'base64'));}
+      await scrollGallery(width,height,touch,'Max');
       console.log(`ok - Max gallery ${width}×${height}`);
     }
     await browser.navigate(`${origin}/galactic-reach/cards.html?ui=max&deck=relic`);await wait('document.querySelectorAll(".gallery-card").length === '+Object.keys(relics).length);assert(await evaluate('document.querySelector("[data-filter=relic]").getAttribute("aria-pressed")==="true"'));
