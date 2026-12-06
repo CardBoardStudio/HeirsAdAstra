@@ -891,3 +891,80 @@ body.background-stars #max-bank-dialog #max-bank-content #relics-panel .relic-ro
   flex: 1 0 auto;
   min-height: min-content !important;
 }
+
+/* Keep the three rewards in one row; the generic bank grid reserves three rows. */
+@media (min-width: 600px) and (min-height: 600px) {
+  body.background-stars #max-bank-dialog #max-bank-content #relics-panel .relic-row {
+    grid-template-rows: minmax(0, 1fr) !important;
+  }
+}
+body.background-stars #max-bank-dialog #max-bank-content #relics-panel .relic-row > div {
+  justify-content: flex-start;
+}
+
+/* The bank needs a toolbar above its cards, rather than the table's wrapping strip. */
+body.background-stars #max-bank-dialog #max-bank-content > #relics-panel {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  background: none !important;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 12px;
+}
+body.background-stars #max-bank-dialog #max-bank-content #relics-panel > .section-intro {
+  display: flex !important;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin: 0;
+  gap: 8px 12px;
+  white-space: normal;
+}
+body.background-stars #max-bank-dialog #relics-panel > .section-intro > div:first-child {
+  flex: 1 1 auto;
+}
+/* The header already has the gallery link; keep only the count and excavation control here. */
+body.background-stars #max-bank-dialog #relics-panel > .section-intro > [data-card-gallery] {
+  display: none;
+}
+body.background-stars #max-bank-dialog #relic-deck-count {
+  display: block !important;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 13px !important;
+  line-height: 1.4;
+}
+body.background-stars #max-bank-dialog #relic-deck-count::after { content: none; }
+body.background-stars #max-bank-dialog #cancel-excavate {
+  flex: none;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+@media (max-width: 599px), (max-height: 599px) {
+  body.background-stars #max-bank-dialog #max-bank-content #relics-panel .relic-row {
+    grid-template-rows: none !important;
+    grid-auto-rows: minmax(260px, auto) !important;
+  }
+  body.background-stars #max-bank-dialog #max-bank-content #relics-panel .relic-row > div {
+    height: auto !important;
+  }
+  body.background-stars #max-bank-dialog #relics-panel > .section-intro {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-block: 4px;
+    background: #111c2e;
+  }
+}

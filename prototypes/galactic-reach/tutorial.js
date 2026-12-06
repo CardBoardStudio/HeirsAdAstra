@@ -200,7 +200,7 @@
       { id: 'harvester-build', title: 'Build a Harvester', rule: 'building',
         // Closed the Sector Scan, or built something else instead: go back to choosing the hex.
         fallback: state => !harvester(state) && !(scanOpen() && scanButton(/Harvester/)()),
-        text: () => 'Choose Build Harvester. You may take two non-movement actions per turn. Data pays for Explorers, relics and upgrades.',
+        text: () => 'Choose Build Harvester. You may take as many non-movement actions as your cards and resources allow. Data pays for Explorers, relics and upgrades.',
         show: () => ({ callouts: [{ el: scanButton(/Harvester/)(), label: 'This one' }] }),
         anchor: scanButton(/Harvester/), done: state => Boolean(harvester(state)) },
     ] },

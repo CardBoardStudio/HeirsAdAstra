@@ -7,7 +7,7 @@ function act(g,type,predicate=()=>true){const a=g.a(),seat=a.activeSeat(),choice
 {
  const g=game();g.p.hand=[{id:'one',key:'construct'},{id:'two',key:'construct'}];g.p.resourceLimits={matter:20,energy:20,biomass:20,data:20};g.p.resources={matter:10,energy:10,biomass:10,data:10};
  now=6000;act(g,'build',a=>a.kind==='harvester');assert.equal(g.s.activePlayer,0);assert.equal(g.e.turnTimeMs(0),5000);
- now=11000;act(g,'build',a=>a.kind==='harvester');assert.equal(g.s.activePlayer,1);assert.equal(g.e.turnTimeMs(0),10000);
+ now=11000;act(g,'build',a=>a.kind==='harvester');assert.equal(g.s.activePlayer,0);assert.equal(g.e.turnTimeMs(0),10000);act(g,'end_turn');assert.equal(g.s.activePlayer,1);
  now=16000;act(g,'pass');assert.equal(g.s.phase,'buy');assert.equal(g.s.turnClock.activeSeat,1);
  now=21000;act(g,'finish_buy');assert.equal(g.e.turnTimeMs(1),10000);assert.equal(g.s.turnClock.activeSeat,2);
  const resumed=game(g.a().snapshotState());now=31000;assert.equal(resumed.e.turnTimeMs(2),10000,'Reload includes the wait while away');
@@ -21,4 +21,4 @@ function act(g,type,predicate=()=>true){const a=g.a(),seat=a.activeSeat(),choice
  now=9000;g.e.advanceTurnClock();assert.equal(g.e.turnTimeMs(0),4000);assert.equal(g.e.turnTimeMs(1),4000);
  g.s.winner=0;g.e.advanceTurnClock();now=99000;assert.equal(g.e.turnTimeMs(1),4000,'A finished game stops every clock');
 }
-console.log('Turn clocks: cumulative two-action/Buy time, combat actor, reload, finished game, formatting and RNG isolation passed.');
+console.log('Turn clocks: cumulative multi-action/Buy time, combat actor, reload, finished game, formatting and RNG isolation passed.');
