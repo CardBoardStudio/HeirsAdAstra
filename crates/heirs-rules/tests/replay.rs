@@ -1,0 +1,527 @@
+//! Replays games recorded from the JavaScript engine through both engines.
+//!
+//! A game is played on the current JavaScript rules (`galactic_reach::GalacticReach`)
+//! and recorded with the repository's own recorder (`galactic_reach::Trace`, the
+//! format arena replays are stored in). Each recorded state is rebuilt from the
+//! trace, and wherever a ported order could be played, both engines must agree:
+//!
+//! - on which orders are legal (the JavaScript engine's `colonize` and `build`
+//!   commands, against this crate's `legal_orders`);
+//! - and, for each ported order played, on the state that follows.
+//!
+//! This crate ports only seven orders, so it cannot carry a game from one order to
+//! the next. Each comparison therefore starts again from the JavaScript engine's
+//! recorded state. Arena replays recorded with the browser rivals cannot be used:
+//! their frames record `browser_policy` steps, not the command each step chose. The
+//! games here are played by a seeded test driver that picks among the engine's
+//! own legal commands, favouring orders; it is not a rival policy.
+use galactic_reach::GalacticReach;
+use game_core::GameAdapter;
+use heirs_rules::{
+    Building, Card, Cluster, Game, HeldCard, Hex, OrderKind, Play, Player, Resource, Resources,
+    Ruleset, Site, Units,
+};
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A small deterministic generator (xorshift64*), so a failing game replays exactly.
+struct Dice(u64);
+impl Dice {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        (self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 33) as usize % n.max(1)
+    }
+    fn chance(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+}
+
+fn kind(action: &Value) -> &str {
+    action["type"].as_str().unwrap_or("")
+}
+
+/// Picks a command: an order when one is legal; otherwise a Move, preferring one
+/// that takes a Settler toward a world center it does not hold; otherwise turning
+/// Move cards into Energy, a rare purchase, or ending the turn. Discarding,
+/// trading, upgrading and trashing cards happen only when nothing else is legal.
+fn choose(game: &GalacticReach, seat: usize, legal: &[Value], dice: &mut Dice) -> usize {
+    let of = |f: &dyn Fn(&Value) -> bool| -> Vec<usize> {
+        (0..legal.len()).filter(|&i| f(&legal[i])).collect()
+    };
+    let pick = |dice: &mut Dice, of: &[usize]| of[dice.below(of.len())];
+    let colonize = of(&|a| kind(a) == "colonize");
+    if !colonize.is_empty() {
+        return pick(dice, &colonize);
+    }
+    let build = of(&|a| kind(a) == "build");
+    if !build.is_empty() {
+        return pick(dice, &build);
+    }
+    let moves = of(&|a| kind(a) == "move");
+    if !moves.is_empty() {
+        let view = game.observe(seat).unwrap_or(Value::Null);
+        let targets: BTreeSet<&str> = view["clusters"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|c| c["kind"] == "world")
+            .filter_map(|c| c["center"].as_str())
+            .filter(|center| view["planets"][*center]["owner"] != json!(seat))
+            .collect();
+        let settling: Vec<usize> = moves
+            .iter()
+            .copied()
+            .filter(|&i| {
+                legal[i]["units"]["settler"].as_u64().unwrap_or(0) > 0
+                    && legal[i]["destination"]
+                        .as_str()
+                        .is_some_and(|d| targets.contains(d))
+            })
+            .collect();
+        return pick(
+            dice,
+            if settling.is_empty() {
+                &moves
+            } else {
+                &settling
+            },
+        );
+    }
+    // Trade toward the price of a Harvester or a Settler, one resource at a time.
+    let view = game.observe(seat).unwrap_or(Value::Null);
+    let have = |r: &str| view["players"][seat]["resources"][r].as_u64().unwrap_or(0);
+    let goal: &[(&str, u64)] = if dice.chance(50) {
+        &[("matter", 1), ("energy", 1), ("data", 1)]
+    } else {
+        &[("matter", 1), ("biomass", 2)]
+    };
+    let short: Vec<&str> = goal
+        .iter()
+        .filter(|(r, n)| have(r) < *n)
+        .map(|(r, _)| *r)
+        .collect();
+    let spare = |r: &str| have(r) > goal.iter().find(|(g, _)| *g == r).map_or(0, |(_, n)| *n);
+    let trade = of(&|a| {
+        kind(a) == "bank_trade"
+            && a["getType"].as_str().is_some_and(|r| short.contains(&r))
+            && a["giveType"].as_str().is_some_and(spare)
+    });
+    if !trade.is_empty() {
+        return pick(dice, &trade);
+    }
+    let convert = of(&|a| kind(a) == "resource" && a["key"] == "move");
+    if !convert.is_empty() {
+        return pick(dice, &convert);
+    }
+    let buy = of(&|a| kind(a) == "buy");
+    if !buy.is_empty() && dice.chance(20) {
+        return pick(dice, &buy);
+    }
+    let housekeeping = [
+        "discard_resources",
+        "bank_trade",
+        "decommission",
+        "upgrade",
+        "construct_draw",
+        "resource",
+    ];
+    let rest = of(&|a| !kind(a).starts_with("trade_") && !housekeeping.contains(&kind(a)));
+    if !rest.is_empty() {
+        return pick(dice, &rest);
+    }
+    let forced = of(&|a| !kind(a).starts_with("trade_"));
+    if forced.is_empty() {
+        dice.below(legal.len())
+    } else {
+        pick(dice, &forced)
+    }
+}
+
+/// Plays one recorded game. Returns the trace and, for each frame, the commands
+/// the JavaScript engine listed as legal for the seat that acted.
+fn record(seed: u8, decisions: usize) -> (Value, Vec<Vec<Value>>) {
+    let mut game = GalacticReach::new([seed; 32]).unwrap();
+    game.start_trace().unwrap();
+    let mut dice = Dice(0x9E37_79B9_7F4A_7C15 ^ u64::from(seed));
+    let mut listed = vec![];
+    for _ in 0..decisions {
+        if game.scores().is_some() {
+            break;
+        }
+        let Some(seat) = game.active_seat() else {
+            break;
+        };
+        let legal = game.legal_actions(seat);
+        if legal.is_empty() {
+            break;
+        }
+        let index = choose(&game, seat, &legal, &mut dice);
+        game.apply_action(seat, legal[index].clone()).unwrap();
+        listed.push(legal);
+    }
+    (game.take_trace().unwrap().finish(), listed)
+}
+
+/// Applies one frame's recorded changes (`replay.rs`'s `diff` format).
+fn apply_changes(state: &mut Value, changes: &[Value]) {
+    for change in changes {
+        let path = change["path"].as_array().unwrap();
+        let mut target = &mut *state;
+        for step in &path[..path.len().saturating_sub(1)] {
+            target = match step {
+                Value::String(key) => &mut target[key.as_str()],
+                Value::Number(i) => &mut target[i.as_u64().unwrap() as usize],
+                _ => unreachable!(),
+            };
+        }
+        match path.last() {
+            None => *state = change["value"].clone(),
+            Some(Value::String(key)) if change["remove"] == json!(true) => {
+                target.as_object_mut().unwrap().remove(key);
+            }
+            Some(Value::String(key)) => target[key.as_str()] = change["value"].clone(),
+            Some(Value::Number(i)) => {
+                target[i.as_u64().unwrap() as usize] = change["value"].clone()
+            }
+            Some(_) => unreachable!(),
+        }
+    }
+}
+
+/// What a JavaScript card is to the ported orders. Construct II and III (an
+/// upgraded or level III starter) are not ported.
+fn card(js: &Value) -> Card {
+    match js["key"].as_str() {
+        Some("colonize") => Card::Colonize,
+        Some("construct") if js["upgraded"] != json!(true) && js["level"] != json!(3) => {
+            Card::Construct
+        }
+        Some("probe") => Card::ProbeExcavate,
+        _ => Card::Other,
+    }
+}
+
+fn held(cards: &Value) -> Vec<HeldCard> {
+    cards
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| HeldCard {
+            id: c["id"].as_str().unwrap().into(),
+            card: card(c),
+        })
+        .collect()
+}
+
+fn seat_of(value: &Value) -> Option<usize> {
+    value.as_u64().map(|s| s as usize)
+}
+
+const JS_RESOURCES: [(&str, Resource); 4] = [
+    ("matter", Resource::Matter),
+    ("energy", Resource::Energy),
+    ("biomass", Resource::Life),
+    ("data", Resource::Data),
+];
+
+/// This crate's table from a recorded JavaScript state. `orders_open` says whether
+/// the seat to act may give an order now: turn structure is not ported, so it comes
+/// from the JavaScript engine (its legal list offers `pass` only in an ordinary
+/// Operations turn, not during a battle, a relic draft or a pending build).
+fn to_game(view: &Value, orders_open: bool) -> Game {
+    let mut game = Game::new(Ruleset::standard(), 4);
+    for (seat, js) in view["players"].as_array().unwrap().iter().enumerate() {
+        let mut resources = Resources::FREE;
+        for (key, resource) in JS_RESOURCES {
+            *resources.get_mut(resource) = js["resources"][key].as_u64().unwrap() as u32;
+        }
+        let unknown = HeldCard {
+            id: String::new(),
+            card: Card::Other,
+        };
+        game.players[seat] = Player {
+            resources,
+            hand: held(&js["hand"]),
+            in_play: held(&js["inPlay"]),
+            discard: vec![unknown; js["discardCount"].as_u64().unwrap() as usize],
+            trash: vec![],
+        };
+    }
+    for js in view["clusters"].as_array().unwrap() {
+        game.clusters.push(Cluster {
+            center: js["center"].as_str().unwrap().parse().unwrap(),
+            moon: js["kind"] == "moon",
+            surveyed_by: js["revealedBy"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(seat_of)
+                .collect(),
+        });
+    }
+    for (coord, js) in view["planets"].as_object().unwrap() {
+        let resource = JS_RESOURCES
+            .iter()
+            .find(|(key, _)| js["type"] == *key)
+            .map(|(_, r)| *r);
+        game.sites.insert(
+            coord.parse().unwrap(),
+            Site {
+                cluster: js["cluster"].as_u64().unwrap() as usize,
+                resource,
+                owner: seat_of(&js["owner"]),
+                colony: js["hasColony"] == json!(true),
+                building: match js["upgrade"].as_str() {
+                    Some("harvester") => Some(Building::Harvester),
+                    Some("starbase") => Some(Building::Shipyard),
+                    _ => None,
+                },
+                conquest: js["conquest"].as_bool(),
+                original_founder: seat_of(&js["originalFounder"]),
+            },
+        );
+    }
+    for (coord, groups) in view["fleets"].as_object().unwrap() {
+        let hex: Hex = coord.parse().unwrap();
+        for (seat, js) in groups.as_object().unwrap() {
+            let count = |k: &str| js[k].as_u64().unwrap_or(0) as u32;
+            let units = Units {
+                settler: count("settler"),
+                explorer: count("explorer"),
+                fleet: count("fleet"),
+            };
+            if units.total() > 0 {
+                game.units.insert((hex, seat.parse().unwrap()), units);
+            }
+        }
+    }
+    let quiet = view["phase"] == "operations"
+        && view["winner"].is_null()
+        && view["pendingCombat"].is_null()
+        && view["pendingConstruct"].is_null()
+        && view["pendingConsortium"].is_null();
+    game.turn = if quiet && orders_open {
+        seat_of(&view["active"])
+    } else {
+        None
+    };
+    game
+}
+
+/// The JavaScript command name for a ported order.
+fn command(order: OrderKind) -> &'static str {
+    match order {
+        OrderKind::Colonize | OrderKind::Capture => "colonize",
+        OrderKind::BuildHarvester => "harvester",
+        OrderKind::BuildShipyard => "starbase",
+        OrderKind::CommissionSettler => "settler",
+        OrderKind::CommissionExplorer => "explorer",
+        OrderKind::CommissionFleet => "fleet",
+    }
+}
+
+type Listed = (String, String, String);
+
+/// A JavaScript command as (card, hex, what), if it is a ported order: `colonize`
+/// with the basic Colonize card, or `build` with a level I Construct and no discount.
+fn js_order(action: &Value, hand: &[HeldCard]) -> Option<Listed> {
+    let id = action["card"].as_str()?;
+    let card = hand.iter().find(|h| h.id == id)?.card;
+    let what = match (kind(action), card) {
+        ("colonize", Card::Colonize) => "colonize",
+        ("build", Card::Construct) if action["discountResource"].is_null() => {
+            action["kind"].as_str()?
+        }
+        _ => return None,
+    };
+    Some((id.into(), action["coord"].as_str()?.into(), what.into()))
+}
+
+fn rust_order(play: &Play) -> Listed {
+    (
+        play.card.clone(),
+        play.hex.to_string(),
+        command(play.order).into(),
+    )
+}
+
+/// The part of a table the seven orders read or change.
+fn project(game: &Game) -> Value {
+    let players: Vec<Value> = game
+        .players
+        .iter()
+        .enumerate()
+        .map(|(seat, p)| {
+            let ids = |cards: &[HeldCard]| cards.iter().map(|h| h.id.clone()).collect::<Vec<_>>();
+            json!({
+                "resources": [p.resources.matter, p.resources.energy, p.resources.life, p.resources.data],
+                "hand": ids(&p.hand),
+                "inPlay": ids(&p.in_play),
+                "discardCount": p.discard.len(),
+                "colonyPrestige": game.colony_prestige(seat),
+            })
+        })
+        .collect();
+    let sites: Map<String, Value> = game
+        .sites
+        .iter()
+        .map(|(hex, s)| {
+            let building = match s.building {
+                Some(Building::Harvester) => json!("harvester"),
+                Some(Building::Shipyard) => json!("starbase"),
+                None => Value::Null,
+            };
+            (
+                hex.to_string(),
+                json!({"owner": s.owner, "colony": s.colony, "building": building, "conquest": s.conquest, "founder": s.original_founder}),
+            )
+        })
+        .collect();
+    let units: Map<String, Value> = game
+        .units
+        .iter()
+        .map(|((hex, seat), u)| {
+            (
+                format!("{hex}/{seat}"),
+                json!([u.settler, u.explorer, u.fleet]),
+            )
+        })
+        .collect();
+    json!({"players": players, "sites": sites, "units": units})
+}
+
+/// Each path where two projections differ, with both values.
+fn differences(ours: &Value, theirs: &Value, path: &str, out: &mut Vec<String>) {
+    match (ours, theirs) {
+        (Value::Object(a), Value::Object(b)) => {
+            for key in a.keys().chain(b.keys()).collect::<BTreeSet<_>>() {
+                let (x, y) = (
+                    a.get(key).unwrap_or(&Value::Null),
+                    b.get(key).unwrap_or(&Value::Null),
+                );
+                differences(x, y, &format!("{path}/{key}"), out);
+            }
+        }
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
+            for (i, (x, y)) in a.iter().zip(b).enumerate() {
+                differences(x, y, &format!("{path}/{i}"), out);
+            }
+        }
+        _ if ours != theirs => out.push(format!("{path}: {ours} vs {theirs}")),
+        _ => {}
+    }
+}
+
+/// What both engines agreed on in one game.
+#[derive(Default, Debug)]
+struct Agreement {
+    legal_sets: usize,
+    orders: BTreeMap<String, usize>,
+    battles: usize,
+    round_ends: usize,
+}
+
+fn compare(seed: u8, decisions: usize) -> Agreement {
+    let (trace, listed) = record(seed, decisions);
+    let frames = trace["frames"].as_array().unwrap();
+    assert_eq!(frames.len(), listed.len());
+    let mut state = trace["initial"].clone();
+    let mut agreed = Agreement::default();
+    for (i, (frame, legal)) in frames.iter().zip(&listed).enumerate() {
+        let seat = frame["seat"].as_u64().unwrap() as usize;
+        let before = state.clone();
+        apply_changes(&mut state, frame["changes"].as_array().unwrap());
+        let open = legal.iter().any(|a| kind(a) == "pass");
+        let game = to_game(&before, open);
+        let at = format!(
+            "seed {seed}, frame {i}, round {}, seat {seat}",
+            before["round"]
+        );
+
+        // The same orders are legal.
+        let hand = &game.players[seat].hand;
+        let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
+        let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
+        assert_eq!(
+            rust, js,
+            "{at}: legal orders differ (left: this crate, right: app.js)"
+        );
+        if !js.is_empty() {
+            agreed.legal_sets += 1;
+        }
+
+        // A ported order played leaves the same table.
+        let Some(listed) = js_order(&frame["action"], hand) else {
+            continue;
+        };
+        let play = game
+            .legal_orders(seat)
+            .into_iter()
+            .find(|p| rust_order(p) == listed)
+            .unwrap();
+        let mut ours = game.clone();
+        ours.play(seat, &play).unwrap();
+        if !ours.battles.is_empty() {
+            // A commissioned unit attacked: combat is not ported.
+            agreed.battles += 1;
+        } else {
+            let theirs = project(&to_game(&state, false));
+            let mut ours = project(&ours);
+            if before["round"] != state["round"] || before["phase"] != state["phase"] {
+                // The order ended the round: production and the cleanup draw (not
+                // ported) then changed resources and hands. The board still agrees.
+                agreed.round_ends += 1;
+                ours["players"] = theirs["players"].clone();
+            }
+            let mut differ = vec![];
+            differences(&ours, &theirs, "", &mut differ);
+            assert!(
+                differ.is_empty(),
+                "{at}: {play:?} left different tables (this crate, then app.js):\n{}",
+                differ.join("\n")
+            );
+        }
+        *agreed
+            .orders
+            .entry(format!("{:?}", play.order))
+            .or_default() += 1;
+    }
+    agreed
+}
+
+const SEVEN: [&str; 7] = [
+    "Colonize",
+    "Capture",
+    "BuildHarvester",
+    "BuildShipyard",
+    "CommissionSettler",
+    "CommissionExplorer",
+    "CommissionFleet",
+];
+
+/// One recorded game in which every ported order is played (seed 2; the others
+/// lack a Capture).
+#[test]
+fn a_recorded_game_agrees_with_the_javascript_engine_on_every_ported_order() {
+    let agreed = compare(2, 2000);
+    println!("{agreed:?}");
+    assert!(agreed.legal_sets > 0);
+    for order in SEVEN {
+        assert!(
+            agreed.orders.get(order).is_some_and(|n| *n > 0),
+            "no {order} was compared: {agreed:?}"
+        );
+    }
+}
+
+/// More recorded games (the heavy tier: docs/release.md#heavy-tests).
+#[test]
+fn heavy_recorded_games_agree_with_the_javascript_engine() {
+    for seed in 1..=8 {
+        let agreed = compare(seed, 2000);
+        println!("seed {seed}: {agreed:?}");
+        assert!(agreed.legal_sets > 0, "seed {seed}");
+    }
+}
