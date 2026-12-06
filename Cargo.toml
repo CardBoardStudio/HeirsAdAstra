@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/game-core", "crates/galactic-reach", "crates/game", "crates/server", "crates/web"]
+members = ["crates/game-core", "crates/galactic-reach", "crates/game", "crates/heirs-rules", "crates/server", "crates/web"]
 resolver = "2"
 
 [workspace.package]
