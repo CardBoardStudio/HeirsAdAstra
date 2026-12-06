@@ -7,6 +7,8 @@
 //!
 //! - `src/rules.rs` is the only file a rule change touches.
 //! - `cargo run -p heirs-rules` writes `RULEBOOK.md` from the doc comments.
+//! - `cargo run -p heirs-rules -- --interface` writes the prices and limits the
+//!   game's interface shows (`prototypes/galactic-reach/rules-data.js`).
 //! - `cargo test -p heirs-rules` checks the printed statements against this engine,
 //!   the canonical `rulebook.html` against `rules.rs`, and replays games recorded from
 //!   the JavaScript engine through both engines.
@@ -43,6 +45,7 @@
 #[cfg(feature = "adapter")]
 mod adapter;
 mod engine;
+mod interface;
 mod rulebook;
 pub mod rules;
 mod setup;
@@ -52,6 +55,7 @@ pub use engine::{
     Market, Outcome, Phase, Piece, PieceKind, Play, Player, Relics, Report, Role, Round, Row, Side,
     Site, Stage, Status, Stored, Terms, Then, TradeOffer, Unit, Units,
 };
+pub use interface::{INTERFACE_DATA, interface_data};
 pub use rulebook::{fill, render};
 pub use rules::{CommandKind, DecisionKind, DesignKind, Numbers, OrderKind, StepKind, TacticKind};
 pub use setup::{Stream, Withheld, Xorshift};

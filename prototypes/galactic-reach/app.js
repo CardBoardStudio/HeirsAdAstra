@@ -143,12 +143,13 @@ function createGalacticReach(options = {}) {
   const COMBAT_VICTORY_PRESTIGE = 1;
   const RELIC_STORAGE_POINTS = 4;
   const EXCAVATION_COST = {"energy": 1, "data": 3};
+  // A {name} in these descriptions is one of the rules' numbers, filled in by legendPieces.
   const LEGEND_TOOLTIPS = {
     settler: 'Colony ship. Base movement 1; Move II adds 1. It has 1 attack and 2 hull (4 while defending), reveals worlds by entering them, and is required to colonize. Commission at a Shipyard to receive a Colonize card.',
     explorer: 'Explorer: 1 attack, 1 hull. Before the first volley, pay 1 Energy per Explorer to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Commission at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic, pay 1 Energy and 3 Data, and choose a relic card. Consume one Explorer and trash Excavate.',
-    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to 10 Fleets on the map, with at most 5 on one hex.',
+    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to {fleet_limit} Fleets on the map, with at most {fleets_per_hex} on one hex.',
     colony: 'Claims a seven-hex world. Colonies must occupy the world’s center hex.',
-    harvester: 'Produces 2 of its hex’s resource per round. Buildings have no upgrades.',
+    harvester: 'Produces {harvester_yield} of its hex’s resource per round. Buildings have no upgrades.',
     starbase: 'Commissions ships and defends its hex with 3 attack and 3 hull. Cannot be upgraded.',
   };
   // Units and buildings by their game keys (a Shipyard is a starbase in saved state).
@@ -5202,47 +5203,60 @@ function createGalacticReach(options = {}) {
     return 'Open site';
   }
 
-  function renderMaxSymbolLegend() {
-    $('#resource-legend').innerHTML = `<strong class="legend-heading">Map key</strong>${RESOURCES.map(resource=>`<span>${resourceDot(resource)}${RESOURCE_NAMES[resource]}</span>`).join('')}<span>${TERRITORY_SWATCH}Owner’s colour rings each held planet and marks its buildings</span><span>${RELIC_ICON}Located relic</span><span>● Gray moon · no production</span><span>Worlds are public · Moons and relics start hidden</span>`;
-    const entries = [
-      ['settler','Settler'],['explorer','Explorer'],['fleet','Fleet'],
-      ['colony','Colony'],['harvester','Harvester'],['starbase','Shipyard']
-    ];
+  // The map legend's pieces, each with its price and its description, whose {name}s are filled
+  // with the rules' numbers. Both come from the rules crate: rules-data.js, which
+  // `cargo run -p heirs-rules -- --interface` writes from crates/heirs-rules/src/rules.rs (#220).
+  // An engine run without the page's rules data (a test harness, the card gallery) shows its own
+  // values instead; test-galactic-reach-dialogs.cjs checks that the two agree.
+  const LEGEND_PIECES = [
+    ['settler','Settler','CommissionSettler'],['explorer','Explorer','CommissionExplorer'],['fleet','Fleet','CommissionFleet'],
+    ['colony','Colony','Colonize'],['harvester','Harvester','BuildHarvester'],['starbase','Shipyard','BuildShipyard']
+  ];
+  function legendRules() {
+    const data = globalThis.heirsRules;
+    if (data?.orders && data?.numbers) return data;
+    const cost = type => type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
+    return { numbers: { fleet_limit: RELIC_SHIP_CAPS.fleet, fleets_per_hex: MAX_FLEETS_PER_GROUP, harvester_yield: HARVESTER_YIELD },
+      orders: Object.fromEntries(LEGEND_PIECES.map(([type,,order]) => [order, { cost: cost(type) }])) };
+  }
+  function legendPieces() {
+    const rules = legendRules();
+    return LEGEND_PIECES.map(([type, label, order]) => ({ type, label, cost: rules.orders[order].cost,
+      tip: LEGEND_TOOLTIPS[type].replace(/\{(\w+)\}/g, (_, name) => rules.numbers[name]) }));
+  }
+
+  // Max's legend: the same pieces and prices as a table beside the map, and each piece's price in
+  // the Map key. Only the markup differs from the standard legend below.
+  function renderMaxSymbolLegend(pieces) {
     // A short key beside the map, with each piece's price and the Excavate cost, so the board
     // teaches itself without opening the Map key (which keeps the full descriptions).
     const corner = $('#map-legend-corner');
-    const pieceCost = type => type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
     const costRow = (icon, label, cost) => `<tr><th scope="row"><span class="legend-cost-name">${icon}<b>${label}</b></span></th>${RESOURCES.map(resource => `<td>${cost?.[resource] || ''}</td>`).join('')}</tr>`;
     if (corner) corner.innerHTML = `<table class="legend-cost-table" aria-label="Resource costs"><thead><tr><th scope="col">Build</th>${RESOURCES.map(resource => `<th scope="col" aria-label="${RESOURCE_NAMES[resource]}"><span class="legend-res ${resource}">${resourceDot(resource)}<span class="legend-resource-name">${RESOURCE_NAMES[resource]}</span><span class="legend-resource-short" aria-hidden="true">${RESOURCE_NAMES[resource][0]}</span></span></th>`).join('')}</tr></thead><tbody>`
-      + entries.map(([type,label]) => costRow(BOARD_ICONS[type], label, pieceCost(type))).join('')
+      + pieces.map(({ type, label, cost }) => costRow(BOARD_ICONS[type], label, cost)).join('')
       + costRow(icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST)
       + `</tbody></table><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Units &amp; buildings</strong>${entries.map(([type,label]) => {
-      const cost = type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
-      return `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${LEGEND_TOOLTIPS[type]}" aria-label="${label}. ${LEGEND_TOOLTIPS[type]}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-cost">${resourceDots(cost)}</span><span class="symbol-legend-description">${LEGEND_TOOLTIPS[type]}</span></span>`;
-    }).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Units &amp; buildings</strong>${pieces.map(({ type, label, cost, tip }) =>
+      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-cost">${resourceDots(cost)}</span><span class="symbol-legend-description">${tip}</span></span>`
+    ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }
 
   function renderSymbolLegend() {
-    if(globalThis.document?.body?.classList?.contains('background-stars'))return renderMaxSymbolLegend();
     $('#resource-legend').innerHTML = `<strong class="legend-heading">Map key</strong>${RESOURCES.map(resource=>`<span>${resourceDot(resource)}${RESOURCE_NAMES[resource]}</span>`).join('')}<span>${TERRITORY_SWATCH}Owner’s colour rings each held planet and marks its buildings</span><span>${RELIC_ICON}Located relic</span><span>● Gray moon · no production</span><span>Worlds are public · Moons and relics start hidden</span>`;
-    const entries = [
-      ['settler','Settler'],['explorer','Explorer'],['fleet','Fleet'],
-      ['colony','Colony'],['harvester','Harvester'],['starbase','Shipyard']
-    ];
+    const pieces = legendPieces();
+    if(globalThis.document?.body?.classList?.contains('background-stars'))return renderMaxSymbolLegend(pieces);
     // A short key beside the map, with each piece's price and the Excavate cost, so the board
     // teaches itself without opening the Map key. The Map key dialog opens with the same list (an
     // upright tablet has no corner key), then the full descriptions.
     const corner = $('#map-legend-corner');
-    const pieceCost = type => type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
     // One printed resource symbol per unit paid, by the card corners' rule (rules #card-corners).
     const costRow = (kind, icon, label, cost) => `<div class="legend-cost-row" data-cost-kind="${kind}"><dt class="legend-cost-name">${icon}<b>${label}</b></dt><dd>${costClusters(cost)}</dd></div>`;
     const costList = `<dl class="legend-cost-list" aria-label="Resource costs">`
-      + entries.map(([type,label]) => costRow(type, BOARD_ICONS[type], label, pieceCost(type))).join('')
+      + pieces.map(({ type, label, cost }) => costRow(type, BOARD_ICONS[type], label, cost)).join('')
       + costRow('excavate', icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST) + '</dl>';
     if (corner) corner.innerHTML = costList + `<span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Units &amp; buildings</strong>${entries.map(([type,label]) =>
-      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${LEGEND_TOOLTIPS[type]}" aria-label="${label}. ${LEGEND_TOOLTIPS[type]}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${LEGEND_TOOLTIPS[type]}</span></span>`
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Units &amp; buildings</strong>${pieces.map(({ type, label, tip }) =>
+      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }
 

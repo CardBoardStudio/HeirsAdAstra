@@ -23,6 +23,8 @@ function useEngine(prefix) {
 }
 useEngine(CURRENT_ENGINE);
 const iconsSource = fs.readFileSync(path.resolve(__dirname, '../prototypes/galactic-reach/icons.js'), 'utf8');
+// The rules crate's prices and limits for the interface (crates/heirs-rules writes this file).
+const rulesDataSource = fs.readFileSync(path.resolve(__dirname, '../prototypes/galactic-reach/rules-data.js'), 'utf8');
 function archived(body) {
   return () => { useEngine(ARCHIVED_30); try { body(); } finally { useEngine(CURRENT_ENGINE); } };
 }
@@ -202,6 +204,8 @@ function boot(storage, seed = 20261013, location = {hostname:'localhost',search:
   bootWarnings = [];
   // The page loads icons.js (the symbol set) before app.js.
   vm.runInContext(iconsSource, context);
+  // And the rules crate's data, unless a test gives its own (globals.heirsRules).
+  if (!('heirsRules' in globals)) vm.runInContext(rulesDataSource, context);
   vm.runInContext(`${adapterSource}\n${source}`, context, { filename: sourcePath });
   const client=context.createGalacticReach(engineOptions);
   const game = {
@@ -1040,6 +1044,61 @@ function dialOf(html,resource){
  const part=v=>hexes[v].find(c=>/^dial-(now|gain|room|past)$/.test(c)).slice(5);
  return {article,hexes,numerals,part,parts:hexes.map((_,v)=>part(v)),limit:hexes.flatMap((c,v)=>c.includes('dial-limit')?[v]:[]),reached:hexes.some(c=>c.includes('dial-reached')),label:article.match(/aria-label="([^"]*)"/)[1]};
 }
+// The map legend shows the rules crate's prices and limits (rules-data.js, written from
+// crates/heirs-rules/src/rules.rs; #220), and the engine plays with the same ones.
+function rulesData(edit = data => data) {
+  const context = vm.createContext({});
+  vm.runInContext(rulesDataSource, context);
+  return edit(JSON.parse(JSON.stringify(context.heirsRules)));
+}
+const legendRow = (html, kind) => html.match(new RegExp(`data-cost-kind="${kind}"[\\s\\S]*?</div>`))?.[0] || '';
+test('Map legend: its prices and limits are the rules crate\'s, in both interfaces', () => {
+  const shown = boot(createStorage());
+  assert.match(legendRow(shown.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="2 Matter, 2 Energy"/);
+  assert.match(shown.dom.element('symbol-legend').innerHTML, /up to 10 Fleets on the map, with at most 5 on one hex/);
+  assert.match(shown.dom.element('symbol-legend').innerHTML, /Produces 2 of its hex’s resource per round/);
+  // A changed price or limit in the crate's data reaches both legends, with nothing else edited.
+  const changed = rulesData(data => {
+    data.orders.CommissionFleet.cost = { matter: 3, energy: 2 };
+    data.numbers.fleet_limit = 12;
+    return data;
+  });
+  const standard = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed });
+  assert.match(legendRow(standard.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="3 Matter, 2 Energy"/);
+  assert.match(standard.dom.element('symbol-legend').innerHTML, /up to 12 Fleets on the map/);
+  const max = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed, backgroundStars: true });
+  assert.match(max.dom.element('map-legend-corner').innerHTML, /<b>Fleet<\/b><\/span><\/th><td>3<\/td><td>2<\/td><td><\/td><td><\/td><\/tr>/);
+  assert.match(max.dom.element('symbol-legend').innerHTML, /up to 12 Fleets on the map/);
+});
+test('Rules data: the engine plays with the rules crate\'s prices and limits', () => {
+  const data = rulesData(), start = source.indexOf('\n  if (headless) {\n    state = newState();');
+  assert(start > 0, 'the headless start of app.js');
+  const context = vm.createContext({});
+  vm.runInContext(`${adapterSource}\n${source.slice(0, start)}\nreturn { SHIP_STATS, STRUCTURES, colonyTerms, COLONY_LIFE_COST, EXCAVATION_COST, MAX_FLEETS_PER_GROUP, HARVESTER_YIELD, canPlaceShip, newState, set state(next) { state = next; } };\n}`, context);
+  const engine = context.createGalacticReach({ headless: true, random: seededRandom(1) }), plain = value => JSON.parse(JSON.stringify(value));
+  const prices = {
+    Colonize: { biomass: engine.colonyTerms(null, false).biomass }, Capture: { biomass: engine.colonyTerms(null, true).biomass },
+    BuildHarvester: engine.STRUCTURES.harvester.cost, BuildShipyard: engine.STRUCTURES.starbase.cost,
+    CommissionSettler: engine.SHIP_STATS.settler.cost, CommissionExplorer: engine.SHIP_STATS.explorer.cost, CommissionFleet: engine.SHIP_STATS.fleet.cost,
+    // Playing a Move or Probe card costs nothing: movement is paid in steps, a probe is free.
+    Move: {}, Probe: {}, Excavate: engine.EXCAVATION_COST, Worldseed: { biomass: engine.COLONY_LIFE_COST }
+  };
+  assert.deepEqual(Object.keys(prices).sort(), Object.keys(data.orders).sort(), 'every order the crate prices');
+  // A change to one side alone fails here: change crates/heirs-rules/src/rules.rs with app.js,
+  // then run `cargo run -p heirs-rules -- --interface`.
+  for (const [order, cost] of Object.entries(prices)) assert.deepEqual(plain(cost), plain(data.orders[order].cost), `${order}: app.js and rules-data.js disagree`);
+  assert.equal(engine.MAX_FLEETS_PER_GROUP, data.numbers.fleets_per_hex, 'fleets_per_hex');
+  assert.equal(engine.HARVESTER_YIELD, data.numbers.harvester_yield, 'harvester_yield');
+  // A faction may place a unit one below its limit, and none at it.
+  const state = engine.newState();
+  engine.state = state;
+  for (const [type, limit] of [['settler', data.numbers.settler_limit], ['explorer', data.numbers.explorer_limit], ['fleet', data.numbers.fleet_limit]]) {
+    state.fleets = { '0,0': { 0: { [type]: limit - 1 } } };
+    assert(engine.canPlaceShip(0, type), `${type}: one below the limit`);
+    state.fleets['0,0'][0][type] = limit;
+    assert(!engine.canPlaceShip(0, type), `${type}: at the limit`);
+  }
+});
 test('Resource card: a clock face per resource reads stock, next round up to the limit, and the limit',()=>{
  const storage=createStorage(),state=boot(storage).saved();
  // Matter at zero (+1 from the Colony), Energy part full, Life full, Data above its limit.
