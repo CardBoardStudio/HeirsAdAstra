@@ -12,7 +12,7 @@ function movement(g,key='move'){const c=card(key);g.p.hand.push(c);const source=
  const g=game(),c1=card('construct'),c2=card('construct');g.p.hand=[c1,c2];g.p.resources={matter:10,energy:10,biomass:10,data:10};
  const serial=g.e.turnSerial;build(g,c1.id);assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1);assert.equal(g.e.turnSerial,serial);assert(g.a().legalActions(0).some(a=>a.type==='end_turn'));
  assert.deepEqual(plain(g.a().publicState().operationsTurn),plain(g.s.operationsTurn));assert.deepEqual(plain(g.a().observe(0).operationsTurn),plain(g.s.operationsTurn));
- const resumed=game(g.a().snapshotState());assert.equal(resumed.s.operationsTurn.used,1);assert.equal(resumed.e.turnSerial,serial);build(resumed,c2.id);assert.equal(resumed.s.activePlayer,1);assert.equal(resumed.s.operationsTurn.used,0);assert.equal(resumed.e.turnSerial,serial+1);
+ const resumed=game(g.a().snapshotState());assert.equal(resumed.s.operationsTurn.used,1);assert.equal(resumed.e.turnSerial,serial);build(resumed,c2.id);assert.equal(resumed.s.activePlayer,0);assert.equal(resumed.s.operationsTurn.used,2);assert.equal(resumed.s.operationsTurn.limit,null);assert.equal(resumed.e.turnSerial,serial);action(resumed,'end_turn');assert.equal(resumed.s.activePlayer,1);assert.equal(resumed.e.turnSerial,serial+1);
 }
 {
  const g=game(),c=card('construct');g.p.hand=[c];g.p.resources={matter:10,energy:10,biomass:10,data:10};movement(g);build(g,c.id);
@@ -26,7 +26,7 @@ function movement(g,key='move'){const c=card(key);g.p.hand.push(c);const source=
 {
  const g=game(),c={...card('construct'),upgraded:true,starter:true};g.p.hand=[c,card('construct')];g.p.resources={matter:10,energy:10,biomass:10,data:10};build(g,c.id);
  assert(g.s.pendingConstruct);assert.equal(g.s.operationsTurn.used,0);assert.equal(g.a().automaticTurnAction(0),null);reject(g,{type:'end_turn'});
- action(g,'finish_construct');assert.equal(g.s.operationsTurn.used,1);assert.equal(g.s.activePlayer,0);build(g,g.p.hand[0].id);assert.equal(g.s.activePlayer,1);
+ action(g,'finish_construct');assert.equal(g.s.operationsTurn.used,1);assert.equal(g.s.activePlayer,0);build(g,g.p.hand[0].id);assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,2);
 }
 {
  const g=game();g.p.hand=[card('hourglassOfTwoSuns'),card('construct'),card('construct'),card('construct')];g.p.resources={matter:10,energy:10,biomass:10,data:10};action(g,'relic',a=>a.ability==='hourglass');
@@ -53,4 +53,22 @@ for(const relic of ['gravityScepter','starfarersCompass','horizonSail']){
  g.p.resources.matter=9;assert.equal(g.a().automaticTurnAction(0),null,'Two bank exchanges can fund a concrete build');
  const h=game();h.p.hand=[card('worldseed')];h.p.resources={matter:8,energy:0,biomass:1,data:0};assert.equal(h.a().automaticTurnAction(0),null,'Worldseed waits for bank funding');
 }
-console.log('Two-action budgets, movement, continuations, Hourglass, shared/resumed state and automatic decisions passed.');
+{
+ const g=game(),cards=Array.from({length:50},()=>({...card('construct'),starter:true,upgraded:true,level:3}));g.p.hand=[...cards];g.p.deck=Array.from({length:50},()=>card('dysonLattice'));movement(g).starter=true;const serial=g.e.turnSerial;
+ for(const c of cards){action(g,'construct_draw',a=>a.card===c.id);assert.equal(g.s.activePlayer,0);assert.equal(g.e.turnSerial,serial);}
+ assert.equal(g.s.operationsTurn.used,50);assert.equal(g.s.operationsTurn.limit,null);assert(!g.a().legalActions(0).some(a=>a.type==='move'),'Movement remains barred after a long turn');assert.equal(g.e.chooseAiMove(0),null);assert.equal(g.a().automaticTurnAction(0).type,'end_turn','After the last non-movement card, a convertible Move does not hold the turn open');
+ const resumed=game(plain(g.a().snapshotState()));assert.equal(resumed.s.operationsTurn.used,50);assert.equal(resumed.s.operationsTurn.limit,null);assert.equal(resumed.e.turnSerial,serial);action(resumed,'end_turn');assert.equal(resumed.s.activePlayer,1);assert.equal(resumed.p.passed,false);
+}
+{
+ const g=game(),p=g.s.players[1];g.s.activePlayer=1;g.s.operationsTurn={playerId:1,used:0,limit:null,serial:g.e.turnSerial};p.hand=Array.from({length:3},()=>({...card('construct'),starter:true,upgraded:true,level:3}));p.deck=Array.from({length:3},()=>card('dysonLattice'));
+ for(let i=1;i<=3;i++){g.e.runAiOperation();assert.equal(g.s.activePlayer,1);assert.equal(g.s.operationsTurn.used,i,'Browser rivals keep playing after their second action');}
+ g.e.runAiOperation();assert.equal(g.s.activePlayer,2);assert.equal(p.passed,false,'A rival can yield its completed unlimited turn');
+}
+{
+ const g=game();movement(g).starter=true;g.s.operationsTurn.used=1;g.p.hand.push({...card('construct'),starter:true});
+ assert.equal(g.a().automaticTurnAction(0),null,'A held non-movement card keeps its conversion opportunity');
+ g.p.hand=g.p.hand.filter(c=>c.key!=='construct');const offer={id:'wait-for-response',from:1,to:0,status:'open',round:g.s.round,responses:{0:'pending'},giveType:'matter',getType:'energy',giveAmount:1,getAmount:1};g.s.tradeOffers=[offer];
+ assert.equal(g.a().automaticTurnAction(0),null,'Trade responses wait before automatic End turn');g.s.tradeOffers=[];
+ assert.equal(g.a().automaticTurnAction(0).type,'end_turn');
+}
+console.log('Unlimited turns, movement, continuations, Hourglass, shared/resumed state and automatic decisions passed.');
