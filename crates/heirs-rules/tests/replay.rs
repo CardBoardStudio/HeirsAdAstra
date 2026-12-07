@@ -1403,3 +1403,159 @@ fn the_last_faction_in_operations_takes_its_turns_in_a_row_in_both_engines() {
     both.step("the round's last Buy", command_named("finish_buy"));
     assert_eq!(both.ours.round.number, 2);
 }
+
+/// Rules #resources where the recorded games rarely go: ships on a hex another
+/// faction owns, two factions' ships on one hex, an Explorer alone, a Shipyard and
+/// a Fleet on a moon, raised limits, and production above a limit. Checked on the
+/// JavaScript engine itself, resumed from a dealt table with that position set up,
+/// against this crate: every faction passes, and the round's end collects the next
+/// round's production in both engines.
+#[test]
+fn production_agrees_in_both_engines() {
+    let n = Ruleset::standard().numbers;
+    let (mut snapshot, seat) = dealt();
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let planets = state["planets"].clone();
+    let clusters = state["clusters"].as_array().unwrap().clone();
+    let center = |c: &Value| c["center"].as_str().unwrap().to_string();
+    let hexes = |c: &Value| -> Vec<String> {
+        c["coords"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h.as_str().unwrap().to_string())
+            .filter(|h| *h != center(c))
+            .collect()
+    };
+    let world_of = |owner: Option<usize>| {
+        clusters
+            .iter()
+            .find(|c| c["kind"] == "world" && seat_of(&planets[center(c)]["owner"]) == owner)
+            .unwrap()
+    };
+    let (home, rival) = (world_of(Some(seat)), world_of(Some(enemy)));
+    let neutral = world_of(None);
+    let moon = clusters.iter().find(|c| c["kind"] == "moon").unwrap();
+    let (home_hexes, neutral_hexes) = (hexes(home), hexes(neutral));
+    let [harvester, shipyard, ..] = home_hexes.iter().map(String::as_str).collect::<Vec<_>>()[..]
+    else {
+        panic!("a home world has six hexes around its Colony")
+    };
+    let [taken, shared, explored, ..] =
+        neutral_hexes.iter().map(String::as_str).collect::<Vec<_>>()[..]
+    else {
+        panic!("a neutral world has six hexes around its center")
+    };
+    let moon = center(moon);
+    assert_eq!(planets[&moon]["type"], "moon");
+    let resource = |hex: &str| {
+        JS_RESOURCES
+            .iter()
+            .find(|(key, _)| planets[hex]["type"] == *key)
+            .map(|(_, r)| *r)
+            .unwrap()
+    };
+
+    // What each faction should produce, case by case.
+    let mut gain = [Resources::FREE; 4];
+    let mut add = |seat: usize, hex: &str, amount: u32| {
+        *gain[seat].get_mut(resource(hex)) += amount;
+    };
+    state["fleets"] = json!({});
+    let ships = |state: &mut Value,
+                 hex: &str,
+                 owner: usize,
+                 (settler, explorer, fleet): (u32, u32, u32)| {
+        state["fleets"][hex][owner.to_string()] =
+            json!({"settler": settler, "explorer": explorer, "fleet": fleet});
+    };
+    let build = |state: &mut Value, hex: &str, owner: usize, upgrade: &str| {
+        let site = &mut state["planets"][hex];
+        site["owner"] = json!(owner);
+        site["upgrade"] = json!(upgrade);
+        site["conquest"] = json!(false);
+    };
+    // Every faction's home Colony.
+    for owner in 0..4 {
+        add(owner, &center(world_of(Some(owner))), n.hex_yield);
+    }
+    // A Harvester; a Shipyard's hex, with a Settler and two Fleets on it.
+    build(state, harvester, seat, "harvester");
+    add(seat, harvester, n.harvester_yield);
+    build(state, shipyard, seat, "starbase");
+    add(seat, shipyard, n.hex_yield);
+    ships(state, shipyard, seat, (1, 0, 2));
+    add(seat, shipyard, n.ship_yield);
+    // A Fleet on the rival's Harvester: both produce there.
+    build(state, taken, enemy, "harvester");
+    add(enemy, taken, n.harvester_yield);
+    ships(state, taken, seat, (0, 0, 1));
+    add(seat, taken, n.ship_yield);
+    // Two factions' Fleets on one unowned hex: each produces there.
+    ships(state, shared, seat, (0, 0, 1));
+    ships(state, shared, enemy, (0, 0, 1));
+    add(seat, shared, n.ship_yield);
+    add(enemy, shared, n.ship_yield);
+    // A Settler on the rival's Colony.
+    let rival_colony = center(rival);
+    ships(state, &rival_colony, seat, (1, 0, 0));
+    add(seat, &rival_colony, n.ship_yield);
+    // Nothing from an Explorer alone, or from a moon with a Shipyard and a Fleet.
+    ships(state, explored, seat, (0, 1, 0));
+    build(state, &moon, seat, "starbase");
+    ships(state, &moon, seat, (0, 0, 1));
+
+    // The seat holds 5 of each under raised limits of 7; the rival holds a full
+    // Matter limit of 4; the others hold nothing, with room for plenty.
+    let stock = |r: &Resources| json!({"matter": r.matter, "energy": r.energy, "biomass": r.life, "data": r.data});
+    let mut holding = [(Resources::FREE, Resources::each(15)); 4];
+    holding[seat] = (Resources::each(5), Resources::each(7));
+    holding[enemy] = (
+        Resources::FREE.matter(n.starting_limit),
+        Resources::each(n.starting_limit),
+    );
+    for (owner, (held, limits)) in holding.iter().enumerate() {
+        state["players"][owner]["resources"] = stock(held);
+        state["players"][owner]["resourceLimits"] = stock(limits);
+    }
+
+    let owned: BTreeSet<String> = state["planets"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, p)| !p["owner"].is_null())
+        .map(|(hex, _)| hex.clone())
+        .collect();
+    let mut expected_owned: BTreeSet<String> =
+        (0..4).map(|owner| center(world_of(Some(owner)))).collect();
+    expected_owned.extend([harvester, shipyard, taken].map(String::from));
+    expected_owned.insert(moon.clone());
+    assert_eq!(owned, expected_owned, "only the hexes set up are owned");
+
+    let mut both = Both::new(&snapshot);
+    for _ in 0..4 {
+        both.step("Pass & buy", command_named("pass"));
+        both.step("Finish Buy", command_named("finish_buy"));
+    }
+    assert_eq!(both.ours.round.number, 2);
+
+    // Both engines agree (Both::step); and this is what the position is for.
+    for (owner, (held, limits)) in holding.iter().enumerate() {
+        let mut after = Resources::FREE;
+        for r in Resource::ALL {
+            *after.get_mut(r) = (held.get(r) + gain[owner].get(r)).min(limits.get(r));
+        }
+        assert_eq!(both.ours.players[owner].resources, after, "seat {owner}");
+    }
+    assert_eq!(
+        both.ours.players[seat].resources.get(resource(harvester)),
+        7,
+        "the Harvester fills the seat's raised limit, and no more"
+    );
+    assert!(gain[enemy].matter > 0, "the rival's Colony produces Matter");
+    assert_eq!(
+        both.ours.players[enemy].resources.matter, n.starting_limit,
+        "the rival's Matter, already at its limit, takes none of it"
+    );
+}
