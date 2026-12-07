@@ -1,5 +1,5 @@
-// Control: a correct declaration compiles, so the other fixtures fail for their own reason.
-use heirs_rules::{Card, Cost, numbers, orders};
+// Control: correct declarations compile, so the other fixtures fail for their own reason.
+use heirs_rules::{Card, Cost, commands, numbers, orders, steps};
 
 numbers! {
     /// Most Settlers one faction may have on the map.
@@ -17,7 +17,26 @@ orders! {
     }
 }
 
+steps! {
+    /// Cleanup & draw. Everyone draws their next hand.
+    CleanupDraw {
+        section: "cleanup-draw",
+        effect: |_| {},
+    }
+}
+
+commands! {
+    /// End turn, after at least one action.
+    EndTurn {
+        section: "operations-actions",
+        condition: |_, _| true,
+        effect: |_, _| {},
+    }
+}
+
 fn main() {
     assert_eq!(standard_orders().len(), 1);
+    assert_eq!(standard_steps().len(), 1);
+    assert_eq!(standard_commands().len(), 1);
     assert_eq!(Numbers::STANDARD.settler_limit, 8);
 }

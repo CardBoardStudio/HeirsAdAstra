@@ -1,28 +1,36 @@
 //! Prints the rulebook from the rules' doc comments, filling each placeholder with
 //! the value the engine plays with.
-use crate::{Order, PORTED_FROM, Ruleset};
+use crate::{PORTED_FROM, Rule, Ruleset};
 
-/// The rulebook as Markdown. Fails, naming the rule, on a placeholder that names no
-/// number (`{setler_limit}`) or on an unclosed `{`.
+/// The rulebook as Markdown: the round and its turns, the orders, then the numbers.
+/// Fails, naming the rule, on a placeholder that names no number (`{setler_limit}`)
+/// or on an unclosed `{`.
 pub fn render(rules: &Ruleset) -> Result<String, String> {
     let mut out = String::new();
-    out.push_str("# Heirs Ad Astra: orders\n\n");
+    out.push_str("# Heirs Ad Astra: the ported rules\n\n");
     out.push_str(&format!(
         "Printed by `cargo run -p heirs-rules` from `crates/heirs-rules/src/rules.rs`; \
          edit that file, not this one. Values from `{PORTED_FROM}`. The canonical \
-         rulebook is `prototypes/galactic-reach/rulebook.html`; each order cites the \
+         rulebook is `prototypes/galactic-reach/rulebook.html`; each rule cites the \
          section it ports.\n"
     ));
+    out.push_str("\n## Rounds and turns\n");
+    for step in &rules.steps {
+        out.push_str(&rule(step, rules, &[])?);
+    }
+    for command in &rules.commands {
+        let card = command
+            .card
+            .map(|card| format!("- Card: {}\n", card.name()));
+        out.push_str(&rule(command, rules, card.as_slice())?);
+    }
+    out.push_str("\n## Orders\n");
     for order in &rules.orders {
-        out.push_str(&format!("\n## {}\n\n", order.title()));
-        out.push_str(&paragraphs(&fill(order, rules)?));
-        out.push_str(&format!(
-            "\n- Card: {}\n- Cost: {}\n- Rulebook: [{}](../../prototypes/galactic-reach/rulebook.html#{})\n",
-            order.card.name(),
-            order.cost,
-            order.section,
-            order.section
-        ));
+        let terms = [
+            format!("- Card: {}\n", order.card.name()),
+            format!("- Cost: {}\n", order.cost),
+        ];
+        out.push_str(&rule(order, rules, &terms)?);
     }
     out.push_str("\n## Numbers\n\n| Name | Value | Meaning |\n| --- | --- | --- |\n");
     for (name, text) in crate::Numbers::DESCRIBED {
@@ -36,31 +44,43 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
     Ok(out)
 }
 
-/// One order's text with its placeholders filled.
-pub fn fill<K>(order: &Order<K>, rules: &Ruleset) -> Result<String, String> {
+/// One rule as a heading, its filled text, its terms (`- Card: …`) and a link to the
+/// section it ports.
+fn rule(rule: &impl Rule, rules: &Ruleset, terms: &[String]) -> Result<String, String> {
+    let mut out = format!("\n### {}\n\n", rule.title());
+    out.push_str(&paragraphs(&fill(rule, rules)?));
+    out.push('\n');
+    for term in terms {
+        out.push_str(term);
+    }
+    let section = rule.section();
+    out.push_str(&format!(
+        "- Rulebook: [{section}](../../prototypes/galactic-reach/rulebook.html#{section})\n"
+    ));
+    Ok(out)
+}
+
+/// One rule's text with its placeholders filled: its own (`{cost}`, `{card}`), then
+/// the numbers.
+pub fn fill(rule: &impl Rule, rules: &Ruleset) -> Result<String, String> {
     let mut out = String::new();
-    let mut rest = order.text;
+    let mut rest = rule.text();
     while let Some(open) = rest.find('{') {
         out.push_str(&rest[..open]);
         let after = &rest[open + 1..];
         let close = after
             .find('}')
-            .ok_or_else(|| format!("rule `{}`: a `{{` is never closed", order.name))?;
+            .ok_or_else(|| format!("rule `{}`: a `{{` is never closed", rule.name()))?;
         let name = &after[..close];
-        let value = match name {
-            "cost" => order.cost.to_string(),
-            "card" => order.card.name().to_string(),
-            _ => rules
-                .numbers
-                .get(name)
-                .map(|n| n.to_string())
-                .ok_or_else(|| {
-                    format!(
-                        "rule `{}`: unknown placeholder `{{{name}}}`; use {{cost}}, {{card}} or a number from rules.rs",
-                        order.name
-                    )
-                })?,
-        };
+        let value = rule
+            .own(name)
+            .or_else(|| rules.numbers.get(name).map(|n| n.to_string()))
+            .ok_or_else(|| {
+                format!(
+                    "rule `{}`: unknown placeholder `{{{name}}}`; use {{cost}}, {{card}} or a number from rules.rs",
+                    rule.name()
+                )
+            })?;
         out.push_str(&value);
         rest = &after[close + 1..];
     }

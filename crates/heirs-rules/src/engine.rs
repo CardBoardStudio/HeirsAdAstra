@@ -1,13 +1,14 @@
-//! The state the ported orders read and change, and the vocabulary `rules.rs` is
+//! The state the ported rules read and change, and the vocabulary `rules.rs` is
 //! written in. Each helper mirrors a named function of the JavaScript engine
 //! (`prototypes/galactic-reach/app.js`, or `adapter.js` where it says so); the
 //! comment names it.
 use crate::{
-    Card, Cost, HeldCard, Hex, Numbers, Order, OrderKind, Resource, Resources, Ruleset, Seat,
-    Targets,
+    Card, CommandKind, Cost, HeldCard, Hex, Numbers, Order, OrderKind, Resource, Resources,
+    Ruleset, Seat, StepKind, Targets,
 };
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
+use std::ops::Range;
 
 /// A building on a hex. A Colony is not one of these: it is [`Site::colony`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -131,6 +132,43 @@ pub struct Player {
     pub in_play: Vec<HeldCard>,
     pub discard: Vec<HeldCard>,
     pub trash: Vec<HeldCard>,
+    /// The draw pile. The last card is the top, drawn first.
+    pub deck: Vec<HeldCard>,
+    /// Whether the faction has passed this round (`player.passed`).
+    pub passed: bool,
+    /// The round in which it last played Hourglass of Two Suns (`hourglassRound`).
+    pub hourglass_round: Option<u32>,
+}
+
+/// The steps of a round, as the JavaScript engine names them (`state.phase`). Buy is
+/// one faction's Buy turn: passing starts it, and Operations resumes after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Production,
+    Operations,
+    Buy,
+    Cleanup,
+}
+
+/// Where the round stands, and whose turn it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Round {
+    /// The round's number, from one (`state.round`).
+    pub number: u32,
+    pub phase: Phase,
+    /// The faction that takes the round's first Operations turn (`firstPlayer`).
+    pub first_player: Seat,
+    /// Whose turn it is: an Operations turn, or the Buy turn a pass began
+    /// (`activePlayer`).
+    pub active: Seat,
+    /// Actions taken so far in the current Operations turn (`operationsTurn.used`).
+    pub actions_taken: u32,
+    /// The most actions the current Operations turn may take: a bonus turn's limit.
+    /// Ordinary turns have none (`operationsTurn.limit`).
+    pub limit: Option<u32>,
+    /// Hourglass of Two Suns' bonus turns still to come, and whose they are
+    /// (`chainedActions`, whose `remaining` also counts the turn being played).
+    pub bonus_turns: Option<(Seat, u32)>,
 }
 
 /// The units a Move takes, and the hex they leave.
@@ -150,7 +188,18 @@ pub struct Play {
     pub group: Option<Group>,
 }
 
-/// The table, as far as the ported orders see it.
+/// A decision on a turn: an order, or a turn command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    Order(Play),
+    /// A turn command. One played with a card (Hourglass of Two Suns) names it.
+    Command {
+        command: CommandKind,
+        card: Option<String>,
+    },
+}
+
+/// The table, as far as the ported rules see it.
 #[derive(Clone, Debug)]
 pub struct Game {
     pub rules: Ruleset,
@@ -163,19 +212,25 @@ pub struct Game {
     /// exit, listed both ways. Setup is not ported, so whoever deals the table sets
     /// them.
     pub portals: BTreeMap<Hex, Hex>,
-    /// The seat whose Operations turn may give an order now, if any. A Move ends the
-    /// turn, but turn order is not ported, so it passes to no one.
-    pub turn: Option<Seat>,
-    /// Actions taken so far in the current Operations turn.
-    pub actions_taken: u32,
+    /// Where the round stands, and whose turn it is.
+    pub round: Round,
     /// Hexes where a commissioned or moving unit started a battle. Combat is not
     /// ported, so the battle is recorded rather than fought.
     pub battles: Vec<Hex>,
+    /// The state of this crate's own shuffle. The JavaScript engine shuffles from
+    /// the table's hidden random stream instead, so a reshuffled deck's order is
+    /// this crate's own.
+    pub seed: u64,
     next_card: u64,
+    /// Turns begun so far, Operations and Buy: how an order or command tells that it
+    /// ended its turn.
+    turns_begun: u64,
 }
 
 impl Game {
-    /// An empty table of `players` seats, playing by `rules`.
+    /// An empty table of `players` seats, playing by `rules`. It is the first round's
+    /// Operations, and seat 0 is the first player, on its turn. Setup is not ported,
+    /// so whoever deals the table sets the rest.
     pub fn new(rules: Ruleset, players: usize) -> Self {
         Self {
             rules,
@@ -184,10 +239,19 @@ impl Game {
             clusters: vec![],
             units: BTreeMap::new(),
             portals: BTreeMap::new(),
-            turn: None,
-            actions_taken: 0,
+            round: Round {
+                number: 1,
+                phase: Phase::Operations,
+                first_player: 0,
+                active: 0,
+                actions_taken: 0,
+                limit: None,
+                bonus_turns: None,
+            },
             battles: vec![],
+            seed: 0x9E37_79B9_7F4A_7C15,
             next_card: 0,
+            turns_begun: 0,
         }
     }
 
@@ -345,7 +409,7 @@ impl Game {
     /// Whether no action has been taken yet this Operations turn
     /// (`operationAllowed` for movement).
     pub fn first_action(&self) -> bool {
-        self.actions_taken == 0
+        self.round.actions_taken == 0
     }
 
     /// `executeMove`: the group leaves its hex, and joins the seat's units on `hex`.
@@ -385,11 +449,178 @@ impl Game {
         }
     }
 
-    /// Ends the current Operations turn (`nextOperationsPlayer`). Turn order is not
-    /// ported, so no seat takes the next turn.
+    /// Ends the current Operations turn (`nextOperationsPlayer`): turn order says who
+    /// takes the next one.
     pub fn end_turn(&mut self) {
-        self.turn = None;
-        self.actions_taken = 0;
+        self.run(StepKind::TurnOrder);
+    }
+
+    /// Takes one of the round's steps.
+    pub fn run(&mut self, step: StepKind) {
+        let effect = self.rules.step(step).effect;
+        effect(self);
+    }
+
+    /// Every seat at the table, in seat order.
+    pub fn seats(&self) -> Range<Seat> {
+        0..self.players.len()
+    }
+
+    /// The seat after `seat`, wrapping round the table.
+    pub fn seat_after(&self, seat: Seat) -> Seat {
+        (seat + 1) % self.players.len()
+    }
+
+    /// The first faction after `seat`, in seat order, that has not passed: `seat`
+    /// itself when every other faction has passed, and none when every faction has
+    /// (`startOperationsTurn`).
+    pub fn next_in_operations(&self, seat: Seat) -> Option<Seat> {
+        let n = self.players.len();
+        (1..=n)
+            .map(|step| (seat + step) % n)
+            .find(|&next| !self.players[next].passed)
+    }
+
+    /// Begins the seat's Operations turn, with at most `limit` actions
+    /// (`startOperationsTurn`).
+    pub fn start_turn(&mut self, seat: Seat, limit: Option<u32>) {
+        self.round.active = seat;
+        self.round.actions_taken = 0;
+        self.round.limit = limit;
+        self.turns_begun += 1;
+    }
+
+    /// Begins the seat's Buy turn (`startBuyPhase`). The Operations turn it passed
+    /// on keeps its count of actions.
+    pub fn start_buy(&mut self, seat: Seat) {
+        self.round.phase = Phase::Buy;
+        self.round.active = seat;
+        self.turns_begun += 1;
+    }
+
+    /// Whether it is the seat's Operations turn, and it has not passed.
+    pub fn taking_turn(&self, seat: Seat) -> bool {
+        self.round.phase == Phase::Operations
+            && self.round.active == seat
+            && self.players.get(seat).is_some_and(|p| !p.passed)
+    }
+
+    /// Whether the seat may take an action now: it is its Operations turn, below the
+    /// turn's limit (`operationAllowed`).
+    pub fn may_act(&self, seat: Seat) -> bool {
+        self.taking_turn(seat)
+            && self
+                .round
+                .limit
+                .is_none_or(|limit| self.round.actions_taken < limit)
+    }
+
+    /// Whether it is the seat's Buy turn.
+    pub fn buying(&self, seat: Seat) -> bool {
+        self.round.phase == Phase::Buy && self.round.active == seat
+    }
+
+    /// `completeAction`: one more action on the current Operations turn. A
+    /// movement action ends the turn, and so does reaching the turn's limit. The
+    /// ported orders and commands count their own; this is for actions this crate
+    /// does not port.
+    pub fn complete_action(&mut self, movement: bool) {
+        if movement {
+            self.end_turn();
+        } else {
+            self.count_action();
+        }
+    }
+
+    /// One more action on the current Operations turn; a bonus turn ends at its
+    /// limit.
+    fn count_action(&mut self) {
+        self.round.actions_taken += 1;
+        if self
+            .round
+            .limit
+            .is_some_and(|limit| self.round.actions_taken >= limit)
+        {
+            self.end_turn();
+        }
+    }
+
+    /// Bonus turns the seat has still to come.
+    pub fn bonus_turns_left(&self, seat: Seat) -> u32 {
+        match self.round.bonus_turns {
+            Some((owner, left)) if owner == seat => left,
+            _ => 0,
+        }
+    }
+
+    /// Gives the seat `count` bonus turns, to follow the turn it is on.
+    pub fn grant_bonus_turns(&mut self, seat: Seat, count: u32) {
+        self.round.bonus_turns = Some((seat, count));
+    }
+
+    /// Uses up one of the seat's bonus turns.
+    pub fn use_bonus_turn(&mut self, seat: Seat) {
+        if let Some((owner, left)) = &mut self.round.bonus_turns
+            && *owner == seat
+        {
+            *left = left.saturating_sub(1);
+        }
+    }
+
+    /// The seat gives up any bonus turns it has left.
+    pub fn give_up_bonus_turns(&mut self, seat: Seat) {
+        if self
+            .round
+            .bonus_turns
+            .is_some_and(|(owner, _)| owner == seat)
+        {
+            self.round.bonus_turns = None;
+        }
+    }
+
+    /// Production (`produceAll`). It is not ported: resources are unchanged.
+    pub fn produce(&mut self) {}
+
+    /// Whether the game has ended. Scoring and victory are not ported, so no game
+    /// ends.
+    pub fn game_over(&self) -> bool {
+        false
+    }
+
+    /// The seat's hand and cards in play go to its discard (`cleanupRound`).
+    pub fn discard_hand_and_play(&mut self, seat: Seat) {
+        let player = &mut self.players[seat];
+        player.discard.append(&mut player.hand);
+        player.discard.append(&mut player.in_play);
+    }
+
+    /// `drawCards`: the seat draws up to `count` cards from the top of its deck. An
+    /// empty deck is first refilled by shuffling the discard pile into it; with
+    /// both empty, the draw stops.
+    pub fn draw(&mut self, seat: Seat, count: u32) {
+        for _ in 0..count {
+            if self.players[seat].deck.is_empty() && !self.players[seat].discard.is_empty() {
+                let mut cards = std::mem::take(&mut self.players[seat].discard);
+                self.shuffle(&mut cards);
+                self.players[seat].deck = cards;
+            }
+            let player = &mut self.players[seat];
+            let Some(card) = player.deck.pop() else {
+                break;
+            };
+            player.hand.push(card);
+        }
+    }
+
+    /// Shuffles `cards` with this crate's own generator (xorshift64*).
+    fn shuffle(&mut self, cards: &mut [HeldCard]) {
+        for i in (1..cards.len()).rev() {
+            self.seed ^= self.seed >> 12;
+            self.seed ^= self.seed << 25;
+            self.seed ^= self.seed >> 27;
+            let roll = self.seed.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 33;
+            cards.swap(i, (roll % (i as u64 + 1)) as usize);
+        }
     }
 
     /// Prestige from held Colonies (part of `prestigeBreakdown`).
@@ -481,7 +712,7 @@ impl Game {
         let Some(player) = self.players.get(seat) else {
             return vec![];
         };
-        if self.turn != Some(seat) {
+        if !self.may_act(seat) {
             return vec![];
         }
         let mut plays = vec![];
@@ -527,30 +758,116 @@ impl Game {
         }
     }
 
+    /// Every command the seat may give now: one entry per command, and for one played
+    /// with a card, per card that plays it.
+    pub fn legal_commands(&self, seat: Seat) -> Vec<Action> {
+        let Some(player) = self.players.get(seat) else {
+            return vec![];
+        };
+        let mut actions = vec![];
+        for command in &self.rules.commands {
+            if !(command.condition)(self, seat) {
+                continue;
+            }
+            let action = |card| Action::Command {
+                command: command.kind,
+                card,
+            };
+            match command.card {
+                None => actions.push(action(None)),
+                Some(card) => actions.extend(
+                    player
+                        .hand
+                        .iter()
+                        .filter(|h| h.card.plays(card))
+                        .map(|h| action(Some(h.id.clone()))),
+                ),
+            }
+        }
+        actions
+    }
+
+    /// Every action the seat may take now: its orders, then its commands.
+    pub fn legal_actions(&self, seat: Seat) -> Vec<Action> {
+        let mut actions: Vec<Action> = self
+            .legal_orders(seat)
+            .into_iter()
+            .map(Action::Order)
+            .collect();
+        actions.extend(self.legal_commands(seat));
+        actions
+    }
+
+    /// Takes an order or gives a command. Refuses anything
+    /// [`Game::legal_actions`] does not list.
+    pub fn act(&mut self, seat: Seat, action: &Action) -> Result<(), String> {
+        match action {
+            Action::Order(play) => self.play(seat, play),
+            Action::Command { command, card } => self.command(seat, *command, card.as_deref()),
+        }
+    }
+
     /// Gives an order: the card goes from hand to in play, the cost is paid, then the
-    /// order's effect happens. The order counts as one of the turn's actions
-    /// (`completeAction`); a turn takes any number of them unless a Move ends it.
-    /// Refuses anything [`Game::legal_orders`] does not list.
+    /// order's effect happens. Unless the effect ended the turn, as a Move does, the
+    /// order counts as one of the turn's actions (`completeAction`): a turn takes any
+    /// number of them, and a bonus turn ends at its limit. Refuses anything
+    /// [`Game::legal_orders`] does not list.
     pub fn play(&mut self, seat: Seat, play: &Play) -> Result<(), String> {
         if !self.legal_orders(seat).contains(play) {
             return Err(format!("Illegal order: {play:?}"));
         }
         let order = self.rules.order(play.order).clone();
         let player = &mut self.players[seat];
-        let index = player
-            .hand
-            .iter()
-            .position(|h| h.id == play.card)
-            .expect("a legal order's card is in hand");
-        let card = player.hand.remove(index);
+        let card = take_card(player, &play.card);
         player.in_play.push(card);
         pay(&mut player.resources, &order.cost);
+        let turn = self.turns_begun;
         (order.effect)(self, seat, play);
-        if self.turn == Some(seat) {
-            self.actions_taken += 1;
+        if self.turns_begun == turn {
+            self.count_action();
         }
         Ok(())
     }
+
+    /// Gives a command. One played with a card puts it in play and, unless its effect
+    /// ended the turn, counts as one of the turn's actions; the others are not
+    /// actions. Refuses anything [`Game::legal_commands`] does not list.
+    pub fn command(
+        &mut self,
+        seat: Seat,
+        command: CommandKind,
+        card: Option<&str>,
+    ) -> Result<(), String> {
+        let action = Action::Command {
+            command,
+            card: card.map(str::to_string),
+        };
+        if !self.legal_commands(seat).contains(&action) {
+            return Err(format!("Illegal command: {action:?}"));
+        }
+        let effect = self.rules.command(command).effect;
+        if let Some(id) = card {
+            let player = &mut self.players[seat];
+            let card = take_card(player, id);
+            player.in_play.push(card);
+        }
+        let turn = self.turns_begun;
+        effect(self, seat);
+        if card.is_some() && self.turns_begun == turn {
+            self.count_action();
+        }
+        Ok(())
+    }
+}
+
+/// Takes the card with this id from the player's hand.
+fn take_card(player: &mut Player, id: &str) -> HeldCard {
+    let index = player
+        .hand
+        .iter()
+        .position(|h| h.id == id)
+        .expect("a legal action's card is in hand");
+    player.hand.remove(index)
 }
 
 fn pay(stock: &mut Resources, price: &Cost) {

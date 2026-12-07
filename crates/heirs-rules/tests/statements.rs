@@ -1,8 +1,8 @@
 //! The printed rulebook's statements, checked against the engine, and `rules.rs`
 //! checked against the canonical rulebook (`prototypes/galactic-reach/rulebook.html`).
 use heirs_rules::{
-    Building, Card, Cluster, Cost, Game, Group, HeldCard, Hex, OrderKind, Play, Resource,
-    Resources, Ruleset, Site, Unit, Units, fill,
+    Action, Building, Card, Cluster, CommandKind, Cost, Game, Group, HeldCard, Hex, OrderKind,
+    Phase, Play, Resource, Resources, Rule, Ruleset, Site, StepKind, Unit, Units, fill,
 };
 
 const RICH: Resources = Resources::FREE.matter(20).energy(20).life(20).data(20);
@@ -68,7 +68,7 @@ fn table() -> Game {
     game.players[0].resources = RICH;
     hold(&mut game, 0, Card::Colonize, "colonize-1");
     hold(&mut game, 0, Card::Construct, "construct-1");
-    game.turn = Some(0);
+    game.round.active = 0;
     game
 }
 
@@ -468,7 +468,7 @@ fn orders_need_their_card_and_the_turn() {
         "Construct II is not ported"
     );
     hold(&mut game, 0, Card::Construct, "construct-1");
-    game.turn = Some(1);
+    game.round.active = 1;
     assert!(game.legal_orders(0).is_empty(), "not seat 0's turn");
 }
 
@@ -777,11 +777,11 @@ fn movement_is_the_turns_only_action() {
         "A turn without a Move may give any number of other orders",
     );
 
-    // A Move ends the turn.
+    // A Move ends the turn: the next faction takes its turn.
     let mut game = moving_table();
     place(&mut game, SPACE, 0, ESCORTED);
     make_move(&mut game, "move-1", SPACE, ESCORTED, SPACE);
-    assert_eq!(game.turn, None);
+    assert_eq!(game.round.active, 1);
     assert!(game.legal_orders(0).is_empty());
 
     // After another order, no Move; other orders go on with no limit.
@@ -805,8 +805,283 @@ fn movement_is_the_turns_only_action() {
         );
         play(&mut game, OrderKind::BuildHarvester, beside);
     }
-    assert_eq!(game.turn, Some(0), "the turn is still open");
-    assert_eq!(game.actions_taken, 1 + builds as u32);
+    assert_eq!(game.round.active, 0, "the turn is still open");
+    assert_eq!(game.round.actions_taken, 1 + builds as u32);
+}
+
+// Rounds and turns.
+
+fn flat(text: String) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn step_says(kind: StepKind, statement: &str) {
+    let rules = Ruleset::standard();
+    let text = flat(fill(rules.step(kind), &rules).unwrap());
+    assert!(
+        text.contains(statement),
+        "{kind:?} does not say {statement:?}:\n{text}"
+    );
+}
+
+fn command_says(kind: CommandKind, statement: &str) {
+    let rules = Ruleset::standard();
+    let text = flat(fill(rules.command(kind), &rules).unwrap());
+    assert!(
+        text.contains(statement),
+        "{kind:?} does not say {statement:?}:\n{text}"
+    );
+}
+
+/// Whether the seat may give the command now.
+fn may(game: &Game, seat: usize, kind: CommandKind) -> bool {
+    game.legal_commands(seat)
+        .iter()
+        .any(|a| matches!(a, Action::Command { command, .. } if *command == kind))
+}
+
+/// Gives a command that is played without a card.
+fn give(game: &mut Game, seat: usize, kind: CommandKind) {
+    game.command(seat, kind, None)
+        .unwrap_or_else(|e| panic!("seat {seat}: {e}"));
+}
+
+/// The seat takes an action this crate does not port, such as a trade offer.
+fn act(game: &mut Game, seat: usize) {
+    assert_eq!(game.round.active, seat);
+    game.complete_action(false);
+}
+
+fn ids(cards: &[HeldCard]) -> Vec<String> {
+    cards.iter().map(|h| h.id.clone()).collect()
+}
+
+#[test]
+fn turns_go_round_in_seat_order_from_the_first_player() {
+    step_says(
+        StepKind::TurnOrder,
+        "From the first player, factions take Operations turns in seat order",
+    );
+    step_says(
+        StepKind::TurnOrder,
+        "A faction that has passed is skipped: play resumes with the next faction still in Operations",
+    );
+    command_says(
+        CommandKind::EndTurn,
+        "After at least one action, you may end your Operations turn and stay in Operations",
+    );
+
+    let mut game = Game::new(Ruleset::standard(), 4);
+    game.round.first_player = 2;
+    game.round.active = 2;
+    assert!(
+        !may(&game, 2, CommandKind::EndTurn),
+        "End turn needs an action first"
+    );
+    assert!(may(&game, 2, CommandKind::Pass));
+    act(&mut game, 2);
+    act(&mut game, 2);
+    assert_eq!(game.round.active, 2, "any number of actions");
+    give(&mut game, 2, CommandKind::EndTurn);
+    assert_eq!((game.round.active, game.round.actions_taken), (3, 0));
+    give(&mut game, 3, CommandKind::Pass);
+    give(&mut game, 3, CommandKind::FinishBuy);
+    for seat in [0, 1, 2] {
+        assert_eq!(game.round.active, seat);
+        act(&mut game, seat);
+        give(&mut game, seat, CommandKind::EndTurn);
+    }
+    assert_eq!(game.round.active, 0, "seat 3 has passed");
+    assert_eq!(game.round.number, 1);
+}
+
+#[test]
+fn passing_starts_your_buy_turn_at_once() {
+    command_says(
+        CommandKind::Pass,
+        "At any point in your Operations turn you may pass instead of another action",
+    );
+    command_says(
+        CommandKind::Pass,
+        "You leave Operations for the rest of the round",
+    );
+    command_says(CommandKind::Pass, "take your Buy turn at once");
+    command_says(
+        CommandKind::FinishBuy,
+        "play resumes with the next faction still in Operations. You cannot return to Operations this round",
+    );
+
+    let mut game = table();
+    own(&mut game, CENTER, 0, true, None);
+    play(&mut game, OrderKind::BuildHarvester, CENTER.neighbours()[0]);
+    give(&mut game, 0, CommandKind::Pass);
+    assert_eq!((game.round.phase, game.round.active), (Phase::Buy, 0));
+    assert!(game.players[0].passed);
+    assert!(game.legal_orders(0).is_empty(), "no orders on a Buy turn");
+    assert_eq!(
+        game.legal_commands(0),
+        vec![Action::Command {
+            command: CommandKind::FinishBuy,
+            card: None
+        }]
+    );
+    assert!(!may(&game, 1, CommandKind::FinishBuy), "not seat 1's Buy");
+    give(&mut game, 0, CommandKind::FinishBuy);
+    assert_eq!(
+        (game.round.phase, game.round.active),
+        (Phase::Operations, 1)
+    );
+    assert!(game.legal_actions(0).is_empty(), "seat 0 has passed");
+}
+
+#[test]
+fn the_round_ends_with_cleanup_and_the_next_hand() {
+    let n = Ruleset::standard().numbers;
+    step_says(
+        StepKind::Round,
+        "Every round runs Produce, Operations, Buy, then Cleanup & draw",
+    );
+    step_says(
+        StepKind::Round,
+        "nobody has passed yet, and the first player takes the first turn",
+    );
+    step_says(
+        StepKind::CleanupDraw,
+        "After the last Buy, hands and cards in play go to discard",
+    );
+    step_says(
+        StepKind::CleanupDraw,
+        &format!(
+            "everyone draws {}, and the first player moves one seat on",
+            n.hand_size
+        ),
+    );
+    step_says(
+        StepKind::CleanupDraw,
+        "Whenever you must draw from an empty deck, shuffle your discard pile into a new deck",
+    );
+
+    // Rules #cleanup-draw's example: seat 0 finishes Buy holding a Move, with a
+    // Construct in play and one card left in its deck. Seat 1's deck is full.
+    let mut game = Game::new(Ruleset::standard(), 2);
+    let card = |id: &str, card| HeldCard {
+        id: id.into(),
+        card,
+    };
+    game.players[0].hand = vec![card("move-1", Card::Move)];
+    game.players[0].in_play = vec![card("construct-1", Card::Construct)];
+    game.players[0].deck = vec![card("construct-2", Card::Construct)];
+    game.players[0].discard = (1..=4)
+        .map(|i| card(&format!("bought-{i}"), Card::Other))
+        .collect();
+    game.players[1].deck = (1..=8)
+        .map(|i| card(&format!("deck-{i}"), Card::Other))
+        .collect();
+    let top: Vec<String> = ids(&game.players[1].deck)
+        .into_iter()
+        .rev()
+        .take(n.hand_size as usize)
+        .collect();
+    for seat in [0, 1] {
+        give(&mut game, seat, CommandKind::Pass);
+        assert_eq!(game.round.number, 1, "seat {seat}'s Buy comes first");
+        give(&mut game, seat, CommandKind::FinishBuy);
+    }
+
+    assert_eq!(game.round.number, 2);
+    assert_eq!(game.round.first_player, 1, "one seat on");
+    assert_eq!(
+        (game.round.phase, game.round.active),
+        (Phase::Operations, 1)
+    );
+    assert!(game.players.iter().all(|p| !p.passed));
+    let player = &game.players[0];
+    assert_eq!(player.hand.len(), n.hand_size as usize);
+    assert_eq!(player.hand[0].id, "construct-2", "the last deck card first");
+    assert!(player.in_play.is_empty() && player.discard.is_empty());
+    let mut every: Vec<String> = ids(&player.hand);
+    every.extend(ids(&player.deck));
+    every.sort();
+    assert_eq!(
+        every,
+        [
+            "bought-1",
+            "bought-2",
+            "bought-3",
+            "bought-4",
+            "construct-1",
+            "construct-2",
+            "move-1"
+        ],
+        "the discard, hand and play reshuffled into the deck"
+    );
+    assert_eq!(ids(&game.players[1].hand), top, "the top of the deck");
+}
+
+#[test]
+fn hourglass_grants_bonus_turns_of_one_card() {
+    let n = Ruleset::standard().numbers;
+    command_says(
+        CommandKind::Hourglass,
+        "Once per round, play Hourglass of Two Suns as an action on your Operations turn. It ends your turn",
+    );
+    command_says(
+        CommandKind::Hourglass,
+        &format!(
+            "then you take {} bonus turns in a row, each limited to {} card",
+            n.bonus_turns, n.bonus_turn_limit
+        ),
+    );
+    command_says(
+        CommandKind::Hourglass,
+        "A movement card may be a bonus turn's only action",
+    );
+    step_says(
+        StepKind::TurnOrder,
+        "Bonus turns from Hourglass of Two Suns come first, one after another",
+    );
+    command_says(CommandKind::Pass, "give up any bonus turns you have left");
+
+    let hourglass = |game: &mut Game, id: &str| {
+        game.command(0, CommandKind::Hourglass, Some(id))
+            .unwrap_or_else(|e| panic!("{e}"));
+    };
+    let mut game = moving_table();
+    let [a, b, ..] = CENTER.neighbours();
+    own(&mut game, CENTER, 0, true, None);
+    hold(&mut game, 0, Card::Construct, "construct-2");
+    hold(&mut game, 0, Card::Hourglass, "hourglass-1");
+    place(&mut game, SPACE, 0, fleets(1));
+
+    // After an ordinary action, Hourglass ends the turn.
+    play(&mut game, OrderKind::BuildHarvester, a);
+    hourglass(&mut game, "hourglass-1");
+    assert_eq!(game.players[0].in_play.last().unwrap().id, "hourglass-1");
+    let bonus = (0, 0, Some(n.bonus_turn_limit));
+    let turn = |g: &Game| (g.round.active, g.round.actions_taken, g.round.limit);
+    assert_eq!(turn(&game), bonus, "the first bonus turn");
+    assert!(!may(&game, 0, CommandKind::EndTurn));
+    play(&mut game, OrderKind::BuildHarvester, b);
+    assert_eq!(turn(&game), bonus, "the second bonus turn");
+    make_move(&mut game, "move-1", SPACE, fleets(1), SPACE.neighbours()[0]);
+    assert_eq!(turn(&game), (1, 0, None), "then the next faction");
+    assert_eq!(game.round.bonus_turns, None);
+
+    // Once per round.
+    act(&mut game, 1);
+    give(&mut game, 1, CommandKind::EndTurn);
+    hold(&mut game, 0, Card::Hourglass, "hourglass-2");
+    assert!(!may(&game, 0, CommandKind::Hourglass), "once per round");
+    game.round.number += 1;
+    assert!(may(&game, 0, CommandKind::Hourglass), "the next round");
+
+    // Passing gives up the bonus turns left.
+    hourglass(&mut game, "hourglass-2");
+    assert_eq!(turn(&game), bonus);
+    give(&mut game, 0, CommandKind::Pass);
+    assert_eq!(game.round.bonus_turns, None);
+    give(&mut game, 0, CommandKind::FinishBuy);
+    assert_eq!(turn(&game), (1, 0, None));
 }
 
 // The canonical rulebook agrees with rules.rs.
@@ -942,13 +1217,54 @@ fn the_canonical_rulebook_states_the_same_movement() {
 }
 
 #[test]
-fn every_order_cites_a_section_the_canonical_rulebook_has() {
-    for order in &Ruleset::standard().orders {
+fn the_canonical_rulebook_states_the_same_rounds_and_turns() {
+    let n = Ruleset::standard().numbers;
+    let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    // #round
+    says("Every round runs Produce, Operations, Buy, then Cleanup &amp; draw.".into());
+    says("<strong>Buy</strong>Passing starts your own Buy turn at once. Then play resumes with the next faction still in Operations.".into());
+    says(format!(
+        "everyone draws {} and the first player moves one seat on.",
+        n.hand_size
+    ));
+    says("Once you pass, you cannot return to Operations that round.".into());
+    // #operations-actions
+    says("After any action, keep playing or choose <strong>End turn</strong> to stay in Operations for your next turn. <strong>Pass &amp; buy</strong> instead leaves Operations for the rest of the round.".into());
+    // #cleanup-draw
+    says(format!(
+        "You draw your next {} cards at the end of the round",
+        WORDS[n.hand_size as usize]
+    ));
+    says("Whenever you must draw from an empty deck, shuffle your discard pile into a new deck. No hand is drawn after the game ends.".into());
+    says(format!(
+        "You draw your last deck card, shuffle your discard, this round’s purchases included, into a new deck, and draw {} more.",
+        WORDS[n.hand_size as usize - 1]
+    ));
+    // #buy
+    says("Choose <strong>Finish Buy</strong> when you are done; you cannot return to Operations this round.".into());
+    // #relic-chains
+    says(format!(
+        "Playing Hourglass ends your ordinary turn, then grants exactly {} {}-card bonus turns, each limited to {} card even though normal turns have no action limit.",
+        WORDS[n.bonus_turns as usize],
+        WORDS[n.bonus_turn_limit as usize],
+        WORDS[n.bonus_turn_limit as usize]
+    ));
+    says("a movement card may be the sole action of a bonus turn".into());
+}
+
+#[test]
+fn every_rule_cites_a_section_the_canonical_rulebook_has() {
+    let rules = Ruleset::standard();
+    let cited = rules
+        .steps
+        .iter()
+        .map(|r| (r.name(), r.section()))
+        .chain(rules.commands.iter().map(|r| (r.name(), r.section())))
+        .chain(rules.orders.iter().map(|r| (r.name(), r.section())));
+    for (name, section) in cited {
         assert!(
-            RULEBOOK.contains(&format!("id=\"{}\"", order.section)),
-            "{}: no #{} in rulebook.html",
-            order.name,
-            order.section
+            RULEBOOK.contains(&format!("id=\"{section}\"")),
+            "{name}: no #{section} in rulebook.html"
         );
     }
 }
