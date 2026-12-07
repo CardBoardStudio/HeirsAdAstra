@@ -3388,6 +3388,40 @@ fn echoes_returns_up_to_two_cards_from_play() {
 }
 
 #[test]
+fn echoes_reaches_cards_in_play_which_no_draw_can() {
+    deal_says(
+        DecisionKind::EchoesOfTheFirstDawn,
+        "It reaches cards in play, which no draw can: a level I starter it returns may be converted again.",
+    );
+    assert!(RULEBOOK.contains(
+        "No draw can reach them, and only Echoes of the First Dawn returns them to your hand"
+    ));
+    assert!(!RULEBOOK.contains("No draw or recovery effect can reach them"));
+    // A converted Move comes back to the hand, and converts again.
+    let mut game = table();
+    game.players[0].resources = Resources::FREE;
+    hold(&mut game, 0, Card::Move, "move-1");
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::EchoesOfTheFirstDawn, "firstDawnEchoes-1"));
+    let convert = Choice::Convert {
+        card: "move-1".into(),
+    };
+    deal(&mut game, 0, convert.clone());
+    deal(
+        &mut game,
+        0,
+        Choice::Echoes {
+            card: "firstDawnEchoes-1".into(),
+            returned: vec!["move-1".into()],
+        },
+    );
+    assert!(deals(&game, 0, DecisionKind::Convert).contains(&convert));
+    deal(&mut game, 0, convert);
+    assert_eq!(game.players[0].resources, Resources::FREE.energy(2));
+}
+
+#[test]
 fn omniscient_chorus_locates_every_relic_then_is_trashed() {
     let n = Ruleset::standard().numbers;
     command_says(

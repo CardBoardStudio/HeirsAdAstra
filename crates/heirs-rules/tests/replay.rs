@@ -3114,6 +3114,30 @@ fn move_three_agrees_in_both_engines() {
     assert_eq!(both.ours.players[seat].deck.len(), deck - 1, "it drew");
 }
 
+/// Rules #gaining-cards and #relic-chains: Echoes of the First Dawn returns a
+/// converted Move from in play to the hand, where it converts again. Checked on the
+/// JavaScript engine itself, resumed from a dealt table, against this crate.
+#[test]
+fn echoes_returns_a_converted_starter_in_both_engines() {
+    let (snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("firstDawnEchoes", "firstDawnEchoes-900"),
+    ]);
+    let mut both = Both::new(&snapshot);
+    let converting = |a: &Value| kind(a) == "resource" && a["card"] == "move-900";
+    both.step("a Move converted", converting);
+    both.step("Echoes returns it", |a| {
+        relic_named("echoes")(a) && a["cards"] == json!(["move-900"])
+    });
+    both.step("converted again", converting);
+    assert!(
+        both.ours.players[seat]
+            .in_play
+            .iter()
+            .any(|h| h.id == "move-900")
+    );
+}
+
 /// Rules #relic-purchases and #relic-capacity where the recorded games rarely go:
 /// Keepers' Archive buys a face-up card for less, Oracle of the Unmade buys one from
 /// a deck into the hand, and a Prismatic Reservoir draft moves capacity and is

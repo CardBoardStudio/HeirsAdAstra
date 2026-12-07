@@ -1389,7 +1389,8 @@ crate::decisions! {
     /// Echoes of the First Dawn. As an Operations action, play it to return up to
     /// {echoes_returns} other cards from your In play pile to your hand, or none.
     /// Upgraded starters and relics may return, never Echoes itself, a card in your
-    /// Storage pile or one in your discard. Echoes stays in play.
+    /// Storage pile or one in your discard. Echoes stays in play. It reaches cards in
+    /// play, which no draw can: a level I starter it returns may be converted again.
     EchoesOfTheFirstDawn {
         section: "relic-chains",
         chapter: Chapter::Cards,
