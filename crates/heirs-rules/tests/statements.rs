@@ -5908,6 +5908,24 @@ fn bank_exchanges_are_planned_greedily_within_the_limits() {
     );
 }
 
+#[test]
+fn an_exchange_card_to_play_holds_a_buy_turn_open() {
+    let sentence = "An exchange card you could play holds your Buy turn open";
+    assert!(RULEBOOK.contains(sentence), "rulebook.html: {sentence:?}");
+    step_says(StepKind::AutomaticTurn, sentence);
+    let mut game = Game::new(Ruleset::standard(), 2);
+    let card = "barterNetwork-1";
+    hold(&mut game, 0, Card::Design(DesignKind::BarterNetwork), card);
+    give(&mut game, 0, CommandKind::Pass);
+    assert_eq!(automatic(&game, 0), None, "Barter Network to play");
+    let play = Choice::Exchange {
+        card: card.into(),
+        resource: Resource::Life,
+    };
+    game.choose(0, &play).unwrap();
+    assert_eq!(automatic(&game, 0), Some(CommandKind::FinishBuy));
+}
+
 /// A number as the rulebook spells it out, up to sixteen.
 fn spelled(n: usize) -> &'static str {
     const MORE: [&str; 6] = [

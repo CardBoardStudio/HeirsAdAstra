@@ -386,7 +386,8 @@ crate::steps! {
     /// A Buy turn ends when you cannot buy, upgrade or trash anything, and have no
     /// conversion or Buy effect to use. The table also waits when bank exchanges can
     /// fund a purchase, upgrade or trash payment; an exchange that cannot fund any of
-    /// them does not hold Buy open.
+    /// them does not hold Buy open. An exchange card you could play holds your Buy
+    /// turn open too.
     AutomaticTurn {
         section: "automatic-turns",
         effect: |g| g.take_automatic_turn(),
