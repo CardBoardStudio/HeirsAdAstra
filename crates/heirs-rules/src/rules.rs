@@ -1151,7 +1151,9 @@ crate::decisions! {
     /// of enemy ships, anywhere on the map. Your unit limits apply, and at most
     /// {fleets_per_hex} of your Fleets may then stand there. Restoring ships is not
     /// commissioning: they bring no cards, and change neither the battle's outcome
-    /// nor its score.
+    /// nor its score. The ships your side lost are those destroyed fighting on it: a
+    /// Fleet you took with Crown of the Usurper counts, and one taken from you does
+    /// not.
     PhoenixCrucible {
         section: "alien-relics",
         options: |g, seat| match g.deciding(seat, Stage::Aftermath) {

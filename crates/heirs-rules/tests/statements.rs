@@ -2353,6 +2353,65 @@ fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
     assert!(game.battle.is_none(), "the window closed at once");
 }
 
+#[test]
+fn phoenix_crucible_rebuilds_the_ships_destroyed_on_your_side() {
+    decision_says(
+        DecisionKind::PhoenixCrucible,
+        "The ships your side lost are those destroyed fighting on it: a Fleet you took with Crown of the Usurper counts, and one taken from you does not.",
+    );
+    assert!(RULEBOOK.contains(
+        "The ships you lost are those destroyed fighting on your side: a Fleet you took with Crown of the Usurper counts, and one taken from you does not."
+    ));
+    let rebuilt = |game: &Game, seat| -> Vec<Units> {
+        let mut units: Vec<Units> = choices(game, seat)
+            .into_iter()
+            .filter_map(|c| match c {
+                Choice::Phoenix { units, .. } => Some(units),
+                _ => None,
+            })
+            .collect();
+        units.sort();
+        units
+    };
+    let crown = Choice::Crown {
+        card: "crown-1".into(),
+    };
+    // A Settler takes one of two Fleets, which is destroyed fighting for it beside
+    // the other: the Settler's side lost one Fleet.
+    let mut game = moving_table();
+    own(&mut game, MOON, 0, false, Some(Building::Shipyard));
+    place(&mut game, SPACE, 1, units(0, 0, 2));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::CrownOfTheUsurper, "crown-1"));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::PhoenixCrucible, "phoenix-1"));
+    let mut game = attack(&mut game, units(1, 0, 0));
+    game.choose(0, &crown).unwrap();
+    volley(&mut game, Fire, Fire);
+    volley(&mut game, Fire, Fire);
+    assert_eq!(game.battle().stage, Stage::Aftermath);
+    assert_eq!(rebuilt(&game, 0), [units(0, 0, 1)]);
+
+    // Two Fleets take one of the defender's two and destroy the other: the
+    // defender lost one Fleet, not two.
+    let mut game = moving_table();
+    own(&mut game, MOON, 1, false, Some(Building::Shipyard));
+    place(&mut game, SPACE, 1, units(0, 0, 2));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::CrownOfTheUsurper, "crown-1"));
+    game.players[1]
+        .hand
+        .push(relic_card(Relic::PhoenixCrucible, "phoenix-1"));
+    let mut game = attack(&mut game, units(0, 0, 2));
+    game.choose(0, &crown).unwrap();
+    volley(&mut game, Fire, Fire);
+    assert_eq!(game.battle().stage, Stage::Aftermath);
+    assert_eq!(rebuilt(&game, 1), [units(0, 0, 1)]);
+}
+
 // How to win.
 
 /// Two more world centers, beside [`CENTER`] and [`FAR`], for [`scoring_table`].

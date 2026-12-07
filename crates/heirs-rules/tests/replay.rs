@@ -3390,6 +3390,46 @@ fn phoenix_crucible_agrees_in_both_engines() {
     }
 }
 
+/// Rules #alien-relics where the recorded games never go: the ships Phoenix Crucible
+/// rebuilds are those destroyed fighting on its side. A Settler takes one of two
+/// Fleets with Crown of the Usurper, which is destroyed fighting for it; then two
+/// Fleets take one of two and destroy the other, and the defender rebuilds one.
+#[test]
+fn phoenix_crucible_counts_the_ships_destroyed_on_its_side_in_both_engines() {
+    for attacker_holds_it in [true, false] {
+        let (mut snapshot, seat) = dealt_with(&[
+            ("move", "move-900"),
+            ("crownOfTheUsurper", "crownOfTheUsurper-900"),
+        ]);
+        let enemy = (seat + 1) % 4;
+        let keeper = if attacker_holds_it { seat } else { enemy };
+        let state = &mut snapshot["state"];
+        let (hex, from) = open_space(state);
+        let attackers = if attacker_holds_it {
+            (1, 0, 0)
+        } else {
+            (0, 0, 2)
+        };
+        put(state, from, seat, attackers);
+        put(state, hex, enemy, (0, 0, 2));
+        let (_, hexes) = home_world(state, keeper);
+        shipyard_at(state, hexes[0], keeper);
+        let hand = state["players"][keeper]["hand"].as_array_mut().unwrap();
+        hand.push(js_card("phoenixCrucible", "phoenixCrucible-900"));
+        let mut both = Both::new(&snapshot);
+        both.step("the attack", moving_to("move-900", from, hex, attackers));
+        both.step("Crown of the Usurper", battle_relic("crown"));
+        while both.ours.battle().stage != Stage::Aftermath {
+            both.step("Concentrated Fire", committing(FIRE));
+        }
+        assert_eq!(both.ours.battle_actor(), Some(keeper));
+        both.step("Phoenix Crucible", |a| {
+            battle_relic("phoenix")(a) && units_are(a, (0, 0, 1))
+        });
+        assert!(both.ours.battle.is_none());
+    }
+}
+
 /// Rules #victory and #victory-target where the recorded games rarely go: a round
 /// ends with seats 1 and 3 past the table's own target on the same Prestige, and the
 /// tie goes to the most Colonies, then the most stored resources, then the earliest
