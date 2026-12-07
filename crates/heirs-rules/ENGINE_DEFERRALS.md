@@ -29,9 +29,9 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **Rule:** [Your first minute](../../prototypes/galactic-reach/rulebook.html#start); the turn rule itself is [As many actions as you like, or one move](../../prototypes/galactic-reach/rulebook.html#operations-actions).
 - **The rulebook said:** "Take one action. Convert any cards you need, then use one order or offer a trade. Then the next faction acts."
 - **The engine does:** keeps an Operations turn open after each non-movement action, with no limit (`completeAction`), until End turn (`endOperationsTurn`), Pass & buy (`passOperations`) or a Move, which must be the turn's only action.
-- **The rule now:** "Take your turn. Convert any cards you need, then use any number of orders and trade offers, or one move by itself. When your turn ends, the next faction acts." The crate's Move order and End turn command already said so.
+- **The rule now:** "Take your turn. Convert any cards you need, then use any number of non-movement orders and trade offers. A move must be your turn’s first and only action." This is the turn rule of #223. The step no longer says the next faction acts, because once every other faction has passed, the last faction keeps taking Operations turns until it passes too (entry 4). The crate's Move order and End turn command already said so.
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/227
-- **Commit:** e08b591
+- **Commit:** e08b591, then "Rulebook: the first-minute turn states the turn rule of #223", which set the wording above. To revert this case, undo that later commit first.
 
 ## 4. The last faction in Operations takes its turns in a row
 
