@@ -2167,6 +2167,33 @@ fn crown_of_the_usurper_needs_an_enemy_fleet_and_room_for_it() {
 }
 
 #[test]
+fn after_a_crown_a_decisive_victory_needs_an_enemy_fleet_that_remains() {
+    decision_says(
+        DecisionKind::CrownOfTheUsurper,
+        "Destroying every enemy unit that remains still earns a decisive victory if one of them is a Fleet.",
+    );
+    assert!(RULEBOOK.contains(
+        "A Fleet you take no longer counts as the enemy’s: destroying every enemy unit that remains earns a decisive victory only if one of them is a Fleet."
+    ));
+    let crown = [(0, Relic::CrownOfTheUsurper, "crown-1")];
+    let take = |game: &mut Game| {
+        let card = "crown-1".into();
+        game.choose(0, &Choice::Crown { card }).unwrap();
+    };
+    // Two Fleets take the defender's only Fleet, then destroy its Settler: no
+    // decisive victory.
+    let mut game = relic_battle(units(0, 0, 2), units(1, 0, 1), &crown);
+    take(&mut game);
+    volley(&mut game, Fire, Fire);
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, None));
+    // Three take one of two, then destroy the other: a decisive victory.
+    let mut game = relic_battle(units(0, 0, 3), units(0, 0, 2), &crown);
+    take(&mut game);
+    volley(&mut game, Fire, Fire);
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
+}
+
+#[test]
 fn war_song_and_the_silent_hour_are_played_before_a_tactic() {
     let rules = Ruleset::standard();
     let n = rules.numbers;

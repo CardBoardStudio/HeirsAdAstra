@@ -3246,6 +3246,32 @@ fn a_crown_that_takes_the_last_enemy_unit_ends_the_battle_in_both_engines() {
     assert!(ids_of(&both.ours.players[enemy].hand).contains(&"horizonSail-900".to_string()));
 }
 
+/// Rules #relic-timing where the recorded games never go: after Crown of the Usurper,
+/// a decisive victory needs a Fleet among the enemy units that remain. Two Fleets
+/// take a Settler's escort and destroy the Settler: no decisive victory.
+#[test]
+fn after_a_crown_a_decisive_victory_needs_a_remaining_fleet_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("crownOfTheUsurper", "crownOfTheUsurper-900"),
+    ]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 2));
+    put(state, hex, enemy, (1, 0, 1));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "two Fleets attack",
+        moving_to("move-900", from, hex, (0, 0, 2)),
+    );
+    both.step("Crown of the Usurper", battle_relic("crown"));
+    both.step("the attacker commits", committing(FIRE));
+    both.step("the defender commits", committing(FIRE));
+    assert_eq!(ended(&both), (Outcome::AttackerWon, None));
+    assert_eq!(both.ours.players[seat].combat_victories, 0);
+}
+
 /// Rules #relic-timing and #alien-relics where the recorded games never go: the
 /// volley relics. Three Fleets that own Victory Doctrine attack three. The attacker
 /// plays The Silent Hour and Victory Doctrine, so it takes no damage; recovers

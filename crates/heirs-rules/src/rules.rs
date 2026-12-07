@@ -1030,7 +1030,8 @@ crate::decisions! {
     /// take one of the enemy's Fleets still fighting: it fights for you, and stays
     /// yours if it survives. You need fewer than {fleets_per_hex} of your Fleets on
     /// the battle hex and fewer than {fleet_limit} on the map. Taking it earns no
-    /// Prestige.
+    /// Prestige. Destroying every enemy unit that remains still earns a decisive
+    /// victory if one of them is a Fleet.
     CrownOfTheUsurper {
         section: "alien-relics",
         options: |g, seat| match g.deciding(seat, Stage::Opening) {
