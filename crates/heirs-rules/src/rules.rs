@@ -841,8 +841,9 @@ crate::orders! {
 
     /// Worldseed. Play {card} on the center hex of a world nobody owns, with no
     /// Colony or building and nobody's units, and pay {cost}, the price of a Colony:
-    /// found a Colony there without a Settler. It scores {colony_prestige} Prestige
-    /// while you hold it. {card} stays in play until cleanup.
+    /// found a Colony there without a Settler. Founding it surveys that world for
+    /// everyone. It scores {colony_prestige} Prestige while you hold it. {card} stays
+    /// in play until cleanup.
     Worldseed {
         section: "relic-targeting",
         card: Card::Relic(Relic::Worldseed),

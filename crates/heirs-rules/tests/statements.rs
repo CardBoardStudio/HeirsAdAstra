@@ -3945,6 +3945,24 @@ fn worldseed_founds_a_colony_without_a_settler() {
     assert_eq!(ids(&game.players[0].in_play), ["worldseed-1"]);
 }
 
+#[test]
+fn worldseed_surveys_the_world_it_founds_a_colony_on() {
+    says(
+        OrderKind::Worldseed,
+        "Founding it surveys that world for everyone.",
+    );
+    assert!(RULEBOOK.contains(
+        "Pay the normal 3 Life Colony cost. Founding it surveys that world for everyone."
+    ));
+    let mut game = table();
+    game.clusters[2].surveyed_by.clear();
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::Worldseed, "worldseed-1"));
+    play_with(&mut game, OrderKind::Worldseed, FAR, "worldseed-1");
+    assert_eq!(game.clusters[2].surveyed_by, [0, 1]);
+}
+
 // The canonical rulebook agrees with rules.rs.
 
 const RULEBOOK: &str = include_str!("../../../prototypes/galactic-reach/rulebook.html");

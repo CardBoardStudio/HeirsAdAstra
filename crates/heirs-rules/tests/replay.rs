@@ -3250,6 +3250,33 @@ fn the_chorus_and_worldseed_agree_in_both_engines() {
     assert_eq!(both.ours.round.actions_taken, 2);
 }
 
+/// Rules #relic-targeting: founding a Colony with Worldseed surveys that world for
+/// everyone. Checked on the JavaScript engine itself, resumed from a dealt table
+/// where nobody has surveyed the world, against this crate.
+#[test]
+fn worldseed_surveys_its_world_in_both_engines() {
+    let (mut snapshot, _) = dealt_with(&[("worldseed", "worldseed-900")]);
+    let state = &mut snapshot["state"];
+    let (cluster, center) = state["clusters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .find(|(_, c)| {
+            let center = c["center"].as_str().unwrap();
+            c["kind"] == "world"
+                && c["revealedBy"] == json!([])
+                && state["planets"][center]["owner"].is_null()
+        })
+        .map(|(i, c)| (i, c["center"].as_str().unwrap().to_string()))
+        .expect("a world nobody has surveyed");
+    let mut both = Both::new(&snapshot);
+    both.step("Worldseed", move |a| {
+        relic_named("worldseed")(a) && a["destination"] == center
+    });
+    assert_eq!(both.ours.clusters[cluster].surveyed_by, [0, 1, 2, 3]);
+}
+
 /// Rules #market, #market-tiers and #buy where the recorded games rarely go: a
 /// bought card's slot refills in place from its row's deck, and the new card can be
 /// bought too; a row whose deck is empty keeps its slot empty; a military card joins
