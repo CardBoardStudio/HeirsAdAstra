@@ -17,10 +17,11 @@
 //! command is a decision on a turn that names no hex (End turn, Pass & buy, Finish
 //! Buy, and Hourglass of Two Suns, a relic played as an action).
 //!
-//! Battles add two more. A battle's steps are in the battles chapter (begin, escapes,
-//! volleys, losses, the end and a decisive victory); a decision is what a side
-//! chooses in a battle (escape, stay, commit a tactic); and each tactic is a rule of
-//! its own, quoting its `{attack}`, `{shield}`, `{copies}` and `{prestige}`.
+//! Battles add two more. A battle's steps are in the battles chapter (begin, the
+//! opening window, escapes, volleys, losses, the end, a decisive victory and the
+//! after-battle window); a decision is what a side chooses in a battle (play a battle
+//! relic or carry on, escape, stay, commit a tactic); and each tactic is a rule of its
+//! own, quoting its `{attack}`, `{shield}`, `{copies}` and `{prestige}`.
 //!
 //! The market and trade are decisions too, printed in their own chapter: a deal on
 //! resources and cards names its terms, such as the card bought or the resource
@@ -165,6 +166,8 @@ crate::numbers! {
     gravity_reach = 3;
     /// Resources Keepers' Archive takes off a market card's price, in all.
     keepers_discount = 2;
+    /// Most ships Phoenix Crucible rebuilds.
+    phoenix_ships = 3;
 }
 
 crate::steps! {
@@ -309,14 +312,44 @@ crate::steps! {
     /// {explorer_attack} and {explorer_hull}. A defending Shipyard fights too, with
     /// {shipyard_attack} attack and {shipyard_hull} hull; your own Shipyard sits out
     /// an attack you make from it. Each side holds its tactics: the basic ones, plus
-    /// one for each military card its faction owns. Then come the escapes.
+    /// one for each military card its faction owns. Then comes the opening window.
     Battle {
         section: "combat",
         chapter: Chapter::Battles,
         effect: |g| {
             g.muster(Role::Attacker);
             g.muster(Role::Defender);
-            g.run(StepKind::Escapes);
+            g.run(StepKind::Opening);
+        },
+    }
+
+    /// The opening window. Before the escapes, the attacker and then the defender may
+    /// play opening relics from their regular hand, one after another, or carry on.
+    /// A side is asked only while one is open to it: once it carries on, or has none
+    /// to play, its window is closed for the rest of the battle. Crown of the Usurper
+    /// and Eclipse Regalia work for either side; Horizon Sail reinforces only the
+    /// defender. A battle relic stays in play until cleanup. Once both windows close,
+    /// if either side has no pieces left, the battle ends without a volley; otherwise
+    /// the escapes begin.
+    Opening {
+        section: "relic-timing",
+        chapter: Chapter::Battles,
+        effect: |g| {
+            for role in Role::BOTH {
+                if g.opening_relics(role).is_empty() {
+                    g.battle_mut().side_mut(role).relics_done = true;
+                }
+            }
+            let battle = g.battle();
+            if !(battle.attacker.relics_done && battle.defender.relics_done) {
+                return;
+            }
+            if g.side_gone() {
+                g.run(StepKind::BattleEnd);
+            } else {
+                g.battle_mut().stage = Stage::Escapes;
+                g.run(StepKind::Escapes);
+            }
         },
     }
 
@@ -349,7 +382,8 @@ crate::steps! {
     /// a tactic, both are revealed and set aside for the rest of the battle. Each
     /// side deals damage: the attack of all its surviving pieces, plus its tactic's
     /// hits, minus the opponent's shields, never below zero. Both deal it at the same
-    /// time, with the pieces alive at the start of the volley.
+    /// time, with the pieces alive at the start of the volley. A side The Silent Hour
+    /// protects takes none.
     ///
     /// Hits land on Fleets first, then Settlers, then Explorers, then a Shipyard;
     /// within a kind, on the piece with the least hull left. Damage stays on pieces
@@ -368,8 +402,15 @@ crate::steps! {
                 (g.attack(role) + own.attack).saturating_sub(shields)
             };
             // Both sides deal damage at once, from the pieces alive before either lands.
-            let by_attacker = deals(g, Role::Attacker, &attacking, &defending);
-            let by_defender = deals(g, Role::Defender, &defending, &attacking);
+            let mut by_attacker = deals(g, Role::Attacker, &attacking, &defending);
+            let mut by_defender = deals(g, Role::Defender, &defending, &attacking);
+            let battle = g.battle_mut();
+            if std::mem::take(&mut battle.attacker.silent) {
+                by_defender = 0;
+            }
+            if std::mem::take(&mut battle.defender.silent) {
+                by_attacker = 0;
+            }
             g.hit(Role::Defender, by_attacker);
             g.hit(Role::Attacker, by_defender);
             g.run(StepKind::Losses);
@@ -409,7 +450,8 @@ crate::steps! {
     /// {fleets_per_hex} of your Fleets may end up on that hex.
     /// If there is no such hex, they are destroyed. No side ever retreats for being
     /// weaker. A retreat is not a Move, but it still surveys a world or moon it
-    /// reaches. Then a decisive victory is scored, and the battle is over.
+    /// reaches. Then a decisive victory is scored, and the after-battle window
+    /// opens.
     BattleEnd {
         section: "combat",
         chapter: Chapter::Battles,
@@ -446,7 +488,31 @@ crate::steps! {
                 }
             };
             g.run(StepKind::DecisiveVictory);
-            g.end_battle(outcome);
+            let battle = g.battle_mut();
+            battle.outcome = Some(outcome);
+            battle.stage = Stage::Aftermath;
+            g.run(StepKind::Aftermath);
+        },
+    }
+
+    /// The after-battle window. Once the battle is decided, the attacker and then the
+    /// defender may play Phoenix Crucible or carry on, before play resumes; a side is
+    /// asked only when it can play it. Then the battle is over, and the action that
+    /// started it completes.
+    Aftermath {
+        section: "relic-timing",
+        chapter: Chapter::Battles,
+        effect: |g| {
+            for role in Role::BOTH {
+                if g.aftermath_relics(role).is_empty() {
+                    g.battle_mut().side_mut(role).aftermath_done = true;
+                }
+            }
+            let battle = g.battle();
+            if battle.attacker.aftermath_done && battle.defender.aftermath_done {
+                let outcome = battle.outcome.expect("a decided battle has an outcome");
+                g.end_battle(outcome);
+            }
         },
     }
 
@@ -933,6 +999,174 @@ crate::decisions! {
             }
             if g.both_committed() {
                 g.run(StepKind::Volley);
+            }
+        },
+    }
+
+    /// Carry on. In the opening or after-battle window, a side may carry on instead of
+    /// playing a relic. It keeps its cards, and its window closes for the battle.
+    CarryOn {
+        section: "relic-timing",
+        options: |g, seat| {
+            let open = g.deciding(seat, Stage::Opening).or(g.deciding(seat, Stage::Aftermath));
+            open.map(|_| vec![Choice::CarryOn]).unwrap_or_default()
+        },
+        effect: |g, seat, _| {
+            let battle = g.battle_mut();
+            let opening = battle.stage == Stage::Opening;
+            let role = battle.role_of(seat).expect("the seat fights");
+            let side = battle.side_mut(role);
+            if opening {
+                side.relics_done = true;
+                g.run(StepKind::Opening);
+            } else {
+                side.aftermath_done = true;
+                g.run(StepKind::Aftermath);
+            }
+        },
+    }
+
+    /// Crown of the Usurper. In the opening window, attacking or defending, play it to
+    /// take one of the enemy's Fleets still fighting: it fights for you, and stays
+    /// yours if it survives. You need fewer than {fleets_per_hex} of your Fleets on
+    /// the battle hex and fewer than {fleet_limit} on the map. Taking it earns no
+    /// Prestige.
+    CrownOfTheUsurper {
+        section: "alien-relics",
+        options: |g, seat| match g.deciding(seat, Stage::Opening) {
+            Some(role) => g
+                .opening_relics(role)
+                .into_iter()
+                .filter(|c| matches!(c, Choice::Crown { .. }))
+                .collect(),
+            None => vec![],
+        },
+        effect: |g, seat, choice| {
+            if let Choice::Crown { card } = choice {
+                g.into_play(seat, card);
+                g.crown(seat);
+                g.run(StepKind::Opening);
+            }
+        },
+    }
+
+    /// Eclipse Regalia. In the opening window, play it to take one copy of a tactic
+    /// the enemy still holds: only your side may commit it this battle, and it
+    /// returns after the battle.
+    EclipseRegalia {
+        section: "alien-relics",
+        options: |g, seat| match g.deciding(seat, Stage::Opening) {
+            Some(role) => g
+                .opening_relics(role)
+                .into_iter()
+                .filter(|c| matches!(c, Choice::Eclipse { .. }))
+                .collect(),
+            None => vec![],
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Eclipse { ref card, tactic } = choice {
+                g.into_play(seat, card);
+                g.eclipse(seat, tactic);
+                g.run(StepKind::Opening);
+            }
+        },
+    }
+
+    /// Horizon Sail in defense. When attacked, in the opening window, the defender
+    /// may play Horizon Sail to summon a group of its units to the battle hex from up
+    /// to {horizon_reach} hexes away by ordinary hex distance, ignoring routes: any
+    /// number of its Settlers and Fleets together, or of its Explorers. They defend
+    /// with the rest, and at most {fleets_per_hex} of its Fleets may then stand on the
+    /// hex.
+    HorizonSailInDefense {
+        section: "relic-targeting",
+        options: |g, seat| match g.deciding(seat, Stage::Opening) {
+            Some(role) => g
+                .opening_relics(role)
+                .into_iter()
+                .filter(|c| matches!(c, Choice::Reinforce { .. }))
+                .collect(),
+            None => vec![],
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Reinforce {
+                ref card,
+                from,
+                units,
+            } = choice
+            {
+                g.into_play(seat, card);
+                g.reinforce(seat, from, units);
+                g.run(StepKind::Opening);
+            }
+        },
+    }
+
+    /// War-Song of the Hollow Stars. Before committing your tactic for a volley, play
+    /// it to recover one tactic your side has used this battle, so you may commit it
+    /// again. A recovered tactic applies its effect again when replayed, Victory
+    /// Doctrine's Prestige included. It stays in play until cleanup.
+    WarSongOfTheHollowStars {
+        section: "alien-relics",
+        options: |g, seat| match g.deciding(seat, Stage::Volleys) {
+            Some(role) => g
+                .volley_relics(role)
+                .into_iter()
+                .filter(|c| matches!(c, Choice::WarSong { .. }))
+                .collect(),
+            None => vec![],
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::WarSong { ref card, tactic } = choice {
+                g.into_play(seat, card);
+                g.war_song(seat, tactic);
+            }
+        },
+    }
+
+    /// The Silent Hour. Before committing your tactic for a volley, play it: your side
+    /// takes no damage that volley, even from hits that pierce shields, and attacks
+    /// as usual. It stays in play until cleanup.
+    TheSilentHour {
+        section: "alien-relics",
+        options: |g, seat| match g.deciding(seat, Stage::Volleys) {
+            Some(role) => g
+                .volley_relics(role)
+                .into_iter()
+                .filter(|c| matches!(c, Choice::Silence { .. }))
+                .collect(),
+            None => vec![],
+        },
+        effect: |g, seat, choice| {
+            if let Choice::Silence { card } = choice {
+                g.into_play(seat, card);
+                g.silence(seat);
+            }
+        },
+    }
+
+    /// Phoenix Crucible. After the battle, play it to rebuild up to {phoenix_ships}
+    /// ships your side lost in that battle, for free, at one of your Shipyards free
+    /// of enemy ships, anywhere on the map. Your unit limits apply, and at most
+    /// {fleets_per_hex} of your Fleets may then stand there. Restoring ships is not
+    /// commissioning: they bring no cards, and change neither the battle's outcome
+    /// nor its score.
+    PhoenixCrucible {
+        section: "alien-relics",
+        options: |g, seat| match g.deciding(seat, Stage::Aftermath) {
+            Some(role) => g.aftermath_relics(role),
+            None => vec![],
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Phoenix {
+                ref card,
+                to,
+                units,
+            } = choice
+            {
+                g.into_play(seat, card);
+                g.phoenix(seat, to, units);
+                g.run(StepKind::Aftermath);
             }
         },
     }

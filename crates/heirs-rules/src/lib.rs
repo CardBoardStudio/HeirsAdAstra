@@ -32,9 +32,9 @@
 //! the Capacity Module, conversions, the bank, exchange cards, and trade offers. And
 //! it covers cards and relics: playing every market card, Construct II's second
 //! build, the level III starters' draws, Probe and Excavate with the relic row, and
-//! every relic played as an Operations action. And it covers how to win: Prestige,
-//! the victory checked at a round's end, and the game's end. Battle relics are not
-//! ported.
+//! every relic played as an Operations action, and the battle relics in their
+//! windows. And it covers how to win: Prestige, the victory checked at a round's end,
+//! and the game's end.
 
 #[cfg(feature = "adapter")]
 mod adapter;
@@ -311,10 +311,10 @@ impl Card {
     }
 }
 
-/// The sixteen alien relics (`RELIC_CARDS`), one card of each. A relic played as an
-/// Operations action is a rule of its own; the battle relics (War-Song of the Hollow
-/// Stars, Crown of the Usurper, Phoenix Crucible, The Silent Hour, Eclipse Regalia,
-/// and Horizon Sail played in defence) are not ported.
+/// The sixteen alien relics (`RELIC_CARDS`), one card of each. Each is a rule of its
+/// own: played as an Operations action, or in a battle (War-Song of the Hollow Stars,
+/// Crown of the Usurper, Phoenix Crucible, The Silent Hour, Eclipse Regalia, and
+/// Horizon Sail played in defense).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Relic {
     EchoesOfTheFirstDawn,

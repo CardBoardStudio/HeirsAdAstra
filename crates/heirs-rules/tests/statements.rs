@@ -1967,6 +1967,365 @@ fn military_tactics_pierce_shields_and_score_prestige() {
     assert_eq!(game.combat_prestige(0), n.victory_prestige);
 }
 
+// Battle relics.
+
+/// [`moving_table`] where seat 1 defends `defenders` on [`SPACE`], each seat holds
+/// the relics given, and seat 0 attacks with `attackers` from [`NEAR`].
+fn relic_battle(attackers: Units, defenders: Units, relics: &[(usize, Relic, &str)]) -> Game {
+    let mut game = moving_table();
+    place(&mut game, SPACE, 1, defenders);
+    for &(seat, relic, id) in relics {
+        game.players[seat].hand.push(relic_card(relic, id));
+    }
+    attack(&mut game, attackers)
+}
+
+fn choices(game: &Game, seat: usize) -> BTreeSet<Choice> {
+    game.legal_choices(seat).into_iter().collect()
+}
+
+#[test]
+fn the_opening_window_comes_before_the_escapes() {
+    let n = Ruleset::standard().numbers;
+    step_says(
+        StepKind::Opening,
+        "Before the escapes, the attacker and then the defender may play opening relics from their regular hand, one after another, or carry on.",
+    );
+    step_says(
+        StepKind::Opening,
+        "once it carries on, or has none to play, its window is closed for the rest of the battle",
+    );
+    step_says(
+        StepKind::Opening,
+        "Once both windows close, if either side has no pieces left, the battle ends without a volley; otherwise the escapes begin.",
+    );
+    decision_says(
+        DecisionKind::CarryOn,
+        "It keeps its cards, and its window closes for the battle.",
+    );
+    decision_says(
+        DecisionKind::EclipseRegalia,
+        "take one copy of a tactic the enemy still holds",
+    );
+    decision_says(
+        DecisionKind::HorizonSailInDefense,
+        &format!(
+            "to the battle hex from up to {} hexes away by ordinary hex distance",
+            n.horizon_reach
+        ),
+    );
+    // With no relic to play, the window closes at once.
+    let game = battle(units(0, 0, 1), units(0, 0, 1));
+    assert_eq!(game.battle().stage, Stage::Volleys);
+
+    // Seat 0 attacks holding Crown and Eclipse; seat 1 defends holding Horizon Sail,
+    // with a Fleet at its reach and one beyond it.
+    let reach = n.horizon_reach as i32;
+    let afar = Hex::new(SPACE.q + reach, SPACE.r);
+    let beyond = Hex::new(SPACE.q - reach - 1, SPACE.r);
+    let mut game = moving_table();
+    place(&mut game, SPACE, 1, units(1, 0, 2));
+    place(&mut game, afar, 1, units(0, 0, 1));
+    place(&mut game, beyond, 1, units(0, 0, 1));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::CrownOfTheUsurper, "crown-1"));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::EclipseRegalia, "eclipse-1"));
+    game.players[1]
+        .hand
+        .push(relic_card(Relic::HorizonSail, "sail-1"));
+    let mut game = attack(&mut game, units(0, 0, 2));
+    assert_eq!(game.battle().stage, Stage::Opening);
+    assert_eq!(game.battle_actor(), Some(0), "the attacker first");
+    let crown = Choice::Crown {
+        card: "crown-1".into(),
+    };
+    let open = choices(&game, 0);
+    assert!(open.contains(&Choice::CarryOn) && open.contains(&crown));
+    for tactic in [Fire, Screen] {
+        assert!(open.contains(&Choice::Eclipse {
+            card: "eclipse-1".into(),
+            tactic
+        }));
+    }
+    assert!(game.legal_choices(1).is_empty(), "the defender waits");
+
+    // Crown: one of the enemy's Fleets fights for seat 0.
+    game.choose(0, &crown).unwrap();
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, n.fleet_hull); 3]);
+    assert_eq!(
+        (game.units(SPACE, 0).fleet, game.units(SPACE, 1).fleet),
+        (3, 1)
+    );
+    assert_eq!(ids(&game.players[0].in_play), ["move-1", "crown-1"]);
+    // Eclipse: a Concentrated Fire changes sides for the battle.
+    let fire = |game: &Game, role| game.battle().side(role).tactics[&Fire];
+    let (attacking, defending) = (fire(&game, Role::Attacker), fire(&game, Role::Defender));
+    game.choose(
+        0,
+        &Choice::Eclipse {
+            card: "eclipse-1".into(),
+            tactic: Fire,
+        },
+    )
+    .unwrap();
+    assert_eq!(fire(&game, Role::Attacker), attacking + 1);
+    assert_eq!(fire(&game, Role::Defender), defending - 1);
+
+    // Nothing left to play closes the attacker's window: the defender may summon the
+    // Fleet within reach, never the one beyond it.
+    assert_eq!(game.battle_actor(), Some(1));
+    let reinforce = Choice::Reinforce {
+        card: "sail-1".into(),
+        from: afar,
+        units: units(0, 0, 1),
+    };
+    let open = choices(&game, 1);
+    assert!(open.contains(&reinforce));
+    assert!(
+        !open
+            .iter()
+            .any(|c| matches!(c, Choice::Reinforce { from, .. } if *from == beyond))
+    );
+    game.choose(1, &reinforce).unwrap();
+    assert_eq!(game.units(SPACE, 1), units(1, 0, 2));
+    assert_eq!(game.units(afar, 1), Units::default());
+    assert_eq!(
+        left(&game, Role::Defender),
+        [
+            (Fleet, n.fleet_hull),
+            (Fleet, n.fleet_hull),
+            (Settler, n.settler_defending_hull)
+        ]
+    );
+    // Both windows are closed, and there is nothing to escape with.
+    assert_eq!(game.battle().stage, Stage::Volleys);
+
+    // An attacker holding Horizon Sail has nothing to play with it, even with a
+    // Fleet in reach.
+    let mut game = moving_table();
+    place(&mut game, SPACE, 1, units(0, 0, 1));
+    place(&mut game, afar, 0, units(0, 0, 1));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::HorizonSail, "sail-1"));
+    let game = attack(&mut game, units(0, 0, 1));
+    assert_eq!(game.battle().stage, Stage::Volleys);
+}
+
+#[test]
+fn crown_of_the_usurper_needs_an_enemy_fleet_and_room_for_it() {
+    let n = Ruleset::standard().numbers;
+    decision_says(
+        DecisionKind::CrownOfTheUsurper,
+        &format!(
+            "You need fewer than {} of your Fleets on the battle hex and fewer than {} on the map. Taking it earns no Prestige.",
+            n.fleets_per_hex, n.fleet_limit
+        ),
+    );
+    let crowned = |game: &Game| {
+        choices(game, 0)
+            .iter()
+            .any(|c| matches!(c, Choice::Crown { .. }))
+    };
+    let crown = [(0, Relic::CrownOfTheUsurper, "crown-1")];
+    // No enemy Fleet to take.
+    assert!(!crowned(&relic_battle(
+        units(0, 0, 1),
+        units(1, 0, 0),
+        &crown
+    )));
+    // No room on the hex.
+    let full = units(0, 0, n.fleets_per_hex);
+    assert!(!crowned(&relic_battle(full, units(0, 0, 1), &crown)));
+    let one_short = units(0, 0, n.fleets_per_hex - 1);
+    assert!(crowned(&relic_battle(one_short, units(0, 0, 1), &crown)));
+    // No room on the map.
+    let mut game = moving_table();
+    place(&mut game, FAR, 0, units(0, 0, n.fleet_limit - 1));
+    place(&mut game, SPACE, 1, units(0, 0, 1));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::CrownOfTheUsurper, "crown-1"));
+    assert!(!crowned(&attack(&mut game, units(0, 0, 1))));
+
+    // Taking the enemy's last unit ends the battle once both windows close, with no
+    // volley and no Prestige.
+    let mut game = relic_battle(units(0, 0, 1), units(0, 0, 1), &crown);
+    game.choose(
+        0,
+        &Choice::Crown {
+            card: "crown-1".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, None));
+    assert_eq!(game.units(SPACE, 0).fleet, 2);
+    assert_eq!(game.players[0].combat_victories, 0);
+}
+
+#[test]
+fn war_song_and_the_silent_hour_are_played_before_a_tactic() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    decision_says(
+        DecisionKind::WarSongOfTheHollowStars,
+        "Before committing your tactic for a volley, play it to recover one tactic your side has used this battle, so you may commit it again.",
+    );
+    decision_says(
+        DecisionKind::TheSilentHour,
+        "your side takes no damage that volley, even from hits that pierce shields, and attacks as usual",
+    );
+    step_says(
+        StepKind::Volley,
+        "A side The Silent Hour protects takes none.",
+    );
+    // Three Fleets that own Victory Doctrine attack two Fleets that own Phase Lance.
+    let mut game = moving_table();
+    game.players[0].military = vec![TacticKind::VictoryDoctrine];
+    game.players[1].military = vec![TacticKind::PhaseLance];
+    place(&mut game, SPACE, 1, units(0, 0, 2));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::WarSongOfTheHollowStars, "song-1"));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::TheSilentHour, "hour-1"));
+    let mut game = attack(&mut game, units(0, 0, 3));
+    let silence = Choice::Silence {
+        card: "hour-1".into(),
+    };
+    // Nothing used yet: nothing to recover.
+    assert!(
+        !choices(&game, 0)
+            .iter()
+            .any(|c| matches!(c, Choice::WarSong { .. }))
+    );
+    assert!(choices(&game, 0).contains(&silence));
+    game.choose(0, &silence).unwrap();
+    assert!(!choices(&game, 0).contains(&silence), "once a volley");
+    // Phase Lance pierces; The Silent Hour still takes it all.
+    volley(
+        &mut game,
+        TacticKind::VictoryDoctrine,
+        TacticKind::PhaseLance,
+    );
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, n.fleet_hull); 3]);
+    assert!(!game.battle().attacker.silent, "one volley only");
+    // War-Song recovers Victory Doctrine, which then scores twice in the decisive
+    // victory.
+    let song = Choice::WarSong {
+        card: "song-1".into(),
+        tactic: TacticKind::VictoryDoctrine,
+    };
+    assert!(choices(&game, 0).contains(&song));
+    game.choose(0, &song).unwrap();
+    assert!(
+        game.tactics_left(Role::Attacker)
+            .contains(&TacticKind::VictoryDoctrine)
+    );
+    volley(&mut game, TacticKind::VictoryDoctrine, Screen);
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
+    let doctrine = rules.tactic(TacticKind::VictoryDoctrine).prestige;
+    assert_eq!(game.players[0].card_prestige, 2 * doctrine);
+    assert_eq!(
+        ids(&game.players[0].in_play),
+        ["move-1", "hour-1", "song-1"]
+    );
+}
+
+#[test]
+fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
+    let n = Ruleset::standard().numbers;
+    decision_says(
+        DecisionKind::PhoenixCrucible,
+        &format!(
+            "rebuild up to {} ships your side lost in that battle, for free, at one of your Shipyards free of enemy ships",
+            n.phoenix_ships
+        ),
+    );
+    decision_says(
+        DecisionKind::PhoenixCrucible,
+        "they bring no cards, and change neither the battle's outcome nor its score",
+    );
+    step_says(
+        StepKind::Aftermath,
+        "the attacker and then the defender may play Phoenix Crucible or carry on, before play resumes; a side is asked only when it can play it",
+    );
+    // Four Fleets destroy two defending Fleets and two Settlers; the defender holds
+    // Phoenix Crucible and a Shipyard on the moon.
+    let fight = |game: &mut Game| {
+        own(game, MOON, 1, false, Some(Building::Shipyard));
+        place(game, SPACE, 1, units(2, 0, 2));
+        game.players[1]
+            .hand
+            .push(relic_card(Relic::PhoenixCrucible, "phoenix-1"));
+        let mut game = attack(game, units(0, 0, 4));
+        volley(&mut game, Fire, Fire);
+        volley(&mut game, Fire, Fire);
+        game
+    };
+    let mut game = fight(&mut moving_table());
+    assert_eq!(game.battle().stage, Stage::Aftermath);
+    assert_eq!(
+        game.battle_actor(),
+        Some(1),
+        "the attacker has nothing to play"
+    );
+    let rebuilt: BTreeSet<Units> = choices(&game, 1)
+        .into_iter()
+        .filter_map(|c| match c {
+            Choice::Phoenix { to, units, .. } if to == MOON => Some(units),
+            _ => None,
+        })
+        .collect();
+    let expected: BTreeSet<Units> = [(0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1)]
+        .into_iter()
+        .map(|(settler, fleet)| units(settler, 0, fleet))
+        .collect();
+    assert_eq!(
+        rebuilt, expected,
+        "up to three of two Fleets and two Settlers"
+    );
+    assert!(choices(&game, 1).contains(&Choice::CarryOn));
+    game.choose(
+        1,
+        &Choice::Phoenix {
+            card: "phoenix-1".into(),
+            to: MOON,
+            units: units(1, 0, 2),
+        },
+    )
+    .unwrap();
+    assert_eq!(game.units(MOON, 1), units(1, 0, 2));
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
+    assert_eq!(game.round.active, 1, "the Move's turn ended after it");
+    assert!(
+        game.players[1].discard.is_empty(),
+        "no cards come with them"
+    );
+
+    // Unit limits apply: with nine Fleets elsewhere, one more fits.
+    let mut table = moving_table();
+    place(&mut table, FAR, 1, units(0, 0, n.fleet_limit - 1));
+    let game = fight(&mut table);
+    let most = choices(&game, 1)
+        .into_iter()
+        .filter_map(|c| match c {
+            Choice::Phoenix { units, .. } => Some(units.fleet),
+            _ => None,
+        })
+        .max();
+    assert_eq!(most, Some(1));
+    // A Shipyard with enemy ships on it takes none.
+    let mut table = moving_table();
+    place(&mut table, MOON, 0, units(0, 0, 1));
+    let game = fight(&mut table);
+    assert!(game.battle.is_none(), "the window closed at once");
+}
+
 // How to win.
 
 /// Two more world centers, beside [`CENTER`] and [`FAR`], for [`scoring_table`].
@@ -5015,4 +5374,46 @@ fn the_canonical_rulebook_states_the_same_victory() {
     says("<strong>Victory is checked only at the end of a round</strong>, after cleanup. If anyone has reached the target, the highest Prestige wins. Reaching the target mid-round locks nothing in, and there is no round limit. Ties go to the most Colonies, then the most stored resources, then the earliest seat.".into());
     // #cleanup-draw
     says("No hand is drawn after the game ends.".into());
+}
+
+#[test]
+fn the_canonical_rulebook_states_the_same_battle_relics() {
+    let n = Ruleset::standard().numbers;
+    let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    let word = |n: u32| WORDS[n as usize];
+    // #alien-relics
+    says(format!(
+        "Before escapes, either side may take one enemy Fleet. It fights for you and stays yours if it survives. Requires room below {} Fleets here and {} in your faction.",
+        word(n.fleets_per_hex),
+        word(n.fleet_limit)
+    ));
+    says("Before the first tactic commitments, take one unused enemy tactic for this battle. Only you may use that copy; ownership returns after battle.".into());
+    says(format!(
+        "Summon a chosen friendly ship group from within {} hexes to your ships, Colony or Shipyard. You may also play it when attacked, before escapes, to reinforce your defense.",
+        word(n.horizon_reach)
+    ));
+    says("Play during battle, before committing your tactic. Recover one of your tactics used in this battle so you may choose it again.".into());
+    says("Play during battle before committing your tactic. Prevent all damage to your side for that volley; your side attacks normally.".into());
+    says(format!(
+        "After battle, rebuild up to {} ships you lost in that battle at one friendly, enemy-free Shipyard, for free. Component limits apply. Restored ships grant no bundled cards.",
+        word(n.phoenix_ships)
+    ));
+    // #relic-timing
+    says("A battle relic is optional: play it from your regular hand, and it stays in play until cleanup.".into());
+    says("Before escapes, the attacker and then the defender may play opening relics or carry on. In this window Horizon Sail can reinforce only the defender.".into());
+    says(format!(
+        "You need fewer than {} Fleets on the battle hex and fewer than {} of your Fleets on the map. For example, an attacking group of {} cannot take a sixth Fleet. Losing a Fleet later does not reopen the start-of-battle window.",
+        word(n.fleets_per_hex),
+        word(n.fleet_limit),
+        word(n.fleets_per_hex)
+    ));
+    says("War-Song and The Silent Hour are played before your own tactic in any volley. They do not replace the tactic.".into());
+    says("A recovered tactic applies its effect again when replayed, Victory Doctrine’s bonus included.".into());
+    says("The Silent Hour prevents damage even when Phase Lance pierces shields.".into());
+    says("After the battle window closes, the attacker and then the defender may use Phoenix Crucible before play resumes.".into());
+    says("Declining an opening or after-battle window keeps the unused cards.".into());
+    says("If a stolen Fleet was the enemy’s last unit, the battle can end without a volley once both opening windows close. Taking control earns no Prestige".into());
+    // #relic-targeting and #relic-purchases
+    says("played in defense, it may join the battle hex.".into());
+    says("Restoring ships with Phoenix Crucible is not commissioning: it brings no Colonize or Probe cards and changes neither the battle’s outcome nor its score.".into());
 }
