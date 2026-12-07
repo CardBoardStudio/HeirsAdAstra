@@ -1530,11 +1530,12 @@ impl Both {
     }
 
     /// Takes the same decision in both engines, the JavaScript command `pick`
-    /// chooses, after requiring the same legal orders and turn commands; then
-    /// requires the same table and the same turn. At a round's end the cleanup draw
-    /// is compared card by card, and the table that follows holds the next round's
-    /// production. Each engine shuffles with its own random stream, so this crate
-    /// then takes app.js's hands and decks.
+    /// chooses, after requiring the same legal orders and turn commands, or in a
+    /// battle the same choices; then requires the same table, the same battle and
+    /// the same turn, and once a battle is over, the same report. At a round's end
+    /// the cleanup draw is compared card by card, and the table that follows holds
+    /// the next round's production. Each engine shuffles with its own random
+    /// stream, so this crate then takes app.js's hands and decks.
     fn step(&mut self, what: &str, pick: impl Fn(&Value) -> bool) {
         let seat = self.js.active_seat().unwrap();
         assert_eq!(
@@ -1544,6 +1545,12 @@ impl Both {
         );
         let legal = self.js.legal_actions(seat);
         let hand = self.ours.players[seat].hand.clone();
+        let js: BTreeSet<Choice> = legal.iter().filter_map(js_choice).collect();
+        let rust: BTreeSet<Choice> = self.ours.legal_choices(seat).into_iter().collect();
+        assert_eq!(
+            rust, js,
+            "{what}: legal battle choices differ (left: this crate, right: app.js)"
+        );
         let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, &hand)).collect();
         let rust: BTreeSet<Listed> = self
             .ours
@@ -1573,7 +1580,9 @@ impl Both {
             .unwrap_or_else(|| panic!("{what}: app.js lists it"))
             .clone();
         let before = self.ours.clone();
-        if let Some(listed) = js_order(&action, &hand) {
+        if let Some(choice) = js_choice(&action) {
+            self.ours.choose(seat, &choice).unwrap();
+        } else if let Some(listed) = js_order(&action, &hand) {
             let play = self
                 .ours
                 .legal_orders(seat)
@@ -1587,7 +1596,8 @@ impl Both {
         }
         self.js.apply_action(seat, action).unwrap();
 
-        let theirs = live(&table_state(&self.js));
+        let state = table_state(&self.js);
+        let theirs = live(&state);
         if self.ours.round.number != before.round.number {
             compare_cleanup(&before, &self.ours, &theirs, what);
             compare_production(&before, &self.ours, &theirs, what);
@@ -1596,13 +1606,15 @@ impl Both {
                 ours.deck = theirs.deck.clone();
             }
         }
-        let mut differ = vec![];
-        differences(&project(&self.ours), &project(&theirs), "", &mut differ);
-        assert!(
-            differ.is_empty(),
-            "{what}: different tables (this crate, then app.js):\n{}",
-            differ.join("\n")
-        );
+        same_table_and_battle(&self.ours, &theirs, &state, what);
+        if before.battle.is_some() && self.ours.battle.is_none() {
+            let report = self.ours.last_battle.expect("a battle over has a report");
+            assert_eq!(
+                report_view(&report),
+                js_report(&state),
+                "{what}: the battle report (left: this crate, right: app.js)"
+            );
+        }
         assert_eq!(
             turn_of(&self.ours),
             turn_of(&theirs),
@@ -1872,4 +1884,234 @@ fn production_agrees_in_both_engines() {
         both.ours.players[enemy].resources.matter, n.starting_limit,
         "the rival's Matter, already at its limit, takes none of it"
     );
+}
+
+/// Puts a faction's units on a hex of a JavaScript table.
+fn put(state: &mut Value, hex: Hex, seat: usize, (settler, explorer, fleet): (u32, u32, u32)) {
+    state["fleets"][hex.to_string()][seat.to_string()] =
+        json!({"settler": settler, "explorer": explorer, "fleet": fleet});
+}
+
+/// Whether a hex of a JavaScript table is on the board, in empty space, with no
+/// units and no portal.
+fn clear(state: &Value, hex: Hex) -> bool {
+    let key = hex.to_string();
+    hex.on_board(Ruleset::standard().numbers.board_radius)
+        && state["planets"][&key].is_null()
+        && state["fleets"][&key].is_null()
+        && state["portalLinks"][&key].is_null()
+}
+
+/// A hex for a battle on a dealt table, and the neighbour the attackers come from:
+/// the first hex in empty space whose neighbours are empty space too.
+fn open_space(state: &Value) -> (Hex, Hex) {
+    let radius = Ruleset::standard().numbers.board_radius as i32;
+    (-radius..=radius)
+        .flat_map(|q| (-radius..=radius).map(move |r| Hex::new(q, r)))
+        .find(|&hex| clear(state, hex) && hex.neighbours().iter().all(|&n| clear(state, n)))
+        .map(|hex| (hex, hex.neighbours()[3]))
+        .expect("a dealt table has open space")
+}
+
+/// A Move of `units` (Settlers, Explorers, Fleets) from `from` to `to` with `card`.
+fn moving_to(
+    card: &'static str,
+    from: Hex,
+    to: Hex,
+    (settler, explorer, fleet): (u32, u32, u32),
+) -> impl Fn(&Value) -> bool {
+    move |a| {
+        kind(a) == "move"
+            && a["card"] == card
+            && a["source"] == from.to_string()
+            && a["destination"] == to.to_string()
+            && a["units"] == json!({"settler": settler, "explorer": explorer, "fleet": fleet})
+    }
+}
+
+/// Committing a tactic, by its JavaScript key.
+fn committing(tactic: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "combat_tactic" && a["tactic"] == tactic
+}
+
+/// The last battle's ending and decisive victory, once it is over.
+fn ended(both: &Both) -> (Outcome, Option<usize>) {
+    assert!(both.ours.battle.is_none(), "the battle is over");
+    let report = both.ours.last_battle.expect("a battle was fought");
+    (report.outcome, report.decisive)
+}
+
+const FIRE: &str = "concentratedFire";
+const SCREEN: &str = "defensiveScreen";
+
+/// Rules #combat and #combat-tactics where the recorded games rarely go: the
+/// rulebook's worked battle, volley by volley. Your two Fleets attack a Fleet and a
+/// Settler, which defends with its defending hull, and win a decisive victory.
+/// Checked on the JavaScript engine itself, resumed from a dealt table with that
+/// position set up, against this crate.
+#[test]
+fn the_rulebooks_worked_battle_agrees_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 2));
+    put(state, hex, enemy, (1, 0, 1));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "two Fleets attack a Fleet and a Settler",
+        moving_to("move-900", from, hex, (0, 0, 2)),
+    );
+    for (attacker, defender) in [(FIRE, SCREEN), (FIRE, SCREEN), (SCREEN, FIRE)] {
+        both.step("the attacker commits", committing(attacker));
+        both.step("the defender commits", committing(defender));
+    }
+    assert_eq!(ended(&both), (Outcome::AttackerWon, Some(seat)));
+    assert_eq!(both.ours.players[seat].combat_victories, 1);
+    assert_eq!(
+        both.ours.round.active, enemy,
+        "the Move's turn ends after it"
+    );
+}
+
+/// Rules #combat where the recorded games rarely go: attackers that survive the last
+/// volley beside surviving defenders retreat to where they came from, or with
+/// nowhere to go are destroyed, which is the defenders' decisive victory.
+#[test]
+fn retreats_agree_in_both_engines() {
+    // A Fleet against a Fleet, screened twice, then firing: both survive.
+    let fight = |both: &mut Both| {
+        for (attacker, defender) in [(SCREEN, SCREEN), (SCREEN, SCREEN), (FIRE, FIRE)] {
+            both.step("the attacker commits", committing(attacker));
+            both.step("the defender commits", committing(defender));
+        }
+    };
+    for blocked in [false, true] {
+        let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+        let enemy = (seat + 1) % 4;
+        let state = &mut snapshot["state"];
+        let (hex, from) = open_space(state);
+        put(state, from, seat, (0, 0, 1));
+        put(state, hex, enemy, (0, 0, 1));
+        if blocked {
+            // Enemy Explorers on every neighbour, the attackers' own hex included.
+            for near in hex.neighbours() {
+                put(state, near, enemy, (0, 1, 0));
+            }
+        }
+        let mut both = Both::new(&snapshot);
+        both.step(
+            "a Fleet attacks a Fleet",
+            moving_to("move-900", from, hex, (0, 0, 1)),
+        );
+        fight(&mut both);
+        if blocked {
+            assert_eq!(ended(&both), (Outcome::Destroyed, Some(enemy)));
+        } else {
+            assert_eq!(ended(&both), (Outcome::Retreated(from), None));
+        }
+    }
+}
+
+/// Rules #destroyed-shipyards where the recorded games rarely go: a Fleet attacks a
+/// Shipyard on a moon, which fights back until it is destroyed and its hex's owner
+/// cleared.
+#[test]
+fn a_destroyed_shipyard_agrees_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let moon: Hex = state["clusters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["kind"] == "moon")
+        .map(|c| c["center"].as_str().unwrap().parse().unwrap())
+        .find(|&moon: &Hex| moon.neighbours().iter().any(|&n| clear(state, n)))
+        .expect("a moon beside empty space");
+    let from = moon
+        .neighbours()
+        .into_iter()
+        .find(|&n| clear(state, n))
+        .unwrap();
+    let site = &mut state["planets"][moon.to_string()];
+    site["owner"] = json!(enemy);
+    site["upgrade"] = json!("starbase");
+    site["conquest"] = json!(false);
+    put(state, from, seat, (0, 0, 1));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "a Fleet attacks a Shipyard",
+        moving_to("move-900", from, moon, (0, 0, 1)),
+    );
+    for _ in 0..2 {
+        both.step("the attacker commits", committing(FIRE));
+        both.step("the Shipyard's owner commits", committing(SCREEN));
+    }
+    assert_eq!(ended(&both), (Outcome::AttackerWon, None));
+    assert_eq!(both.ours.site(moon).unwrap().owner, None);
+}
+
+/// Rules #explorer-escape where the recorded games rarely go: a defender pays
+/// Energy for one of its two Explorers to escape, and loses the rest; with an
+/// Explorer escaped, the victory is not decisive.
+#[test]
+fn explorer_escapes_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 3));
+    put(state, hex, enemy, (0, 2, 1));
+    state["players"][enemy]["resources"]["energy"] = json!(1);
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "three Fleets attack",
+        moving_to("move-900", from, hex, (0, 0, 3)),
+    );
+    let to = hex.neighbours()[0];
+    both.step("the defender's Explorer escapes", move |a| {
+        kind(a) == "combat_escape" && a["destination"] == to.to_string() && a["amount"] == 1
+    });
+    assert_eq!(both.ours.players[enemy].resources.energy, 0);
+    both.step("the attacker commits", committing(FIRE));
+    both.step("the defender commits", committing(SCREEN));
+    assert_eq!(ended(&both), (Outcome::AttackerWon, None));
+}
+
+/// Rules #military-deck and the military cards where the recorded games rarely go:
+/// a faction that owns Phase Lance and Victory Doctrine holds them as tactics. The
+/// Lance's hits pierce a Screen; Victory Doctrine scores its Prestige in a decisive
+/// victory.
+#[test]
+fn military_tactics_agree_in_both_engines() {
+    for (tactic, defender) in [("phaseLance", SCREEN), ("victoryDoctrine", FIRE)] {
+        let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+        let enemy = (seat + 1) % 4;
+        let state = &mut snapshot["state"];
+        state["players"][seat]["military"] = json!([
+            {"key": "phaseLance", "id": "phaseLance-900"},
+            {"key": "victoryDoctrine", "id": "victoryDoctrine-900"},
+        ]);
+        let (hex, from) = open_space(state);
+        put(state, from, seat, (0, 0, 2));
+        put(state, hex, enemy, (0, 0, 1));
+        let mut both = Both::new(&snapshot);
+        both.step(
+            "two Fleets attack a Fleet",
+            moving_to("move-900", from, hex, (0, 0, 2)),
+        );
+        both.step("the attacker commits", committing(tactic));
+        both.step("the defender commits", committing(defender));
+        assert_eq!(ended(&both), (Outcome::AttackerWon, Some(seat)));
+        let doctrine = Ruleset::standard()
+            .tactic(TacticKind::VictoryDoctrine)
+            .prestige;
+        let scored = if tactic == "victoryDoctrine" {
+            doctrine
+        } else {
+            0
+        };
+        assert_eq!(both.ours.players[seat].card_prestige, scored, "{tactic}");
+    }
 }
