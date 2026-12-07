@@ -3197,6 +3197,30 @@ fn horizon_sail_agrees_in_both_engines() {
     assert_eq!(both.ours.round.active, (seat + 1) % 4, "the turn ends");
 }
 
+/// Rules #relic-targeting: Horizon Sail summons only to a world or moon hex, never to
+/// the seat's ships in open space. Checked on the JavaScript engine itself, resumed
+/// from a dealt table with the seat's Fleets in open space beside a group within
+/// reach, against this crate: both list the same summons, none into open space.
+#[test]
+fn horizon_sail_never_summons_into_open_space_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("horizonSail", "horizonSail-900")]);
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, hex, seat, (0, 0, 1));
+    put(state, from, seat, (0, 0, 2));
+    let mut both = Both::new(&snapshot);
+    let legal = both.js.legal_actions(seat);
+    assert!(legal.iter().any(relic_named("horizon")));
+    assert!(
+        !legal
+            .iter()
+            .any(|a| relic_named("horizon")(a) && a["destination"] == hex.to_string()),
+        "no summons into open space"
+    );
+    // Both engines list the same summons, and agree on one of them.
+    both.step("Horizon Sail", relic_named("horizon"));
+}
+
 /// Rules #relic-targeting where the recorded games never go: Gravity Scepter moves an
 /// enemy Fleet onto the seat's Fleet, the moved faction attacks, and once the battle
 /// is over the seat's turn ends. Checked on the JavaScript engine itself, resumed

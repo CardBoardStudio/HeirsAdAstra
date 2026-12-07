@@ -1480,7 +1480,8 @@ crate::decisions! {
     }
 
     /// Horizon Sail. As your turn's only action, play it to summon a group of your
-    /// units to your ships, your Colony or your Shipyard on a hex free of enemy ships
+    /// units to your ships, your Colony or your Shipyard on a world or moon hex,
+    /// never your ships in open space, free of enemy ships
     /// and Shipyards. The group is any number of your Settlers and Fleets together,
     /// or of your Explorers, from up to {horizon_reach} hexes away by ordinary hex
     /// distance, ignoring routes and the corner portal; at most {fleets_per_hex} of

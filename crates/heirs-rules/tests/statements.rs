@@ -3589,6 +3589,34 @@ fn horizon_sail_summons_a_group_within_its_reach() {
 }
 
 #[test]
+fn horizon_sail_summons_only_to_a_world_or_moon_hex() {
+    deal_says(
+        DecisionKind::HorizonSail,
+        "on a world or moon hex, never your ships in open space, free of enemy ships and Shipyards",
+    );
+    assert!(RULEBOOK.contains(
+        "on an enemy-free world or moon hex during Operations, never to ships in open space"
+    ));
+    let mut game = table();
+    let near = Hex::new(MOON.q, MOON.r + 2);
+    place(&mut game, MOON, 0, FLEET);
+    place(&mut game, SPACE, 0, FLEET);
+    place(&mut game, near, 0, fleets(2));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::HorizonSail, "horizonSail-1"));
+    let hosts: BTreeSet<Hex> = deals(&game, 0, DecisionKind::HorizonSail)
+        .into_iter()
+        .filter_map(|c| match c {
+            Choice::Horizon { from, to, .. } if from == near => Some(to),
+            _ => None,
+        })
+        .collect();
+    assert!(hosts.contains(&MOON), "your Fleet on the moon");
+    assert!(!hosts.contains(&SPACE), "never your Fleet in open space");
+}
+
+#[test]
 fn gravity_scepter_moves_another_factions_units() {
     let n = Ruleset::standard().numbers;
     deal_says(
