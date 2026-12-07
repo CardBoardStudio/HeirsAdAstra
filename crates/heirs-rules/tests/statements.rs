@@ -3981,6 +3981,33 @@ fn prismatic_reservoir_moves_capacity_between_limits() {
 }
 
 #[test]
+fn a_prismatic_reservoir_needs_a_limit_above_its_floor() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::PrismaticReservoir,
+        &format!(
+            "You can play it only when at least one limit is above both {} and what you hold of it.",
+            n.starting_limit
+        ),
+    );
+    assert!(RULEBOOK.contains(&format!(
+        "no limit may fall below {0} or the resources you hold. You can play it only when at least one limit is above both {0} and what you hold of it.",
+        n.starting_limit
+    )));
+    let mut game = table();
+    game.players[0].hand.push(relic_card(
+        Relic::PrismaticReservoir,
+        "prismaticReservoir-1",
+    ));
+    let playable = |game: &Game| !deals(game, 0, DecisionKind::PrismaticReservoir).is_empty();
+    game.players[0].resources = Resources::FREE.matter(6);
+    game.players[0].limits = Resources::each(n.starting_limit).matter(6);
+    assert!(!playable(&game), "every limit at its floor");
+    game.players[0].resources.matter = 5;
+    assert!(playable(&game), "Matter's limit is above what it holds");
+}
+
+#[test]
 fn worldseed_founds_a_colony_without_a_settler() {
     let n = Ruleset::standard().numbers;
     says(

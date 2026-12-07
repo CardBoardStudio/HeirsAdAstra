@@ -3177,6 +3177,28 @@ fn relic_purchases_and_the_reservoir_agree_in_both_engines() {
     assert!(both.ours.players[seat].limits.data > 12, "moved into Data");
 }
 
+/// Rules #relic-capacity: a Prismatic Reservoir can be played only when at least one
+/// limit is above both the starting limit and what the faction holds of it. Checked
+/// on the JavaScript engine itself, resumed from a dealt table where every limit is
+/// at that floor, against this crate.
+#[test]
+fn a_reservoir_at_its_floor_is_not_played_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("prismaticReservoir", "prismaticReservoir-900")]);
+    let player = &mut snapshot["state"]["players"][seat];
+    player["resources"] = json!({"matter": 6, "energy": 0, "biomass": 0, "data": 0});
+    player["resourceLimits"] = json!({"matter": 6, "energy": 4, "biomass": 4, "data": 4});
+    let mut both = Both::new(&snapshot);
+    assert!(
+        !both
+            .js
+            .legal_actions(seat)
+            .iter()
+            .any(relic_named("reservoir"))
+    );
+    // Both engines list the same choices, the Reservoir not among them.
+    both.step("Pass & buy", command_named("pass"));
+}
+
 /// Rules #relic-targeting where the recorded games never go: Horizon Sail summons a
 /// group to the seat's Colony. Checked on the JavaScript engine itself, resumed from
 /// a dealt table, against this crate.

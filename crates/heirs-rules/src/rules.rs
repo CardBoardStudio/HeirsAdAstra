@@ -1699,7 +1699,8 @@ crate::decisions! {
     }
 
     /// Prismatic Reservoir. As an Operations action, play it to move capacity between
-    /// your limits, keeping their total.
+    /// your limits, keeping their total. You can play it only when at least one limit
+    /// is above both {starting_limit} and what you hold of it.
     ///
     /// Draft the change a move at a time, no limit ending below {starting_limit} or
     /// what you hold of it, if more, or above {max_limit}; then confirm, or cancel and
