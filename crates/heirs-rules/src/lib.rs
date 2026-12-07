@@ -10,6 +10,8 @@
 //! - `cargo test -p heirs-rules` checks the printed statements against this engine,
 //!   the canonical `rulebook.html` against `rules.rs`, and replays games recorded from
 //!   the JavaScript engine through both engines.
+//! - Where `rulebook.html` and the JavaScript engine differ, the engine is the rule
+//!   and the rulebook changes to state it; `ENGINE_DEFERRALS.md` lists each case.
 //!
 //! Safeguards:
 //! - a digit in rule text fails to compile;
