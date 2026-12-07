@@ -21,9 +21,14 @@
 //! volleys, losses, the end and a decisive victory); a decision is what a side
 //! chooses in a battle (escape, stay, commit a tactic); and each tactic is a rule of
 //! its own, quoting its `{attack}`, `{shield}`, `{copies}` and `{prestige}`.
+//!
+//! The market and trade are decisions too, printed in their own chapter: a deal on
+//! resources and cards names its terms, such as the card bought or the resource
+//! paid. Each market card's design is a rule of its own, with its price; its row in
+//! the market follows from that price.
 use crate::{
-    Building, Card, Chapter, Choice, Cost, Game, Hex, Outcome, Phase, PieceKind, Play, Resources,
-    Role, Stage, Tactic, Targets, Then, Unit,
+    Answer, Building, Card, Chapter, Choice, Cost, Game, Hex, Outcome, Phase, PieceKind, Play,
+    Resource, Resources, Role, Stage, Status, Stored, Tactic, Targets, Terms, Then, Unit,
 };
 
 crate::numbers! {
@@ -97,17 +102,53 @@ crate::numbers! {
     escape_cost = 1;
     /// Permanent Prestige a decisive victory scores.
     victory_prestige = 1;
+    /// Face-up cards in each market row.
+    market_slots = 3;
+    /// A card's total price from which it is in the Expensive row.
+    expensive_price = 8;
+    /// A card's total price from which, below Expensive, it is in the Moderate row.
+    moderate_price = 6;
+    /// Of any one resource, the amount in a price that puts a card below Expensive
+    /// in the Moderate row, whatever its total.
+    moderate_single = 5;
+    /// Capacity Modules in the supply the table shares.
+    module_supply = 20;
+    /// Of each resource, the price of a Capacity Module.
+    module_price = 1;
+    /// Capacity points a played Capacity Module adds to the limits.
+    module_points = 4;
+    /// The most any resource's limit may reach.
+    max_limit = 15;
+    /// Of any one resource, the price of upgrading a level I starter to level II.
+    upgrade_price = 2;
+    /// Of any one resource, the price of upgrading a level II starter to level III.
+    top_upgrade_price = 3;
+    /// Of any one resource, the price of trashing a card on your Buy turn.
+    trash_price = 3;
+    /// Of one resource, what the bank takes for one of another.
+    bank_rate = 4;
+    /// Of a resource an exchange card has improved, what the bank takes for one of
+    /// another.
+    exchange_rate = 2;
+    /// What a level I starter converts to: Energy for a Move, Matter for a
+    /// Construct.
+    conversion_yield = 1;
+    /// The most of one resource either side of a trade offer may name.
+    offer_most = 5;
 }
 
 crate::steps! {
     /// A round. Every round runs Produce, Operations, Buy, then Cleanup & draw. In
     /// Produce, everyone collects resources. Then Operations begins: nobody has
-    /// passed yet, and the first player takes the first turn.
+    /// passed or offered a trade yet, and the first player takes the first turn.
     Round {
         section: "round",
         effect: |g| {
             for seat in g.seats() {
-                g.players[seat].passed = false;
+                let player = &mut g.players[seat];
+                player.passed = false;
+                player.trade_used = false;
+                player.buy_start = Default::default();
             }
             g.run(StepKind::Produce);
             g.round.phase = Phase::Operations;
@@ -390,6 +431,18 @@ crate::steps! {
             g.players[seat].card_prestige += prestige;
         },
     }
+
+    /// The market. It has three rows, Expensive, Moderate and Cheap, each with its
+    /// own deck, and each deals from its deck until it shows {market_slots} face-up
+    /// cards. A card's row is set by its total printed price: {expensive_price} or
+    /// more is Expensive; {moderate_price} or more, or at least {moderate_single} of
+    /// one resource, is Moderate. A discount changes what you pay, never a card's
+    /// row.
+    Market {
+        section: "market-tiers",
+        chapter: Chapter::Market,
+        effect: |g| g.fill_market(),
+    }
 }
 
 crate::commands! {
@@ -404,23 +457,29 @@ crate::commands! {
 
     /// Pass & buy. At any point in your Operations turn you may pass instead of
     /// another action. You leave Operations for the rest of the round, give up any
-    /// bonus turns you have left, and take your Buy turn at once.
+    /// bonus turns you have left, and take your Buy turn at once. When the last
+    /// faction passes, every open trade offer expires before its Buy turn.
     Pass {
         section: "round",
         condition: |g, seat| g.taking_turn(seat),
         effect: |g, seat| {
             g.players[seat].passed = true;
             g.give_up_bonus_turns(seat);
+            if g.players.iter().all(|p| p.passed) {
+                g.expire_offers();
+            }
             g.start_buy(seat);
         },
     }
 
     /// Finish Buy. When your Buy turn is done, play resumes with the next faction
-    /// still in Operations. You cannot return to Operations this round.
+    /// still in Operations. You cannot return to Operations this round. Any bank rate
+    /// your exchange cards improved ends with your Buy turn.
     FinishBuy {
         section: "buy",
         condition: |g, seat| g.buying(seat),
-        effect: |g, _| {
+        effect: |g, seat| {
+            g.players[seat].exchange.clear();
             g.round.phase = Phase::Operations;
             g.end_turn();
         },
@@ -678,6 +737,412 @@ crate::decisions! {
             }
         },
     }
+
+    /// Convert a card. Only level I starters convert: a Move gives
+    /// {conversion_yield} Energy and a Construct {conversion_yield} Matter, and the
+    /// card goes into play. No other card converts. Converting is free: it costs no
+    /// action and draws no card. Convert any time in Operations or Buy, even on
+    /// another faction's turn, but not while a battle is fought. A full limit never
+    /// stops a conversion: the excess is lost.
+    Convert {
+        section: "orders",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.may_manage(seat) {
+                return vec![];
+            }
+            g.players[seat]
+                .hand
+                .iter()
+                .filter(|h| h.card.converts_to().is_some())
+                .map(|h| Choice::Convert { card: h.id.clone() })
+                .collect()
+        },
+        effect: |g, seat, choice| {
+            if let Choice::Convert { card } = choice {
+                let held = g.players[seat].hand.iter().find(|h| h.id == *card);
+                let resource = held.and_then(|h| h.card.converts_to());
+                let resource = resource.expect("a convertible card");
+                g.into_play(seat, card);
+                let mut gain = Resources::FREE;
+                *gain.get_mut(resource) = g.n().conversion_yield;
+                g.collect(seat, gain);
+            }
+        },
+    }
+
+    /// Trade with the bank. Give {bank_rate} of one resource for one of a different
+    /// resource, as often as you can pay; a resource your exchange card improved
+    /// costs only {exchange_rate}. It is free, any time in Operations or Buy, even on
+    /// another faction's turn, but not while a battle is fought. Whatever you receive
+    /// above its limit is lost.
+    BankExchange {
+        section: "trade",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.may_manage(seat) {
+                return vec![];
+            }
+            let held = g.players[seat].resources;
+            let mut deals = vec![];
+            for give in Resource::ALL {
+                for get in Resource::ALL.into_iter().filter(|&get| get != give) {
+                    if held.get(give) >= g.bank_rate(seat, give) {
+                        deals.push(Choice::Bank { give, get });
+                    }
+                }
+            }
+            deals
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Bank { give, get } = choice {
+                let rate = g.bank_rate(seat, give);
+                *g.players[seat].resources.get_mut(give) -= rate;
+                let mut gain = Resources::FREE;
+                *gain.get_mut(get) = 1;
+                g.collect(seat, gain);
+            }
+        },
+    }
+
+    /// Discard resources.
+    DiscardResources {
+        section: "resources",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.may_manage(seat) || g.round.active != seat {
+                return vec![];
+            }
+            let held = g.players[seat].resources;
+            Resource::ALL
+                .into_iter()
+                .flat_map(|resource| {
+                    (1..=held.get(resource)).map(move |amount| Choice::Discard { resource, amount })
+                })
+                .collect()
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Discard { resource, amount } = choice {
+                *g.players[seat].resources.get_mut(resource) -= amount;
+            }
+        },
+    }
+
+    /// Buy a market card. On your Buy turn, buy any of the face-up market cards you
+    /// can afford, paying each price separately; there is no purchase limit. A
+    /// bought card's slot refills at once from the same row's deck, so you may buy
+    /// the new card too. When a row's deck is empty, its slot stays empty: no card
+    /// moves in from another row. A bought military card joins your military deck;
+    /// every other card enters your discard. A Wonder gives its Prestige the moment
+    /// you buy it.
+    BuyCard {
+        section: "market",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.buying(seat) {
+                return vec![];
+            }
+            let held = g.players[seat].resources;
+            g.market
+                .face_up()
+                .into_iter()
+                .filter(|card| {
+                    Game::design_of(card)
+                        .is_some_and(|design| held.covers(&g.rules.design(design).cost))
+                })
+                .map(|card| Choice::Buy {
+                    card: card.id.clone(),
+                })
+                .collect()
+        },
+        effect: |g, seat, choice| {
+            if let Choice::Buy { card } = choice {
+                g.buy_card(seat, card);
+            }
+        },
+    }
+
+    /// Buy a Capacity Module. On your Buy turn, buy one from the supply the table
+    /// shares, for {module_price} of each resource however many you own; it enters
+    /// your discard. Buy several if you can pay. Once all four of your limits are
+    /// {max_limit}, you cannot buy more, and once the supply of {module_supply} runs
+    /// out, nobody can. A module is not a market card: it uses no market slot and
+    /// refills none.
+    BuyModule {
+        section: "capacity-module",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            let price = Cost::each(g.n().module_price);
+            let may = g.buying(seat)
+                && g.room(seat).total() > 0
+                && g.market.modules > 0
+                && g.players[seat].resources.covers(&price);
+            if may { vec![Choice::BuyModule] } else { vec![] }
+        },
+        effect: |g, seat, _| {
+            g.spend(seat, &Cost::each(g.n().module_price));
+            g.market.modules -= 1;
+            g.gain(seat, Card::CapacityModule);
+        },
+    }
+
+    /// Play a Capacity Module. On an Operations turn, as your action, split
+    /// {module_points} capacity points among your limits, taking none above
+    /// {max_limit}. If fewer points fit across all four limits, assign only those.
+    /// The module goes to your Storage pile, which is never drawn, discarded or
+    /// trashed, and its points last the whole game.
+    PlayModule {
+        section: "storage-allocation",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.may_act(seat) {
+                return vec![];
+            }
+            let splits = g.allocations(seat, g.n().module_points);
+            let mut deals = vec![];
+            for held in g.players[seat].hand.iter().filter(|h| h.card == Card::CapacityModule) {
+                deals.extend(splits.iter().map(|&points| Choice::Expand {
+                    card: held.id.clone(),
+                    points,
+                }));
+            }
+            deals
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Expand { ref card, points } = choice {
+                g.into_play(seat, card);
+                let card = g.players[seat].in_play.pop().expect("the module was played");
+                g.players[seat].storage.push(Stored { card, points });
+                g.raise_limits(seat, points);
+                g.complete(Then::CountAction);
+            }
+        },
+    }
+
+    /// Upgrade a starter. On your Buy turn, pay {upgrade_price} of any one resource
+    /// to raise a level I starter to level II, or {top_upgrade_price} to raise a
+    /// level II starter to level III. Your starters are your original Move and
+    /// Construct cards, in your hand, discard or in play. An upgrade is not a
+    /// purchase and draws no card, and an upgraded starter never converts.
+    Upgrade {
+        section: "buy",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.buying(seat) {
+                return vec![];
+            }
+            let player = &g.players[seat];
+            let mut deals = vec![];
+            let starters = player.hand.iter().chain(&player.discard).chain(&player.in_play);
+            for held in starters.filter(|h| h.card.upgraded().is_some()) {
+                let price = match held.card.level() {
+                    Some(1) => g.n().upgrade_price,
+                    _ => g.n().top_upgrade_price,
+                };
+                for pay in Resource::ALL.into_iter().filter(|&r| player.resources.get(r) >= price) {
+                    deals.push(Choice::Upgrade {
+                        card: held.id.clone(),
+                        pay,
+                    });
+                }
+            }
+            deals
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Upgrade { ref card, pay } = choice {
+                let n = *g.n();
+                let held = g.starter_mut(seat, card).expect("an upgraded starter");
+                let price = match held.card.level() {
+                    Some(1) => n.upgrade_price,
+                    _ => n.top_upgrade_price,
+                };
+                held.card = held.card.upgraded().expect("a starter below level III");
+                *g.players[seat].resources.get_mut(pay) -= price;
+            }
+        },
+    }
+
+    /// Trash a card. On your Buy turn, pay {trash_price} of any one resource to
+    /// remove a card from the game, as often as you can pay. It must have been in
+    /// your hand, discard or in play when your Buy turn began, and still be there:
+    /// not a card you gained, drew or discarded during this Buy turn, or put into
+    /// play during it. Military cards and your Storage pile are never trashed.
+    Trash {
+        section: "buy",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.buying(seat) {
+                return vec![];
+            }
+            let held = g.players[seat].resources;
+            let price = g.n().trash_price;
+            let mut deals = vec![];
+            for card in g.trashable(seat) {
+                for pay in Resource::ALL.into_iter().filter(|&r| held.get(r) >= price) {
+                    deals.push(Choice::Trash {
+                        card: card.id.clone(),
+                        pay,
+                    });
+                }
+            }
+            deals
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Trash { ref card, pay } = choice {
+                *g.players[seat].resources.get_mut(pay) -= g.n().trash_price;
+                g.trash_card(seat, card);
+            }
+        },
+    }
+
+    /// Play an exchange card. Play one from your hand as your Operations action, or
+    /// free on your own Buy turn, and choose a resource. Until your Buy turn ends,
+    /// the bank takes {exchange_rate} of it for one of a different resource, also
+    /// between your Operations actions and off turn. The card stays in play until
+    /// cleanup. A second copy can improve a different resource.
+    PlayExchange {
+        section: "exchange-orders",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            let operations = g.round.phase == Phase::Operations && g.may_act(seat);
+            if !operations && !g.buying(seat) {
+                return vec![];
+            }
+            let mut deals = vec![];
+            for held in &g.players[seat].hand {
+                let Some(design) = Game::design_of(held) else {
+                    continue;
+                };
+                if g.rules.design(design).exchange {
+                    deals.extend(Resource::ALL.map(|resource| Choice::Exchange {
+                        card: held.id.clone(),
+                        resource,
+                    }));
+                }
+            }
+            deals
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Exchange { ref card, resource } = choice {
+                g.into_play(seat, card);
+                let improved = &mut g.players[seat].exchange;
+                if !improved.contains(&resource) {
+                    improved.push(resource);
+                }
+                if g.round.phase == Phase::Operations {
+                    g.complete(Then::CountAction);
+                }
+            }
+        },
+    }
+
+    /// Offer a trade. Once per round, as your Operations action, offer from one up
+    /// to {offer_most} of one resource for one up to {offer_most} of a different
+    /// resource to the other factions. You must hold what you offer, but it is not
+    /// set aside. At least one other faction must still be taking Operations turns,
+    /// and a bonus turn from Hourglass of Two Suns cannot offer one.
+    Offer {
+        section: "trade",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            let others = g.seats().any(|other| other != seat && !g.players[other].passed);
+            if !g.may_act(seat) || g.players[seat].trade_used || g.in_bonus_turn(seat) || !others
+            {
+                return vec![];
+            }
+            let most = g.n().offer_most;
+            let held = g.players[seat].resources;
+            let mut deals = vec![];
+            for give in Resource::ALL {
+                for get in Resource::ALL.into_iter().filter(|&get| get != give) {
+                    for give_amount in 1..=most.min(held.get(give)) {
+                        for get_amount in 1..=most {
+                            deals.push(Choice::Offer(Terms {
+                                give,
+                                give_amount,
+                                get,
+                                get_amount,
+                            }));
+                        }
+                    }
+                }
+            }
+            deals
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Offer(terms) = choice {
+                g.post_offer(seat, terms);
+                g.complete(Then::CountAction);
+            }
+        },
+    }
+
+    /// Accept an offer. On your own Operations turn, accept another faction's open
+    /// offer of this round that you have not answered. It is free. The first
+    /// acceptance settles the trade, as long as both sides still hold what they give
+    /// and have room for what they receive. A faction that had passed when the offer
+    /// was made cannot answer it.
+    Accept {
+        section: "trade",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            g.offers
+                .iter()
+                .filter(|o| g.may_answer(seat, o) && g.trade_settles(seat, o))
+                .map(|o| Choice::Accept(o.id))
+                .collect()
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Accept(id) = choice {
+                g.accept_offer(seat, id);
+            }
+        },
+    }
+
+    /// Reject an offer. On your own Operations turn, reject another faction's open
+    /// offer of this round that you have not answered. It is free.
+    Reject {
+        section: "trade",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            g.offers
+                .iter()
+                .filter(|o| g.may_answer(seat, o))
+                .map(|o| Choice::Reject(o.id))
+                .collect()
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Reject(id) = choice {
+                g.reject_offer(seat, id);
+                let offer = g.offer_mut(id);
+                if offer.status == Status::Open && !offer.answers.contains(&Answer::Pending) {
+                    offer.status = Status::Rejected;
+                }
+            }
+        },
+    }
+
+    /// Withdraw an offer. On your own Operations turn, withdraw your open offer. You
+    /// still cannot offer another that round.
+    Withdraw {
+        section: "trade",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.taking_turn(seat) {
+                return vec![];
+            }
+            g.offers
+                .iter()
+                .filter(|o| o.from == seat && o.status == Status::Open)
+                .map(|o| Choice::Withdraw(o.id))
+                .collect()
+        },
+        effect: |g, _, choice| {
+            if let &Choice::Withdraw(id) = choice {
+                g.offer_mut(id).status = Status::Withdrawn;
+            }
+        },
+    }
 }
 
 crate::tactics! {
@@ -765,5 +1230,228 @@ crate::tactics! {
         attack: 2,
         shield: 0,
         prestige: 2,
+    }
+}
+
+crate::designs! {
+    /// Ion Thrusters, a movement card.
+    IonThrusters {
+        name: "Ion Thrusters",
+        section: "cards",
+        cost: Cost::FREE.energy(5),
+    }
+
+    /// Slipstream Charts, a movement card.
+    SlipstreamCharts {
+        name: "Slipstream Charts",
+        section: "cards",
+        cost: Cost::FREE.data(5),
+    }
+
+    /// Fold-Space Gate, a movement card.
+    FoldSpaceGate {
+        name: "Fold-Space Gate",
+        section: "cards",
+        cost: Cost::FREE.energy(6).data(1),
+    }
+
+    /// World Engine, an industry card.
+    WorldEngine {
+        name: "World Engine",
+        section: "cards",
+        cost: Cost::FREE.matter(6).energy(1).life(1),
+    }
+
+    /// Genesis Charter, an expansion card.
+    GenesisCharter {
+        name: "Genesis Charter",
+        section: "cards",
+        cost: Cost::FREE.matter(2).life(8).data(1),
+    }
+
+    /// Strategy Core, a deckcraft card.
+    StrategyCore {
+        name: "Strategy Core",
+        section: "cards",
+        cost: Cost::FREE.energy(1).data(5),
+    }
+
+    /// Command Nexus, a deckcraft card.
+    CommandNexus {
+        name: "Command Nexus",
+        section: "cards",
+        cost: Cost::FREE.energy(2).data(6),
+    }
+
+    /// Cargo Expansion, a capacity card.
+    CargoExpansion {
+        name: "Cargo Expansion",
+        section: "cards",
+        cost: Cost::FREE.matter(1).life(5),
+    }
+
+    /// Hyperspace Vaults, a capacity card.
+    HyperspaceVaults {
+        name: "Hyperspace Vaults",
+        section: "cards",
+        cost: Cost::FREE.matter(2).energy(1).data(6),
+    }
+
+    /// Monument of Accord, a Wonder. When bought, gain {prestige} permanent
+    /// Prestige. It enters your discard with no order and never converts; trash it
+    /// later to remove it from your deck, and keep its Prestige.
+    MonumentOfAccord {
+        name: "Monument of Accord",
+        section: "cards",
+        cost: Cost::FREE.matter(6).life(2).data(2),
+        prestige: 3,
+    }
+
+    /// Dyson Lattice, a Wonder. When bought, gain {prestige} permanent Prestige. It
+    /// enters your discard with no order and never converts; trash it later to
+    /// remove it from your deck, and keep its Prestige.
+    DysonLattice {
+        name: "Dyson Lattice",
+        section: "cards",
+        cost: Cost::FREE.matter(4).energy(8).data(2),
+        prestige: 5,
+    }
+
+    /// Ascendancy Codex, a Prestige card.
+    AscendancyCodex {
+        name: "Ascendancy Codex",
+        section: "cards",
+        cost: Cost::FREE.energy(2).life(4).data(8),
+    }
+
+    /// Signal Relay, a deckcraft card.
+    SignalRelay {
+        name: "Signal Relay",
+        section: "cards",
+        cost: Cost::FREE.matter(1).energy(2),
+    }
+
+    /// Survey Network, a deckcraft card.
+    SurveyNetwork {
+        name: "Survey Network",
+        section: "cards",
+        cost: Cost::FREE.energy(1).life(2),
+    }
+
+    /// Tactical Briefing, a deckcraft card.
+    TacticalBriefing {
+        name: "Tactical Briefing",
+        section: "cards",
+        cost: Cost::FREE.matter(1).data(2),
+    }
+
+    /// Logistics Briefing, a deckcraft card.
+    LogisticsBriefing {
+        name: "Logistics Briefing",
+        section: "cards",
+        cost: Cost::FREE.matter(2).energy(1),
+    }
+
+    /// Living Archives, a deckcraft card.
+    LivingArchives {
+        name: "Living Archives",
+        section: "cards",
+        cost: Cost::FREE.matter(1).life(2),
+    }
+
+    /// Exchange Protocol, an exchange card.
+    ExchangeProtocol {
+        name: "Exchange Protocol",
+        section: "cards",
+        cost: Cost::FREE.matter(2).life(1),
+        exchange: true,
+    }
+
+    /// Barter Network, an exchange card.
+    BarterNetwork {
+        name: "Barter Network",
+        section: "cards",
+        cost: Cost::FREE.life(2).data(1),
+        exchange: true,
+    }
+
+    /// Clearing House, an exchange card.
+    ClearingHouse {
+        name: "Clearing House",
+        section: "cards",
+        cost: Cost::FREE.energy(1).data(2),
+        exchange: true,
+    }
+
+    /// Rail Battery, a military card.
+    RailBattery {
+        name: "Rail Battery",
+        section: "cards",
+        cost: Cost::FREE.matter(5),
+        tactic: TacticKind::RailBattery,
+    }
+
+    /// Deflector Grid, a military card.
+    DeflectorGrid {
+        name: "Deflector Grid",
+        section: "cards",
+        cost: Cost::FREE.energy(5),
+        tactic: TacticKind::DeflectorGrid,
+    }
+
+    /// Flak Screen, a military card.
+    FlakScreen {
+        name: "Flak Screen",
+        section: "cards",
+        cost: Cost::FREE.matter(1).life(5),
+        tactic: TacticKind::FlakScreen,
+    }
+
+    /// Torpedo Spread, a military card.
+    TorpedoSpread {
+        name: "Torpedo Spread",
+        section: "cards",
+        cost: Cost::FREE.energy(5).data(1),
+        tactic: TacticKind::TorpedoSpread,
+    }
+
+    /// Hardlight Bulwark, a military card.
+    HardlightBulwark {
+        name: "Hardlight Bulwark",
+        section: "cards",
+        cost: Cost::FREE.matter(5).energy(1),
+        tactic: TacticKind::HardlightBulwark,
+    }
+
+    /// Phase Lance, a military card.
+    PhaseLance {
+        name: "Phase Lance",
+        section: "cards",
+        cost: Cost::FREE.energy(6).data(2),
+        tactic: TacticKind::PhaseLance,
+    }
+
+    /// Nova Barrage, a military card.
+    NovaBarrage {
+        name: "Nova Barrage",
+        section: "cards",
+        cost: Cost::FREE.matter(3).energy(7),
+        tactic: TacticKind::NovaBarrage,
+    }
+
+    /// Aegis Lattice, a military card.
+    AegisLattice {
+        name: "Aegis Lattice",
+        section: "cards",
+        cost: Cost::FREE.matter(7).energy(2),
+        tactic: TacticKind::AegisLattice,
+    }
+
+    /// Victory Doctrine, a military card.
+    VictoryDoctrine {
+        name: "Victory Doctrine",
+        section: "cards",
+        cost: Cost::FREE.matter(1).energy(2).data(6),
+        tactic: TacticKind::VictoryDoctrine,
     }
 }

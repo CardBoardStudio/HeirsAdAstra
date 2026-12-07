@@ -18,12 +18,22 @@
 //! - at each decision in a battle, on who decides and which escapes and tactics are
 //!   legal, then on the table and the battle that follow; and once the battle is
 //!   over, on its report: how it ended and who scored a decisive victory;
+//! - at every decision, on the market: the face-up cards of each row and the
+//!   Capacity Modules left. This crate carries the market, its hidden decks
+//!   included, from the dealt table through the whole game;
+//! - where a turn is open, on which deals on resources and cards are legal
+//!   (conversions, the bank, discards, buying a market card or a Capacity Module,
+//!   upgrades, trashing, exchange cards, playing a Capacity Module, and offering,
+//!   accepting, rejecting or withdrawing a trade), and after each one played, and
+//!   after each turn command, on the table: every faction's resources, limits, hand,
+//!   cards in play, discard, military cards, Storage pile and improved bank rates,
+//!   the trade offers, and the market;
 //! - and at each round's end, on the cards every faction discards and draws, and on
 //!   every faction's resources once the next round's production is collected.
 //!
-//! This crate does not port the market or most cards, so it cannot carry the table
-//! from one decision to the next: each comparison of the table starts again from
-//! the JavaScript engine's recorded state, a battle in progress included. Commands
+//! This crate does not port most cards, so it cannot carry the table from one
+//! decision to the next: each comparison of the table starts again from the
+//! JavaScript engine's recorded state, a battle in progress included. Commands
 //! it does not port are bridged for the turn: when the JavaScript engine completes
 //! one as an action, this crate is told so (`complete_action`), with whether it was
 //! movement (`movementAction` in adapter.js), and decides for itself whether the
@@ -31,7 +41,9 @@
 //! carried, like the turn, until the battle is over. Battle relics are not ported:
 //! their windows, and a volley The Silent Hour changes, are not compared. While a
 //! card's own choice is pending, no turn is open, and nothing is compared until it
-//! is over.
+//! is over. Two relics buy from the market (Keepers' Archive and Oracle of the
+//! Unmade); after any relic decision the carried market is read again from the
+//! JavaScript table.
 //!
 //! Arena replays recorded with the browser rivals cannot be used: their frames
 //! record `browser_policy` steps, not the command each step chose. The games here
@@ -40,9 +52,10 @@
 use galactic_reach::GalacticReach;
 use game_core::GameAdapter;
 use heirs_rules::{
-    Action, Battle, Building, Card, Choice, Cluster, CommandKind, Commitment, DecisionKind, Game,
-    HeldCard, Hex, OrderKind, Outcome, Phase, Piece, PieceKind, Play, Player, Report, Resource,
-    Resources, Round, Ruleset, Side, Site, Stage, TacticKind, Then, Units,
+    Action, Answer, Battle, Building, BuyStart, Card, Choice, Cluster, CommandKind, Commitment,
+    DecisionKind, DesignKind, Game, HeldCard, Hex, Market, OrderKind, Outcome, Phase, Piece,
+    PieceKind, Play, Player, Report, Resource, Resources, Round, Row, Ruleset, Side, Site, Stage,
+    Status, Stored, TacticKind, Terms, Then, TradeOffer, Units,
 };
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -164,15 +177,20 @@ fn choose(game: &GalacticReach, seat: usize, legal: &[Value], dice: &mut Dice) -
 
 /// One recorded game: the trace and, for each frame, what the JavaScript engine
 /// showed the seat that acted. The trace leaves out the Operations turn, the first
-/// player, who has passed and the corner portal, so they come from that seat's
-/// observation.
+/// player, who has passed, the corner portal, the market and every discard pile, so
+/// they come from that seat's observation.
 struct Recording {
     trace: Value,
     /// The commands listed as legal.
     listed: Vec<Vec<Value>>,
-    /// The turn as the acting seat saw it: `operationsTurn` (whose turn, its
-    /// serial, the actions taken and its limit), `firstPlayer`, and who has passed.
+    /// What the acting seat saw before each frame, and once more after the last
+    /// ([`shown`]): the turn (`operationsTurn`, `firstPlayer`, who has passed), the
+    /// face-up market and the Capacity Modules left, and every faction's public
+    /// piles.
     turns: Vec<Value>,
+    /// The market with its hidden decks, read from the whole table before the first
+    /// frame and after each relic decision, keyed by the frame it stands before.
+    markets: BTreeMap<usize, Value>,
     /// `portalLinks`, fixed at setup.
     portals: Value,
     /// At each decision that ends a round, the whole table before and after it,
@@ -187,6 +205,29 @@ fn table_state(game: &GalacticReach) -> Value {
     snapshot["state"].clone()
 }
 
+/// The market of a whole JavaScript table, its decks included.
+fn market_state(state: &Value) -> Value {
+    json!({"market": state["market"], "marketDecks": state["marketDecks"], "capacitySupply": state["capacitySupply"]})
+}
+
+/// What an observation shows of the turn, the market and each faction's public
+/// piles, in the shape a [`Recording`] keeps.
+fn shown(view: &Value) -> Value {
+    let players = view["players"].as_array().unwrap();
+    let piles: Vec<Value> = players
+        .iter()
+        .map(|p| json!({"discard": p["discard"], "storage": p["storage"], "bankExchangeResources": p["bankExchangeResources"]}))
+        .collect();
+    json!({
+        "operationsTurn": view["operationsTurn"],
+        "firstPlayer": view["firstPlayer"],
+        "passed": players.iter().map(|p| p["passed"].clone()).collect::<Vec<_>>(),
+        "market": view["market"],
+        "capacitySupply": view["capacitySupply"],
+        "piles": piles,
+    })
+}
+
 /// Plays one recorded game.
 fn record(seed: u8, decisions: usize) -> Recording {
     let mut game = GalacticReach::new([seed; 32]).unwrap();
@@ -194,6 +235,7 @@ fn record(seed: u8, decisions: usize) -> Recording {
     let mut dice = Dice(0x9E37_79B9_7F4A_7C15 ^ u64::from(seed));
     let (mut listed, mut turns, mut portals) = (vec![], vec![], Value::Null);
     let mut round_ends = BTreeMap::new();
+    let mut markets = BTreeMap::from([(0, market_state(&table_state(&game)))]);
     for decision in 0..decisions {
         if game.scores().is_some() {
             break;
@@ -207,18 +249,13 @@ fn record(seed: u8, decisions: usize) -> Recording {
         }
         let view = game.observe(seat).unwrap();
         portals = view["portalLinks"].clone();
-        let passed: Vec<Value> = view["players"]
+        let record = shown(&view);
+        let everyone_passed = record["passed"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|p| p["passed"].clone())
-            .collect();
-        let everyone_passed = passed.iter().all(|p| *p == json!(true));
-        turns.push(json!({
-            "operationsTurn": view["operationsTurn"],
-            "firstPlayer": view["firstPlayer"],
-            "passed": passed,
-        }));
+            .all(|p| *p == json!(true));
+        turns.push(record);
         let index = choose(&game, seat, &legal, &mut dice);
         // The last Buy of a round ends it.
         let ends_round = everyone_passed && kind(&legal[index]) == "finish_buy";
@@ -227,12 +264,18 @@ fn record(seed: u8, decisions: usize) -> Recording {
         if let Some(before) = before {
             round_ends.insert(decision, (before, table_state(&game)));
         }
+        if kind(&legal[index]).starts_with("relic") {
+            markets.insert(decision + 1, market_state(&table_state(&game)));
+        }
         listed.push(legal);
     }
+    let seat = game.active_seat().unwrap_or(0);
+    turns.push(shown(&game.observe(seat).unwrap()));
     Recording {
         trace: game.take_trace().unwrap().finish(),
         listed,
         turns,
+        markets,
         portals,
         round_ends,
     }
@@ -264,20 +307,124 @@ fn apply_changes(state: &mut Value, changes: &[Value]) {
     }
 }
 
-/// What a JavaScript card is to the ported orders. Construct II and III (an
-/// upgraded or level III starter) and Move III are not ported.
+/// What a JavaScript card is to the ported rules: a starter at its level, a market
+/// card's design, a Capacity Module, or a card a ported order plays.
 fn card(js: &Value) -> Card {
     let upgraded = js["upgraded"] == json!(true);
+    let top = js["level"] == json!(3);
     match js["key"].as_str() {
-        _ if js["level"] == json!(3) => Card::Other,
+        Some("move") if top => Card::MoveThree,
+        Some("construct") if top => Card::ConstructThree,
         Some("hourglassOfTwoSuns") => Card::Hourglass,
         Some("colonize") => Card::Colonize,
         Some("construct") if !upgraded => Card::Construct,
+        Some("construct") => Card::ConstructTwo,
         Some("move") if !upgraded => Card::Move,
         Some("move") => Card::MoveTwo,
         Some("probe") => Card::ProbeExcavate,
-        _ => Card::Other,
+        Some("capacityModule") => Card::CapacityModule,
+        Some(key) => design(key).map_or(Card::Other, Card::Design),
+        None => Card::Other,
     }
+}
+
+/// The market design a JavaScript key names: `ionThrusters` is Ion Thrusters.
+fn design(key: &str) -> Option<DesignKind> {
+    DesignKind::ALL
+        .iter()
+        .copied()
+        .find(|&d| camel(&format!("{d:?}")) == key)
+}
+
+fn camel(name: &str) -> String {
+    name[..1].to_lowercase() + &name[1..]
+}
+
+/// The resource a JavaScript key names (`biomass` is Life).
+fn resource(key: &Value) -> Option<Resource> {
+    JS_RESOURCES
+        .iter()
+        .find(|(k, _)| key == *k)
+        .map(|(_, r)| *r)
+}
+
+/// An amount of each resource, from a JavaScript object keyed by resource.
+fn amounts(of: &Value) -> Resources {
+    let mut amounts = Resources::FREE;
+    for (key, resource) in JS_RESOURCES {
+        *amounts.get_mut(resource) = of[key].as_u64().unwrap_or(0) as u32;
+    }
+    amounts
+}
+
+/// The JavaScript market row a deck belongs to (`MARKET_TIERS`).
+const JS_ROWS: [(&str, Row); 3] = [
+    ("expensive", Row::Expensive),
+    ("medium", Row::Moderate),
+    ("cheap", Row::Cheap),
+];
+
+/// The market from what a JavaScript table or observation shows: the face-up cards,
+/// by row, the decks if `decks` lists them, and the Capacity Modules left.
+fn js_market(rules: &Ruleset, face_up: &Value, decks: &Value, modules: &Value) -> Market {
+    let mut market = Market {
+        modules: modules.as_u64().unwrap() as u32,
+        ..Market::default()
+    };
+    for held in held(face_up) {
+        let Card::Design(design) = held.card else {
+            panic!("a market card that is not a design: {}", held.id);
+        };
+        let row = rules.row(&rules.design(design).cost);
+        market.rows.entry(row).or_default().push(held);
+    }
+    for (key, row) in JS_ROWS {
+        market.decks.insert(row, held(&decks[key]));
+    }
+    market
+}
+
+/// The trade offers of a JavaScript table (`tradeOffers`).
+fn js_offers(offers: &Value) -> Vec<TradeOffer> {
+    let answer = |a: &Value| match a.as_str() {
+        Some("author") => Answer::Author,
+        Some("passed") => Answer::Passed,
+        Some("pending") => Answer::Pending,
+        Some("accepted") => Answer::Accepted,
+        Some("rejected") => Answer::Rejected,
+        other => panic!("unknown answer {other:?}"),
+    };
+    offers
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|o| TradeOffer {
+            id: o["id"].as_u64().unwrap() as u32,
+            from: seat_of(&o["from"]).unwrap(),
+            round: o["round"].as_u64().unwrap() as u32,
+            status: match o["status"].as_str() {
+                Some("open") => Status::Open,
+                Some("accepted") => Status::Accepted,
+                Some("rejected") => Status::Rejected,
+                Some("withdrawn") => Status::Withdrawn,
+                Some("expired") => Status::Expired,
+                other => panic!("unknown offer status {other:?}"),
+            },
+            terms: Terms {
+                give: resource(&o["giveType"]).unwrap(),
+                give_amount: o["giveAmount"].as_u64().unwrap() as u32,
+                get: resource(&o["getType"]).unwrap(),
+                get_amount: o["getAmount"].as_u64().unwrap() as u32,
+            },
+            answers: o["responses"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(answer)
+                .collect(),
+            accepted_by: seat_of(&o["acceptedBy"]),
+        })
+        .collect()
 }
 
 fn held(cards: &Value) -> Vec<HeldCard> {
@@ -329,32 +476,62 @@ fn phase(js: &Value) -> Phase {
 
 /// This crate's table from a JavaScript state: a live state, or a recorded replay
 /// view with `portalLinks` added from the recording. `turn` is what the JavaScript
-/// engine says of the turn ([`turn_record`], or a recorded observation's). Decks
-/// and discards are cards of unknown kind, so many as the view counts, unless
-/// `cards` is a whole table that lists them (a live state, or [`table_state`]).
+/// engine says of the turn ([`turn_record`], or what a recorded observation showed,
+/// [`shown`]): a recorded observation also shows the market's face-up cards and
+/// every discard pile. Decks are cards of unknown kind, so many as the view counts,
+/// and the market's decks are empty, unless `cards` is a whole table that lists
+/// them (a live state, or [`table_state`]).
 fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
-    let mut game = Game::new(Ruleset::standard(), 4);
+    let rules = Ruleset::standard();
+    let mut game = Game::new(rules.clone(), 4);
     for (seat, js) in view["players"].as_array().unwrap().iter().enumerate() {
-        let amounts = |of: &Value| {
-            let mut amounts = Resources::FREE;
-            for (key, resource) in JS_RESOURCES {
-                *amounts.get_mut(resource) = of[key].as_u64().unwrap() as u32;
-            }
-            amounts
-        };
         let unknown = HeldCard {
             id: String::new(),
             card: Card::Other,
         };
         let listed = cards.map(|table| &table["players"][seat]);
+        // The public piles: from the whole table, or what the observation showed.
+        let piles = listed.unwrap_or(&turn["piles"][seat]);
+        let ids = |key: &str| -> Vec<String> {
+            listed
+                .and_then(|table| table[key].as_array())
+                .into_iter()
+                .flatten()
+                .map(|id| id.as_str().unwrap().to_string())
+                .collect()
+        };
         game.players[seat] = Player {
             resources: amounts(&js["resources"]),
             limits: amounts(&js["resourceLimits"]),
             hand: held(&js["hand"]),
             in_play: held(&js["inPlay"]),
-            discard: match listed {
-                Some(table) => held(&table["discard"]),
+            discard: match piles["discard"].as_array() {
+                Some(_) => held(&piles["discard"]),
                 None => vec![unknown.clone(); discarded(js)],
+            },
+            storage: piles["storage"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|stored| Stored {
+                    card: HeldCard {
+                        id: stored["id"].as_str().unwrap().into(),
+                        card: card(stored),
+                    },
+                    points: amounts(&stored["allocation"]),
+                })
+                .collect(),
+            exchange: piles["bankExchangeResources"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(resource)
+                .collect(),
+            trade_used: listed.is_some_and(|table| table["tradeUsed"] == json!(true)),
+            buy_start: BuyStart {
+                hand: ids("buyStartHandIds"),
+                in_play: ids("buyStartInPlayIds"),
+                discard: ids("buyStartDiscardIds"),
             },
             trash: vec![],
             deck: match listed {
@@ -452,6 +629,22 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
         }),
     };
     game.battle = js_battle(&view["pendingCombat"]);
+    game.offers = js_offers(&view["tradeOffers"]);
+    if let Some(table) = cards {
+        game.market = js_market(
+            &rules,
+            &table["market"],
+            &table["marketDecks"],
+            &table["capacitySupply"],
+        );
+    } else if turn["market"].is_array() {
+        game.market = js_market(
+            &rules,
+            &turn["market"],
+            &Value::Null,
+            &turn["capacitySupply"],
+        );
+    }
     game
 }
 
@@ -535,10 +728,15 @@ fn js_battle(js: &Value) -> Option<Battle> {
     })
 }
 
-/// A JavaScript battle command as this crate's choice: staying, an escape or a
-/// tactic. Battle relics and `combat_continue`, their window's other option, are
-/// not ported.
-fn js_choice(action: &Value) -> Option<Choice> {
+/// A JavaScript command as this crate's choice, for `seat` on this crate's table
+/// `game`: in a battle, staying, an escape or a tactic; otherwise a deal on
+/// resources and cards. A market purchase names its card by its place in the
+/// market, read from `game`'s. Battle relics and `combat_continue`, their window's
+/// other option, are not ported, nor is any other card played as `special`.
+fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
+    let card = || action["card"].as_str().map(String::from);
+    let paid = |key: &str| resource(&action[key]);
+    let amount = |key: &str| action[key].as_u64().map(|n| n as u32);
     match kind(action) {
         "combat_stay" => Some(Choice::Stay),
         "combat_escape" => Some(Choice::Escape {
@@ -546,6 +744,55 @@ fn js_choice(action: &Value) -> Option<Choice> {
             explorers: action["amount"].as_u64()? as u32,
         }),
         "combat_tactic" => Some(Choice::Commit(tactic(action["tactic"].as_str()?))),
+        "resource" => Some(Choice::Convert { card: card()? }),
+        "bank_trade" => Some(Choice::Bank {
+            give: paid("giveType")?,
+            get: paid("getType")?,
+        }),
+        "discard_resources" => Some(Choice::Discard {
+            resource: paid("resource")?,
+            amount: amount("amount")?,
+        }),
+        "buy" if action["source"] == "capacity" => Some(Choice::BuyModule),
+        "buy" if action["source"] == "market" => {
+            let index = action["index"].as_u64()? as usize;
+            let card = game.market.face_up().get(index)?.id.clone();
+            Some(Choice::Buy { card })
+        }
+        "upgrade" => Some(Choice::Upgrade {
+            card: card()?,
+            pay: paid("resource")?,
+        }),
+        "decommission" => Some(Choice::Trash {
+            card: card()?,
+            pay: paid("resource")?,
+        }),
+        "special" => {
+            let id = card()?;
+            let held = game.players[seat].hand.iter().find(|h| h.id == id)?;
+            match held.card {
+                Card::CapacityModule if action["allocation"].is_object() => Some(Choice::Expand {
+                    card: id,
+                    points: amounts(&action["allocation"]),
+                }),
+                Card::Design(design) if game.rules.design(design).exchange => {
+                    Some(Choice::Exchange {
+                        card: id,
+                        resource: paid("resource")?,
+                    })
+                }
+                _ => None,
+            }
+        }
+        "trade_offer" => Some(Choice::Offer(Terms {
+            give: paid("giveType")?,
+            give_amount: amount("giveAmount")?,
+            get: paid("getType")?,
+            get_amount: amount("getAmount")?,
+        })),
+        "trade_accept" => Some(Choice::Accept(amount("offer")?)),
+        "trade_reject" => Some(Choice::Reject(amount("offer")?)),
+        "trade_cancel" => Some(Choice::Withdraw(amount("offer")?)),
         _ => None,
     }
 }
@@ -556,7 +803,50 @@ fn decision(choice: &Choice) -> DecisionKind {
         Choice::Stay => DecisionKind::Stay,
         Choice::Escape { .. } => DecisionKind::Escape,
         Choice::Commit(_) => DecisionKind::Commit,
+        Choice::Convert { .. } => DecisionKind::Convert,
+        Choice::Bank { .. } => DecisionKind::BankExchange,
+        Choice::Discard { .. } => DecisionKind::DiscardResources,
+        Choice::Buy { .. } => DecisionKind::BuyCard,
+        Choice::BuyModule => DecisionKind::BuyModule,
+        Choice::Upgrade { .. } => DecisionKind::Upgrade,
+        Choice::Trash { .. } => DecisionKind::Trash,
+        Choice::Exchange { .. } => DecisionKind::PlayExchange,
+        Choice::Expand { .. } => DecisionKind::PlayModule,
+        Choice::Offer(_) => DecisionKind::Offer,
+        Choice::Accept(_) => DecisionKind::Accept,
+        Choice::Reject(_) => DecisionKind::Reject,
+        Choice::Withdraw(_) => DecisionKind::Withdraw,
     }
+}
+
+/// The market as both engines can show it: each row's face-up cards, and the
+/// Capacity Modules left.
+fn market_view(market: &Market) -> Value {
+    let rows: Map<String, Value> = Row::ALL
+        .iter()
+        .map(|row| {
+            let ids: Vec<&str> = market
+                .rows
+                .get(row)
+                .into_iter()
+                .flatten()
+                .map(|h| h.id.as_str())
+                .collect();
+            (format!("{row:?}"), json!(ids))
+        })
+        .collect();
+    json!({"rows": rows, "modules": market.modules})
+}
+
+/// The trade offers as both engines show them.
+fn offers_view(offers: &[TradeOffer]) -> Value {
+    offers
+        .iter()
+        .map(|o| {
+            let answers: Vec<String> = o.answers.iter().map(|a| format!("{a:?}")).collect();
+            json!({"id": o.id, "from": o.from, "round": o.round, "status": format!("{:?}", o.status), "terms": format!("{:?}", o.terms), "answers": answers, "acceptedBy": o.accepted_by})
+        })
+        .collect()
 }
 
 /// Where a JavaScript battle stands, if one is being fought: `opening`, `escape`,
@@ -754,12 +1044,28 @@ fn project(game: &Game) -> Value {
         .map(|(seat, p)| {
             let ids = |cards: &[HeldCard]| cards.iter().map(|h| h.id.clone()).collect::<Vec<_>>();
             let amounts = |r: &Resources| json!([r.matter, r.energy, r.life, r.data]);
+            // A card this crate gains has an id of its own, so the discard is
+            // compared by what each card is.
+            let mut discard: Vec<&str> = p.discard.iter().map(|h| h.card.name()).collect();
+            discard.sort();
+            let mut military: Vec<String> = p.military.iter().map(|t| format!("{t:?}")).collect();
+            military.sort();
+            let storage: Vec<Value> = p
+                .storage
+                .iter()
+                .map(|s| json!([s.card.id, amounts(&s.points)]))
+                .collect();
+            let exchange: Vec<&str> = p.exchange.iter().map(|r| r.name()).collect();
             json!({
                 "resources": amounts(&p.resources),
                 "limits": amounts(&p.limits),
                 "hand": ids(&p.hand),
                 "inPlay": ids(&p.in_play),
                 "discardCount": p.discard.len(),
+                "discard": discard,
+                "military": military,
+                "storage": storage,
+                "exchange": exchange,
                 "colonyPrestige": game.colony_prestige(seat),
                 "combatPrestige": game.combat_prestige(seat),
                 "cardPrestige": p.card_prestige,
@@ -792,7 +1098,7 @@ fn project(game: &Game) -> Value {
         })
         .collect();
     let surveyed: Vec<&[usize]> = game.clusters.iter().map(|c| &c.surveyed_by[..]).collect();
-    json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed})
+    json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed, "market": market_view(&game.market), "offers": offers_view(&game.offers)})
 }
 
 /// A turn command as (command, card): `pass`, `end_turn`, `finish_buy`, or the
@@ -888,14 +1194,16 @@ fn turn_of(game: &Game) -> Value {
     })
 }
 
-/// This crate's turn state, carried from one decision to the next: the round, each
-/// faction's pass and Hourglass of Two Suns round, and what completes the order
-/// that started the battle being fought.
+/// This crate's own state, carried from one decision to the next: the round, each
+/// faction's pass, Hourglass of Two Suns round, trade offer this round and the
+/// cards it held when its Buy turn began, what completes the order that started the
+/// battle being fought, and the market with its hidden decks.
 #[derive(Clone, Debug)]
 struct Carried {
     round: Round,
-    players: Vec<(bool, Option<u32>)>,
+    players: Vec<(bool, Option<u32>, bool, BuyStart)>,
     then: Option<Then>,
+    market: Market,
 }
 
 impl Carried {
@@ -905,20 +1213,29 @@ impl Carried {
             players: game
                 .players
                 .iter()
-                .map(|p| (p.passed, p.hourglass_round))
+                .map(|p| {
+                    let start = p.buy_start.clone();
+                    (p.passed, p.hourglass_round, p.trade_used, start)
+                })
                 .collect(),
             then: game.battle.as_ref().and_then(|b| b.then),
+            market: game.market.clone(),
         }
     }
     fn apply(&self, game: &mut Game) {
         game.round = self.round.clone();
-        for (player, &(passed, hourglass)) in game.players.iter_mut().zip(&self.players) {
-            player.passed = passed;
-            player.hourglass_round = hourglass;
+        for (player, (passed, hourglass, traded, start)) in
+            game.players.iter_mut().zip(&self.players)
+        {
+            player.passed = *passed;
+            player.hourglass_round = *hourglass;
+            player.trade_used = *traded;
+            player.buy_start = start.clone();
         }
         if let Some(battle) = &mut game.battle {
             battle.then = self.then;
         }
+        game.market = self.market.clone();
     }
 }
 
@@ -1037,6 +1354,13 @@ struct Agreement {
     decisive_victories: usize,
     /// Battle relics' decisions, and volleys The Silent Hour changed: not compared.
     relic_decisions: usize,
+    /// Decisions at which both engines showed the same market.
+    markets: usize,
+    /// Deals on resources and cards both engines agreed on, and the table after,
+    /// by decision.
+    deals: BTreeMap<String, usize>,
+    /// Turn commands after which both engines left the same table.
+    tables_after_commands: usize,
     round_ends: usize,
     /// Resources the round ends' production gave, every faction's together.
     produced: u32,
@@ -1060,6 +1384,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
         let observed = &recording.turns[i];
         let round_end = recording.round_ends.get(&i);
         let mut game = to_game(&before, observed, round_end.map(|(was, _)| was));
+        // What the JavaScript engine shows after this decision.
+        let after = &recording.turns[i + 1];
         let at = format!(
             "seed {seed}, frame {i}, round {}, seat {seat}",
             before["round"]
@@ -1068,8 +1394,31 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
         // Whose turn it is, and where the round stands.
         let theirs = turn_of(&game);
         let ours = carried.get_or_insert_with(|| Carried::of(&game));
+        if let Some(market) = recording.markets.get(&i) {
+            let decks = &market["marketDecks"];
+            ours.market = js_market(
+                &game.rules,
+                &market["market"],
+                decks,
+                &market["capacitySupply"],
+            );
+        }
         ours.apply(&mut game);
         let open_now = turn_open(legal);
+
+        // The same market, at every decision.
+        let shown_market = js_market(
+            &game.rules,
+            &observed["market"],
+            &Value::Null,
+            &observed["capacitySupply"],
+        );
+        assert_eq!(
+            market_view(&game.market),
+            market_view(&shown_market),
+            "{at}: the market differs (left: this crate, right: app.js)"
+        );
+        agreed.markets += 1;
         if open_now {
             assert_eq!(
                 turn_of(&game),
@@ -1100,6 +1449,16 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                 rust, js,
                 "{at}: legal turn commands differ (left: this crate, right: app.js)"
             );
+            // The same deals on resources and cards.
+            let js: BTreeSet<Choice> = legal
+                .iter()
+                .filter_map(|a| js_choice(a, &game, seat))
+                .collect();
+            let rust: BTreeSet<Choice> = game.legal_choices(seat).into_iter().collect();
+            assert_eq!(
+                rust, js,
+                "{at}: legal deals differ (left: this crate, right: app.js)"
+            );
             agreed.legal_sets += 1;
         }
 
@@ -1107,12 +1466,15 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
         let hand = game.players[seat].hand.clone();
         let next_open = recording.listed.get(i + 1).map(|l| turn_open(l));
         if !before["pendingCombat"].is_null() {
-            match js_choice(action) {
+            match js_choice(action, &game, seat) {
                 Some(choice) if ported_stage(&before) => {
                     // The same side decides, with the same choices, and its choice
                     // leaves the same table and battle.
                     assert_eq!(game.active_seat(), Some(seat), "{at}: the side to decide");
-                    let js: BTreeSet<Choice> = legal.iter().filter_map(js_choice).collect();
+                    let js: BTreeSet<Choice> = legal
+                        .iter()
+                        .filter_map(|a| js_choice(a, &game, seat))
+                        .collect();
                     let rust: BTreeSet<Choice> = game.legal_choices(seat).into_iter().collect();
                     assert_eq!(
                         rust, js,
@@ -1120,7 +1482,7 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                     );
                     let mut ours = game.clone();
                     ours.choose(seat, &choice).unwrap();
-                    let theirs = to_game(&state, observed, None);
+                    let theirs = to_game(&state, after, None);
                     same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
                     if ours.battle.is_none() {
                         // The battle is over: the same report.
@@ -1157,6 +1519,17 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                     }
                 }
             }
+        } else if open_now && let Some(choice) = js_choice(action, &game, seat) {
+            // A deal on resources and cards leaves the same table.
+            let mut ours = game.clone();
+            ours.choose(seat, &choice).unwrap();
+            carried = Some(Carried::of(&ours));
+            let theirs = to_game(&state, after, None);
+            same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
+            *agreed
+                .deals
+                .entry(format!("{:?}", decision(&choice)))
+                .or_default() += 1;
         } else if let Some(listed) = js_order(action, &hand) {
             // A ported order played leaves the same table, and starts the same battle.
             let play = game
@@ -1167,7 +1540,7 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             let mut ours = game.clone();
             ours.play(seat, &play).unwrap();
             carried = Some(Carried::of(&ours));
-            let theirs = to_game(&state, observed, None);
+            let theirs = to_game(&state, after, None);
             same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {play:?}"));
             if next_open == Some(false) {
                 open = Some(Open::Ported);
@@ -1200,6 +1573,13 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                     agreed.produced += gained(&game, &ours);
                     agreed.lost_to_limits += gained(&game, &unlimited) - gained(&game, &ours);
                 }
+            } else {
+                // Any other command leaves the same table: a pass, which may expire
+                // the trade offers, or the end of a turn or of a Buy turn, which ends
+                // its improved bank rates.
+                let theirs = to_game(&state, after, None);
+                same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {called:?}"));
+                agreed.tables_after_commands += 1;
             }
             *agreed.commands.entry(called.0).or_default() += 1;
         } else if open_now && game.round.phase == Phase::Operations && starts_action(action) {
@@ -1231,10 +1611,14 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
     agreed
 }
 
-/// One recorded game in which every ported order and turn command is played. Seed
-/// 6 is the one of seeds 1-8 whose game includes a Capture, and the one with the
-/// most battles; a rules change that alters the game's course can move it (the
-/// heavy test prints each seed's orders and battles).
+/// One recorded game in which every ported order and turn command is played, and
+/// cards and Capacity Modules are bought, exchange cards and modules played, cards
+/// converted and resources traded with the bank. Seed 6 is the one of seeds 1-8
+/// whose game includes a Capture, and the one with the most battles; a rules change
+/// that alters the game's course can move it (the heavy test prints each seed's
+/// orders, battles and deals). The driver never upgrades, trashes, discards or
+/// offers a trade, so those are compared as legal choices at every decision, and
+/// played on resumed tables below.
 #[test]
 fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     let agreed = compare(6, 2000);
@@ -1280,6 +1664,27 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
                 .get(&format!("{command:?}"))
                 .is_some_and(|n| *n > 0),
             "no {command:?} was compared: {agreed:?}"
+        );
+    }
+    assert!(agreed.markets > 0, "no market was compared: {agreed:?}");
+    assert!(
+        agreed.tables_after_commands > 0,
+        "no table after a command was compared: {agreed:?}"
+    );
+    for deal in [
+        DecisionKind::Convert,
+        DecisionKind::BankExchange,
+        DecisionKind::BuyCard,
+        DecisionKind::BuyModule,
+        DecisionKind::PlayExchange,
+        DecisionKind::PlayModule,
+    ] {
+        assert!(
+            agreed
+                .deals
+                .get(&format!("{deal:?}"))
+                .is_some_and(|n| *n > 0),
+            "no {deal:?} was compared: {agreed:?}"
         );
     }
 }
@@ -1545,11 +1950,14 @@ impl Both {
         );
         let legal = self.js.legal_actions(seat);
         let hand = self.ours.players[seat].hand.clone();
-        let js: BTreeSet<Choice> = legal.iter().filter_map(js_choice).collect();
+        let js: BTreeSet<Choice> = legal
+            .iter()
+            .filter_map(|a| js_choice(a, &self.ours, seat))
+            .collect();
         let rust: BTreeSet<Choice> = self.ours.legal_choices(seat).into_iter().collect();
         assert_eq!(
             rust, js,
-            "{what}: legal battle choices differ (left: this crate, right: app.js)"
+            "{what}: legal choices differ (left: this crate, right: app.js)"
         );
         let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, &hand)).collect();
         let rust: BTreeSet<Listed> = self
@@ -1580,7 +1988,7 @@ impl Both {
             .unwrap_or_else(|| panic!("{what}: app.js lists it"))
             .clone();
         let before = self.ours.clone();
-        if let Some(choice) = js_choice(&action) {
+        if let Some(choice) = js_choice(&action, &self.ours, seat) {
             self.ours.choose(seat, &choice).unwrap();
         } else if let Some(listed) = js_order(&action, &hand) {
             let play = self

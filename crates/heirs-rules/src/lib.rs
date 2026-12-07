@@ -27,8 +27,11 @@
 //! and each resource's limit. And it covers combat: the battle a move or a
 //! commissioned unit starts, Explorer escapes, the tactics (the military deck's
 //! included), volleys and where hits land, the Shipyard's defence and its
-//! destruction, retreats, and decisive victories. Battle relics, the market,
-//! capacity, scoring and victory are not ported.
+//! destruction, retreats, and decisive victories. It covers the market and trade:
+//! the market's rows and refills, the Buy turn's purchases, upgrades and trashing,
+//! the Capacity Module, conversions, the bank, exchange cards, and trade offers.
+//! Battle relics, the cards that give orders on their own terms, scoring and
+//! victory are not ported.
 
 #[cfg(feature = "adapter")]
 mod adapter;
@@ -37,11 +40,12 @@ mod rulebook;
 pub mod rules;
 
 pub use engine::{
-    Action, Battle, Building, Choice, Cluster, Commitment, Game, Group, Outcome, Phase, Piece,
-    PieceKind, Play, Player, Report, Role, Round, Side, Site, Stage, Then, Unit, Units,
+    Action, Answer, Battle, Building, BuyStart, Choice, Cluster, Commitment, Game, Group, Market,
+    Outcome, Phase, Piece, PieceKind, Play, Player, Report, Role, Round, Row, Side, Site, Stage,
+    Status, Stored, Terms, Then, TradeOffer, Unit, Units,
 };
 pub use rulebook::{fill, render};
-pub use rules::{CommandKind, DecisionKind, Numbers, OrderKind, StepKind, TacticKind};
+pub use rules::{CommandKind, DecisionKind, DesignKind, Numbers, OrderKind, StepKind, TacticKind};
 
 /// The JavaScript rules these values were ported from: `galactic-reach/39.44` plus
 /// the unreleased changes on `main` at aad8281 (the dev revision `+dev.11`), which
@@ -122,7 +126,7 @@ impl Resource {
 }
 
 /// An amount of each resource: a player's stock, or a price.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Resources {
     pub matter: u32,
     pub energy: u32,
@@ -181,6 +185,10 @@ impl Resources {
     pub fn covers(&self, price: &Resources) -> bool {
         Resource::ALL.iter().all(|&r| self.get(r) >= price.get(r))
     }
+    /// Every resource together: a price's total.
+    pub fn total(&self) -> u32 {
+        Resource::ALL.iter().map(|&r| self.get(r)).sum()
+    }
 }
 
 /// A price as the rulebook prints it: "1 Matter and 2 Life", or "nothing".
@@ -199,23 +207,36 @@ impl std::fmt::Display for Resources {
     }
 }
 
-/// The cards a ported rule can be played with. Every other card is [`Card::Other`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The cards a ported rule can be played with, bought, upgraded or traded with.
+/// Every other card is [`Card::Other`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Card {
     /// Hourglass of Two Suns, an alien relic that grants bonus turns.
     Hourglass,
     /// The basic Colonize card. A commissioned Settler brings one.
     Colonize,
-    /// A level I Construct starter. Construct II and III, which offer a second
-    /// build or a draw, are not ported and count as [`Card::Other`].
+    /// A level I Construct starter.
     Construct,
+    /// A Construct starter upgraded to level II. Its orders, a build and an optional
+    /// second build, are not ported.
+    ConstructTwo,
+    /// A Construct starter upgraded to level III. Its orders, which also draw, are
+    /// not ported.
+    ConstructThree,
     /// The combined Probe / Excavate card a commissioned Explorer brings.
     ProbeExcavate,
     /// A level I Move starter.
     Move,
-    /// A Move starter upgraded to level II: a Move with more movement. Move III,
-    /// which also draws a card, is not ported and counts as [`Card::Other`].
+    /// A Move starter upgraded to level II: a Move with more movement.
     MoveTwo,
+    /// A Move starter upgraded to level III. Its Move, which also draws a card, is
+    /// not ported.
+    MoveThree,
+    /// A Capacity Module, from the shared supply.
+    CapacityModule,
+    /// A market card. A military one never reaches a hand: bought, it joins its
+    /// buyer's military deck.
+    Design(DesignKind),
     /// Any card no ported order uses.
     Other,
     /// A card in another player's hand, in an observation.
@@ -228,9 +249,14 @@ impl Card {
             Card::Hourglass => "Hourglass of Two Suns",
             Card::Colonize => "Colonize",
             Card::Construct => "Construct",
+            Card::ConstructTwo => "Construct II",
+            Card::ConstructThree => "Construct III",
             Card::ProbeExcavate => "Probe / Excavate",
             Card::Move => "Move",
             Card::MoveTwo => "Move II",
+            Card::MoveThree => "Move III",
+            Card::CapacityModule => "Capacity Module",
+            Card::Design(design) => design.name(),
             Card::Other => "another card",
             Card::Hidden => "a hidden card",
         }
@@ -239,6 +265,35 @@ impl Card {
     /// every Move order.
     pub fn plays(self, card: Card) -> bool {
         self == card || (self == Card::MoveTwo && card == Card::Move)
+    }
+    /// A starter's level (`starterLevel`): one of the six original Move and
+    /// Construct cards, at level I, II or III. No other card has one.
+    pub const fn level(self) -> Option<u32> {
+        match self {
+            Card::Move | Card::Construct => Some(1),
+            Card::MoveTwo | Card::ConstructTwo => Some(2),
+            Card::MoveThree | Card::ConstructThree => Some(3),
+            _ => None,
+        }
+    }
+    /// The same starter one level higher, below level III (`upgradeStarter`).
+    pub const fn upgraded(self) -> Option<Card> {
+        match self {
+            Card::Move => Some(Card::MoveTwo),
+            Card::MoveTwo => Some(Card::MoveThree),
+            Card::Construct => Some(Card::ConstructTwo),
+            Card::ConstructTwo => Some(Card::ConstructThree),
+            _ => None,
+        }
+    }
+    /// The resource a card converts to (`cardResources`): only level I starters
+    /// convert.
+    pub const fn converts_to(self) -> Option<Resource> {
+        match self {
+            Card::Move => Some(Resource::Energy),
+            Card::Construct => Some(Resource::Matter),
+            _ => None,
+        }
     }
 }
 
@@ -436,6 +491,8 @@ pub enum Chapter {
     Rounds,
     /// A battle, from the moment it starts until it is over.
     Battles,
+    /// The market, the Buy turn, and trading resources and cards.
+    Market,
 }
 
 /// One rule: a step the table takes by itself, such as Cleanup & draw. Declared with
@@ -495,9 +552,10 @@ pub type Options = fn(&Game, Seat) -> Vec<Choice>;
 /// What the decision does with the option chosen.
 pub type DecisionEffect = fn(&mut Game, Seat, &Choice);
 
-/// One rule: a decision a side makes in a battle, such as committing a tactic.
-/// Declared with [`decisions!`]; `K` is the decision enum that macro declares beside
-/// it.
+/// One rule: a decision that names its terms. A side's choice in a battle, such as
+/// committing a tactic; or a deal on resources and cards, such as buying a market
+/// card. Declared with [`decisions!`]; `K` is the decision enum that macro declares
+/// beside it.
 pub struct Decision<K = DecisionKind> {
     pub kind: K,
     /// The declaration's name, such as `Escape`.
@@ -506,6 +564,9 @@ pub struct Decision<K = DecisionKind> {
     pub text: &'static str,
     /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
     pub section: &'static str,
+    /// Where the rulebook prints it: with the battles unless the declaration says
+    /// otherwise.
+    pub chapter: Chapter,
     pub options: Options,
     pub effect: DecisionEffect,
 }
@@ -517,6 +578,7 @@ impl<K: Clone> Clone for Decision<K> {
             name: self.name,
             text: self.text,
             section: self.section,
+            chapter: self.chapter,
             options: self.options,
             effect: self.effect,
         }
@@ -592,6 +654,52 @@ impl<K> Rule for Tactic<K> {
     }
 }
 
+/// One rule: a market card's design (`MARKET_CARDS`), its price and what buying it
+/// gives. Declared with [`designs!`]; `K` is the design enum that macro declares
+/// beside it. Its row in the market follows from its price ([`Ruleset::row`]).
+#[derive(Clone, Debug)]
+pub struct Design<K = DesignKind> {
+    pub kind: K,
+    /// The declaration's name, such as `IonThrusters`.
+    pub name: &'static str,
+    /// The card's printed name, such as "Fold-Space Gate".
+    pub title: &'static str,
+    /// The doc comment, placeholders and all: the rule's rulebook text.
+    pub text: &'static str,
+    /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
+    pub section: &'static str,
+    /// Its printed price.
+    pub cost: Cost,
+    /// Permanent Prestige it gives the moment it is bought (a Wonder's).
+    pub prestige: u32,
+    /// For a military card, the tactic it adds to its buyer's military deck.
+    pub tactic: Option<TacticKind>,
+    /// Whether it is an exchange card: played, it improves one resource's bank rate.
+    pub exchange: bool,
+}
+
+impl<K> Rule for Design<K> {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn text(&self) -> &'static str {
+        self.text
+    }
+    fn section(&self) -> &'static str {
+        self.section
+    }
+    fn own(&self, placeholder: &str) -> Option<String> {
+        match placeholder {
+            "cost" => Some(self.cost.to_string()),
+            "prestige" => Some(self.prestige.to_string()),
+            _ => None,
+        }
+    }
+    fn title(&self) -> String {
+        self.title.to_string()
+    }
+}
+
 /// The numbers and rules a [`Game`] plays by. [`Ruleset::standard`] is `rules.rs`;
 /// a test may change a value to see it reach both the engine and the rulebook.
 #[derive(Clone, Debug)]
@@ -602,6 +710,7 @@ pub struct Ruleset {
     pub orders: Vec<Order>,
     pub decisions: Vec<Decision>,
     pub tactics: Vec<Tactic>,
+    pub designs: Vec<Design>,
 }
 
 impl Ruleset {
@@ -613,6 +722,35 @@ impl Ruleset {
             orders: rules::standard_orders(),
             decisions: rules::standard_decisions(),
             tactics: rules::standard_tactics(),
+            designs: rules::standard_designs(),
+        }
+    }
+    pub fn design(&self, kind: DesignKind) -> &Design {
+        self.designs
+            .iter()
+            .find(|d| d.kind == kind)
+            .expect("every design kind is declared")
+    }
+    pub fn design_mut(&mut self, kind: DesignKind) -> &mut Design {
+        self.designs
+            .iter_mut()
+            .find(|d| d.kind == kind)
+            .expect("every design kind is declared")
+    }
+    /// `marketTier`: the market row a price puts a card in, as the market step
+    /// states it. A price below Expensive with enough of one resource is Moderate.
+    pub fn row(&self, cost: &Cost) -> Row {
+        let n = &self.numbers;
+        let total = cost.total();
+        let single = Resource::ALL
+            .iter()
+            .any(|&r| cost.get(r) >= n.moderate_single);
+        if total >= n.expensive_price {
+            Row::Expensive
+        } else if total >= n.moderate_price || single {
+            Row::Moderate
+        } else {
+            Row::Cheap
         }
     }
     pub fn decision(&self, kind: DecisionKind) -> &Decision {
@@ -879,17 +1017,20 @@ macro_rules! steps {
     };
 }
 
-/// Declares the decisions a side makes in a battle. Each is its doc comment (the
-/// rulebook text), its name, `section`, `options` (what the seat may choose now)
-/// and `effect`. It declares `DecisionKind` and `standard_decisions()`.
+/// Declares the decisions: a side's choices in a battle, and deals on resources and
+/// cards. Each is its doc comment (the rulebook text), its name, `section`,
+/// optionally its `chapter` (the battles' unless it says otherwise), `options`
+/// (what the seat may choose now) and `effect`. It declares `DecisionKind` and
+/// `standard_decisions()`.
 #[macro_export]
 macro_rules! decisions {
     ($( $(#[doc = $doc:literal])* $name:ident {
         section: $section:literal,
+        $(chapter: $chapter:expr,)?
         options: $options:expr,
         effect: $effect:expr $(,)?
     } )*) => {
-        /// The battle decisions, one per rule.
+        /// The decisions, one per rule.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub enum DecisionKind {
             $( $(#[doc = $doc])* $name, )*
@@ -905,6 +1046,7 @@ macro_rules! decisions {
                     name: stringify!($name),
                     text: concat!($($doc, "\n"),*),
                     section: $section,
+                    chapter: $crate::__or!($crate::Chapter::Battles; $($chapter)?),
                     options: $options,
                     effect: $effect,
                 }
@@ -962,6 +1104,55 @@ macro_rules! tactics {
                     shield: $shield,
                     pierce: $crate::__or!(false; $($pierce)?),
                     prestige: $crate::__or!(0; $($prestige)?),
+                }
+            ),*]
+        }
+        $( $crate::__check_text!("rule", $name, [$($doc),*]); )*
+    };
+}
+
+/// Declares the market's card designs. Each is its doc comment (the rulebook text),
+/// its name, its printed `name`, `section`, `cost`, and optionally `prestige` (given
+/// when bought), `tactic` (a military card's) and `exchange`. It declares
+/// `DesignKind` and `standard_designs()`; the doc comment may quote `{cost}` and
+/// `{prestige}`.
+#[macro_export]
+macro_rules! designs {
+    ($( $(#[doc = $doc:literal])* $name:ident {
+        name: $title:literal,
+        section: $section:literal,
+        cost: $cost:expr
+        $(, prestige: $prestige:expr)?
+        $(, tactic: $tactic:expr)?
+        $(, exchange: $exchange:expr)? $(,)?
+    } )*) => {
+        /// The market's card designs, one per rule.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum DesignKind {
+            $( $(#[doc = $doc])* $name, )*
+        }
+        impl DesignKind {
+            pub const ALL: &'static [DesignKind] = &[$(DesignKind::$name),*];
+            /// The card's printed name.
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $( DesignKind::$name => $title, )*
+                }
+            }
+        }
+        /// The designs as the game plays them.
+        pub fn standard_designs() -> ::std::vec::Vec<$crate::Design<DesignKind>> {
+            ::std::vec![$(
+                $crate::Design {
+                    kind: DesignKind::$name,
+                    name: stringify!($name),
+                    title: $title,
+                    text: concat!($($doc, "\n"),*),
+                    section: $section,
+                    cost: $cost,
+                    prestige: $crate::__or!(0; $($prestige)?),
+                    tactic: $crate::__or!(::core::option::Option::None; $(::core::option::Option::Some($tactic))?),
+                    exchange: $crate::__or!(false; $($exchange)?),
                 }
             ),*]
         }
