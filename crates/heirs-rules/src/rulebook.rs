@@ -2,7 +2,7 @@
 //! the value the engine plays with.
 use crate::{Chapter, PORTED_FROM, Rule, Ruleset};
 
-/// The rulebook as Markdown: the round and its turns, the orders, battles and their
+/// The rulebook as Markdown: how to win, the round and its turns, the orders, battles and their
 /// tactics, the market and trade with the market's cards, cards played on their own
 /// terms and the relics, then the numbers. Fails, naming the rule, on a placeholder
 /// that names no number (`{setler_limit}`) or on an unclosed `{`.
@@ -26,6 +26,10 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
         }
         Ok(out)
     };
+    out.push_str("\n## How to win\n");
+    for step in steps(Chapter::Victory) {
+        out.push_str(&rule(step, rules, &[])?);
+    }
     out.push_str("\n## Rounds and turns\n");
     for step in steps(Chapter::Rounds) {
         out.push_str(&rule(step, rules, &[])?);

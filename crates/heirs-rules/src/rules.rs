@@ -50,6 +50,9 @@ crate::numbers! {
     fleets_per_hex = 5;
     /// Prestige a held Colony scores.
     colony_prestige = 3;
+    /// The Prestige target a table plays to unless it chooses another when the game
+    /// is created.
+    victory_target = 30;
     /// How much of its resource each world hex a faction owns produces for it each
     /// round.
     hex_yield = 1;
@@ -165,6 +168,25 @@ crate::numbers! {
 }
 
 crate::steps! {
+    /// Victory. Score Prestige: {colony_prestige} for each Colony while you hold it,
+    /// which a capture takes to the captor; {excavation_prestige} for each relic you
+    /// excavate; {victory_prestige} for each decisive victory; and what cards print: a
+    /// Wonder's when you buy it, Ascendancy Codex's each time you play it, Genesis
+    /// Charter's for each Colony it founds, and Victory Doctrine's in a decisive
+    /// victory. All of it but a Colony's is permanent. Nothing else scores.
+    ///
+    /// Victory is checked only at the end of a round, after cleanup. If anyone has
+    /// reached the table's Prestige target, the highest Prestige wins and the game
+    /// ends. Reaching the target mid-round locks nothing in, and there is no round
+    /// limit. Ties go to the most Colonies, then the most stored resources, then the
+    /// earliest seat. The target is chosen when the game is created, {victory_target}
+    /// unless the table chooses another, and never changes.
+    Victory {
+        section: "victory",
+        chapter: Chapter::Victory,
+        effect: |g| g.winner = g.victor(),
+    }
+
     /// A round. Every round runs Produce, Operations, Buy, then Cleanup & draw. In
     /// Produce, everyone collects resources. Then Operations begins: nobody has
     /// passed or offered a trade yet, and the first player takes the first turn.
@@ -255,6 +277,7 @@ crate::steps! {
             for seat in g.seats() {
                 g.discard_hand_and_play(seat);
             }
+            g.run(StepKind::Victory);
             if g.game_over() {
                 return;
             }

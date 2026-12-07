@@ -1967,6 +1967,210 @@ fn military_tactics_pierce_shields_and_score_prestige() {
     assert_eq!(game.combat_prestige(0), n.victory_prestige);
 }
 
+// How to win.
+
+/// Two more world centers, beside [`CENTER`] and [`FAR`], for [`scoring_table`].
+const NORTH: Hex = Hex::new(0, -5);
+const SOUTH: Hex = Hex::new(0, 5);
+
+/// The two seats of [`table`], each with a deck to draw from, nobody scoring yet,
+/// and two more unowned world centers.
+fn scoring_table() -> Game {
+    let mut game = table();
+    for hex in [NORTH, SOUTH] {
+        let cluster = game.clusters.len();
+        game.clusters.push(Cluster {
+            center: hex,
+            moon: false,
+            surveyed_by: vec![0, 1],
+            located_by: vec![],
+        });
+        let site = Site {
+            cluster,
+            ..game.sites[&FAR].clone()
+        };
+        game.sites.insert(hex, site);
+    }
+    for (seat, player) in game.players.iter_mut().enumerate() {
+        player.resources = Resources::FREE;
+        player.deck = (0..10)
+            .map(|i| HeldCard {
+                id: format!("deck-{seat}-{i}"),
+                card: Card::Other,
+            })
+            .collect();
+    }
+    game
+}
+
+/// Both seats pass and finish Buy, which ends the round.
+fn finish_round(game: &mut Game) {
+    for seat in [0, 1] {
+        give(game, seat, CommandKind::Pass);
+        give(game, seat, CommandKind::FinishBuy);
+    }
+}
+
+#[test]
+fn prestige_counts_colonies_relics_decisive_victories_and_cards() {
+    let n = Ruleset::standard().numbers;
+    step_says(
+        StepKind::Victory,
+        &format!(
+            "Score Prestige: {} for each Colony while you hold it, which a capture takes to the captor; {} for each relic you excavate; {} for each decisive victory; and what cards print",
+            n.colony_prestige, n.excavation_prestige, n.victory_prestige
+        ),
+    );
+    step_says(
+        StepKind::Victory,
+        "All of it but a Colony's is permanent. Nothing else scores.",
+    );
+    let mut game = scoring_table();
+    own(&mut game, CENTER, 0, true, None);
+    own(&mut game, FAR, 0, true, None);
+    // A Harvester and a Shipyard score nothing.
+    let [harvester, shipyard, ..] = CENTER.neighbours();
+    own(&mut game, harvester, 0, false, Some(Building::Harvester));
+    own(&mut game, shipyard, 0, false, Some(Building::Shipyard));
+    let player = &mut game.players[0];
+    player.relics_excavated = 3;
+    player.combat_victories = 4;
+    player.card_prestige = 5;
+    let permanent = 3 * n.excavation_prestige + 4 * n.victory_prestige + 5;
+    assert_eq!(game.prestige(0), 2 * n.colony_prestige + permanent);
+    assert_eq!(game.prestige(1), 0);
+
+    // A Colony's Prestige goes with it to its captor; the rest stays.
+    let mut captured = game.clone();
+    captured.sites.get_mut(&FAR).unwrap().owner = Some(1);
+    assert_eq!(captured.prestige(0), n.colony_prestige + permanent);
+    assert_eq!(captured.prestige(1), n.colony_prestige);
+
+    // Rules #victory's road to the target: five Colonies, three relics, four
+    // decisive victories and a Dyson Lattice.
+    let dyson = Ruleset::standard()
+        .design(DesignKind::DysonLattice)
+        .prestige;
+    let road = 5 * n.colony_prestige + 3 * n.excavation_prestige + 4 * n.victory_prestige + dyson;
+    assert_eq!(road, n.victory_target);
+}
+
+#[test]
+fn victory_is_checked_only_at_the_end_of_a_round() {
+    let n = Ruleset::standard().numbers;
+    step_says(
+        StepKind::Victory,
+        "Victory is checked only at the end of a round, after cleanup. If anyone has reached the table's Prestige target, the highest Prestige wins and the game ends.",
+    );
+    step_says(
+        StepKind::Victory,
+        "Reaching the target mid-round locks nothing in, and there is no round limit.",
+    );
+    step_says(
+        StepKind::Victory,
+        &format!(
+            "The target is chosen when the game is created, {} unless the table chooses another, and never changes.",
+            n.victory_target
+        ),
+    );
+    step_says(StepKind::CleanupDraw, "Check victory; if no one has won");
+    step_says(
+        StepKind::CleanupDraw,
+        "No hand is drawn after the game ends.",
+    );
+    assert_eq!(Game::new(Ruleset::standard(), 2).target, n.victory_target);
+
+    // Seat 0 reaches the target in Operations: nothing is decided until the round
+    // ends, after seat 1's Buy.
+    let mut game = scoring_table();
+    game.players[0].card_prestige = n.victory_target;
+    give(&mut game, 0, CommandKind::Pass);
+    give(&mut game, 0, CommandKind::FinishBuy);
+    assert!(!game.game_over(), "mid-round");
+    give(&mut game, 1, CommandKind::Pass);
+    assert!(!game.game_over(), "mid-round");
+    give(&mut game, 1, CommandKind::FinishBuy);
+    assert_eq!(game.winner, Some(0));
+    assert!(game.game_over());
+    // Cleanup came first; then nobody drew, and the round never moved on.
+    assert_eq!((game.round.number, game.round.phase), (1, Phase::Cleanup));
+    assert!(
+        game.players
+            .iter()
+            .all(|p| p.hand.is_empty() && p.in_play.is_empty())
+    );
+    assert!(ids(&game.players[0].discard).contains(&"colonize-1".to_string()));
+    for seat in [0, 1] {
+        assert!(
+            game.legal_actions(seat).is_empty(),
+            "seat {seat} after the end"
+        );
+    }
+
+    // A faction that reaches the target and drops below it before the round ends
+    // has not won, and with nobody else there the game goes on.
+    let mut game = scoring_table();
+    own(&mut game, FAR, 0, true, None);
+    game.players[0].card_prestige = n.victory_target - n.colony_prestige;
+    assert_eq!(game.prestige(0), n.victory_target);
+    game.sites.get_mut(&FAR).unwrap().owner = Some(1);
+    finish_round(&mut game);
+    assert_eq!(game.winner, None);
+    assert_eq!(game.round.number, 2);
+    assert_eq!(game.players[0].hand.len(), n.hand_size as usize);
+
+    // Rules #victory's example: you reach the target in Operations, and Ember ends
+    // the round one past it. Ember wins.
+    let mut game = scoring_table();
+    game.players[0].card_prestige = n.victory_target;
+    give(&mut game, 0, CommandKind::Pass);
+    give(&mut game, 0, CommandKind::FinishBuy);
+    game.players[1].card_prestige = n.victory_target + 1;
+    give(&mut game, 1, CommandKind::Pass);
+    give(&mut game, 1, CommandKind::FinishBuy);
+    assert_eq!(game.winner, Some(1));
+}
+
+#[test]
+fn ties_go_to_the_most_colonies_then_stored_resources_then_the_earliest_seat() {
+    use game_core::GameAdapter;
+    let n = Ruleset::standard().numbers;
+    step_says(
+        StepKind::Victory,
+        "Ties go to the most Colonies, then the most stored resources, then the earliest seat.",
+    );
+    // Both seats end the round on the same Prestige, past the target.
+    let tied = |colonies: [u32; 2], stored: [u32; 2]| {
+        let mut game = scoring_table();
+        for seat in [0, 1] {
+            let worlds = [[CENTER, NORTH], [FAR, SOUTH]][seat];
+            for hex in worlds.into_iter().take(colonies[seat] as usize) {
+                own(&mut game, hex, seat, true, None);
+            }
+            let player = &mut game.players[seat];
+            player.card_prestige =
+                n.victory_target + 2 * n.colony_prestige - colonies[seat] * n.colony_prestige;
+            player.limits = Resources::each(15);
+            player.resources = Resources::FREE.data(stored[seat]);
+        }
+        finish_round(&mut game);
+        assert_eq!(game.prestige(0), game.prestige(1));
+        game
+    };
+    // The most Colonies, whatever the stored resources.
+    let game = tied([1, 2], [9, 0]);
+    assert_eq!(game.winner, Some(1));
+    assert_eq!(game.scores(), Some(vec![0.0, 1.0]));
+    // Then the most stored resources.
+    let game = tied([1, 1], [2, 3]);
+    assert_eq!(game.winner, Some(1));
+    // Then the earliest seat; both share first place.
+    let game = tied([1, 1], [3, 3]);
+    assert_eq!(game.winner, Some(0));
+    assert_eq!((game.rank(0), game.rank(1)), (1, 1));
+    assert_eq!(game.scores(), Some(vec![1.0, 1.0]));
+}
+
 // The market and trade.
 
 fn deal_says(kind: DecisionKind, statement: &str) {
@@ -4735,4 +4939,80 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
         "every limit stays between {} and {} and at least what you hold",
         n.starting_limit, n.max_limit
     ));
+}
+
+/// The Prestige a tile of rules #victory's "Where Prestige comes from" shows for
+/// `label`.
+fn tile(label: &str) -> u32 {
+    let at = RULEBOOK
+        .find(&format!("<strong>{label}</strong>"))
+        .unwrap_or_else(|| panic!("rulebook.html has the tile {label:?}"));
+    let marker = "<span class=\"rb-stars\">";
+    let open = RULEBOOK[..at].rfind(marker).unwrap() + marker.len();
+    let digits: String = RULEBOOK[open..at]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().unwrap()
+}
+
+#[test]
+fn the_canonical_rulebook_states_the_same_victory() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    // #victory
+    says(
+        "When a round ends with anyone at or past the table’s target, the highest score wins."
+            .into(),
+    );
+    assert_eq!(tile("Each Colony"), n.colony_prestige);
+    assert_eq!(tile("Each relic you excavate"), n.excavation_prestige);
+    assert_eq!(tile("Each decisive victory"), n.victory_prestige);
+    says(format!(
+        "While you hold it. A captured Colony takes its {}",
+        n.colony_prestige
+    ));
+    says(
+        "<strong>Each relic you excavate</strong>Permanent, even after you use or trash the card."
+            .into(),
+    );
+    let bought = |design| rules.design(design).prestige;
+    let played = |design| match rules.design(design).gives {
+        Gives::Effect { prestige, .. } | Gives::Colonize { prestige, .. } => prestige,
+        _ => 0,
+    };
+    says(format!(
+        "Permanent: Monument of Accord {} and Dyson Lattice {} when bought; Ascendancy Codex {} per use; Genesis Charter {} per Colony it founds",
+        bought(DesignKind::MonumentOfAccord),
+        bought(DesignKind::DysonLattice),
+        played(DesignKind::AscendancyCodex),
+        played(DesignKind::GenesisCharter),
+    ));
+    says(format!(
+        "Victory Doctrine {} more each time it is played in a battle you win decisively against at least one enemy Fleet.",
+        rules.tactic(TacticKind::VictoryDoctrine).prestige
+    ));
+    says("Nothing else scores: Shipyards and ordinary purchases are worth nothing.".into());
+    let (c, r, v) = (n.colony_prestige, n.excavation_prestige, n.victory_prestige);
+    says(format!(
+        "One way to reach {} Prestige: five Colonies for {}, three relics for {}, four decisive victories for {} and a Dyson Lattice for {}.",
+        n.victory_target,
+        5 * c,
+        3 * r,
+        4 * v,
+        bought(DesignKind::DysonLattice)
+    ));
+    says(format!(
+        "Lose a Colony afterward and you drop to {}",
+        n.victory_target - c
+    ));
+    // #victory-target
+    says(format!(
+        "20, 30, 40, 50 or 60, and {} unless you change it. It is saved with the game and never changes.",
+        n.victory_target
+    ));
+    says("<strong>Victory is checked only at the end of a round</strong>, after cleanup. If anyone has reached the target, the highest Prestige wins. Reaching the target mid-round locks nothing in, and there is no round limit. Ties go to the most Colonies, then the most stored resources, then the earliest seat.".into());
+    // #cleanup-draw
+    says("No hand is drawn after the game ends.".into());
 }

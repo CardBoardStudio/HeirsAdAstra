@@ -710,6 +710,12 @@ pub struct Game {
     pub pending_build: Option<(Seat, String)>,
     /// A Prismatic Reservoir being drafted (`pendingRelic`). Play waits for it.
     pub draft: Option<Draft>,
+    /// The table's Prestige target (`victoryTarget`), chosen when the game is
+    /// created. Setup is not ported, so whoever deals the table sets it; a new table
+    /// plays to the number `victory_target`.
+    pub target: u32,
+    /// The faction that won, once the game has ended (`winner`).
+    pub winner: Option<Seat>,
     /// The state of this crate's own shuffle. The JavaScript engine shuffles from
     /// the table's hidden random stream instead, so a reshuffled deck's order is
     /// this crate's own.
@@ -731,6 +737,7 @@ impl Game {
             ..Player::default()
         };
         let modules = rules.numbers.module_supply;
+        let target = rules.numbers.victory_target;
         Self {
             rules,
             players: vec![player; players],
@@ -757,6 +764,8 @@ impl Game {
             relics: Relics::default(),
             pending_build: None,
             draft: None,
+            target,
+            winner: None,
             seed: 0x9E37_79B9_7F4A_7C15,
             next_card: 0,
             turns_begun: 0,
@@ -1422,10 +1431,9 @@ impl Game {
         lost
     }
 
-    /// Whether the game has ended. Scoring and victory are not ported, so no game
-    /// ends.
+    /// Whether the game has ended: a faction has won (`state.winner`).
     pub fn game_over(&self) -> bool {
-        false
+        self.winner.is_some()
     }
 
     /// The seat's hand and cards in play go to its discard (`cleanupRound`).
@@ -1466,12 +1474,7 @@ impl Game {
 
     /// Prestige from held Colonies (part of `prestigeBreakdown`).
     pub fn colony_prestige(&self, seat: Seat) -> u32 {
-        let colonies = self
-            .sites
-            .values()
-            .filter(|s| s.owner == Some(seat) && s.colony)
-            .count() as u32;
-        colonies * self.n().colony_prestige
+        self.colonies(seat) * self.n().colony_prestige
     }
 
     /// Removes one of the seat's units from the hex, and the group once it is empty.
@@ -2467,6 +2470,53 @@ impl Game {
         self.relocate(owner, Group { from, units }, to);
         self.survey(to, owner);
         self.attack_if_hostile(to, owner, from);
+    }
+}
+
+/// Scoring and victory.
+impl Game {
+    /// `calculatePrestige`: the seat's Prestige, from its Colonies, the relics it
+    /// excavated, its decisive victories and what its cards printed
+    /// (`prestigeBreakdown`).
+    pub fn prestige(&self, seat: Seat) -> u32 {
+        self.colony_prestige(seat)
+            + self.relic_prestige(seat)
+            + self.combat_prestige(seat)
+            + self.players[seat].card_prestige
+    }
+
+    /// The Colonies the seat holds (`colonyPlanets`).
+    pub fn colonies(&self, seat: Seat) -> u32 {
+        self.sites
+            .values()
+            .filter(|s| s.owner == Some(seat) && s.colony)
+            .count() as u32
+    }
+
+    /// What ranks the seat at the end of a round (`finishRound`, `standings` in
+    /// `adapter.js`): its Prestige, then its Colonies, then its stored resources
+    /// (`totalResources`), the higher the better.
+    pub fn standing(&self, seat: Seat) -> (u32, u32, u32) {
+        let stored = self.players[seat].resources.total();
+        (self.prestige(seat), self.colonies(seat), stored)
+    }
+
+    /// The seat's place in the standings (`standings` in `adapter.js`): one more
+    /// than the factions that stand above it, so factions that tie share a place.
+    pub fn rank(&self, seat: Seat) -> usize {
+        let standing = self.standing(seat);
+        1 + self
+            .seats()
+            .filter(|&other| self.standing(other) > standing)
+            .count()
+    }
+
+    /// `finishRound`: of the factions at or past the target, the one that stands
+    /// highest, the earliest seat on a tie; none if nobody has reached it.
+    pub fn victor(&self) -> Option<Seat> {
+        self.seats()
+            .filter(|&seat| self.prestige(seat) >= self.target)
+            .min_by_key(|&seat| (Reverse(self.standing(seat)), seat))
     }
 }
 

@@ -315,6 +315,54 @@ fn a_changed_hand_size_reaches_the_printed_step_and_the_engine_with_nothing_else
 }
 
 #[test]
+fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_game_end_with_nothing_else_edited()
+ {
+    use heirs_rules::{Card, HeldCard};
+    let standard = Ruleset::standard();
+    let mut changed = standard.clone();
+    changed.numbers.victory_target = 12;
+    changed.numbers.colony_prestige = 4;
+    let before = render(&standard).unwrap();
+    let after = render(&changed).unwrap();
+    assert!(before.contains("Score Prestige: 3 for each Colony while you hold it"));
+    assert!(after.contains("Score Prestige: 4 for each Colony while you hold it"));
+    assert!(before.contains("The target is chosen when the game is created, 30 unless"));
+    assert!(after.contains("The target is chosen when the game is created, 12 unless"));
+
+    // And a new table plays to it: three Colonies reach it, and the game ends when
+    // the round does, drawing no hand.
+    let mut game = Game::new(changed, 1);
+    assert_eq!(game.target, 12);
+    for (i, q) in [0, 3, 6].into_iter().enumerate() {
+        game.sites.insert(
+            Hex::new(q, 0),
+            Site {
+                cluster: i,
+                resource: None,
+                owner: Some(0),
+                colony: true,
+                building: None,
+                conquest: Some(false),
+                original_founder: Some(0),
+                relic: false,
+            },
+        );
+    }
+    game.players[0].deck = (0..9)
+        .map(|i| HeldCard {
+            id: format!("card-{i}"),
+            card: Card::Other,
+        })
+        .collect();
+    assert_eq!(game.prestige(0), 12);
+    game.command(0, CommandKind::Pass, None).unwrap();
+    game.command(0, CommandKind::FinishBuy, None).unwrap();
+    assert_eq!(game.winner, Some(0));
+    assert_eq!(game.round.number, 1);
+    assert!(game.players[0].hand.is_empty());
+}
+
+#[test]
 fn a_changed_harvester_yield_reaches_the_printed_rules_and_production_with_nothing_else_edited() {
     use heirs_rules::{Building, Resource, Resources};
     let standard = Ruleset::standard();

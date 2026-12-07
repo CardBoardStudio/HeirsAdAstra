@@ -8,7 +8,9 @@
 //!   committed tactic hidden, and this crate's shuffle state withheld.
 //! - `active_seat` is the seat whose turn it is, Operations or Buy; while a battle
 //!   is fought, the side whose choice it waits for.
-//! - `scores` is always `None`: victory is not ported, so no match can end.
+//! - `scores` is `None` until the game ends; then each seat scores the number of
+//!   seats below its place in the standings (`scores` in `adapter.js`, which plays
+//!   four seats: `4 - rank`), so factions that tie score the same.
 use crate::{Action, Card, Commitment, Game, HeldCard, RULES_VERSION, Role, Seat};
 use game_core::GameAdapter;
 
@@ -79,6 +81,11 @@ impl GameAdapter for Game {
         self.act(seat, &action)
     }
     fn scores(&self) -> Option<Vec<f64>> {
-        None
+        let seats = self.players.len();
+        self.game_over().then(|| {
+            self.seats()
+                .map(|seat| (seats - self.rank(seat)) as f64)
+                .collect()
+        })
     }
 }

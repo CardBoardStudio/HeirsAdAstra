@@ -35,7 +35,12 @@
 //!   relic row, the market, and the second build left open; and at each decision of
 //!   a Prismatic Reservoir draft, on its choices;
 //! - and at each round's end, on the cards every faction discards and draws, and on
-//!   every faction's resources once the next round's production is collected.
+//!   every faction's resources once the next round's production is collected;
+//! - after every decision, on each faction's Prestige (app.js's own total,
+//!   `calculatePrestige`) and its place in the standings, and on the winner: at
+//!   each round's end, on whether the game ends, and when it does, on who won and
+//!   every seat's score (`scores` in `adapter.js`). Every recorded game is played to
+//!   its end.
 //!
 //! Each comparison of the table starts again from the JavaScript engine's recorded
 //! state, a battle in progress included; this crate carries its own turn, market,
@@ -203,6 +208,8 @@ struct Recording {
     /// decks included (`snapshotState`): the cleanup draw is compared card by card,
     /// and the next round's production resource by resource.
     round_ends: BTreeMap<usize, (Value, Value)>,
+    /// Each seat's score once the game has ended (`scores` in `adapter.js`).
+    scores: Option<Vec<f64>>,
 }
 
 /// The whole JavaScript table, secrets included.
@@ -281,6 +288,7 @@ fn record(seed: u8, decisions: usize) -> Recording {
         dealt,
         portals,
         round_ends,
+        scores: game.scores(),
     }
 }
 
@@ -676,6 +684,8 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
     };
     game.battle = js_battle(&view["pendingCombat"]);
     game.offers = js_offers(&view["tradeOffers"]);
+    game.target = view["victoryTarget"].as_u64().unwrap() as u32;
+    game.winner = seat_of(&view["winner"]);
     let build = &view["pendingConstruct"];
     game.pending_build = seat_of(&build["playerId"])
         .map(|seat| (seat, build["cardId"].as_str().unwrap().to_string()));
@@ -1111,6 +1121,47 @@ fn same_table_and_battle(ours: &Game, theirs: &Game, after: &Value, what: &str) 
         differ.is_empty(),
         "{what} left different tables (this crate, then app.js):\n{}",
         differ.join("\n")
+    );
+}
+
+/// Every faction's Prestige and place in the standings, and the winner, as this
+/// crate counts them.
+fn standings(game: &Game) -> Value {
+    json!({
+        "prestige": game.seats().map(|seat| game.prestige(seat)).collect::<Vec<_>>(),
+        "rank": game.seats().map(|seat| game.rank(seat)).collect::<Vec<_>>(),
+        "winner": game.winner,
+    })
+}
+
+/// The same from a recorded JavaScript state: app.js's own totals
+/// (`calculatePrestige`), the replay view's places (`rank`), and `winner`.
+fn js_standings(state: &Value) -> Value {
+    let players = state["players"].as_array().unwrap();
+    let each = |key: &str| players.iter().map(|p| p[key].clone()).collect::<Vec<_>>();
+    json!({"prestige": each("prestige"), "rank": each("rank"), "winner": state["winner"]})
+}
+
+/// The same from the JavaScript engine itself: its Prestige totals as an
+/// observation shows them, and its winner. A live table shows no places, so they
+/// are compared through the scores once the game ends.
+fn live_standings(js: &GalacticReach, state: &Value) -> Value {
+    let view = js.observe(0).unwrap();
+    let players = view["players"].as_array().unwrap();
+    let prestige: Vec<Value> = players.iter().map(|p| p["prestige"].clone()).collect();
+    json!({"prestige": prestige, "rank": Value::Null, "winner": state["winner"]})
+}
+
+/// Requires every faction's Prestige and the winner to be app.js's (`js`), and each
+/// place in the standings where app.js shows them.
+fn same_standings(ours: &Game, js: &Value, what: &str) {
+    let mut view = standings(ours);
+    if js["rank"].is_null() {
+        view["rank"] = Value::Null;
+    }
+    assert_eq!(
+        view, *js,
+        "{what}: Prestige, standings and winner (left: this crate, right: app.js)"
     );
 }
 
@@ -1580,6 +1631,13 @@ struct Agreement {
     /// Turn commands after which both engines left the same table.
     tables_after_commands: usize,
     round_ends: usize,
+    /// Decisions after which both engines agreed on every faction's Prestige, its
+    /// place in the standings and the winner.
+    standings: usize,
+    /// Games both engines ended at the same decision, with the same winner and
+    /// scores, and the winner.
+    game_ends: usize,
+    winner: Option<usize>,
     /// Resources the round ends' production gave, every faction's together.
     produced: u32,
     /// Of what production would have given, how much the limits took.
@@ -1705,6 +1763,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                     ours.choose(seat, &choice).unwrap();
                     let theirs = to_game(&state, after, None);
                     same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
+                    same_standings(&ours, &js_standings(&state), &format!("{at}: {choice:?}"));
+                    agreed.standings += 1;
                     if ours.battle.is_none() {
                         // The battle is over: the same report.
                         let report = ours.last_battle.expect("a battle over has a report");
@@ -1761,6 +1821,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             let choice = js_choice(action, &game, seat).expect("a draft's choice");
             ours.choose(seat, &choice).unwrap();
             same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
+            same_standings(&ours, &js_standings(&state), &format!("{at}: {choice:?}"));
+            agreed.standings += 1;
             agreed.drafts += 1;
         } else if let Some(choice) = js_choice(action, &game, seat) {
             // A deal, or a card played on its own terms, leaves the same table.
@@ -1771,6 +1833,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             agreed.drawn += dealt;
             agreed.reshuffles += usize::from(reshuffled);
             same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
+            same_standings(&ours, &js_standings(&state), &format!("{at}: {choice:?}"));
+            agreed.standings += 1;
             *agreed
                 .deals
                 .entry(format!("{:?}", decision(&choice)))
@@ -1789,6 +1853,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             agreed.drawn += dealt;
             agreed.reshuffles += usize::from(reshuffled);
             same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {play:?}"));
+            same_standings(&ours, &js_standings(&state), &format!("{at}: {play:?}"));
+            agreed.standings += 1;
             *agreed
                 .orders
                 .entry(format!("{:?}", play.order))
@@ -1801,20 +1867,25 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                 let Some((_, after)) = round_end else {
                     panic!("{at}: this crate ended the round and app.js did not");
                 };
-                if after["winner"].is_null() {
-                    let theirs = to_game(after, &turn_record(after), Some(after));
-                    compare_cleanup(&game, &ours, &theirs, &at);
-                    compare_production(&game, &ours, &theirs, &at);
-                    agreed.round_ends += 1;
-                    // The same round end with no limits: what production would give.
-                    let mut unlimited = game.clone();
-                    for player in &mut unlimited.players {
-                        player.limits = Resources::each(u32::MAX / 2);
-                    }
-                    give(&mut unlimited, seat, &called);
-                    agreed.produced += gained(&game, &ours);
-                    agreed.lost_to_limits += gained(&game, &unlimited) - gained(&game, &ours);
+                // Nobody has won: the game goes on in both.
+                assert!(
+                    after["winner"].is_null(),
+                    "{at}: app.js ended the game and this crate did not"
+                );
+                let theirs = to_game(after, &turn_record(after), Some(after));
+                compare_cleanup(&game, &ours, &theirs, &at);
+                compare_production(&game, &ours, &theirs, &at);
+                same_standings(&ours, &js_standings(&state), &at);
+                agreed.standings += 1;
+                agreed.round_ends += 1;
+                // The same round end with no limits: what production would give.
+                let mut unlimited = game.clone();
+                for player in &mut unlimited.players {
+                    player.limits = Resources::each(u32::MAX / 2);
                 }
+                give(&mut unlimited, seat, &called);
+                agreed.produced += gained(&game, &ours);
+                agreed.lost_to_limits += gained(&game, &unlimited) - gained(&game, &ours);
             } else {
                 // Any other command leaves the same table: a pass, which may expire
                 // the trade offers; the end of a turn or of a Buy turn, which ends its
@@ -1826,7 +1897,21 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                 agreed.drawn += dealt;
                 agreed.reshuffles += usize::from(reshuffled);
                 same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {called:?}"));
+                same_standings(&ours, &js_standings(&state), &format!("{at}: {called:?}"));
+                agreed.standings += 1;
                 agreed.tables_after_commands += 1;
+                if ours.game_over() {
+                    // The last Buy ended the game, in app.js too: the same winner
+                    // and the same scores, at the recording's last decision.
+                    assert_eq!(
+                        ours.scores(),
+                        recording.scores,
+                        "{at}: the scores (left: this crate, right: app.js)"
+                    );
+                    assert_eq!(i + 1, frames.len(), "{at}: the game ended early");
+                    agreed.game_ends += 1;
+                    agreed.winner = ours.winner;
+                }
                 carried = Some(Carried::of(&ours));
                 *agreed.commands.entry(called.0).or_default() += 1;
                 continue;
@@ -1837,6 +1922,13 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
         }
         carried = Some(Carried::of(&ours));
     }
+    // A game app.js ended, this crate ended too.
+    assert_eq!(
+        agreed.game_ends,
+        usize::from(recording.scores.is_some()),
+        "seed {seed}: the game's end (app.js's scores: {:?})",
+        recording.scores
+    );
     agreed
 }
 
@@ -1927,6 +2019,8 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
         agreed.reshuffles > 0,
         "no draw reshuffled a discard: {agreed:?}"
     );
+    assert!(agreed.standings > 0, "no Prestige was compared: {agreed:?}");
+    assert_eq!(agreed.game_ends, 1, "the game did not end: {agreed:?}");
 }
 
 /// More recorded games (the heavy tier: docs/release.md#heavy-tests).
@@ -1938,6 +2032,7 @@ fn heavy_recorded_games_agree_with_the_javascript_engine() {
         let agreed = compare(seed, 2000);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
+        assert_eq!(agreed.game_ends, 1, "seed {seed}: the game did not end");
         for (kind, n) in agreed.deals.into_iter().chain(agreed.commands) {
             *relics.entry(kind).or_default() += n;
         }
@@ -2216,7 +2311,8 @@ impl Both {
     /// the cleanup draw is compared card by card, and the table that follows holds
     /// the next round's production. Each engine shuffles with its own random
     /// stream, so this crate then takes app.js's hands and decks, as it does after
-    /// any draw that reshuffles ([`follow`]).
+    /// any draw that reshuffles ([`follow`]). After every decision, every faction's
+    /// Prestige, the winner and, once the game ends, the scores are app.js's.
     fn step(&mut self, what: &str, pick: impl Fn(&Value) -> bool) {
         let seat = self.js.active_seat().unwrap();
         assert_eq!(
@@ -2282,6 +2378,12 @@ impl Both {
             follow(&mut self.ours, &theirs, seat, |g| take(g, seat, &action));
         }
         same_table_and_battle(&self.ours, &theirs, &state, what);
+        same_standings(&self.ours, &live_standings(&self.js, &state), what);
+        assert_eq!(
+            self.ours.scores(),
+            self.js.scores(),
+            "{what}: the scores (left: this crate, right: app.js)"
+        );
         if before.battle.is_some() && self.ours.battle.is_none() {
             let report = self.ours.last_battle.expect("a battle over has a report");
             assert_eq!(

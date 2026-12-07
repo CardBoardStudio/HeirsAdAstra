@@ -32,8 +32,9 @@
 //! the Capacity Module, conversions, the bank, exchange cards, and trade offers. And
 //! it covers cards and relics: playing every market card, Construct II's second
 //! build, the level III starters' draws, Probe and Excavate with the relic row, and
-//! every relic played as an Operations action. Battle relics, scoring and victory are
-//! not ported.
+//! every relic played as an Operations action. And it covers how to win: Prestige,
+//! the victory checked at a round's end, and the game's end. Battle relics are not
+//! ported.
 
 #[cfg(feature = "adapter")]
 mod adapter;
@@ -576,6 +577,8 @@ pub type StepEffect = fn(&mut Game);
 /// The part of the printed rulebook a step belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chapter {
+    /// How to win: Prestige, and the victory checked at a round's end.
+    Victory,
     /// The round and its turns.
     Rounds,
     /// A battle, from the moment it starts until it is over.
