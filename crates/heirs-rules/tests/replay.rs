@@ -714,3 +714,136 @@ fn an_empty_hex_you_already_own_takes_a_building_in_both_engines() {
     );
     assert!(!game.holds_colony_on(game.site(hex.parse().unwrap()).unwrap().cluster, seat));
 }
+
+/// Gives one listed order on a resumed table in both engines, and requires the same
+/// table, and the same turn, after it.
+fn play_both(snapshot: &Value, seat: usize, listed: &Listed) {
+    let mut resumed = resume(snapshot);
+    let legal = resumed.legal_actions(seat);
+    let open = legal.iter().any(|a| kind(a) == "pass");
+    let game = to_game(&snapshot["state"], open);
+    let hand = &game.players[seat].hand;
+    let action = legal
+        .iter()
+        .find(|a| js_order(a, hand).as_ref() == Some(listed))
+        .unwrap_or_else(|| panic!("app.js lists {listed:?}"))
+        .clone();
+    resumed.apply_action(seat, action).unwrap();
+    let after: Value = serde_json::from_str(&resumed.snapshot().unwrap()).unwrap();
+
+    let mut ours = game.clone();
+    let play = game
+        .legal_orders(seat)
+        .into_iter()
+        .find(|p| rust_order(p) == *listed)
+        .unwrap_or_else(|| panic!("this crate lists {listed:?}"));
+    ours.play(seat, &play).unwrap();
+    assert!(ours.battles.is_empty(), "{listed:?} started a battle");
+    let mut differ = vec![];
+    differences(
+        &project(&ours),
+        &project(&to_game(&after["state"], false)),
+        "",
+        &mut differ,
+    );
+    assert!(
+        differ.is_empty(),
+        "{listed:?} left different tables (this crate, then app.js):\n{}",
+        differ.join("\n")
+    );
+    assert_eq!(
+        turn_after(&ours),
+        js_turn_after(
+            &snapshot["state"]["operationsTurn"],
+            &after["state"]["operationsTurn"]
+        ),
+        "{listed:?} left the turn differently (ended, actions taken)"
+    );
+}
+
+/// Rules #movement and #corner-portals where the recorded games rarely go: Move II,
+/// crossing the corner portal, a hostile exit, and the Fleets one hex may hold.
+/// Checked on the JavaScript engine itself, resumed from a dealt table with that
+/// position set up, against this crate.
+#[test]
+fn moves_through_the_corner_portal_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt();
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    // Two lower-left entrances and their upper-right exits.
+    assert_eq!(state["portalLinks"]["-10,8"], "8,-10");
+    assert_eq!(state["portalLinks"]["-7,10"], "10,-7");
+    let group = |owner: usize, settler: u32, explorer: u32, fleet: u32| {
+        let mut groups = Map::new();
+        groups.insert(
+            owner.to_string(),
+            json!({"settler": settler, "explorer": explorer, "fleet": fleet}),
+        );
+        Value::Object(groups)
+    };
+    // An Explorer one step from entrance (-10,8).
+    state["fleets"]["-9,7"] = group(seat, 0, 1, 0);
+    // A Settler and three Fleets on entrance (-7,10), beside three more Fleets.
+    state["fleets"]["-7,10"] = group(seat, 1, 0, 3);
+    state["fleets"]["-6,9"] = group(seat, 0, 0, 3);
+    // An enemy Fleet on the exit of (-7,10).
+    state["fleets"]["10,-7"] = group(enemy, 0, 0, 1);
+    let hand = state["players"][seat]["hand"].as_array_mut().unwrap();
+    hand.push(json!({"key": "move", "id": "move-900", "starter": true, "upgraded": false}));
+    hand.push(
+        json!({"key": "move", "id": "move-901", "starter": true, "upgraded": true, "level": 2}),
+    );
+
+    let resumed = resume(&snapshot);
+    assert_eq!(resumed.active_seat(), Some(seat));
+    let legal = resumed.legal_actions(seat);
+    let game = to_game(&snapshot["state"], legal.iter().any(|a| kind(a) == "pass"));
+    let hand = &game.players[seat].hand;
+    let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
+    let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
+    assert_eq!(
+        rust, js,
+        "legal orders differ (left: this crate, right: app.js)"
+    );
+
+    // The position reaches what it is for.
+    let order = |card: &str, to: &str, from: &str, units: (u64, u64, u64)| {
+        let what = moving(from, units.0, units.1, units.2);
+        (card.to_string(), to.to_string(), what)
+    };
+    let explorer = (0, 1, 0);
+    let expected = [
+        // One step and the crossing: an Explorer's whole movement.
+        (order("move-900", "8,-10", "-9,7", explorer), true),
+        (order("move-900", "8,-9", "-9,7", explorer), false),
+        // Move II adds a step after the crossing.
+        (order("move-901", "8,-9", "-9,7", explorer), true),
+        // A Settler crosses only with Move II, and stops on the hostile exit.
+        (order("move-900", "10,-7", "-7,10", (1, 0, 0)), false),
+        (order("move-901", "10,-7", "-7,10", (1, 0, 0)), true),
+        // Fleets with Move II could take a step past the exit, but it is hostile.
+        // The hex beside it is still reached through the next entrance, (-8,10).
+        (order("move-901", "10,-7", "-7,10", (0, 0, 3)), true),
+        (order("move-901", "9,-7", "-7,10", (0, 0, 3)), false),
+        (order("move-901", "10,-8", "-7,10", (0, 0, 3)), true),
+        // Three Fleets cannot join three; two can.
+        (order("move-900", "-6,9", "-7,10", (0, 0, 3)), false),
+        (order("move-900", "-6,9", "-7,10", (0, 0, 2)), true),
+        // A group may stay.
+        (order("move-900", "-7,10", "-7,10", (1, 0, 3)), true),
+    ];
+    for (listed, legal) in expected {
+        assert_eq!(js.contains(&listed), legal, "{listed:?}");
+    }
+
+    play_both(
+        &snapshot,
+        seat,
+        &order("move-900", "8,-10", "-9,7", explorer),
+    );
+    play_both(
+        &snapshot,
+        seat,
+        &order("move-901", "-6,9", "-7,10", (0, 0, 2)),
+    );
+}
