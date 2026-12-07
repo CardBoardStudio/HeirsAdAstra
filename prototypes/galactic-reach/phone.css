@@ -313,6 +313,35 @@
   :root .gr-coach:not(.in-dialog) .button { min-height: 44px; padding: 2px 10px; }
 }
 
+/* ---- The resource card (styles.css; Willem's UI) held sideways: the four faces in one line along
+   the top edge, from the rail toward the guidance note's column, always in view; the map starts
+   under it. The line stands there only where the room measured by .card-room (from the rail to the
+   note column, which a note may take at any time) and the map tools leave for it; on a narrower
+   phone app.js (placePhoneCard) sets .card-in-drawer and the card stays in the Mat drawer, the map
+   keeping the whole screen. The Mat drawer still holds the piles, the Storage pile and the Upgrades:
+   while it is open the card moves into it as two rows of two, as large as fits above the piles. ---- */
+@media (max-height: 599px) and (orientation: landscape) {
+  :root body { --card-edge-gap: 3px; --card-edge-pad: 4px; }
+  :root .card-room { position: fixed; top: 0; left: calc(var(--rail) + 4px); right: calc(var(--safe-r) + var(--note-w) + 12px + 4px); height: 0; visibility: hidden; pointer-events: none; }
+  :root:not(.card-in-drawer) body:not(.background-stars):not([data-drawer="mat"]) .resource-panel { display: contents !important; }
+  :root:not(.card-in-drawer) body:not(.background-stars):not([data-drawer="mat"]) .resource-panel > :not(#resource-grid) { display: none !important; }
+  :root:not(.card-in-drawer) body:not(.background-stars):not([data-drawer="mat"]) #resource-grid.resource-card {
+    position: fixed !important; top: calc(var(--safe-t) + 4px); left: calc(var(--rail) + 4px); z-index: 50; flex-wrap: nowrap;
+    width: auto !important; margin: 0 !important; --card-gap: var(--card-edge-gap); --card-pad: var(--card-edge-pad); box-shadow: inset 0 1px 0 #ffffff14, 0 6px 16px #0008;
+  }
+  :root:not(.card-in-drawer) body:not(.background-stars) .board-map-region {
+    top: calc(var(--safe-t) + 4px + var(--card-face, 116px) + 2 * var(--card-edge-pad) + 2px + 4px) !important;
+    padding-top: 8px !important; scroll-padding-top: 8px;
+  }
+  :root body:not(.background-stars)[data-drawer="mat"] #resource-grid.resource-card {
+    --card-gap: var(--card-edge-gap); --card-pad: var(--card-edge-pad);
+    --face: max(var(--card-face, 116px), min(calc((var(--sheet-w) - 24px - 3px - 8px - 2px) / 2), calc((100dvh - var(--hand) - var(--safe-t) - 80px) / 2)));
+    display: grid !important; grid-template-columns: repeat(2, var(--face)) !important; align-self: center; width: max-content !important; margin: 0 !important;
+  }
+}
+.card-room { display: none; }
+@media (max-height: 599px) and (orientation: landscape) { .card-room { display: block; } }
+
 /* ---- Held upright: the prompt to turn the phone, in the game's colours, over everything. ---- */
 @media (orientation: portrait) {
   html.phone-device .rotate-prompt {

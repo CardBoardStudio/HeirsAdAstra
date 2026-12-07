@@ -158,6 +158,8 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
    if(process.env.CHECK_PHOENIX_ONLY)continue;
    for(const stars of [false,true]){
     await load('gravity',stars);
+    // Willem's symbols show a constellation rendering, small or ghost by their size (the resource
+    // card's are hex-sized); Max's UI shows its classic shape.
     const shapes=await evaluate(`(()=>{const svg=document.querySelector('#resource-grid .resource-symbol svg[data-max-resource]');return {classic:getComputedStyle(svg.querySelector('.max-resource-shape')).display,modern:[...svg.children].filter(e=>!e.classList.contains('max-resource-shape')&&e.tagName.toLowerCase()!=='style').some(e=>getComputedStyle(e).display!=='none')};})()`);
     assert.equal(shapes.classic!=='none',stars);assert.equal(shapes.modern,!stars);
     // Switching the preference changes these same, already-rendered symbols immediately.

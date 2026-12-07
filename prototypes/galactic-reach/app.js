@@ -143,12 +143,13 @@ function createGalacticReach(options = {}) {
   const COMBAT_VICTORY_PRESTIGE = 1;
   const RELIC_STORAGE_POINTS = 4;
   const EXCAVATION_COST = {"energy": 1, "data": 3};
+  // A {name} in these descriptions is one of the rules' numbers, filled in by legendPieces.
   const LEGEND_TOOLTIPS = {
     settler: 'Colony ship. Base movement 1; Move II adds 1. It has 1 attack and 2 hull (4 while defending), reveals worlds by entering them, and is required to colonize. Commission at a Shipyard to receive a Colonize card.',
     explorer: 'Explorer: 1 attack, 1 hull. Before the first volley, pay 1 Energy per Explorer to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Commission at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic, pay 1 Energy and 3 Data, and choose a relic card. Consume one Explorer and trash Excavate.',
-    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to 10 Fleets on the map, with at most 5 on one hex.',
+    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to {fleet_limit} Fleets on the map, with at most {fleets_per_hex} on one hex.',
     colony: 'Claims a seven-hex world. Colonies must occupy the world’s center hex.',
-    harvester: 'Produces 2 of its hex’s resource per round. Buildings have no upgrades.',
+    harvester: 'Produces {harvester_yield} of its hex’s resource per round. Buildings have no upgrades.',
     starbase: 'Commissions ships and defends its hex with 3 attack and 3 hull. Cannot be upgraded.',
   };
   // Units and buildings by their game keys (a Shipyard is a starbase in saved state).
@@ -5202,47 +5203,60 @@ function createGalacticReach(options = {}) {
     return 'Open site';
   }
 
-  function renderMaxSymbolLegend() {
-    $('#resource-legend').innerHTML = `<strong class="legend-heading">Map key</strong>${RESOURCES.map(resource=>`<span>${resourceDot(resource)}${RESOURCE_NAMES[resource]}</span>`).join('')}<span>${TERRITORY_SWATCH}Owner’s colour rings each held planet and marks its buildings</span><span>${RELIC_ICON}Located relic</span><span>● Gray moon · no production</span><span>Worlds are public · Moons and relics start hidden</span>`;
-    const entries = [
-      ['settler','Settler'],['explorer','Explorer'],['fleet','Fleet'],
-      ['colony','Colony'],['harvester','Harvester'],['starbase','Shipyard']
-    ];
+  // The map legend's pieces, each with its price and its description, whose {name}s are filled
+  // with the rules' numbers. Both come from the rules crate: rules-data.js, which
+  // `cargo run -p heirs-rules -- --interface` writes from crates/heirs-rules/src/rules.rs (#220).
+  // An engine run without the page's rules data (a test harness, the card gallery) shows its own
+  // values instead; test-galactic-reach-dialogs.cjs checks that the two agree.
+  const LEGEND_PIECES = [
+    ['settler','Settler','CommissionSettler'],['explorer','Explorer','CommissionExplorer'],['fleet','Fleet','CommissionFleet'],
+    ['colony','Colony','Colonize'],['harvester','Harvester','BuildHarvester'],['starbase','Shipyard','BuildShipyard']
+  ];
+  function legendRules() {
+    const data = globalThis.heirsRules;
+    if (data?.orders && data?.numbers) return data;
+    const cost = type => type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
+    return { numbers: { fleet_limit: RELIC_SHIP_CAPS.fleet, fleets_per_hex: MAX_FLEETS_PER_GROUP, harvester_yield: HARVESTER_YIELD },
+      orders: Object.fromEntries(LEGEND_PIECES.map(([type,,order]) => [order, { cost: cost(type) }])) };
+  }
+  function legendPieces() {
+    const rules = legendRules();
+    return LEGEND_PIECES.map(([type, label, order]) => ({ type, label, cost: rules.orders[order].cost,
+      tip: LEGEND_TOOLTIPS[type].replace(/\{(\w+)\}/g, (_, name) => rules.numbers[name]) }));
+  }
+
+  // Max's legend: the same pieces and prices as a table beside the map, and each piece's price in
+  // the Map key. Only the markup differs from the standard legend below.
+  function renderMaxSymbolLegend(pieces) {
     // A short key beside the map, with each piece's price and the Excavate cost, so the board
     // teaches itself without opening the Map key (which keeps the full descriptions).
     const corner = $('#map-legend-corner');
-    const pieceCost = type => type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
     const costRow = (icon, label, cost) => `<tr><th scope="row"><span class="legend-cost-name">${icon}<b>${label}</b></span></th>${RESOURCES.map(resource => `<td>${cost?.[resource] || ''}</td>`).join('')}</tr>`;
     if (corner) corner.innerHTML = `<table class="legend-cost-table" aria-label="Resource costs"><thead><tr><th scope="col">Build</th>${RESOURCES.map(resource => `<th scope="col" aria-label="${RESOURCE_NAMES[resource]}"><span class="legend-res ${resource}">${resourceDot(resource)}<span class="legend-resource-name">${RESOURCE_NAMES[resource]}</span><span class="legend-resource-short" aria-hidden="true">${RESOURCE_NAMES[resource][0]}</span></span></th>`).join('')}</tr></thead><tbody>`
-      + entries.map(([type,label]) => costRow(BOARD_ICONS[type], label, pieceCost(type))).join('')
+      + pieces.map(({ type, label, cost }) => costRow(BOARD_ICONS[type], label, cost)).join('')
       + costRow(icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST)
       + `</tbody></table><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Units &amp; buildings</strong>${entries.map(([type,label]) => {
-      const cost = type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
-      return `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${LEGEND_TOOLTIPS[type]}" aria-label="${label}. ${LEGEND_TOOLTIPS[type]}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-cost">${resourceDots(cost)}</span><span class="symbol-legend-description">${LEGEND_TOOLTIPS[type]}</span></span>`;
-    }).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Units &amp; buildings</strong>${pieces.map(({ type, label, cost, tip }) =>
+      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-cost">${resourceDots(cost)}</span><span class="symbol-legend-description">${tip}</span></span>`
+    ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }
 
   function renderSymbolLegend() {
-    if(globalThis.document?.body?.classList?.contains('background-stars'))return renderMaxSymbolLegend();
     $('#resource-legend').innerHTML = `<strong class="legend-heading">Map key</strong>${RESOURCES.map(resource=>`<span>${resourceDot(resource)}${RESOURCE_NAMES[resource]}</span>`).join('')}<span>${TERRITORY_SWATCH}Owner’s colour rings each held planet and marks its buildings</span><span>${RELIC_ICON}Located relic</span><span>● Gray moon · no production</span><span>Worlds are public · Moons and relics start hidden</span>`;
-    const entries = [
-      ['settler','Settler'],['explorer','Explorer'],['fleet','Fleet'],
-      ['colony','Colony'],['harvester','Harvester'],['starbase','Shipyard']
-    ];
+    const pieces = legendPieces();
+    if(globalThis.document?.body?.classList?.contains('background-stars'))return renderMaxSymbolLegend(pieces);
     // A short key beside the map, with each piece's price and the Excavate cost, so the board
     // teaches itself without opening the Map key. The Map key dialog opens with the same list (an
     // upright tablet has no corner key), then the full descriptions.
     const corner = $('#map-legend-corner');
-    const pieceCost = type => type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
     // One printed resource symbol per unit paid, by the card corners' rule (rules #card-corners).
     const costRow = (kind, icon, label, cost) => `<div class="legend-cost-row" data-cost-kind="${kind}"><dt class="legend-cost-name">${icon}<b>${label}</b></dt><dd>${costClusters(cost)}</dd></div>`;
     const costList = `<dl class="legend-cost-list" aria-label="Resource costs">`
-      + entries.map(([type,label]) => costRow(type, BOARD_ICONS[type], label, pieceCost(type))).join('')
+      + pieces.map(({ type, label, cost }) => costRow(type, BOARD_ICONS[type], label, cost)).join('')
       + costRow('excavate', icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST) + '</dl>';
     if (corner) corner.innerHTML = costList + `<span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Units &amp; buildings</strong>${entries.map(([type,label]) =>
-      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${LEGEND_TOOLTIPS[type]}" aria-label="${label}. ${LEGEND_TOOLTIPS[type]}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${LEGEND_TOOLTIPS[type]}</span></span>`
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Units &amp; buildings</strong>${pieces.map(({ type, label, tip }) =>
+      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }
 
@@ -5440,11 +5454,72 @@ function createGalacticReach(options = {}) {
   }
 
 
-  // Both themes share one bank control and the same values. CSS switches the classic
-  // green mat and combined star-background circles immediately with the background toggle.
-  const MAT_SLOTS = 20; // The classic track includes zero; star columns show only 1–15.
+  // Both themes share one bank control and the same values. Willem's UI shows the resource card
+  // (resourceCard); Max's UI keeps its star-background mat. Switching backgrounds draws the table
+  // again (wireUi), so each theme renders its own markup.
+  const MAT_SLOTS = 20; // Max's mat: the hidden classic track includes zero; star columns show only 1–15.
   const matSeen = {};
   let matPick = null;
+
+  // The resource card (rulebook #player-mat): one clock face per resource. A ring of DIAL_SCALE
+  // small hexes counts clockwise from twelve o'clock, where the top hex is 0; every third hex is
+  // larger and the numerals 0, 3 … 21 sit inside the ring, dimmed past the limit. Filled hexes are
+  // the stock; outlined ones are next round's production, stopping at the limit; faint ones are the
+  // room left; the limit's hex is edged in gold and glows once next round reaches it. The dial's
+  // scale is only drawn: limits still stop at MAX_RESOURCE_LIMIT. No other number is printed; the
+  // face's accessible name carries the exact values.
+  const DIAL_SCALE = 24;
+  const DIAL_BAND = 32; // CSS px from the symbol's box to the face's edge: the numerals, then the ring
+  const DIAL_HEX = 3.8; // a ring hex's corner radius; every third is 1.25 times larger
+  let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
+  const dialSize = () => cardSymbol + 2 * DIAL_BAND;
+  function resourceDial(have, cap, rate, size) {
+    const c = size / 2, gain = Math.min(cap, have + rate), f = n => +n.toFixed(2);
+    const at = (radius, v) => { const a = (2 * v / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
+    let hexes = '', numerals = '';
+    for (let v = 0; v < DIAL_SCALE; v++) {
+      const [x, y] = at(c - 8, v), r = DIAL_HEX * (v % 3 ? 1 : 1.25);
+      const points = [0, 1, 2, 3, 4, 5].map(k => { const a = (k / 3 - 0.5) * Math.PI; return `${f(x + r * Math.cos(a))},${f(y + r * Math.sin(a))}`; }).join(' ');
+      const part = v && v <= have ? 'now' : v && v <= gain ? 'gain' : v <= cap ? 'room' : 'past';
+      // Named ends, for guidance callouts: the last stock hex, the last gained hex and the limit.
+      const names = [v && v === have && 'now', v > have && v === gain && 'gain', v === cap && 'limit'].filter(Boolean).join(' ');
+      hexes += `<polygon class="dial-${part}${v === cap ? ` dial-limit${have + rate >= cap ? ' dial-reached' : ''}` : ''}"${names ? ` data-dial="${names}"` : ''} points="${points}"/>`;
+    }
+    for (let v = 0; v < DIAL_SCALE; v += 3) {
+      const [x, y] = at(c - 22, v);
+      numerals += `<text class="dial-numeral${v > cap ? ' dial-past' : ''}" x="${f(x)}" y="${f(y)}">${v}</text>`;
+    }
+    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false">${hexes}${numerals}</svg>`;
+  }
+  // Each face is a tap and drag target for a bank trade (setupMatTrades) when the seat is yours.
+  function resourceCard(player, limits, production, mine) {
+    const size = dialSize();
+    return RESOURCES.map(resource => {
+      const have = player.resources[resource], cap = limits[resource], next = production[resource];
+      const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
+      const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
+      const trade = mine ? `<button type="button" class="resource-face-trade" data-mat-trade="${resource}" aria-label="${label}. Trade ${bankTradeRate(ME,resource)} ${RESOURCE_NAMES[resource]} with the bank: choose this, then the resource to receive, or Discard"></button>` : '';
+      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}">${resourceDial(have, cap, next, size)}${resourceDot(resource, '', true)}${trade}</article>`;
+    }).join('');
+  }
+  // A face's symbol is at least as tall as a board hex, rounded up to a whole pixel, and the face
+  // adds the band around it. fitMap passes the hex: on the landscape table the hex of the largest
+  // map its region could hold, so the card's own footprint (the map is fitted around it) never
+  // feeds back into its size; elsewhere the hex as drawn, whose size does not depend on the card.
+  // A new size draws the faces again; otherwise nothing is measured or drawn here.
+  function sizeResourceCard(hex) {
+    const root = globalThis.document?.documentElement?.style;
+    if (!(hex > 0) || !root) return;
+    const symbol = Math.ceil(hex - 0.01);
+    // Under 24 px on screen a symbol shows its small rendering (icons.js), whatever its box's CSS size.
+    globalThis.document.documentElement.classList.toggle('card-small-symbols', symbol * (Number(root.getPropertyValue('--table-zoom')) || 1) <= 24);
+    if (symbol === cardSymbol && root.getPropertyValue('--card-symbol')) return;
+    cardSymbol = symbol;
+    root.setProperty('--card-symbol', `${symbol}px`);
+    root.setProperty('--card-face', `${dialSize()}px`);
+    root.setProperty('--card-symbol-share', String(symbol / dialSize()));
+    if (!document.body?.classList?.contains('background-stars')) renderResources();
+  }
   function positionMaxResourceGuides() {
     const grid=$('#resource-grid'),lines=grid?.querySelectorAll('.max-resource-dividers i'),cols=grid?.querySelectorAll('.resource-box');
     if(!lines?.length||!cols?.length)return;
@@ -5470,9 +5545,16 @@ function createGalacticReach(options = {}) {
     const limits = resourceLimits(viewSeat);
     const before = matSeen[viewSeat] || {};
     const mine = !replayMode && viewSeat === ME;
-    // The green mat has slots 1 to MAT_SLOTS. At zero the piece is off the mat.
-    // Every fifth slot has a brighter rim; a value past the track stays on the last
-    // slot and is printed beside it. Max's separate ring row is unchanged.
+    const maxUI = globalThis.document?.body?.classList?.contains('background-stars');
+    $('#resource-grid').classList?.toggle('resource-card', !maxUI);
+    if (maxUI) renderMaxMat(player, limits, production, mine, before);
+    else $('#resource-grid').innerHTML = resourceCard(player, limits, production, mine);
+    matSeen[viewSeat] = Object.fromEntries(RESOURCES.map(resource => [resource, { have: player.resources[resource], cap: limits[resource], next: production[resource] }]));
+  }
+  // Max's star-background mat, unchanged. Its hidden classic track has slots 1 to MAT_SLOTS; at
+  // zero the piece is off the mat. Every fifth slot has a brighter rim; a value past the track
+  // stays on the last slot and is printed beside it.
+  function renderMaxMat(player, limits, production, mine, before) {
     const pips = (value, from, extra = () => '') => Array.from({ length: MAT_SLOTS }, (_, index) => {
       const i = index + 1;
       return `<i class="${i === Math.min(value, MAT_SLOTS) ? `full${value !== from ? ' new' : ''}` : ''}${i % 5 === 0 ? ' five' : ''}${extra(i)}"></i>`;
@@ -5497,13 +5579,9 @@ function createGalacticReach(options = {}) {
         <strong class="resource-amount" aria-hidden="true">${have}</strong><span class="resource-limit" aria-hidden="true">/${cap}</span>
       </article>`;
     }).join('');
-    if(globalThis.document?.body?.classList?.contains('background-stars')) {
-      $('#resource-grid').insertAdjacentHTML('beforeend','<span class="max-resource-dividers" aria-hidden="true"><i></i><i></i></span>');
-      [$('#resource-grid'),...$('#resource-grid').querySelectorAll('.mat-pips.now')].forEach(el=>maxResourceGuideResize?.observe(el));
-      globalThis.requestAnimationFrame?.(positionMaxResourceGuides);
-    }
-    matSeen[viewSeat] = Object.fromEntries(RESOURCES.map(resource => [resource, { have: player.resources[resource], cap: limits[resource], next: production[resource] }]));
-
+    $('#resource-grid').insertAdjacentHTML('beforeend','<span class="max-resource-dividers" aria-hidden="true"><i></i><i></i></span>');
+    [$('#resource-grid'),...$('#resource-grid').querySelectorAll('.mat-pips.now')].forEach(el=>maxResourceGuideResize?.observe(el));
+    globalThis.requestAnimationFrame?.(positionMaxResourceGuides);
   }
 
   function availableContextOrders(coord, onlyCard = null) {
@@ -7206,11 +7284,59 @@ function createGalacticReach(options = {}) {
   // that clears every corner piece is found by scanning down from the largest.
   let fitMapLog = null;
   let fitMapFrom = 0, mapFitFor = null;
+  // fitMap sizes the map on a landscape table, unless the map is zoomed.
+  const mapFitsTable = () => tableLayout() && (window.matchMedia?.('(orientation: landscape)').matches || globalThis.document?.body?.classList?.contains('background-stars')) && !$('.board-stage.map-zoomed');
+  // Elsewhere the map's size does not depend on the resource card, so a drawn hex sizes the card's
+  // symbols. It is measured once per window size and again when the board changes size (wireUi),
+  // never on every render; a zoomed map keeps the last size.
+  let cardHexFor = '';
+  function measureCardHex() {
+    if (typeof document === 'undefined' || mapFitsTable() || $('.board-stage.map-zoomed')) return;
+    const key = `${window.innerWidth}x${window.innerHeight}`;
+    if (key === cardHexFor) return;
+    const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.();
+    if (!hex?.height) return;
+    cardHexFor = key;
+    sizeResourceCard(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
+    placePhoneCard();
+  }
+  // Where a scrolling map starts, as on a phone, whose board is larger than its window. The theme
+  // says (--map-start in the stylesheets, #220): `centre` puts the board's centre in the middle of
+  // the screen, with equal overhang on both sides, as the table centres its board; it still starts
+  // at the top. Otherwise (Max's UI) the map starts at its top left. Placed once per window and
+  // map-window size, and never again in this window once the player has touched or scrolled the
+  // map. Not while the page is still loading: the theme's class is set when it has loaded
+  // (card-feel.js). Phones play sideways; an upright window keeps the map's top-left start.
+  let mapStartFor = '', mapTouchedIn = '';
+  function placeMapStart() {
+    const region = $('.board-map-region'), board = $('#galaxy-board');
+    if (document.readyState === 'loading' || !window.matchMedia?.('(orientation: landscape)').matches || !region?.getBoundingClientRect || !board?.getBoundingClientRect || $('.board-stage.map-zoomed')) return;
+    if (getComputedStyle(document.body).getPropertyValue('--map-start').trim() !== 'centre') return;
+    const r = region.getBoundingClientRect(), b = board.getBoundingClientRect(), screen = `${window.innerWidth}x${window.innerHeight}`;
+    const key = `${screen} ${Math.round(r.width)}x${Math.round(r.height)}`;
+    if (!b.width || key === mapStartFor || mapTouchedIn === screen) return;
+    mapStartFor = key;
+    region.scrollLeft += (b.left + b.right - window.innerWidth) / 2;
+  }
+  // A sideways phone shows the card's line along the top edge only where it fits between the rail
+  // and both the guidance note's column (measured by .card-room, phone.css) and the map tools;
+  // otherwise the card stays in the Mat drawer (.card-in-drawer). The line's gap and padding are
+  // phone.css's; the faces' size is this file's.
+  function placePhoneCard() {
+    const root = document.documentElement, body = document.body;
+    if (!window.matchMedia?.('(max-height: 599px) and (orientation: landscape)').matches || !body) { root.classList.remove('card-in-drawer'); return; }
+    let room = $('.card-room');
+    if (!room) { room = document.createElement('div'); room.className = 'card-room'; room.setAttribute('aria-hidden', 'true'); body.append(room); }
+    const edge = name => parseFloat(getComputedStyle(body).getPropertyValue(name)) || 0;
+    const line = 4 * dialSize() + 3 * edge('--card-edge-gap') + 2 * edge('--card-edge-pad') + 2;
+    const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
+    root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
+  }
   function fitMap() {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, region = $('.board-map-region'), board = $('#galaxy-board');
-    const landscape = tableLayout() && (window.matchMedia?.('(orientation: landscape)').matches || globalThis.document?.body?.classList?.contains('background-stars')) && !$('.board-stage.map-zoomed');
-    if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); return; }
+    const landscape = mapFitsTable();
+    if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); return; }
     // The market's whole cards lie over the map: it keeps the place it has beside the column under
     // them (see showMarket), fitted once for that column at the table's current size.
     const sheet = root.classList.contains('market-drawer') && root.classList.contains('market-full');
@@ -7231,26 +7357,35 @@ function createGalacticReach(options = {}) {
     if (!$('.log-panel.open')) fitMapLog = rect($('.log-panel'));
     const log = fitMapLog;
     // The bottom band's pieces too: the map reaches down between your hand, piles, buttons and mat.
-    const band = [...document.querySelectorAll('#hand-row, .pile-stats > button[id], #resource-grid, #hand-panel .hand-tools > :not([hidden]), .table-menu-button')].map(e => rect(e));
     // The race line and its goal stick out past the track's box on the right (the counts sit before them).
-    const blocks = [track, rect($('.standings-stats'), [0, 4, 6, 5]), rect($('.prestige-line'), [0, 4, 6, 5]), rect($('.prestige-track-goal'), [0, 4, 6, 5]), log, rect($('.phase-stepper')), rect($('#max-bank-nav')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')), ...band].filter(Boolean);
-    const clear = (width, top, left) => hexes.every(([l, t, r, bottom]) => blocks.every(([bl, bt, br, bb]) => left + r * width <= bl - gap || left + l * width >= br + gap || top + bottom * width <= bt - gap || top + t * width >= bb + gap));
-    // The map lies against the supply. A map shorter than its space may also slide up or down
-    // (centred first) so its empty corners take the panels above and below. With the market
-    // closed (see showMarket) it is centred, or as near the middle as its corners allow.
-    const centred = globalThis.document?.body?.classList?.contains('background-stars'), closed = root.classList.contains('market-drawer') && marketColumn === 'closed';
-    const fits = width => {
+    const fixed = [track, rect($('.standings-stats'), [0, 4, 6, 5]), rect($('.prestige-line'), [0, 4, 6, 5]), rect($('.prestige-track-goal'), [0, 4, 6, 5]), log, rect($('.phase-stepper')), rect($('#max-bank-nav')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
+      ...[...document.querySelectorAll('.pile-stats > button[id], .table-menu-button')].map(e => rect(e))].filter(Boolean);
+    const clear = (blocks, width, top, left) => hexes.every(([l, t, r, bottom]) => blocks.every(([bl, bt, br, bb]) => left + r * width <= bl - gap || left + l * width >= br + gap || top + bottom * width <= bt - gap || top + t * width >= bb + gap));
+    // The board is centred and symmetric in the middle of the screen, in both interfaces (#220), and
+    // grows until either side meets a panel. With the market drawer (see showMarket) its centre is
+    // the window's; Max's table has no drawer, and its map region is already the table's middle.
+    // Only an open supply column, which takes the table's right-hand side, has the map lie against
+    // it. A map shorter than its space may also slide up or down (centred first) so its empty
+    // corners take the panels above and below.
+    const drawer = root.classList.contains('market-drawer'), closed = drawer && marketColumn === 'closed';
+    const fits = (blocks, width) => {
       const slack = box.height - width * ratio, tops = [slack / 2, ...Array.from({ length: 33 }, (_, i) => slack * i / 32)];
-      const side = box.width - width, lefts = closed ? Array.from({ length: 33 }, (_, i) => box.left + side / 2 + (i % 2 ? 1 : -1) * side / 2 * Math.ceil(i / 2) / 16) : [centred ? box.left + side / 2 : box.right - width];
-      for (const left of lefts) { const dy = tops.find(dy => clear(width, box.top + dy, left)); if (dy !== undefined) return { dy, dx: left - box.left }; }
-      return undefined;
+      const left = !drawer ? box.left + (box.width - width) / 2 : closed ? (root.clientWidth - width) / 2 : box.right - width;
+      const dy = tops.find(dy => clear(blocks, width, box.top + dy, left));
+      return dy === undefined ? undefined : { dy, dx: left - box.left };
     };
     // Hexes are discrete, so a corner piece can clear a larger map and touch a smaller one: scan
     // down from the largest size in 1% steps and take the first that fits.
     const high = Math.min(box.width, box.height / ratio);
-    const width = Array.from({ length: 61 }, (_, step) => high * (1 - step / 100)).find(w => fits(w) !== undefined);
+    const widest = blocks => Array.from({ length: 61 }, (_, step) => high * (1 - step / 100)).find(w => fits(blocks, w) !== undefined);
+    // The resource card's symbols take the hex of the map fitted around every piece but the card and
+    // those its size places (the hand and the turn's buttons): that map is at least as large as the
+    // final one, and the card's own size never feeds back into it (sizeResourceCard).
+    if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(Math.max(...hexes.map(([, top, , bottom]) => bottom - top)) * open / zoom); }
+    const blocks = [...fixed, ...[...document.querySelectorAll('#hand-row, #resource-grid, #hand-panel .hand-tools > :not([hidden])')].map(e => rect(e)).filter(Boolean)];
+    const width = widest(blocks);
     if (!width) { ['--map-w', '--map-top', '--map-left'].forEach(name => root.style.removeProperty(name)); return; }
-    const place = fits(width);
+    const place = fits(blocks, width);
     root.style.setProperty('--map-w', `${Math.floor(width / zoom)}px`);
     root.style.setProperty('--map-top', `${Math.floor(place.dy / zoom)}px`);
     if (closed) root.style.setProperty('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
@@ -7554,9 +7689,14 @@ function createGalacticReach(options = {}) {
       // once more at the new size; a fit that keeps the size ends it, so this cannot loop.
       const board = $('#galaxy-board');
       if (board) new ResizeObserver(() => { const now = board.getBoundingClientRect().width; if (fitMapFrom && Math.abs(now - fitMapFrom) > 0.02 * fitMapFrom) queueRefit(); }).observe(board);
+      // Off the landscape table a board of a new size measures its hex again for the resource card.
+      let cardHexFrame = 0;
+      if (board) new ResizeObserver(() => { cardHexFor = ''; if (!cardHexFrame) cardHexFrame = requestAnimationFrame(() => { cardHexFrame = 0; measureCardHex(); }); }).observe(board);
     }
     document.fonts?.ready?.then?.(() => { fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); });
     document.addEventListener('scroll',event=>{if(!$('#sector-popover').contains(event.target))positionSectorScan();},true);
+    // Once the player touches or scrolls the map, placeMapStart leaves it where they put it.
+    ['pointerdown', 'wheel'].forEach(type => $('.board-map-region')?.addEventListener(type, () => { mapTouchedIn = `${window.innerWidth}x${window.innerHeight}`; }, { passive: true }));
     $('#open-map-key').addEventListener('click',()=>$('#map-key-dialog').showModal());
     $('#close-map-key').addEventListener('click',()=>$('#map-key-dialog').close());
     $('#map-zoom').addEventListener('click',()=>{
