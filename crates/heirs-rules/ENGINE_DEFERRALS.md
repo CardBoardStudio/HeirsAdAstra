@@ -113,3 +113,57 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The rule now:** "Once every rival still in Operations when you made it has rejected it, the offer closes."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/230
 - **Commit:** 8369544
+
+## 13. Echoes of the First Dawn reaches cards in play
+
+- **Rule:** [Where your cards go](../../prototypes/galactic-reach/rulebook.html#gaining-cards), and the crate's Echoes of the First Dawn decision.
+- **The rulebook said:** "Used cards stay in play until cleanup … No draw or recovery effect can reach them", while [Relic chains](../../prototypes/galactic-reach/rulebook.html#relic-chains) lets Echoes return two cards from In play.
+- **The engine does:** moves the chosen cards from In play to the hand (`applyRelicAction`), a converted level I starter included, which may then be converted again (`canConvertCard`).
+- **The rule now:** "No draw can reach them, and only Echoes of the First Dawn returns them to your hand".
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
+- **Commit:** 33e2036
+
+## 14. Worldseed surveys the world it founds a Colony on
+
+- **Rule:** Worldseed in [Alien relics](../../prototypes/galactic-reach/rulebook.html#alien-relics), and the crate's Worldseed order.
+- **The rulebook said:** nothing on whether founding a Colony with Worldseed surveys the world.
+- **The engine does:** surveys the world for everyone (`revealClusterAt`, called by `applyRelicAction`).
+- **The rule now:** "Founding it surveys that world for everyone."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
+- **Commit:** 3d6fa9a
+
+## 15. Horizon Sail and Gravity Scepter survey what they reach
+
+- **Rule:** Surveys in [Exploring & relics](../../prototypes/galactic-reach/rulebook.html#exploring), and the crate's Horizon Sail and Gravity Scepter decisions.
+- **The rulebook said:** that a Settler, Fleet or Explorer ending a move on a world or moon surveys it, and ([Targets and destinations](../../prototypes/galactic-reach/rulebook.html#relic-targeting)) that units Starfarer's Compass moves survey as usual on arrival; nothing on units Horizon Sail or Gravity Scepter moves.
+- **The engine does:** moves them with `executeMove`, which surveys the world or moon they reach for everyone (`revealClusterAt`), for the moved faction.
+- **The rule now:** "Units that Horizon Sail or Gravity Scepter moves survey a world or moon they reach in the same way."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
+- **Commit:** 0d9a2cd
+
+## 16. Horizon Sail summons only to a world or moon hex
+
+- **Rule:** [Targets and destinations](../../prototypes/galactic-reach/rulebook.html#relic-targeting), and the crate's Horizon Sail decision.
+- **The rulebook said:** that Horizon Sail brings a group "to your ships, Colony or Shipyard on an enemy-free hex"; the card says "to your ships, Colony or Shipyard".
+- **The engine does:** takes destinations only from world and moon hexes (`relicOperations` lists them from `state.planets`), so your ships in open space never receive the summons.
+- **The rule now:** "to your ships, Colony or Shipyard on an enemy-free world or moon hex during Operations, never to ships in open space".
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
+- **Commit:** b8980a5
+
+## 17. A Prismatic Reservoir needs a limit above its floor
+
+- **Rule:** Prismatic Reservoir in [Alien relics](../../prototypes/galactic-reach/rulebook.html#alien-relics) and [Prismatic Reservoir](../../prototypes/galactic-reach/rulebook.html#relic-capacity), and the crate's Prismatic Reservoir decision.
+- **The rulebook said:** nothing on when the Reservoir may be played; it said you move any number of capacity points between limits, none below 4 or what you hold.
+- **The engine does:** lists the Reservoir only when at least one limit is above both the starting limit and what the faction holds of it (`relicOperations`).
+- **The rule now:** "You can play it only when at least one limit is above both 4 and what you hold of it."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
+- **Commit:** fa44ce7
+
+## 18. While a Reservoir is drafted, nobody converts, banks or discards
+
+- **Rule:** [Free actions](../../prototypes/galactic-reach/rulebook.html#free-economy) and [Prismatic Reservoir](../../prototypes/galactic-reach/rulebook.html#relic-capacity), and the crate's Prismatic Reservoir decision.
+- **The rulebook said:** nothing on what may happen while a draft is open; free actions paused only "during battles and mandatory choices".
+- **The engine does:** refuses every faction's conversions, bank exchanges and discards while a draft is pending (`canManageResources`), and lists the drafting faction only the draft's own choices (`relicDraftActions`).
+- **The rule now:** "While a Prismatic Reservoir is drafted, nobody converts, trades with the bank or discards until it is confirmed or cancelled."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
+- **Commit:** 25e35c1
