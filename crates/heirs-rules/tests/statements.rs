@@ -2702,6 +2702,51 @@ fn a_trade_offer_is_an_action_answered_for_free_on_each_rivals_turn() {
 }
 
 #[test]
+fn an_offer_every_rival_rejects_closes() {
+    decision_says(
+        DecisionKind::Reject,
+        "Once every faction still in Operations when the offer was made has rejected it, the offer closes.",
+    );
+    assert!(RULEBOOK.contains(
+        "Once every rival still in Operations when you made it has rejected it, the offer closes."
+    ));
+    let terms = Terms {
+        give: Resource::Matter,
+        give_amount: 1,
+        get: Resource::Data,
+        get_amount: 1,
+    };
+    // Seat 3 has passed, so only seats 1 and 2 may answer.
+    let mut game = trading_table();
+    game.players[3].passed = true;
+    deal(&mut game, 0, Choice::Offer(terms));
+    give(&mut game, 0, CommandKind::EndTurn);
+    for seat in [1, 2] {
+        assert_eq!(game.offer(1).unwrap().status, Status::Open);
+        deal(&mut game, seat, Choice::Reject(1));
+        give(&mut game, seat, CommandKind::Pass);
+        give(&mut game, seat, CommandKind::FinishBuy);
+    }
+    assert_eq!(game.offer(1).unwrap().status, Status::Rejected);
+    assert_eq!(game.round.active, 0);
+    assert!(
+        deals(&game, 0, DecisionKind::Withdraw).is_empty(),
+        "a closed offer cannot be withdrawn"
+    );
+    // A rival that passes without answering never closes it: it stays open.
+    let mut game = trading_table();
+    deal(&mut game, 0, Choice::Offer(terms));
+    give(&mut game, 0, CommandKind::EndTurn);
+    deal(&mut game, 1, Choice::Reject(1));
+    give(&mut game, 1, CommandKind::Pass);
+    give(&mut game, 1, CommandKind::FinishBuy);
+    give(&mut game, 2, CommandKind::Pass);
+    give(&mut game, 2, CommandKind::FinishBuy);
+    deal(&mut game, 3, Choice::Reject(1));
+    assert_eq!(game.offer(1).unwrap().status, Status::Open);
+}
+
+#[test]
 fn no_trade_is_offered_without_a_rival_in_operations_or_in_a_bonus_turn() {
     let mut game = trading_table();
     for seat in 1..4 {

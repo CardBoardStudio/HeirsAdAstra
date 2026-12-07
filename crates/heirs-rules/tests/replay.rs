@@ -3005,6 +3005,30 @@ fn an_accepted_trade_offer_agrees_in_both_engines() {
     assert_eq!(both.ours.players[first].resources, Resources::each(4));
 }
 
+/// Rules #trade: once every rival still in Operations when an offer was made has
+/// rejected it, the offer closes, and its author can no longer withdraw it. Checked
+/// on the JavaScript engine itself, resumed from a dealt table where one rival has
+/// passed, against this crate.
+#[test]
+fn an_offer_every_rival_rejects_closes_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[]);
+    let state = &mut snapshot["state"];
+    stock(state, 4, 10);
+    state["players"][(seat + 3) % 4]["passed"] = json!(true);
+    let mut both = Both::new(&snapshot);
+    let offering =
+        |a: &Value| kind(a) == "trade_offer" && a["giveAmount"] == 1 && a["getAmount"] == 1;
+    both.step("an offer", offering);
+    both.step("End turn", command_named("end_turn"));
+    for _ in 0..2 {
+        both.step("a rival rejects it", command_named("trade_reject"));
+        both.step("Pass & buy", command_named("pass"));
+        both.step("Finish Buy", command_named("finish_buy"));
+    }
+    assert_eq!(both.ours.round.active, seat);
+    assert_eq!(both.ours.offers[0].status, Status::Rejected);
+}
+
 /// Rules #trade: an offer may be withdrawn, and one left open expires when the last
 /// faction passes. Checked on the JavaScript engine itself, resumed from a dealt
 /// table, against this crate.

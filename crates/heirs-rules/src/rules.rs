@@ -1103,7 +1103,9 @@ crate::decisions! {
     }
 
     /// Reject an offer. On your own Operations turn, reject another faction's open
-    /// offer of this round that you have not answered. It is free.
+    /// offer of this round that you have not answered. It is free. Once every
+    /// faction still in Operations when the offer was made has rejected it, the
+    /// offer closes.
     Reject {
         section: "trade",
         chapter: Chapter::Market,
