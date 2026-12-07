@@ -3417,6 +3417,36 @@ fn ties_at_the_game_end_agree_in_both_engines() {
     }
 }
 
+/// Rules #victory where the recorded games never go: Genesis Charter scores its
+/// Prestige for a Colony it captures, as for one it founds. Checked on the
+/// JavaScript engine itself, resumed from a dealt table where a Settler and a Fleet
+/// stand on another faction's home Colony, against this crate.
+#[test]
+fn genesis_charter_scores_for_a_capture_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("genesisCharter", "genesisCharter-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (center, _) = home_world(state, enemy);
+    state["fleets"][center.to_string()] = json!({});
+    put(state, center, seat, (1, 0, 1));
+    let mut both = Both::new(&snapshot);
+    let before = both.ours.prestige(seat);
+    both.step("Genesis Charter captures", move |a| {
+        kind(a) == "colonize"
+            && a["card"] == "genesisCharter-900"
+            && a["coord"] == center.to_string()
+    });
+    let rules = Ruleset::standard();
+    let Gives::Colonize { prestige, .. } = rules.design(DesignKind::GenesisCharter).gives else {
+        panic!("Genesis Charter colonizes")
+    };
+    assert_eq!(both.ours.site(center).unwrap().owner, Some(seat));
+    assert_eq!(
+        both.ours.prestige(seat),
+        before + rules.numbers.colony_prestige + prestige
+    );
+}
+
 /// A JavaScript card object, as `makeCard` writes one.
 fn js_card(key: &str, id: &str) -> Value {
     json!({"key": key, "id": id, "starter": false, "upgraded": false})

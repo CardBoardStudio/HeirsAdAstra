@@ -2415,6 +2415,31 @@ fn prestige_counts_colonies_relics_decisive_victories_and_cards() {
 }
 
 #[test]
+fn genesis_charter_scores_for_a_colony_it_captures_too() {
+    let Gives::Colonize { prestige, .. } = gives(DesignKind::GenesisCharter) else {
+        panic!("Genesis Charter colonizes")
+    };
+    step_says(
+        StepKind::Victory,
+        "Genesis Charter's for each Colony it founds or captures",
+    );
+    assert!(RULEBOOK.contains(&format!(
+        "Genesis Charter {prestige} per Colony it founds or captures;"
+    )));
+    let n = Ruleset::standard().numbers;
+    let mut game = scoring_table();
+    own(&mut game, FAR, 1, true, None);
+    place(&mut game, FAR, 0, ESCORTED);
+    game.players[0]
+        .hand
+        .push(design_card(DesignKind::GenesisCharter, "genesisCharter-1"));
+    play_with(&mut game, OrderKind::Capture, FAR, "genesisCharter-1");
+    assert_eq!(game.players[0].card_prestige, prestige);
+    assert_eq!(game.prestige(0), n.colony_prestige + prestige);
+    assert_eq!(game.prestige(1), 0);
+}
+
+#[test]
 fn victory_is_checked_only_at_the_end_of_a_round() {
     let n = Ruleset::standard().numbers;
     step_says(

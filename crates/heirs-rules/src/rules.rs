@@ -175,8 +175,8 @@ crate::steps! {
     /// which a capture takes to the captor; {excavation_prestige} for each relic you
     /// excavate; {victory_prestige} for each decisive victory; and what cards print: a
     /// Wonder's when you buy it, Ascendancy Codex's each time you play it, Genesis
-    /// Charter's for each Colony it founds, and Victory Doctrine's in a decisive
-    /// victory. All of it but a Colony's is permanent. Nothing else scores.
+    /// Charter's for each Colony it founds or captures, and Victory Doctrine's in a
+    /// decisive victory. All of it but a Colony's is permanent. Nothing else scores.
     ///
     /// Victory is checked only at the end of a round, after cleanup. If anyone has
     /// reached the table's Prestige target, the highest Prestige wins and the game
