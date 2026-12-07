@@ -7,6 +7,7 @@ mod card_feedback;
 mod change_queue;
 mod config;
 mod invites;
+mod issue_reports;
 mod lobby;
 mod nido;
 mod nido_chain;
@@ -582,6 +583,14 @@ fn serve(app: App, dist: &str) -> Router {
         )
         .route("/api/admin/invites/{id}/revoke", post(invites::revoke))
         .route("/api/admin/overview", get(admin::overview))
+        .route("/api/admin/reports", get(issue_reports::list))
+        .route("/api/admin/reports/{id}/image", get(issue_reports::image))
+        .route("/api/admin/reports/{id}/state", get(issue_reports::state))
+        .route(
+            "/api/reports",
+            post(issue_reports::file)
+                .layer(axum::extract::DefaultBodyLimit::max(issue_reports::BODY_LIMIT)),
+        )
         .route("/api/invites/inspect", post(invites::inspect))
         .route("/api/invites/accept", post(invites::accept))
         .route("/api/tables", get(tables::list).post(tables::create))

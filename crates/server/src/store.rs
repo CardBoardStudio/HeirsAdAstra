@@ -22,6 +22,7 @@ impl Store {
         crate::shared::channel::migrate(&db)?;
         crate::tabletop::migrate(&db)?;
         crate::arena::migrate(&db)?;
+        crate::issue_reports::migrate(&db)?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         Ok(Self(Mutex::new(db)))
     }
