@@ -3,8 +3,9 @@
 use crate::{Chapter, PORTED_FROM, Rule, Ruleset};
 
 /// The rulebook as Markdown: the round and its turns, the orders, battles and their
-/// tactics, the market and trade with the market's cards, then the numbers. Fails, naming the rule, on a placeholder that names no
-/// number (`{setler_limit}`) or on an unclosed `{`.
+/// tactics, the market and trade with the market's cards, cards played on their own
+/// terms and the relics, then the numbers. Fails, naming the rule, on a placeholder
+/// that names no number (`{setler_limit}`) or on an unclosed `{`.
 pub fn render(rules: &Ruleset) -> Result<String, String> {
     let mut out = String::new();
     out.push_str("# Heirs Ad Astra: the ported rules\n\n");
@@ -15,16 +16,21 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
          section it ports.\n"
     ));
     let steps = |chapter| rules.steps.iter().filter(move |s| s.chapter == chapter);
+    let commands = |chapter| -> Result<String, String> {
+        let mut out = String::new();
+        for command in rules.commands.iter().filter(|c| c.chapter == chapter) {
+            let card = command
+                .card
+                .map(|card| format!("- Card: {}\n", card.name()));
+            out.push_str(&rule(command, rules, card.as_slice())?);
+        }
+        Ok(out)
+    };
     out.push_str("\n## Rounds and turns\n");
     for step in steps(Chapter::Rounds) {
         out.push_str(&rule(step, rules, &[])?);
     }
-    for command in &rules.commands {
-        let card = command
-            .card
-            .map(|card| format!("- Card: {}\n", card.name()));
-        out.push_str(&rule(command, rules, card.as_slice())?);
-    }
+    out.push_str(&commands(Chapter::Rounds)?);
     out.push_str("\n## Orders\n");
     for order in &rules.orders {
         let terms = [
@@ -68,6 +74,11 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
             format!("- Row: {:?}\n", rules.row(&design.cost)),
         ];
         out.push_str(&rule(design, rules, &terms)?);
+    }
+    out.push_str("\n## Cards and relics\n");
+    out.push_str(&commands(Chapter::Cards)?);
+    for decision in decisions(Chapter::Cards) {
+        out.push_str(&rule(decision, rules, &[])?);
     }
     out.push_str("\n## Numbers\n\n| Name | Value | Meaning |\n| --- | --- | --- |\n");
     for (name, text) in crate::Numbers::DESCRIBED {
