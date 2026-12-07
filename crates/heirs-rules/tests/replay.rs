@@ -53,9 +53,18 @@
 //!
 //! Decks are hidden in the trace. A card drawn is taken from what the trace shows
 //! the JavaScript engine drew, as the corner portal is taken from what the acting
-//! seat was shown. When a draw reshuffles the discard into a new deck, each engine
-//! shuffles with its own random stream: the hand is then checked by its size and by
-//! where its cards came from, and taken from the JavaScript engine.
+//! seat was shown. A table rebuilt from a recorded state has this crate's own random
+//! stream: when a draw reshuffles the discard into a new deck, the hand is then
+//! checked by its size and by where its cards came from, and taken from the
+//! JavaScript engine.
+//!
+//! Whole matches carry nothing from the JavaScript engine ([`whole_match`]). This
+//! crate deals its own table from the match's seed, with the JavaScript engine's
+//! random stream, and plays every decision on it from the deal to the game's end.
+//! At every decision both engines must agree on the whole table, every deck's order
+//! and the next card's id included; on who acts; on every seat's legal decisions;
+//! on the decision the table would take automatically (`automaticTurnAction`); and
+//! on every faction's Prestige, the winner and the scores.
 //!
 //! Arena replays recorded with the browser rivals cannot be used: their frames
 //! record `browser_policy` steps, not the command each step chose. The games here
@@ -67,8 +76,10 @@ use heirs_rules::{
     Action, Answer, Battle, Building, BuyStart, Card, Choice, Cluster, CommandKind, Commitment,
     DecisionKind, DesignKind, Draft, Game, Gives, HeldCard, Hex, Market, OrderKind, Outcome, Phase,
     Piece, PieceKind, Play, Player, Relic, Relics, Report, Resource, Resources, Round, Row,
-    Ruleset, Side, Site, Stage, Status, Stored, TacticKind, Terms, Then, TradeOffer, Units,
+    Ruleset, Side, Site, Stage, Status, StepKind, Stored, Stream, TacticKind, Terms, Then,
+    TradeOffer, Units,
 };
+use rand::{Rng, SeedableRng, rngs::StdRng};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1487,7 +1498,7 @@ fn follow(
 
 /// Whose turn it is and where the round stands, as both engines can show it. Once
 /// the game has ended nobody acts (`activeSeat` in `adapter.js`), whoever app.js
-/// last handed the turn to.
+/// last handed the turn to, and so no turn counts its actions.
 fn turn_of(game: &Game) -> Value {
     let phase = match game.round.phase {
         Phase::Production => "production",
@@ -1501,7 +1512,7 @@ fn turn_of(game: &Game) -> Value {
         "phase": phase,
         "first": game.round.first_player,
         "active": (!game.game_over()).then_some(game.round.active),
-        "actions": game.round.actions_taken,
+        "actions": (!game.game_over()).then_some(game.round.actions_taken),
         "limit": game.round.limit,
         "passed": passed,
     })
@@ -2088,6 +2099,560 @@ fn heavy_recorded_games_agree_with_the_javascript_engine() {
     assert!(drafts > 0, "no Prismatic Reservoir draft was compared");
 }
 
+/// The JavaScript engine's random stream (`gameRandom` in galactic-reach): its
+/// generator from the match's seed, each number a uniform `f64`.
+#[derive(Clone, Debug)]
+struct Seeded(StdRng);
+
+impl Seeded {
+    fn new(seed: u8) -> Self {
+        Self(StdRng::from_seed([seed; 32]))
+    }
+}
+
+impl Stream for Seeded {
+    fn random(&mut self) -> f64 {
+        self.0.r#gen::<f64>()
+    }
+    fn boxed(&self) -> Box<dyn Stream> {
+        Box::new(self.clone())
+    }
+}
+
+/// A shared table's authority, as `deal` below supplies it: every shuffle leaves
+/// its cards in order.
+#[derive(Clone, Debug)]
+struct InOrder;
+
+impl Stream for InOrder {
+    fn random(&mut self) -> f64 {
+        unreachable!("a shared table draws no random number")
+    }
+    fn shuffle(&mut self, n: usize, _: &str) -> Vec<usize> {
+        (0..n).collect()
+    }
+    fn pick(&mut self, _: usize, _: &str) -> usize {
+        0
+    }
+    fn boxed(&self) -> Box<dyn Stream> {
+        Box::new(InOrder)
+    }
+}
+
+/// The whole table, as both engines can show it: [`project`], with every pile's
+/// cards in order and what each card is, every deck included; the board's tiles
+/// and the corner portal; the market's and the relic decks; the turn, the battle,
+/// a Prismatic Reservoir draft, the target and the winner; and the serial the next
+/// new card takes.
+fn whole(game: &Game) -> Value {
+    let mut view = project(game);
+    let cards = |cards: &[HeldCard]| -> Vec<String> {
+        cards
+            .iter()
+            .map(|h| format!("{} {:?}", h.id, h.card))
+            .collect()
+    };
+    for (seat, p) in game.players.iter().enumerate() {
+        let player = &mut view["players"][seat];
+        player["hand"] = json!(cards(&p.hand));
+        player["inPlay"] = json!(cards(&p.in_play));
+        player["discard"] = json!(cards(&p.discard));
+        player["deck"] = json!(cards(&p.deck));
+        player["military"] = json!(format!("{:?}", p.military));
+        player["passed"] = json!(p.passed);
+        player["tradeUsed"] = json!(p.trade_used);
+        player["hourglass"] = json!(p.hourglass_round);
+        player["buyStart"] = json!(format!("{:?}", p.buy_start));
+        player["victories"] = json!(p.combat_victories);
+        player["excavated"] = json!(p.relics_excavated);
+    }
+    let tiles: Map<String, Value> = game
+        .sites
+        .iter()
+        .map(|(hex, s)| {
+            (
+                hex.to_string(),
+                json!([s.cluster, format!("{:?}", s.resource)]),
+            )
+        })
+        .collect();
+    view["tiles"] = Value::Object(tiles);
+    view["clusters"] = json!(
+        game.clusters
+            .iter()
+            .map(|c| format!("{} {}", c.center, if c.moon { "moon" } else { "world" }))
+            .collect::<Vec<_>>()
+    );
+    view["portals"] = json!(format!("{:?}", game.portals));
+    let decks: Map<String, Value> = Row::ALL
+        .iter()
+        .map(|row| {
+            let deck = game
+                .market
+                .decks
+                .get(row)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            (format!("{row:?}"), json!(cards(deck)))
+        })
+        .collect();
+    view["marketDecks"] = Value::Object(decks);
+    view["relicRow"] = json!(cards(&game.relics.row));
+    view["relicDeck"] = json!(cards(&game.relics.deck));
+    view["turn"] = turn_of(game);
+    view["bonusTurns"] = json!(format!("{:?}", game.round.bonus_turns));
+    view["battle"] = battle_view(game, true);
+    view["draft"] = json!(format!("{:?}", game.draft));
+    view["target"] = json!(game.target);
+    view["standings"] = standings(game);
+    view["serial"] = json!(game.next_card);
+    view
+}
+
+/// The JavaScript engine's whole table as this crate's, from its snapshot: the
+/// state and the serial its next new card takes.
+fn snapshot_game(js: &GalacticReach) -> (Value, Game) {
+    let snapshot: Value = serde_json::from_str(&js.snapshot().unwrap()).unwrap();
+    let mut game = live(&snapshot["state"]);
+    game.next_card = snapshot["cardSerial"].as_u64().unwrap();
+    (snapshot["state"].clone(), game)
+}
+
+/// Requires both engines' whole tables to be the same ([`whole`]).
+fn same_whole_table(ours: &Game, theirs: &Game, what: &str) {
+    let mut differ = vec![];
+    differences(&whole(ours), &whole(theirs), "", &mut differ);
+    assert!(
+        differ.is_empty(),
+        "{what}: the tables differ (this crate, then app.js):\n{}",
+        differ.join("\n")
+    );
+}
+
+/// The decision a JavaScript command names, as this crate's action for `seat`:
+/// a choice, an order or a turn command.
+fn action_of(action: &Value, game: &Game, seat: usize) -> Option<Action> {
+    if let Some(choice) = js_choice(action, game, seat) {
+        return Some(Action::Choice(choice));
+    }
+    if let Some(listed) = js_order(action) {
+        return game
+            .legal_orders(seat)
+            .into_iter()
+            .find(|p| rust_order(p) == listed)
+            .map(Action::Order);
+    }
+    let called = js_command(action, &game.players[seat].hand)?;
+    game.legal_commands(seat)
+        .into_iter()
+        .find(|a| rust_command(a).as_ref() == Some(&called))
+}
+
+/// Requires every seat's legal decisions to be the same in both engines: every
+/// command app.js lists is one this crate plays, and the orders, turn commands and
+/// choices of each seat are the same. Returns how many decisions were listed.
+fn same_legal_decisions(js: &GalacticReach, ours: &Game, what: &str) -> usize {
+    let mut listed = 0;
+    for seat in ours.seats() {
+        let legal = js.legal_actions(seat);
+        let hand = &ours.players[seat].hand;
+        for action in &legal {
+            assert!(
+                js_order(action).is_some()
+                    || js_command(action, hand).is_some()
+                    || js_choice(action, ours, seat).is_some(),
+                "{what}: app.js lists a decision this crate does not play for seat {seat}: {action}"
+            );
+        }
+        let js_orders: BTreeSet<Listed> = legal.iter().filter_map(js_order).collect();
+        let orders: BTreeSet<Listed> = ours.legal_orders(seat).iter().map(rust_order).collect();
+        assert_eq!(
+            orders, js_orders,
+            "{what}: seat {seat}'s legal orders (left: this crate, right: app.js)"
+        );
+        let js_commands: BTreeSet<Called> =
+            legal.iter().filter_map(|a| js_command(a, hand)).collect();
+        let commands: BTreeSet<Called> = ours
+            .legal_commands(seat)
+            .iter()
+            .filter_map(rust_command)
+            .collect();
+        assert_eq!(
+            commands, js_commands,
+            "{what}: seat {seat}'s legal turn commands (left: this crate, right: app.js)"
+        );
+        let js_choices: BTreeSet<Choice> = legal
+            .iter()
+            .filter_map(|a| js_choice(a, ours, seat))
+            .collect();
+        let choices: BTreeSet<Choice> = ours.legal_choices(seat).into_iter().collect();
+        assert_eq!(
+            choices, js_choices,
+            "{what}: seat {seat}'s legal choices (left: this crate, right: app.js)"
+        );
+        assert_eq!(
+            GameAdapter::legal_actions(ours, seat).len(),
+            orders.len() + commands.len() + choices.len(),
+            "{what}: seat {seat}'s legal actions are its orders, commands and choices"
+        );
+        listed += legal.len();
+    }
+    listed
+}
+
+/// The decision app.js's table would take for `seat` (`automaticTurnAction`, read
+/// through the shared table's hints), as this crate's.
+fn js_automatic(js: &GalacticReach, seat: usize) -> Option<Action> {
+    let auto = &js.hints(seat).unwrap()["auto"];
+    let command = match kind(auto) {
+        "" => return None,
+        "pass" => CommandKind::Pass,
+        "end_turn" => CommandKind::EndTurn,
+        "finish_buy" => CommandKind::FinishBuy,
+        other => panic!("an unknown automatic decision {other}"),
+    };
+    Some(Action::Command {
+        command,
+        card: None,
+    })
+}
+
+/// What both engines agreed on in one whole match.
+#[derive(Default, Debug)]
+struct Match {
+    /// Decisions taken, every one compared.
+    decisions: usize,
+    /// Legal decisions of every seat compared, all decisions together.
+    listed: usize,
+    /// Decisions at which the table would have taken an automatic decision, by
+    /// kind, both engines agreeing.
+    automatic: BTreeMap<String, usize>,
+    /// Rounds played.
+    rounds: u32,
+    /// Discard piles shuffled into new decks, in both engines alike.
+    reshuffles: u32,
+    battles: usize,
+    winner: Option<usize>,
+}
+
+/// Plays a match from its deal to its end in the JavaScript engine, from `seed`,
+/// and the same match in this crate, dealt from the same seed's random stream: each
+/// decision app.js takes (the test driver's, as in [`record`]), this crate takes
+/// on its own table, never copied from app.js's. Both engines must agree on the
+/// dealt table and, at every decision, on the whole table, decks and their order
+/// included; on who acts; on every seat's legal decisions; on the decision the
+/// table would take automatically; and on every faction's Prestige and the winner.
+/// The match must end at the same decision, with the same scores.
+fn whole_match(seed: u8, decisions: usize) -> Match {
+    let mut js = GalacticReach::new([seed; 32]).unwrap();
+    let mut ours = Game::deal(Ruleset::standard(), None, Box::new(Seeded::new(seed)));
+    let mut dice = Dice(0x9E37_79B9_7F4A_7C15 ^ u64::from(seed));
+    let mut agreed = Match::default();
+    let (_, theirs) = snapshot_game(&js);
+    same_whole_table(&ours, &theirs, &format!("seed {seed}: the dealt table"));
+    for decision in 0..decisions {
+        let (state, theirs) = snapshot_game(&js);
+        let at = format!(
+            "seed {seed}, decision {decision}, round {}",
+            ours.round.number
+        );
+        same_whole_table(&ours, &theirs, &at);
+        same_standings(&ours, &live_standings(&js, &state), &at);
+        assert_eq!(
+            GameAdapter::scores(&ours),
+            js.scores(),
+            "{at}: the scores (left: this crate, right: app.js)"
+        );
+        assert_eq!(
+            GameAdapter::active_seat(&ours),
+            js.active_seat(),
+            "{at}: the seat to act (left: this crate, right: app.js)"
+        );
+        let Some(seat) = js.active_seat() else {
+            break;
+        };
+        agreed.listed += same_legal_decisions(&js, &ours, &at);
+        let automatic = ours.automatic_action(seat);
+        assert_eq!(
+            automatic,
+            js_automatic(&js, seat),
+            "{at}: the automatic decision for seat {seat} (left: this crate, right: app.js)"
+        );
+        if let Some(Action::Command { command, .. }) = automatic {
+            *agreed.automatic.entry(format!("{command:?}")).or_default() += 1;
+        }
+        let legal = js.legal_actions(seat);
+        let action = legal[choose(&js, seat, &legal, &mut dice)].clone();
+        let ours_action = action_of(&action, &ours, seat)
+            .unwrap_or_else(|| panic!("{at}: this crate plays {action}"));
+        let fighting = ours.battle.is_some();
+        js.apply_action(seat, action).unwrap();
+        GameAdapter::apply_action(&mut ours, seat, ours_action).unwrap();
+        agreed.battles += usize::from(fighting && ours.battle.is_none());
+        agreed.decisions += 1;
+    }
+    let (_, theirs) = snapshot_game(&js);
+    same_whole_table(&ours, &theirs, &format!("seed {seed}: the end"));
+    assert!(ours.game_over(), "seed {seed}: the match ended in app.js");
+    assert_eq!(
+        GameAdapter::scores(&ours),
+        js.scores(),
+        "seed {seed}: the scores"
+    );
+    agreed.rounds = ours.round.number;
+    agreed.reshuffles = ours.reshuffles;
+    agreed.winner = ours.winner;
+    agreed
+}
+
+/// Rules #setup, #cleanup-draw and #automatic-turns, and every rule a match
+/// reaches: a whole match, dealt in both engines from one seed and played to its
+/// end on each engine's own state. Seed 6 is the default replay's game.
+#[test]
+fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
+    let agreed = whole_match(6, 2000);
+    println!("{agreed:?}");
+    assert!(agreed.decisions > 0);
+    assert!(agreed.reshuffles > 0, "no deck was reshuffled: {agreed:?}");
+    assert!(agreed.battles > 0, "no battle was fought: {agreed:?}");
+    for command in [CommandKind::Pass, CommandKind::FinishBuy] {
+        assert!(
+            agreed
+                .automatic
+                .get(&format!("{command:?}"))
+                .is_some_and(|n| *n > 0),
+            "no automatic {command:?} was compared: {agreed:?}"
+        );
+    }
+}
+
+/// More whole matches (the heavy tier: docs/release.md#heavy-tests).
+#[test]
+fn heavy_whole_matches_from_their_deal_agree_with_the_javascript_engine() {
+    for seed in 1..=8 {
+        let agreed = whole_match(seed, 2000);
+        println!("seed {seed}: {agreed:?}");
+        assert!(agreed.winner.is_some(), "seed {seed}");
+    }
+}
+
+/// Rules #setup at a shared table: the hidden-information authority names every
+/// shuffle and the moons' layout, and this crate deals the table it names. Here
+/// each shuffle leaves its cards in order, as the resumed-table tests' authority
+/// does.
+#[test]
+fn a_shared_table_is_dealt_as_its_authority_names() {
+    let table = GalacticReach::shared(galactic_reach::RULES, &seats(), 40, deal).unwrap();
+    let ours = Game::deal(Ruleset::standard(), Some(40), Box::new(InOrder));
+    let (_, theirs) = snapshot_game(&table);
+    same_whole_table(&ours, &theirs, "the dealt shared table");
+    assert_eq!(ours.target, 40);
+    // A target that is not one of the choices plays to the default.
+    let rules = Ruleset::standard();
+    let default = Game::deal(rules.clone(), Some(35), Box::new(InOrder));
+    assert_eq!(default.target, rules.numbers.victory_target);
+    let table = GalacticReach::shared(galactic_reach::RULES, &seats(), 35, deal).unwrap();
+    let (state, _) = snapshot_game(&table);
+    assert_eq!(state["victoryTarget"], json!(rules.numbers.victory_target));
+}
+
+/// A dealt table where the seat to act holds only `hand` and `held` of each
+/// resource, as listed (Matter, Energy, Life, Data), the market emptied so no card
+/// is for sale, and has taken `actions` actions this turn.
+fn holding(hand: &[&Value], held: [u32; 4], actions: u32) -> (Value, usize) {
+    let (mut snapshot, seat) = dealt();
+    let state = &mut snapshot["state"];
+    let [matter, energy, biomass, data] = held;
+    state["players"][seat]["hand"] = json!(hand);
+    state["players"][seat]["resources"] =
+        json!({"matter": matter, "energy": energy, "biomass": biomass, "data": data});
+    state["market"] = json!([]);
+    state["operationsTurn"]["used"] = json!(actions);
+    (snapshot, seat)
+}
+
+/// Rules #automatic-turns on Operations turns, where the recorded games rarely go:
+/// a hand with nothing to play passes, an unusable card included; after an action,
+/// only movement cards left end the turn; a bank exchange that could pay for an
+/// order holds the turn open, and one that could pay for nothing does not; a trade
+/// offer to answer holds it open, and withdrawing one's own does not. Checked on
+/// the JavaScript engine itself, resumed from dealt tables, against this crate: the
+/// decision each table would take, then that decision taken in both.
+#[test]
+fn automatic_operations_turns_agree_in_both_engines() {
+    use CommandKind::{EndTurn, Pass};
+    let colonize = js_card("colonize", "colonize-900");
+    let move_two = starter("move", "move-901", 2);
+    let construct_two = starter("construct", "construct-902", 2);
+    let fleet_at_home = |snapshot: &mut Value, seat: usize| {
+        let state = &mut snapshot["state"];
+        let (center, _) = home_world(state, seat);
+        put(state, center, seat, (0, 0, 1));
+    };
+
+    // An unusable Colonize, no Settler: the table passes you to Buy.
+    let (snapshot, _) = holding(&[&colonize], [0, 0, 0, 0], 0);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(both.automatic("an unusable card"), Some(Pass));
+
+    // After an action, a Move II and a Fleet: the turn ends, the card kept.
+    let (mut snapshot, seat) = holding(&[&move_two], [0, 0, 0, 0], 1);
+    fleet_at_home(&mut snapshot, seat);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(both.automatic("only movement left"), Some(EndTurn));
+    assert!(!both.ours.players[seat].passed);
+    assert_eq!(both.ours.players[seat].hand.len(), 1);
+
+    // The same with an unusable Colonize too: still the turn ends, not a pass.
+    let (mut snapshot, seat) = holding(&[&colonize, &move_two], [0, 0, 0, 0], 1);
+    fleet_at_home(&mut snapshot, seat);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(both.automatic("movement next turn"), Some(EndTurn));
+    assert!(!both.ours.players[seat].passed);
+
+    // The same after an action, with a rival's offer to answer: the table waits.
+    let (mut snapshot, seat) = holding(&[&move_two], [1, 1, 1, 1], 1);
+    fleet_at_home(&mut snapshot, seat);
+    let rival = (seat + 1) % 4;
+    let responses: Vec<&str> = (0..4)
+        .map(|s| if s == rival { "author" } else { "pending" })
+        .collect();
+    snapshot["state"]["tradeOffers"] = json!([{"id": 1, "from": rival, "round": 1, "status": "open", "giveType": "matter", "giveAmount": 1, "getType": "data", "getAmount": 1, "responses": responses, "acceptedBy": null}]);
+    snapshot["state"]["nextTradeOfferId"] = json!(2);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(both.automatic("an offer to answer after an action"), None);
+    both.step("rejected", command_named("trade_reject"));
+    assert_eq!(both.automatic("answered"), Some(EndTurn));
+
+    // Before any action, the same hand passes.
+    let (mut snapshot, seat) = holding(&[&colonize, &move_two], [0, 0, 0, 0], 0);
+    fleet_at_home(&mut snapshot, seat);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(
+        both.automatic("no action yet"),
+        None,
+        "the Move is playable"
+    );
+
+    // A Construct II with no Data: four Matter to the bank pays for a Harvester,
+    // so the table waits; with three, no exchange is open, and it passes.
+    let (snapshot, _) = holding(&[&construct_two], [5, 1, 0, 0], 0);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(both.automatic("a bank exchange pays for a build"), None);
+    let (snapshot, seat) = holding(&[&construct_two], [3, 1, 0, 0], 0);
+    let mut both = Both::new(&snapshot);
+    // Withdrawing one's own offer, or discarding, holds nothing open.
+    both.step("an offer", |a| {
+        kind(a) == "trade_offer" && a["giveAmount"] == 1 && a["getAmount"] == 1
+    });
+    assert!(
+        both.ours
+            .legal_choices(seat)
+            .iter()
+            .any(|c| matches!(c, Choice::Withdraw(_)))
+    );
+    assert_eq!(both.automatic("an offer to withdraw"), Some(Pass));
+
+    // Nothing in hand but stock enough for a bank exchange that pays for nothing.
+    let (snapshot, _) = holding(&[], [5, 1, 1, 0], 0);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(
+        both.automatic("an exchange that pays for nothing"),
+        Some(Pass)
+    );
+
+    // An offer to answer holds the next faction's empty turn open; answered, it
+    // passes.
+    let (mut snapshot, seat) = holding(&[&construct_two], [3, 1, 0, 0], 0);
+    let next = (seat + 1) % 4;
+    snapshot["state"]["players"][next]["hand"] = json!([]);
+    snapshot["state"]["players"][next]["resources"] =
+        json!({"matter": 1, "energy": 1, "biomass": 1, "data": 1});
+    let mut both = Both::new(&snapshot);
+    both.step("an offer", |a| {
+        kind(a) == "trade_offer"
+            && a["giveType"] == "matter"
+            && a["getType"] == "data"
+            && a["giveAmount"] == 1
+            && a["getAmount"] == 1
+    });
+    both.step("End turn", command_named("end_turn"));
+    assert_eq!(both.ours.round.active, next);
+    assert_eq!(both.automatic("an offer to answer"), None);
+    both.step("rejected", command_named("trade_reject"));
+    assert_eq!(both.automatic("answered"), Some(Pass));
+}
+
+/// Rules #automatic-turns on Buy turns, where the recorded games rarely go: with
+/// nothing to buy, upgrade, trash or play, the Buy turn ends; an exchange card to
+/// play holds it open; and a bank exchange that could pay for a Capacity Module
+/// holds it open. Checked on the JavaScript engine itself, resumed from dealt
+/// tables with the market emptied, against this crate.
+#[test]
+fn automatic_buy_turns_agree_in_both_engines() {
+    use CommandKind::{FinishBuy, Pass};
+
+    // Nothing in hand and nothing held: the Operations turn passes, and the Buy
+    // turn ends.
+    let (snapshot, seat) = holding(&[], [0, 0, 0, 0], 0);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(both.automatic("an empty hand"), Some(Pass));
+    assert_eq!(both.ours.round.phase, Phase::Buy);
+    assert_eq!(both.automatic("nothing to buy"), Some(FinishBuy));
+    assert!(both.ours.players[seat].passed);
+
+    // An exchange card in hand holds the Buy turn open.
+    let (snapshot, _) = holding(&[&js_card("barterNetwork", "barterNetwork-900")], [0; 4], 0);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(both.automatic("an exchange card to play"), None);
+    both.step("Pass & buy", command_named("pass"));
+    assert_eq!(both.automatic("an exchange card on the Buy turn"), None);
+    both.step(
+        "played",
+        dealing("special", "barterNetwork-900", "resource", json!("matter")),
+    );
+    assert_eq!(both.automatic("nothing left to do"), Some(FinishBuy));
+
+    // No Data for a Capacity Module, but four spare Matter for the bank: the Buy
+    // turn waits.
+    let (snapshot, _) = holding(&[], [5, 1, 1, 0], 0);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(
+        both.automatic("an exchange that pays for nothing"),
+        Some(Pass)
+    );
+    assert_eq!(both.automatic("a bank exchange pays for a module"), None);
+    both.step("Matter for Data", banking("matter", "data"));
+    assert_eq!(both.automatic("a module to buy"), None);
+    both.step("a module", |a| {
+        kind(a) == "buy" && a["source"] == "capacity"
+    });
+    assert_eq!(both.automatic("nothing left to buy"), Some(FinishBuy));
+}
+
+/// Rules #victory-target: a save made before tables chose a target keeps its
+/// original goal. Checked on the JavaScript engine itself, resumed from a dealt
+/// table saved with no target, against this crate: a round ending with a faction
+/// one short of that goal goes on, and one ending on it ends the game.
+#[test]
+fn a_save_made_before_targets_plays_to_its_original_goal_in_both_engines() {
+    let n = Ruleset::standard().numbers;
+    for (short, ends) in [(1, false), (0, true)] {
+        let (mut snapshot, _) = dealt_with(&[]);
+        let state = &mut snapshot["state"];
+        state.as_object_mut().unwrap().remove("victoryTarget");
+        state["players"][2]["cardPrestige"] = json!(n.legacy_target - short - n.colony_prestige);
+        let mut both = Both::new(&snapshot);
+        assert_eq!(both.ours.target, n.legacy_target);
+        for _ in 0..4 {
+            both.step("Pass & buy", command_named("pass"));
+            both.step("Finish Buy", command_named("finish_buy"));
+        }
+        assert_eq!(both.ours.game_over(), ends, "{short} short of the goal");
+        assert_eq!(both.ours.winner, ends.then_some(2));
+    }
+}
+
 fn seats() -> [(String, bool); 4] {
     std::array::from_fn(|i| (format!("P{i}"), true))
 }
@@ -2347,13 +2912,19 @@ impl Both {
     /// the next round's production. Each engine shuffles with its own random
     /// stream, so this crate then takes app.js's hands and decks, as it does after
     /// any draw that reshuffles ([`follow`]). After every decision, every faction's
-    /// Prestige, the winner and, once the game ends, the scores are app.js's.
+    /// Prestige, the winner and, once the game ends, the scores are app.js's. Before
+    /// it, the decision the table would take automatically is app.js's too.
     fn step(&mut self, what: &str, pick: impl Fn(&Value) -> bool) {
         let seat = self.js.active_seat().unwrap();
         assert_eq!(
             self.ours.active_seat(),
             Some(seat),
             "{what}: the seat to act"
+        );
+        assert_eq!(
+            self.ours.automatic_action(seat),
+            js_automatic(&self.js, seat),
+            "{what}: the automatic decision (left: this crate, right: app.js)"
         );
         let legal = self.js.legal_actions(seat);
         let hand = self.ours.players[seat].hand.clone();
@@ -2436,6 +3007,39 @@ impl Both {
             self.ours.round.bonus_turns, theirs.round.bonus_turns,
             "{what}: bonus turns left (left: this crate, right: app.js)"
         );
+    }
+}
+
+impl Both {
+    /// The decision the table takes automatically for the seat to act, the same in
+    /// both engines; if there is one, it is taken in both, as [`Both::step`] takes a
+    /// decision, and this crate's Automatic turns step takes the same one.
+    fn automatic(&mut self, what: &str) -> Option<CommandKind> {
+        let seat = self.js.active_seat().unwrap();
+        let decision = self.ours.automatic_action(seat);
+        assert_eq!(
+            decision,
+            js_automatic(&self.js, seat),
+            "{what}: the automatic decision (left: this crate, right: app.js)"
+        );
+        let Some(Action::Command { command, .. }) = decision else {
+            return None;
+        };
+        let mut stepped = self.ours.clone();
+        stepped.run(StepKind::AutomaticTurn);
+        let name = match command {
+            CommandKind::Pass => "pass",
+            CommandKind::EndTurn => "end_turn",
+            CommandKind::FinishBuy => "finish_buy",
+            other => panic!("{what}: an automatic {other:?}"),
+        };
+        self.step(what, move |a| kind(a) == name);
+        assert_eq!(
+            turn_of(&stepped),
+            turn_of(&self.ours),
+            "{what}: the Automatic turns step"
+        );
+        Some(command)
     }
 }
 
