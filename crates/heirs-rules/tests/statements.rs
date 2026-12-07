@@ -4,7 +4,7 @@ use heirs_rules::{
     Action, Building, Card, Choice, Cluster, CommandKind, Cost, DecisionKind, DesignKind, Game,
     Gives, Group, HeldCard, Hex, OrderKind, Outcome, Phase, PieceKind, Play, Relic, Resource,
     Resources, Role, Row, Rule, Ruleset, Site, Stage, Status, StepKind, TacticKind, Terms, Unit,
-    Units, fill,
+    Units, Xorshift, fill,
 };
 use std::collections::BTreeSet;
 
@@ -5478,9 +5478,16 @@ fn the_canonical_rulebook_states_the_same_victory() {
         n.victory_target - c
     ));
     // #victory-target
+    let targets: Vec<String> = rules.targets().iter().map(u32::to_string).collect();
+    let (last, rest) = targets.split_last().unwrap();
     says(format!(
-        "20, 30, 40, 50 or 60, and {} unless you change it. It is saved with the game and never changes.",
+        "{} or {last}, and {} unless you change it. It is saved with the game and never changes.",
+        rest.join(", "),
         n.victory_target
+    ));
+    says(format!(
+        "A save made before targets existed keeps its original {}-point goal.",
+        n.legacy_target
     ));
     says("<strong>Victory is checked only at the end of a round</strong>, after cleanup. If anyone has reached the target, the highest Prestige wins. Reaching the target mid-round locks nothing in, and there is no round limit. Ties go to the most Colonies, then the most stored resources, then the earliest seat.".into());
     // #cleanup-draw
@@ -5527,4 +5534,430 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
     // #relic-targeting and #relic-purchases
     says("played in defense, it may join the battle hex.".into());
     says("Restoring ships with Phoenix Crucible is not commissioning: it brings no Colonize or Probe cards and changes neither the battle’s outcome nor its score.".into());
+}
+
+// Setup.
+
+/// A table dealt from this crate's own stream.
+fn dealt(rules: Ruleset, seed: u64) -> Game {
+    Game::deal(rules, None, Box::new(Xorshift(seed)))
+}
+
+#[test]
+fn setup_deals_the_board_each_kit_and_the_decks() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    step_says(
+        StepKind::Setup,
+        &format!(
+            "The board is a hexagon of hexes, {} from its center hex to its rim.",
+            n.board_radius
+        ),
+    );
+    step_says(
+        StepKind::Setup,
+        &format!(
+            "Each faction begins with its Colony, {} Move and {} Construct starters at level I, shuffled into its deck, and {} Life and {} Data, with a limit of {} for each resource: no units, no Shipyard, and no Matter or Energy. Each faction draws {}.",
+            n.starting_moves,
+            n.starting_constructs,
+            n.starting_life,
+            n.starting_data,
+            n.starting_limit,
+            n.opening_hand
+        ),
+    );
+    step_says(
+        StepKind::Setup,
+        &format!(
+            "Each market row's deck holds {} copies of each design of that row",
+            n.market_copies
+        ),
+    );
+    step_says(
+        StepKind::Setup,
+        &format!(
+            "and {} lie face up in the relic row. The Capacity Module supply holds {}.",
+            n.face_up_relics, n.module_supply
+        ),
+    );
+    step_says(
+        StepKind::Setup,
+        &format!(
+            "the corner hex and the {} rim hexes along each side of it",
+            n.portal_reach
+        ),
+    );
+
+    let game = dealt(rules.clone(), 7);
+    // The board: a home world for each seat, touching the rim, with its owner's
+    // Colony at its center and Energy on its inward tile; neutral worlds and moons.
+    let radius = n.board_radius;
+    assert_eq!(game.players.len(), 4);
+    let homes = game.homes();
+    for (seat, &home) in homes.iter().enumerate() {
+        assert_eq!(
+            home.distance(CENTER),
+            radius - 1,
+            "home {seat} touches the rim"
+        );
+        let site = game.site(home).unwrap();
+        assert_eq!((site.owner, site.colony), (Some(seat), true));
+        assert_eq!(site.resource, Some(Resource::Matter));
+        let inward = home
+            .neighbours()
+            .into_iter()
+            .min_by_key(|n| n.distance(CENTER))
+            .unwrap();
+        assert_eq!(game.site(inward).unwrap().resource, Some(Resource::Energy));
+        assert_eq!(game.clusters[seat].surveyed_by, [0, 1, 2, 3]);
+    }
+    let worlds: Vec<_> = game.clusters.iter().filter(|c| !c.moon).collect();
+    let moons: Vec<_> = game.clusters.iter().filter(|c| c.moon).collect();
+    assert_eq!((worlds.len(), moons.len()), (13, 4));
+    assert_eq!(
+        worlds.last().unwrap().center,
+        CENTER,
+        "the last neutral world"
+    );
+    for cluster in &game.clusters {
+        let relics = game
+            .sites
+            .values()
+            .filter(|s| game.clusters[s.cluster].center == cluster.center && s.relic)
+            .count();
+        let home = homes.contains(&cluster.center);
+        assert_eq!(
+            relics,
+            usize::from(!home),
+            "one relic site on {}",
+            cluster.center
+        );
+    }
+    assert!(game.sites.keys().all(|hex| hex.on_board(radius)));
+    for &home in &homes {
+        let six = worlds
+            .iter()
+            .filter(|w| !homes.contains(&w.center) && w.center.distance(home) == 6)
+            .count();
+        assert_eq!(six, 2, "two neutral world centers six steps from {home}");
+    }
+    let entrances = 2 * n.portal_reach as usize + 1;
+    assert_eq!(game.portals.len(), 2 * entrances);
+    assert!(
+        game.portals
+            .iter()
+            .all(|(a, b)| (b.q, b.r) == (a.r, a.q) && game.portals[b] == *a)
+    );
+    // Each kit, after the first round's production: the Colony's Matter.
+    for (seat, player) in game.players.iter().enumerate() {
+        assert_eq!(player.hand.len() as u32, n.opening_hand, "seat {seat}");
+        let starters = n.starting_moves + n.starting_constructs;
+        assert_eq!((player.hand.len() + player.deck.len()) as u32, starters);
+        let moves = player
+            .hand
+            .iter()
+            .chain(&player.deck)
+            .filter(|h| h.card == Card::Move);
+        assert_eq!(moves.count() as u32, n.starting_moves);
+        let stock = Resources::FREE
+            .matter(n.hex_yield)
+            .life(n.starting_life)
+            .data(n.starting_data);
+        assert_eq!(player.resources, stock, "seat {seat}");
+        assert_eq!(player.limits, Resources::each(n.starting_limit));
+        assert_eq!(
+            game.count(seat, Unit::Fleet) + game.count(seat, Unit::Settler),
+            0
+        );
+    }
+    // The decks.
+    let face_up = game.market.face_up().len() as u32;
+    assert_eq!(face_up, 3 * n.market_slots);
+    let in_decks: usize = game.market.decks.values().map(Vec::len).sum();
+    assert_eq!(
+        face_up as usize + in_decks,
+        DesignKind::ALL.len() * n.market_copies as usize
+    );
+    assert_eq!(game.relics.row.len() as u32, n.face_up_relics);
+    let mut relics: Vec<Card> = game
+        .relics
+        .row
+        .iter()
+        .chain(&game.relics.deck)
+        .map(|h| h.card)
+        .collect();
+    relics.sort();
+    relics.dedup();
+    assert_eq!(relics.len(), Relic::ALL.len());
+    assert_eq!(game.market.modules, n.module_supply);
+    // The first round's Operations, the first seat on its turn.
+    assert_eq!(game.round.number, 1);
+    assert_eq!(game.round.phase, Phase::Operations);
+    assert_eq!((game.round.first_player, game.round.active), (0, 0));
+    assert_eq!(game.target, n.victory_target);
+    // Every id is the card's key and the table's serial, as app.js names them.
+    assert_eq!(
+        game.next_card,
+        1 + 4 * 6 + 2 * DesignKind::ALL.len() as u64 + 16
+    );
+    assert!(
+        game.players[0]
+            .hand
+            .iter()
+            .all(|h| h.id.starts_with(&h.card.key()))
+    );
+    // The same stream deals the same table; another shuffles it differently.
+    let again = dealt(rules.clone(), 7);
+    assert_eq!(again.sites, game.sites);
+    assert_eq!(again.players[2].deck, game.players[2].deck);
+    let other = dealt(rules, 8);
+    assert!(other.sites != game.sites || other.players[2].deck != game.players[2].deck);
+}
+
+#[test]
+fn a_table_chooses_its_target_from_the_choices() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    step_says(
+        StepKind::Victory,
+        &format!(
+            "The choices run from {} to {} in steps of {}; a save made before tables chose a target keeps its original goal of {}.",
+            n.fewest_target, n.most_target, n.target_step, n.legacy_target
+        ),
+    );
+    let targets = rules.targets();
+    assert_eq!(targets.first(), Some(&n.fewest_target));
+    assert_eq!(targets.last(), Some(&n.most_target));
+    assert!(targets.windows(2).all(|w| w[1] - w[0] == n.target_step));
+    assert!(targets.contains(&n.victory_target));
+    for target in targets {
+        let game = Game::deal(rules.clone(), Some(target), Box::new(Xorshift(1)));
+        assert_eq!(game.target, target);
+    }
+    let odd = n.fewest_target + 1;
+    assert_eq!(rules.target(Some(odd)), n.victory_target, "not a choice");
+    assert_eq!(rules.target(None), n.victory_target);
+    assert_eq!(rules.saved_target(None), n.legacy_target);
+    assert_eq!(rules.saved_target(Some(n.most_target)), n.most_target);
+}
+
+// Automatic turns.
+
+fn automatic(game: &Game, seat: usize) -> Option<CommandKind> {
+    match game.automatic_action(seat) {
+        Some(Action::Command {
+            command,
+            card: None,
+        }) => Some(command),
+        None => None,
+        other => panic!("an automatic decision is a command: {other:?}"),
+    }
+}
+
+#[test]
+fn turns_with_nothing_to_decide_finish_by_themselves() {
+    step_says(
+        StepKind::AutomaticTurn,
+        "The table finishes a turn that has nothing to decide, for the faction whose turn it is.",
+    );
+    step_says(
+        StepKind::AutomaticTurn,
+        "It waits while a battle is fought, a second build is open, a Prismatic Reservoir is drafted or the game has ended, and while a trade offer needs your answer.",
+    );
+    // An empty hand, no stock: the table passes you to Buy, and the Buy turn ends.
+    let mut game = Game::new(Ruleset::standard(), 2);
+    assert_eq!(automatic(&game, 0), Some(CommandKind::Pass));
+    assert_eq!(automatic(&game, 1), None, "not seat 1's turn");
+    game.run(StepKind::AutomaticTurn);
+    assert!(game.players[0].passed);
+    assert_eq!(game.round.phase, Phase::Buy);
+    assert_eq!(automatic(&game, 0), Some(CommandKind::FinishBuy));
+    game.run(StepKind::AutomaticTurn);
+    assert_eq!(
+        (game.round.phase, game.round.active),
+        (Phase::Operations, 1)
+    );
+
+    // After an action, only a Move II and a Fleet: the turn ends, the card kept.
+    let mut game = Game::new(Ruleset::standard(), 2);
+    hold(&mut game, 0, Card::MoveTwo, "move-1");
+    place(&mut game, FAR, 0, FLEET);
+    assert_eq!(automatic(&game, 0), None, "the Move is playable");
+    game.round.actions_taken = 1;
+    assert_eq!(automatic(&game, 0), Some(CommandKind::EndTurn));
+    game.run(StepKind::AutomaticTurn);
+    assert_eq!(game.round.active, 1);
+    assert!(!game.players[0].passed);
+    assert_eq!(ids(&game.players[0].hand), ["move-1"]);
+
+    // A convertible Move holds nothing open after an action either.
+    let mut game = Game::new(Ruleset::standard(), 2);
+    hold(&mut game, 0, Card::Move, "move-1");
+    place(&mut game, FAR, 0, FLEET);
+    game.round.actions_taken = 1;
+    assert_eq!(automatic(&game, 0), Some(CommandKind::EndTurn));
+
+    // A battle, or a card to play, waits.
+    let mut game = table();
+    assert_eq!(automatic(&game, 0), None, "a card to convert");
+    game.players[0].hand.clear();
+    place(&mut game, FAR, 0, FLEET);
+    place(&mut game, FAR, 1, FLEET);
+    game.attack_if_hostile(FAR, 0, FAR);
+    assert!(game.battle.is_some());
+    assert_eq!(automatic(&game, 0), None, "a battle");
+}
+
+#[test]
+fn a_buy_turn_with_a_choice_waits() {
+    step_says(
+        StepKind::AutomaticTurn,
+        "A Buy turn ends when you cannot buy, upgrade or trash anything",
+    );
+    let n = Ruleset::standard().numbers;
+    let mut game = Game::new(Ruleset::standard(), 2);
+    give(&mut game, 0, CommandKind::Pass);
+    assert_eq!(automatic(&game, 0), Some(CommandKind::FinishBuy));
+    // Enough for a Capacity Module.
+    game.players[0].resources = Resources::each(n.module_price);
+    assert_eq!(automatic(&game, 0), None);
+    // One short in Data, with spare Matter to trade at the bank.
+    game.players[0].resources = Resources::each(n.module_price)
+        .data(0)
+        .matter(n.module_price + n.bank_rate);
+    assert_eq!(automatic(&game, 0), None, "a bank exchange pays for it");
+    game.players[0].resources.matter = n.module_price + n.bank_rate - 1;
+    assert_eq!(automatic(&game, 0), Some(CommandKind::FinishBuy));
+}
+
+#[test]
+fn bank_exchanges_are_planned_greedily_within_the_limits() {
+    let n = Ruleset::standard().numbers;
+    let mut game = Game::new(Ruleset::standard(), 1);
+    game.players[0].resources = Resources::FREE.matter(n.bank_rate + 1).energy(n.bank_rate);
+    let data = Cost::FREE.data(1);
+    // Matter, the resource with most to spare, goes first.
+    assert_eq!(
+        game.bank_plan(0, &data),
+        Some(vec![(Resource::Matter, Resource::Data)])
+    );
+    assert_eq!(
+        game.bank_plan(0, &Cost::FREE.data(2)),
+        Some(vec![
+            (Resource::Matter, Resource::Data),
+            (Resource::Energy, Resource::Data),
+        ])
+    );
+    assert_eq!(game.bank_plan(0, &Cost::FREE.data(3)), None);
+    // A cost above a limit is never funded.
+    let over = Cost::FREE.life(n.starting_limit + 1);
+    game.players[0].resources = Resources::each(n.max_limit);
+    assert_eq!(game.bank_plan(0, &over), None);
+    // An improved rate is spent first.
+    game.players[0].resources = Resources::FREE.matter(n.bank_rate).energy(n.exchange_rate);
+    game.players[0].exchange = vec![Resource::Energy];
+    assert_eq!(
+        game.bank_plan(0, &data),
+        Some(vec![(Resource::Energy, Resource::Data)])
+    );
+}
+
+/// A number as the rulebook spells it out, up to sixteen.
+fn spelled(n: usize) -> &'static str {
+    const MORE: [&str; 6] = [
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    ];
+    WORDS
+        .get(n)
+        .copied()
+        .unwrap_or_else(|| MORE[n - WORDS.len()])
+}
+
+/// The same with a capital first letter.
+fn capital(word: &str) -> String {
+    word[..1].to_uppercase() + &word[1..]
+}
+
+#[test]
+fn the_canonical_rulebook_states_the_same_setup() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    let game = dealt(rules.clone(), 11);
+    let worlds = game.clusters.iter().filter(|c| !c.moon).count();
+    let moons = game.clusters.len() - worlds;
+    let neutral = worlds - game.players.len();
+    let radius = n.board_radius;
+    // #setup
+    says(format!(
+        "The galaxy is a hex board {} hexes across (radius {radius}, {} hexes). It holds <strong>{} seven-hex worlds</strong> and <strong>{} single-hex moons</strong>",
+        2 * radius + 1,
+        3 * radius * (radius + 1) + 1,
+        spelled(worlds),
+        spelled(moons)
+    ));
+    says("Every home has two neutral world centers six steps away.".into());
+    says(format!(
+        "There are <strong>{} relic sites</strong>: one on each of the {} neutral worlds, the center included, and one on each moon.",
+        spelled(neutral + moons),
+        spelled(neutral)
+    ));
+    let starters = (n.starting_moves + n.starting_constructs) as usize;
+    assert_eq!(starters, n.opening_hand as usize + 1, "the one left waits");
+    says(format!(
+        "<li><strong>{} starter cards</strong>{} Move and {} Construct, level I. Shuffle and draw {}; the sixth waits in your deck.</li>",
+        capital(spelled(starters)),
+        n.starting_moves,
+        n.starting_constructs,
+        n.opening_hand
+    ));
+    says(format!(
+        "<li><strong>{} Life and {} Data</strong>with a limit of {} for each resource.</li>",
+        n.starting_life, n.starting_data, n.starting_limit
+    ));
+    says(format!(
+        "you open with {} Matter, {} Life and {} Data.",
+        n.hex_yield, n.starting_life, n.starting_data
+    ));
+    // #market-tiers
+    let designs = DesignKind::ALL.len();
+    says(format!(
+        "At setup, shuffle each deck and deal its row. Each deck holds {} copies of each of its designs, normal and military mixed: {designs} designs, {} cards in all.",
+        spelled(n.market_copies as usize),
+        designs * n.market_copies as usize
+    ));
+    // The relic row.
+    says(format!(
+        "The relic deck holds <strong>{} different cards</strong>. {} lie face up from setup, for everyone to see.",
+        Relic::ALL.len(),
+        capital(spelled(n.face_up_relics as usize))
+    ));
+    // #corner-portals
+    says(format!(
+        "Each has <strong>{} entrances</strong>: the corner hex and {} rim hexes along each side.",
+        spelled(2 * n.portal_reach as usize + 1),
+        spelled(n.portal_reach as usize)
+    ));
+}
+
+#[test]
+fn the_canonical_rulebook_states_the_same_automatic_turns() {
+    let says = |text: &str| assert!(RULEBOOK.contains(text), "rulebook.html: {text:?}");
+    let both = |text: &str| {
+        says(text);
+        step_says(StepKind::AutomaticTurn, text);
+    };
+    // #automatic-turns
+    says("They wait for battles, card choices and trade offers that need your answer.");
+    both(
+        "If no Operations card or conversion can be played, the table passes you to Buy, even if unusable cards remain in hand.",
+    );
+    both("Posting a new trade offer alone does not hold the turn open.");
+    both("A Buy turn ends when you cannot buy, upgrade or trash anything");
+    both(
+        "The table also waits when bank exchanges can fund a purchase, upgrade or trash payment; an exchange that cannot fund any of them does not hold Buy open.",
+    );
+    both(
+        "After a non-movement action, if only movement action cards remain and movement is available next turn, your turn ends without passing for the round. A convertible Move does not hold it open. You keep that card and may still convert it off turn.",
+    );
 }

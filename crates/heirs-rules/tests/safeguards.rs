@@ -315,6 +315,43 @@ fn a_changed_hand_size_reaches_the_printed_step_and_the_engine_with_nothing_else
 }
 
 #[test]
+fn a_changed_starting_kit_and_decks_reach_the_printed_setup_and_the_deal_with_nothing_else_edited()
+{
+    use heirs_rules::{Card, Xorshift};
+    let standard = Ruleset::standard();
+    let mut changed = standard.clone();
+    changed.numbers.starting_moves = 4;
+    changed.numbers.opening_hand = 6;
+    changed.numbers.starting_data = 3;
+    changed.numbers.market_copies = 3;
+    changed.numbers.face_up_relics = 2;
+    changed.numbers.portal_reach = 2;
+    let before = render(&standard).unwrap();
+    let after = render(&changed).unwrap();
+    assert!(before.contains("3 Move and 3 Construct starters"));
+    assert!(after.contains("4 Move and 3 Construct starters"));
+    assert!(before.contains("1 Life and 1 Data") && before.contains("Each faction draws 5."));
+    assert!(after.contains("1 Life and 3 Data") && after.contains("Each faction draws 6."));
+    assert!(before.contains("deck holds 2 copies") && after.contains("deck holds 3 copies"));
+    assert!(before.contains("and 3 lie face up") && after.contains("and 2 lie face up"));
+    assert!(before.contains("the 4 rim hexes") && after.contains("the 2 rim hexes"));
+
+    // And the table deals them.
+    let game = Game::deal(changed, None, Box::new(Xorshift(3)));
+    let player = &game.players[0];
+    assert_eq!(player.hand.len(), 6);
+    assert_eq!(player.hand.len() + player.deck.len(), 7);
+    let moves = player.hand.iter().chain(&player.deck);
+    assert_eq!(moves.filter(|h| h.card == Card::Move).count(), 4);
+    assert_eq!(player.resources.data, 3);
+    let market: usize =
+        game.market.decks.values().map(Vec::len).sum::<usize>() + game.market.face_up().len();
+    assert_eq!(market, 3 * DesignKind::ALL.len());
+    assert_eq!(game.relics.row.len(), 2);
+    assert_eq!(game.portals.len(), 2 * 5);
+}
+
+#[test]
 fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_game_end_with_nothing_else_edited()
  {
     use heirs_rules::{Card, HeldCard};

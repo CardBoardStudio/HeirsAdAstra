@@ -4,7 +4,7 @@
 //! comment names it.
 use crate::{
     Card, CommandKind, Cost, Gives, HeldCard, Hex, Numbers, Order, OrderKind, Relic, Resource,
-    Resources, Ruleset, Seat, StepKind, TacticKind, Targets,
+    Resources, Ruleset, Seat, StepKind, Stream, TacticKind, Targets, Xorshift,
 };
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
@@ -744,8 +744,7 @@ pub struct Game {
     /// Units by hex and owner. A group with no units is removed.
     pub units: BTreeMap<(Hex, Seat), Units>,
     /// The corner portal (`state.portalLinks`): each entrance hex and its paired
-    /// exit, listed both ways. Setup is not ported, so whoever deals the table sets
-    /// them.
+    /// exit, listed both ways.
     pub portals: BTreeMap<Hex, Hex>,
     /// Where the round stands, and whose turn it is.
     pub round: Round,
@@ -753,13 +752,11 @@ pub struct Game {
     pub battle: Option<Battle>,
     /// The report of the last battle fought.
     pub last_battle: Option<Report>,
-    /// The market's rows and decks, and the Capacity Module supply. Setup is not
-    /// ported, so whoever deals the table deals them.
+    /// The market's rows and decks, and the Capacity Module supply.
     pub market: Market,
     /// Trade offers, oldest first (`tradeOffers`).
     pub offers: Vec<TradeOffer>,
-    /// The relic row and the relic deck. Setup is not ported, so whoever deals the
-    /// table deals them.
+    /// The relic row and the relic deck.
     pub relics: Relics,
     /// The second build Construct II or III leaves open after its first
     /// (`pendingConstruct`): whose it is, and the card that built.
@@ -767,26 +764,29 @@ pub struct Game {
     /// A Prismatic Reservoir being drafted (`pendingRelic`). Play waits for it.
     pub draft: Option<Draft>,
     /// The table's Prestige target (`victoryTarget`), chosen when the game is
-    /// created. Setup is not ported, so whoever deals the table sets it; a new table
-    /// plays to the number `victory_target`.
+    /// created ([`Ruleset::target`]).
     pub target: u32,
     /// The faction that won, once the game has ended (`winner`).
     pub winner: Option<Seat>,
-    /// The state of this crate's own shuffle. The JavaScript engine shuffles from
-    /// the table's hidden random stream instead, so a reshuffled deck's order is
-    /// this crate's own.
-    pub seed: u64,
-    next_card: u64,
+    /// The table's random stream, which every shuffle draws from. A table dealt
+    /// from the JavaScript engine's stream ([`Game::deal`]) shuffles as it does.
+    pub stream: Box<dyn Stream>,
+    /// How many times a discard pile has been shuffled into a new deck.
+    pub reshuffles: u32,
+    /// The serial the next new card's id takes (`cardSerial`): a card bought from
+    /// the Capacity Module supply, or brought by a commissioned unit.
+    pub next_card: u64,
     /// Turns begun so far, Operations and Buy: how an order or command tells that it
     /// ended its turn.
     turns_begun: u64,
 }
 
 impl Game {
-    /// An empty table of `players` seats, playing by `rules`. It is the first round's
-    /// Operations, and seat 0 is the first player, on its turn. Each faction's
-    /// limits are the starting limit (`createPlayer`). Setup is not ported, so
-    /// whoever deals the table sets the rest.
+    /// An empty table of `players` seats, playing by `rules`, with this crate's own
+    /// random stream. It is the first round's Operations, and seat 0 is the first
+    /// player, on its turn. Each faction's limits are the starting limit
+    /// (`createPlayer`). Whoever sets the table up sets the rest; [`Game::deal`]
+    /// deals one as the JavaScript engine does.
     pub fn new(rules: Ruleset, players: usize) -> Self {
         let player = Player {
             limits: Resources::each(rules.numbers.starting_limit),
@@ -822,8 +822,9 @@ impl Game {
             draft: None,
             target,
             winner: None,
-            seed: 0x9E37_79B9_7F4A_7C15,
-            next_card: 0,
+            stream: Box::new(Xorshift(0x9E37_79B9_7F4A_7C15)),
+            reshuffles: 0,
+            next_card: 1,
             turns_begun: 0,
         }
     }
@@ -1505,31 +1506,20 @@ impl Game {
     }
 
     /// `drawCards`: the seat draws up to `count` cards from the top of its deck. An
-    /// empty deck is first refilled by shuffling the discard pile into it; with
-    /// both empty, the draw stops.
+    /// empty deck is first refilled by shuffling the discard pile into it, from the
+    /// table's random stream; with both empty, the draw stops.
     pub fn draw(&mut self, seat: Seat, count: u32) {
         for _ in 0..count {
             if self.players[seat].deck.is_empty() && !self.players[seat].discard.is_empty() {
-                let mut cards = std::mem::take(&mut self.players[seat].discard);
-                self.shuffle(&mut cards);
-                self.players[seat].deck = cards;
+                let cards = std::mem::take(&mut self.players[seat].discard);
+                self.players[seat].deck = self.shuffled(cards, &format!("deck:{seat}"));
+                self.reshuffles += 1;
             }
             let player = &mut self.players[seat];
             let Some(card) = player.deck.pop() else {
                 break;
             };
             player.hand.push(card);
-        }
-    }
-
-    /// Shuffles `cards` with this crate's own generator (xorshift64*).
-    fn shuffle(&mut self, cards: &mut [HeldCard]) {
-        for i in (1..cards.len()).rev() {
-            self.seed ^= self.seed >> 12;
-            self.seed ^= self.seed << 25;
-            self.seed ^= self.seed >> 27;
-            let roll = self.seed.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 33;
-            cards.swap(i, (roll % (i as u64 + 1)) as usize);
         }
     }
 
@@ -1598,9 +1588,8 @@ impl Game {
 
     /// `gainCard`: a new card into the seat's discard.
     pub fn gain(&mut self, seat: Seat, card: Card) {
-        self.next_card += 1;
-        let id = format!("{}-rust-{}", card.name().to_lowercase(), self.next_card);
-        self.players[seat].discard.push(HeldCard { id, card });
+        let card = self.make_card(card);
+        self.players[seat].discard.push(card);
     }
 
     /// Moves the card this order was played with from in play to the trash.
@@ -2816,6 +2805,278 @@ impl Game {
         self.seats()
             .filter(|&seat| self.prestige(seat) >= self.target)
             .min_by_key(|&seat| (Reverse(self.standing(seat)), seat))
+    }
+}
+
+/// Automatic turns: the decision the table takes for a faction whose turn has
+/// nothing to decide (`automaticTurnAction` in `adapter.js`).
+impl Game {
+    /// The seat the table waits for (`activeSeat` in `adapter.js`): in a battle, the
+    /// side whose choice it waits for; otherwise the faction whose turn it is. None
+    /// once the game has ended.
+    pub fn to_act(&self) -> Option<Seat> {
+        (!self.game_over()).then(|| self.battle_actor().unwrap_or(self.round.active))
+    }
+
+    /// The decision the Automatic turns step takes for `seat`, if the table waits
+    /// for it and its turn has nothing to decide (`automaticTurnAction`). On a Buy
+    /// turn with no choice, Finish Buy. On an Operations turn, End turn when the
+    /// seat has acted, holds no card that gives a non-movement action, has no offer
+    /// to answer, and movement is open to it next turn; otherwise, when it can take
+    /// nothing but those choices that never hold a turn open, End turn after an
+    /// action with movement open next turn, or else Pass, unless bank exchanges
+    /// could pay for an order or relic it could play.
+    pub fn automatic_action(&self, seat: Seat) -> Option<Action> {
+        if self.to_act() != Some(seat)
+            || self.battle.is_some()
+            || self.draft.is_some()
+            || self.pending_build.is_some()
+        {
+            return None;
+        }
+        let command = |command| {
+            Some(Action::Command {
+                command,
+                card: None,
+            })
+        };
+        match self.round.phase {
+            Phase::Buy if self.buy_has_choice(seat) => return None,
+            Phase::Buy => return command(CommandKind::FinishBuy),
+            Phase::Operations if !self.players[seat].passed => {}
+            _ => return None,
+        }
+        let actions = self.legal_actions(seat);
+        let end_turn = Action::Command {
+            command: CommandKind::EndTurn,
+            card: None,
+        };
+        let moves_next = actions.contains(&end_turn) && self.movement_next_turn(seat);
+        let answers = actions
+            .iter()
+            .any(|a| matches!(a, Action::Choice(Choice::Accept(_) | Choice::Reject(_))));
+        let player = &self.players[seat];
+        let other_action = player.hand.iter().any(|h| self.acts_without_moving(h.card));
+        if moves_next && !other_action && !answers {
+            return command(CommandKind::EndTurn);
+        }
+        let holds_open = |action: &Action| {
+            !matches!(
+                action,
+                Action::Command {
+                    command: CommandKind::Pass | CommandKind::EndTurn,
+                    ..
+                } | Action::Choice(
+                    Choice::Offer(_)
+                        | Choice::Withdraw(_)
+                        | Choice::Discard { .. }
+                        | Choice::Bank { .. }
+                )
+            )
+        };
+        if actions.iter().any(holds_open) {
+            return None;
+        }
+        if moves_next {
+            return command(CommandKind::EndTurn);
+        }
+        let banks = actions
+            .iter()
+            .any(|a| matches!(a, Action::Choice(Choice::Bank { .. })));
+        if banks && self.bank_funds_operation(seat) {
+            return None;
+        }
+        command(CommandKind::Pass)
+    }
+
+    /// Takes the decision the Automatic turns step names for the seat the table
+    /// waits for, if it has one.
+    pub fn take_automatic_turn(&mut self) {
+        if let Some(seat) = self.to_act()
+            && let Some(action) = self.automatic_action(seat)
+        {
+            self.act(seat, &action)
+                .expect("an automatic decision is a legal one");
+        }
+    }
+
+    /// Whether a card in hand gives an Operations action other than movement
+    /// (`automaticTurnAction`'s `nonMovementCard`): any card with an order or an
+    /// effect, but a Move card, a movement relic, a battle relic or a Wonder.
+    pub fn acts_without_moving(&self, card: Card) -> bool {
+        match card {
+            Card::Colonize
+            | Card::Construct
+            | Card::ConstructTwo
+            | Card::ConstructThree
+            | Card::ProbeExcavate
+            | Card::CapacityModule => true,
+            Card::Move | Card::MoveTwo | Card::MoveThree | Card::Other | Card::Hidden => false,
+            Card::Relic(relic) => !relic.in_battle() && !relic.moves(),
+            Card::Design(_) => {
+                !matches!(self.design_gives(card), Gives::Move { .. } | Gives::Nothing)
+            }
+        }
+    }
+
+    /// Whether a movement action would be open to the seat at the start of an
+    /// Operations turn (`legalActions` with `allowFutureMovement`): a Move order, or
+    /// Starfarer's Compass, Horizon Sail or Gravity Scepter.
+    pub fn movement_next_turn(&self, seat: Seat) -> bool {
+        let mut fresh = self.clone();
+        fresh.round.actions_taken = 0;
+        fresh
+            .legal_orders(seat)
+            .iter()
+            .any(|play| play.order == OrderKind::Move)
+            || fresh.legal_choices(seat).iter().any(|choice| {
+                matches!(
+                    choice,
+                    Choice::Compass { .. } | Choice::Horizon { .. } | Choice::Gravity { .. }
+                )
+            })
+    }
+
+    /// `bankFundsOperation` in `adapter.js`: whether bank exchanges could pay for an
+    /// order or relic the seat could play were each of its resources at its limit:
+    /// a build or commission, a Colony, an Excavate, Worldseed, or a purchase with
+    /// Keepers' Archive or Oracle of the Unmade.
+    pub fn bank_funds_operation(&self, seat: Seat) -> bool {
+        let mut rich = self.clone();
+        rich.players[seat].resources = rich.players[seat].limits;
+        rich.legal_actions(seat).iter().any(|action| {
+            let cost = match action {
+                Action::Order(play)
+                    if !matches!(play.order, OrderKind::Move | OrderKind::Probe) =>
+                {
+                    let held = rich.players[seat].hand.iter().find(|h| h.id == play.card);
+                    let card = held.expect("an order's card is in hand").card;
+                    rich.price(rich.rules.order(play.order), card)
+                }
+                Action::Choice(Choice::Keepers {
+                    purchase, discount, ..
+                }) => {
+                    let mut price = self.price_of(purchase);
+                    for r in Resource::ALL {
+                        *price.get_mut(r) -= discount.get(r);
+                    }
+                    price
+                }
+                Action::Choice(Choice::Oracle { purchase, .. }) => self.price_of(purchase),
+                _ => return false,
+            };
+            self.bank_plan(seat, &cost).is_some()
+        })
+    }
+
+    /// The printed price of a market card, face up or in a deck.
+    fn price_of(&self, id: &str) -> Cost {
+        let card = self
+            .market
+            .rows
+            .values()
+            .chain(self.market.decks.values())
+            .flatten()
+            .find(|h| h.id == id)
+            .expect("a purchase is in the market");
+        let design = Self::design_of(card).expect("the market holds designs");
+        self.rules.design(design).cost
+    }
+
+    /// `humanBuyHasChoice`: whether the seat's Buy turn offers a choice besides
+    /// finishing it: a card or a Capacity Module to buy, a starter to upgrade, a
+    /// card to trash, a conversion or an exchange card to play; or a payment for a
+    /// purchase, an upgrade or a trash that bank exchanges could fund.
+    pub fn buy_has_choice(&self, seat: Seat) -> bool {
+        let offered = self.legal_choices(seat).iter().any(|choice| {
+            matches!(
+                choice,
+                Choice::Buy { .. }
+                    | Choice::BuyModule
+                    | Choice::Upgrade { .. }
+                    | Choice::Trash { .. }
+                    | Choice::Convert { .. }
+                    | Choice::Exchange { .. }
+            )
+        });
+        if offered {
+            return true;
+        }
+        let n = self.n();
+        let player = &self.players[seat];
+        let of_one = |resource: Resource, amount: u32| {
+            let mut cost = Cost::FREE;
+            *cost.get_mut(resource) = amount;
+            cost
+        };
+        let mut goals: Vec<Cost> = self
+            .market
+            .face_up()
+            .into_iter()
+            .filter_map(Self::design_of)
+            .map(|design| self.rules.design(design).cost)
+            .collect();
+        if self.market.modules > 0 && self.room(seat).total() > 0 {
+            goals.push(Cost::each(n.module_price));
+        }
+        for held in player
+            .hand
+            .iter()
+            .chain(&player.discard)
+            .chain(&player.in_play)
+        {
+            if held.card.upgraded().is_some() {
+                let price = match held.card.level() {
+                    Some(1) => n.upgrade_price,
+                    _ => n.top_upgrade_price,
+                };
+                goals.extend(Resource::ALL.map(|r| of_one(r, price)));
+            }
+        }
+        if !self.trashable(seat).is_empty() {
+            goals.extend(Resource::ALL.map(|r| of_one(r, n.trash_price)));
+        }
+        goals
+            .iter()
+            .any(|goal| self.bank_plan(seat, goal).is_some())
+    }
+
+    /// `bankPlanForCost`: the bank exchanges, each one resource given for one of
+    /// another, that would let the seat pay `cost`, found greedily resource by
+    /// resource: each time giving the resource with the best rate, then the one it
+    /// has most of beyond the cost. None if it cannot, or if the cost is above a
+    /// limit.
+    pub fn bank_plan(&self, seat: Seat, cost: &Cost) -> Option<Vec<(Resource, Resource)>> {
+        let player = &self.players[seat];
+        if Resource::ALL
+            .iter()
+            .any(|&r| cost.get(r) > player.limits.get(r))
+        {
+            return None;
+        }
+        let rate = |r| i64::from(self.bank_rate(seat, r));
+        let mut held = player.resources;
+        let mut plan = vec![];
+        for get in Resource::ALL {
+            while held.get(get) < cost.get(get) {
+                let spare =
+                    |r: Resource, held: &Resources| i64::from(held.get(r)) - i64::from(cost.get(r));
+                let mut givers: Vec<Resource> = Resource::ALL
+                    .into_iter()
+                    .filter(|&r| r != get && spare(r, &held) >= rate(r))
+                    .collect();
+                givers.sort_by(|&a, &b| {
+                    rate(a)
+                        .cmp(&rate(b))
+                        .then(spare(b, &held).cmp(&spare(a, &held)))
+                });
+                let give = *givers.first()?;
+                *held.get_mut(give) -= self.bank_rate(seat, give);
+                *held.get_mut(get) += 1;
+                plan.push((give, get));
+            }
+        }
+        Some(plan)
     }
 }
 

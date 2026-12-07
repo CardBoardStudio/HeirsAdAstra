@@ -685,7 +685,7 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
     };
     game.battle = js_battle(&view["pendingCombat"]);
     game.offers = js_offers(&view["tradeOffers"]);
-    game.target = view["victoryTarget"].as_u64().unwrap() as u32;
+    game.target = rules.saved_target(view["victoryTarget"].as_u64().map(|t| t as u32));
     game.winner = seat_of(&view["winner"]);
     let build = &view["pendingConstruct"];
     game.pending_build = seat_of(&build["playerId"])
@@ -1466,10 +1466,9 @@ fn follow(
     for (i, card) in drawn.iter().take(top).enumerate() {
         deck[top - 1 - i] = card.clone();
     }
-    // Only a reshuffle moves this crate's shuffle state on.
-    let seed = ours.seed;
+    let reshuffles = ours.reshuffles;
     decide(ours);
-    let reshuffled = ours.seed != seed;
+    let reshuffled = ours.reshuffles != reshuffles;
     if reshuffled {
         let sizes = |p: &Player| [p.hand.len(), p.in_play.len(), p.discard.len(), p.deck.len()];
         let (mine, js) = (&ours.players[seat], &theirs.players[seat]);
