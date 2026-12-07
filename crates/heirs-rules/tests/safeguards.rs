@@ -1,0 +1,181 @@
+//! The four safeguards that keep the rule text and the engine one thing.
+use heirs_rules::{Game, Hex, OrderKind, Ruleset, Site, render};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Builds one fixture from `tests/compile_fail/` as a binary of a scratch package
+/// that depends on this crate without its `adapter` feature (and so on nothing
+/// from the registry). Returns whether it compiled, and the compiler's messages.
+fn compile(fixture: &str) -> (bool, String) {
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("compile-fail");
+    std::fs::create_dir_all(&scratch).unwrap();
+    let bins: String = [
+        "clean",
+        "digit_in_rule",
+        "missing_doc",
+        "digit_in_number",
+        "number_missing_doc",
+    ]
+    .iter()
+    .map(|name| {
+        let path = crate_dir
+            .join("tests/compile_fail")
+            .join(format!("{name}.rs"));
+        format!(
+            "[[bin]]\nname = \"{name}\"\npath = {:?}\n\n",
+            path.display().to_string()
+        )
+    })
+    .collect();
+    let manifest = format!(
+        "[package]\nname = \"heirs-rules-compile-fail\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n\
+         [dependencies]\nheirs-rules = {{ path = {:?}, default-features = false }}\n\n{bins}[workspace]\n",
+        crate_dir.display().to_string()
+    );
+    std::fs::write(scratch.join("Cargo.toml"), manifest).unwrap();
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").into());
+    let output = Command::new(cargo)
+        .args([
+            "check",
+            "--offline",
+            "--quiet",
+            "--message-format=short",
+            "--bin",
+            fixture,
+        ])
+        .arg("--manifest-path")
+        .arg(scratch.join("Cargo.toml"))
+        .arg("--target-dir")
+        .arg(scratch.join("target"))
+        .env_remove("CARGO_TARGET_DIR")
+        .env_remove("RUSTFLAGS")
+        .output()
+        .expect("run cargo");
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+fn fails_with(fixture: &str, message: &str) {
+    let (compiled, stderr) = compile(fixture);
+    assert!(!compiled, "{fixture} should not compile");
+    assert!(
+        stderr.contains(message),
+        "{fixture} failed without saying {message:?}:\n{stderr}"
+    );
+}
+
+/// One test, so the fixtures build one after another in one scratch target.
+#[test]
+fn rule_text_with_a_digit_or_without_a_doc_comment_does_not_compile() {
+    let (compiled, stderr) = compile("clean");
+    assert!(compiled, "the control fixture must compile:\n{stderr}");
+    fails_with(
+        "digit_in_rule",
+        "rule `Colonize` has a digit in its text; quote the number by name",
+    );
+    fails_with(
+        "missing_doc",
+        "rule `Colonize` has no doc comment; its doc comment is its rulebook text",
+    );
+    fails_with(
+        "digit_in_number",
+        "number `settler_limit` has a digit in its text",
+    );
+    fails_with(
+        "number_missing_doc",
+        "number `settler_limit` has no doc comment",
+    );
+}
+
+#[test]
+fn a_misspelt_placeholder_fails_the_rulebook_and_names_the_rule() {
+    let mut rules = Ruleset::standard();
+    rules.order_mut(OrderKind::CommissionSettler).text =
+        " You may have at most {setler_limit} Settlers on the map.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `CommissionSettler`"), "{error}");
+    assert!(error.contains("{setler_limit}"), "{error}");
+
+    rules.order_mut(OrderKind::CommissionSettler).text = " Pay {cost.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `CommissionSettler`"), "{error}");
+}
+
+#[test]
+fn the_rules_as_written_print_without_errors() {
+    let rulebook = render(&Ruleset::standard()).unwrap();
+    assert!(
+        !rulebook.contains('{'),
+        "an unfilled placeholder:\n{rulebook}"
+    );
+}
+
+/// A world of one center hex where seat 0 holds the Colony and a Shipyard beside
+/// it, and holds a Construct card and plenty of every resource.
+fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
+    use heirs_rules::{Building, Card, Cluster, HeldCard, Resource};
+    let mut game = Game::new(rules, 2);
+    let center = Hex::new(0, 0);
+    let yard = Hex::new(1, 0);
+    game.clusters.push(Cluster {
+        center,
+        moon: false,
+        surveyed_by: vec![0, 1],
+    });
+    let site = |colony, building| Site {
+        cluster: 0,
+        resource: Some(Resource::Matter),
+        owner: Some(0),
+        colony,
+        building,
+        conquest: Some(false),
+        original_founder: Some(0),
+    };
+    game.sites.insert(center, site(true, None));
+    game.sites
+        .insert(yard, site(false, Some(Building::Shipyard)));
+    game.players[0].resources = heirs_rules::Resources::FREE
+        .matter(9)
+        .energy(9)
+        .life(9)
+        .data(9);
+    game.players[0].hand.push(HeldCard {
+        id: "construct-1".into(),
+        card: Card::Construct,
+    });
+    game.turn = Some(0);
+    (game, yard)
+}
+
+#[test]
+fn a_changed_price_reaches_the_printed_rule_and_the_engine_with_nothing_else_edited() {
+    let standard = Ruleset::standard();
+    let mut repriced = standard.clone();
+    repriced.order_mut(OrderKind::CommissionSettler).cost.life = 4;
+
+    // The rule text itself is the same declaration in both.
+    assert_eq!(
+        repriced.order(OrderKind::CommissionSettler).text,
+        standard.order(OrderKind::CommissionSettler).text
+    );
+    let before = render(&standard).unwrap();
+    let after = render(&repriced).unwrap();
+    assert!(before.contains("pay 1 Matter and 2 Life at a Shipyard you own"));
+    assert!(after.contains("pay 1 Matter and 4 Life at a Shipyard you own"));
+    assert!(after.contains("- Cost: 1 Matter and 4 Life"));
+
+    // And the engine charges the new price.
+    let (mut game, yard) = shipyard_table(repriced);
+    let play = game
+        .legal_orders(0)
+        .into_iter()
+        .find(|p| p.order == OrderKind::CommissionSettler)
+        .unwrap();
+    game.play(0, &play).unwrap();
+    assert_eq!(game.players[0].resources.life, 9 - 4);
+    assert_eq!(game.players[0].resources.matter, 9 - 1);
+    assert_eq!(game.units(yard, 0).settler, 1);
+}
