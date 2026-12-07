@@ -22,8 +22,10 @@
 //! Shipyard, Commission Settler, Explorer or Fleet, and Move, with the corner portal
 //! and the Operations turn's rule that a Move is its only action. It also covers
 //! rounds and turns: the round's phases, turn order, End turn, Pass & buy, Finish
-//! Buy, the cleanup draw, and Hourglass of Two Suns' bonus turns. Combat,
-//! production, the market, scoring and victory are not ported.
+//! Buy, the cleanup draw, and Hourglass of Two Suns' bonus turns. And it covers
+//! production: what each hex and Harvester yields, the yield of ships on a world,
+//! and each resource's limit. Combat, the market, capacity, scoring and victory are
+//! not ported.
 
 #[cfg(feature = "adapter")]
 mod adapter;
@@ -134,6 +136,15 @@ impl Resources {
         life: 0,
         data: 0,
     };
+    /// The same amount of every resource.
+    pub const fn each(amount: u32) -> Self {
+        Self {
+            matter: amount,
+            energy: amount,
+            life: amount,
+            data: amount,
+        }
+    }
     pub const fn matter(self, matter: u32) -> Self {
         Self { matter, ..self }
     }

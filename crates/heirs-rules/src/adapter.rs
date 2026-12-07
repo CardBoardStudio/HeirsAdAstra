@@ -5,8 +5,7 @@
 //!   hidden, and this crate's shuffle state withheld.
 //! - `active_seat` is the seat whose turn it is, Operations or Buy. Combat is not
 //!   ported, so no battle makes another seat act.
-//! - `scores` is always `None`: production and victory are not ported, so no match
-//!   can end.
+//! - `scores` is always `None`: victory is not ported, so no match can end.
 use crate::{Action, Card, Game, HeldCard, RULES_VERSION, Seat};
 use game_core::GameAdapter;
 

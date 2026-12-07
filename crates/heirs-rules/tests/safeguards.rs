@@ -233,3 +233,43 @@ fn a_changed_hand_size_reaches_the_printed_step_and_the_engine_with_nothing_else
     assert_eq!(game.round.number, 2);
     assert_eq!(game.players[0].hand.len(), 7);
 }
+
+#[test]
+fn a_changed_harvester_yield_reaches_the_printed_rules_and_production_with_nothing_else_edited() {
+    use heirs_rules::{Building, Resource, Resources};
+    let standard = Ruleset::standard();
+    let mut richer = standard.clone();
+    richer.numbers.harvester_yield = 3;
+    let before = render(&standard).unwrap();
+    let after = render(&richer).unwrap();
+    assert!(before.contains("a hex with your Harvester 2 in all"));
+    assert!(after.contains("a hex with your Harvester 3 in all"));
+    assert!(after.contains("A Harvester produces 3 of its hex's resource each round"));
+
+    // And the engine's production yields it when the round ends: the Colony's hex,
+    // the Shipyard's hex and a Harvester, all on Matter.
+    let (mut game, yard) = shipyard_table(richer);
+    let harvester = Hex::new(-1, 0);
+    game.sites.insert(
+        harvester,
+        Site {
+            building: Some(Building::Harvester),
+            colony: false,
+            ..game.site(yard).unwrap().clone()
+        },
+    );
+    assert_eq!(
+        game.site(harvester).unwrap().resource,
+        Some(Resource::Matter)
+    );
+    for player in &mut game.players {
+        player.resources = Resources::FREE;
+        player.limits = Resources::each(15);
+    }
+    for seat in [0, 1] {
+        game.command(seat, CommandKind::Pass, None).unwrap();
+        game.command(seat, CommandKind::FinishBuy, None).unwrap();
+    }
+    assert_eq!(game.round.number, 2);
+    assert_eq!(game.players[0].resources, Resources::FREE.matter(1 + 1 + 3));
+}

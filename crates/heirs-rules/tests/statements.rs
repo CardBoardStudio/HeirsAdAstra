@@ -1111,6 +1111,147 @@ fn hourglass_grants_bonus_turns_of_one_card() {
     assert_eq!(turn(&game), (1, 0, None));
 }
 
+// Production.
+
+/// [`table`] with nothing held and room for plenty, so production is all that
+/// changes the stock.
+fn producing_table() -> Game {
+    let mut game = table();
+    for player in &mut game.players {
+        player.resources = Resources::FREE;
+        player.limits = Resources::each(15);
+    }
+    game
+}
+
+/// Both seats pass and finish Buy, which ends the round and begins the next one.
+fn end_round(game: &mut Game) {
+    for seat in [0, 1] {
+        give(game, seat, CommandKind::Pass);
+        give(game, seat, CommandKind::FinishBuy);
+    }
+    assert_eq!(game.round.number, 2);
+}
+
+#[test]
+fn each_round_begins_with_production_from_hexes_harvesters_and_ships() {
+    let n = Ruleset::standard().numbers;
+    step_says(
+        StepKind::Produce,
+        &format!(
+            "Each world hex you own produces {} of its resource, and a hex with your Harvester {} in all",
+            n.hex_yield, n.harvester_yield
+        ),
+    );
+    step_says(
+        StepKind::Produce,
+        &format!(
+            "Your Settlers or Fleets on any world hex produce {} more of its resource, whoever owns the hex: once per faction per hex, however many ships",
+            n.ship_yield
+        ),
+    );
+    step_says(
+        StepKind::Produce,
+        "Moons, and Explorers on their own, produce nothing. Enemy ships never stop your production",
+    );
+    step_says(StepKind::Round, "In Produce, everyone collects resources");
+
+    // The world around CENTER is Life at its center and Matter around it; FAR is
+    // Data.
+    let mut game = producing_table();
+    let [harvester, shipyard, crowded, explored, ..] = CENTER.neighbours();
+    own(&mut game, CENTER, 0, true, None);
+    own(&mut game, harvester, 0, false, Some(Building::Harvester));
+    own(&mut game, shipyard, 0, false, Some(Building::Shipyard));
+    own(&mut game, MOON, 0, false, Some(Building::Shipyard));
+    own(&mut game, FAR, 1, true, None);
+    // Seat 0's ships: a crowd on an unowned hex, an Explorer alone, a Fleet on the
+    // moon and one on seat 1's Colony. Seat 1 has a Fleet on seat 0's Colony.
+    place(
+        &mut game,
+        crowded,
+        0,
+        Units {
+            settler: 1,
+            explorer: 1,
+            fleet: 3,
+        },
+    );
+    place(&mut game, explored, 0, EXPLORER);
+    place(&mut game, MOON, 0, FLEET);
+    place(&mut game, FAR, 0, FLEET);
+    place(&mut game, CENTER, 1, FLEET);
+
+    end_round(&mut game);
+    assert_eq!(game.round.phase, Phase::Operations);
+    let matter = n.harvester_yield + n.hex_yield + n.ship_yield;
+    assert_eq!(
+        game.players[0].resources,
+        Resources::FREE
+            .matter(matter)
+            .life(n.hex_yield)
+            .data(n.ship_yield),
+        "the Harvester, the Shipyard's hex and one crowd of ships; the Colony; \
+         ships on seat 1's Colony; nothing from the Explorer or the moon"
+    );
+    assert_eq!(
+        game.players[1].resources,
+        Resources::FREE.life(n.ship_yield).data(n.hex_yield),
+        "its Colony despite seat 0's Fleet; its Fleet on seat 0's Colony"
+    );
+}
+
+#[test]
+fn whatever_you_gain_above_a_limit_is_lost() {
+    let n = Ruleset::standard().numbers;
+    step_says(
+        StepKind::Produce,
+        &format!(
+            "Each resource has its own limit, {} when the game begins",
+            n.starting_limit
+        ),
+    );
+    step_says(
+        StepKind::Produce,
+        "Space for one resource never holds another. Whatever you gain above a limit is lost at once, with no prompt",
+    );
+    let game = Game::new(Ruleset::standard(), 2);
+    for player in &game.players {
+        assert_eq!(player.limits, Resources::each(n.starting_limit));
+    }
+
+    // Rules #resources' example: you hold 3 Matter with a Matter limit of 4, and
+    // gain 3 Matter. You keep 4 and lose 2; room for Energy does not help.
+    let mut game = Game::new(Ruleset::standard(), 2);
+    game.players[0].resources = Resources::FREE.matter(3);
+    let lost = game.collect(0, Resources::FREE.matter(3));
+    assert_eq!(game.players[0].resources, Resources::FREE.matter(4));
+    assert_eq!(lost, Resources::FREE.matter(2));
+
+    // In production: a Harvester and an owned hex make more Matter than fits.
+    let mut game = producing_table();
+    game.players[0].limits = Resources::each(n.starting_limit);
+    game.players[0].resources = Resources::FREE.matter(3);
+    let [harvester, owned, ..] = CENTER.neighbours();
+    own(&mut game, harvester, 0, false, Some(Building::Harvester));
+    own(&mut game, owned, 0, false, None);
+    assert!(3 + n.harvester_yield + n.hex_yield > n.starting_limit);
+    end_round(&mut game);
+    assert_eq!(
+        game.players[0].resources,
+        Resources::FREE.matter(n.starting_limit)
+    );
+
+    // A raised limit holds more: at the starting limit, a Harvester's Matter fits.
+    let raised = n.starting_limit + n.harvester_yield;
+    let mut game = producing_table();
+    game.players[0].limits = Resources::each(n.starting_limit).matter(raised);
+    game.players[0].resources = Resources::FREE.matter(n.starting_limit);
+    own(&mut game, harvester, 0, false, Some(Building::Harvester));
+    end_round(&mut game);
+    assert_eq!(game.players[0].resources, Resources::FREE.matter(raised));
+}
+
 // The canonical rulebook agrees with rules.rs.
 
 const RULEBOOK: &str = include_str!("../../../prototypes/galactic-reach/rulebook.html");
@@ -1284,6 +1425,41 @@ fn the_canonical_rulebook_states_the_same_rounds_and_turns() {
         WORDS[n.bonus_turn_limit as usize]
     ));
     says("a movement card may be the sole action of a bonus turn".into());
+}
+
+#[test]
+fn the_canonical_rulebook_states_the_same_production() {
+    let n = Ruleset::standard().numbers;
+    let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    // #round
+    says("<li><strong>Produce</strong>Everyone collects resources".into());
+    // #resources: the production table.
+    says(format!(
+        "<tr><th>Each resource planet hex you own</th><td>{} of its resource.</td></tr>",
+        n.hex_yield
+    ));
+    says(format!(
+        "<tr><th>A hex with your Harvester</th><td>{0} of its resource in all, not {0} more.</td></tr>",
+        n.harvester_yield
+    ));
+    says(format!(
+        "<tr><th>Your Settlers or Fleets on any planet hex</th><td>{} more of that hex’s resource, whoever owns the hex. Once per faction per hex, however many ships.</td></tr>",
+        n.ship_yield
+    ));
+    says("<tr><th>Moons, and Explorers on their own</th><td>Nothing.</td></tr>".into());
+    says("Enemy ships never stop your production.".into());
+    // #resources: limits and overflow.
+    says(format!(
+        "Each resource starts with a limit of {}",
+        n.starting_limit
+    ));
+    says("Space for one resource never holds another".into());
+    says("Whenever you gain resources, anything above that resource’s limit is discarded at once, with no prompt".into());
+    // #setup: the starting kit.
+    says(format!(
+        "with a limit of {} for each resource.",
+        n.starting_limit
+    ));
 }
 
 #[test]

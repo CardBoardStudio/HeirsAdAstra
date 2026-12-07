@@ -13,10 +13,10 @@
 //! [`Targets::Groups`], each group of your units and how far it may go.
 //!
 //! Rounds and turns are two more kinds of rule. A step is something the table does
-//! by itself (begin a round, pass the turn on, clean up and draw); a command is a
-//! decision on a turn that names no hex (End turn, Pass & buy, Finish Buy, and
-//! Hourglass of Two Suns, a relic played as an action).
-use crate::{Building, Card, Cost, Phase, Play, Targets, Unit};
+//! by itself (begin a round, produce, pass the turn on, clean up and draw); a
+//! command is a decision on a turn that names no hex (End turn, Pass & buy, Finish
+//! Buy, and Hourglass of Two Suns, a relic played as an action).
+use crate::{Building, Card, Cost, Phase, Play, Resources, Targets, Unit};
 
 crate::numbers! {
     /// Most Settlers one faction may have on the map.
@@ -30,9 +30,19 @@ crate::numbers! {
     fleets_per_hex = 5;
     /// Prestige a held Colony scores.
     colony_prestige = 3;
-    /// How much of its hex's resource a Harvester produces each round. Production
-    /// is not ported, so only the rule text uses this number.
+    /// How much of its resource each world hex a faction owns produces for it each
+    /// round.
+    hex_yield = 1;
+    /// How much of its hex's resource a Harvester produces each round, in all: in
+    /// place of the hex's own yield, not on top of it.
     harvester_yield = 2;
+    /// How much more of a world hex's resource a faction's Settlers or Fleets on it
+    /// produce for that faction each round, however many there are and whoever owns
+    /// the hex.
+    ship_yield = 1;
+    /// Each resource's limit when the game begins: the most of it a faction may
+    /// hold until it raises that limit.
+    starting_limit = 4;
     /// How far a Settler moves.
     settler_speed = 1;
     /// How far a Fleet moves.
@@ -67,10 +77,46 @@ crate::steps! {
             for seat in g.seats() {
                 g.players[seat].passed = false;
             }
-            g.round.phase = Phase::Production;
-            g.produce();
+            g.run(StepKind::Produce);
             g.round.phase = Phase::Operations;
             g.start_turn(g.round.first_player, None);
+        },
+    }
+
+    /// Produce. Every faction collects resources at once. Each world hex you own
+    /// produces {hex_yield} of its resource, and a hex with your Harvester
+    /// {harvester_yield} in all. Your Settlers or Fleets on any world hex produce
+    /// {ship_yield} more of its resource, whoever owns the hex: once per faction per
+    /// hex, however many ships. Moons, and Explorers on their own, produce nothing.
+    /// Enemy ships never stop your production.
+    ///
+    /// Each resource has its own limit, {starting_limit} when the game begins. Space
+    /// for one resource never holds another. Whatever you gain above a limit is lost
+    /// at once, with no prompt.
+    Produce {
+        section: "resources",
+        effect: |g| {
+            g.round.phase = Phase::Production;
+            let n = *g.n();
+            for seat in g.seats() {
+                let mut gain = Resources::FREE;
+                for (&hex, site) in &g.sites {
+                    // A moon has no resource.
+                    let Some(resource) = site.resource else {
+                        continue;
+                    };
+                    if site.owner == Some(seat) {
+                        *gain.get_mut(resource) += match site.building {
+                            Some(Building::Harvester) => n.harvester_yield,
+                            _ => n.hex_yield,
+                        };
+                    }
+                    if g.units(hex, seat).ships() > 0 {
+                        *gain.get_mut(resource) += n.ship_yield;
+                    }
+                }
+                g.collect(seat, gain);
+            }
         },
     }
 
@@ -227,7 +273,8 @@ crate::orders! {
     /// build too, on any world, even one whose Colony you do not hold. After
     /// capturing a world's Colony you may instead replace another faction's
     /// Harvester anywhere on that world with your own, at the same cost. Never on a
-    /// moon. A Harvester produces {harvester_yield} of its hex's resource each round.
+    /// moon. A Harvester produces {harvester_yield} of its hex's resource each round,
+    /// in all.
     BuildHarvester {
         section: "building",
         card: Card::Construct,
