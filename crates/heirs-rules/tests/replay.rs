@@ -1146,3 +1146,179 @@ fn moves_through_the_corner_portal_agree_in_both_engines() {
         &order("move-901", "-6,9", "-7,10", (0, 0, 2)),
     );
 }
+
+/// One table in both engines: resumed in the JavaScript engine, and rebuilt in this
+/// crate once. Afterwards each engine keeps its own state.
+struct Both {
+    js: GalacticReach,
+    ours: Game,
+}
+
+impl Both {
+    fn new(snapshot: &Value) -> Self {
+        Self {
+            js: resume(snapshot),
+            ours: live(&snapshot["state"]),
+        }
+    }
+
+    /// Takes the same decision in both engines, the JavaScript command `pick`
+    /// chooses, after requiring the same legal orders and turn commands; then
+    /// requires the same table and the same turn. At a round's end the cleanup draw
+    /// is compared card by card; production and the engines' own shuffles are not
+    /// ported, so this crate then takes app.js's resources and cards.
+    fn step(&mut self, what: &str, pick: impl Fn(&Value) -> bool) {
+        let seat = self.js.active_seat().unwrap();
+        assert_eq!(
+            self.ours.active_seat(),
+            Some(seat),
+            "{what}: the seat to act"
+        );
+        let legal = self.js.legal_actions(seat);
+        let hand = self.ours.players[seat].hand.clone();
+        let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, &hand)).collect();
+        let rust: BTreeSet<Listed> = self
+            .ours
+            .legal_orders(seat)
+            .iter()
+            .map(rust_order)
+            .collect();
+        assert_eq!(
+            rust, js,
+            "{what}: legal orders differ (left: this crate, right: app.js)"
+        );
+        let js: BTreeSet<Called> = legal.iter().filter_map(|a| js_command(a, &hand)).collect();
+        let rust: BTreeSet<Called> = self
+            .ours
+            .legal_commands(seat)
+            .iter()
+            .filter_map(rust_command)
+            .collect();
+        assert_eq!(
+            rust, js,
+            "{what}: legal turn commands differ (left: this crate, right: app.js)"
+        );
+
+        let action = legal
+            .iter()
+            .find(|a| pick(a))
+            .unwrap_or_else(|| panic!("{what}: app.js lists it"))
+            .clone();
+        let before = self.ours.clone();
+        if let Some(listed) = js_order(&action, &hand) {
+            let play = self
+                .ours
+                .legal_orders(seat)
+                .into_iter()
+                .find(|p| rust_order(p) == listed)
+                .unwrap();
+            self.ours.play(seat, &play).unwrap();
+        } else {
+            let called = js_command(&action, &hand).expect("a ported command");
+            give(&mut self.ours, seat, &called);
+        }
+        self.js.apply_action(seat, action).unwrap();
+
+        let theirs = live(&table_state(&self.js));
+        if self.ours.round.number != before.round.number {
+            compare_cleanup(&before, &self.ours, &theirs, what);
+            for (ours, theirs) in self.ours.players.iter_mut().zip(&theirs.players) {
+                ours.resources = theirs.resources;
+                ours.hand = theirs.hand.clone();
+                ours.deck = theirs.deck.clone();
+            }
+        }
+        let mut differ = vec![];
+        differences(&project(&self.ours), &project(&theirs), "", &mut differ);
+        assert!(
+            differ.is_empty(),
+            "{what}: different tables (this crate, then app.js):\n{}",
+            differ.join("\n")
+        );
+        assert_eq!(
+            turn_of(&self.ours),
+            turn_of(&theirs),
+            "{what}: the turn differs (left: this crate, right: app.js)"
+        );
+        assert_eq!(
+            self.ours.round.bonus_turns, theirs.round.bonus_turns,
+            "{what}: bonus turns left (left: this crate, right: app.js)"
+        );
+    }
+}
+
+fn command_named(name: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == name
+}
+
+fn hourglass(id: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "relic" && a["ability"] == "hourglass" && a["card"] == id
+}
+
+fn harvester(id: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "build" && a["card"] == id && a["kind"] == "harvester"
+}
+
+/// A dealt table where the seat to act holds the stock and cards given.
+fn dealt_with(cards: &[(&str, &str)]) -> (Value, usize) {
+    let (mut snapshot, seat) = dealt();
+    let player = &mut snapshot["state"]["players"][seat];
+    player["resources"] = json!({"matter": 4, "energy": 4, "biomass": 4, "data": 4});
+    let hand = player["hand"].as_array_mut().unwrap();
+    for (key, id) in cards {
+        let starter = *key == "construct" || *key == "move";
+        hand.push(json!({"key": key, "id": id, "starter": starter, "upgraded": false}));
+    }
+    (snapshot, seat)
+}
+
+/// Rules #relic-chains and #round where the recorded games rarely go: Hourglass of
+/// Two Suns ends the turn and grants two bonus turns of one card each, once per
+/// round; then the round runs to its end. Checked on the JavaScript engine itself,
+/// resumed from a dealt table, against this crate.
+#[test]
+fn hourglass_bonus_turns_and_the_round_end_agree_in_both_engines() {
+    let (snapshot, seat) = dealt_with(&[
+        ("hourglassOfTwoSuns", "hourglassOfTwoSuns-900"),
+        ("hourglassOfTwoSuns", "hourglassOfTwoSuns-901"),
+        ("construct", "construct-901"),
+        ("construct", "construct-902"),
+    ]);
+    let mut both = Both::new(&snapshot);
+    let turn = |both: &Both| (both.ours.round.active, both.ours.round.limit);
+
+    both.step(
+        "Hourglass after no action",
+        hourglass("hourglassOfTwoSuns-900"),
+    );
+    assert_eq!(turn(&both), (seat, Some(1)), "the first bonus turn");
+    both.step("the first bonus turn's card", harvester("construct-901"));
+    assert_eq!(turn(&both), (seat, Some(1)), "the second bonus turn");
+    both.step("the second bonus turn's card", harvester("construct-902"));
+    let next = (seat + 1) % 4;
+    assert_eq!(turn(&both), (next, None), "then the next faction");
+
+    // The others pass and buy. On the seat's next turn the second Hourglass is not
+    // offered: once per round.
+    for other in [next, (seat + 2) % 4, (seat + 3) % 4] {
+        assert_eq!(both.ours.round.active, other);
+        both.step("Pass & buy", command_named("pass"));
+        both.step("Finish Buy", command_named("finish_buy"));
+    }
+    assert_eq!(both.ours.round.active, seat);
+    both.step("Pass & buy", command_named("pass"));
+    both.step("the round's last Buy", command_named("finish_buy"));
+    assert_eq!(both.ours.round.number, 2);
+}
+
+/// Rules #relic-chains: passing gives up the bonus turns left.
+#[test]
+fn passing_gives_up_bonus_turns_in_both_engines() {
+    let (snapshot, seat) = dealt_with(&[("hourglassOfTwoSuns", "hourglassOfTwoSuns-900")]);
+    let mut both = Both::new(&snapshot);
+    both.step("Hourglass", hourglass("hourglassOfTwoSuns-900"));
+    both.step("Pass & buy in a bonus turn", command_named("pass"));
+    assert_eq!(both.ours.round.bonus_turns, None);
+    both.step("Finish Buy", command_named("finish_buy"));
+    assert_eq!(both.ours.round.active, (seat + 1) % 4);
+}
