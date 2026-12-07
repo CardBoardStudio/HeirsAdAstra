@@ -45,7 +45,7 @@ fn joined(id: &str, admin: bool, roles: &[&str]) -> &'static str {
     }
 }
 
-fn sign_in(id: &str) -> &'static str {
+pub(crate) fn sign_in(id: &str) -> &'static str {
     match id.split(':').next() {
         Some("nido") => "nido",
         Some("human") => "recovery-key",

@@ -1,10 +1,17 @@
 // Shared tables (?shared=<id>): the server's table service owns the game. This
 // page shows the signed-in seat's private view, sends that seat's commands, and
-// follows every other seat live over server-sent events.
+// follows every other seat live over server-sent events. With &as=<seat> it shows
+// another person's seat instead, read-only (rulebook #view-as): it sends nothing,
+// and the server would act only for the viewer's own seat anyway.
 (() => {
   const params = new URLSearchParams(location.search), tabletop = params.has('tabletop');
   const id = params.get(tabletop ? 'tabletop' : 'shared');
+  const watchSeat = /^[0-9]$/.test(params.get('as') || '') ? Number(params.get('as')) : null;
   const endpoint = suffix => tabletop ? `/api/tabletop/${id}/${suffix || 'seat'}` : `/api/shared/${id}${suffix ? '/' + suffix : ''}`;
+  // The views this page follows: its own seat's, or the watched seat's.
+  const viewing = suffix => endpoint(suffix) + (watchSeat === null ? '' : `?as=${watchSeat}`);
+  // The page for a seat at this table: your own (null) or another person's, read-only.
+  const seatPage = seat => `${location.pathname}?${tabletop ? 'tabletop' : 'shared'}=${id}${seat === null ? '' : `&as=${seat}`}`;
   if (id === null) return;
   globalThis.drawingBoardTableBoot = true;
   document.addEventListener('DOMContentLoaded', async () => {
@@ -20,7 +27,8 @@
     boardButton.className = 'button button-ghost'; boardButton.textContent = 'Pair public board';
     const boardLink = document.createElement('a'); boardLink.hidden = true; boardLink.target = '_blank'; boardLink.rel = 'noopener'; boardLink.textContent = 'Open public board';
     const revokeBoard = document.createElement('button'); revokeBoard.className = 'button button-ghost'; revokeBoard.textContent = 'Revoke board links';
-    if (!tabletop) bar.append(boardButton, boardLink, revokeBoard);
+    // The host's board tools act for your own table, so a page viewing another seat leaves them out.
+    if (!tabletop && watchSeat === null) bar.append(boardButton, boardLink, revokeBoard);
     boardButton.addEventListener('click', async () => {
       try { const result = await api(`/api/tabletop/${id}/board-grant`, {}); boardLink.href = result.url; boardLink.hidden = false;
         status.textContent = 'Open this link on the tablet, or copy it there. It pairs one public board.';
@@ -44,8 +52,15 @@
       return data;
     }
     function describe(view) {
-      const active = view.active;
-      seatList.innerHTML = view.seats.map(seat => `<li class="${seat.seat === active ? 'acting' : ''}${seat.you ? ' you' : ''}" style="--player:${['#55d9f4','#ff9f6e','#a58cff','#f2cf66'][seat.seat]}">${esc(seat.name)}<small>${seat.you ? 'you' : seat.human ? 'player' : 'AI rival'}${seat.seat === active ? ' · to move' : ''}</small></li>`).join('');
+      const active = view.active, watched = view.watching;
+      seatList.innerHTML = view.seats.map(seat => `<li class="${seat.seat === active ? 'acting' : ''}${seat.you ? ' you' : ''}${seat.seat === watched?.seat ? ' watched' : ''}" style="--player:${['#55d9f4','#ff9f6e','#a58cff','#f2cf66'][seat.seat]}">${esc(seat.name)}<small>${seat.you ? 'you' : seat.human ? 'player' : 'AI rival'}${seat.seat === watched?.seat ? ' · viewing' : ''}${seat.seat === active ? ' · to move' : ''}</small></li>`).join('');
+      watchers.update(view);
+      if (watched) {
+        status.textContent = view.status === 'finished' ? 'Game over.' : active === watched.seat ? `${watched.name} to move.` : `Waiting for ${view.seats[active]?.name || 'the table'}…`;
+        document.title = `Viewing as ${watched.name} · ${view.name} · Heirs Ad Astra`;
+        undoNote.hidden = true;
+        return;
+      }
       const mine = active === view.seat;
       if (view.ai_error) status.textContent = `${view.ai_error} Reload to retry; if it persists, tell the host.`;
       else if (view.status === 'finished') status.textContent = 'Game over. Export game report now includes every hidden card.';
@@ -63,8 +78,10 @@
       game?.sync(view);
       controls?.update(view);
     }
-    async function refresh() { adopt(await api(endpoint(''))); }
+    async function refresh() { adopt(await api(viewing(''))); }
+    function readOnly() { status.textContent = `Viewing as ${current?.watching?.name || 'another player'}: read only. Choose Back to your seat to play.`; return false; }
     function send(intents) {
+      if (watchSeat !== null) return readOnly();
       if (busy || !current) { status.textContent = 'Still sending your last choice…'; return false; }
       busy = true;
       status.textContent = 'Sending…';
@@ -82,6 +99,7 @@
       return true;
     }
     function undo() {
+      if (watchSeat !== null) return readOnly();
       if (busy || !current) return false;
       busy = true;
       status.textContent = 'Undoing…';
@@ -123,7 +141,7 @@
       if (halted) return;
       stream?.close();
       lastMessage = Date.now();
-      stream = new EventSource(endpoint(tabletop ? 'player-stream' : 'stream'));
+      stream = new EventSource(viewing(tabletop ? 'player-stream' : 'stream'));
       stream.addEventListener('view', event => {
         lastMessage = Date.now(); retry = 0;
         try { adopt(JSON.parse(event.data)); } catch { /* Ignore a malformed frame; the next one resyncs. */ }
@@ -168,13 +186,54 @@
     }
     deviceButton.addEventListener('click', () => useDevice(deviceView === 'hand' ? 'game' : 'hand', true));
     document.querySelector('.header-actions')?.prepend(deviceButton);
+    // Viewing another person's screen (rulebook #view-as): the menu's entry opens a list of the
+    // other people at the table; on their screen, a banner names them and leads back.
+    const watchers = (() => {
+      const entry = document.createElement('button');
+      entry.type = 'button'; entry.className = 'button button-ghost'; entry.id = 'view-as-button'; entry.hidden = true;
+      entry.setAttribute('aria-haspopup', 'dialog');
+      entry.textContent = watchSeat === null ? 'View a player’s screen' : 'Back to your seat';
+      deviceButton.after(entry);
+      const picker = document.createElement('dialog');
+      picker.className = 'view-as-dialog'; picker.setAttribute('aria-labelledby', 'view-as-title');
+      picker.innerHTML = '<div class="view-as-heading"><h2 id="view-as-title">View a player’s screen</h2><button type="button" class="button button-ghost" data-close>Cancel</button></div><p>See another player’s screen as they see it now, their hand included. It is read only: you cannot play, convert or end a turn for them.</p><ul class="view-as-seats"></ul>';
+      picker.querySelector('[data-close]').addEventListener('click', () => picker.close());
+      document.body.append(picker);
+      // In the table's bar on a desktop or tablet; a fixed strip at the top of a sideways phone.
+      const banner = document.createElement('div');
+      banner.className = 'view-as-banner'; banner.setAttribute('role', 'status'); banner.hidden = true;
+      const named = document.createElement('strong'), note = document.createElement('span'), back = document.createElement('a');
+      note.textContent = 'read only';
+      back.className = 'button button-primary'; back.textContent = 'Back to your seat'; back.href = seatPage(null);
+      banner.append(named, note, back);
+      bar.append(banner);
+      entry.addEventListener('click', () => {
+        if (watchSeat !== null) { location.assign(seatPage(null)); return; }
+        const list = picker.querySelector('.view-as-seats');
+        list.replaceChildren(...(current?.seats || []).filter(seat => seat.human && !seat.you).map(seat => {
+          const item = document.createElement('li'), link = document.createElement('a');
+          link.className = 'button'; link.href = seatPage(seat.seat); link.textContent = `View as ${seat.name}`;
+          item.append(link); return item;
+        }));
+        picker.showModal();
+      });
+      return {
+        update(view) {
+          entry.hidden = !(view.seats || []).some(seat => seat.human && !seat.you);
+          if (watchSeat === null || !view.watching) return;
+          document.body.classList.add('viewing-as');
+          named.textContent = `Viewing as ${view.watching.name}`;
+          banner.hidden = false;
+        }
+      };
+    })();
     const leave = () => { clearTimeout(retryTimer); stream?.close(); stream = null; location.assign(tabletop ? `/tabletop/phone.html?table=${id}` : '/?game=galactic-reach#tables'); };
     bar.querySelector('a').addEventListener('click', event => { event.preventDefault(); leave(); });
     try {
       if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('Invalid table link. Return to Your tables.');
-      const view = await api(endpoint(''));
+      const view = await api(viewing(''));
       // A table keeps the rules revision it was dealt with: open that revision's browser.
-      if (view.client_path && location.pathname !== view.client_path) { location.replace(`${view.client_path}?${tabletop ? 'tabletop' : 'shared'}=${id}`); return; }
+      if (view.client_path && location.pathname !== view.client_path) { location.replace(`${view.client_path}?${tabletop ? 'tabletop' : 'shared'}=${id}${watchSeat === null ? '' : `&as=${watchSeat}`}`); return; }
       current = view;
       if (view.manage_url) {
         const manage = document.createElement('a'); manage.className='button button-ghost';
@@ -184,10 +243,13 @@
       bar.querySelector('#table-rules').textContent = `Rules ${view.rules_version.split('/')[1]} · shared`;
       describe(view);
       if (tabletop) controls = globalThis.createTabletopControls({bar, status, game:()=>game});
+      // Report an issue (report-issue.js) attaches the view this page holds.
+      globalThis.galacticReachReportState = () => ({kind: tabletop ? 'tabletop' : 'shared table', table: id, seq: current?.seq, watching: current?.watching || null, view: current});
+      // Viewing another person's seat counts as always busy, so nothing is sent automatically.
       game = globalThis.createGalacticReach({
         network: {tabletop, committedOnly:view.committed_only===true, seat: view.seat, rules: view.rules_version, initial: view,
-          act: send, undo, busy: () => busy, report},
-        paused: () => busy, newTable: leave
+          act: send, undo, busy: () => busy || watchSeat !== null, report},
+        paused: () => busy || watchSeat !== null, newTable: leave
       });
       controls?.update(view);
       useDevice(deviceView, false);

@@ -1942,6 +1942,24 @@ test('shared timers animate authority totals from receipt time without commands 
  assert.equal(text(0),'0:05');assert.equal(text(1),'0:06');now=4000;tick();assert.equal(text(0),'0:05');assert.equal(text(1),'0:09');
  const next=JSON.parse(JSON.stringify(state));next.turnClock={elapsedMs:[5000,12000,0,0],activeSeat:0,startedAt:42};now=5000;game.sync({seq:2,state:next});now=8000;tick();assert.equal(text(0),'0:08');assert.equal(text(1),'0:12');assert.deepEqual(sent,[],'Clock ticks submit no game commands');
 });
+// Rulebook #view-as: a page viewing another person's seat (shared.js &as=<seat>) reports itself
+// always busy, so the engine never tries that seat's automatic Pass; a click still asks, and
+// shared.js refuses it (act returns false and sends nothing), leaving the screen as it was.
+test('viewing another seat never tries its automatic Pass, and a refused click changes nothing',()=>{
+ const state=boot(createStorage()).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',tradeOffers:[]});
+ Object.assign(state.players[0],{hand:[{id:'watched-move',key:'move',starter:true}],discard:[],inPlay:[],passed:false});
+ const watching={seat:0,name:'Bo',viewer:1},asked=[];
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state,watching,hints:{auto:{type:'pass'}}},busy:()=>true,act:intents=>{asked.push(JSON.parse(JSON.stringify(intents)));return false;}};
+ const game=boot(createStorage(),1729,undefined,{network,paused:()=>true});
+ assert.deepEqual(asked,[],'no automatic command while viewing');
+ game.click('convert-all-button');assert.deepEqual(asked,[[{type:'resource',card:'watched-move'}]]);
+ assert(game.dom.lastQuery('[data-order-card]').some(b=>b.dataset.orderCard==='watched-move'),'the refused conversion leaves the card in hand');
+ asked.length=0;const empty=JSON.parse(JSON.stringify(state));empty.players[0].hand=[];
+ game.sync({seq:2,state:empty,watching,hints:{auto:{type:'pass'}}});game.settle();
+ assert.deepEqual(asked,[],'an empty hand does not pass for the watched player');
+ const own=[];boot(createStorage(),1729,undefined,{network:{...network,initial:{seq:1,state:empty,hints:{auto:{type:'pass'}}},busy:()=>false,act:intents=>{own.push(JSON.parse(JSON.stringify(intents)));return true;}}});
+ assert.deepEqual(own,[[{type:'pass'}]],'the same position on your own seat still passes automatically');
+});
 test('paired and ordinary tables automatically pass and finish Buy once per authority revision',()=>{
  const state=boot(createStorage()).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',tradeOffers:[]});
  Object.assign(state.players[0],{hand:[],discard:[],inPlay:[],resources:{matter:0,energy:0,biomass:0,data:0},passed:false});

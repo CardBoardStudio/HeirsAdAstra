@@ -17,6 +17,9 @@ let session,
   invitations = [],
   overview,
   overviewError,
+  // Issue reports filed from the table (docs/issue-reports.md), for administrators.
+  reports,
+  reportsError,
   // Members dashboard search, filter and sort, kept across refreshes.
   people = { q: "", filter: "all", sort: "newest" },
   links = { q: "", filter: "all", sort: "newest" },
@@ -37,7 +40,7 @@ const returnPath = (() => {
 const arenaInfo = () => catalog?.games.find(g => g.id === arenaGame);
 const arenaPolicies = () => catalog.policies.filter(p => p.game === arenaGame);
 const page = () =>
-  ["arena", "account", "tables", "admin", "members", "alone"].includes(location.hash.slice(1))
+  ["arena", "account", "tables", "admin", "members", "reports", "alone"].includes(location.hash.slice(1))
     ? location.hash.slice(1)
     : location.hash.startsWith("#invite/") ? "invite" : location.hash.startsWith("#lobby/") ? "lobby" : "library";
 const inviteToken = () => /^#invite\/([a-f0-9]{64})$/.exec(location.hash)?.[1];
@@ -111,6 +114,10 @@ async function refresh() {
   overview = null; overviewError = null;
   if (profile?.is_admin && page() === "members") {
     try { overview = await api("/api/admin/overview"); } catch (e) { overviewError = e.message; }
+  }
+  reports = null; reportsError = null;
+  if (profile?.is_admin && page() === "reports") {
+    try { reports = await api("/api/admin/reports"); } catch (e) { reportsError = e.message; }
   }
   if (inviteToken()) {
     try { invitation = await api("/api/invites/inspect", {token:inviteToken()}); inviteError = null; }
@@ -375,6 +382,25 @@ function membersView() {
     `<section class="panel dash-panel"><div class="panel-heading"><h2>Accounts</h2><small class="muted">Updated ${stamp(overview.generated)}</small></div>${tools("people", people, PEOPLE_FILTERS, PEOPLE_SORTS, "accounts")}<div class="table-wrap"><table class="dash-table"><thead><tr><th scope="col">PLAYER</th><th scope="col">JOINED VIA</th><th scope="col">CREATED</th><th scope="col">LAST SEEN</th><th scope="col">TABLES</th><th scope="col">ROLE</th></tr></thead><tbody id="people-rows">${peopleRows()}</tbody></table></div>${overview.accounts_truncated ? '<p class="form-note">Showing the newest 1,000 accounts.</p>' : ""}<p class="form-note">Last seen comes from Nido sessions, which the server rechecks at most once a minute. Other sign-ins show only their active session count.</p></section>` +
     `<section class="panel dash-panel"><div class="panel-heading"><h2>Invitation links</h2><a class="text-link" href="#admin">Create or revoke links →</a></div>${tools("links", links, LINK_FILTERS, LINK_SORTS, "links")}<div class="table-wrap"><table class="dash-table"><thead><tr><th scope="col">LINK</th><th scope="col">CREATED</th><th scope="col">ACCEPTED</th><th scope="col">STATUS</th><th scope="col">CLAIMED BY</th></tr></thead><tbody id="links-rows">${linkRows()}</tbody></table></div>${overview.invitations_truncated ? '<p class="form-note">Showing the newest 1,000 links.</p>' : ""}</section>`;
 }
+// Reports (docs/issue-reports.md): what players sent with Report an issue, newest first.
+function reportsView() {
+  if (!profile?.is_admin) return head("HOST TOOLS", "Administrator access", "Sign in with the administrator account to read issue reports.");
+  const intro = head("HOST TOOLS", "Issue reports.", "What players sent with Report an issue at the table, newest first. Reports stay on this server.");
+  if (!reports) return intro + `<section class="panel"><p class="hint">${esc(reportsError || "Loading…")}</p></section>`;
+  if (!reports.reports.length) return intro + '<section class="panel"><p>No reports yet. Players send them from the game menu’s <strong>Report an issue</strong>.</p></section>';
+  const kb = bytes => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  const rows = reports.reports.map(r => `<article class="panel report-row"><div class="report-shot">${r.image_url
+      ? `<a href="${esc(r.image_url)}" target="_blank" rel="noopener"><img src="${esc(r.image_url)}" loading="lazy" alt="Screenshot ${esc(r.name)} sent"></a>`
+      : '<p class="hint">No screenshot: the page could not take one.</p>'}</div>` +
+    `<div class="report-text"><p class="report-note">${r.note ? esc(r.note) : '<span class="muted">No note.</span>'}</p>` +
+    `<dl class="report-facts"><dt>From</dt><dd>${esc(r.name)} <small>${esc(SIGN_IN[r.sign_in] || r.sign_in)} · ${esc(shortId(r.account_id))}</small></dd>` +
+    `<dt>Rules</dt><dd>${esc(r.rules_version)}${r.round === null ? "" : ` · round ${r.round}`}</dd>` +
+    `<dt>Sent</dt><dd>${stamp(r.created)} <small>${ago(r.created)}</small></dd>` +
+    `<dt>Window</dt><dd>${esc(r.viewport)} · ${esc(r.interface || "—")}</dd>` +
+    `<dt>Page</dt><dd><code>${esc(r.page || "—")}</code></dd></dl>` +
+    `<a class="secondary" href="${esc(r.state_url)}" download>Download game state <small>(${kb(r.state_bytes)})</small></a></div></article>`).join("");
+  return intro + `<p class="form-note">${reports.total} report${reports.total === 1 ? "" : "s"}${reports.truncated ? `; showing the newest ${reports.reports.length}` : ""}.</p>` + rows;
+}
 function bindCopies(root) {
   root.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; }
@@ -429,6 +455,7 @@ function render() {
     account: "Your account",
     admin: "Invitations",
     members: "Members",
+    reports: "Reports",
     tables: "Your tables",
     invite: "Your invitation",
     lobby: "Waiting room",
@@ -436,6 +463,7 @@ function render() {
   }[current];
   $("#admin-nav").hidden = !profile?.is_admin;
   $("#members-nav").hidden = !profile?.is_admin;
+  $("#reports-nav").hidden = !profile?.is_admin;
   // A gated visitor has no profile yet, but may already be signed in.
   const who = profile ?? (gated() ? session.user : null);
   $("#account-link").innerHTML = who
@@ -447,7 +475,7 @@ function render() {
     bind();
     return;
   }
-  $("#main").innerHTML = ({arena:arenaView,account:accountView,library:libraryView,admin:adminView,members:membersView,invite:inviteView,tables:tablesView,lobby:lobbyView,alone:aloneView}[current])();
+  $("#main").innerHTML = ({arena:arenaView,account:accountView,library:libraryView,admin:adminView,members:membersView,reports:reportsView,invite:inviteView,tables:tablesView,lobby:lobbyView,alone:aloneView}[current])();
   bind();
   pollLobby();
 }
@@ -616,7 +644,7 @@ $(".skip").addEventListener("click", (event) => {
   $("#main").scrollIntoView();
 });
 window.addEventListener("hashchange", () => {
-  if (gated() || page() === "invite" || page() === "lobby" || page() === "members") { refresh().catch(e => notice(e.message, true)); return; }
+  if (gated() || page() === "invite" || page() === "lobby" || page() === "members" || page() === "reports") { refresh().catch(e => notice(e.message, true)); return; }
   if (catalog) {
     render();
     $("#main").focus();

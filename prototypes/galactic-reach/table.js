@@ -210,7 +210,11 @@
         throw Object.assign(new Error('Another tab or device saved a newer version. Download your local copy or load the latest table.'),{status:409});
       }
       if (local && local.revision === revision) { save=local.save; saves.hold(JSON.stringify(save)); }
-      const storage = seededStorage(engineKeys(globalThis.createGalacticReach,globalThis.galacticReachChannel,page.format),save);
+      const keys = engineKeys(globalThis.createGalacticReach,globalThis.galacticReachChannel,page.format);
+      const storage = seededStorage(keys,save);
+      // Report an issue (report-issue.js) attaches this table's save as the page holds it.
+      const held = key => JSON.parse(storage.getItem(key) ?? 'null');
+      globalThis.galacticReachReportState = () => ({kind:'account table',table:id,revision,save:{state:held(keys.save),turnHistory:held(keys.turnHistory),gameHistory:held(keys.history)}});
       // A new game uses the table's waiting-room settings (rules #victory: Prestige target).
       const newGameSettings = table.settings?.victory_target ? {victoryTarget:table.settings.victory_target} : {};
       if(table.settings?.bot_profiles)newGameSettings.botProfiles=table.settings.bot_profiles;

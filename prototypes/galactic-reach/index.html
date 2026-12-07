@@ -137,6 +137,9 @@
   <link rel="stylesheet" href="card-feel.css?v=3">
   <link rel="stylesheet" href="playtest-notes.css?v=1">
   <link rel="stylesheet" href="change-queue.css?v=1">
+  <!-- Report an issue: from the server this page came from, so a table kept on an older
+       revision files its reports the same way (report-issue.js). -->
+  <link rel="stylesheet" href="/galactic-reach/report-issue.css?v=1">
   <link rel="stylesheet" href="guide.css?v=3">
   <link rel="stylesheet" href="tabletop-controls.css">
   <link rel="stylesheet" href="market-drawer.css?v=2">
@@ -733,5 +736,6 @@
   <script>(() => { const zk = '/galactic-reach/zk/', status = document.getElementById('chain-status'); const load = () => { document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: zk + 'seat.css' })); import(zk + 'seat.js').catch(error => { console.error(error); const retry = Object.assign(document.createElement('button'), { type: 'button', className: 'button button-ghost', textContent: 'Try again' }); retry.addEventListener('click', () => location.reload()); status.replaceChildren('The Testnet seat did not download. Check the connection, then try again. ', retry); }); }; if (['nido_address', 'nido_connect', 'delegation'].some(key => new URLSearchParams(location.search).has(key))) return load(); try { const open = indexedDB.open('galactic-reach-testnet-seat', 1); open.onupgradeneeded = () => open.transaction.abort(); open.onerror = event => event.preventDefault(); open.onsuccess = () => { const db = open.result; try { const get = db.transaction('kv').objectStore('kv').get('seat'); get.onsuccess = () => { db.close(); if (get.result) load(); }; get.onerror = () => db.close(); } catch { db.close(); } }; } catch { /* no IndexedDB, so no seat */ } })();</script>
   <script src="playtest-notes.js?v=2" data-game="Heirs Ad Astra" data-rules="39.44"></script>
   <script src="change-queue.js?v=1"></script>
+  <script src="/galactic-reach/report-issue.js?v=1"></script>
 </body>
 </html>

@@ -14,6 +14,7 @@ pub mod log;
 
 use crate::*;
 use authority::HiddenInfoAuthority;
+use axum::extract::Query;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use channel::{Channel, Engine};
 use clock::{TurnClock, now_ms};
@@ -592,12 +593,27 @@ impl Tables {
         self.live.insert(id.clone(), live);
         self.commit(&id, vec![])
     }
-    fn view(&mut self, id: &str, account: &str) -> Result<Value, Refusal> {
+    /// The private view of the account's own seat, or with `watch` another
+    /// person's seat at the same table, read-only (rulebook #view-as). Only an
+    /// account holding a seat here sees anything; the seat it watches must be a
+    /// person's. Acting and Undo still go to the account's own seat (`act`).
+    fn view(&mut self, id: &str, account: &str, watch: Option<usize>) -> Result<Value, Refusal> {
         let authority = self.authority.clone();
         let channel = self.channel.clone();
         let ai_error = self.ai_errors.get(id).cloned();
         let live = self.live(id)?;
-        let seat = live.seat_of(account).ok_or(Refusal::NotFound)?;
+        let own = live.seat_of(account).ok_or(Refusal::NotFound)?;
+        let seat = match watch {
+            None => own,
+            Some(seat) if live.table.seats.get(seat).is_some_and(Seat::human) => seat,
+            Some(_) => {
+                return Err(Refusal::Bad(
+                    "Choose another player at this table to watch.".into(),
+                ));
+            }
+        };
+        let watching = (seat != own)
+            .then(|| json!({"seat": seat, "name": live.table.seats[seat].name, "viewer": own}));
         let active = live.engine.active_seat();
         let mut state = authority.private_view(&live.engine, seat).map_err(broken)?;
         state["turnClock"] = live.turn_clock.view(now_ms());
@@ -607,6 +623,7 @@ impl Tables {
             json!({})
         };
         let undo = match live.undo_window(seat) {
+            _ if watching.is_some() => json!({"available": false, "reason": "Read only."}),
             Ok(w) => json!({"available": true, "actions": w.actions, "stop": w.stop}),
             Err(reason) => json!({"available": false, "reason": reason}),
         };
@@ -614,8 +631,8 @@ impl Tables {
             "id": live.table.id, "name": live.table.name, "rules_version": live.table.rules,
             "client_path": channel.client_path(&live.table.rules),
             "authority": live.table.authority, "status": live.table.status, "seq": live.head,
-            "seat": seat, "active": active,
-            "seats": live.table.seats.iter().map(|s| json!({"seat":s.seat,"name":s.name,"human":s.human(),"you":s.seat==seat})).collect::<Vec<_>>(),
+            "seat": seat, "active": active, "watching": watching,
+            "seats": live.table.seats.iter().map(|s| json!({"seat":s.seat,"name":s.name,"human":s.human(),"you":s.seat==own})).collect::<Vec<_>>(),
             "state": state, "hints": hints, "undo": undo, "committed_only":live.table.committed_only,
             "ai_error": ai_error,
         }))
@@ -1010,8 +1027,18 @@ impl Service {
         Ok(seq)
     }
     pub async fn view(self: &Arc<Self>, id: &str, account: &str) -> Result<Value, Refusal> {
+        self.view_as(id, account, None).await
+    }
+    /// The account's own view, or another person's seat it watches, read-only.
+    /// The caller checks `WATCH` first (`may_watch`).
+    pub async fn view_as(
+        self: &Arc<Self>,
+        id: &str,
+        account: &str,
+        watch: Option<usize>,
+    ) -> Result<Value, Refusal> {
         let (id, account) = (id.to_string(), account.to_string());
-        self.call(move |t| t.view(&id, &account)).await
+        self.call(move |t| t.view(&id, &account, watch)).await
     }
     /// Caller must authenticate a table-scoped board credential before using this.
     pub async fn public_view(self: &Arc<Self>, id: &str) -> Result<Value, Refusal> {
@@ -1209,6 +1236,61 @@ fn seats_at(humans: &[(String, String)], order: &[usize; 4]) -> Vec<Seat> {
         .collect()
 }
 
+/// Who may watch another person's screen at a shared table (rulebook #view-as):
+/// the one switch for it. The playtest lets everyone who holds a seat watch any
+/// other person's seat, read-only, hand included. `Administrators` would keep
+/// it to administrators; an opt-in would be another variant checked in `may_watch`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Watchers {
+    SeatedPlayers,
+    /// The setting that keeps watching to administrators; only tests use it today.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "set WATCH to it to restrict watching")
+    )]
+    Administrators,
+}
+pub const WATCH: Watchers = Watchers::SeatedPlayers;
+
+/// The permission check before watching. `viewer` is the signed-in account, or
+/// none for a paired tabletop device. Whether the viewer holds a seat at the
+/// table, and which seats can be watched, is the service's check (`view_as`).
+pub fn may_watch(app: &App, viewer: Option<&User>, policy: Watchers) -> ApiResult<()> {
+    let allowed = match policy {
+        Watchers::SeatedPlayers => true,
+        Watchers::Administrators => match viewer {
+            Some(u) if !u.development => {
+                invites::is_admin(&*app.store.0.lock().map_err(internal)?, &u.id)?
+            }
+            _ => false,
+        },
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Only an administrator can watch another player's screen.".into(),
+        ))
+    }
+}
+
+/// `?as=<seat>`: the seat to watch instead of your own.
+#[derive(Deserialize, Default)]
+pub struct Watch {
+    #[serde(rename = "as")]
+    pub seat: Option<usize>,
+}
+impl Watch {
+    /// The seat to watch, once the policy allows it.
+    pub fn checked(&self, app: &App, viewer: Option<&User>) -> ApiResult<Option<usize>> {
+        if self.seat.is_some() {
+            may_watch(app, viewer, WATCH)?;
+        }
+        Ok(self.seat)
+    }
+}
+
 /// Shared tables where the signed-in account holds a seat.
 pub async fn list(State(app): State<App>, headers: HeaderMap) -> ApiResult<Json<Value>> {
     let u = user(&app, &headers)?;
@@ -1223,9 +1305,11 @@ pub async fn view(
     State(app): State<App>,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(watch): Query<Watch>,
 ) -> ApiResult<Json<Value>> {
     let u = user(&app, &headers)?;
-    let view = app.shared.view(&id, &u.id).await?;
+    let watch = watch.checked(&app, Some(&u))?;
+    let view = app.shared.view_as(&id, &u.id, watch).await?;
     app.shared.kick(&id);
     Ok(Json(view))
 }
@@ -1288,12 +1372,14 @@ pub async fn stream(
     State(app): State<App>,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(watch): Query<Watch>,
 ) -> ApiResult<impl IntoResponse> {
     let u = user(&app, &headers)?;
+    let watch = watch.checked(&app, Some(&u))?;
     // Subscribe before reading the first view, so no change can fall in between.
     let changes = app.shared.changes.subscribe();
     let closing = app.shared.closing.subscribe();
-    let first = app.shared.view(&id, &u.id).await?;
+    let first = app.shared.view_as(&id, &u.id, watch).await?;
     app.shared.kick(&id);
     let seq = first["seq"].as_u64().unwrap_or_default();
     let ping = app.shared.ping_every();
@@ -1335,7 +1421,7 @@ pub async fn stream(
                         seq = seq.max(at);
                     }
                 }
-                let view = app.shared.view(&id, &account).await.ok()?;
+                let view = app.shared.view_as(&id, &account, watch).await.ok()?;
                 seq = view["seq"].as_u64().unwrap_or(seq);
                 SseEvent::default().event("view").data(view.to_string())
             } else {

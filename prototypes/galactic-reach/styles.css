@@ -502,6 +502,23 @@ button.choice-card, label.choice-card { position: relative; display: flex; min-h
 .shared-seats li small { color:#9fb6cc; font-size:11px; }
 .shared-seats li.acting { border-color:var(--player); box-shadow:0 0 0 1px var(--player); }
 .shared-seats li.you { font-weight:700; }
+/* Viewing another person's screen (shared.js, rulebook #view-as): a gold frame round the window,
+   a fixed banner naming whose screen it is, and the list of people to view. */
+.shared-seats li.watched { box-shadow:0 0 0 2px var(--gold); }
+body.viewing-as::after { content:''; position:fixed; inset:0; z-index:2147482500; border:3px solid var(--gold); pointer-events:none; }
+.view-as-banner { display:flex; align-items:center; gap:10px; margin-left:auto; padding:3px 3px 3px 12px; border:1px solid var(--gold); border-radius:8px; background:#2b2616; color:var(--text); font:600 15px/1.3 system-ui, sans-serif; }
+.view-as-banner[hidden] { display:none; }
+.view-as-banner span { color:var(--gold); font-weight:500; font-size:13px; }
+.view-as-banner .button { display:inline-flex; align-items:center; min-height:36px; padding:0 14px; font-size:14px; text-decoration:none; white-space:nowrap; }
+@media (max-height: 599px) and (orientation: landscape) {
+  .view-as-banner { position:fixed; z-index:2147482600; top:6px; left:64px; margin:0; gap:8px; max-width:calc(100vw - 280px); font-size:13px; box-shadow:0 6px 24px #000a; }
+  .view-as-banner .button { min-height:36px; padding:0 10px; font-size:13px; }
+}
+.view-as-dialog { width:min(460px, calc(100vw - 28px)); }
+.view-as-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.view-as-heading h2 { margin:0; font-size:20px; }
+.view-as-seats { display:grid; gap:8px; margin:14px 0 0; padding:0; list-style:none; }
+.view-as-seats .button { display:flex; align-items:center; justify-content:center; min-height:44px; font-size:15px; text-decoration:none; }
 .shared-undo-note { flex-basis:100%; font-size:13px; color:#f2cf66; }
 .app-shell[inert] { opacity:.45; }
 

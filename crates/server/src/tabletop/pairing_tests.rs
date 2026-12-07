@@ -802,3 +802,92 @@ async fn waiting_room_says_start_waits_for_a_second_person() {
     let (code, _, started) = call(&app, "POST", &format!("{lobby}/start"), &host, json!({})).await;
     assert_eq!(code, StatusCode::OK, "{started}");
 }
+/// Rulebook #view-as at a table played on phones: an approved phone may watch
+/// another person's seat, read-only; a phone still waiting, the public board and
+/// a stranger get nothing new.
+#[tokio::test]
+async fn an_approved_phone_watches_another_seat_read_only() {
+    let (app, host, id) = setup().await;
+    let (_, _, host_link) = scoped(&app, &id, "host-phone", &host, json!({})).await;
+    let host_phone = redeem_phone(&app, &id, &host_link).await;
+    let (_, _, invite) = scoped(&app, &id, "phone-invite", &host, json!({})).await;
+    let (ada, code) = join_phone(&app, &id, &invite, "Ada").await;
+    let participant = requests(&app, &id, &host).await["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["code"] == code)
+        .unwrap()["participant"]
+        .clone();
+    let approved = scoped(
+        &app,
+        &id,
+        "approve",
+        &host,
+        json!({"participant":participant,"approve":true}),
+    )
+    .await;
+    assert_eq!(approved.0, StatusCode::OK, "{}", approved.2);
+    let (waiting, _) = join_phone(&app, &id, &invite, "Late").await;
+    let started = call(
+        &app,
+        "POST",
+        &format!("/api/tables/{id}/lobby/start"),
+        &host,
+        json!({}),
+    )
+    .await;
+    assert_eq!(started.0, StatusCode::OK, "{}", started.2);
+
+    let host_view = view(&app, &id, &host_phone).await.2;
+    let ada_view = view(&app, &id, &ada).await.2;
+    let (hs, ads) = (
+        host_view["seat"].as_u64().unwrap(),
+        ada_view["seat"].as_u64().unwrap(),
+    );
+    let watch = |cookie: String, seat: u64| {
+        let app = app.clone();
+        let id = id.clone();
+        async move {
+            call(
+                &app,
+                "GET",
+                &format!("/api/tabletop/{id}/seat?as={seat}"),
+                &cookie,
+                json!({}),
+            )
+            .await
+        }
+    };
+    let (s, _, watched) = watch(ada.clone(), hs).await;
+    assert_eq!(s, StatusCode::OK, "{watched}");
+    assert_eq!(watched["watching"]["seat"], hs);
+    assert_eq!(watched["watching"]["viewer"], ads);
+    assert_eq!(
+        watched["state"]["players"][hs as usize]["hand"],
+        host_view["state"]["players"][hs as usize]["hand"]
+    );
+    assert_eq!(watched["undo"]["available"], false);
+    // A phone not let in, nobody, or the public board: no seat's view at all.
+    assert!(watch(waiting, hs).await.2.get("state").is_none());
+    assert_eq!(watch(String::new(), hs).await.0, StatusCode::UNAUTHORIZED);
+    let (_, _, board_link) = scoped(&app, &id, "board-grant", &host, json!({})).await;
+    let board = redeem_phone(&app, &id, &board_link).await;
+    assert_eq!(watch(board, hs).await.0, StatusCode::UNAUTHORIZED);
+
+    // Commands from a watching phone act for its own seat only.
+    let card = &host_view["state"]["players"][hs as usize]["hand"][0]["id"];
+    let denied = call(
+        &app,
+        "POST",
+        &format!("/api/tabletop/{id}/act?as={hs}"),
+        &ada,
+        json!({"seq":host_view["seq"],"seat":hs,"actions":[{"type":"resource","card":card}]}),
+    )
+    .await;
+    assert!(!denied.0.is_success(), "{}", denied.2);
+    assert_eq!(
+        view(&app, &id, &host_phone).await.2["seq"],
+        host_view["seq"]
+    );
+}
