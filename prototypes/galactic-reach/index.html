@@ -139,9 +139,9 @@
   <link rel="stylesheet" href="change-queue.css?v=1">
   <link rel="stylesheet" href="guide.css?v=3">
   <link rel="stylesheet" href="tabletop-controls.css">
-  <link rel="stylesheet" href="market-drawer.css?v=1">
+  <link rel="stylesheet" href="market-drawer.css?v=2">
   <link rel="stylesheet" href="max-ui.css?v=1">
-  <link rel="stylesheet" href="phone.css?v=3">
+  <link rel="stylesheet" href="phone.css?v=4">
   <link rel="stylesheet" href="card-face.css?v=2">
   <!-- Phones are played sideways (rules #shared-board): held upright, a phone sees only this (phone.js). -->
   <div class="rotate-prompt" id="rotate-prompt" role="dialog" aria-modal="true" aria-labelledby="rotate-prompt-text" aria-hidden="true">
@@ -412,12 +412,12 @@
             <button class="console-tab" id="relics-tab" type="button" data-tab="relics" role="tab" aria-selected="false" aria-controls="relics-panel" tabindex="-1">Relics</button>
           </div>
         </div>
-        <!-- The market drawer (rules #shared-board): the supply's handle on the table's right edge
-             opens and closes it; the size button switches between the side panel and whole cards. -->
+        <!-- The market drawer (rules #shared-board): two handles on the table's right edge, Market
+             and Relics, each open and close its own card over the map. -->
         <div class="market-sheet" aria-hidden="true"></div>
         <div class="market-handles" id="market-handles" hidden>
-          <button class="market-handle" id="market-handle" type="button" aria-expanded="false" aria-controls="relics-panel market-panel upgrade-group"><span>Market</span></button>
-          <button class="market-size" id="market-size" type="button" aria-controls="relics-panel market-panel upgrade-group" hidden><span>Larger</span></button>
+          <button class="market-handle" id="market-handle" type="button" aria-expanded="false" aria-controls="market-panel upgrade-group"><span>Market</span></button>
+          <button class="market-handle relics-handle" id="relics-handle" type="button" aria-expanded="false" aria-controls="relics-panel"><span>Relics</span></button>
           <a class="market-size market-gallery" id="market-gallery" data-card-gallery href="cards.html" target="_blank" rel="noopener" hidden><span>Card gallery ↗</span></a>
         </div>
         <div class="console-body">
@@ -473,7 +473,7 @@
     <footer class="max-bank-footer"><span id="max-bank-status" role="status"></span><button class="button button-primary" id="max-bank-finish" type="button" hidden>Finish Buy</button></footer>
   </dialog>
 
-  <nav class="phone-drawers" aria-label="Table drawers"><button type="button" data-drawer="hand" aria-pressed="false">Hand</button><button type="button" data-drawer="supply" aria-pressed="false">Supply</button><button type="button" data-drawer="mat" aria-pressed="false">Mat</button><button type="button" data-drawer="comms" aria-pressed="false">Comms</button><button type="button" data-drawer="table" aria-pressed="false">Table</button></nav>
+  <nav class="phone-drawers" aria-label="Table drawers"><button type="button" data-drawer="hand" aria-pressed="false">Hand</button><button type="button" data-drawer="supply" data-supply="market" aria-pressed="false"><span class="drawer-name-shared">Market</span><span class="drawer-name-max">Supply</span></button><button type="button" data-drawer="supply" data-supply="relics" aria-pressed="false">Relics</button><button type="button" data-drawer="mat" aria-pressed="false">Mat</button><button type="button" data-drawer="comms" aria-pressed="false">Comms</button><button type="button" data-drawer="table" aria-pressed="false">Table</button></nav>
 
   <dialog id="new-game-dialog" aria-labelledby="new-game-title">
     <form method="dialog" id="new-game-form">
@@ -719,7 +719,7 @@
   <script src="replay.js?v=playtest-2026-11-16-39-44"></script>
   <script src="card-feel.js?v=5"></script>
   <script src="tutorial.js?v=2"></script>
-  <script src="guide.js?v=5"></script>
+  <script src="guide.js?v=6"></script>
   <!-- The prices and limits the legend shows, written by crates/heirs-rules (rules-data.js). -->
   <script src="rules-data.js?v=1"></script>
   <script src="adapter.js?v=playtest-2026-11-16-39-44"></script>
