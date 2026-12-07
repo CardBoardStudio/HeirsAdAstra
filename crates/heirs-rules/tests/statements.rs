@@ -1547,6 +1547,28 @@ fn a_commissioned_unit_attacks_with_your_other_units_and_your_shipyard_sits_out(
 }
 
 #[test]
+fn after_a_constructs_battle_your_turn_goes_on() {
+    step_says(
+        StepKind::Battle,
+        "a Move ends the turn; a Construct counts as one action, and your turn goes on as after any other order",
+    );
+    let (mut game, yard) = shipyard();
+    place(&mut game, yard, 1, SETTLER);
+    hold(&mut game, 0, Card::Construct, "construct-2");
+    hold(&mut game, 0, Card::Construct, "construct-3");
+    play(&mut game, OrderKind::CommissionFleet, yard);
+    // 3 + 1 - 2 hits, twice, on the Settler's 4 hull.
+    volley(&mut game, Fire, Screen);
+    volley(&mut game, Fire, Screen);
+    assert_eq!(outcome(&game).0, Outcome::AttackerWon);
+    // One action taken, and the turn is still yours: another Construct, then another.
+    assert_eq!((game.round.active, game.round.actions_taken), (0, 1));
+    play(&mut game, OrderKind::BuildHarvester, CENTER.neighbours()[1]);
+    play(&mut game, OrderKind::BuildHarvester, CENTER.neighbours()[2]);
+    assert_eq!((game.round.active, game.round.actions_taken), (0, 3));
+}
+
+#[test]
 fn explorers_may_escape_a_battle_for_energy() {
     let n = Ruleset::standard().numbers;
     decision_says(
@@ -1996,6 +2018,8 @@ fn the_canonical_rulebook_states_the_same_combat() {
             .replace('3', &n.volleys.to_string()),
     );
     says("Your Shipyard sits that attack out: only a defending Shipyard can be destroyed.".into());
+    says("Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order.".into());
+    assert!(!RULEBOOK.contains("Construct may leave one non-movement action"));
     // #explorer-escape
     assert_eq!(
         price_after("may move some or all of their Explorers"),

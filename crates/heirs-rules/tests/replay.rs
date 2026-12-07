@@ -2115,3 +2115,76 @@ fn military_tactics_agree_in_both_engines() {
         assert_eq!(both.ours.players[seat].card_prestige, scored, "{tactic}");
     }
 }
+
+/// A faction's home world on a dealt table: its center and its other six hexes.
+fn home_world(state: &Value, seat: usize) -> (Hex, Vec<Hex>) {
+    let cluster = state["clusters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| {
+            c["kind"] == "world"
+                && seat_of(&state["planets"][c["center"].as_str().unwrap()]["owner"]) == Some(seat)
+        })
+        .expect("every faction starts with a home world");
+    let center: Hex = cluster["center"].as_str().unwrap().parse().unwrap();
+    let others = cluster["coords"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap().parse().unwrap())
+        .filter(|&hex| hex != center)
+        .collect();
+    (center, others)
+}
+
+/// A Construct order of `what` (`fleet`, `harvester`, ...) on a hex with `card`.
+fn building(card: &'static str, what: &'static str, hex: Hex) -> impl Fn(&Value) -> bool {
+    move |a| {
+        kind(a) == "build"
+            && a["card"] == card
+            && a["kind"] == what
+            && a["coord"] == hex.to_string()
+    }
+}
+
+/// Rules #combat: a Construct that starts a battle counts as one action once the
+/// battle is over, and the turn goes on. Checked on the JavaScript engine itself,
+/// resumed from a dealt table where an enemy Settler sits on the seat's Shipyard,
+/// against this crate.
+#[test]
+fn after_a_constructs_battle_the_turn_goes_on_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("construct", "construct-901"),
+        ("construct", "construct-902"),
+    ]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (_, hexes) = home_world(state, seat);
+    let (yard, harvester) = (hexes[0], hexes[1]);
+    let site = &mut state["planets"][yard.to_string()];
+    site["owner"] = json!(seat);
+    site["upgrade"] = json!("starbase");
+    site["conquest"] = json!(false);
+    put(state, yard, enemy, (1, 0, 0));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "commission a Fleet beside an enemy Settler",
+        building("construct-901", "fleet", yard),
+    );
+    for _ in 0..2 {
+        both.step("the attacker commits", committing(FIRE));
+        both.step("the defender commits", committing(SCREEN));
+    }
+    assert_eq!(ended(&both), (Outcome::AttackerWon, None));
+    assert_eq!(
+        (both.ours.round.active, both.ours.round.actions_taken),
+        (seat, 1),
+        "one action taken, and the turn goes on"
+    );
+    both.step(
+        "a Harvester on the same turn",
+        building("construct-902", "harvester", harvester),
+    );
+    assert_eq!(both.ours.round.actions_taken, 2);
+}

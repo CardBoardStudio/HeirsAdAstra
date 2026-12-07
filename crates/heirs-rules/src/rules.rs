@@ -204,7 +204,9 @@ crate::steps! {
     /// Shipyard with enemy ships on it. The faction that arrived attacks; the faction
     /// there defends. A commissioned unit attacks with your other units there. Play
     /// stops, even on another faction's turn, until the battle is over. Finish the
-    /// battle before completing the action that started it: a Move ends the turn.
+    /// battle before completing the action that started it: a Move ends the turn; a
+    /// Construct counts as one action, and your turn goes on as after any other
+    /// order.
     ///
     /// Units fight as pieces, each with its attack and hull: a Fleet has
     /// {fleet_attack} attack and {fleet_hull} hull, a Settler {settler_attack} and
