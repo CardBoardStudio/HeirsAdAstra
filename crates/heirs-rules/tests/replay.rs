@@ -2726,3 +2726,307 @@ fn an_escape_surveys_a_moon_in_both_engines() {
     });
     assert_eq!(both.ours.clusters[cluster].surveyed_by, [0, 1, 2, 3]);
 }
+
+/// A JavaScript card object, as `makeCard` writes one.
+fn js_card(key: &str, id: &str) -> Value {
+    json!({"key": key, "id": id, "starter": false, "upgraded": false})
+}
+
+/// Gives every faction of a JavaScript table `held` of each resource under limits
+/// of `limits`.
+fn stock(state: &mut Value, held: u32, limits: u32) {
+    for player in state["players"].as_array_mut().unwrap() {
+        player["resources"] =
+            json!({"matter": held, "energy": held, "biomass": held, "data": held});
+        player["resourceLimits"] =
+            json!({"matter": limits, "energy": limits, "biomass": limits, "data": limits});
+    }
+}
+
+/// Buying the market card of this JavaScript key.
+fn buying(key: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "buy" && a["source"] == "market" && a["key"] == key
+}
+
+/// A deal on one card, of a kind, with one more field equal to `value`.
+fn dealing(
+    what: &'static str,
+    card: &'static str,
+    field: &'static str,
+    value: Value,
+) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == what && a["card"] == card && a[field] == value
+}
+
+/// A bank exchange of one resource for another, by JavaScript key.
+fn banking(give: &'static str, get: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "bank_trade" && a["giveType"] == give && a["getType"] == get
+}
+
+/// Rules #market, #market-tiers and #buy where the recorded games rarely go: a
+/// bought card's slot refills in place from its row's deck, and the new card can be
+/// bought too; a row whose deck is empty keeps its slot empty; a military card joins
+/// the military deck; a Wonder gives its Prestige; a Capacity Module comes from the
+/// supply. Checked on the JavaScript engine itself, resumed from a dealt table with
+/// the market set up, against this crate.
+#[test]
+fn buying_from_the_market_agrees_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[]);
+    let state = &mut snapshot["state"];
+    state["market"] = json!([
+        js_card("dysonLattice", "dysonLattice-900"),
+        js_card("novaBarrage", "novaBarrage-900"),
+        js_card("monumentOfAccord", "monumentOfAccord-900"),
+        js_card("ionThrusters", "ionThrusters-900"),
+        js_card("railBattery", "railBattery-900"),
+        js_card("strategyCore", "strategyCore-900"),
+        js_card("signalRelay", "signalRelay-900"),
+        js_card("exchangeProtocol", "exchangeProtocol-900"),
+        js_card("tacticalBriefing", "tacticalBriefing-900"),
+    ]);
+    // One card left in the Moderate deck, and none in the Cheap.
+    state["marketDecks"]["medium"] = json!([js_card("slipstreamCharts", "slipstreamCharts-900")]);
+    state["marketDecks"]["cheap"] = json!([]);
+    stock(state, 15, 15);
+    // Room below the most for one more point of Life, so a Capacity Module sells.
+    state["players"][seat]["resourceLimits"]["biomass"] = json!(14);
+    state["players"][seat]["resources"]["biomass"] = json!(14);
+    let mut both = Both::new(&snapshot);
+    both.step("Pass & buy", command_named("pass"));
+    both.step("Ion Thrusters", buying("ionThrusters"));
+    let row = |both: &Both, row| {
+        let cards = both.ours.market.rows.get(&row).cloned().unwrap_or_default();
+        cards.into_iter().map(|h| h.id).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        row(&both, Row::Moderate),
+        [
+            "slipstreamCharts-900",
+            "railBattery-900",
+            "strategyCore-900"
+        ],
+        "its slot refills in place"
+    );
+    both.step(
+        "the card that refilled its slot",
+        buying("slipstreamCharts"),
+    );
+    assert_eq!(
+        row(&both, Row::Moderate),
+        ["railBattery-900", "strategyCore-900"]
+    );
+    both.step(
+        "Tactical Briefing, from an empty deck",
+        buying("tacticalBriefing"),
+    );
+    assert_eq!(
+        row(&both, Row::Cheap),
+        ["signalRelay-900", "exchangeProtocol-900"],
+        "no card moves in from another row"
+    );
+    both.step("a military card", buying("railBattery"));
+    assert_eq!(both.ours.players[seat].military, [TacticKind::RailBattery]);
+    both.step("a Capacity Module", |a| {
+        kind(a) == "buy" && a["source"] == "capacity"
+    });
+    both.step("a Wonder", buying("dysonLattice"));
+    let wonder = Ruleset::standard()
+        .design(DesignKind::DysonLattice)
+        .prestige;
+    assert_eq!(both.ours.players[seat].card_prestige, wonder);
+    both.step("Finish Buy", command_named("finish_buy"));
+}
+
+/// Rules #buy where the recorded games never go: starters are upgraded, and cards
+/// held when the Buy turn began are trashed, from the hand, the discard or in play;
+/// a card converted during the Buy turn cannot be. Checked on the JavaScript engine
+/// itself, resumed from a dealt table, against this crate.
+#[test]
+fn upgrades_and_trashing_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900"), ("construct", "construct-901")]);
+    let state = &mut snapshot["state"];
+    let player = &mut state["players"][seat];
+    player["discard"].as_array_mut().unwrap().extend([
+        json!({"key": "construct", "id": "construct-902", "starter": true, "upgraded": true, "level": 2}),
+        js_card("monumentOfAccord", "monumentOfAccord-904"),
+    ]);
+    player["inPlay"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"key": "move", "id": "move-903", "starter": true, "upgraded": false}));
+    stock(state, 10, 15);
+    let mut both = Both::new(&snapshot);
+    both.step("Pass & buy", command_named("pass"));
+    both.step(
+        "a Construct converted during Buy",
+        dealing("resource", "construct-901", "type", json!("resource")),
+    );
+    both.step(
+        "a Move upgraded to level II with Energy",
+        dealing("upgrade", "move-900", "resource", json!("energy")),
+    );
+    both.step(
+        "a Construct upgraded to level III with Data",
+        dealing("upgrade", "construct-902", "resource", json!("data")),
+    );
+    both.step(
+        "the Monument trashed from the discard",
+        dealing(
+            "decommission",
+            "monumentOfAccord-904",
+            "resource",
+            json!("matter"),
+        ),
+    );
+    both.step(
+        "a Move in play trashed",
+        dealing("decommission", "move-903", "resource", json!("biomass")),
+    );
+    let player = &both.ours.players[seat];
+    assert!(
+        player
+            .hand
+            .iter()
+            .any(|h| h.id == "move-900" && h.card == Card::MoveTwo)
+    );
+    assert!(
+        player
+            .discard
+            .iter()
+            .any(|h| h.id == "construct-902" && h.card == Card::ConstructThree)
+    );
+    assert!(player.in_play.iter().all(|h| h.id != "move-903"));
+    both.step("Finish Buy", command_named("finish_buy"));
+}
+
+/// Rules #trade and #exchange-orders where the recorded games rarely go: an
+/// exchange card played as an Operations action improves one resource to two for
+/// one; another, free on the Buy turn, improves a second; both end with the Buy
+/// turn. Checked on the JavaScript engine itself, resumed from a dealt table,
+/// against this crate.
+#[test]
+fn exchange_cards_and_the_bank_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("barterNetwork", "barterNetwork-900"),
+        ("clearingHouse", "clearingHouse-901"),
+    ]);
+    stock(&mut snapshot["state"], 6, 15);
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "Barter Network, as an action, for Life",
+        dealing("special", "barterNetwork-900", "resource", json!("biomass")),
+    );
+    assert_eq!(both.ours.round.actions_taken, 1);
+    both.step("Life at two for one", banking("biomass", "matter"));
+    both.step("Data at four for one", banking("data", "energy"));
+    both.step("Pass & buy", command_named("pass"));
+    both.step(
+        "Clearing House, free on the Buy turn, for Data",
+        dealing("special", "clearingHouse-901", "resource", json!("data")),
+    );
+    assert_eq!(
+        both.ours.players[seat].exchange,
+        [Resource::Life, Resource::Data]
+    );
+    both.step("Data at two for one", banking("data", "biomass"));
+    both.step("Finish Buy", command_named("finish_buy"));
+    assert!(both.ours.players[seat].exchange.is_empty());
+}
+
+/// Rules #storage-allocation where the recorded games rarely go: a Capacity Module
+/// assigns only the points that fit below the most a limit may reach, and once no
+/// limit has room, a module adds nothing and none can be bought. Checked on the
+/// JavaScript engine itself, resumed from a dealt table, against this crate.
+#[test]
+fn capacity_modules_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("capacityModule", "capacityModule-900"),
+        ("capacityModule", "capacityModule-901"),
+    ]);
+    let state = &mut snapshot["state"];
+    let max = Ruleset::standard().numbers.max_limit;
+    state["players"][seat]["resourceLimits"] =
+        json!({"matter": max, "energy": max, "biomass": max - 2, "data": max - 2});
+    let mut both = Both::new(&snapshot);
+    let split =
+        |life: u32, data: u32| json!({"matter": 0, "energy": 0, "biomass": life, "data": data});
+    both.step(
+        "a module with room for two Life and two Data",
+        dealing("special", "capacityModule-900", "allocation", split(2, 2)),
+    );
+    assert_eq!(both.ours.players[seat].limits, Resources::each(max));
+    both.step(
+        "a module with no room left",
+        dealing("special", "capacityModule-901", "allocation", split(0, 0)),
+    );
+    assert_eq!(both.ours.players[seat].storage.len(), 2);
+    both.step("Pass & buy, with no module to buy", command_named("pass"));
+    both.step("Finish Buy", command_named("finish_buy"));
+}
+
+/// Rules #trade where the recorded games never go: a trade offer is an action; a
+/// rival rejects it for free, another cannot accept it without room for what it
+/// would receive, and a third accepts it, which settles the trade. Checked on the
+/// JavaScript engine itself, resumed from a dealt table, against this crate.
+#[test]
+fn an_accepted_trade_offer_agrees_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("construct", "construct-901")]);
+    let state = &mut snapshot["state"];
+    stock(state, 4, 10);
+    let [first, second, third] = [1, 2, 3].map(|n| (seat + n) % 4);
+    state["players"][second]["resourceLimits"]["matter"] = json!(5);
+    let mut both = Both::new(&snapshot);
+    let offering = |a: &Value| {
+        kind(a) == "trade_offer"
+            && a["giveType"] == "matter"
+            && a["giveAmount"] == 2
+            && a["getType"] == "data"
+            && a["getAmount"] == 3
+    };
+    both.step("an offer, as an action", offering);
+    assert_eq!(both.ours.round.actions_taken, 1);
+    both.step("End turn", command_named("end_turn"));
+    both.step("the first rival rejects it", command_named("trade_reject"));
+    both.step("Pass & buy", command_named("pass"));
+    both.step("Finish Buy", command_named("finish_buy"));
+    assert_eq!(both.ours.round.active, second);
+    both.step("the second, with no room, passes", command_named("pass"));
+    both.step("Finish Buy", command_named("finish_buy"));
+    both.step("the third accepts it", command_named("trade_accept"));
+    let offer = &both.ours.offers[0];
+    assert_eq!(
+        (offer.status, offer.accepted_by),
+        (Status::Accepted, Some(third))
+    );
+    assert_eq!(
+        both.ours.players[seat].resources,
+        Resources::each(4).matter(2).data(7)
+    );
+    assert_eq!(both.ours.players[first].resources, Resources::each(4));
+}
+
+/// Rules #trade: an offer may be withdrawn, and one left open expires when the last
+/// faction passes. Checked on the JavaScript engine itself, resumed from a dealt
+/// table, against this crate.
+#[test]
+fn withdrawn_and_expired_offers_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[]);
+    stock(&mut snapshot["state"], 4, 10);
+    let mut both = Both::new(&snapshot);
+    let offering =
+        |a: &Value| kind(a) == "trade_offer" && a["giveAmount"] == 1 && a["getAmount"] == 1;
+    both.step("an offer", offering);
+    both.step("withdrawn", command_named("trade_cancel"));
+    both.step("End turn", command_named("end_turn"));
+    both.step("the next faction's offer", offering);
+    for _ in 0..4 {
+        both.step("Pass & buy", command_named("pass"));
+        if both.ours.players.iter().all(|p| p.passed) {
+            break;
+        }
+        both.step("Finish Buy", command_named("finish_buy"));
+    }
+    let statuses: Vec<Status> = both.ours.offers.iter().map(|o| o.status).collect();
+    assert_eq!(statuses, [Status::Withdrawn, Status::Expired]);
+    assert_eq!(both.ours.round.active, seat, "the last to pass");
+}
