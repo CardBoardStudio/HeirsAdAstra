@@ -2069,3 +2069,233 @@ async fn new_browser_rivals_are_logged_and_refold_exactly() {
 fn historical_fixture(strategy: Strategy, seed: [u8; 32]) -> Box<dyn PlayerAgent<GalacticReach>> {
     galactic_reach::historical_agent(strategy.version(), seed).unwrap()
 }
+
+/// A table of Ada and Bo (seats 0 and 1) with two rivals, opened over HTTP
+/// accounts: returns the app, the table id and Ada's, Bo's and a stranger's cookies.
+async fn watched_table() -> (App, String, [String; 3]) {
+    let a = app(true);
+    let cookies = [
+        account(&a, "Ada").await,
+        account(&a, "Bo").await,
+        account(&a, "Cy").await,
+    ];
+    let ids: Vec<(String, String)> = {
+        let db = a.store.0.lock().unwrap();
+        ["Ada", "Bo"]
+            .iter()
+            .map(|n| {
+                db.query_row("SELECT id,name FROM accounts WHERE name=?", [n], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
+                .unwrap()
+            })
+            .collect()
+    };
+    let id = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+    a.shared
+        .open(Table {
+            id: id.into(),
+            name: "Watched".into(),
+            rules: galactic_reach::RULES.into(),
+            authority: String::new(),
+            status: "active".into(),
+            seats: seats(&ids),
+            victory_target: 40,
+            committed_only: false,
+        })
+        .await
+        .unwrap();
+    (a, id.into(), cookies)
+}
+
+/// Rulebook #view-as: anyone holding a seat may watch another person's seat,
+/// hand included; nobody else sees anything new.
+#[tokio::test]
+async fn a_seated_player_sees_another_persons_screen() {
+    let (a, id, [ada, bo, cy]) = watched_table().await;
+    let endpoint = format!("/api/shared/{id}");
+    let own = call(&a, "GET", &endpoint, &bo, json!({})).await.2;
+    assert_eq!(own["seat"], 1);
+    assert!(own["watching"].is_null());
+    let (s, _, watched) = call(&a, "GET", &format!("{endpoint}?as=1"), &ada, json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{watched}");
+    assert_eq!(watched["seat"], 1);
+    assert_eq!(
+        watched["watching"],
+        json!({"seat":1,"name":"Bo","viewer":0})
+    );
+    assert_eq!(watched["seats"][0]["you"], true, "you is still the watcher");
+    assert_eq!(watched["seats"][1]["you"], false);
+    let hand = &own["state"]["players"][1]["hand"];
+    assert_eq!(hand.as_array().unwrap().len(), 5);
+    assert_eq!(&watched["state"]["players"][1]["hand"], hand);
+    assert_eq!(
+        watched["state"]["players"][0]["hand"],
+        json!([]),
+        "not your own hand"
+    );
+    assert_eq!(watched["undo"]["available"], false);
+    // Watching your own seat is your own view.
+    let mine = call(&a, "GET", &format!("{endpoint}?as=0"), &ada, json!({}))
+        .await
+        .2;
+    assert_eq!(
+        (mine["seat"].clone(), mine["watching"].clone()),
+        (json!(0), Value::Null)
+    );
+    // A rival has no screen to watch, and a seat must exist.
+    for seat in ["2", "3", "4", "-1", "x"] {
+        assert_eq!(
+            call(&a, "GET", &format!("{endpoint}?as={seat}"), &ada, json!({}))
+                .await
+                .0,
+            StatusCode::BAD_REQUEST,
+            "?as={seat}"
+        );
+    }
+    // Someone without a seat here, or nobody signed in, gets nothing new.
+    for (cookie, status) in [
+        (&cy, StatusCode::NOT_FOUND),
+        (&String::new(), StatusCode::UNAUTHORIZED),
+    ] {
+        for path in [
+            format!("{endpoint}?as=0"),
+            format!("{endpoint}?as=1"),
+            format!("{endpoint}/stream?as=1"),
+        ] {
+            assert_eq!(
+                call(&a, "GET", &path, cookie, json!({})).await.0,
+                status,
+                "{path}"
+            );
+        }
+    }
+}
+
+/// Watching is read-only on the server: a command or Undo always acts for the
+/// caller's own seat, whatever it watches, names or sends.
+#[tokio::test]
+async fn watching_never_acts_or_undoes_for_the_watched_seat() {
+    let (a, id, [ada, bo, _]) = watched_table().await;
+    let endpoint = format!("/api/shared/{id}");
+    let ada_view = call(&a, "GET", &endpoint, &ada, json!({})).await.2;
+    assert_eq!(ada_view["active"], 0, "Ada opens the round");
+    let seq = ada_view["seq"].as_u64().unwrap();
+    let card = ada_view["state"]["players"][0]["hand"][0]["id"].clone();
+    // Bo watches Ada and sends Ada's moves every way a page could name her seat.
+    let watched = call(&a, "GET", &format!("{endpoint}?as=0"), &bo, json!({}))
+        .await
+        .2;
+    assert_eq!(watched["seat"], 0);
+    for (path, body) in [
+        (
+            format!("{endpoint}/act"),
+            json!({"seq":seq,"actions":[{"type":"resource","card":card}]}),
+        ),
+        (
+            format!("{endpoint}/act?as=0"),
+            json!({"seq":seq,"actions":[{"type":"pass"}]}),
+        ),
+        (
+            format!("{endpoint}/act"),
+            json!({"seq":seq,"seat":0,"as":0,"actions":[{"type":"pass"}]}),
+        ),
+    ] {
+        let (s, _, body) = call(&a, "POST", &path, &bo, body).await;
+        assert_eq!(s, StatusCode::CONFLICT, "{path}: {body}");
+    }
+    for path in [format!("{endpoint}/undo"), format!("{endpoint}/undo?as=0")] {
+        assert_eq!(
+            call(&a, "POST", &path, &bo, json!({"seq":seq})).await.0,
+            StatusCode::CONFLICT,
+            "{path}"
+        );
+    }
+    // Nothing reached the table: Ada still plays from the same position.
+    let after = call(&a, "GET", &endpoint, &ada, json!({})).await.2;
+    assert_eq!(after["seq"].as_u64(), Some(seq));
+    assert_eq!(
+        after["state"]["players"][0]["hand"],
+        ada_view["state"]["players"][0]["hand"]
+    );
+    let (s, _, played) = call(
+        &a,
+        "POST",
+        &format!("{endpoint}/act"),
+        &ada,
+        json!({"seq":seq,"actions":[{"type":"resource","card":card}]}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{played}");
+    assert!(
+        played["view"]["watching"].is_null(),
+        "acting returns your own view"
+    );
+}
+
+/// The live stream follows the watched seat, and only for someone seated here.
+#[tokio::test]
+async fn a_watching_stream_follows_the_watched_seat() {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let (a, id, [ada, _, _]) = watched_table().await;
+    let request = Request::builder()
+        .uri(format!("/api/shared/{id}/stream?as=1"))
+        .header("cookie", &ada)
+        .body(Body::empty())
+        .unwrap();
+    let response = crate::router(a.clone()).oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let frame = response.into_body().frame().await.unwrap().unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    let data = text.lines().find_map(|l| l.strip_prefix("data: ")).unwrap();
+    let view: Value = serde_json::from_str(data).unwrap();
+    assert_eq!(
+        (view["seat"].clone(), view["watching"]["name"].clone()),
+        (json!(1), json!("Bo"))
+    );
+}
+
+/// The one switch (`WATCH`): seated players today; administrators only if it is
+/// restricted later. A temporary identity or a paired device is never an administrator.
+#[tokio::test]
+async fn the_watch_policy_is_one_permission_check() {
+    let a = app(true);
+    let person = |id: &str, development: bool| User {
+        id: id.into(),
+        name: id.into(),
+        development,
+    };
+    a.store
+        .0
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO accounts(id,name,kind,created) VALUES('human:admin','Host','human',0),('dev:admin','Temp','human',0),('human:ada','Ada','human',0);
+             INSERT INTO account_roles VALUES('human:admin','admin'),('dev:admin','admin');",
+        )
+        .unwrap();
+    let (admin, temp, ada) = (
+        person("human:admin", false),
+        person("dev:admin", true),
+        person("human:ada", false),
+    );
+    assert_eq!(
+        WATCH,
+        Watchers::SeatedPlayers,
+        "the playtest lets every seated player watch"
+    );
+    for viewer in [Some(&admin), Some(&temp), Some(&ada), None] {
+        assert!(may_watch(&a, viewer, Watchers::SeatedPlayers).is_ok());
+    }
+    assert!(may_watch(&a, Some(&admin), Watchers::Administrators).is_ok());
+    for viewer in [Some(&temp), Some(&ada), None] {
+        assert_eq!(
+            may_watch(&a, viewer, Watchers::Administrators)
+                .unwrap_err()
+                .0,
+            StatusCode::FORBIDDEN
+        );
+    }
+}

@@ -2,6 +2,7 @@
 //! A guest account row has no login credential; only a table-scoped grant can
 //! resolve it to a participant for the shared authority.
 use super::*;
+use axum::extract::Query;
 use shared::log::TableLog;
 
 pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
@@ -347,7 +348,14 @@ pub fn check_start(db: &Connection, id: &str) -> ApiResult<()> {
     }
     Ok(())
 }
-async fn player_view(app: &App, headers: &HeaderMap, id: &str) -> ApiResult<Value> {
+/// The paired player's seat view, or with `watch` another person's seat at the
+/// same table, read-only (rulebook #view-as).
+async fn player_view(
+    app: &App,
+    headers: &HeaderMap,
+    id: &str,
+    watch: Option<usize>,
+) -> ApiResult<Value> {
     if let Ok(Some(participant)) = principal(app, headers, id, "pending") {
         let (name, waiting) = {
             let db = app.store.0.lock().map_err(internal)?;
@@ -370,7 +378,7 @@ async fn player_view(app: &App, headers: &HeaderMap, id: &str) -> ApiResult<Valu
     if lobby.1 == "waiting" {
         return Ok(json!({"status":"waiting","name":lobby.0,"code":short_code(&participant)}));
     }
-    let mut view = app.shared.view(id, &participant).await?;
+    let mut view = app.shared.view_as(id, &participant, watch).await?;
     view["client_path"] = json!(format!("/api/tabletop/{id}/client/"));
     view["tabletop"] = json!(true);
     if host(app, headers, id).is_ok() {
@@ -388,8 +396,10 @@ pub async fn seat(
     State(app): State<App>,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(watch): Query<shared::Watch>,
 ) -> ApiResult<Json<Value>> {
-    Ok(Json(player_view(&app, &headers, &id).await?))
+    let watch = watch.checked(&app, None)?;
+    Ok(Json(player_view(&app, &headers, &id, watch).await?))
 }
 #[derive(Deserialize)]
 pub struct Command {
@@ -407,7 +417,7 @@ pub async fn act(
         .shared
         .act(&id, &participant, input.seq, input.actions)
         .await?;
-    result["view"] = player_view(&app, &headers, &id).await?;
+    result["view"] = player_view(&app, &headers, &id, None).await?;
     Ok(Json(result))
 }
 #[derive(Deserialize)]
@@ -422,7 +432,7 @@ pub async fn undo(
 ) -> ApiResult<Json<Value>> {
     let participant = principal(&app, &headers, &id, "player")?.ok_or_else(refused)?;
     let mut result = app.shared.undo(&id, &participant, input.seq).await?;
-    result["view"] = player_view(&app, &headers, &id).await?;
+    result["view"] = player_view(&app, &headers, &id, None).await?;
     Ok(Json(result))
 }
 pub async fn report(
@@ -437,14 +447,16 @@ pub async fn player_stream(
     State(app): State<App>,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(watch): Query<shared::Watch>,
 ) -> ApiResult<Response> {
     principal(&app, &headers, &id, "player")?.ok_or_else(refused)?;
+    let watch = watch.checked(&app, None)?;
     let changes = app.shared.subscribe();
     let closing = app.shared.shutdown_subscription();
-    let first = player_view(&app, &headers, &id).await?;
+    let first = player_view(&app, &headers, &id, watch).await?;
     let events = futures_util::stream::unfold(
         (Some(first), app, headers, id, changes, closing),
-        |(first, app, headers, id, mut changes, mut closing)| async move {
+        move |(first, app, headers, id, mut changes, mut closing)| async move {
             let view = if let Some(v) = first {
                 v
             } else {
@@ -459,7 +471,7 @@ pub async fn player_stream(
                         change=changes.recv()=>match change{Ok((table,_))if table==id=>break,Ok(_)=>continue,Err(tokio::sync::broadcast::error::RecvError::Lagged(_))=>break,Err(_)=>return None}
                     }
                 }
-                player_view(&app, &headers, &id).await.ok()?
+                player_view(&app, &headers, &id, watch).await.ok()?
             };
             Some((
                 Ok::<_, std::convert::Infallible>(

@@ -19,6 +19,12 @@ Replaying a log needs the exact engine that wrote it, so save-compatible edits *
 
 To move unfinished tables to a newer save-compatible build of their revision, run `server snapshot-shared` with the build they were dealt on. It snapshots every unfinished table at its head and reports any it cannot load. Then start the new build.
 
+## Viewing another seat
+
+For the playtest, a seated player can watch another person's seat, read-only ([rulebook #view-as](../prototypes/galactic-reach/rulebook.html#view-as)). `shared.js` opens the same page with `&as=<seat>` and asks for `GET /api/shared/<id>?as=<seat>` and its stream (`/api/tabletop/<id>/seat?as=<seat>` and `player-stream` for a table on phones). The table service returns that seat's private view only if the caller holds a seat at the table and the watched seat is a person's, never a rival's, with `watching: {seat, name, viewer}`, `seats[].you` still marking the caller, and Undo unavailable. Commands and Undo always act for the caller's own seat (`seat_of` the signed-in account or paired device), whatever the page watches or sends, and the page sends nothing while watching.
+
+Who may watch is one switch, `shared::WATCH`, checked by `shared::may_watch` before the service looks at the table: `Watchers::SeatedPlayers` today, `Watchers::Administrators` to keep it to administrators. An opt-in by the watched player would be another variant checked in the same place. Tests: `shared::tests` (`a_seated_player_sees_another_persons_screen`, `watching_never_acts_or_undoes_for_the_watched_seat`, `the_watch_policy_is_one_permission_check`) and `tabletop::pairing_tests::an_approved_phone_watches_another_seat_read_only`.
+
 ## Undo
 
 In 36.41 a human may undo their latest turn until another human acts, including rewinding intervening bot actions and reveals. Off-turn human actions close the earlier human's window. Archived rules retain their reveal checkpoints. Undo appends a boundary and the fold skips canceled actions and their shuffles. Canceled shuffle events remain in the append-only audit and are reusable by matching shuffle index, purpose and length, so repeating the same sequence reuses the same permutation and commitment. Snapshots preserve the engine's raw JSON and shuffle count; the service rebuilds before appending Undo and refuses when no compatible position can be reconstructed. Bots cannot request Undo. After the game ends the authority opens the full record.
