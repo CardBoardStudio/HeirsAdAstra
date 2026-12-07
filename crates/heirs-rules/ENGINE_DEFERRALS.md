@@ -167,3 +167,30 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The rule now:** "While a Prismatic Reservoir is drafted, nobody converts, trades with the bank or discards until it is confirmed or cancelled."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
 - **Commit:** 25e35c1
+
+## 19. Genesis Charter scores for a Colony it captures too
+
+- **Rule:** Printed on cards in [How to win](../../prototypes/galactic-reach/rulebook.html#victory), and the crate's Victory step.
+- **The rulebook said:** "Genesis Charter 2 per Colony it founds", while [Colonies](../../prototypes/galactic-reach/rulebook.html#colonies) lets the card capture a Colony with the Fleet.
+- **The engine does:** awards the card's Prestige whether its order founds or captures the Colony (`colonizePlanet`, with `colonyTerms`).
+- **The rule now:** "Genesis Charter 2 per Colony it founds or captures".
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/232
+- **Commit:** 4fe820b
+
+## 20. After a Crown, a decisive victory needs a Fleet that remains
+
+- **Rule:** Crown of the Usurper in [Timing](../../prototypes/galactic-reach/rulebook.html#relic-timing), and the crate's Crown of the Usurper decision.
+- **The rulebook said:** that once Crown of the Usurper takes a Fleet, "destroying every remaining opposing unit still earns a decisive victory", even when the Fleet taken was the enemy's only one.
+- **The engine does:** judges a decisive victory on the losing side's pieces at the battle's end, which no longer hold the Fleet taken, and scores it only if one of them is a Fleet (`finishCombat`).
+- **The rule now:** "A Fleet you take no longer counts as the enemy's: destroying every enemy unit that remains earns a decisive victory only if one of them is a Fleet."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/232
+- **Commit:** 5663232
+
+## 21. Phoenix Crucible rebuilds the ships destroyed on your side
+
+- **Rule:** Phoenix Crucible in [Timing](../../prototypes/galactic-reach/rulebook.html#relic-timing) and [Alien relics](../../prototypes/galactic-reach/rulebook.html#alien-relics), and the crate's Phoenix Crucible decision.
+- **The rulebook said:** that Phoenix Crucible rebuilds ships "you lost in that battle", and nothing on a Fleet that changed sides with Crown of the Usurper.
+- **The engine does:** counts the pieces destroyed on the side's own list at the battle's end, which holds a Fleet it took and not one taken from it (`battleRelicActions`).
+- **The rule now:** "The ships you lost are those destroyed fighting on your side: a Fleet you took with Crown of the Usurper counts, and one taken from you does not."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/232
+- **Commit:** 4b1cc1d

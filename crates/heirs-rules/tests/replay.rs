@@ -15,9 +15,10 @@
 //!   Two Suns commands, against this crate's `legal_orders` and `legal_commands`);
 //! - for each ported order played, on the table that follows, and on the battle it
 //!   starts;
-//! - at each decision in a battle, on who decides and which escapes and tactics are
-//!   legal, then on the table and the battle that follow; and once the battle is
-//!   over, on its report: how it ended and who scored a decisive victory;
+//! - at each decision in a battle, on who decides and which opening relics, escapes,
+//!   volley relics, tactics and after-battle relics are legal, then on the table and
+//!   the battle that follow; and once the battle is over, on its report: how it
+//!   ended and who scored a decisive victory;
 //! - at every decision, on the market: the face-up cards of each row and the
 //!   Capacity Modules left. This crate carries the market, its hidden decks
 //!   included, from the dealt table through the whole game;
@@ -35,15 +36,20 @@
 //!   relic row, the market, and the second build left open; and at each decision of
 //!   a Prismatic Reservoir draft, on its choices;
 //! - and at each round's end, on the cards every faction discards and draws, and on
-//!   every faction's resources once the next round's production is collected.
+//!   every faction's resources once the next round's production is collected;
+//! - after every decision, on each faction's Prestige (app.js's own total,
+//!   `calculatePrestige`) and its place in the standings, and on the winner: at
+//!   each round's end, on whether the game ends, and when it does, on who won and
+//!   every seat's score (`scores` in `adapter.js`). Every recorded game is played to
+//!   its end.
 //!
 //! Each comparison of the table starts again from the JavaScript engine's recorded
 //! state, a battle in progress included; this crate carries its own turn, market,
 //! relic row and decks, second build and Reservoir draft from one decision to the
 //! next. What completes an order that started a battle is carried, like the turn,
-//! until the battle is over. Battle relics are not ported: their windows, and a
-//! volley The Silent Hour changes, are not compared. Every other decision on an
-//! open turn must be one this crate plays.
+//! until the battle is over, and so is how it ended while its after-battle window is
+//! open. Every decision must be one this crate plays: a battle relic's, and carrying
+//! on past its window, included.
 //!
 //! Decks are hidden in the trace. A card drawn is taken from what the trace shows
 //! the JavaScript engine drew, as the corner portal is taken from what the acting
@@ -203,6 +209,8 @@ struct Recording {
     /// decks included (`snapshotState`): the cleanup draw is compared card by card,
     /// and the next round's production resource by resource.
     round_ends: BTreeMap<usize, (Value, Value)>,
+    /// Each seat's score once the game has ended (`scores` in `adapter.js`).
+    scores: Option<Vec<f64>>,
 }
 
 /// The whole JavaScript table, secrets included.
@@ -281,6 +289,7 @@ fn record(seed: u8, decisions: usize) -> Recording {
         dealt,
         portals,
         round_ends,
+        scores: game.scores(),
     }
 }
 
@@ -676,6 +685,8 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
     };
     game.battle = js_battle(&view["pendingCombat"]);
     game.offers = js_offers(&view["tradeOffers"]);
+    game.target = view["victoryTarget"].as_u64().unwrap() as u32;
+    game.winner = seat_of(&view["winner"]);
     let build = &view["pendingConstruct"];
     game.pending_build = seat_of(&build["playerId"])
         .map(|seat| (seat, build["cardId"].as_str().unwrap().to_string()));
@@ -719,9 +730,8 @@ fn js_key(tactic: TacticKind) -> String {
     name[..1].to_lowercase() + &name[1..]
 }
 
-/// A battle in progress (`pendingCombat`). Battle relics' opening window reads as
-/// the escapes, and their after-battle window as the volleys; neither is compared.
-/// What completes the action that started it is this crate's own ([`Carried`]).
+/// A battle in progress (`pendingCombat`). What completes the action that started
+/// it, and how it ended once it has, are this crate's own ([`Carried`]).
 fn js_battle(js: &Value) -> Option<Battle> {
     if js.is_null() {
         return None;
@@ -750,24 +760,32 @@ fn js_battle(js: &Value) -> Option<Battle> {
             .iter()
             .map(|(key, copies)| (tactic(key), count(copies)))
             .collect();
+        let tactics_of = |keys: &Value| -> Vec<TacticKind> {
+            let keys = keys.as_array().unwrap();
+            keys.iter()
+                .map(|key| tactic(key.as_str().unwrap()))
+                .collect()
+        };
+        let used = &js["used"][role];
         // `played` starts at the first volley; before it, the tactics used so far.
         let played = js["played"][role]
             .as_array()
-            .or(js["used"][role].as_array())
-            .unwrap()
-            .iter()
-            .map(|key| tactic(key.as_str().unwrap()))
-            .collect();
+            .map_or(used, |_| &js["played"][role]);
+        let done = |key: &str| js[key][role] == json!(true);
         Side {
             seat: seat_of(&js[format!("{role}Id")]).unwrap(),
             pieces,
             tactics,
-            played,
+            played: tactics_of(played),
+            used: tactics_of(used),
             committed: js["commitments"][role]
                 .as_str()
                 .map(|key| Commitment::Tactic(tactic(key))),
-            escape_done: js["escapeDone"][role] == json!(true),
+            relics_done: done("relicDone"),
+            escape_done: done("escapeDone"),
             escaped: js["escapedUnits"][role].as_u64().unwrap_or(0) as u32,
+            silent: done("silent"),
+            aftermath_done: done("aftermathDone"),
         }
     };
     let hex = |key: &str| js[key].as_str().unwrap().parse().unwrap();
@@ -775,22 +793,26 @@ fn js_battle(js: &Value) -> Option<Battle> {
         hex: hex("coord"),
         origin: hex("origin"),
         stage: match js["stage"].as_str() {
-            Some("opening" | "escape") => Stage::Escapes,
-            _ => Stage::Volleys,
+            Some("opening") => Stage::Opening,
+            Some("escape") => Stage::Escapes,
+            Some("tactic") => Stage::Volleys,
+            Some("aftermath") => Stage::Aftermath,
+            other => panic!("an unknown battle stage {other:?}"),
         },
         volleys: count(&js["volley"]),
         attacker: side("attacker"),
         defender: side("defender"),
         decisive: seat_of(&js["prestigeWinner"]),
         then: None,
+        outcome: None,
     })
 }
 
 /// A JavaScript command as this crate's choice, for `seat` on this crate's table
 /// `game`: in a battle, staying, an escape or a tactic; otherwise a deal on
 /// resources and cards, or a card played on its own terms. A market purchase names
-/// its card by its place in the market, read from `game`'s. Battle relics and
-/// `combat_continue`, their window's other option, are not ported.
+/// its card by its place in the market, read from `game`'s. In a battle, also a
+/// battle relic, or carrying on past its window (`combat_continue`).
 fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
     let card = || action["card"].as_str().map(String::from);
     let paid = |key: &str| resource(&action[key]);
@@ -811,6 +833,34 @@ fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
             explorers: action["amount"].as_u64()? as u32,
         }),
         "combat_tactic" => Some(Choice::Commit(tactic(action["tactic"].as_str()?))),
+        "combat_continue" => Some(Choice::CarryOn),
+        "combat_relic" => {
+            let card = card()?;
+            let taken = || Some(tactic(action["tactic"].as_str()?));
+            match action["ability"].as_str()? {
+                "crown" => Some(Choice::Crown { card }),
+                "eclipse" => Some(Choice::Eclipse {
+                    card,
+                    tactic: taken()?,
+                }),
+                "horizon" => Some(Choice::Reinforce {
+                    card,
+                    from: hex("source")?,
+                    units: units(),
+                }),
+                "warsong" => Some(Choice::WarSong {
+                    card,
+                    tactic: taken()?,
+                }),
+                "silent" => Some(Choice::Silence { card }),
+                "phoenix" => Some(Choice::Phoenix {
+                    card,
+                    to: hex("destination")?,
+                    units: units(),
+                }),
+                _ => None,
+            }
+        }
         "resource" => Some(Choice::Convert { card: card()? }),
         "bank_trade" => Some(Choice::Bank {
             give: paid("giveType")?,
@@ -925,6 +975,13 @@ fn decision(choice: &Choice) -> DecisionKind {
         Choice::Stay => DecisionKind::Stay,
         Choice::Escape { .. } => DecisionKind::Escape,
         Choice::Commit(_) => DecisionKind::Commit,
+        Choice::CarryOn => DecisionKind::CarryOn,
+        Choice::Crown { .. } => DecisionKind::CrownOfTheUsurper,
+        Choice::Eclipse { .. } => DecisionKind::EclipseRegalia,
+        Choice::Reinforce { .. } => DecisionKind::HorizonSailInDefense,
+        Choice::WarSong { .. } => DecisionKind::WarSongOfTheHollowStars,
+        Choice::Silence { .. } => DecisionKind::TheSilentHour,
+        Choice::Phoenix { .. } => DecisionKind::PhoenixCrucible,
         Choice::Convert { .. } => DecisionKind::Convert,
         Choice::Bank { .. } => DecisionKind::BankExchange,
         Choice::Discard { .. } => DecisionKind::DiscardResources,
@@ -1000,17 +1057,10 @@ fn js_stage(state: &Value) -> Option<&str> {
     state["pendingCombat"]["stage"].as_str()
 }
 
-/// Whether a battle this crate follows is waiting for a ported decision: the
-/// escapes or the volleys, with no Silent Hour on the next volley.
-fn ported_stage(state: &Value) -> bool {
-    let silenced = state["pendingCombat"]["silent"]
-        .as_object()
-        .is_some_and(|sides| sides.values().any(|s| *s == json!(true)));
-    matches!(js_stage(state), Some("escape" | "tactic")) && !silenced
-}
-
 /// A battle as both engines can show it. With `full`, also where it stands: the
-/// stage, who has committed what, and who has stayed or escaped.
+/// stage, who has committed what before the battle is decided, who has closed each
+/// window, who has stayed or
+/// escaped, the tactics War-Song may recover, and who The Silent Hour protects.
 fn battle_view(game: &Game, full: bool) -> Value {
     let Some(battle) = &game.battle else {
         return Value::Null;
@@ -1031,8 +1081,17 @@ fn battle_view(game: &Game, full: bool) -> Value {
         let played: Vec<String> = side.played.iter().map(|t| format!("{t:?}")).collect();
         let mut view = json!({"seat": side.seat, "pieces": pieces, "tactics": tactics, "played": played, "escaped": side.escaped});
         if full {
-            view["committed"] = json!(format!("{:?}", side.committed));
+            let used: Vec<String> = side.used.iter().map(|t| format!("{t:?}")).collect();
+            // Once the battle is decided, app.js keeps the last volley's
+            // commitments, which this crate revealed: neither has any use left.
+            if battle.stage != Stage::Aftermath {
+                view["committed"] = json!(format!("{:?}", side.committed));
+            }
+            view["relicsDone"] = json!(side.relics_done);
             view["escapeDone"] = json!(side.escape_done);
+            view["aftermathDone"] = json!(side.aftermath_done);
+            view["used"] = json!(used);
+            view["silent"] = json!(side.silent);
         }
         view
     };
@@ -1096,21 +1155,61 @@ fn report_view(report: &Report) -> Value {
 }
 
 /// Requires this crate's table and battle after a decision to be app.js's (`after`,
-/// a recorded or live state). In app.js's after-battle window, and once its battle
-/// is over, this crate's battle must be over too.
+/// a recorded or live state). Once app.js's battle is over, this crate's must be
+/// over too.
 fn same_table_and_battle(ours: &Game, theirs: &Game, after: &Value, what: &str) {
     let mut differ = vec![];
     differences(&project(ours), &project(theirs), "", &mut differ);
     let (ours_view, theirs_view) = match js_stage(after) {
-        Some("escape" | "tactic") => (battle_view(ours, true), battle_view(theirs, true)),
-        Some("opening") => (battle_view(ours, false), battle_view(theirs, false)),
-        _ => (battle_view(ours, false), Value::Null),
+        Some(_) => (battle_view(ours, true), battle_view(theirs, true)),
+        None => (battle_view(ours, false), Value::Null),
     };
     differences(&ours_view, &theirs_view, "/battle", &mut differ);
     assert!(
         differ.is_empty(),
         "{what} left different tables (this crate, then app.js):\n{}",
         differ.join("\n")
+    );
+}
+
+/// Every faction's Prestige and place in the standings, and the winner, as this
+/// crate counts them.
+fn standings(game: &Game) -> Value {
+    json!({
+        "prestige": game.seats().map(|seat| game.prestige(seat)).collect::<Vec<_>>(),
+        "rank": game.seats().map(|seat| game.rank(seat)).collect::<Vec<_>>(),
+        "winner": game.winner,
+    })
+}
+
+/// The same from a recorded JavaScript state: app.js's own totals
+/// (`calculatePrestige`), the replay view's places (`rank`), and `winner`.
+fn js_standings(state: &Value) -> Value {
+    let players = state["players"].as_array().unwrap();
+    let each = |key: &str| players.iter().map(|p| p[key].clone()).collect::<Vec<_>>();
+    json!({"prestige": each("prestige"), "rank": each("rank"), "winner": state["winner"]})
+}
+
+/// The same from the JavaScript engine itself: its Prestige totals as an
+/// observation shows them, and its winner. A live table shows no places, so they
+/// are compared through the scores once the game ends.
+fn live_standings(js: &GalacticReach, state: &Value) -> Value {
+    let view = js.observe(0).unwrap();
+    let players = view["players"].as_array().unwrap();
+    let prestige: Vec<Value> = players.iter().map(|p| p["prestige"].clone()).collect();
+    json!({"prestige": prestige, "rank": Value::Null, "winner": state["winner"]})
+}
+
+/// Requires every faction's Prestige and the winner to be app.js's (`js`), and each
+/// place in the standings where app.js shows them.
+fn same_standings(ours: &Game, js: &Value, what: &str) {
+    let mut view = standings(ours);
+    if js["rank"].is_null() {
+        view["rank"] = Value::Null;
+    }
+    assert_eq!(
+        view, *js,
+        "{what}: Prestige, standings and winner (left: this crate, right: app.js)"
     );
 }
 
@@ -1387,7 +1486,9 @@ fn follow(
     (drawn.len().min(top), reshuffled)
 }
 
-/// Whose turn it is and where the round stands, as both engines can show it.
+/// Whose turn it is and where the round stands, as both engines can show it. Once
+/// the game has ended nobody acts (`activeSeat` in `adapter.js`), whoever app.js
+/// last handed the turn to.
 fn turn_of(game: &Game) -> Value {
     let phase = match game.round.phase {
         Phase::Production => "production",
@@ -1400,7 +1501,7 @@ fn turn_of(game: &Game) -> Value {
         "round": game.round.number,
         "phase": phase,
         "first": game.round.first_player,
-        "active": game.round.active,
+        "active": (!game.game_over()).then_some(game.round.active),
         "actions": game.round.actions_taken,
         "limit": game.round.limit,
         "passed": passed,
@@ -1410,13 +1511,14 @@ fn turn_of(game: &Game) -> Value {
 /// This crate's own state, carried from one decision to the next: the round, each
 /// faction's pass, Hourglass of Two Suns round, trade offer this round and the
 /// cards it held when its Buy turn began, what completes the order that started the
-/// battle being fought, the market and the relic row with their hidden decks, the
+/// battle being fought and how that battle ended, the market and the relic row with their hidden decks, the
 /// second build left open, and a Prismatic Reservoir draft.
 #[derive(Clone, Debug)]
 struct Carried {
     round: Round,
     players: Vec<(bool, Option<u32>, bool, BuyStart)>,
     then: Option<Then>,
+    outcome: Option<Outcome>,
     market: Market,
     relics: Relics,
     pending_build: Option<(usize, String)>,
@@ -1436,6 +1538,7 @@ impl Carried {
                 })
                 .collect(),
             then: game.battle.as_ref().and_then(|b| b.then),
+            outcome: game.battle.as_ref().and_then(|b| b.outcome),
             market: game.market.clone(),
             relics: game.relics.clone(),
             pending_build: game.pending_build.clone(),
@@ -1454,6 +1557,7 @@ impl Carried {
         }
         if let Some(battle) = &mut game.battle {
             battle.then = self.then;
+            battle.outcome = self.outcome;
         }
         game.market = self.market.clone();
         game.relics = self.relics.clone();
@@ -1564,8 +1668,6 @@ struct Agreement {
     battle_choices: BTreeMap<String, usize>,
     /// Decisive victories both engines scored.
     decisive_victories: usize,
-    /// Battle relics' decisions, and volleys The Silent Hour changed: not compared.
-    relic_decisions: usize,
     /// Decisions at which both engines showed the same market.
     markets: usize,
     /// Deals on resources and cards, and cards and relics played on their own terms,
@@ -1580,6 +1682,13 @@ struct Agreement {
     /// Turn commands after which both engines left the same table.
     tables_after_commands: usize,
     round_ends: usize,
+    /// Decisions after which both engines agreed on every faction's Prestige, its
+    /// place in the standings and the winner.
+    standings: usize,
+    /// Games both engines ended at the same decision, with the same winner and
+    /// scores, and the winner.
+    game_ends: usize,
+    winner: Option<usize>,
     /// Resources the round ends' production gave, every faction's together.
     produced: u32,
     /// Of what production would have given, how much the limits took.
@@ -1687,59 +1796,46 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
         let action = &frame["action"];
         let hand = game.players[seat].hand.clone();
         if !before["pendingCombat"].is_null() {
-            match js_choice(action, &game, seat) {
-                Some(choice) if ported_stage(&before) => {
-                    // The same side decides, with the same choices, and its choice
-                    // leaves the same table and battle.
-                    assert_eq!(game.active_seat(), Some(seat), "{at}: the side to decide");
-                    let js: BTreeSet<Choice> = legal
-                        .iter()
-                        .filter_map(|a| js_choice(a, &game, seat))
-                        .collect();
-                    let rust: BTreeSet<Choice> = game.legal_choices(seat).into_iter().collect();
-                    assert_eq!(
-                        rust, js,
-                        "{at}: legal battle choices differ (left: this crate, right: app.js)"
-                    );
-                    let mut ours = game.clone();
-                    ours.choose(seat, &choice).unwrap();
-                    let theirs = to_game(&state, after, None);
-                    same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
-                    if ours.battle.is_none() {
-                        // The battle is over: the same report.
-                        let report = ours.last_battle.expect("a battle over has a report");
-                        assert_eq!(
-                            report_view(&report),
-                            js_report(&state),
-                            "{at}: the battle report (left: this crate, right: app.js)"
-                        );
-                        *agreed
-                            .battles
-                            .entry(ending(report.outcome).into())
-                            .or_default() += 1;
-                        agreed.decisive_victories += usize::from(report.decisive.is_some());
-                    }
-                    carried = Some(Carried::of(&ours));
-                    *agreed
-                        .battle_choices
-                        .entry(format!("{:?}", decision(&choice)))
-                        .or_default() += 1;
-                }
-                _ => {
-                    // A battle relic's decision, or a volley The Silent Hour changes:
-                    // not ported. If it ends the battle, the order that started it
-                    // completes.
-                    agreed.relic_decisions += 1;
-                    let over = state["pendingCombat"].is_null()
-                        || state["pendingCombat"]["resolved"] == json!(true);
-                    if over && let Some(then) = carried.as_ref().and_then(|c| c.then) {
-                        let mut ours = game.clone();
-                        ours.battle = None;
-                        ours.complete(then);
-                        carried = Some(Carried::of(&ours));
-                    }
-                }
+            // The same side decides, with the same choices, and its choice leaves the
+            // same table and battle.
+            let choice = js_choice(action, &game, seat).unwrap_or_else(|| {
+                panic!("{at}: app.js took a battle decision this crate does not play: {action}")
+            });
+            assert_eq!(game.active_seat(), Some(seat), "{at}: the side to decide");
+            let js: BTreeSet<Choice> = legal
+                .iter()
+                .filter_map(|a| js_choice(a, &game, seat))
+                .collect();
+            let rust: BTreeSet<Choice> = game.legal_choices(seat).into_iter().collect();
+            assert_eq!(
+                rust, js,
+                "{at}: legal battle choices differ (left: this crate, right: app.js)"
+            );
+            let mut ours = game.clone();
+            ours.choose(seat, &choice).unwrap();
+            let theirs = to_game(&state, after, None);
+            same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
+            same_standings(&ours, &js_standings(&state), &format!("{at}: {choice:?}"));
+            agreed.standings += 1;
+            if ours.battle.is_none() {
+                // The battle is over: the same report.
+                let report = ours.last_battle.expect("a battle over has a report");
+                assert_eq!(
+                    report_view(&report),
+                    js_report(&state),
+                    "{at}: the battle report (left: this crate, right: app.js)"
+                );
+                *agreed
+                    .battles
+                    .entry(ending(report.outcome).into())
+                    .or_default() += 1;
+                agreed.decisive_victories += usize::from(report.decisive.is_some());
             }
+            carried = Some(Carried::of(&ours));
+            *agreed
+                .battle_choices
+                .entry(format!("{:?}", decision(&choice)))
+                .or_default() += 1;
             continue;
         }
 
@@ -1761,6 +1857,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             let choice = js_choice(action, &game, seat).expect("a draft's choice");
             ours.choose(seat, &choice).unwrap();
             same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
+            same_standings(&ours, &js_standings(&state), &format!("{at}: {choice:?}"));
+            agreed.standings += 1;
             agreed.drafts += 1;
         } else if let Some(choice) = js_choice(action, &game, seat) {
             // A deal, or a card played on its own terms, leaves the same table.
@@ -1771,6 +1869,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             agreed.drawn += dealt;
             agreed.reshuffles += usize::from(reshuffled);
             same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
+            same_standings(&ours, &js_standings(&state), &format!("{at}: {choice:?}"));
+            agreed.standings += 1;
             *agreed
                 .deals
                 .entry(format!("{:?}", decision(&choice)))
@@ -1789,6 +1889,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             agreed.drawn += dealt;
             agreed.reshuffles += usize::from(reshuffled);
             same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {play:?}"));
+            same_standings(&ours, &js_standings(&state), &format!("{at}: {play:?}"));
+            agreed.standings += 1;
             *agreed
                 .orders
                 .entry(format!("{:?}", play.order))
@@ -1801,20 +1903,25 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                 let Some((_, after)) = round_end else {
                     panic!("{at}: this crate ended the round and app.js did not");
                 };
-                if after["winner"].is_null() {
-                    let theirs = to_game(after, &turn_record(after), Some(after));
-                    compare_cleanup(&game, &ours, &theirs, &at);
-                    compare_production(&game, &ours, &theirs, &at);
-                    agreed.round_ends += 1;
-                    // The same round end with no limits: what production would give.
-                    let mut unlimited = game.clone();
-                    for player in &mut unlimited.players {
-                        player.limits = Resources::each(u32::MAX / 2);
-                    }
-                    give(&mut unlimited, seat, &called);
-                    agreed.produced += gained(&game, &ours);
-                    agreed.lost_to_limits += gained(&game, &unlimited) - gained(&game, &ours);
+                // Nobody has won: the game goes on in both.
+                assert!(
+                    after["winner"].is_null(),
+                    "{at}: app.js ended the game and this crate did not"
+                );
+                let theirs = to_game(after, &turn_record(after), Some(after));
+                compare_cleanup(&game, &ours, &theirs, &at);
+                compare_production(&game, &ours, &theirs, &at);
+                same_standings(&ours, &js_standings(&state), &at);
+                agreed.standings += 1;
+                agreed.round_ends += 1;
+                // The same round end with no limits: what production would give.
+                let mut unlimited = game.clone();
+                for player in &mut unlimited.players {
+                    player.limits = Resources::each(u32::MAX / 2);
                 }
+                give(&mut unlimited, seat, &called);
+                agreed.produced += gained(&game, &ours);
+                agreed.lost_to_limits += gained(&game, &unlimited) - gained(&game, &ours);
             } else {
                 // Any other command leaves the same table: a pass, which may expire
                 // the trade offers; the end of a turn or of a Buy turn, which ends its
@@ -1826,7 +1933,21 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                 agreed.drawn += dealt;
                 agreed.reshuffles += usize::from(reshuffled);
                 same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {called:?}"));
+                same_standings(&ours, &js_standings(&state), &format!("{at}: {called:?}"));
+                agreed.standings += 1;
                 agreed.tables_after_commands += 1;
+                if ours.game_over() {
+                    // The last Buy ended the game, in app.js too: the same winner
+                    // and the same scores, at the recording's last decision.
+                    assert_eq!(
+                        ours.scores(),
+                        recording.scores,
+                        "{at}: the scores (left: this crate, right: app.js)"
+                    );
+                    assert_eq!(i + 1, frames.len(), "{at}: the game ended early");
+                    agreed.game_ends += 1;
+                    agreed.winner = ours.winner;
+                }
                 carried = Some(Carried::of(&ours));
                 *agreed.commands.entry(called.0).or_default() += 1;
                 continue;
@@ -1837,6 +1958,13 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
         }
         carried = Some(Carried::of(&ours));
     }
+    // A game app.js ended, this crate ended too.
+    assert_eq!(
+        agreed.game_ends,
+        usize::from(recording.scores.is_some()),
+        "seed {seed}: the game's end (app.js's scores: {:?})",
+        recording.scores
+    );
     agreed
 }
 
@@ -1927,6 +2055,8 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
         agreed.reshuffles > 0,
         "no draw reshuffled a discard: {agreed:?}"
     );
+    assert!(agreed.standings > 0, "no Prestige was compared: {agreed:?}");
+    assert_eq!(agreed.game_ends, 1, "the game did not end: {agreed:?}");
 }
 
 /// More recorded games (the heavy tier: docs/release.md#heavy-tests).
@@ -1938,6 +2068,7 @@ fn heavy_recorded_games_agree_with_the_javascript_engine() {
         let agreed = compare(seed, 2000);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
+        assert_eq!(agreed.game_ends, 1, "seed {seed}: the game did not end");
         for (kind, n) in agreed.deals.into_iter().chain(agreed.commands) {
             *relics.entry(kind).or_default() += n;
         }
@@ -2216,7 +2347,8 @@ impl Both {
     /// the cleanup draw is compared card by card, and the table that follows holds
     /// the next round's production. Each engine shuffles with its own random
     /// stream, so this crate then takes app.js's hands and decks, as it does after
-    /// any draw that reshuffles ([`follow`]).
+    /// any draw that reshuffles ([`follow`]). After every decision, every faction's
+    /// Prestige, the winner and, once the game ends, the scores are app.js's.
     fn step(&mut self, what: &str, pick: impl Fn(&Value) -> bool) {
         let seat = self.js.active_seat().unwrap();
         assert_eq!(
@@ -2282,6 +2414,12 @@ impl Both {
             follow(&mut self.ours, &theirs, seat, |g| take(g, seat, &action));
         }
         same_table_and_battle(&self.ours, &theirs, &state, what);
+        same_standings(&self.ours, &live_standings(&self.js, &state), what);
+        assert_eq!(
+            self.ours.scores(),
+            self.js.scores(),
+            "{what}: the scores (left: this crate, right: app.js)"
+        );
         if before.battle.is_some() && self.ours.battle.is_none() {
             let report = self.ours.last_battle.expect("a battle over has a report");
             assert_eq!(
@@ -2992,6 +3130,387 @@ fn an_escape_surveys_a_moon_in_both_engines() {
         kind(a) == "combat_escape" && a["destination"] == moon.to_string()
     });
     assert_eq!(both.ours.clusters[cluster].surveyed_by, [0, 1, 2, 3]);
+}
+
+/// A battle relic of this ability (`combat_relic`).
+fn battle_relic(ability: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "combat_relic" && a["ability"] == ability
+}
+
+/// The first hex of a dealt table in empty space, away from `hex` by `distance`
+/// steps, with no units and no portal.
+fn clear_at(state: &Value, hex: Hex, distance: u32) -> Hex {
+    let radius = Ruleset::standard().numbers.board_radius as i32;
+    (-radius..=radius)
+        .flat_map(|q| (-radius..=radius).map(move |r| Hex::new(q, r)))
+        .find(|&far| far.distance(hex) == distance && clear(state, far))
+        .expect("a dealt table has open space")
+}
+
+/// The units of a JavaScript command, (Settlers, Explorers, Fleets).
+fn units_are(a: &Value, (settler, explorer, fleet): (u32, u32, u32)) -> bool {
+    a["units"] == json!({"settler": settler, "explorer": explorer, "fleet": fleet})
+}
+
+/// Rules #relic-timing, #alien-relics and #relic-targeting where the recorded games
+/// never go: the opening window. Two Fleets attack a Settler and two Fleets. The
+/// attacker takes a Fleet with Crown of the Usurper and a Concentrated Fire with
+/// Eclipse Regalia, and has nothing left to play; the defender summons a Fleet from
+/// three hexes away with Horizon Sail; then the battle is fought out. Checked on the
+/// JavaScript engine itself, resumed from a dealt table, against this crate.
+#[test]
+fn opening_relics_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("crownOfTheUsurper", "crownOfTheUsurper-900"),
+        ("eclipseRegalia", "eclipseRegalia-900"),
+    ]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 2));
+    put(state, hex, enemy, (1, 0, 2));
+    let far = clear_at(state, hex, 3);
+    put(state, far, enemy, (0, 0, 1));
+    let hand = state["players"][enemy]["hand"].as_array_mut().unwrap();
+    hand.push(js_card("horizonSail", "horizonSail-900"));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "two Fleets attack",
+        moving_to("move-900", from, hex, (0, 0, 2)),
+    );
+    assert_eq!(both.ours.battle().stage, Stage::Opening);
+    both.step("Crown of the Usurper", battle_relic("crown"));
+    assert_eq!(both.ours.units(hex, seat).fleet, 3);
+    both.step("Eclipse Regalia", |a| {
+        battle_relic("eclipse")(a) && a["tactic"] == FIRE
+    });
+    assert_eq!(
+        both.ours.battle_actor(),
+        Some(enemy),
+        "the attacker is done"
+    );
+    both.step("Horizon Sail in defense", move |a| {
+        battle_relic("horizon")(a) && a["source"] == far.to_string() && units_are(a, (0, 0, 1))
+    });
+    assert_eq!(both.ours.battle().stage, Stage::Volleys);
+    assert_eq!(
+        both.ours.units(hex, enemy),
+        Units {
+            settler: 1,
+            explorer: 0,
+            fleet: 2
+        }
+    );
+    while both.ours.battle.is_some() {
+        both.step("a tactic", |a| kind(a) == "combat_tactic");
+    }
+    let played = |seat: usize| ids_of(&both.ours.players[seat].in_play);
+    assert!(played(seat).contains(&"crownOfTheUsurper-900".to_string()));
+    assert!(played(enemy).contains(&"horizonSail-900".to_string()));
+}
+
+fn ids_of(cards: &[HeldCard]) -> Vec<String> {
+    cards.iter().map(|h| h.id.clone()).collect()
+}
+
+/// Rules #relic-timing where the recorded games never go: a Fleet taken with Crown of
+/// the Usurper that was the enemy's last unit ends the battle once both opening
+/// windows close, without a volley, and taking it earns no Prestige. The defender,
+/// holding Horizon Sail, carries on instead of playing it, and keeps it.
+#[test]
+fn a_crown_that_takes_the_last_enemy_unit_ends_the_battle_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("crownOfTheUsurper", "crownOfTheUsurper-900"),
+    ]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 1));
+    put(state, hex, enemy, (0, 0, 1));
+    let far = clear_at(state, hex, 2);
+    put(state, far, enemy, (0, 0, 1));
+    let hand = state["players"][enemy]["hand"].as_array_mut().unwrap();
+    hand.push(js_card("horizonSail", "horizonSail-900"));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "a Fleet attacks",
+        moving_to("move-900", from, hex, (0, 0, 1)),
+    );
+    both.step("Crown of the Usurper", battle_relic("crown"));
+    both.step("the defender carries on", command_named("combat_continue"));
+    assert_eq!(ended(&both), (Outcome::AttackerWon, None));
+    assert_eq!(both.ours.units(hex, seat).fleet, 2);
+    assert_eq!(both.ours.players[seat].combat_victories, 0);
+    assert!(ids_of(&both.ours.players[enemy].hand).contains(&"horizonSail-900".to_string()));
+}
+
+/// Rules #relic-timing where the recorded games never go: after Crown of the Usurper,
+/// a decisive victory needs a Fleet among the enemy units that remain. Two Fleets
+/// take a Settler's escort and destroy the Settler: no decisive victory.
+#[test]
+fn after_a_crown_a_decisive_victory_needs_a_remaining_fleet_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("crownOfTheUsurper", "crownOfTheUsurper-900"),
+    ]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 2));
+    put(state, hex, enemy, (1, 0, 1));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "two Fleets attack",
+        moving_to("move-900", from, hex, (0, 0, 2)),
+    );
+    both.step("Crown of the Usurper", battle_relic("crown"));
+    both.step("the attacker commits", committing(FIRE));
+    both.step("the defender commits", committing(FIRE));
+    assert_eq!(ended(&both), (Outcome::AttackerWon, None));
+    assert_eq!(both.ours.players[seat].combat_victories, 0);
+}
+
+/// Rules #relic-timing and #alien-relics where the recorded games never go: the
+/// volley relics. Three Fleets that own Victory Doctrine attack three. The attacker
+/// plays The Silent Hour and Victory Doctrine, so it takes no damage; recovers
+/// Victory Doctrine with War-Song of the Hollow Stars and plays it again; and wins a
+/// decisive victory that scores the Doctrine twice.
+#[test]
+fn volley_relics_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("warSongOfHollowStars", "warSongOfHollowStars-900"),
+        ("theSilentHour", "theSilentHour-900"),
+    ]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    state["players"][seat]["military"] = json!([js_card("victoryDoctrine", "victoryDoctrine-900")]);
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 3));
+    put(state, hex, enemy, (0, 0, 3));
+    // Horizon Sail reinforces only a defender: the attacker's Fleet in reach stays.
+    let near = clear_at(state, hex, 2);
+    put(state, near, seat, (0, 0, 1));
+    let hand = state["players"][seat]["hand"].as_array_mut().unwrap();
+    hand.push(js_card("horizonSail", "horizonSail-900"));
+    let mut both = Both::new(&snapshot);
+    let before = both.ours.prestige(seat);
+    both.step(
+        "three Fleets attack",
+        moving_to("move-900", from, hex, (0, 0, 3)),
+    );
+    const DOCTRINE: &str = "victoryDoctrine";
+    both.step("The Silent Hour", battle_relic("silent"));
+    both.step("the attacker commits", committing(DOCTRINE));
+    both.step("the defender commits", committing(SCREEN));
+    assert_eq!(
+        both.ours
+            .battle()
+            .attacker
+            .pieces
+            .iter()
+            .map(|p| p.damage)
+            .sum::<u32>(),
+        0
+    );
+    both.step("War-Song of the Hollow Stars", |a| {
+        battle_relic("warsong")(a) && a["tactic"] == DOCTRINE
+    });
+    both.step("the attacker commits again", committing(DOCTRINE));
+    both.step("the defender commits", committing(SCREEN));
+    both.step("the attacker commits", committing(FIRE));
+    both.step("the defender commits", committing(FIRE));
+    assert_eq!(ended(&both), (Outcome::AttackerWon, Some(seat)));
+    let n = Ruleset::standard().numbers;
+    let doctrine = Ruleset::standard()
+        .tactic(TacticKind::VictoryDoctrine)
+        .prestige;
+    assert_eq!(
+        both.ours.prestige(seat),
+        before + n.victory_prestige + 2 * doctrine
+    );
+}
+
+/// Rules #relic-timing and #relic-purchases where the recorded games never go: the
+/// after-battle window. Three Fleets attack two defending Fleets and a Settler and
+/// destroy them for one Fleet of their own. The defender, holding Phoenix Crucible,
+/// rebuilds a Fleet and the Settler at its Shipyard on its home world, or skips the
+/// recovery and keeps the card; or the attacker, holding it, rebuilds the one Fleet
+/// it lost, never one that survived.
+#[test]
+fn phoenix_crucible_agrees_in_both_engines() {
+    for (attacker_keeps, rebuilt) in [
+        (false, Some((1, 0, 1))),
+        (false, None),
+        (true, Some((0, 0, 1))),
+    ] {
+        let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+        let enemy = (seat + 1) % 4;
+        let keeper = if attacker_keeps { seat } else { enemy };
+        let state = &mut snapshot["state"];
+        let (hex, from) = open_space(state);
+        put(state, from, seat, (0, 0, 3));
+        put(state, hex, enemy, (1, 0, 2));
+        let (_, hexes) = home_world(state, keeper);
+        let yard = hexes[0];
+        shipyard_at(state, yard, keeper);
+        let hand = state["players"][keeper]["hand"].as_array_mut().unwrap();
+        hand.push(js_card("phoenixCrucible", "phoenixCrucible-900"));
+        let mut both = Both::new(&snapshot);
+        both.step(
+            "three Fleets attack",
+            moving_to("move-900", from, hex, (0, 0, 3)),
+        );
+        while both.ours.battle().stage != Stage::Aftermath {
+            both.step("a tactic", |a| kind(a) == "combat_tactic");
+        }
+        assert_eq!(both.ours.battle_actor(), Some(keeper));
+        let at = both.ours.units(yard, keeper);
+        match rebuilt {
+            None => {
+                both.step("Skip recovery", command_named("combat_continue"));
+                assert_eq!(both.ours.units(yard, keeper), at);
+            }
+            Some(units) => {
+                both.step("Phoenix Crucible", move |a| {
+                    battle_relic("phoenix")(a)
+                        && a["destination"] == yard.to_string()
+                        && units_are(a, units)
+                });
+                let after = both.ours.units(yard, keeper);
+                assert_eq!(
+                    (after.settler, after.fleet),
+                    (at.settler + units.0, at.fleet + units.2)
+                );
+            }
+        }
+        assert!(both.ours.battle.is_none());
+    }
+}
+
+/// Rules #alien-relics where the recorded games never go: the ships Phoenix Crucible
+/// rebuilds are those destroyed fighting on its side. A Settler takes one of two
+/// Fleets with Crown of the Usurper, which is destroyed fighting for it; then two
+/// Fleets take one of two and destroy the other, and the defender rebuilds one.
+#[test]
+fn phoenix_crucible_counts_the_ships_destroyed_on_its_side_in_both_engines() {
+    for attacker_holds_it in [true, false] {
+        let (mut snapshot, seat) = dealt_with(&[
+            ("move", "move-900"),
+            ("crownOfTheUsurper", "crownOfTheUsurper-900"),
+        ]);
+        let enemy = (seat + 1) % 4;
+        let keeper = if attacker_holds_it { seat } else { enemy };
+        let state = &mut snapshot["state"];
+        let (hex, from) = open_space(state);
+        let attackers = if attacker_holds_it {
+            (1, 0, 0)
+        } else {
+            (0, 0, 2)
+        };
+        put(state, from, seat, attackers);
+        put(state, hex, enemy, (0, 0, 2));
+        let (_, hexes) = home_world(state, keeper);
+        shipyard_at(state, hexes[0], keeper);
+        let hand = state["players"][keeper]["hand"].as_array_mut().unwrap();
+        hand.push(js_card("phoenixCrucible", "phoenixCrucible-900"));
+        let mut both = Both::new(&snapshot);
+        both.step("the attack", moving_to("move-900", from, hex, attackers));
+        both.step("Crown of the Usurper", battle_relic("crown"));
+        while both.ours.battle().stage != Stage::Aftermath {
+            both.step("Concentrated Fire", committing(FIRE));
+        }
+        assert_eq!(both.ours.battle_actor(), Some(keeper));
+        both.step("Phoenix Crucible", |a| {
+            battle_relic("phoenix")(a) && units_are(a, (0, 0, 1))
+        });
+        assert!(both.ours.battle.is_none());
+    }
+}
+
+/// Rules #victory and #victory-target where the recorded games rarely go: a round
+/// ends with seats 1 and 3 past the table's own target on the same Prestige, and the
+/// tie goes to the most Colonies, then the most stored resources, then the earliest
+/// seat. Each table plays to a different target. Checked on the JavaScript engine
+/// itself, resumed from a dealt table, against this crate, through every faction's
+/// pass and Buy to the game's end.
+#[test]
+fn ties_at_the_game_end_agree_in_both_engines() {
+    let rivals = [1, 3];
+    for (target, colonies, stored, winner) in [
+        (20, [1, 2], [6, 0], 3),
+        (40, [1, 1], [2, 3], 3),
+        (30, [2, 2], [4, 4], 1),
+    ] {
+        let (mut snapshot, _) = dealt_with(&[]);
+        let state = &mut snapshot["state"];
+        state["victoryTarget"] = json!(target);
+        stock(state, 0, 15);
+        let mut free: Vec<String> = state["clusters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["kind"] == "world")
+            .map(|c| c["center"].as_str().unwrap().to_string())
+            .filter(|center| state["planets"][center]["owner"].is_null())
+            .collect();
+        let colony_prestige = Ruleset::standard().numbers.colony_prestige;
+        for (i, rival) in rivals.into_iter().enumerate() {
+            // Every faction starts with one Colony.
+            for _ in 1..colonies[i] {
+                let planet = &mut state["planets"][free.pop().unwrap()];
+                planet["owner"] = json!(rival);
+                planet["originalFounder"] = json!(rival);
+                planet["hasColony"] = json!(true);
+                planet["conquest"] = json!(false);
+            }
+            let player = &mut state["players"][rival];
+            player["cardPrestige"] = json!(target + 2 - colony_prestige * colonies[i]);
+            player["resources"]["data"] = json!(stored[i]);
+        }
+        let mut both = Both::new(&snapshot);
+        assert_eq!(both.ours.target, target);
+        for _ in 0..4 {
+            assert!(!both.ours.game_over());
+            both.step("Pass & buy", command_named("pass"));
+            both.step("Finish Buy", command_named("finish_buy"));
+        }
+        assert_eq!(both.ours.winner, Some(winner), "target {target}");
+        assert_eq!(both.ours.prestige(1), both.ours.prestige(3));
+        assert_eq!(both.ours.round.number, 1, "no round follows");
+    }
+}
+
+/// Rules #victory where the recorded games never go: Genesis Charter scores its
+/// Prestige for a Colony it captures, as for one it founds. Checked on the
+/// JavaScript engine itself, resumed from a dealt table where a Settler and a Fleet
+/// stand on another faction's home Colony, against this crate.
+#[test]
+fn genesis_charter_scores_for_a_capture_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("genesisCharter", "genesisCharter-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (center, _) = home_world(state, enemy);
+    state["fleets"][center.to_string()] = json!({});
+    put(state, center, seat, (1, 0, 1));
+    let mut both = Both::new(&snapshot);
+    let before = both.ours.prestige(seat);
+    both.step("Genesis Charter captures", move |a| {
+        kind(a) == "colonize"
+            && a["card"] == "genesisCharter-900"
+            && a["coord"] == center.to_string()
+    });
+    let rules = Ruleset::standard();
+    let Gives::Colonize { prestige, .. } = rules.design(DesignKind::GenesisCharter).gives else {
+        panic!("Genesis Charter colonizes")
+    };
+    assert_eq!(both.ours.site(center).unwrap().owner, Some(seat));
+    assert_eq!(
+        both.ours.prestige(seat),
+        before + rules.numbers.colony_prestige + prestige
+    );
 }
 
 /// A JavaScript card object, as `makeCard` writes one.

@@ -315,6 +315,54 @@ fn a_changed_hand_size_reaches_the_printed_step_and_the_engine_with_nothing_else
 }
 
 #[test]
+fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_game_end_with_nothing_else_edited()
+ {
+    use heirs_rules::{Card, HeldCard};
+    let standard = Ruleset::standard();
+    let mut changed = standard.clone();
+    changed.numbers.victory_target = 12;
+    changed.numbers.colony_prestige = 4;
+    let before = render(&standard).unwrap();
+    let after = render(&changed).unwrap();
+    assert!(before.contains("Score Prestige: 3 for each Colony while you hold it"));
+    assert!(after.contains("Score Prestige: 4 for each Colony while you hold it"));
+    assert!(before.contains("The target is chosen when the game is created, 30 unless"));
+    assert!(after.contains("The target is chosen when the game is created, 12 unless"));
+
+    // And a new table plays to it: three Colonies reach it, and the game ends when
+    // the round does, drawing no hand.
+    let mut game = Game::new(changed, 1);
+    assert_eq!(game.target, 12);
+    for (i, q) in [0, 3, 6].into_iter().enumerate() {
+        game.sites.insert(
+            Hex::new(q, 0),
+            Site {
+                cluster: i,
+                resource: None,
+                owner: Some(0),
+                colony: true,
+                building: None,
+                conquest: Some(false),
+                original_founder: Some(0),
+                relic: false,
+            },
+        );
+    }
+    game.players[0].deck = (0..9)
+        .map(|i| HeldCard {
+            id: format!("card-{i}"),
+            card: Card::Other,
+        })
+        .collect();
+    assert_eq!(game.prestige(0), 12);
+    game.command(0, CommandKind::Pass, None).unwrap();
+    game.command(0, CommandKind::FinishBuy, None).unwrap();
+    assert_eq!(game.winner, Some(0));
+    assert_eq!(game.round.number, 1);
+    assert!(game.players[0].hand.is_empty());
+}
+
+#[test]
 fn a_changed_harvester_yield_reaches_the_printed_rules_and_production_with_nothing_else_edited() {
     use heirs_rules::{Building, Resource, Resources};
     let standard = Ruleset::standard();
@@ -420,6 +468,79 @@ fn a_changed_hull_and_tactic_reach_the_printed_rules_and_the_battle_with_nothing
         game.last_battle.map(|r| r.outcome),
         Some(Outcome::Retreated(from))
     );
+}
+
+#[test]
+fn a_changed_phoenix_recovery_reaches_the_printed_rule_and_the_battle_with_nothing_else_edited() {
+    use heirs_rules::{
+        Building, Card, Choice, Cluster, HeldCard, Relic, Role, Stage, TacticKind, Units,
+    };
+    let standard = Ruleset::standard();
+    let mut changed = standard.clone();
+    changed.numbers.phoenix_ships = 1;
+    let before = render(&standard).unwrap();
+    let after = render(&changed).unwrap();
+    assert!(before.contains("play it to rebuild up to 3 ships your side lost"));
+    assert!(after.contains("play it to rebuild up to 1 ships your side lost"));
+
+    // And the engine rebuilds no more: three Fleets destroy two defending Fleets,
+    // whose faction holds Phoenix Crucible and a Shipyard on a moon.
+    let mut game = Game::new(changed, 2);
+    let (from, to, moon) = (Hex::new(0, 0), Hex::new(1, 0), Hex::new(5, 0));
+    game.clusters.push(Cluster {
+        center: moon,
+        moon: true,
+        surveyed_by: vec![1],
+        located_by: vec![],
+    });
+    game.sites.insert(
+        moon,
+        Site {
+            cluster: 0,
+            resource: None,
+            owner: Some(1),
+            colony: false,
+            building: Some(Building::Shipyard),
+            conquest: Some(false),
+            original_founder: None,
+            relic: false,
+        },
+    );
+    let fleets = |fleet| Units {
+        fleet,
+        ..Units::default()
+    };
+    game.units.insert((from, 0), fleets(3));
+    game.units.insert((to, 1), fleets(2));
+    game.players[0].hand.push(HeldCard {
+        id: "move-1".into(),
+        card: Card::Move,
+    });
+    game.players[1].hand.push(HeldCard {
+        id: "phoenix-1".into(),
+        card: Card::Relic(Relic::PhoenixCrucible),
+    });
+    let play = game
+        .legal_orders(0)
+        .into_iter()
+        .find(|p| p.hex == to && p.group.is_some_and(|g| g.units == fleets(3)))
+        .unwrap();
+    game.play(0, &play).unwrap();
+    use TacticKind::ConcentratedFire as Fire;
+    while game.battle().stage == Stage::Volleys {
+        game.choose(0, &Choice::Commit(Fire)).unwrap();
+        game.choose(1, &Choice::Commit(Fire)).unwrap();
+    }
+    assert!(!game.battle().side(Role::Defender).alive());
+    let rebuilt: Vec<Units> = game
+        .legal_choices(1)
+        .into_iter()
+        .filter_map(|c| match c {
+            Choice::Phoenix { units, .. } => Some(units),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rebuilt, [fleets(1)]);
 }
 
 #[test]

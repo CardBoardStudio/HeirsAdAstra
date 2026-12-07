@@ -3,8 +3,8 @@
 //! (`prototypes/galactic-reach/app.js`, or `adapter.js` where it says so); the
 //! comment names it.
 use crate::{
-    Card, CommandKind, Cost, Gives, HeldCard, Hex, Numbers, Order, OrderKind, Resource, Resources,
-    Ruleset, Seat, StepKind, TacticKind, Targets,
+    Card, CommandKind, Cost, Gives, HeldCard, Hex, Numbers, Order, OrderKind, Relic, Resource,
+    Resources, Ruleset, Seat, StepKind, TacticKind, Targets,
 };
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
@@ -136,6 +136,14 @@ impl Unit {
             Unit::Settler => units.settler,
             Unit::Explorer => units.explorer,
             Unit::Fleet => units.fleet,
+        }
+    }
+    /// Most of it one faction may have on the map (`canPlaceShip`).
+    pub fn limit(self, n: &Numbers) -> u32 {
+        match self {
+            Unit::Settler => n.settler_limit,
+            Unit::Explorer => n.explorer_limit,
+            Unit::Fleet => n.fleet_limit,
         }
     }
     /// How far it moves (`SHIP_STATS[type].move`).
@@ -383,6 +391,30 @@ pub enum Choice {
     Escape { to: Hex, explorers: u32 },
     /// Commit this tactic for the volley (`combat_tactic`).
     Commit(TacticKind),
+    /// In the opening or after-battle window, carry on without playing a relic
+    /// (`combat_continue`).
+    CarryOn,
+    /// Crown of the Usurper: take an enemy Fleet (`combat_relic`, `crown`).
+    Crown { card: String },
+    /// Eclipse Regalia: take one copy of this enemy tactic (`combat_relic`,
+    /// `eclipse`).
+    Eclipse { card: String, tactic: TacticKind },
+    /// Horizon Sail in defence: summon this group to the battle hex
+    /// (`combat_relic`, `horizon`).
+    Reinforce {
+        card: String,
+        from: Hex,
+        units: Units,
+    },
+    /// War-Song of the Hollow Stars: recover this used tactic (`combat_relic`,
+    /// `warsong`).
+    WarSong { card: String, tactic: TacticKind },
+    /// The Silent Hour: no damage to this side in the next volley (`combat_relic`,
+    /// `silent`).
+    Silence { card: String },
+    /// Phoenix Crucible: rebuild these lost ships at this Shipyard
+    /// (`combat_relic`, `phoenix`).
+    Phoenix { card: String, to: Hex, units: Units },
     /// Convert a level I starter from its hand (`resource`).
     Convert { card: String },
     /// Give the bank resources of one kind for one of another (`bank_trade`).
@@ -565,14 +597,26 @@ pub struct Side {
     pub pieces: Vec<Piece>,
     /// The copies of each tactic it may still commit this battle (`hands`).
     pub tactics: BTreeMap<TacticKind, u32>,
-    /// The tactics it has revealed, in order (`played`).
+    /// The tactics it has revealed, in order (`played`), a tactic War-Song of the
+    /// Hollow Stars recovered and replayed included.
     pub played: Vec<TacticKind>,
+    /// The tactics it has revealed and not recovered (`used`): what War-Song of the
+    /// Hollow Stars may recover.
+    pub used: Vec<TacticKind>,
     /// This volley's tactic, once committed (`commitments`).
     pub committed: Option<Commitment>,
+    /// Whether its opening window is closed: it has carried on, or had no opening
+    /// relic to play (`relicDone`).
+    pub relics_done: bool,
     /// Whether it has stayed or escaped (`escapeDone`).
     pub escape_done: bool,
     /// Explorers it moved out of the battle (`escapedUnits`).
     pub escaped: u32,
+    /// Whether The Silent Hour spares it all damage in the next volley (`silent`).
+    pub silent: bool,
+    /// Whether its after-battle window is closed: it has carried on, played Phoenix
+    /// Crucible, or had nothing to play (`aftermathDone`).
+    pub aftermath_done: bool,
 }
 
 impl Side {
@@ -582,9 +626,13 @@ impl Side {
             pieces: vec![],
             tactics: BTreeMap::new(),
             played: vec![],
+            used: vec![],
             committed: None,
+            relics_done: false,
             escape_done: false,
             escaped: 0,
+            silent: false,
+            aftermath_done: false,
         }
     }
     /// Whether any of its pieces is still in the battle.
@@ -593,14 +641,19 @@ impl Side {
     }
 }
 
-/// Where a battle stands (`stage`). Battle relics' opening and aftermath windows are
-/// not ported: a battle passes through them at once.
+/// Where a battle stands (`stage`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
-    /// The attacker, then the defender, may escape with Explorers.
+    /// The attacker, then the defender, may play opening relics (`opening`).
+    Opening,
+    /// The attacker, then the defender, may escape with Explorers (`escape`).
     Escapes,
-    /// Each side commits a tactic for the next volley.
+    /// Each side commits a tactic for the next volley, and may first play a volley
+    /// relic (`tactic`).
     Volleys,
+    /// The battle is decided: the attacker, then the defender, may play an
+    /// after-battle relic before play resumes (`aftermath`).
+    Aftermath,
 }
 
 /// What completes the action that started a battle, once the battle is over.
@@ -630,6 +683,9 @@ pub struct Battle {
     /// What completes the action that started the battle. `None` while the action
     /// has not said, and for a battle this crate did not start.
     pub then: Option<Then>,
+    /// How the battle ended, once it has, while the after-battle window is open
+    /// (`outcome`).
+    pub outcome: Option<Outcome>,
 }
 
 impl Battle {
@@ -710,6 +766,12 @@ pub struct Game {
     pub pending_build: Option<(Seat, String)>,
     /// A Prismatic Reservoir being drafted (`pendingRelic`). Play waits for it.
     pub draft: Option<Draft>,
+    /// The table's Prestige target (`victoryTarget`), chosen when the game is
+    /// created. Setup is not ported, so whoever deals the table sets it; a new table
+    /// plays to the number `victory_target`.
+    pub target: u32,
+    /// The faction that won, once the game has ended (`winner`).
+    pub winner: Option<Seat>,
     /// The state of this crate's own shuffle. The JavaScript engine shuffles from
     /// the table's hidden random stream instead, so a reshuffled deck's order is
     /// this crate's own.
@@ -731,6 +793,7 @@ impl Game {
             ..Player::default()
         };
         let modules = rules.numbers.module_supply;
+        let target = rules.numbers.victory_target;
         Self {
             rules,
             players: vec![player; players],
@@ -757,6 +820,8 @@ impl Game {
             relics: Relics::default(),
             pending_build: None,
             draft: None,
+            target,
+            winner: None,
             seed: 0x9E37_79B9_7F4A_7C15,
             next_card: 0,
             turns_begun: 0,
@@ -961,12 +1026,13 @@ impl Game {
         self.battle = Some(Battle {
             hex,
             origin,
-            stage: Stage::Escapes,
+            stage: Stage::Opening,
             volleys: 0,
             attacker: Side::new(seat),
             defender: Side::new(defender),
             decisive: None,
             then: None,
+            outcome: None,
         });
         self.run(StepKind::Battle);
     }
@@ -1032,17 +1098,20 @@ impl Game {
         side.tactics = tactics;
     }
 
-    /// `combatActor`: the seat whose decision the battle waits for. In the escapes,
-    /// the attacker and then the defender, until each has stayed or escaped; in the
-    /// volleys, the attacker and then the defender, until each has committed.
+    /// `combatActor`: the seat whose decision the battle waits for: the attacker
+    /// and then the defender, in the opening window until each has closed it, in the
+    /// escapes until each has stayed or escaped, in the volleys until each has
+    /// committed, and after the battle until each has closed that window.
     pub fn battle_actor(&self) -> Option<Seat> {
         let battle = self.battle.as_ref()?;
         Role::BOTH
             .into_iter()
             .map(|role| battle.side(role))
             .find(|side| match battle.stage {
+                Stage::Opening => !side.relics_done,
                 Stage::Escapes => !side.escape_done,
                 Stage::Volleys => side.committed.is_none(),
+                Stage::Aftermath => !side.aftermath_done,
             })
             .map(|side| side.seat)
     }
@@ -1158,6 +1227,7 @@ impl Game {
             *copies = copies.saturating_sub(1);
         }
         side.played.push(tactic);
+        side.used.push(tactic);
         tactic
     }
 
@@ -1422,10 +1492,9 @@ impl Game {
         lost
     }
 
-    /// Whether the game has ended. Scoring and victory are not ported, so no game
-    /// ends.
+    /// Whether the game has ended: a faction has won (`state.winner`).
     pub fn game_over(&self) -> bool {
-        false
+        self.winner.is_some()
     }
 
     /// The seat's hand and cards in play go to its discard (`cleanupRound`).
@@ -1466,12 +1535,7 @@ impl Game {
 
     /// Prestige from held Colonies (part of `prestigeBreakdown`).
     pub fn colony_prestige(&self, seat: Seat) -> u32 {
-        let colonies = self
-            .sites
-            .values()
-            .filter(|s| s.owner == Some(seat) && s.colony)
-            .count() as u32;
-        colonies * self.n().colony_prestige
+        self.colonies(seat) * self.n().colony_prestige
     }
 
     /// Removes one of the seat's units from the hex, and the group once it is empty.
@@ -2467,6 +2531,291 @@ impl Game {
         self.relocate(owner, Group { from, units }, to);
         self.survey(to, owner);
         self.attack_if_hostile(to, owner, from);
+    }
+}
+
+/// Battle relics: played from a side's regular hand in a battle's opening window,
+/// before a volley, or after the battle (`battleRelicActions`, `useBattleRelic`).
+impl Game {
+    /// The ids of the seat's cards of this relic in hand.
+    fn relics_held(&self, seat: Seat, relic: Relic) -> Vec<String> {
+        self.players[seat]
+            .hand
+            .iter()
+            .filter(|h| h.card == Card::Relic(relic))
+            .map(|h| h.id.clone())
+            .collect()
+    }
+
+    /// The side the seat fights on in the battle.
+    fn side_of(&self, seat: Seat) -> Role {
+        self.battle().role_of(seat).expect("the seat fights")
+    }
+
+    /// The relics a side may play in the opening window, while it is open, whoever's
+    /// decision the battle waits for: Crown of the Usurper, with an enemy Fleet still
+    /// fighting and room for one more Fleet on the hex and on the map; Eclipse
+    /// Regalia, for each tactic the enemy still holds; and for the defender, Horizon
+    /// Sail, for each group of its units within reach that the hex has room for.
+    pub fn opening_relics(&self, role: Role) -> Vec<Choice> {
+        let battle = self.battle();
+        let side = battle.side(role);
+        if battle.stage != Stage::Opening || side.relics_done {
+            return vec![];
+        }
+        let (n, seat, hex) = (self.n(), side.seat, battle.hex);
+        let enemy = battle.side(role.other());
+        let mut choices = vec![];
+        let enemy_fleet = enemy
+            .pieces
+            .iter()
+            .any(|p| p.kind == PieceKind::Fleet && p.alive());
+        let room = self.count(seat, Unit::Fleet) < n.fleet_limit
+            && self.units(hex, seat).fleet < n.fleets_per_hex;
+        if enemy_fleet && room {
+            for card in self.relics_held(seat, Relic::CrownOfTheUsurper) {
+                choices.push(Choice::Crown { card });
+            }
+        }
+        for card in self.relics_held(seat, Relic::EclipseRegalia) {
+            for (&tactic, &copies) in &enemy.tactics {
+                if copies > 0 {
+                    choices.push(Choice::Eclipse {
+                        card: card.clone(),
+                        tactic,
+                    });
+                }
+            }
+        }
+        if role == Role::Defender {
+            for card in self.relics_held(seat, Relic::HorizonSail) {
+                for (&(from, owner), units) in &self.units {
+                    if owner != seat || from == hex || from.distance(hex) > n.horizon_reach {
+                        continue;
+                    }
+                    for units in units.groups() {
+                        if self.units(hex, seat).fleet + units.fleet <= n.fleets_per_hex {
+                            choices.push(Choice::Reinforce {
+                                card: card.clone(),
+                                from,
+                                units,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        choices
+    }
+
+    /// The relics a side may play before it commits a volley's tactic: War-Song of
+    /// the Hollow Stars, for each tactic it has used and not recovered; and The
+    /// Silent Hour, once a volley.
+    pub fn volley_relics(&self, role: Role) -> Vec<Choice> {
+        let battle = self.battle();
+        let side = battle.side(role);
+        if battle.stage != Stage::Volleys || side.committed.is_some() {
+            return vec![];
+        }
+        let mut used = side.used.clone();
+        used.sort();
+        used.dedup();
+        let mut choices = vec![];
+        for card in self.relics_held(side.seat, Relic::WarSongOfTheHollowStars) {
+            for &tactic in &used {
+                choices.push(Choice::WarSong {
+                    card: card.clone(),
+                    tactic,
+                });
+            }
+        }
+        if !side.silent {
+            for card in self.relics_held(side.seat, Relic::TheSilentHour) {
+                choices.push(Choice::Silence { card });
+            }
+        }
+        choices
+    }
+
+    /// The relics a side may play after the battle, while that window is open:
+    /// Phoenix Crucible, rebuilding at one of its Shipyards free of enemies up to
+    /// `phoenix_ships` of the ships it lost in the battle, within its unit limits and
+    /// the Fleets the Shipyard's hex has room for.
+    pub fn aftermath_relics(&self, role: Role) -> Vec<Choice> {
+        let battle = self.battle();
+        let side = battle.side(role);
+        if battle.stage != Stage::Aftermath || side.aftermath_done {
+            return vec![];
+        }
+        let (n, seat) = (self.n(), side.seat);
+        let most = |unit: Unit| {
+            let lost = side
+                .pieces
+                .iter()
+                .filter(|p| p.kind == PieceKind::of(unit) && !p.alive())
+                .count() as u32;
+            let room = unit.limit(n).saturating_sub(self.count(seat, unit));
+            n.phoenix_ships.min(lost).min(room)
+        };
+        let [settlers, explorers, fleets] = Unit::ALL.map(most);
+        let yards: Vec<Hex> = self
+            .sites
+            .iter()
+            .filter(|&(&hex, site)| {
+                site.owner == Some(seat)
+                    && site.building == Some(Building::Shipyard)
+                    && !self.hostile(hex, seat)
+            })
+            .map(|(&hex, _)| hex)
+            .collect();
+        let mut choices = vec![];
+        for card in self.relics_held(seat, Relic::PhoenixCrucible) {
+            for &to in &yards {
+                for fleet in 0..=fleets {
+                    for explorer in 0..=explorers {
+                        for settler in 0..=settlers {
+                            let units = Units {
+                                settler,
+                                explorer,
+                                fleet,
+                            };
+                            let room = self.units(to, seat).fleet + fleet <= n.fleets_per_hex;
+                            if (1..=n.phoenix_ships).contains(&units.total()) && room {
+                                choices.push(Choice::Phoenix {
+                                    card: card.clone(),
+                                    to,
+                                    units,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        choices
+    }
+
+    /// Crown of the Usurper: the first enemy Fleet still fighting changes sides, and
+    /// each side's units on the hex follow its pieces (`syncCombatPieces`).
+    pub fn crown(&mut self, seat: Seat) {
+        let role = self.side_of(seat);
+        let battle = self.battle_mut();
+        let enemy = &mut battle.side_mut(role.other()).pieces;
+        let at = enemy
+            .iter()
+            .position(|p| p.kind == PieceKind::Fleet && p.alive())
+            .expect("an enemy Fleet to take");
+        let fleet = enemy.remove(at);
+        battle.side_mut(role).pieces.push(fleet);
+        self.remove_destroyed(role.other());
+        self.remove_destroyed(role);
+    }
+
+    /// Eclipse Regalia: one copy of an enemy tactic is the seat's side's for the
+    /// battle.
+    pub fn eclipse(&mut self, seat: Seat, tactic: TacticKind) {
+        let role = self.side_of(seat);
+        let battle = self.battle_mut();
+        if let Some(copies) = battle.side_mut(role.other()).tactics.get_mut(&tactic) {
+            *copies = copies.saturating_sub(1);
+        }
+        *battle.side_mut(role).tactics.entry(tactic).or_default() += 1;
+    }
+
+    /// Horizon Sail in defence: the group leaves its hex for the battle hex, where
+    /// each of its units defends as a piece. It surveys nothing.
+    pub fn reinforce(&mut self, seat: Seat, from: Hex, units: Units) {
+        let n = *self.n();
+        let (role, hex) = (self.side_of(seat), self.battle().hex);
+        self.relocate(seat, Group { from, units }, hex);
+        let pieces = &mut self.battle_mut().side_mut(role).pieces;
+        for unit in Unit::ALL {
+            let kind = PieceKind::of(unit);
+            for _ in 0..unit.get(&units) {
+                pieces.push(Piece {
+                    kind,
+                    hull: kind.hull(&n, role),
+                    damage: 0,
+                });
+            }
+        }
+        self.remove_destroyed(role);
+    }
+
+    /// War-Song of the Hollow Stars: one used tactic returns to the side's hand for
+    /// the battle. It stays among the tactics played, so a decisive victory scores
+    /// it again if it is replayed.
+    pub fn war_song(&mut self, seat: Seat, tactic: TacticKind) {
+        let role = self.side_of(seat);
+        let side = self.battle_mut().side_mut(role);
+        if let Some(at) = side.used.iter().position(|&t| t == tactic) {
+            side.used.remove(at);
+        }
+        *side.tactics.entry(tactic).or_default() += 1;
+    }
+
+    /// The Silent Hour: the next volley deals the seat's side no damage.
+    pub fn silence(&mut self, seat: Seat) {
+        let role = self.side_of(seat);
+        self.battle_mut().side_mut(role).silent = true;
+    }
+
+    /// Phoenix Crucible: the ships join the seat's units at its Shipyard, which
+    /// neither commissions nor surveys, and its after-battle window closes.
+    pub fn phoenix(&mut self, seat: Seat, to: Hex, units: Units) {
+        let arrived = self.units.entry((to, seat)).or_default();
+        for unit in Unit::ALL {
+            *unit.of(arrived) += unit.get(&units);
+        }
+        let role = self.side_of(seat);
+        self.battle_mut().side_mut(role).aftermath_done = true;
+    }
+}
+
+/// Scoring and victory.
+impl Game {
+    /// `calculatePrestige`: the seat's Prestige, from its Colonies, the relics it
+    /// excavated, its decisive victories and what its cards printed
+    /// (`prestigeBreakdown`).
+    pub fn prestige(&self, seat: Seat) -> u32 {
+        self.colony_prestige(seat)
+            + self.relic_prestige(seat)
+            + self.combat_prestige(seat)
+            + self.players[seat].card_prestige
+    }
+
+    /// The Colonies the seat holds (`colonyPlanets`).
+    pub fn colonies(&self, seat: Seat) -> u32 {
+        self.sites
+            .values()
+            .filter(|s| s.owner == Some(seat) && s.colony)
+            .count() as u32
+    }
+
+    /// What ranks the seat at the end of a round (`finishRound`, `standings` in
+    /// `adapter.js`): its Prestige, then its Colonies, then its stored resources
+    /// (`totalResources`), the higher the better.
+    pub fn standing(&self, seat: Seat) -> (u32, u32, u32) {
+        let stored = self.players[seat].resources.total();
+        (self.prestige(seat), self.colonies(seat), stored)
+    }
+
+    /// The seat's place in the standings (`standings` in `adapter.js`): one more
+    /// than the factions that stand above it, so factions that tie share a place.
+    pub fn rank(&self, seat: Seat) -> usize {
+        let standing = self.standing(seat);
+        1 + self
+            .seats()
+            .filter(|&other| self.standing(other) > standing)
+            .count()
+    }
+
+    /// `finishRound`: of the factions at or past the target, the one that stands
+    /// highest, the earliest seat on a tie; none if nobody has reached it.
+    pub fn victor(&self) -> Option<Seat> {
+        self.seats()
+            .filter(|&seat| self.prestige(seat) >= self.target)
+            .min_by_key(|&seat| (Reverse(self.standing(seat)), seat))
     }
 }
 
