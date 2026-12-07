@@ -2055,6 +2055,49 @@ fn the_market_deals_three_rows_by_total_price() {
 }
 
 #[test]
+fn every_other_card_is_cheap() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    step_says(
+        StepKind::Market,
+        &format!(
+            "Every other card is Cheap: below {}, with less than {} of each resource",
+            n.moderate_price, n.moderate_single
+        ),
+    );
+    // Below the Moderate total with less than the Moderate amount of each resource,
+    // whatever the total: not only the price every Cheap design has.
+    let below = n.moderate_price - 1;
+    let spread = Cost::FREE.matter(2).energy(2).life(below - 4);
+    assert_eq!(spread.total(), below);
+    assert_eq!(rules.row(&spread), Row::Cheap);
+    assert_eq!(
+        rules.row(&Cost::FREE.data(n.moderate_single - 1)),
+        Row::Cheap
+    );
+    assert_eq!(
+        rules.row(&Cost::FREE.data(n.moderate_single)),
+        Row::Moderate
+    );
+    assert_eq!(rules.row(&Cost::FREE), Row::Cheap);
+
+    // rulebook.html#market-tiers says so, and that each Cheap design costs the same.
+    let cheap: BTreeSet<u32> = rules
+        .designs
+        .iter()
+        .filter(|d| rules.row(&d.cost) == Row::Cheap)
+        .map(|d| d.cost.total())
+        .collect();
+    let [price] = cheap.into_iter().collect::<Vec<_>>()[..] else {
+        panic!("every Cheap design costs the same");
+    };
+    assert!(RULEBOOK.contains(&format!(
+        "<tr><th>Cheap</th><td>Below {}, with less than {} of each resource (each of its designs costs {price})</td>",
+        n.moderate_price, n.moderate_single
+    )));
+}
+
+#[test]
 fn buying_a_card_pays_its_price_and_refills_its_slot_from_its_row() {
     let rules = Ruleset::standard();
     deal_says(

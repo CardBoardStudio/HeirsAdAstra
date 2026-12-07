@@ -436,8 +436,9 @@ crate::steps! {
     /// own deck, and each deals from its deck until it shows {market_slots} face-up
     /// cards. A card's row is set by its total printed price: {expensive_price} or
     /// more is Expensive; {moderate_price} or more, or at least {moderate_single} of
-    /// one resource, is Moderate. A discount changes what you pay, never a card's
-    /// row.
+    /// one resource, is Moderate. Every other card is Cheap: below {moderate_price},
+    /// with less than {moderate_single} of each resource. A discount changes what you
+    /// pay, never a card's row.
     Market {
         section: "market-tiers",
         chapter: Chapter::Market,
