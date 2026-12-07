@@ -620,7 +620,7 @@ fn a_hostile_hex_stops_a_move_and_starts_a_battle() {
     );
     says(
         OrderKind::Move,
-        "It may cross or stop on a hex another faction only owns",
+        "A group may cross or stop on a hex another faction only owns",
     );
 
     // In a straight line, the only two-step route runs through the middle hex.
@@ -657,6 +657,28 @@ fn a_hostile_hex_stops_a_move_and_starts_a_battle() {
         );
         assert!(can_move(&game, "move-1", start, fleets(1), middle));
     }
+}
+
+#[test]
+fn a_group_may_leave_a_hostile_hex_it_starts_on() {
+    says(
+        OrderKind::Move,
+        "A group that starts its move on a hostile hex may leave it",
+    );
+    let mut game = moving_table();
+    let away = SPACE.neighbours()[0];
+    let past = Hex::new(2 * away.q - SPACE.q, 2 * away.r - SPACE.r);
+    place(&mut game, SPACE, 0, fleets(1));
+    place(&mut game, SPACE, 1, fleets(1));
+    assert!(game.hostile(SPACE, 0));
+    assert!(can_move(&game, "move-1", SPACE, fleets(1), past), "leaves");
+    assert!(
+        can_move(&game, "move-1", SPACE, fleets(1), SPACE),
+        "or stays and fights"
+    );
+    make_move(&mut game, "move-1", SPACE, fleets(1), past);
+    assert_eq!(game.units(past, 0), fleets(1));
+    assert!(game.battles.is_empty());
 }
 
 #[test]
@@ -896,6 +918,7 @@ fn the_canonical_rulebook_states_the_same_movement() {
         "<strong>Speed:</strong> Settlers move {}, Fleets {}, Explorers {}. Each hex step costs {} movement. Move II adds {},",
         n.settler_speed, n.fleet_speed, n.explorer_speed, n.step_cost, n.move_two_bonus
     ));
+    says("A group that starts its move on a hostile hex may leave it.".into());
     // #corner-portals, and the Move card's own text.
     says(format!(
         "<strong>Crossing costs {} movement</strong>",

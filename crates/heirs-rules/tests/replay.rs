@@ -762,7 +762,8 @@ fn play_both(snapshot: &Value, seat: usize, listed: &Listed) {
 }
 
 /// Rules #movement and #corner-portals where the recorded games rarely go: Move II,
-/// crossing the corner portal, a hostile exit, and the Fleets one hex may hold.
+/// crossing the corner portal, leaving a hostile hex, a hostile exit, and the
+/// Fleets one hex may hold.
 /// Checked on the JavaScript engine itself, resumed from a dealt table with that
 /// position set up, against this crate.
 #[test]
@@ -781,8 +782,10 @@ fn moves_through_the_corner_portal_agree_in_both_engines() {
         );
         Value::Object(groups)
     };
-    // An Explorer one step from entrance (-10,8).
+    // An Explorer one step from entrance (-10,8), on a hex an enemy Fleet makes
+    // hostile: it may leave.
     state["fleets"]["-9,7"] = group(seat, 0, 1, 0);
+    state["fleets"]["-9,7"][enemy.to_string()] = json!({"settler": 0, "explorer": 0, "fleet": 1});
     // A Settler and three Fleets on entrance (-7,10), beside three more Fleets.
     state["fleets"]["-7,10"] = group(seat, 1, 0, 3);
     state["fleets"]["-6,9"] = group(seat, 0, 0, 3);
@@ -829,8 +832,9 @@ fn moves_through_the_corner_portal_agree_in_both_engines() {
         // Three Fleets cannot join three; two can.
         (order("move-900", "-6,9", "-7,10", (0, 0, 3)), false),
         (order("move-900", "-6,9", "-7,10", (0, 0, 2)), true),
-        // A group may stay.
+        // A group may stay; on its hostile hex, the Explorer stays to fight.
         (order("move-900", "-7,10", "-7,10", (1, 0, 3)), true),
+        (order("move-900", "-9,7", "-9,7", explorer), true),
     ];
     for (listed, legal) in expected {
         assert_eq!(js.contains(&listed), legal, "{listed:?}");

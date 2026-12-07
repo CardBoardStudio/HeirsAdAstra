@@ -189,9 +189,10 @@ crate::orders! {
     /// also stay where it is, using no movement.
     ///
     /// A hex with enemy ships or an enemy Shipyard is hostile. The group may end its
-    /// move there, which starts a battle, but never moves through it. It may cross or
-    /// stop on a hex another faction only owns, and pass through your own ships, but
-    /// at most {fleets_per_hex} of your Fleets may share the hex where it stops.
+    /// move there, which starts a battle, but never moves through it. A group that
+    /// starts its move on a hostile hex may leave it. A group may cross or stop on a
+    /// hex another faction only owns, and pass through your own ships, but at most
+    /// {fleets_per_hex} of your Fleets may share the hex where it stops.
     ///
     /// Ending a move on a world or moon surveys it for everyone. Movement must be
     /// your turn's only action: play it first, and your turn ends after it. You
