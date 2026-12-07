@@ -1978,7 +1978,13 @@ fn shared_tables_resume_exactly_on_current_rules() {
     let mut agents: Vec<Box<dyn PlayerAgent<GalacticReach>>> = (0..4)
         .map(|i| historical_fixture(Strategy::Economy, [i; 32]))
         .collect();
+    let snapshot = |g: &GalacticReach| {
+        g.extend_deadline(SHARED_STEP);
+        g.snapshot().unwrap()
+    };
     let mut step = |g: &mut GalacticReach| {
+        // Each command has the service's request budget, not a whole-replay clock.
+        g.extend_deadline(SHARED_STEP);
         let seat = g.active_seat().unwrap();
         let legal = g.legal_actions(seat);
         let pick = agents[seat].select_action(&g.observe(seat).unwrap(), &legal);
@@ -1988,7 +1994,7 @@ fn shared_tables_resume_exactly_on_current_rules() {
     for _ in 0..120 {
         step(&mut game);
     }
-    let text = game.snapshot().unwrap();
+    let text = snapshot(&game);
     let mut next = log.borrow().len();
     let replay = log.clone();
     let mut resumed = GalacticReach::shared_on(rules, &seats, 20, Some(&text), move |n, _| {
@@ -1999,18 +2005,19 @@ fn shared_tables_resume_exactly_on_current_rules() {
     })
     .unwrap();
     assert_eq!(
-        resumed.snapshot().unwrap(),
+        snapshot(&resumed),
         text,
         "resumed snapshot is identical"
     );
     for _ in 0..150 {
         let action = step(&mut game);
+        resumed.extend_deadline(SHARED_STEP);
         let seat = resumed.active_seat().unwrap();
         resumed.apply_action(seat, action).unwrap();
     }
     assert_eq!(
-        resumed.snapshot().unwrap(),
-        game.snapshot().unwrap(),
+        snapshot(&resumed),
+        snapshot(&game),
         "plays on identically"
     );
 }
