@@ -367,6 +367,10 @@ crate::steps! {
     /// faction whose turn it is. It waits while a battle is fought, a second build is
     /// open, a Prismatic Reservoir is drafted or the game has ended, and while a trade
     /// offer needs your answer.
+    /// On an Operations turn the table also waits when a bank exchange could pay for
+    /// an order or relic you could then play. Posting or withdrawing a trade offer,
+    /// discarding, and a bank exchange that pays for none of them never hold the
+    /// turn open.
     ///
     /// If no Operations card or conversion can be played, the table passes you to
     /// Buy, even if unusable cards remain in hand. Relevant resource choices stay

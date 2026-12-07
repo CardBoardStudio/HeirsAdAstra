@@ -5849,6 +5849,34 @@ fn a_buy_turn_with_a_choice_waits() {
 }
 
 #[test]
+fn a_bank_exchange_that_pays_for_an_order_holds_the_turn_open() {
+    let sentences = [
+        "On an Operations turn the table also waits when a bank exchange could pay for an order or relic you could then play.",
+        "Posting or withdrawing a trade offer, discarding, and a bank exchange that pays for none of them never hold the turn open.",
+    ];
+    for sentence in sentences {
+        assert!(RULEBOOK.contains(sentence), "rulebook.html: {sentence:?}");
+        step_says(StepKind::AutomaticTurn, sentence);
+    }
+    // A Construct II and a held Colony, one Data short of a Harvester.
+    let n = Ruleset::standard().numbers;
+    let harvester = cost(OrderKind::BuildHarvester);
+    let mut game = table();
+    game.players[0].hand.clear();
+    hold(&mut game, 0, Card::ConstructTwo, "construct-2");
+    own(&mut game, CENTER, 0, true, None);
+    game.players[0].resources = harvester.data(0).matter(harvester.matter + n.bank_rate);
+    assert!(game.legal_orders(0).is_empty());
+    assert_eq!(automatic(&game, 0), None, "Matter to the bank pays for it");
+    // One Matter fewer: an exchange is still open, but pays for nothing.
+    game.players[0].resources.matter -= 1;
+    let choices = game.legal_choices(0);
+    assert!(choices.iter().any(|c| matches!(c, Choice::Bank { .. })));
+    assert!(choices.iter().any(|c| matches!(c, Choice::Discard { .. })));
+    assert_eq!(automatic(&game, 0), Some(CommandKind::Pass));
+}
+
+#[test]
 fn bank_exchanges_are_planned_greedily_within_the_limits() {
     let n = Ruleset::standard().numbers;
     let mut game = Game::new(Ruleset::standard(), 1);
