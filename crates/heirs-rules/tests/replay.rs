@@ -1981,16 +1981,17 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
 /// One recorded game in which every ported order and turn command is played, but
 /// for Worldseed, and cards and Capacity Modules are bought, exchange cards,
 /// modules and every kind of market card played, relics probed and excavated, cards
-/// converted and resources traded with the bank. Seed 6 is the one of seeds 1-8
-/// whose game includes a Capture, and the one with the most battles; a rules change
-/// that alters the game's course can move it (the heavy test prints each seed's
-/// orders, battles and deals). The driver never upgrades, trashes, discards or
-/// offers a trade, so those are compared as legal choices at every decision, and
+/// converted and resources traded with the bank. Since a Shipyard built among enemy
+/// ships is attacked, seed 22 is the first game that does, with a Capture, an
+/// Excavate and battles; it ends after about 2,200 decisions. A rules
+/// change that alters the game's course can move it (the heavy test prints each
+/// seed's orders, battles and deals). The driver never upgrades, trashes, discards
+/// or offers a trade, so those are compared as legal choices at every decision, and
 /// played on resumed tables below, with Construct II and III, Move III and the
-/// relics seed 6 never excavates.
+/// relics seed 22 never excavates.
 #[test]
 fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
-    let agreed = compare(6, 2000);
+    let agreed = compare(22, 3000);
     println!("{agreed:?}");
     assert!(agreed.legal_sets > 0);
     assert!(agreed.turns > 0);
@@ -2407,7 +2408,7 @@ fn whole_match(seed: u8, decisions: usize) -> Match {
 
 /// Rules #setup, #cleanup-draw and #automatic-turns, and every rule a match
 /// reaches: a whole match, dealt in both engines from one seed and played to its
-/// end on each engine's own state. Seed 6 is the default replay's game.
+/// end on each engine's own state, here seed 6.
 #[test]
 fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
     let agreed = whole_match(6, 2000);
@@ -3603,6 +3604,67 @@ fn after_a_constructs_battle_the_turn_goes_on_in_both_engines() {
         building("construct-902", "harvester", harvester),
     );
     assert_eq!(both.ours.round.actions_taken, 2);
+}
+
+/// Rules #building and #combat: enemy ships on the hex attack a Shipyard built
+/// there at once, and it defends with the builder's units there; the Construct
+/// counts as one action once the battle is over, and the turn goes on. Checked on
+/// the JavaScript engine itself, resumed from a dealt table where an enemy Fleet
+/// sits on an empty hex of the seat's home world, against this crate: once with
+/// the seat's own Fleet there too, which with the Shipyard destroys the attacker,
+/// and once with the Shipyard alone, which the attacker destroys.
+#[test]
+fn a_shipyard_built_beside_enemy_ships_is_attacked_in_both_engines() {
+    for defended in [true, false] {
+        let (mut snapshot, seat) = dealt_with(&[
+            ("construct", "construct-901"),
+            ("construct", "construct-902"),
+        ]);
+        let enemy = (seat + 1) % 4;
+        let state = &mut snapshot["state"];
+        let (_, hexes) = home_world(state, seat);
+        let (yard, harvester) = (hexes[0], hexes[1]);
+        put(state, yard, enemy, (0, 0, 1));
+        if defended {
+            put(state, yard, seat, (0, 0, 1));
+        }
+        let mut both = Both::new(&snapshot);
+        both.step(
+            "a Shipyard beside an enemy Fleet",
+            building("construct-901", "starbase", yard),
+        );
+        let battle = both.ours.battle();
+        assert_eq!(
+            (battle.attacker.seat, battle.defender.seat),
+            (enemy, seat),
+            "the enemy Fleet attacks the new Shipyard"
+        );
+        if defended {
+            // 3 + 1 hits on the seat's Fleet; 3 + 3 + 1 destroy the enemy Fleet.
+            both.step("the enemy Fleet commits", committing(FIRE));
+            both.step("the Shipyard's owner commits", committing(FIRE));
+            assert_eq!(ended(&both), (Outcome::AttackersGone, Some(seat)));
+            assert_eq!(both.ours.site(yard).unwrap().owner, Some(seat));
+        } else {
+            // 3 + 1 - 2 hits, twice, destroy the Shipyard's 3 hull.
+            for _ in 0..2 {
+                both.step("the enemy Fleet commits", committing(FIRE));
+                both.step("the Shipyard's owner commits", committing(SCREEN));
+            }
+            assert_eq!(ended(&both), (Outcome::AttackerWon, None));
+            let site = both.ours.site(yard).unwrap();
+            assert_eq!((site.owner, site.building), (None, None));
+        }
+        assert_eq!(
+            (both.ours.round.active, both.ours.round.actions_taken),
+            (seat, 1),
+            "one action taken, and the turn goes on"
+        );
+        both.step(
+            "a Harvester on the same turn",
+            building("construct-902", "harvester", harvester),
+        );
+    }
 }
 
 /// Rules #combat: all your units on the hex attack, not only those the Move took.

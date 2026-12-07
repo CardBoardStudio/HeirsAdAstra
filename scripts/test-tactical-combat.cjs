@@ -199,7 +199,30 @@ for(const unit of ['settler','explorer'])for(const yard of [false,true]){
 {
  const g=fixture({d:{explorer:1}});g.s.planets['1,0']={owner:1,upgrade:'starbase',upgradeLevel:1,cluster:0};g.s.players[1].resources.energy=1;g.start();assert.equal(g.e.combatActor(),1);choose(g,{type:'combat_escape',destination:'2,0',amount:1});assert(g.s.pendingCombat);assert.equal(g.s.pendingCombat.defenderPieces[0].type,'starbase');assert.equal(g.s.pendingCombat.stage,'tactic');
 }
+// Rules #building: enemy ships attack a Shipyard built on their hex at once, and it defends
+// with the builder's units there; the Construct completes once the battle is over.
+for(const defended of [false,true]){
+ const g=fixture({a:{},d:{fleet:1}}),s=g.s;
+ s.planets['1,0']={name:'Test',type:'planet',owner:0,hasColony:false,upgrade:null,upgradeLevel:0,cluster:0};
+ if(defended)s.fleets['1,0'][0]={settler:0,explorer:0,fleet:1};
+ s.players[0].hand=[{key:'construct',id:'yard-construct',starter:true}];s.players[0].resources={matter:2,energy:2,biomass:0,data:1};
+ const a=g.adapter();a.applyAction(0,a.legalActions(0).find(x=>x.type==='build'&&x.coord==='1,0'&&x.kind==='starbase'));
+ const b=s.pendingCombat;assert(b,'Building the Shipyard starts a battle');
+ assert.deepEqual([b.attackerId,b.defenderId,b.origin],[1,0,'1,0'],'The enemy Fleet attacks from the hex');
+ assert.deepEqual(plain(b.defenderPieces.map(p=>p.type)),defended?['fleet','starbase']:['starbase']);
+ assert.equal(s.pendingBuildOrder?.playerId,0,'The Construct waits for the battle');
+ stays(g);volley(g);assert(!s.pendingCombat);assert.equal(s.lastCombat.attackerId,1);
+ if(defended){
+  assert.equal(s.planets['1,0'].upgrade,'starbase');assert.equal(s.planets['1,0'].owner,0);
+  assert(!s.fleets['1,0'][1],'3 + 3 + 1 hits destroy the attacking Fleet');assert.equal(s.lastCombat.prestigeWinner,0);
+ } else {
+  assert.equal(s.planets['1,0'].upgrade,null,'3 + 1 hits destroy the Shipyard');assert.equal(s.planets['1,0'].owner,null);
+  assert.equal(s.fleets['1,0'][1].fleet,1);assert.equal(s.lastCombat.prestigeWinner,null);
+ }
+ assert.equal(s.activePlayer,0,'The turn goes on');assert(!s.pendingBuildOrder);
+ assert(s.players[0].inPlay.some(c=>c.id==='yard-construct'));
+}
 // Old14.19 assets are a byte-for-byte archive of the previous release.
 const archived14Hashes={"app.js": "3d47c5cfb623a84781790ce8586bfba852eca308f360e0ecce959a5556d6aace", "adapter.js": "711b6584e86520b6c816a37d46df315386a84d09d3bbaf18d2691ad0d7662cd2", "index.html": "6e793ede4cdb28217e6ef8e940591a11c074b1a35e8bf6c8d1b7eafba00e1979", "styles.css": "da5262231b48446f5dc22cb55502ceaed6c764d2095d06a33fd29a88c9fe0004", "rulebook.html": "234c8050203b68327aae8270893bc7938700bc900564e12b8888f70f43df3c8b", "rulebook.css": "c89d7ff15fc902e2dda07d2ef54213e9ec09796a736c596dbc411c12fa5c1e5b", "replay.js": "b7b14140bd6c87aa41d73e2fa26d3f4c43b10168137f66afb7b7935428952c95"};
 for(const [asset,hash] of Object.entries(archived14Hashes))assert.equal(require('node:crypto').createHash('sha256').update(read(`crates/galactic-reach/rules/v14-${asset}`)).digest('hex'),hash);
-console.log('Tactical combat: fixed hands/no RNG, secret commitments, exhaustion, simultaneous damage, roles, paid escapes, trapped retreat, reactions, overflow, one move completion, reload continuation, and14.19 archive passed.');
+console.log('Tactical combat: fixed hands/no RNG, secret commitments, exhaustion, simultaneous damage, roles, paid escapes, trapped retreat, reactions, overflow, one move completion, reload continuation, Shipyards built beside enemy ships, and14.19 archive passed.');

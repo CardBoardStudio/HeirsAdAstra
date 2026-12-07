@@ -1732,7 +1732,9 @@ function createGalacticReach(options = {}) {
       logEvent(`${state.players[playerId].name} paid for an additional ${STRUCTURES[kind].name} after colonizing.`);
     }
     state.pendingColonyBuild=null;
-    completeAction(playerId,coord===null?`${state.players[playerId].name} finished colonizing without an additional building.`:null);
+    const message=coord===null?`${state.players[playerId].name} finished colonizing without an additional building.`:null;
+    if(state.pendingCombat){state.pendingBuildOrder={playerId,message};render();saveGame();return true;}
+    completeAction(playerId,message);
     return true;
   }
 
@@ -3553,8 +3555,7 @@ function createGalacticReach(options = {}) {
     return hand;
   }
 
-  function resolveCombat(attackerId, coord, origin, options = {}) {
-    const defenderId = findDefender(coord,attackerId);
+  function resolveCombat(attackerId, coord, origin, options = {}, defenderId = findDefender(coord,attackerId)) {
     if (defenderId === null || state.pendingCombat) return;
     const planet=state.planets[coord];
     state.pendingCombat={attackerId,defenderId,coord,origin,options:clone(options),
@@ -3672,6 +3673,8 @@ function createGalacticReach(options = {}) {
     planet.upgrade = type;
     planet.upgradeLevel = 1;
     if (type==='starbase' && !player.initialShipyardCoord) player.initialShipyardCoord=coord;
+    // Rules #building: enemy ships on the hex attack a new Shipyard at once; it defends.
+    if (type==='starbase' && hostileAt(coord,playerId)) resolveCombat(findDefender(coord,playerId),coord,coord,{},playerId);
     return true;
   }
 

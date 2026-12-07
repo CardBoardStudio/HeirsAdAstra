@@ -59,7 +59,9 @@ pub use setup::{Stream, Withheld, Xorshift};
 /// The JavaScript rules these values were ported from: `galactic-reach/39.44` plus
 /// the unreleased changes on `main` at aad8281 (the dev revision `+dev.11`), which
 /// include unlimited non-movement actions (#223). The Move order follows that turn
-/// rule: a Move is the turn's first and only action.
+/// rule: a Move is the turn's first and only action. Since then this crate and
+/// `app.js` have changed together once: building a Shipyard on a hex with enemy
+/// ships starts a battle.
 pub const PORTED_FROM: &str = "galactic-reach/39.44+dev.11";
 /// The name [`Game`] reports as its rules version.
 pub const RULES_VERSION: &str = "heirs-rules/galactic-reach-39.44+dev.11";
