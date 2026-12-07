@@ -13,18 +13,25 @@
 //! - on which orders and turn commands are legal (the JavaScript engine's
 //!   `colonize`, `build`, `move`, `pass`, `end_turn`, `finish_buy` and Hourglass of
 //!   Two Suns commands, against this crate's `legal_orders` and `legal_commands`);
-//! - for each ported order played, on the table that follows;
+//! - for each ported order played, on the table that follows, and on the battle it
+//!   starts;
+//! - at each decision in a battle, on who decides and which escapes and tactics are
+//!   legal, then on the table and the battle that follow; and once the battle is
+//!   over, on its report: how it ended and who scored a decisive victory;
 //! - and at each round's end, on the cards every faction discards and draws, and on
 //!   every faction's resources once the next round's production is collected.
 //!
-//! This crate does not port combat, the market or most cards, so it cannot carry
-//! the table from one decision to the next: each comparison of the
-//! table starts again from the JavaScript engine's recorded state. Commands it does
-//! not port are bridged for the turn: when the JavaScript engine completes one as
-//! an action, this crate is told so (`complete_action`), with whether it was
+//! This crate does not port the market or most cards, so it cannot carry the table
+//! from one decision to the next: each comparison of the table starts again from
+//! the JavaScript engine's recorded state, a battle in progress included. Commands
+//! it does not port are bridged for the turn: when the JavaScript engine completes
+//! one as an action, this crate is told so (`complete_action`), with whether it was
 //! movement (`movementAction` in adapter.js), and decides for itself whether the
-//! turn ends and who goes next. While a battle or a card's own choice is pending,
-//! no turn is open, and nothing is compared until it is over.
+//! turn ends and who goes next. What completes an order that started a battle is
+//! carried, like the turn, until the battle is over. Battle relics are not ported:
+//! their windows, and a volley The Silent Hour changes, are not compared. While a
+//! card's own choice is pending, no turn is open, and nothing is compared until it
+//! is over.
 //!
 //! Arena replays recorded with the browser rivals cannot be used: their frames
 //! record `browser_policy` steps, not the command each step chose. The games here
@@ -33,8 +40,9 @@
 use galactic_reach::GalacticReach;
 use game_core::GameAdapter;
 use heirs_rules::{
-    Action, Building, Card, Cluster, CommandKind, Game, HeldCard, Hex, OrderKind, Phase, Play,
-    Player, Resource, Resources, Round, Ruleset, Site, Units,
+    Action, Battle, Building, Card, Choice, Cluster, CommandKind, Commitment, DecisionKind, Game,
+    HeldCard, Hex, OrderKind, Outcome, Phase, Piece, PieceKind, Play, Player, Report, Resource,
+    Resources, Round, Ruleset, Side, Site, Stage, TacticKind, Then, Units,
 };
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -355,6 +363,14 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
             },
             passed: turn["passed"][seat] == json!(true),
             hourglass_round: turn["hourglassRound"][seat].as_u64().map(|r| r as u32),
+            military: js["military"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|card| tactic(card["key"].as_str().unwrap()))
+                .collect(),
+            combat_victories: js["combatVictories"].as_u64().unwrap_or(0) as u32,
+            card_prestige: js["cardPrestige"].as_u64().unwrap_or(0) as u32,
         };
     }
     for js in view["clusters"].as_array().unwrap() {
@@ -435,7 +451,232 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
             (owner, remaining.saturating_sub(1))
         }),
     };
+    game.battle = js_battle(&view["pendingCombat"]);
     game
+}
+
+/// The tactic a JavaScript key names: `concentratedFire` is Concentrated Fire.
+fn tactic(key: &str) -> TacticKind {
+    *TacticKind::ALL
+        .iter()
+        .find(|&&t| js_key(t) == key)
+        .unwrap_or_else(|| panic!("unknown tactic {key}"))
+}
+
+fn js_key(tactic: TacticKind) -> String {
+    let name = format!("{tactic:?}");
+    name[..1].to_lowercase() + &name[1..]
+}
+
+/// A battle in progress (`pendingCombat`). Battle relics' opening window reads as
+/// the escapes, and their after-battle window as the volleys; neither is compared.
+/// What completes the action that started it is this crate's own ([`Carried`]).
+fn js_battle(js: &Value) -> Option<Battle> {
+    if js.is_null() {
+        return None;
+    }
+    let count = |v: &Value| v.as_u64().unwrap() as u32;
+    let side = |role: &str| {
+        let pieces = js[format!("{role}Pieces")]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| Piece {
+                kind: match p["type"].as_str().unwrap() {
+                    "fleet" => PieceKind::Fleet,
+                    "settler" => PieceKind::Settler,
+                    "explorer" => PieceKind::Explorer,
+                    "starbase" => PieceKind::Shipyard,
+                    other => panic!("unknown piece {other}"),
+                },
+                hull: count(&p["hull"]),
+                damage: count(&p["damage"]),
+            })
+            .collect();
+        let tactics = js["hands"][role]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(key, copies)| (tactic(key), count(copies)))
+            .collect();
+        // `played` starts at the first volley; before it, the tactics used so far.
+        let played = js["played"][role]
+            .as_array()
+            .or(js["used"][role].as_array())
+            .unwrap()
+            .iter()
+            .map(|key| tactic(key.as_str().unwrap()))
+            .collect();
+        Side {
+            seat: seat_of(&js[format!("{role}Id")]).unwrap(),
+            pieces,
+            tactics,
+            played,
+            committed: js["commitments"][role]
+                .as_str()
+                .map(|key| Commitment::Tactic(tactic(key))),
+            escape_done: js["escapeDone"][role] == json!(true),
+            escaped: js["escapedUnits"][role].as_u64().unwrap_or(0) as u32,
+        }
+    };
+    let hex = |key: &str| js[key].as_str().unwrap().parse().unwrap();
+    Some(Battle {
+        hex: hex("coord"),
+        origin: hex("origin"),
+        stage: match js["stage"].as_str() {
+            Some("opening" | "escape") => Stage::Escapes,
+            _ => Stage::Volleys,
+        },
+        volleys: count(&js["volley"]),
+        attacker: side("attacker"),
+        defender: side("defender"),
+        decisive: seat_of(&js["prestigeWinner"]),
+        then: None,
+    })
+}
+
+/// A JavaScript battle command as this crate's choice: staying, an escape or a
+/// tactic. Battle relics and `combat_continue`, their window's other option, are
+/// not ported.
+fn js_choice(action: &Value) -> Option<Choice> {
+    match kind(action) {
+        "combat_stay" => Some(Choice::Stay),
+        "combat_escape" => Some(Choice::Escape {
+            to: action["destination"].as_str()?.parse().ok()?,
+            explorers: action["amount"].as_u64()? as u32,
+        }),
+        "combat_tactic" => Some(Choice::Commit(tactic(action["tactic"].as_str()?))),
+        _ => None,
+    }
+}
+
+/// The decision a choice belongs to.
+fn decision(choice: &Choice) -> DecisionKind {
+    match choice {
+        Choice::Stay => DecisionKind::Stay,
+        Choice::Escape { .. } => DecisionKind::Escape,
+        Choice::Commit(_) => DecisionKind::Commit,
+    }
+}
+
+/// Where a JavaScript battle stands, if one is being fought: `opening`, `escape`,
+/// `tactic` or `aftermath`.
+fn js_stage(state: &Value) -> Option<&str> {
+    state["pendingCombat"]["stage"].as_str()
+}
+
+/// Whether a battle this crate follows is waiting for a ported decision: the
+/// escapes or the volleys, with no Silent Hour on the next volley.
+fn ported_stage(state: &Value) -> bool {
+    let silenced = state["pendingCombat"]["silent"]
+        .as_object()
+        .is_some_and(|sides| sides.values().any(|s| *s == json!(true)));
+    matches!(js_stage(state), Some("escape" | "tactic")) && !silenced
+}
+
+/// A battle as both engines can show it. With `full`, also where it stands: the
+/// stage, who has committed what, and who has stayed or escaped.
+fn battle_view(game: &Game, full: bool) -> Value {
+    let Some(battle) = &game.battle else {
+        return Value::Null;
+    };
+    let side = |side: &Side| {
+        let mut pieces: Vec<String> = side
+            .pieces
+            .iter()
+            .map(|p| format!("{:?} {}/{}", p.kind, p.damage, p.hull))
+            .collect();
+        pieces.sort();
+        let tactics: BTreeMap<String, u32> = side
+            .tactics
+            .iter()
+            .filter(|&(_, &copies)| copies > 0)
+            .map(|(t, &copies)| (format!("{t:?}"), copies))
+            .collect();
+        let played: Vec<String> = side.played.iter().map(|t| format!("{t:?}")).collect();
+        let mut view = json!({"seat": side.seat, "pieces": pieces, "tactics": tactics, "played": played, "escaped": side.escaped});
+        if full {
+            view["committed"] = json!(format!("{:?}", side.committed));
+            view["escapeDone"] = json!(side.escape_done);
+        }
+        view
+    };
+    let mut view = json!({
+        "hex": battle.hex.to_string(),
+        "origin": battle.origin.to_string(),
+        "volleys": battle.volleys,
+        "attacker": side(&battle.attacker),
+        "defender": side(&battle.defender),
+    });
+    if full {
+        view["stage"] = json!(format!("{:?}", battle.stage));
+    }
+    view
+}
+
+/// How a report says a battle ended, by its kind alone: where a retreat went is
+/// compared on the table.
+fn ending(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::AttackersGone => "no attackers left",
+        Outcome::AttackerWon => "attacker won",
+        Outcome::Retreated(_) => "retreated",
+        Outcome::Destroyed => "destroyed",
+    }
+}
+
+/// The last battle's report in app.js: a battle in its after-battle window, or
+/// `lastCombat`. Its outcome is a sentence; the kind of ending is read from it.
+fn js_report(state: &Value) -> Value {
+    let battle = &state["pendingCombat"];
+    let report = if battle["resolved"] == json!(true) {
+        battle
+    } else {
+        &state["lastCombat"]
+    };
+    let outcome = report["outcome"].as_str().unwrap_or_default();
+    let kind = if outcome.contains("no attacking ships left") {
+        "no attackers left"
+    } else if outcome.contains("could not retreat") {
+        "destroyed"
+    } else if outcome.contains(" retreated to ") {
+        "retreated"
+    } else if outcome.ends_with(" won the battle.") {
+        "attacker won"
+    } else {
+        panic!("an unknown battle outcome: {outcome:?}")
+    };
+    let id = |side: &str| report[format!("{side}Id")].clone();
+    json!({"hex": report["coord"], "attacker": id("attacker"), "defender": id("defender"), "outcome": kind, "decisive": report["prestigeWinner"]})
+}
+
+fn report_view(report: &Report) -> Value {
+    json!({
+        "hex": report.hex.to_string(),
+        "attacker": report.attacker,
+        "defender": report.defender,
+        "outcome": ending(report.outcome),
+        "decisive": report.decisive,
+    })
+}
+
+/// Requires this crate's table and battle after a decision to be app.js's (`after`,
+/// a recorded or live state). In app.js's after-battle window, and once its battle
+/// is over, this crate's battle must be over too.
+fn same_table_and_battle(ours: &Game, theirs: &Game, after: &Value, what: &str) {
+    let mut differ = vec![];
+    differences(&project(ours), &project(theirs), "", &mut differ);
+    let (ours_view, theirs_view) = match js_stage(after) {
+        Some("escape" | "tactic") => (battle_view(ours, true), battle_view(theirs, true)),
+        Some("opening") => (battle_view(ours, false), battle_view(theirs, false)),
+        _ => (battle_view(ours, false), Value::Null),
+    };
+    differences(&ours_view, &theirs_view, "/battle", &mut differ);
+    assert!(
+        differ.is_empty(),
+        "{what} left different tables (this crate, then app.js):\n{}",
+        differ.join("\n")
+    );
 }
 
 /// How many cards a player has discarded: a replay view counts them, a live
@@ -520,6 +761,8 @@ fn project(game: &Game) -> Value {
                 "inPlay": ids(&p.in_play),
                 "discardCount": p.discard.len(),
                 "colonyPrestige": game.colony_prestige(seat),
+                "combatPrestige": game.combat_prestige(seat),
+                "cardPrestige": p.card_prestige,
             })
         })
         .collect();
@@ -577,7 +820,7 @@ fn rust_command(action: &Action) -> Option<Called> {
         Action::Command { command, card } => {
             Some((format!("{command:?}"), card.clone().unwrap_or_default()))
         }
-        Action::Order(_) => None,
+        Action::Order(_) | Action::Choice(_) => None,
     }
 }
 
@@ -645,12 +888,14 @@ fn turn_of(game: &Game) -> Value {
     })
 }
 
-/// This crate's turn state, carried from one decision to the next: the round, and
-/// each faction's pass and Hourglass of Two Suns round.
+/// This crate's turn state, carried from one decision to the next: the round, each
+/// faction's pass and Hourglass of Two Suns round, and what completes the order
+/// that started the battle being fought.
 #[derive(Clone, Debug)]
 struct Carried {
     round: Round,
     players: Vec<(bool, Option<u32>)>,
+    then: Option<Then>,
 }
 
 impl Carried {
@@ -662,6 +907,7 @@ impl Carried {
                 .iter()
                 .map(|p| (p.passed, p.hourglass_round))
                 .collect(),
+            then: game.battle.as_ref().and_then(|b| b.then),
         }
     }
     fn apply(&self, game: &mut Game) {
@@ -669,6 +915,9 @@ impl Carried {
         for (player, &(passed, hourglass)) in game.players.iter_mut().zip(&self.players) {
             player.passed = passed;
             player.hourglass_round = hourglass;
+        }
+        if let Some(battle) = &mut game.battle {
+            battle.then = self.then;
         }
     }
 }
@@ -779,7 +1028,15 @@ struct Agreement {
     commands: BTreeMap<String, usize>,
     /// Actions of commands this crate does not port, told to it once complete.
     bridged: usize,
-    battles: usize,
+    /// Battles both engines fought to the same end, and how each ended.
+    battles: BTreeMap<String, usize>,
+    /// Decisions in battles where both engines agreed on the legal choices and on the
+    /// table and battle that followed, by decision.
+    battle_choices: BTreeMap<String, usize>,
+    /// Decisive victories both engines scored.
+    decisive_victories: usize,
+    /// Battle relics' decisions, and volleys The Silent Hour changed: not compared.
+    relic_decisions: usize,
     round_ends: usize,
     /// Resources the round ends' production gave, every faction's together.
     produced: u32,
@@ -849,8 +1106,59 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
         let action = &frame["action"];
         let hand = game.players[seat].hand.clone();
         let next_open = recording.listed.get(i + 1).map(|l| turn_open(l));
-        if let Some(listed) = js_order(action, &hand) {
-            // A ported order played leaves the same table.
+        if !before["pendingCombat"].is_null() {
+            match js_choice(action) {
+                Some(choice) if ported_stage(&before) => {
+                    // The same side decides, with the same choices, and its choice
+                    // leaves the same table and battle.
+                    assert_eq!(game.active_seat(), Some(seat), "{at}: the side to decide");
+                    let js: BTreeSet<Choice> = legal.iter().filter_map(js_choice).collect();
+                    let rust: BTreeSet<Choice> = game.legal_choices(seat).into_iter().collect();
+                    assert_eq!(
+                        rust, js,
+                        "{at}: legal battle choices differ (left: this crate, right: app.js)"
+                    );
+                    let mut ours = game.clone();
+                    ours.choose(seat, &choice).unwrap();
+                    let theirs = to_game(&state, observed, None);
+                    same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
+                    if ours.battle.is_none() {
+                        // The battle is over: the same report.
+                        let report = ours.last_battle.expect("a battle over has a report");
+                        assert_eq!(
+                            report_view(&report),
+                            js_report(&state),
+                            "{at}: the battle report (left: this crate, right: app.js)"
+                        );
+                        *agreed
+                            .battles
+                            .entry(ending(report.outcome).into())
+                            .or_default() += 1;
+                        agreed.decisive_victories += usize::from(report.decisive.is_some());
+                    }
+                    carried = Some(Carried::of(&ours));
+                    *agreed
+                        .battle_choices
+                        .entry(format!("{:?}", decision(&choice)))
+                        .or_default() += 1;
+                }
+                _ => {
+                    // A battle relic's decision, or a volley The Silent Hour changes:
+                    // not ported. If it ends the battle, the order that started it
+                    // completes.
+                    agreed.relic_decisions += 1;
+                    let over = state["pendingCombat"].is_null()
+                        || state["pendingCombat"]["resolved"] == json!(true);
+                    if over && let Some(then) = carried.as_ref().and_then(|c| c.then) {
+                        let mut ours = game.clone();
+                        ours.battle = None;
+                        ours.complete(then);
+                        carried = Some(Carried::of(&ours));
+                    }
+                }
+            }
+        } else if let Some(listed) = js_order(action, &hand) {
+            // A ported order played leaves the same table, and starts the same battle.
             let play = game
                 .legal_orders(seat)
                 .into_iter()
@@ -859,19 +1167,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             let mut ours = game.clone();
             ours.play(seat, &play).unwrap();
             carried = Some(Carried::of(&ours));
-            if !ours.battles.is_empty() {
-                // A commissioned or moving unit attacked: combat is not ported.
-                agreed.battles += 1;
-            } else {
-                let theirs = project(&to_game(&state, observed, None));
-                let mut differ = vec![];
-                differences(&project(&ours), &theirs, "", &mut differ);
-                assert!(
-                    differ.is_empty(),
-                    "{at}: {play:?} left different tables (this crate, then app.js):\n{}",
-                    differ.join("\n")
-                );
-            }
+            let theirs = to_game(&state, observed, None);
+            same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {play:?}"));
             if next_open == Some(false) {
                 open = Some(Open::Ported);
             }
@@ -922,6 +1219,9 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                 || now["used"].as_u64().unwrap() > was["used"].as_u64().unwrap();
             if counted {
                 let mut ours = game.clone();
+                if let Some(carried) = &carried {
+                    carried.apply(&mut ours);
+                }
                 ours.complete_action(movement);
                 carried = Some(Carried::of(&ours));
                 agreed.bridged += 1;
@@ -932,14 +1232,28 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
 }
 
 /// One recorded game in which every ported order and turn command is played. Seed
-/// 6 is the one of seeds 1-8 whose game includes a Capture; a rules change that
-/// alters the game's course can move it (the heavy test prints each seed's orders).
+/// 6 is the one of seeds 1-8 whose game includes a Capture, and the one with the
+/// most battles; a rules change that alters the game's course can move it (the
+/// heavy test prints each seed's orders and battles).
 #[test]
 fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     let agreed = compare(6, 2000);
     println!("{agreed:?}");
     assert!(agreed.legal_sets > 0);
     assert!(agreed.turns > 0);
+    assert!(
+        !agreed.battles.is_empty(),
+        "no battle was compared: {agreed:?}"
+    );
+    for decision in [DecisionKind::Escape, DecisionKind::Commit] {
+        assert!(
+            agreed
+                .battle_choices
+                .get(&format!("{decision:?}"))
+                .is_some_and(|n| *n > 0),
+            "no {decision:?} was compared: {agreed:?}"
+        );
+    }
     assert!(agreed.round_ends > 0, "no round ended: {agreed:?}");
     assert!(agreed.produced > 0, "nothing was produced: {agreed:?}");
     assert!(
@@ -1093,7 +1407,7 @@ fn play_both(snapshot: &Value, seat: usize, listed: &Listed) {
         .find(|p| rust_order(p) == *listed)
         .unwrap_or_else(|| panic!("this crate lists {listed:?}"));
     ours.play(seat, &play).unwrap();
-    assert!(ours.battles.is_empty(), "{listed:?} started a battle");
+    assert!(ours.battle.is_none(), "{listed:?} started a battle");
     let theirs = live(&after["state"]);
     let mut differ = vec![];
     differences(&project(&ours), &project(&theirs), "", &mut differ);

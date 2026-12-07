@@ -1,6 +1,9 @@
 //! The four safeguards that keep the rule text and the engine one thing, for every
-//! kind of rule: orders, the round's steps and turn commands.
-use heirs_rules::{CommandKind, Game, Hex, OrderKind, Ruleset, Site, StepKind, render};
+//! kind of rule: orders, the round's steps, turn commands, battle decisions and
+//! tactics.
+use heirs_rules::{
+    CommandKind, DecisionKind, Game, Hex, OrderKind, Ruleset, Site, StepKind, TacticKind, render,
+};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -19,6 +22,8 @@ fn compile(fixture: &str) -> (bool, String) {
         "number_missing_doc",
         "digit_in_step",
         "command_missing_doc",
+        "digit_in_tactic",
+        "decision_missing_doc",
     ]
     .iter()
     .map(|name| {
@@ -100,6 +105,15 @@ fn rule_text_with_a_digit_or_without_a_doc_comment_does_not_compile() {
         "command_missing_doc",
         "rule `EndTurn` has no doc comment; its doc comment is its rulebook text",
     );
+    // And so are a battle's decisions and tactics.
+    fails_with(
+        "digit_in_tactic",
+        "rule `RailBattery` has a digit in its text; quote the number by name",
+    );
+    fails_with(
+        "decision_missing_doc",
+        "rule `Stay` has no doc comment; its doc comment is its rulebook text",
+    );
 }
 
 #[test]
@@ -131,6 +145,23 @@ fn a_misspelt_placeholder_fails_the_rulebook_and_names_the_rule() {
     rules.command_mut(CommandKind::Hourglass).text = " Play {crad}.\n";
     let error = render(&rules).unwrap_err();
     assert!(error.contains("rule `Hourglass`"), "{error}");
+
+    // So do a battle's decisions and tactics.
+    let mut rules = Ruleset::standard();
+    let escape = rules
+        .decisions
+        .iter_mut()
+        .find(|d| d.kind == DecisionKind::Escape)
+        .unwrap();
+    escape.text = " Pay {escape_costs} Energy.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `Escape`"), "{error}");
+    assert!(error.contains("{escape_costs}"), "{error}");
+
+    let mut rules = Ruleset::standard();
+    rules.tactic_mut(TacticKind::RailBattery).text = " +{atack} hits.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `RailBattery`"), "{error}");
 }
 
 #[test]
@@ -272,4 +303,71 @@ fn a_changed_harvester_yield_reaches_the_printed_rules_and_production_with_nothi
     }
     assert_eq!(game.round.number, 2);
     assert_eq!(game.players[0].resources, Resources::FREE.matter(1 + 1 + 3));
+}
+
+#[test]
+fn a_changed_hull_and_tactic_reach_the_printed_rules_and_the_battle_with_nothing_else_edited() {
+    use heirs_rules::{Card, Choice, Cluster, HeldCard, Outcome, PieceKind, Role, Units};
+    let standard = Ruleset::standard();
+    let mut changed = standard.clone();
+    changed.numbers.fleet_hull = 8;
+    changed.tactic_mut(TacticKind::ConcentratedFire).attack = 2;
+    let before = render(&standard).unwrap();
+    let after = render(&changed).unwrap();
+    assert!(before.contains("a Fleet has 3 attack and 7 hull"));
+    assert!(after.contains("a Fleet has 3 attack and 8 hull"));
+    assert!(before.contains("Concentrated Fire. +1 hit."));
+    assert!(after.contains("Concentrated Fire. +2 hit."));
+
+    // And the engine fights with them: a Fleet that moves onto another seat's Fleet
+    // has 8 hull, and Concentrated Fire deals 3 + 2 hits.
+    let mut game = Game::new(changed, 2);
+    game.clusters.push(Cluster {
+        center: Hex::new(9, 0),
+        moon: true,
+        surveyed_by: vec![],
+    });
+    let (from, to) = (Hex::new(0, 0), Hex::new(1, 0));
+    let fleet = Units {
+        fleet: 1,
+        ..Units::default()
+    };
+    game.units.insert((from, 0), fleet);
+    game.units.insert((to, 1), fleet);
+    game.players[0].hand.push(HeldCard {
+        id: "move-1".into(),
+        card: Card::Move,
+    });
+    let play = game
+        .legal_orders(0)
+        .into_iter()
+        .find(|p| p.hex == to)
+        .unwrap();
+    game.play(0, &play).unwrap();
+    let hulls = |game: &Game, role: Role| -> Vec<(PieceKind, u32)> {
+        game.battle()
+            .side(role)
+            .pieces
+            .iter()
+            .map(|p| (p.kind, p.left()))
+            .collect()
+    };
+    assert_eq!(hulls(&game, Role::Defender), [(PieceKind::Fleet, 8)]);
+    let volley = |game: &mut Game, attacker, defender| {
+        game.choose(0, &Choice::Commit(attacker)).unwrap();
+        game.choose(1, &Choice::Commit(defender)).unwrap();
+    };
+    use TacticKind::{ConcentratedFire as Fire, DefensiveScreen as Screen};
+    // 3 + 2 - 2 hits on the defender, 3 on the attacker.
+    volley(&mut game, Fire, Screen);
+    assert_eq!(hulls(&game, Role::Defender), [(PieceKind::Fleet, 8 - 3)]);
+    assert_eq!(hulls(&game, Role::Attacker), [(PieceKind::Fleet, 8 - 3)]);
+    volley(&mut game, Screen, Screen);
+    volley(&mut game, Screen, Fire);
+    // 3, 1 and 3 hits on each Fleet: with 8 hull both survive, and the attacker
+    // retreats where it came from.
+    assert_eq!(
+        game.last_battle.map(|r| r.outcome),
+        Some(Outcome::Retreated(from))
+    );
 }

@@ -4,7 +4,7 @@
 //! comment names it.
 use crate::{
     Card, CommandKind, Cost, HeldCard, Hex, Numbers, Order, OrderKind, Resource, Resources,
-    Ruleset, Seat, StepKind, Targets,
+    Ruleset, Seat, StepKind, TacticKind, Targets,
 };
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
@@ -147,6 +147,14 @@ pub struct Player {
     pub passed: bool,
     /// The round in which it last played Hourglass of Two Suns (`hourglassRound`).
     pub hourglass_round: Option<u32>,
+    /// The military cards it owns, each one more tactic in every battle (`military`).
+    /// Buying them is not ported, so whoever deals the table sets them.
+    pub military: Vec<TacticKind>,
+    /// Decisive victories it has won (`combatVictories`).
+    pub combat_victories: u32,
+    /// Permanent Prestige printed on its cards (`cardPrestige`). Of the cards that
+    /// give it, only Victory Doctrine is ported; the table sets the rest.
+    pub card_prestige: u32,
 }
 
 /// The steps of a round, as the JavaScript engine names them (`state.phase`). Buy is
@@ -197,7 +205,8 @@ pub struct Play {
     pub group: Option<Group>,
 }
 
-/// A decision on a turn: an order, or a turn command.
+/// A decision on a turn: an order, or a turn command; or a side's decision in a
+/// battle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Order(Play),
@@ -206,6 +215,232 @@ pub enum Action {
         command: CommandKind,
         card: Option<String>,
     },
+    Choice(Choice),
+}
+
+/// What a side chooses in a battle: an option of one of its decisions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Choice {
+    /// Keep its Explorers in the battle (`combat_stay`).
+    Stay,
+    /// Move this many of its Explorers out to a neighbouring hex (`combat_escape`).
+    Escape { to: Hex, explorers: u32 },
+    /// Commit this tactic for the volley (`combat_tactic`).
+    Commit(TacticKind),
+}
+
+/// A kind of piece in a battle (`combatPieces`), in the order hits land on them:
+/// Fleets first, then Settlers, then Explorers, then a Shipyard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PieceKind {
+    Fleet,
+    Settler,
+    Explorer,
+    Shipyard,
+}
+
+impl PieceKind {
+    /// The piece a unit fights as.
+    pub fn of(unit: Unit) -> Self {
+        match unit {
+            Unit::Settler => PieceKind::Settler,
+            Unit::Explorer => PieceKind::Explorer,
+            Unit::Fleet => PieceKind::Fleet,
+        }
+    }
+    /// The unit it is on the map, unless it is a Shipyard.
+    pub fn unit(self) -> Option<Unit> {
+        match self {
+            PieceKind::Settler => Some(Unit::Settler),
+            PieceKind::Explorer => Some(Unit::Explorer),
+            PieceKind::Fleet => Some(Unit::Fleet),
+            PieceKind::Shipyard => None,
+        }
+    }
+    /// The hits it deals each volley (`SHIP_STATS[type].power`).
+    pub fn attack(self, n: &Numbers) -> u32 {
+        match self {
+            PieceKind::Fleet => n.fleet_attack,
+            PieceKind::Settler => n.settler_attack,
+            PieceKind::Explorer => n.explorer_attack,
+            PieceKind::Shipyard => n.shipyard_attack,
+        }
+    }
+    /// The hits it takes to destroy (`hull`, or `defendingHull` for a defender).
+    pub fn hull(self, n: &Numbers, role: Role) -> u32 {
+        match (self, role) {
+            (PieceKind::Settler, Role::Defender) => n.settler_defending_hull,
+            (PieceKind::Settler, Role::Attacker) => n.settler_hull,
+            (PieceKind::Fleet, _) => n.fleet_hull,
+            (PieceKind::Explorer, _) => n.explorer_hull,
+            (PieceKind::Shipyard, _) => n.shipyard_hull,
+        }
+    }
+}
+
+/// One piece in a battle, and the damage it has taken so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Piece {
+    pub kind: PieceKind,
+    pub hull: u32,
+    pub damage: u32,
+}
+
+impl Piece {
+    /// Whether it is still in the battle (`aliveCombatPieces`).
+    pub fn alive(&self) -> bool {
+        self.damage < self.hull
+    }
+    /// The hull it has left.
+    pub fn left(&self) -> u32 {
+        self.hull.saturating_sub(self.damage)
+    }
+}
+
+/// The two sides of a battle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Attacker,
+    Defender,
+}
+
+impl Role {
+    /// Both sides, the attacker first: the order in which they decide.
+    pub const BOTH: [Role; 2] = [Role::Attacker, Role::Defender];
+    pub fn other(self) -> Role {
+        match self {
+            Role::Attacker => Role::Defender,
+            Role::Defender => Role::Attacker,
+        }
+    }
+}
+
+/// A side's committed tactic, as a seat sees it: the opponent's stays secret until
+/// both reveal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Commitment {
+    Tactic(TacticKind),
+    Hidden,
+}
+
+/// One side of a battle.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Side {
+    pub seat: Seat,
+    pub pieces: Vec<Piece>,
+    /// The copies of each tactic it may still commit this battle (`hands`).
+    pub tactics: BTreeMap<TacticKind, u32>,
+    /// The tactics it has revealed, in order (`played`).
+    pub played: Vec<TacticKind>,
+    /// This volley's tactic, once committed (`commitments`).
+    pub committed: Option<Commitment>,
+    /// Whether it has stayed or escaped (`escapeDone`).
+    pub escape_done: bool,
+    /// Explorers it moved out of the battle (`escapedUnits`).
+    pub escaped: u32,
+}
+
+impl Side {
+    pub fn new(seat: Seat) -> Self {
+        Self {
+            seat,
+            pieces: vec![],
+            tactics: BTreeMap::new(),
+            played: vec![],
+            committed: None,
+            escape_done: false,
+            escaped: 0,
+        }
+    }
+    /// Whether any of its pieces is still in the battle.
+    pub fn alive(&self) -> bool {
+        self.pieces.iter().any(Piece::alive)
+    }
+}
+
+/// Where a battle stands (`stage`). Battle relics' opening and aftermath windows are
+/// not ported: a battle passes through them at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// The attacker, then the defender, may escape with Explorers.
+    Escapes,
+    /// Each side commits a tactic for the next volley.
+    Volleys,
+}
+
+/// What completes the action that started a battle, once the battle is over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Then {
+    /// A Move: the turn ends (`finishMoveOrder`).
+    EndTurn,
+    /// Any other order: it counts as one of the turn's actions (`pendingBuildOrder`).
+    CountAction,
+}
+
+/// A battle in progress (`pendingCombat`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Battle {
+    pub hex: Hex,
+    /// The hex the attackers came from (`origin`): the battle hex itself for a
+    /// commissioned unit or a group that stayed.
+    pub origin: Hex,
+    pub stage: Stage,
+    /// Volleys fought so far.
+    pub volleys: u32,
+    pub attacker: Side,
+    pub defender: Side,
+    /// The seat that scored a decisive victory, once the battle has ended
+    /// (`prestigeWinner`).
+    pub decisive: Option<Seat>,
+    /// What completes the action that started the battle. `None` while the action
+    /// has not said, and for a battle this crate did not start.
+    pub then: Option<Then>,
+}
+
+impl Battle {
+    pub fn side(&self, role: Role) -> &Side {
+        match role {
+            Role::Attacker => &self.attacker,
+            Role::Defender => &self.defender,
+        }
+    }
+    pub fn side_mut(&mut self, role: Role) -> &mut Side {
+        match role {
+            Role::Attacker => &mut self.attacker,
+            Role::Defender => &mut self.defender,
+        }
+    }
+    /// The side the seat fights on, if it fights.
+    pub fn role_of(&self, seat: Seat) -> Option<Role> {
+        Role::BOTH
+            .into_iter()
+            .find(|&role| self.side(role).seat == seat)
+    }
+}
+
+/// How a battle ended, as its report says (`outcome`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// No attacking unit was left on the hex.
+    AttackersGone,
+    /// No defending piece was left: the attacker won.
+    AttackerWon,
+    /// Both survived the last volley, and the attackers retreated to this hex.
+    Retreated(Hex),
+    /// Both survived the last volley, and the attackers, with nowhere to retreat,
+    /// were destroyed.
+    Destroyed,
+}
+
+/// The last battle's report (`lastCombat`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Report {
+    pub hex: Hex,
+    pub attacker: Seat,
+    pub defender: Seat,
+    pub outcome: Outcome,
+    /// The seat that scored a decisive victory, if one did.
+    pub decisive: Option<Seat>,
 }
 
 /// The table, as far as the ported rules see it.
@@ -223,9 +458,10 @@ pub struct Game {
     pub portals: BTreeMap<Hex, Hex>,
     /// Where the round stands, and whose turn it is.
     pub round: Round,
-    /// Hexes where a commissioned or moving unit started a battle. Combat is not
-    /// ported, so the battle is recorded rather than fought.
-    pub battles: Vec<Hex>,
+    /// The battle being fought, if any. Play stops until it is over.
+    pub battle: Option<Battle>,
+    /// The report of the last battle fought.
+    pub last_battle: Option<Report>,
     /// The state of this crate's own shuffle. The JavaScript engine shuffles from
     /// the table's hidden random stream instead, so a reshuffled deck's order is
     /// this crate's own.
@@ -262,7 +498,8 @@ impl Game {
                 limit: None,
                 bonus_turns: None,
             },
-            battles: vec![],
+            battle: None,
+            last_battle: None,
             seed: 0x9E37_79B9_7F4A_7C15,
             next_card: 0,
             turns_begun: 0,
@@ -455,12 +692,324 @@ impl Game {
         }
     }
 
-    /// Arriving on a hostile hex starts a battle (`resolveCombat`). Combat is not
-    /// ported, so the battle is only recorded.
-    pub fn attack_if_hostile(&mut self, hex: Hex, seat: Seat) {
-        if self.hostile(hex, seat) {
-            self.battles.push(hex);
+    /// Arriving on a hostile hex starts a battle (`resolveCombat`): the seat attacks
+    /// the hex's defender. `origin` is the hex its units came from.
+    pub fn attack_if_hostile(&mut self, hex: Hex, seat: Seat, origin: Hex) {
+        if self.battle.is_some() || !self.hostile(hex, seat) {
+            return;
         }
+        let Some(defender) = self.defender_at(hex, seat) else {
+            return;
+        };
+        self.battle = Some(Battle {
+            hex,
+            origin,
+            stage: Stage::Escapes,
+            volleys: 0,
+            attacker: Side::new(seat),
+            defender: Side::new(defender),
+            decisive: None,
+            then: None,
+        });
+        self.run(StepKind::Battle);
+    }
+
+    /// `findDefender`: the faction that defends a hex against `attacker`. The
+    /// earliest seat with units there; with none, the owner of a Shipyard there.
+    pub fn defender_at(&self, hex: Hex, attacker: Seat) -> Option<Seat> {
+        self.seats()
+            .find(|&seat| seat != attacker && self.units(hex, seat).total() > 0)
+            .or_else(|| {
+                self.site(hex)
+                    .filter(|s| s.building == Some(Building::Shipyard))
+                    .and_then(|s| s.owner)
+                    .filter(|&owner| owner != attacker)
+            })
+    }
+
+    /// The battle being fought. Only a battle's own rules call this.
+    pub fn battle(&self) -> &Battle {
+        self.battle.as_ref().expect("a battle is being fought")
+    }
+
+    pub fn battle_mut(&mut self) -> &mut Battle {
+        self.battle.as_mut().expect("a battle is being fought")
+    }
+
+    /// `combatPieces` and `tacticHand`: a side's pieces and tactics. Every unit its
+    /// faction has on the hex is a piece, with its defending hull for the defender;
+    /// a Shipyard there fights only for its owner, as the defender. Each tactic's
+    /// copies, and one more for each military card the faction owns.
+    pub fn muster(&mut self, role: Role) {
+        let n = *self.n();
+        let (hex, seat) = (self.battle().hex, self.battle().side(role).seat);
+        let units = self.units(hex, seat);
+        let mut pieces = vec![];
+        for unit in [Unit::Settler, Unit::Explorer, Unit::Fleet] {
+            let kind = PieceKind::of(unit);
+            for _ in 0..unit.get(&units) {
+                pieces.push(Piece {
+                    kind,
+                    hull: kind.hull(&n, role),
+                    damage: 0,
+                });
+            }
+        }
+        if role == Role::Defender && self.owns_shipyard(hex, seat) {
+            let kind = PieceKind::Shipyard;
+            pieces.push(Piece {
+                kind,
+                hull: kind.hull(&n, role),
+                damage: 0,
+            });
+        }
+        let mut tactics = BTreeMap::new();
+        for tactic in self.rules.tactics.iter().filter(|t| t.copies > 0) {
+            tactics.insert(tactic.kind, tactic.copies);
+        }
+        for &card in &self.players[seat].military {
+            *tactics.entry(card).or_default() += 1;
+        }
+        let side = self.battle_mut().side_mut(role);
+        side.pieces = pieces;
+        side.tactics = tactics;
+    }
+
+    /// `combatActor`: the seat whose decision the battle waits for. In the escapes,
+    /// the attacker and then the defender, until each has stayed or escaped; in the
+    /// volleys, the attacker and then the defender, until each has committed.
+    pub fn battle_actor(&self) -> Option<Seat> {
+        let battle = self.battle.as_ref()?;
+        Role::BOTH
+            .into_iter()
+            .map(|role| battle.side(role))
+            .find(|side| match battle.stage {
+                Stage::Escapes => !side.escape_done,
+                Stage::Volleys => side.committed.is_none(),
+            })
+            .map(|side| side.seat)
+    }
+
+    /// The side the seat decides for, if the battle is at `stage` and waiting for it.
+    pub fn deciding(&self, seat: Seat, stage: Stage) -> Option<Role> {
+        let battle = self.battle.as_ref()?;
+        (battle.stage == stage && self.battle_actor() == Some(seat))
+            .then(|| battle.role_of(seat))
+            .flatten()
+    }
+
+    /// Whether either side has no piece left.
+    pub fn side_gone(&self) -> bool {
+        let battle = self.battle();
+        !battle.attacker.alive() || !battle.defender.alive()
+    }
+
+    /// `combatEscapeActions`: each escape open to a side's Explorers. To each
+    /// neighbouring hex on the board free of enemy ships and Shipyards, any number of
+    /// its surviving Explorers, as many as its Energy pays for.
+    pub fn escape_routes(&self, role: Role) -> Vec<Choice> {
+        let battle = self.battle();
+        let side = battle.side(role);
+        let explorers = side
+            .pieces
+            .iter()
+            .filter(|p| p.kind == PieceKind::Explorer && p.alive())
+            .count() as u32;
+        let energy = self.players[side.seat].resources.energy;
+        let cost = self.n().escape_cost;
+        let mut routes = vec![];
+        for to in battle.hex.neighbours() {
+            if !to.on_board(self.n().board_radius) || self.hostile(to, side.seat) {
+                continue;
+            }
+            for explorers in (1..=explorers).take_while(|&count| count * cost <= energy) {
+                routes.push(Choice::Escape { to, explorers });
+            }
+        }
+        routes
+    }
+
+    /// An escape (`combat_escape`): the side pays for its Explorers, and they leave
+    /// the battle for `to`, which they survey.
+    pub fn escape(&mut self, seat: Seat, to: Hex, explorers: u32) {
+        let hex = self.battle().hex;
+        let role = self
+            .battle()
+            .role_of(seat)
+            .expect("an escaping seat fights");
+        self.players[seat].resources.energy -= explorers * self.n().escape_cost;
+        let side = self.battle_mut().side_mut(role);
+        let mut leaving = explorers;
+        side.pieces.retain(|p| {
+            let goes = p.kind == PieceKind::Explorer && leaving > 0;
+            leaving -= u32::from(goes);
+            !goes
+        });
+        side.escaped += explorers;
+        let group = Group {
+            from: hex,
+            units: Units {
+                explorer: explorers,
+                ..Units::default()
+            },
+        };
+        self.relocate(seat, group, to);
+        self.survey(to, seat);
+    }
+
+    /// The side has stayed or escaped; the escapes go on (`advanceCombatEscapes`).
+    pub fn done_escaping(&mut self, seat: Seat) {
+        let battle = self.battle_mut();
+        if let Some(role) = battle.role_of(seat) {
+            battle.side_mut(role).escape_done = true;
+        }
+        self.run(StepKind::Escapes);
+    }
+
+    /// The tactics a side may still commit this battle.
+    pub fn tactics_left(&self, role: Role) -> Vec<TacticKind> {
+        let side = self.battle().side(role);
+        side.tactics
+            .iter()
+            .filter(|&(_, &copies)| copies > 0)
+            .map(|(&tactic, _)| tactic)
+            .collect()
+    }
+
+    /// The seat commits a tactic for the volley.
+    pub fn commit(&mut self, seat: Seat, tactic: TacticKind) {
+        let battle = self.battle_mut();
+        if let Some(role) = battle.role_of(seat) {
+            battle.side_mut(role).committed = Some(Commitment::Tactic(tactic));
+        }
+    }
+
+    /// Whether both sides have committed this volley's tactic.
+    pub fn both_committed(&self) -> bool {
+        let battle = self.battle();
+        battle.attacker.committed.is_some() && battle.defender.committed.is_some()
+    }
+
+    /// Reveals a side's committed tactic: it is set aside for the rest of the
+    /// battle.
+    pub fn reveal(&mut self, role: Role) -> TacticKind {
+        let side = self.battle_mut().side_mut(role);
+        let Some(Commitment::Tactic(tactic)) = side.committed.take() else {
+            panic!("a revealed tactic was committed");
+        };
+        if let Some(copies) = side.tactics.get_mut(&tactic) {
+            *copies = copies.saturating_sub(1);
+        }
+        side.played.push(tactic);
+        tactic
+    }
+
+    /// `combatPower`: the attack of all a side's surviving pieces.
+    pub fn attack(&self, role: Role) -> u32 {
+        let n = self.n();
+        self.battle()
+            .side(role)
+            .pieces
+            .iter()
+            .filter(|p| p.alive())
+            .map(|p| p.kind.attack(n))
+            .sum()
+    }
+
+    /// `applyCombatHits`: lands `hits` on a side's pieces, one at a time, each on the
+    /// surviving piece first in hit order, the one with the least hull left among
+    /// its kind.
+    pub fn hit(&mut self, role: Role, hits: u32) {
+        let pieces = &mut self.battle_mut().side_mut(role).pieces;
+        for _ in 0..hits {
+            let Some(piece) = pieces
+                .iter_mut()
+                .filter(|p| p.alive())
+                .min_by_key(|p| (p.kind, p.left()))
+            else {
+                break;
+            };
+            piece.damage += 1;
+        }
+    }
+
+    /// `syncCombatPieces`: a side's units on the battle hex become its surviving
+    /// pieces. Returns whether its Shipyard there was destroyed.
+    pub fn remove_destroyed(&mut self, role: Role) -> bool {
+        let battle = self.battle();
+        let (hex, side) = (battle.hex, battle.side(role));
+        let mut units = Units::default();
+        for piece in side.pieces.iter().filter(|p| p.alive()) {
+            if let Some(unit) = piece.kind.unit() {
+                *unit.of(&mut units) += 1;
+            }
+        }
+        // A side has at most one Shipyard: the defender's, on the battle hex.
+        let destroyed = side
+            .pieces
+            .iter()
+            .any(|p| p.kind == PieceKind::Shipyard && !p.alive())
+            && self.owns_shipyard(hex, side.seat);
+        let seat = side.seat;
+        if units.total() == 0 {
+            self.units.remove(&(hex, seat));
+        } else {
+            self.units.insert((hex, seat), units);
+        }
+        destroyed
+    }
+
+    /// Every piece of a side is destroyed.
+    pub fn destroy(&mut self, role: Role) {
+        for piece in &mut self.battle_mut().side_mut(role).pieces {
+            piece.damage = piece.hull;
+        }
+    }
+
+    /// `retreatFleet`: every unit the seat has on `from` moves to `to`, and surveys
+    /// it.
+    pub fn retreat(&mut self, seat: Seat, from: Hex, to: Hex) {
+        let units = self.units(from, seat);
+        self.relocate(seat, Group { from, units }, to);
+        self.survey(to, seat);
+    }
+
+    /// `finalizeCombat`: the battle is over. Its report is kept, and the action that
+    /// started it completes.
+    pub fn end_battle(&mut self, outcome: Outcome) {
+        let battle = self.battle.take().expect("a battle is being fought");
+        self.last_battle = Some(Report {
+            hex: battle.hex,
+            attacker: battle.attacker.seat,
+            defender: battle.defender.seat,
+            outcome,
+            decisive: battle.decisive,
+        });
+        match battle.then {
+            Some(Then::EndTurn) => self.end_turn(),
+            Some(Then::CountAction) => self.count_action(),
+            None => {}
+        }
+    }
+
+    /// Completes the action an order started: now, or, if it started a battle, once
+    /// the battle is over (`finishMoveOrder`, `pendingBuildOrder`). The first
+    /// completion an action names is the one it gets.
+    pub fn complete(&mut self, then: Then) {
+        match &mut self.battle {
+            Some(battle) => {
+                battle.then.get_or_insert(then);
+            }
+            None => match then {
+                Then::EndTurn => self.end_turn(),
+                Then::CountAction => self.count_action(),
+            },
+        }
+    }
+
+    /// Prestige from decisive victories (part of `prestigeBreakdown`).
+    pub fn combat_prestige(&self, seat: Seat) -> u32 {
+        self.players[seat].combat_victories * self.n().victory_prestige
     }
 
     /// Ends the current Operations turn (`nextOperationsPlayer`): turn order says who
@@ -512,10 +1061,12 @@ impl Game {
         self.turns_begun += 1;
     }
 
-    /// Whether it is the seat's Operations turn, and it has not passed.
+    /// Whether it is the seat's Operations turn, it has not passed, and no battle
+    /// stops play.
     pub fn taking_turn(&self, seat: Seat) -> bool {
         self.round.phase == Phase::Operations
             && self.round.active == seat
+            && self.battle.is_none()
             && self.players.get(seat).is_some_and(|p| !p.passed)
     }
 
@@ -529,9 +1080,9 @@ impl Game {
                 .is_none_or(|limit| self.round.actions_taken < limit)
     }
 
-    /// Whether it is the seat's Buy turn.
+    /// Whether it is the seat's Buy turn, and no battle stops play.
     pub fn buying(&self, seat: Seat) -> bool {
-        self.round.phase == Phase::Buy && self.round.active == seat
+        self.round.phase == Phase::Buy && self.round.active == seat && self.battle.is_none()
     }
 
     /// `completeAction`: one more action on the current Operations turn. A
@@ -715,10 +1266,10 @@ impl Game {
     }
 
     /// `buildShip`: the unit joins the seat's group on the hex. On a hostile hex it
-    /// attacks at once; combat is not ported, so the battle is only recorded.
+    /// attacks at once, with the seat's other units there.
     pub fn commission(&mut self, hex: Hex, seat: Seat, unit: Unit) {
         *unit.of(self.units.entry((hex, seat)).or_default()) += 1;
-        self.attack_if_hostile(hex, seat);
+        self.attack_if_hostile(hex, seat, hex);
     }
 
     /// `gainCard`: a new card into the seat's discard.
@@ -817,7 +1368,19 @@ impl Game {
         actions
     }
 
-    /// Every action the seat may take now: its orders, then its commands.
+    /// Every option the seat may choose in a battle now: one entry per option of each
+    /// of its decisions. None outside a battle, or when the battle waits for another
+    /// seat.
+    pub fn legal_choices(&self, seat: Seat) -> Vec<Choice> {
+        self.rules
+            .decisions
+            .iter()
+            .flat_map(|decision| (decision.options)(self, seat))
+            .collect()
+    }
+
+    /// Every action the seat may take now: its orders, then its commands; in a
+    /// battle, its choices.
     pub fn legal_actions(&self, seat: Seat) -> Vec<Action> {
         let mut actions: Vec<Action> = self
             .legal_orders(seat)
@@ -825,22 +1388,39 @@ impl Game {
             .map(Action::Order)
             .collect();
         actions.extend(self.legal_commands(seat));
+        actions.extend(self.legal_choices(seat).into_iter().map(Action::Choice));
         actions
     }
 
-    /// Takes an order or gives a command. Refuses anything
-    /// [`Game::legal_actions`] does not list.
+    /// Takes an order, gives a command, or makes a choice in a battle. Refuses
+    /// anything [`Game::legal_actions`] does not list.
     pub fn act(&mut self, seat: Seat, action: &Action) -> Result<(), String> {
         match action {
             Action::Order(play) => self.play(seat, play),
             Action::Command { command, card } => self.command(seat, *command, card.as_deref()),
+            Action::Choice(choice) => self.choose(seat, choice),
         }
+    }
+
+    /// Makes a choice in a battle with the decision that offers it. Refuses anything
+    /// [`Game::legal_choices`] does not list.
+    pub fn choose(&mut self, seat: Seat, choice: &Choice) -> Result<(), String> {
+        let effect = self
+            .rules
+            .decisions
+            .iter()
+            .find(|decision| (decision.options)(self, seat).contains(choice))
+            .map(|decision| decision.effect)
+            .ok_or_else(|| format!("Illegal choice: {choice:?}"))?;
+        effect(self, seat, choice);
+        Ok(())
     }
 
     /// Gives an order: the card goes from hand to in play, the cost is paid, then the
     /// order's effect happens. Unless the effect ended the turn, as a Move does, the
     /// order counts as one of the turn's actions (`completeAction`): a turn takes any
-    /// number of them, and a bonus turn ends at its limit. Refuses anything
+    /// number of them, and a bonus turn ends at its limit. An order that started a
+    /// battle completes once the battle is over. Refuses anything
     /// [`Game::legal_orders`] does not list.
     pub fn play(&mut self, seat: Seat, play: &Play) -> Result<(), String> {
         if !self.legal_orders(seat).contains(play) {
@@ -854,7 +1434,7 @@ impl Game {
         let turn = self.turns_begun;
         (order.effect)(self, seat, play);
         if self.turns_begun == turn {
-            self.count_action();
+            self.complete(Then::CountAction);
         }
         Ok(())
     }

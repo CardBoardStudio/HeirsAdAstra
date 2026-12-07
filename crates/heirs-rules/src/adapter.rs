@@ -1,12 +1,14 @@
 //! game-core's shared contract, as far as the ported rules cover it.
 //!
-//! - `legal_actions` and `apply_action` are the ported orders and turn commands.
+//! - `legal_actions` and `apply_action` are the ported orders and turn commands,
+//!   and in a battle the ported choices.
 //! - `observe` is the table with every other seat's hand hidden, every deck's order
-//!   hidden, and this crate's shuffle state withheld.
-//! - `active_seat` is the seat whose turn it is, Operations or Buy. Combat is not
-//!   ported, so no battle makes another seat act.
+//!   hidden, the opponent's committed tactic hidden, and this crate's shuffle state
+//!   withheld.
+//! - `active_seat` is the seat whose turn it is, Operations or Buy; while a battle
+//!   is fought, the side whose choice it waits for.
 //! - `scores` is always `None`: victory is not ported, so no match can end.
-use crate::{Action, Card, Game, HeldCard, RULES_VERSION, Seat};
+use crate::{Action, Card, Commitment, Game, HeldCard, RULES_VERSION, Role, Seat};
 use game_core::GameAdapter;
 
 impl GameAdapter for Game {
@@ -16,7 +18,7 @@ impl GameAdapter for Game {
         RULES_VERSION
     }
     fn active_seat(&self) -> Option<Seat> {
-        (!self.game_over()).then_some(self.round.active)
+        (!self.game_over()).then(|| self.battle_actor().unwrap_or(self.round.active))
     }
     fn observe(&self, seat: Seat) -> Option<Game> {
         if seat >= self.players.len() {
@@ -35,6 +37,15 @@ impl GameAdapter for Game {
             } else {
                 player.hand.iter_mut().for_each(|held| *held = hidden());
                 player.deck.iter_mut().for_each(|held| *held = hidden());
+            }
+        }
+        if let Some(battle) = &mut view.battle {
+            // You see whether your opponent has committed, never what.
+            for role in Role::BOTH {
+                let side = battle.side_mut(role);
+                if side.seat != seat && side.committed.is_some() {
+                    side.committed = Some(Commitment::Hidden);
+                }
             }
         }
         Some(view)
