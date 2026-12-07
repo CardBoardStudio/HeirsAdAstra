@@ -174,7 +174,7 @@ function createGalacticReach(options = {}) {
   // face-up slots, listed in table order (the relic row lies above Expensive).
   const MARKET_TIERS = [
     { id: 'expensive', name: 'Expensive', minPrice: 8 },
-    { id: 'medium', name: 'Medium', minPrice: 6 },
+    { id: 'medium', name: 'Moderate', minPrice: 6 },
     { id: 'cheap', name: 'Cheap', minPrice: 0 }
   ];
   const MARKET_TIER_SLOTS = 3;
@@ -235,7 +235,7 @@ function createGalacticReach(options = {}) {
   };
   const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge'];
   const MARKET_CARDS = Object.fromEntries(Object.entries({ ...ADVANCED_CARDS, ...MARKET_MILITARY }).filter(([key]) => !RETIRED_MARKET_KEYS.includes(key)));
-  // Expensive wins at total 8+; requiring five of one resource raises a card to Medium.
+  // Expensive wins at total 8+; requiring five of one resource raises a card to Moderate.
   function marketTier(key) {
     const price = Object.values(MARKET_CARDS[key]?.cost || {}).reduce((sum, n) => sum + n, 0);
     if (price < 8 && Object.values(MARKET_CARDS[key]?.cost || {}).some(n => n >= 5)) return 'medium';
@@ -1897,7 +1897,7 @@ function createGalacticReach(options = {}) {
     return card;
   }
 
-  // Rules #market: the face-up market lists Expensive, Medium, then Cheap cards, three slots
+  // Rules #market: the face-up market lists Expensive, Moderate, then Cheap cards, three slots
   // each. Each tier refills only from its own deck; an empty deck leaves its slots empty.
   function fillMarket() {
     MARKET_TIERS.forEach(tier => {
@@ -2065,7 +2065,8 @@ function createGalacticReach(options = {}) {
       guard += 1;
     }
     state.turnStage = state.activePlayer === ME ? 'prep' : 'ai';
-    state.operationsTurn = {playerId:state.activePlayer, used:0, limit:state.chainedActions?.playerId===state.activePlayer?1:2, serial:turnSerial};
+    // JSON null means no normal action limit; Hourglass bonus turns allow one card.
+    state.operationsTurn = {playerId:state.activePlayer, used:0, limit:state.chainedActions?.playerId===state.activePlayer?1:null, serial:turnSerial};
     appendHistory(`${state.players[state.activePlayer].name} began an Operations turn.`,{kind:'turn',actor:state.activePlayer});
     if (state.activePlayer === ME) {
       captureHumanTurn(`Operations turn in Round ${state.round}`);
@@ -2084,8 +2085,8 @@ function createGalacticReach(options = {}) {
     return definition?.order==='move'||['compass','horizon','gravity'].includes(definition?.relicAbility);
   }
   function operationAllowed(playerId, movement=false, position=state) {
-    const used=operationsUsed(playerId,position),limit=position.operationsTurn?.playerId===playerId?position.operationsTurn.limit:2;
-    return used<limit&&(!movement||used===0);
+    const used=operationsUsed(playerId,position),limit=position.operationsTurn?.playerId===playerId?position.operationsTurn.limit:null;
+    return (limit===null||used<limit)&&(!movement||used===0);
   }
   function canEndOperationsTurn(playerId) {
     return state.phase==='operations'&&state.activePlayer===playerId&&state.winner===null&&operationsUsed(playerId)>0
@@ -2093,7 +2094,8 @@ function createGalacticReach(options = {}) {
   }
   function endOperationsTurn(playerId) {
     if(!canEndOperationsTurn(playerId))return false;
-    logEvent(`${state.players[playerId].name} ended its Operations turn after one action.`);
+    const used=operationsUsed(playerId);
+    logEvent(`${state.players[playerId].name} ended its Operations turn after ${used===1?'one action':`${used} actions`}.`);
     if(playerId===ME)completeHumanTurn();
     clearAction();nextOperationsPlayer();return true;
   }
@@ -2216,10 +2218,10 @@ function createGalacticReach(options = {}) {
     state.pendingConstruct = null;
     if (message) logEvent(message);
     clearAction();
-    if(state.operationsTurn?.playerId!==playerId)state.operationsTurn={playerId,used:0,limit:2,serial:turnSerial};
+    if(state.operationsTurn?.playerId!==playerId)state.operationsTurn={playerId,used:0,limit:null,serial:turnSerial};
     const turn=state.operationsTurn;turn.used++;
     if(playerId===ME&&turnHistory.pending){turnHistory.undo=clone(turnHistory.pending);saveTurnHistory();}
-    if(movement||turn.used>=turn.limit||state.chainedActions?.remaining===3){
+    if(movement||(turn.limit!==null&&turn.used>=turn.limit)||state.chainedActions?.remaining===3){
       if(playerId===ME)completeHumanTurn();
       if(playerId===ME)state.turnStage='waiting';
       saveGame();nextOperationsPlayer();return;
@@ -2730,7 +2732,7 @@ function createGalacticReach(options = {}) {
         const why=enabled?'':reason.card||'No copy remains in the eligible market supply.';
         return marketCardMarkup(c,tier,cost,enabled,why,`data-relic-card="${esc(mode==='echoes'?c.id:c.key)}" aria-pressed="false"`);
       }).join('')||'<p class="card-choice-empty">No cards here.</p>';
-      const name=tier.id==='medium'?'Moderate':tier.name,id=`relic-cards-${tier.id}`;
+      const name=tier.name,id=`relic-cards-${tier.id}`;
       return `<section class="card-choice-tier" aria-label="${name} cards"><span class="card-choice-tier-label">${name}</span><button type="button" class="button card-choice-page" data-card-page="-1" data-card-row="${tier.id}" aria-label="Previous ${name} cards" aria-controls="${id}">‹</button><div class="card-choice-row" data-row="${tier.id}" id="${id}" tabindex="0" role="group" aria-label="${name}: ${cards.length} cards">${markup}</div><button type="button" class="button card-choice-page" data-card-page="1" data-card-row="${tier.id}" aria-label="Next ${name} cards" aria-controls="${id}">›</button></section>`;
     }).join('');
     $$('[data-relic-card]').forEach(button=>button.addEventListener('click',()=>{
@@ -5899,10 +5901,10 @@ function createGalacticReach(options = {}) {
     if (replayMode) {
       $('#hand-title').textContent=`${player.name}’s hand`;
       $('#hand-help').textContent=state.pendingColonyBuild?.playerId===viewSeat?'Colonize II: this faction may build once beside its new Colony at full cost, or finish without building.':'Every card this faction holds at this decision. Upgraded starter cards are marked II.';
-    if(!replayMode&&state.phase==='operations'&&state.activePlayer===ME&&['prep','action'].includes(state.turnStage))$('#hand-help').textContent=operationsUsed(ME)?'One non-movement action left. End turn to keep playing this round, or Pass & buy.':state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':'Play up to two non-movement actions, or one movement alone. Conversions and bank exchanges are free.';
       return;
     }
     $('#hand-help').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: choose a second full-cost build, convert cards if needed, or finish after one.`:state.pendingColonyBuild&&state.activePlayer===ME?'Colonize II: choose an adjacent hex for one building at full cost, convert cards if needed, or finish without building.':prep?'Use an order directly on a card, or convert cards for resources.':state.turnStage==='action'&&state.actionMode?`${state.actionOptions.cardName||'Order'} selected. You may still convert cards, cancel it, trade, or pass.`:state.turnStage==='action'?'Convert cards as needed, play one order card, make a Trade action, or pass.':'Keep Buy cards for your Buy turn and reactions for later attacks. Used cards stay in play; remaining hands and cards in play are discarded at shared round cleanup, then everyone draws five.';
+    if(state.phase==='operations'&&state.activePlayer===ME&&['prep','action'].includes(state.turnStage)&&!state.actionMode&&!state.pendingConstruct&&!state.pendingColonyBuild)$('#hand-help').textContent=state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':operationsUsed(ME)?'Keep playing non-movement actions, choose End turn, or Pass & buy.':'Play any number of non-movement actions, or one movement alone. Conversions and bank exchanges are free.';
   }
 
   // The Market and card-selection prompts share the same printed card and cost marks.
@@ -5930,9 +5932,9 @@ function createGalacticReach(options = {}) {
   function renderMarket() {
     const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME;
     const me0=state.players[ME];
-    $('#market-help').textContent=replayMode?`${state.players[viewSeat].name} purchased ${state.players[viewSeat].cardsPurchased||0} cards.`:`Buy as many cards as you can afford in your Buy turn${purchaseDiscount(me0)?` (${[me0.buyDiscountEach?'Buy card':'',me0.buyHubDiscounts?'Procurement Hub':''].filter(Boolean).join(' + ')}: ${purchaseDiscount(me0)} less of each resource on your next purchase)`:''}; military cards join your military deck. Rows: Expensive, Medium, Cheap. Starter upgrades are paid separately.`;
+    $('#market-help').textContent=replayMode?`${state.players[viewSeat].name} purchased ${state.players[viewSeat].cardsPurchased||0} cards.`:`Buy as many cards as you can afford in your Buy turn${purchaseDiscount(me0)?` (${[me0.buyDiscountEach?'Buy card':'',me0.buyHubDiscounts?'Procurement Hub':''].filter(Boolean).join(' + ')}: ${purchaseDiscount(me0)} less of each resource on your next purchase)`:''}; military cards join your military deck. Rows: Expensive, Moderate, Cheap. Starter upgrades are paid separately.`;
     $('#basic-market').innerHTML='';
-    // Rules #market: three slots per tier, Expensive then Medium then Cheap; a slot whose deck ran out shows empty.
+    // Rules #market: three slots per tier, Expensive then Moderate then Cheap; a slot whose deck ran out shows empty.
     const slots=MARKET_TIERS.flatMap(tier=>{
       const cards=state.market.map((card,index)=>({card,index,tier})).filter(slot=>marketTier(slot.card.key)===tier.id);
       return [...cards,...Array.from({length:Math.max(0,MARKET_TIER_SLOTS-cards.length)},()=>({tier}))];
@@ -6029,7 +6031,7 @@ function createGalacticReach(options = {}) {
   // The market's rows run from the most expensive cards (just under the relics) to the cheapest,
   // three cards to a row.
   // Rules #market-tiers: each card, or an empty-deck slot, lies in its own price row
-  // (Expensive, Medium, Cheap) as the engine dealt it, three to a row.
+  // (Expensive, Moderate, Cheap) as the engine dealt it, three to a row.
   function tierMarket() {
     [...($('#market-row')?.children || [])].forEach((card, place) => {
       const row = MARKET_TIERS.findIndex(tier => tier.id === card.dataset?.marketTier);
@@ -6234,7 +6236,7 @@ function createGalacticReach(options = {}) {
     $('#turn-dot').style.background=state.players[state.activePlayer]?.color||'var(--cyan)';
     $('#turn-title').textContent=state.winner!==null?`${state.players[state.winner].name} won`:humanTurn?'Your turn':`${state.players[state.activePlayer].name} is acting`;
     let instruction='';
-    if(state.phase==='operations')instruction=humanTurn?(state.turnStage==='prep'?operationsUsed(ME)?'One non-movement action remains. End turn to keep movement for next turn.':'Take up to two non-movement actions, or one movement alone.':'Take up to two non-movement actions, or one movement alone.'):otherHuman?`${state.players[state.activePlayer].name} is choosing an order…`:'Computer rival is evaluating the board…';
+    if(state.phase==='operations')instruction=humanTurn?(state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':state.turnStage==='prep'?operationsUsed(ME)?'Keep playing non-movement actions, or End turn to keep movement for next turn.':'Take any number of non-movement actions, or one movement alone.':'Take any number of non-movement actions, or one movement alone.'):otherHuman?`${state.players[state.activePlayer].name} is choosing an order…`:'Computer rival is evaluating the board…';
     else if(state.phase==='buy')instruction=humanTurn?'Buy now, upgrade or trash cards, then finish to let remaining factions continue.':otherHuman?`${state.players[state.activePlayer].name} is shopping the market…`:'Computer rival is shopping the market…';
     else instruction='Resolving automatic bookkeeping…';
     $('#report-button').hidden=!state.lastCombat || !!state.pendingCombat;

@@ -1,4 +1,4 @@
-// Rules #market-tiers: Expensive total 8+; Medium total 6-7 or five of one resource;
+// Rules #market-tiers: Expensive total 8+; Moderate total 6-7 or five of one resource;
 // Cheap contains only five draw-two and three exchange designs, each with three face-up slots. A bought slot refills in place from its own
 // deck; once that deck runs out the slot stays empty.
 const assert = require('node:assert/strict');
@@ -22,10 +22,10 @@ const tiers = ['expensive', 'medium', 'cheap'];
 const rich = p => { p.resourceLimits = { matter: 30, energy: 30, biomass: 30, data: 30 }; p.resources = { matter: 30, energy: 30, biomass: 30, data: 30 }; };
 const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g.p.passed = true; rich(g.p); };
 
-// The split: printed price determines tiers within the active supply, and the table order is Expensive, Medium, Cheap.
+// The split: printed price determines tiers within the active supply, and the table order is Expensive, Moderate, Cheap.
 {
   const { e } = game();
-  assert.deepEqual(plain(e.MARKET_TIERS.map(t => t.id)), tiers, 'Rows read Expensive, Medium, Cheap below the relics');
+  assert.deepEqual(plain(e.MARKET_TIERS.map(t => t.id)), tiers, 'Rows read Expensive, Moderate, Cheap below the relics');
   const designs = Object.keys({ ...e.ALL_CARDS }).filter(key => e.MARKET_CARDS[key]);
   const split = Object.fromEntries(tiers.map(t => [t, designs.filter(key => e.marketTier(key) === t).sort()]));
   for (const key of designs) {
@@ -78,7 +78,7 @@ for (const at of [0, 4, 8]) {
   assert.deepEqual(plain(s.market.map(c => e.marketTier(c.key))), ['expensive', 'expensive', 'expensive', 'medium', 'medium', 'medium', 'cheap', 'cheap']);
   assert.deepEqual({ expensive: s.marketDecks.expensive.length, medium: s.marketDecks.medium.length }, others, 'other decks are untouched');
   g.p.resources={matter:100,energy:100,biomass:100,data:100};g.p.resourceLimits={matter:100,energy:100,biomass:100,data:100};
-  // Buy out the rest of the Cheap row: the Expensive and Medium rows still refill.
+  // Buy out the rest of the Cheap row: the Expensive and Moderate rows still refill.
   while (s.market.some(c => e.marketTier(c.key) === 'cheap')) {
     const index = s.market.findIndex(c => e.marketTier(c.key) === 'cheap');
     g.a.applyAction(0, g.a.legalActions(0).find(a => a.type === 'buy' && a.index === index));
@@ -117,4 +117,4 @@ for (const at of [0, 4, 8]) {
   assert.equal(s.round, 1);
 }
 
-console.log('Tiered market: price split 8/10/11 designs, Expensive/Medium/Cheap rows of three, in-place refills from each tier deck, empty slots when a deck runs out, hidden tier decks with public sizes and Undo reveals passed.');
+console.log('Tiered market: price split 8/10/11 designs, Expensive/Moderate/Cheap rows of three, in-place refills from each tier deck, empty slots when a deck runs out, hidden tier decks with public sizes and Undo reveals passed.');

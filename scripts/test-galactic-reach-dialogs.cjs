@@ -751,17 +751,24 @@ test('Construct III offers a separate draw-only control and keeps its used card 
  assert.deepEqual(after.players[0].resources,state.players[0].resources);
  assert.equal(boot(storage).dom.lastQuery('[data-construct-draw]').length,0);
 });
-test('Undo restores the start of a two-action turn before and after its second action, including after reload',()=>{
- for(const count of [1,2]){
+test('Undo restores an unlimited turn before and after End turn, including after reload',()=>{
+ for(const count of [1,2,4]){
   let clockNow=1000;
   const storage=createStorage(),state=boot(storage).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});
-  const hand=['first','second'].map(id=>({id,key:'construct',starter:true,upgraded:true,level:3}));state.players[0].hand=hand;state.players[0].deck=[{id:'inert1',key:'dysonLattice'},{id:'inert2',key:'monumentOfAccord'}];state.players[0].discard=[];state.players[0].inPlay=[];state.turnClock={elapsedMs:[0,0,0,0],activeSeat:0,startedAt:clockNow};writeSave(storage,state);
+  const hand=['first','second','third','fourth'].map(id=>({id,key:'construct',starter:true,upgraded:true,level:3}));state.players[0].hand=hand;state.players[0].deck=Array.from({length:4},(_,i)=>({id:`inert${i}`,key:'dysonLattice'}));state.players[0].discard=[];state.players[0].inPlay=[];state.turnClock={elapsedMs:[0,0,0,0],activeSeat:0,startedAt:clockNow};writeSave(storage,state);
   storage.setItem(TURN_HISTORY_KEY,JSON.stringify({pending:{state,cardSerial:1000,label:'Operations turn',historyCursor:0},undo:null}));
   let game=boot(storage,1729,undefined,{paused:()=>true,clockNow:()=>clockNow});const before=game.saved();
   for(let i=0;i<count;i++){clockNow+=1000;game.dom.lastQuery('[data-construct-draw]').find(b=>b.dataset.constructDraw===hand[i].id).click();game.settle();}
-  const after=game.saved();assert.equal(after.activePlayer,count===1?0:1);if(count===1)assert.equal(after.operationsTurn.used,1);
-  game=boot(storage,1729,undefined,{paused:()=>true,clockNow:()=>clockNow});game.click('undo-turn-button');const restored=game.saved();assert.deepEqual(restored.players[0],before.players[0]);assert.equal(restored.operationsTurn.used,0);assert.equal(restored.activePlayer,0);assert.equal(restored.turnClock.elapsedMs[0],count*1000,'Undo keeps the elapsed time of both actions');
+  const after=game.saved();assert.equal(after.activePlayer,0);assert.equal(after.operationsTurn.used,count);if(count===4){game.click('end-turn-button');game.settle();assert.equal(game.saved().activePlayer,1);}
+  game=boot(storage,1729,undefined,{paused:()=>true,clockNow:()=>clockNow});game.click('undo-turn-button');const restored=game.saved();assert.deepEqual(restored.players[0],before.players[0]);assert.equal(restored.operationsTurn.used,0);assert.equal(restored.activePlayer,0);assert.equal(restored.turnClock.elapsedMs[0],count*1000,'Undo keeps the elapsed time of all actions');
  }
+});
+test('The last non-movement action automatically ends the turn while keeping a convertible Move',()=>{
+ const storage=createStorage(),state=boot(storage).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',operationsTurn:{playerId:0,used:0,limit:null,serial:1}});
+ state.players[0].hand=[{id:'last-draw',key:'construct',starter:true,upgraded:true,level:3},{id:'keep-move',key:'move',starter:true}];state.players[0].deck=[{id:'inert',key:'dysonLattice'}];state.players[0].discard=[];state.players[0].inPlay=[];
+ const at=state.clusters[0].center;state.fleets={[at]:{0:{explorer:1,fleet:0,settler:0}}};writeSave(storage,state);
+ const game=boot(storage);game.dom.lastQuery('[data-construct-draw]')[0].click();const after=game.saved();game.settle();
+ assert.equal(after.activePlayer,1);assert.equal(after.players[0].passed,false);assert(after.players[0].hand.some(c=>c.id==='keep-move'));assert(game.dom.toasts().some(t=>t.includes('Movement waits')));
 });
 test('Shared-table Construct III draw-only control sends the authoritative choice',()=>{
  const state=boot(createStorage()).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});
@@ -1837,6 +1844,7 @@ test('paired and ordinary tables automatically pass and finish Buy once per auth
  assert.deepEqual(sent,[[{type:'pass'}]]);game.sync({seq:1,state,hints:{auto:{type:'pass'}}});game.settle();assert.equal(sent.length,1,'Do not duplicate automatic commands for one revision');sent.length=0;
  const next=JSON.parse(JSON.stringify(state));Object.assign(next,{phase:'buy',turnStage:'buy'});next.players[0].passed=true;
  game.sync({seq:2,state:next,hints:{auto:{type:'finish_buy'}}});game.settle();assert.deepEqual(sent,[[{type:'finish_buy'}]]);
+ sent.length=0;const exhausted=JSON.parse(JSON.stringify(state));exhausted.operationsTurn={playerId:0,used:4,limit:null,serial:1};exhausted.players[0].hand=[{id:'keep-move',key:'move',starter:true}];game.sync({seq:3,state:exhausted,hints:{auto:{type:'end_turn'}}});game.settle();game.sync({seq:3,state:exhausted,hints:{auto:{type:'end_turn'}}});game.settle();assert.deepEqual(sent,[[{type:'end_turn'}]],'Auto End turn is sent only once and keeps movement for the next turn');
  const ordinary=[];boot(createStorage(),1729,undefined,{network:{...network,committedOnly:false,act:intents=>{ordinary.push(JSON.parse(JSON.stringify(intents)));return true;}}});
  assert.deepEqual(ordinary,[[{type:'pass'}]],'ordinary shared tables retain automatic Pass');
 });

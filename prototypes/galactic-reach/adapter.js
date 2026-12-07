@@ -186,6 +186,9 @@ function createGalacticAdapter(e) {
     if(state.phase==='buy')return e.humanBuyHasChoice(seat)?null:{type:'finish_buy'};
     if(state.phase!=='operations'||p.passed)return null;
     const actions=legalActions(seat),ignored=new Set(['pass','end_turn','trade_offer','trade_cancel','discard_resources','bank_trade']);
+    // A remaining Move may be converted off turn; it must not hold an exhausted turn open.
+    const nonMovementCard=p.hand.some(card=>{const def=e.ALL_CARDS[card.key];return def.order&&!def.battleRelic&&!e.movementOperation(def);});
+    if(e.canEndOperationsTurn(seat)&&!nonMovementCard&&!actions.some(a=>['trade_accept','trade_reject'].includes(a.type))&&legalActions(seat,true).some(movementAction))return {type:'end_turn'};
     if(actions.some(a=>!ignored.has(a.type)))return null;
     if(e.canEndOperationsTurn(seat)&&legalActions(seat,true).some(movementAction))return {type:'end_turn'};
     if(actions.some(a=>a.type==='bank_trade')&&bankFundsOperation(seat))return null;

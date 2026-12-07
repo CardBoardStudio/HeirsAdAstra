@@ -40,7 +40,7 @@ async function main() {
   async function click(selector) {
     const point = await evaluate(`(() => { const e = document.querySelector(${source(selector)}); if (!e?.checkVisibility() || e.disabled) return null; const r = e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y); return {x,y,covered:!e.contains(hit),hit:hit?.outerHTML.slice(0,200)}; })()`);
     assert(point, 'visible, enabled control: ' + selector);
-    if(/data-(score|faction)-player/.test(selector))assert(!point.covered,'Uncovered faction control '+selector+': '+JSON.stringify(point));
+    if(/data-(score|faction)-player|data-excavate-relic|cancel-excavate/.test(selector))assert(!point.covered,'Uncovered control '+selector+': '+JSON.stringify(point));
     delete point.covered;delete point.hit;
     if (touch) {
       await browser.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{...point, radiusX:2, radiusY:2, force:1, id:1}]});
@@ -72,6 +72,15 @@ async function main() {
       }
       if(d.open && ![...d.querySelectorAll('.game-card')].some(e=>e.checkVisibility()&&e.getBoundingClientRect().width>0))problems.push('active card bank contains no visible cards');
       if (d.open && !phone) { const c=document.querySelector('#max-bank-content'); if (c.scrollHeight > c.clientHeight+2) problems.push('bank scrolls'); }
+      if (d.open && d.dataset.bank === 'relics') {
+        const toolbar=d.querySelector('#relics-panel > .section-intro'), row=d.querySelector('.relic-row');
+        if(toolbar.getBoundingClientRect().bottom>row.getBoundingClientRect().top+1)problems.push('relic rewards cover their toolbar');
+        for(const selector of ['.max-bank-actions a', '#relic-deck-count', '#cancel-excavate']){
+          const e=d.querySelector(selector);if(!e.checkVisibility())continue;
+          const r=e.getBoundingClientRect();
+          for(const [x,y] of [[r.left+3,r.top+3],[r.right-3,r.bottom-3],[r.left+r.width/2,r.top+r.height/2]])if(!e.contains(document.elementFromPoint(x,y)))problems.push('covered relic control: '+selector+' '+JSON.stringify({rect:r.toJSON(),hit:document.elementFromPoint(x,y)?.outerHTML.slice(0,160)}));
+        }
+      }
       if (d.open && d.dataset.bank === 'market') {
         const widths=[...d.querySelectorAll('#market-row > .game-card')].map(e=>e.getBoundingClientRect().width);
         if(widths.length&&Math.max(...widths)-Math.min(...widths)>2)problems.push('market card columns have unequal widths');
@@ -130,11 +139,12 @@ async function main() {
       }
       return problems.concat(window.galacticReachRenderErrors || []);
     })()`);
+    if(issues.length)console.error(await evaluate(`['#relics-panel','#relics-panel>.section-intro','.relic-row','.relic-row>div','.relic-row .game-card'].map(s=>{const e=document.querySelector(s),c=getComputedStyle(e);return {s,r:e.getBoundingClientRect().toJSON(),display:c.display,direction:c.flexDirection,wrap:c.flexWrap,justify:c.justifyContent,align:c.alignItems,position:c.position,margin:c.margin,height:c.height,flex:c.flex,transform:c.transform};})`));
     assert.deepEqual(issues, [], await evaluate('JSON.stringify({viewport:[innerWidth,innerHeight],document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],body:[document.body.scrollWidth,document.body.scrollHeight]})'));
     assert.deepEqual(browser.errors.filter(e=>!/seat\.js|zk\//.test(e)), []);
   }
   try {
-    for (const [width,height] of SIZES) {
+    for (const [width,height] of process.env.CHECK_EXCAVATION_ONLY ? [] : SIZES) {
       const phone = Math.min(width,height) < 600; touch = width < 1200;
       await browser.send('Emulation.setDeviceMetricsOverride', {width,height,deviceScaleFactor:1,mobile:width<1200});
       await browser.send('Emulation.setTouchEmulationEnabled', {enabled:width<1200,maxTouchPoints:5});
@@ -219,21 +229,30 @@ async function main() {
     // A legal excavation site opens the reward bank. Closing it spends nothing; claiming uses
     // the same live reward button and grants the normal card and Prestige.
     touch = false; await browser.send('Emulation.setTouchEmulationEnabled',{enabled:false});
-    await browser.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+    for(const [width,height] of SIZES){
+    const phone=width<600||height<600;
+    await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:phone});
     const dig = operationsState(['probe','construct','move']);
+    dig.relicRow=['keepersArchive','oracleOfTheUnmade','crownOfTheUsurper'].map((key,i)=>({key,id:'layout-relic-'+i}));
     const coord = Object.keys(dig.planets).find(k=>dig.planets[k].special==='relic');
     dig.clusters[dig.planets[coord].cluster].scannedBy=[0];
     dig.clusters[dig.planets[coord].cluster].revealedBy=[0,1,2,3];
     dig.fleets[coord]={0:{explorer:1,fleet:0,settler:0}};
     dig.players[0].resources={matter:1,energy:1,biomass:0,data:3};
-    dig.actionMode='excavate';dig.actionCardId=dig.players[0].hand[0].id;dig.selected=null;
-    await load(dig);assert(!await open(), 'selecting Excavate leaves the map available until a site is chosen');
-    await click(`.hex[data-coord="${coord}"]`);assert(await open());assert.equal(await bank(),'relics');await fit(false);
+    dig.actionMode='excavate';dig.actionCardId=dig.players[0].hand[0].id;dig.selected=phone?coord:null;
+    await load(dig);if(!phone){assert(!await open(), 'selecting Excavate leaves the map available until a site is chosen');await click(`.hex[data-coord="${coord}"]`);}assert(await open());assert.equal(await bank(),'relics');await fit(phone);
+    if(process.env.SHOTS)fs.writeFileSync(path.join(process.env.SHOTS,`${width}x${height}-excavate.png`),Buffer.from((await browser.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
     const beforeDig=await snapshot();await key('Escape');assert.equal(await snapshot(),beforeDig);
     await click('#max-bank-nav [data-card-bank="relics"]');
+    const beforeCancel=await saved();await click('#cancel-excavate');assert(!await open(),'Cancel Excavate closes the bank');
+    assert.deepEqual((await saved()).players[0],beforeCancel.players[0],'Cancelling spends no cards or resources');
+    await load(dig);if(!phone)await click(`.hex[data-coord="${coord}"]`);
+    if(phone){await evaluate('document.querySelector("[data-excavate-relic]").scrollIntoView({block:"center"})');await settle();}
     await click('[data-excavate-relic]');
     const dug=await saved();assert(dug.planets[coord].relicClaimed);assert(!await open());
-    console.log('ok - excavation opens Relics, Escape preserves it, and a reward resolves through the engine');
+    console.log(`ok - ${width}x${height}: excavation toolbar is uncovered, Escape and Cancel preserve payment, reward resolves`);
+    }
+    await browser.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});await settle();
     await click('#table-menu-button'); await click('#rules-button');
     const rulebook = await evaluate("document.querySelector('#rules-dialog a[href]').href");
     assert.equal(await evaluate(`fetch(${source(rulebook)}).then(r=>r.status)`),200, 'rulebook is anonymously readable');
