@@ -3,7 +3,7 @@
 //! (`prototypes/galactic-reach/app.js`, or `adapter.js` where it says so); the
 //! comment names it.
 use crate::{
-    Card, CommandKind, Cost, HeldCard, Hex, Numbers, Order, OrderKind, Resource, Resources,
+    Card, CommandKind, Cost, Gives, HeldCard, Hex, Numbers, Order, OrderKind, Resource, Resources,
     Ruleset, Seat, StepKind, TacticKind, Targets,
 };
 use std::cmp::Reverse;
@@ -31,6 +31,9 @@ pub struct Site {
     pub conquest: Option<bool>,
     /// Who founded the Colony here, if anyone still counts as having founded it.
     pub original_founder: Option<Seat>,
+    /// Whether a relic lies here, not yet excavated (`special` is `relic`, and not
+    /// `relicClaimed`). A world or moon has at most one.
+    pub relic: bool,
 }
 
 impl Site {
@@ -50,10 +53,13 @@ pub struct Cluster {
     pub moon: bool,
     /// Seats that have surveyed it. A moon is unknown to the others.
     pub surveyed_by: Vec<Seat>,
+    /// Seats that have located its relic site (`scannedBy`), in the order they
+    /// located it. Each seat's signal is its own secret.
+    pub located_by: Vec<Seat>,
 }
 
 /// One faction's units on one hex.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Units {
     pub settler: u32,
     pub explorer: u32,
@@ -91,6 +97,25 @@ impl Units {
                 explorer,
                 fleet: 0,
             });
+        }
+        groups
+    }
+    /// Every group Gravity Scepter may take from these units (`relicGroups`, mixed):
+    /// any number of each kind together, and at least one unit.
+    pub fn mixed_groups(&self) -> Vec<Units> {
+        let mut groups = vec![];
+        for settler in 0..=self.settler {
+            for explorer in 0..=self.explorer {
+                for fleet in 0..=self.fleet {
+                    if settler + explorer + fleet > 0 {
+                        groups.push(Units {
+                            settler,
+                            explorer,
+                            fleet,
+                        });
+                    }
+                }
+            }
         }
         groups
     }
@@ -134,8 +159,8 @@ impl Unit {
 pub struct Player {
     pub resources: Resources,
     /// The most of each resource the faction may hold (`resourceLimits`). A played
-    /// Capacity Module raises them; relics and market cards that raise them are not
-    /// ported, so whoever deals the table sets what they added.
+    /// Capacity Module raises them, and so do Cargo Expansion, Hyperspace Vaults and
+    /// Folded Warehouse; Prismatic Reservoir moves them.
     pub limits: Resources,
     pub hand: Vec<HeldCard>,
     pub in_play: Vec<HeldCard>,
@@ -152,9 +177,11 @@ pub struct Player {
     pub military: Vec<TacticKind>,
     /// Decisive victories it has won (`combatVictories`).
     pub combat_victories: u32,
-    /// Permanent Prestige printed on its cards (`cardPrestige`). Of the cards that
-    /// give it, Victory Doctrine and the Wonders are ported; the table sets the rest.
+    /// Permanent Prestige printed on its cards (`cardPrestige`): Victory Doctrine's,
+    /// the Wonders', Genesis Charter's and Ascendancy Codex's.
     pub card_prestige: u32,
+    /// Relics it has excavated (`relicsExcavated`), each worth Prestige.
+    pub relics_excavated: u32,
     /// Its Storage pile: every Capacity Module it has played, with the split of its
     /// points (`storage`).
     pub storage: Vec<Stored>,
@@ -216,6 +243,24 @@ impl Market {
             .flat_map(|row| self.rows.get(row).into_iter().flatten())
             .collect()
     }
+}
+
+/// The relic row and the relic deck, one card of each relic between them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Relics {
+    /// The face-up relics, left to right (`relicRow`).
+    pub row: Vec<HeldCard>,
+    /// The relic deck. The last card is the top, dealt first (`relicDeck`).
+    pub deck: Vec<HeldCard>,
+}
+
+/// A Prismatic Reservoir being drafted (`pendingRelic`): the relic, still in hand,
+/// and the limits the draft would leave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Draft {
+    pub seat: Seat,
+    pub card: String,
+    pub limits: Resources,
 }
 
 /// What a trade offer gives and asks for.
@@ -303,13 +348,16 @@ pub struct Group {
 }
 
 /// An order played: which order, with which card, on which hex. A Move also names
-/// its group, and its hex is where the group ends.
+/// its group, and its hex is where the group ends; an Excavate names the relic it
+/// takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Play {
     pub order: OrderKind,
     pub card: String,
     pub hex: Hex,
     pub group: Option<Group>,
+    /// The relic row's card an Excavate takes.
+    pub pick: Option<String>,
 }
 
 /// A decision on a turn: an order, or a turn command; or a side's decision in a
@@ -361,6 +409,59 @@ pub enum Choice {
     Reject(u32),
     /// Withdraw its own open offer (`trade_cancel`).
     Withdraw(u32),
+    /// Play a market card with an effect of its own (`special`).
+    Play { card: String },
+    /// Construct II's or III's second build: this Construct order on this hex
+    /// (`second_build`).
+    SecondBuild { order: OrderKind, hex: Hex },
+    /// Echoes of the First Dawn, returning these cards from in play, in this order
+    /// (`relic`, `echoes`).
+    Echoes { card: String, returned: Vec<String> },
+    /// Starfarer's Compass, moving these Explorers (`relic`, `compass`).
+    Compass {
+        card: String,
+        from: Hex,
+        to: Hex,
+        units: Units,
+    },
+    /// Horizon Sail, summoning this group (`relic`, `horizon`).
+    Horizon {
+        card: String,
+        from: Hex,
+        to: Hex,
+        units: Units,
+    },
+    /// Gravity Scepter, moving these of another faction's units (`relic`,
+    /// `gravity`).
+    Gravity {
+        card: String,
+        owner: Seat,
+        from: Hex,
+        to: Hex,
+        units: Units,
+    },
+    /// Keepers' Archive, buying this face-up card with this much off its price
+    /// (`relic`, `keepers`).
+    Keepers {
+        card: String,
+        purchase: String,
+        discount: Resources,
+    },
+    /// Oracle of the Unmade, buying this card from a market deck (`relic`, `oracle`).
+    Oracle { card: String, purchase: String },
+    /// Prismatic Reservoir, opening a draft of its limits (`relic`, `reservoir`).
+    Reservoir { card: String },
+    /// In a Reservoir draft, move capacity from one limit to another
+    /// (`relic_shift`).
+    Shift {
+        give: Resource,
+        get: Resource,
+        amount: u32,
+    },
+    /// In a Reservoir draft, keep the drafted limits (`relic_confirm`).
+    Confirm,
+    /// In a Reservoir draft, drop it and keep the relic (`relic_cancel`).
+    Cancel,
 }
 
 /// A kind of piece in a battle (`combatPieces`), in the order hits land on them:
@@ -601,6 +702,14 @@ pub struct Game {
     pub market: Market,
     /// Trade offers, oldest first (`tradeOffers`).
     pub offers: Vec<TradeOffer>,
+    /// The relic row and the relic deck. Setup is not ported, so whoever deals the
+    /// table deals them.
+    pub relics: Relics,
+    /// The second build Construct II or III leaves open after its first
+    /// (`pendingConstruct`): whose it is, and the card that built.
+    pub pending_build: Option<(Seat, String)>,
+    /// A Prismatic Reservoir being drafted (`pendingRelic`). Play waits for it.
+    pub draft: Option<Draft>,
     /// The state of this crate's own shuffle. The JavaScript engine shuffles from
     /// the table's hidden random stream instead, so a reshuffled deck's order is
     /// this crate's own.
@@ -645,6 +754,9 @@ impl Game {
                 ..Market::default()
             },
             offers: vec![],
+            relics: Relics::default(),
+            pending_build: None,
+            draft: None,
             seed: 0x9E37_79B9_7F4A_7C15,
             next_card: 0,
             turns_begun: 0,
@@ -1213,23 +1325,31 @@ impl Game {
         };
     }
 
-    /// Whether it is the seat's Operations turn, it has not passed, and no battle
-    /// stops play.
+    /// Whether it is the seat's Operations turn, it has not passed, and no battle or
+    /// Prismatic Reservoir draft stops play.
     pub fn taking_turn(&self, seat: Seat) -> bool {
         self.round.phase == Phase::Operations
             && self.round.active == seat
             && self.battle.is_none()
+            && self.draft.is_none()
             && self.players.get(seat).is_some_and(|p| !p.passed)
     }
 
     /// Whether the seat may take an action now: it is its Operations turn, below the
-    /// turn's limit (`operationAllowed`).
+    /// turn's limit (`operationAllowed`), with no second build open.
     pub fn may_act(&self, seat: Seat) -> bool {
         self.taking_turn(seat)
+            && self.pending_build.is_none()
             && self
                 .round
                 .limit
                 .is_none_or(|limit| self.round.actions_taken < limit)
+    }
+
+    /// Whether the seat's Construct II or III has its second build open, and nothing
+    /// stops play (`canSecondConstruct`).
+    pub fn between_builds(&self, seat: Seat) -> bool {
+        self.taking_turn(seat) && self.pending_build.as_ref().is_some_and(|(s, _)| *s == seat)
     }
 
     /// Whether it is the seat's Buy turn, and no battle stops play.
@@ -1237,20 +1357,8 @@ impl Game {
         self.round.phase == Phase::Buy && self.round.active == seat && self.battle.is_none()
     }
 
-    /// `completeAction`: one more action on the current Operations turn. A
-    /// movement action ends the turn, and so does reaching the turn's limit. The
-    /// ported orders and commands count their own; this is for actions this crate
-    /// does not port.
-    pub fn complete_action(&mut self, movement: bool) {
-        if movement {
-            self.end_turn();
-        } else {
-            self.count_action();
-        }
-    }
-
-    /// One more action on the current Operations turn; a bonus turn ends at its
-    /// limit.
+    /// `completeAction`: one more action on the current Operations turn; a bonus
+    /// turn ends at its limit.
     fn count_action(&mut self) {
         self.round.actions_taken += 1;
         if self
@@ -1450,10 +1558,14 @@ impl Game {
         }
         let mut plays = vec![];
         for order in &self.rules.orders {
-            if !player.resources.covers(&order.cost) {
-                continue;
-            }
-            for held in player.hand.iter().filter(|h| h.card.plays(order.card)) {
+            for held in player
+                .hand
+                .iter()
+                .filter(|h| self.gives(h.card, order.card))
+            {
+                if !player.resources.covers(&self.price(order, held.card)) {
+                    continue;
+                }
                 for play in self.targets(seat, order, held) {
                     if (order.condition)(self, seat, &play) {
                         plays.push(play);
@@ -1471,9 +1583,28 @@ impl Game {
             card: held.id.clone(),
             hex,
             group,
+            pick: None,
         };
         match order.targets {
             Targets::Sites => self.sites.keys().map(|&hex| play(hex, None)).collect(),
+            Targets::Units => self
+                .units
+                .keys()
+                .filter(|&&(_, owner)| owner == seat)
+                .map(|&(hex, _)| play(hex, None))
+                .collect(),
+            Targets::Relics => {
+                let mut plays = vec![];
+                for &hex in self.sites.keys() {
+                    for relic in &self.relics.row {
+                        plays.push(Play {
+                            pick: Some(relic.id.clone()),
+                            ..play(hex, None)
+                        });
+                    }
+                }
+                plays
+            }
             Targets::Groups(range) => {
                 let mut plays = vec![];
                 for (&(from, owner), units) in &self.units {
@@ -1568,12 +1699,12 @@ impl Game {
         Ok(())
     }
 
-    /// Gives an order: the card goes from hand to in play, the cost is paid, then the
-    /// order's effect happens. Unless the effect ended the turn, as a Move does, the
-    /// order counts as one of the turn's actions (`completeAction`): a turn takes any
-    /// number of them, and a bonus turn ends at its limit. An order that started a
-    /// battle completes once the battle is over. Refuses anything
-    /// [`Game::legal_orders`] does not list.
+    /// Gives an order: the card goes from hand to in play, its price is paid, then
+    /// the order's effect happens. Unless the effect ended the turn, as a Move does,
+    /// or left a second build open, the order counts as one of the turn's actions
+    /// (`completeAction`): a turn takes any number of them, and a bonus turn ends at
+    /// its limit. An order that started a battle completes once the battle is over.
+    /// Refuses anything [`Game::legal_orders`] does not list.
     pub fn play(&mut self, seat: Seat, play: &Play) -> Result<(), String> {
         if !self.legal_orders(seat).contains(play) {
             return Err(format!("Illegal order: {play:?}"));
@@ -1581,14 +1712,60 @@ impl Game {
         let order = self.rules.order(play.order).clone();
         let player = &mut self.players[seat];
         let card = take_card(player, &play.card);
+        let price = self.price(&order, card.card);
+        let player = &mut self.players[seat];
         player.in_play.push(card);
-        pay(&mut player.resources, &order.cost);
+        pay(&mut player.resources, &price);
         let turn = self.turns_begun;
         (order.effect)(self, seat, play);
-        if self.turns_begun == turn {
+        if self.turns_begun == turn && self.pending_build.is_none() {
             self.complete(Then::CountAction);
         }
         Ok(())
+    }
+
+    /// Whether a held card gives orders written for `card` (`ALL_CARDS[key].order`):
+    /// as [`Card::plays`] says, or as its design says it [`Gives`].
+    pub fn gives(&self, held: Card, card: Card) -> bool {
+        let Card::Design(design) = held else {
+            return held.plays(card);
+        };
+        matches!(
+            (self.rules.design(design).gives, card),
+            (Gives::Move { .. }, Card::Move)
+                | (Gives::FreeBuild { .. }, Card::Construct)
+                | (Gives::Colonize { .. }, Card::Colonize)
+        )
+    }
+
+    /// What an order costs played with a held card (`constructionCost`,
+    /// `colonyTerms`): its own cost, nothing with a card that builds free, and at
+    /// most a card's own Life with one that colonizes on its own terms.
+    pub fn price(&self, order: &Order, held: Card) -> Cost {
+        match self.design_gives(held) {
+            Gives::FreeBuild { .. } => Cost::FREE,
+            Gives::Colonize { life, .. } => order.cost.life(order.cost.life.min(life)),
+            _ => order.cost,
+        }
+    }
+
+    /// What a card's design gives; nothing for a card that is not a market card.
+    pub fn design_gives(&self, card: Card) -> Gives {
+        match card {
+            Card::Design(design) => self.rules.design(design).gives,
+            _ => Gives::Nothing,
+        }
+    }
+
+    /// The card with this id in the seat's hand or in play.
+    pub fn card_of(&self, seat: Seat, id: &str) -> Option<Card> {
+        let player = &self.players[seat];
+        player
+            .hand
+            .iter()
+            .chain(&player.in_play)
+            .find(|h| h.id == id)
+            .map(|h| h.card)
     }
 
     /// Gives a command. One played with a card puts it in play and, unless its effect
@@ -1626,11 +1803,12 @@ impl Game {
 impl Game {
     /// `canManageResources`: whether the seat may convert, trade with the bank or
     /// discard now. Any time in Operations or Buy, on anyone's turn, except while a
-    /// battle is fought.
+    /// battle is fought or a Prismatic Reservoir drafted.
     pub fn may_manage(&self, seat: Seat) -> bool {
         seat < self.players.len()
             && matches!(self.round.phase, Phase::Operations | Phase::Buy)
             && self.battle.is_none()
+            && self.draft.is_none()
             && !self.game_over()
     }
 
@@ -1927,6 +2105,368 @@ impl Game {
             .iter_mut()
             .find(|o| o.id == id)
             .expect("an answered offer exists")
+    }
+}
+
+/// Cards and relics: cards played on their own terms.
+impl Game {
+    /// The movement a card adds to a Move order (`movementRange`): an upgraded Move
+    /// starter's, or a movement card's printed range.
+    pub fn move_bonus(&self, card: Card) -> u32 {
+        match (card, self.design_gives(card)) {
+            (Card::MoveTwo | Card::MoveThree, _) => self.n().move_two_bonus,
+            (_, Gives::Move { range, .. }) => range,
+            _ => 0,
+        }
+    }
+
+    /// Whether a Move with this card may not enter a hostile hex (`avoidsHostile`).
+    pub fn avoids_hostile(&self, card: Card) -> bool {
+        matches!(
+            self.design_gives(card),
+            Gives::Move {
+                avoids_hostile: true,
+                ..
+            }
+        )
+    }
+
+    /// The cards a level III starter draws when its order is played
+    /// (`drawStarterBonus`).
+    pub fn starter_draw(&self, card: Card) -> u32 {
+        match card.level() {
+            Some(3) => self.n().level_three_draw,
+            _ => 0,
+        }
+    }
+
+    /// After a Construct order's build (`performConstructOrder`, `finishConstruct`).
+    /// A second build closes the card's action. A first build draws what the card
+    /// draws, World Engine's or Construct III's, then a Construct II or III opens its
+    /// second build.
+    pub fn built(&mut self, seat: Seat, id: &str) {
+        if self.pending_build.take().is_some() {
+            return;
+        }
+        let card = self
+            .card_of(seat, id)
+            .expect("the card that built is in play");
+        let draw = match self.design_gives(card) {
+            Gives::FreeBuild { draw } => draw,
+            _ => self.starter_draw(card),
+        };
+        self.draw(seat, draw);
+        if matches!(card, Card::ConstructTwo | Card::ConstructThree) {
+            self.pending_build = Some((seat, id.to_string()));
+        }
+    }
+
+    /// Every second build open to the seat (`second_build`): each Construct order on
+    /// each hex where it is legal, at its full price.
+    pub fn second_builds(&self, seat: Seat) -> Vec<Choice> {
+        let Some((_, card)) = self
+            .pending_build
+            .as_ref()
+            .filter(|_| self.between_builds(seat))
+        else {
+            return vec![];
+        };
+        let held = self.players[seat].resources;
+        let mut builds = vec![];
+        for order in self
+            .rules
+            .orders
+            .iter()
+            .filter(|o| o.card == Card::Construct)
+        {
+            if !held.covers(&order.cost) {
+                continue;
+            }
+            for &hex in self.sites.keys() {
+                let play = Play {
+                    order: order.kind,
+                    card: card.clone(),
+                    hex,
+                    group: None,
+                    pick: None,
+                };
+                if (order.condition)(self, seat, &play) {
+                    builds.push(Choice::SecondBuild {
+                        order: order.kind,
+                        hex,
+                    });
+                }
+            }
+        }
+        builds
+    }
+
+    /// Construct II's or III's second build: pays the order's full price, and builds
+    /// as the order does.
+    pub fn second_build(&mut self, seat: Seat, order: OrderKind, hex: Hex) {
+        let (_, card) = self.pending_build.clone().expect("a second build is open");
+        let order = self.rules.order(order).clone();
+        self.spend(seat, &order.cost);
+        let play = Play {
+            order: order.kind,
+            card,
+            hex,
+            group: None,
+            pick: None,
+        };
+        (order.effect)(self, seat, &play);
+    }
+
+    /// `colonyTerms`: whether a Colonize order with this card keeps the Settler.
+    pub fn keeps_settler(&self, card: Card) -> bool {
+        matches!(
+            self.design_gives(card),
+            Gives::Colonize {
+                keeps_settler: true,
+                ..
+            }
+        )
+    }
+
+    /// `colonyTerms`: the permanent Prestige a Colonize order with this card scores.
+    pub fn colony_gain(&self, card: Card) -> u32 {
+        match self.design_gives(card) {
+            Gives::Colonize { prestige, .. } => prestige,
+            _ => 0,
+        }
+    }
+
+    /// Every choice of at most `most` of `ids`, each in the order `ids` lists them,
+    /// none first (Echoes of the First Dawn's choices in `relicOperations`).
+    pub fn choices_of(ids: &[String], most: u32) -> Vec<Vec<String>> {
+        let mut chosen = vec![vec![]];
+        let mut fringe: Vec<(usize, Vec<String>)> = vec![(0, vec![])];
+        for _ in 0..most {
+            let mut next = vec![];
+            for (start, picked) in fringe {
+                for (i, id) in ids.iter().enumerate().skip(start) {
+                    let mut more = picked.clone();
+                    more.push(id.clone());
+                    chosen.push(more.clone());
+                    next.push((i + 1, more));
+                }
+            }
+            fringe = next;
+        }
+        chosen
+    }
+
+    /// The scored Prestige a card prints (`awardCardPrestige`).
+    pub fn award_prestige(&mut self, seat: Seat, prestige: u32) {
+        self.players[seat].card_prestige += prestige;
+    }
+
+    /// Raises each of the seat's limits by `points`, none above the most a limit may
+    /// reach (`addStorageCapacity`).
+    pub fn raise_each_limit(&mut self, seat: Seat, points: u32) {
+        self.raise_limits(seat, Resources::each(points));
+    }
+
+    /// Moves a card from in play back to the seat's hand.
+    pub fn return_to_hand(&mut self, seat: Seat, id: &str) {
+        let player = &mut self.players[seat];
+        if let Some(i) = player.in_play.iter().position(|h| h.id == id) {
+            let card = player.in_play.remove(i);
+            player.hand.push(card);
+        }
+    }
+
+    /// Moves a card from in play to the trash.
+    pub fn trash_from_play(&mut self, seat: Seat, id: &str) {
+        let player = &mut self.players[seat];
+        if let Some(i) = player.in_play.iter().position(|h| h.id == id) {
+            let card = player.in_play.remove(i);
+            player.trash.push(card);
+        }
+    }
+
+    /// `relicCoordInCluster`: the hex of a world or moon where its relic lies, if it
+    /// is not excavated yet.
+    pub fn relic_site(&self, cluster: usize) -> Option<Hex> {
+        self.sites
+            .iter()
+            .find(|(_, s)| s.cluster == cluster && s.relic)
+            .map(|(&hex, _)| hex)
+    }
+
+    /// `remainingRelicSites`: each world or moon whose relic is not excavated yet,
+    /// with its relic's hex, in the order the worlds and moons are numbered.
+    pub fn remaining_relics(&self) -> Vec<(usize, Hex)> {
+        (0..self.clusters.len())
+            .filter_map(|cluster| self.relic_site(cluster).map(|hex| (cluster, hex)))
+            .collect()
+    }
+
+    /// `relicKnown`: whether the seat has located this world's or moon's relic.
+    pub fn located(&self, cluster: usize, seat: Seat) -> bool {
+        self.clusters[cluster].located_by.contains(&seat)
+    }
+
+    /// `nearestProbeRelic`: the remaining relic the seat has not located that lies
+    /// nearest `from`, by ordinary hex distance. The fixed site order that breaks a
+    /// tie is the worlds' and moons' numbering: the earliest first.
+    pub fn nearest_unlocated_relic(&self, seat: Seat, from: Hex) -> Option<usize> {
+        self.remaining_relics()
+            .into_iter()
+            .filter(|&(cluster, _)| !self.located(cluster, seat))
+            .min_by_key(|&(cluster, hex)| (from.distance(hex), cluster))
+            .map(|(cluster, _)| cluster)
+    }
+
+    /// The seat privately locates a world's or moon's relic.
+    pub fn locate(&mut self, seat: Seat, cluster: usize) {
+        let located = &mut self.clusters[cluster].located_by;
+        if !located.contains(&seat) {
+            located.push(seat);
+        }
+    }
+
+    /// `excavate`: one of the seat's Explorers on the relic's hex is used up, the
+    /// relic card enters its discard and its slot in the row refills from the relic
+    /// deck, and the relic leaves the map.
+    pub fn excavate(&mut self, seat: Seat, hex: Hex, relic: &str) {
+        self.use_up(hex, seat, Unit::Explorer);
+        let row = &mut self.relics.row;
+        let slot = row
+            .iter()
+            .position(|h| h.id == relic)
+            .expect("an excavated relic is in the row");
+        let card = match self.relics.deck.pop() {
+            Some(refill) => std::mem::replace(&mut row[slot], refill),
+            None => row.remove(slot),
+        };
+        self.players[seat].discard.push(card);
+        self.players[seat].relics_excavated += 1;
+        self.sites
+            .get_mut(&hex)
+            .expect("a relic lies on a site")
+            .relic = false;
+    }
+
+    /// Prestige from excavated relics (part of `prestigeBreakdown`).
+    pub fn relic_prestige(&self, seat: Seat) -> u32 {
+        self.players[seat].relics_excavated * self.n().excavation_prestige
+    }
+
+    /// One face-up or deck copy of each market design (`relicOperations` for Keepers'
+    /// Archive and Oracle of the Unmade): of several copies, the one whose id sorts
+    /// first, so neither the choice nor its id shows a deck's order.
+    pub fn one_of_each<'a>(cards: impl Iterator<Item = &'a HeldCard>) -> Vec<&'a HeldCard> {
+        let mut first: BTreeMap<crate::DesignKind, &HeldCard> = BTreeMap::new();
+        for card in cards {
+            let Some(design) = Self::design_of(card) else {
+                continue;
+            };
+            let kept = first.entry(design).or_insert(card);
+            if card.id < kept.id {
+                *kept = card;
+            }
+        }
+        first.into_values().collect()
+    }
+
+    /// `acquireRelicPurchase`: the seat buys a market card for its price less
+    /// `discount`. One face up leaves the market, which refills its row from that
+    /// row's deck, the new card at the row's end (`fillMarket`); one from a deck
+    /// leaves its deck. A military card joins the military deck; any other card
+    /// enters the discard, or the hand if `to_hand`; and a Wonder gives its Prestige.
+    pub fn acquire(&mut self, seat: Seat, id: &str, discount: Resources, to_hand: bool) {
+        let take = |piles: &mut BTreeMap<Row, Vec<HeldCard>>| {
+            piles.values_mut().find_map(|pile| {
+                let i = pile.iter().position(|h| h.id == id)?;
+                Some(pile.remove(i))
+            })
+        };
+        let card = match take(&mut self.market.rows) {
+            Some(card) => {
+                self.fill_market();
+                card
+            }
+            None => take(&mut self.market.decks).expect("an acquired card is in the market"),
+        };
+        let design = Self::design_of(&card).expect("the market holds designs");
+        let design = self.rules.design(design).clone();
+        let mut price = design.cost;
+        for r in Resource::ALL {
+            *price.get_mut(r) -= discount.get(r);
+        }
+        let player = &mut self.players[seat];
+        pay(&mut player.resources, &price);
+        player.card_prestige += design.prestige;
+        match design.tactic {
+            Some(tactic) => player.military.push(tactic),
+            None if to_hand => player.hand.push(card),
+            None => player.discard.push(card),
+        }
+    }
+
+    /// `storageAllocations` for Keepers' Archive: every way to take `points` off a
+    /// price, none below zero; with a price below `points`, every way to take all of
+    /// it.
+    pub fn discounts(price: &Cost, points: u32) -> Vec<Resources> {
+        let points = points.min(price.total());
+        let mut discounts = vec![];
+        for matter in 0..=points.min(price.matter) {
+            for energy in 0..=(points - matter).min(price.energy) {
+                for life in 0..=(points - matter - energy).min(price.life) {
+                    let data = points - matter - energy - life;
+                    if data <= price.data {
+                        discounts.push(Resources {
+                            matter,
+                            energy,
+                            life,
+                            data,
+                        });
+                    }
+                }
+            }
+        }
+        discounts
+    }
+
+    /// The lowest a Prismatic Reservoir may leave one of the seat's limits: the
+    /// starting limit, or what it holds if more.
+    pub fn reservoir_floor(&self, seat: Seat, resource: Resource) -> u32 {
+        self.n()
+            .starting_limit
+            .max(self.players[seat].resources.get(resource))
+    }
+
+    /// `relicDraftActions`: the moves a Reservoir draft may still make, each some
+    /// capacity from one limit to another, keeping each within its floor and the most
+    /// a limit may reach.
+    pub fn shifts(&self, seat: Seat) -> Vec<Choice> {
+        let Some(draft) = self.draft.as_ref().filter(|d| d.seat == seat) else {
+            return vec![];
+        };
+        let max = self.n().max_limit;
+        let mut shifts = vec![];
+        for give in Resource::ALL {
+            let spare = draft
+                .limits
+                .get(give)
+                .saturating_sub(self.reservoir_floor(seat, give));
+            for get in Resource::ALL.into_iter().filter(|&get| get != give) {
+                let room = max.saturating_sub(draft.limits.get(get));
+                for amount in 1..=spare.min(room) {
+                    shifts.push(Choice::Shift { give, get, amount });
+                }
+            }
+        }
+        shifts
+    }
+
+    /// `executeMove` for a relic: the seat's units, or another faction's, leave one
+    /// hex for another, survey what they reach, and attack if it is hostile.
+    pub fn summon(&mut self, owner: Seat, from: Hex, to: Hex, units: Units) {
+        self.relocate(owner, Group { from, units }, to);
+        self.survey(to, owner);
+        self.attack_if_hostile(to, owner, from);
     }
 }
 

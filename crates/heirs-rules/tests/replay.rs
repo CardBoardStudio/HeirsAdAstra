@@ -28,22 +28,28 @@
 //!   after each turn command, on the table: every faction's resources, limits, hand,
 //!   cards in play, discard, military cards, Storage pile and improved bank rates,
 //!   the trade offers, and the market;
+//! - wherever a turn is open, on which cards and relics may be played on their own
+//!   terms (Probe, Excavate, every market card, Construct II's second build,
+//!   Construct III's draw and each Operations relic), and after each one, on the
+//!   table: the cards drawn, limits, Prestige, relics located and excavated, the
+//!   relic row, the market, and the second build left open; and at each decision of
+//!   a Prismatic Reservoir draft, on its choices;
 //! - and at each round's end, on the cards every faction discards and draws, and on
 //!   every faction's resources once the next round's production is collected.
 //!
-//! This crate does not port most cards, so it cannot carry the table from one
-//! decision to the next: each comparison of the table starts again from the
-//! JavaScript engine's recorded state, a battle in progress included. Commands
-//! it does not port are bridged for the turn: when the JavaScript engine completes
-//! one as an action, this crate is told so (`complete_action`), with whether it was
-//! movement (`movementAction` in adapter.js), and decides for itself whether the
-//! turn ends and who goes next. What completes an order that started a battle is
-//! carried, like the turn, until the battle is over. Battle relics are not ported:
-//! their windows, and a volley The Silent Hour changes, are not compared. While a
-//! card's own choice is pending, no turn is open, and nothing is compared until it
-//! is over. Two relics buy from the market (Keepers' Archive and Oracle of the
-//! Unmade); after any relic decision the carried market is read again from the
-//! JavaScript table.
+//! Each comparison of the table starts again from the JavaScript engine's recorded
+//! state, a battle in progress included; this crate carries its own turn, market,
+//! relic row and decks, second build and Reservoir draft from one decision to the
+//! next. What completes an order that started a battle is carried, like the turn,
+//! until the battle is over. Battle relics are not ported: their windows, and a
+//! volley The Silent Hour changes, are not compared. Every other decision on an
+//! open turn must be one this crate plays.
+//!
+//! Decks are hidden in the trace. A card drawn is taken from what the trace shows
+//! the JavaScript engine drew, as the corner portal is taken from what the acting
+//! seat was shown. When a draw reshuffles the discard into a new deck, each engine
+//! shuffles with its own random stream: the hand is then checked by its size and by
+//! where its cards came from, and taken from the JavaScript engine.
 //!
 //! Arena replays recorded with the browser rivals cannot be used: their frames
 //! record `browser_policy` steps, not the command each step chose. The games here
@@ -53,9 +59,9 @@ use galactic_reach::GalacticReach;
 use game_core::GameAdapter;
 use heirs_rules::{
     Action, Answer, Battle, Building, BuyStart, Card, Choice, Cluster, CommandKind, Commitment,
-    DecisionKind, DesignKind, Game, HeldCard, Hex, Market, OrderKind, Outcome, Phase, Piece,
-    PieceKind, Play, Player, Report, Resource, Resources, Round, Row, Ruleset, Side, Site, Stage,
-    Status, Stored, TacticKind, Terms, Then, TradeOffer, Units,
+    DecisionKind, DesignKind, Draft, Game, Gives, HeldCard, Hex, Market, OrderKind, Outcome, Phase,
+    Piece, PieceKind, Play, Player, Relic, Relics, Report, Resource, Resources, Round, Row,
+    Ruleset, Side, Site, Stage, Status, Stored, TacticKind, Terms, Then, TradeOffer, Units,
 };
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -188,9 +194,9 @@ struct Recording {
     /// face-up market and the Capacity Modules left, and every faction's public
     /// piles.
     turns: Vec<Value>,
-    /// The market with its hidden decks, read from the whole table before the first
-    /// frame and after each relic decision, keyed by the frame it stands before.
-    markets: BTreeMap<usize, Value>,
+    /// The market and the relic row with their hidden decks, read from the whole
+    /// table before the first frame: the table as it was dealt.
+    dealt: Value,
     /// `portalLinks`, fixed at setup.
     portals: Value,
     /// At each decision that ends a round, the whole table before and after it,
@@ -205,9 +211,9 @@ fn table_state(game: &GalacticReach) -> Value {
     snapshot["state"].clone()
 }
 
-/// The market of a whole JavaScript table, its decks included.
+/// The market and the relic row of a whole JavaScript table, their decks included.
 fn market_state(state: &Value) -> Value {
-    json!({"market": state["market"], "marketDecks": state["marketDecks"], "capacitySupply": state["capacitySupply"]})
+    json!({"market": state["market"], "marketDecks": state["marketDecks"], "capacitySupply": state["capacitySupply"], "relicRow": state["relicRow"], "relicDeck": state["relicDeck"]})
 }
 
 /// What an observation shows of the turn, the market and each faction's public
@@ -235,7 +241,7 @@ fn record(seed: u8, decisions: usize) -> Recording {
     let mut dice = Dice(0x9E37_79B9_7F4A_7C15 ^ u64::from(seed));
     let (mut listed, mut turns, mut portals) = (vec![], vec![], Value::Null);
     let mut round_ends = BTreeMap::new();
-    let mut markets = BTreeMap::from([(0, market_state(&table_state(&game)))]);
+    let dealt = market_state(&table_state(&game));
     for decision in 0..decisions {
         if game.scores().is_some() {
             break;
@@ -264,9 +270,6 @@ fn record(seed: u8, decisions: usize) -> Recording {
         if let Some(before) = before {
             round_ends.insert(decision, (before, table_state(&game)));
         }
-        if kind(&legal[index]).starts_with("relic") {
-            markets.insert(decision + 1, market_state(&table_state(&game)));
-        }
         listed.push(legal);
     }
     let seat = game.active_seat().unwrap_or(0);
@@ -275,7 +278,7 @@ fn record(seed: u8, decisions: usize) -> Recording {
         trace: game.take_trace().unwrap().finish(),
         listed,
         turns,
-        markets,
+        dealt,
         portals,
         round_ends,
     }
@@ -307,15 +310,37 @@ fn apply_changes(state: &mut Value, changes: &[Value]) {
     }
 }
 
+/// The relic a JavaScript key names (`RELIC_CARDS`).
+const JS_RELICS: [(&str, Relic); 16] = [
+    ("firstDawnEchoes", Relic::EchoesOfTheFirstDawn),
+    ("omniscientChorus", Relic::OmniscientChorus),
+    ("warSongOfHollowStars", Relic::WarSongOfTheHollowStars),
+    ("starfarersCompass", Relic::StarfarersCompass),
+    ("horizonSail", Relic::HorizonSail),
+    ("foldedWarehouse", Relic::FoldedWarehouse),
+    ("keepersArchive", Relic::KeepersArchive),
+    ("prismaticReservoir", Relic::PrismaticReservoir),
+    ("hourglassOfTwoSuns", Relic::HourglassOfTwoSuns),
+    ("crownOfTheUsurper", Relic::CrownOfTheUsurper),
+    ("phoenixCrucible", Relic::PhoenixCrucible),
+    ("worldseed", Relic::Worldseed),
+    ("theSilentHour", Relic::TheSilentHour),
+    ("gravityScepter", Relic::GravityScepter),
+    ("eclipseRegalia", Relic::EclipseRegalia),
+    ("oracleOfTheUnmade", Relic::OracleOfTheUnmade),
+];
+
 /// What a JavaScript card is to the ported rules: a starter at its level, a market
-/// card's design, a Capacity Module, or a card a ported order plays.
+/// card's design, a relic, a Capacity Module, or a card a ported order plays.
 fn card(js: &Value) -> Card {
     let upgraded = js["upgraded"] == json!(true);
     let top = js["level"] == json!(3);
+    if let Some(&(_, relic)) = JS_RELICS.iter().find(|(key, _)| js["key"] == *key) {
+        return Card::Relic(relic);
+    }
     match js["key"].as_str() {
         Some("move") if top => Card::MoveThree,
         Some("construct") if top => Card::ConstructThree,
-        Some("hourglassOfTwoSuns") => Card::Hourglass,
         Some("colonize") => Card::Colonize,
         Some("construct") if !upgraded => Card::Construct,
         Some("construct") => Card::ConstructTwo,
@@ -382,6 +407,22 @@ fn js_market(rules: &Ruleset, face_up: &Value, decks: &Value, modules: &Value) -
         market.decks.insert(row, held(&decks[key]));
     }
     market
+}
+
+/// The relic row and its deck (`relicRow`, `relicDeck`): the deck as listed, or as
+/// many cards of unknown kind as `count` says.
+fn js_relics(row: &Value, deck: &Value, count: &Value) -> Relics {
+    let unknown = HeldCard {
+        id: String::new(),
+        card: Card::Other,
+    };
+    Relics {
+        row: held(row),
+        deck: match deck.as_array() {
+            Some(_) => held(deck),
+            None => vec![unknown; count.as_u64().unwrap_or(0) as usize],
+        },
+    }
 }
 
 /// The trade offers of a JavaScript table (`tradeOffers`).
@@ -548,18 +589,22 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 .collect(),
             combat_victories: js["combatVictories"].as_u64().unwrap_or(0) as u32,
             card_prestige: js["cardPrestige"].as_u64().unwrap_or(0) as u32,
+            relics_excavated: js["relicsExcavated"].as_u64().unwrap_or(0) as u32,
         };
     }
+    let seats = |js: &Value| -> Vec<usize> {
+        js.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(seat_of)
+            .collect()
+    };
     for js in view["clusters"].as_array().unwrap() {
         game.clusters.push(Cluster {
             center: js["center"].as_str().unwrap().parse().unwrap(),
             moon: js["kind"] == "moon",
-            surveyed_by: js["revealedBy"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter_map(seat_of)
-                .collect(),
+            surveyed_by: seats(&js["revealedBy"]),
+            located_by: seats(&js["scannedBy"]),
         });
     }
     for (coord, js) in view["planets"].as_object().unwrap() {
@@ -581,6 +626,7 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 },
                 conquest: js["conquest"].as_bool(),
                 original_founder: seat_of(&js["originalFounder"]),
+                relic: js["special"] == "relic" && js["relicClaimed"] != json!(true),
             },
         );
     }
@@ -630,6 +676,18 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
     };
     game.battle = js_battle(&view["pendingCombat"]);
     game.offers = js_offers(&view["tradeOffers"]);
+    let build = &view["pendingConstruct"];
+    game.pending_build = seat_of(&build["playerId"])
+        .map(|seat| (seat, build["cardId"].as_str().unwrap().to_string()));
+    // Only a live table shows a Reservoir draft; a recording's is this crate's own.
+    let draft = &view["pendingRelic"];
+    game.draft = seat_of(&draft["playerId"]).map(|seat| Draft {
+        seat,
+        card: draft["card"].as_str().unwrap().into(),
+        limits: amounts(&draft["limits"]),
+    });
+    let relic_deck = cards.map_or(&Value::Null, |table| &table["relicDeck"]);
+    game.relics = js_relics(&view["relicRow"], relic_deck, &view["relicDeckCount"]);
     if let Some(table) = cards {
         game.market = js_market(
             &rules,
@@ -730,13 +788,22 @@ fn js_battle(js: &Value) -> Option<Battle> {
 
 /// A JavaScript command as this crate's choice, for `seat` on this crate's table
 /// `game`: in a battle, staying, an escape or a tactic; otherwise a deal on
-/// resources and cards. A market purchase names its card by its place in the
-/// market, read from `game`'s. Battle relics and `combat_continue`, their window's
-/// other option, are not ported, nor is any other card played as `special`.
+/// resources and cards, or a card played on its own terms. A market purchase names
+/// its card by its place in the market, read from `game`'s. Battle relics and
+/// `combat_continue`, their window's other option, are not ported.
 fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
     let card = || action["card"].as_str().map(String::from);
     let paid = |key: &str| resource(&action[key]);
     let amount = |key: &str| action[key].as_u64().map(|n| n as u32);
+    let hex = |key: &str| action[key].as_str()?.parse::<Hex>().ok();
+    let units = || {
+        let count = |unit: &str| action["units"][unit].as_u64().unwrap_or(0) as u32;
+        Units {
+            settler: count("settler"),
+            explorer: count("explorer"),
+            fleet: count("fleet"),
+        }
+    };
     match kind(action) {
         "combat_stay" => Some(Choice::Stay),
         "combat_escape" => Some(Choice::Escape {
@@ -770,20 +837,75 @@ fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
         "special" => {
             let id = card()?;
             let held = game.players[seat].hand.iter().find(|h| h.id == id)?;
-            match held.card {
-                Card::CapacityModule if action["allocation"].is_object() => Some(Choice::Expand {
-                    card: id,
-                    points: amounts(&action["allocation"]),
-                }),
-                Card::Design(design) if game.rules.design(design).exchange => {
-                    Some(Choice::Exchange {
+            match (held.card, game.design_gives(held.card)) {
+                (Card::CapacityModule, _) if action["allocation"].is_object() => {
+                    Some(Choice::Expand {
                         card: id,
-                        resource: paid("resource")?,
+                        points: amounts(&action["allocation"]),
                     })
                 }
+                (_, Gives::Exchange) => Some(Choice::Exchange {
+                    card: id,
+                    resource: paid("resource")?,
+                }),
+                (_, Gives::Effect { .. }) => Some(Choice::Play { card: id }),
                 _ => None,
             }
         }
+        "second_build" => Some(Choice::SecondBuild {
+            order: building_order(action["kind"].as_str()?)?,
+            hex: hex("coord")?,
+        }),
+        "relic" => {
+            let card = card()?;
+            match action["ability"].as_str()? {
+                "echoes" => Some(Choice::Echoes {
+                    card,
+                    returned: action["cards"]
+                        .as_array()?
+                        .iter()
+                        .map(|id| id.as_str().unwrap().to_string())
+                        .collect(),
+                }),
+                "compass" => Some(Choice::Compass {
+                    card,
+                    from: hex("source")?,
+                    to: hex("destination")?,
+                    units: units(),
+                }),
+                "horizon" => Some(Choice::Horizon {
+                    card,
+                    from: hex("source")?,
+                    to: hex("destination")?,
+                    units: units(),
+                }),
+                "gravity" => Some(Choice::Gravity {
+                    card,
+                    owner: seat_of(&action["owner"])?,
+                    from: hex("source")?,
+                    to: hex("destination")?,
+                    units: units(),
+                }),
+                "keepers" => Some(Choice::Keepers {
+                    card,
+                    purchase: action["purchase"].as_str()?.into(),
+                    discount: amounts(&action["discount"]),
+                }),
+                "oracle" => Some(Choice::Oracle {
+                    card,
+                    purchase: action["purchase"].as_str()?.into(),
+                }),
+                "reservoir" => Some(Choice::Reservoir { card }),
+                _ => None,
+            }
+        }
+        "relic_shift" => Some(Choice::Shift {
+            give: paid("giveType")?,
+            get: paid("getType")?,
+            amount: amount("amount")?,
+        }),
+        "relic_confirm" => Some(Choice::Confirm),
+        "relic_cancel" => Some(Choice::Cancel),
         "trade_offer" => Some(Choice::Offer(Terms {
             give: paid("giveType")?,
             give_amount: amount("giveAmount")?,
@@ -816,6 +938,29 @@ fn decision(choice: &Choice) -> DecisionKind {
         Choice::Accept(_) => DecisionKind::Accept,
         Choice::Reject(_) => DecisionKind::Reject,
         Choice::Withdraw(_) => DecisionKind::Withdraw,
+        Choice::Play { .. } => DecisionKind::PlayCard,
+        Choice::SecondBuild { .. } => DecisionKind::SecondBuild,
+        Choice::Echoes { .. } => DecisionKind::EchoesOfTheFirstDawn,
+        Choice::Compass { .. } => DecisionKind::StarfarersCompass,
+        Choice::Horizon { .. } => DecisionKind::HorizonSail,
+        Choice::Gravity { .. } => DecisionKind::GravityScepter,
+        Choice::Keepers { .. } => DecisionKind::KeepersArchive,
+        Choice::Oracle { .. } => DecisionKind::OracleOfTheUnmade,
+        Choice::Reservoir { .. } | Choice::Shift { .. } | Choice::Confirm | Choice::Cancel => {
+            DecisionKind::PrismaticReservoir
+        }
+    }
+}
+
+/// The Construct order a JavaScript build kind names.
+fn building_order(kind: &str) -> Option<OrderKind> {
+    match kind {
+        "harvester" => Some(OrderKind::BuildHarvester),
+        "starbase" => Some(OrderKind::BuildShipyard),
+        "settler" => Some(OrderKind::CommissionSettler),
+        "explorer" => Some(OrderKind::CommissionExplorer),
+        "fleet" => Some(OrderKind::CommissionFleet),
+        _ => None,
     }
 }
 
@@ -989,34 +1134,40 @@ fn command(order: OrderKind) -> &'static str {
         OrderKind::CommissionExplorer => "explorer",
         OrderKind::CommissionFleet => "fleet",
         OrderKind::Move => "move",
+        OrderKind::Probe => "probe",
+        OrderKind::Excavate => "excavate",
+        OrderKind::Worldseed => "worldseed",
     }
 }
 
 /// An order as (card, hex, what). For a Move, the hex is where the group ends,
-/// and `what` names the hex it leaves and its Settlers, Explorers and Fleets.
+/// and `what` names the hex it leaves and its Settlers, Explorers and Fleets; for an
+/// Excavate, the relic it takes.
 type Listed = (String, String, String);
 
 fn moving(from: &str, settler: u64, explorer: u64, fleet: u64) -> String {
     format!("move from {from}: {settler}/{explorer}/{fleet}")
 }
 
-/// A JavaScript command as (card, hex, what), if it is a ported order: `colonize`
-/// with the basic Colonize card, `build` with a level I Construct and no discount,
-/// or `move` with a Move I or II starter.
-fn js_order(action: &Value, hand: &[HeldCard]) -> Option<Listed> {
+/// A JavaScript command as (card, hex, what), if it is an order: `colonize`,
+/// `build`, `move`, `probe`, `excavate`, or Worldseed's `relic`.
+fn js_order(action: &Value) -> Option<Listed> {
     let id = action["card"].as_str()?;
-    let card = hand.iter().find(|h| h.id == id)?.card;
-    let (hex, what) = match (kind(action), card) {
-        ("colonize", Card::Colonize) => (action["coord"].as_str()?, "colonize".into()),
-        ("build", Card::Construct) if action["discountResource"].is_null() => {
-            (action["coord"].as_str()?, action["kind"].as_str()?.into())
-        }
-        ("move", Card::Move | Card::MoveTwo) => {
+    let coord = || action["coord"].as_str();
+    let (hex, what) = match kind(action) {
+        "colonize" => (coord()?, "colonize".into()),
+        "build" => (coord()?, action["kind"].as_str()?.into()),
+        "move" => {
             let units = &action["units"];
             let count = |unit: &str| units[unit].as_u64().unwrap_or(0);
             let from = action["source"].as_str()?;
             let what = moving(from, count("settler"), count("explorer"), count("fleet"));
             (action["destination"].as_str()?, what)
+        }
+        "probe" => (coord()?, "probe".into()),
+        "excavate" => (coord()?, format!("excavate {}", action["relic"].as_str()?)),
+        "relic" if action["ability"] == "worldseed" => {
+            (action["destination"].as_str()?, "worldseed".into())
         }
         _ => return None,
     };
@@ -1024,13 +1175,14 @@ fn js_order(action: &Value, hand: &[HeldCard]) -> Option<Listed> {
 }
 
 fn rust_order(play: &Play) -> Listed {
-    let what = match play.group {
-        Some(group) => {
+    let what = match (play.group, &play.pick) {
+        (Some(group), _) => {
             let u = group.units;
             let from = group.from.to_string();
             moving(&from, u.settler.into(), u.explorer.into(), u.fleet.into())
         }
-        None => command(play.order).into(),
+        (None, Some(relic)) => format!("{} {relic}", command(play.order)),
+        (None, None) => command(play.order).into(),
     };
     (play.card.clone(), play.hex.to_string(), what)
 }
@@ -1069,6 +1221,7 @@ fn project(game: &Game) -> Value {
                 "colonyPrestige": game.colony_prestige(seat),
                 "combatPrestige": game.combat_prestige(seat),
                 "cardPrestige": p.card_prestige,
+                "relicPrestige": game.relic_prestige(seat),
             })
         })
         .collect();
@@ -1083,7 +1236,7 @@ fn project(game: &Game) -> Value {
             };
             (
                 hex.to_string(),
-                json!({"owner": s.owner, "colony": s.colony, "building": building, "conquest": s.conquest, "founder": s.original_founder}),
+                json!({"owner": s.owner, "colony": s.colony, "building": building, "conquest": s.conquest, "founder": s.original_founder, "relic": s.relic}),
             )
         })
         .collect();
@@ -1098,24 +1251,42 @@ fn project(game: &Game) -> Value {
         })
         .collect();
     let surveyed: Vec<&[usize]> = game.clusters.iter().map(|c| &c.surveyed_by[..]).collect();
-    json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed, "market": market_view(&game.market), "offers": offers_view(&game.offers)})
+    let located: Vec<&[usize]> = game.clusters.iter().map(|c| &c.located_by[..]).collect();
+    let relic_row: Vec<&str> = game.relics.row.iter().map(|h| h.id.as_str()).collect();
+    let relics = json!({"row": relic_row, "deck": game.relics.deck.len()});
+    json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed, "located": located, "relics": relics, "secondBuild": game.pending_build, "market": market_view(&game.market), "offers": offers_view(&game.offers)})
 }
 
-/// A turn command as (command, card): `pass`, `end_turn`, `finish_buy`, or the
-/// Hourglass of Two Suns relic, which names its card.
+/// A turn command as (command, card): `pass`, `end_turn`, `finish_buy`,
+/// `finish_construct`, or a card played on its own with no choice, which names its
+/// card: Hourglass of Two Suns (`relic`), Construct III's draw (`construct_draw`),
+/// Folded Warehouse and Omniscient Chorus (`special`).
 type Called = (String, String);
 
 fn js_command(action: &Value, hand: &[HeldCard]) -> Option<Called> {
+    let with_card = |command: CommandKind| {
+        let id = action["card"].as_str()?;
+        hand.iter().find(|h| h.id == id)?;
+        Some((format!("{command:?}"), id.to_string()))
+    };
+    let held = || {
+        let id = action["card"].as_str()?;
+        hand.iter().find(|h| h.id == id).map(|h| h.card)
+    };
     let command = match kind(action) {
         "pass" => CommandKind::Pass,
         "end_turn" => CommandKind::EndTurn,
         "finish_buy" => CommandKind::FinishBuy,
-        "relic" if action["ability"] == "hourglass" => {
-            let id = action["card"].as_str()?;
-            hand.iter()
-                .find(|h| h.id == id && h.card == Card::Hourglass)?;
-            return Some((format!("{:?}", CommandKind::Hourglass), id.into()));
-        }
+        "finish_construct" => CommandKind::FinishBuild,
+        "relic" if action["ability"] == "hourglass" => return with_card(CommandKind::Hourglass),
+        "construct_draw" => return with_card(CommandKind::ConstructDraw),
+        "special" => match held()? {
+            Card::Relic(Relic::FoldedWarehouse) => return with_card(CommandKind::FoldedWarehouse),
+            Card::Relic(Relic::OmniscientChorus) => {
+                return with_card(CommandKind::OmniscientChorus);
+            }
+            _ => return None,
+        },
         _ => return None,
     };
     Some((format!("{command:?}"), String::new()))
@@ -1140,38 +1311,80 @@ fn give(game: &mut Game, seat: usize, called: &Called) {
     game.act(seat, &action).unwrap();
 }
 
-/// Whether a turn is open: the JavaScript engine lists Pass on an Operations turn
-/// and Finish Buy on a Buy turn, and neither while a battle or a card's own choice
-/// is pending.
+/// Whether a turn is open: the JavaScript engine lists Pass on an Operations turn,
+/// Finish Buy on a Buy turn, and finishing a Construct between its two builds;
+/// none while a battle is fought or a Prismatic Reservoir drafted.
 fn turn_open(legal: &[Value]) -> bool {
     legal
         .iter()
-        .any(|a| kind(a) == "pass" || kind(a) == "finish_buy")
+        .any(|a| ["pass", "finish_buy", "finish_construct"].contains(&kind(a)))
 }
 
-/// Whether a command plays a card or posts a trade on an Operations turn: an action
-/// once it is complete (`completeAction`).
-fn starts_action(action: &Value) -> bool {
-    [
-        "colonize",
-        "build",
-        "move",
-        "probe",
-        "excavate",
-        "special",
-        "relic",
-        "order_draw",
-        "construct_draw",
-        "trade_offer",
-    ]
-    .contains(&kind(action))
+/// Whether a Prismatic Reservoir is being drafted: the JavaScript engine lists only
+/// the draft's choices, cancelling among them.
+fn draft_open(legal: &[Value]) -> bool {
+    legal.iter().any(|a| kind(a) == "relic_cancel")
 }
 
-/// `movementAction` in adapter.js: a Move, or a relic that moves units.
-fn movement_action(action: &Value) -> bool {
-    kind(action) == "move"
-        || kind(action) == "relic"
-            && ["compass", "horizon", "gravity"].contains(&action["ability"].as_str().unwrap_or(""))
+/// The cards the JavaScript engine drew in a decision: those in the acting seat's
+/// hand after it (`theirs`) that were in none of its piles before (`ours`), its deck
+/// apart, nor in the market. In the order drawn.
+fn drawn(ours: &Game, theirs: &Game, seat: usize) -> Vec<HeldCard> {
+    let before = &ours.players[seat];
+    let known: BTreeSet<&str> = before
+        .hand
+        .iter()
+        .chain(&before.in_play)
+        .chain(&before.discard)
+        .chain(ours.market.rows.values().flatten())
+        .chain(ours.market.decks.values().flatten())
+        .map(|h| h.id.as_str())
+        .collect();
+    theirs.players[seat]
+        .hand
+        .iter()
+        .filter(|h| !known.contains(h.id.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// Takes a decision in this crate as the JavaScript engine took it (`theirs` is its
+/// table after). The cards it draws from the top of the deck are the ones the trace
+/// shows were drawn: they are dealt there first. A draw that empties the deck
+/// shuffles the discard into a new one, each engine with its own random stream:
+/// then the hand, cards in play, discard and deck must be as large in both, and
+/// this crate takes the JavaScript engine's hand and deck. Returns how many cards
+/// the deck dealt and whether it was reshuffled.
+fn follow(
+    ours: &mut Game,
+    theirs: &Game,
+    seat: usize,
+    decide: impl FnOnce(&mut Game),
+) -> (usize, bool) {
+    let drawn = drawn(ours, theirs, seat);
+    let deck = &mut ours.players[seat].deck;
+    let top = deck.len();
+    for (i, card) in drawn.iter().take(top).enumerate() {
+        deck[top - 1 - i] = card.clone();
+    }
+    // Only a reshuffle moves this crate's shuffle state on.
+    let seed = ours.seed;
+    decide(ours);
+    let reshuffled = ours.seed != seed;
+    if reshuffled {
+        let sizes = |p: &Player| [p.hand.len(), p.in_play.len(), p.discard.len(), p.deck.len()];
+        let (mine, js) = (&ours.players[seat], &theirs.players[seat]);
+        assert_eq!(
+            sizes(mine),
+            sizes(js),
+            "after a draw that reshuffled, seat {seat}'s hand, play, discard and deck sizes (left: this crate, right: app.js)"
+        );
+        let (hand, deck) = (js.hand.clone(), js.deck.clone());
+        let mine = &mut ours.players[seat];
+        mine.hand = hand;
+        mine.deck = deck;
+    }
+    (drawn.len().min(top), reshuffled)
 }
 
 /// Whose turn it is and where the round stands, as both engines can show it.
@@ -1197,13 +1410,17 @@ fn turn_of(game: &Game) -> Value {
 /// This crate's own state, carried from one decision to the next: the round, each
 /// faction's pass, Hourglass of Two Suns round, trade offer this round and the
 /// cards it held when its Buy turn began, what completes the order that started the
-/// battle being fought, and the market with its hidden decks.
+/// battle being fought, the market and the relic row with their hidden decks, the
+/// second build left open, and a Prismatic Reservoir draft.
 #[derive(Clone, Debug)]
 struct Carried {
     round: Round,
     players: Vec<(bool, Option<u32>, bool, BuyStart)>,
     then: Option<Then>,
     market: Market,
+    relics: Relics,
+    pending_build: Option<(usize, String)>,
+    draft: Option<Draft>,
 }
 
 impl Carried {
@@ -1220,6 +1437,9 @@ impl Carried {
                 .collect(),
             then: game.battle.as_ref().and_then(|b| b.then),
             market: game.market.clone(),
+            relics: game.relics.clone(),
+            pending_build: game.pending_build.clone(),
+            draft: game.draft.clone(),
         }
     }
     fn apply(&self, game: &mut Game) {
@@ -1236,16 +1456,10 @@ impl Carried {
             battle.then = self.then;
         }
         game.market = self.market.clone();
+        game.relics = self.relics.clone();
+        game.pending_build = self.pending_build.clone();
+        game.draft = self.draft.clone();
     }
-}
-
-/// An action begun but not yet complete in the JavaScript engine: a battle or a
-/// card's own choice is pending.
-enum Open {
-    /// A ported order: this crate has counted it already.
-    Ported,
-    /// A command this crate does not port, and the JavaScript turn when it began.
-    Unported { movement: bool, was: Value },
 }
 
 /// The cards each faction holds, plays, discards and keeps in its deck.
@@ -1343,8 +1557,6 @@ struct Agreement {
     legal_sets: usize,
     orders: BTreeMap<String, usize>,
     commands: BTreeMap<String, usize>,
-    /// Actions of commands this crate does not port, told to it once complete.
-    bridged: usize,
     /// Battles both engines fought to the same end, and how each ended.
     battles: BTreeMap<String, usize>,
     /// Decisions in battles where both engines agreed on the legal choices and on the
@@ -1356,9 +1568,15 @@ struct Agreement {
     relic_decisions: usize,
     /// Decisions at which both engines showed the same market.
     markets: usize,
-    /// Deals on resources and cards both engines agreed on, and the table after,
-    /// by decision.
+    /// Deals on resources and cards, and cards and relics played on their own terms,
+    /// both engines agreed on, and the table after, by decision.
     deals: BTreeMap<String, usize>,
+    /// Decisions of a Prismatic Reservoir draft both engines agreed on.
+    drafts: usize,
+    /// Cards dealt from a deck in a decision, taken from what the trace shows drawn.
+    drawn: usize,
+    /// Decisions whose draws reshuffled a discard into a new deck.
+    reshuffles: usize,
     /// Turn commands after which both engines left the same table.
     tables_after_commands: usize,
     round_ends: usize,
@@ -1375,7 +1593,6 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
     let mut state = recording.trace["initial"].clone();
     let mut agreed = Agreement::default();
     let mut carried: Option<Carried> = None;
-    let mut open: Option<Open> = None;
     for (i, (frame, legal)) in frames.iter().zip(&recording.listed).enumerate() {
         let seat = frame["seat"].as_u64().unwrap() as usize;
         let mut before = state.clone();
@@ -1391,18 +1608,22 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             before["round"]
         );
 
-        // Whose turn it is, and where the round stands.
+        // Whose turn it is, and where the round stands. The market and the relic row
+        // start as dealt, their decks included.
         let theirs = turn_of(&game);
-        let ours = carried.get_or_insert_with(|| Carried::of(&game));
-        if let Some(market) = recording.markets.get(&i) {
-            let decks = &market["marketDecks"];
-            ours.market = js_market(
+        let ours = carried.get_or_insert_with(|| {
+            let mut carried = Carried::of(&game);
+            let dealt = &recording.dealt;
+            let decks = &dealt["marketDecks"];
+            carried.market = js_market(
                 &game.rules,
-                &market["market"],
+                &dealt["market"],
                 decks,
-                &market["capacitySupply"],
+                &dealt["capacitySupply"],
             );
-        }
+            carried.relics = js_relics(&dealt["relicRow"], &dealt["relicDeck"], &Value::Null);
+            carried
+        });
         ours.apply(&mut game);
         let open_now = turn_open(legal);
 
@@ -1433,7 +1654,7 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
 
             // The same orders and turn commands are legal.
             let hand = &game.players[seat].hand;
-            let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
+            let js: BTreeSet<Listed> = legal.iter().filter_map(js_order).collect();
             let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
             assert_eq!(
                 rust, js,
@@ -1449,7 +1670,8 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                 rust, js,
                 "{at}: legal turn commands differ (left: this crate, right: app.js)"
             );
-            // The same deals on resources and cards.
+            // The same deals on resources and cards, and cards played on their own
+            // terms.
             let js: BTreeSet<Choice> = legal
                 .iter()
                 .filter_map(|a| js_choice(a, &game, seat))
@@ -1464,7 +1686,6 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
 
         let action = &frame["action"];
         let hand = game.players[seat].hand.clone();
-        let next_open = recording.listed.get(i + 1).map(|l| turn_open(l));
         if !before["pendingCombat"].is_null() {
             match js_choice(action, &game, seat) {
                 Some(choice) if ported_stage(&before) => {
@@ -1519,40 +1740,61 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                     }
                 }
             }
-        } else if open_now && let Some(choice) = js_choice(action, &game, seat) {
-            // A deal on resources and cards leaves the same table.
-            let mut ours = game.clone();
+            continue;
+        }
+
+        let theirs = to_game(&state, after, None);
+        let mut ours = game.clone();
+        if draft_open(legal) {
+            // A Prismatic Reservoir draft: the same seat decides with the same
+            // choices, and its choice leaves the same table.
+            assert_eq!(game.active_seat(), Some(seat), "{at}: the seat drafting");
+            let js: BTreeSet<Choice> = legal
+                .iter()
+                .filter_map(|a| js_choice(a, &game, seat))
+                .collect();
+            let rust: BTreeSet<Choice> = game.legal_choices(seat).into_iter().collect();
+            assert_eq!(
+                rust, js,
+                "{at}: legal draft choices differ (left: this crate, right: app.js)"
+            );
+            let choice = js_choice(action, &game, seat).expect("a draft's choice");
             ours.choose(seat, &choice).unwrap();
-            carried = Some(Carried::of(&ours));
-            let theirs = to_game(&state, after, None);
+            same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
+            agreed.drafts += 1;
+        } else if let Some(choice) = js_choice(action, &game, seat) {
+            // A deal, or a card played on its own terms, leaves the same table.
+            assert!(open_now, "{at}: {choice:?} with no turn open");
+            let (dealt, reshuffled) = follow(&mut ours, &theirs, seat, |g| {
+                g.choose(seat, &choice).unwrap();
+            });
+            agreed.drawn += dealt;
+            agreed.reshuffles += usize::from(reshuffled);
             same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {choice:?}"));
             *agreed
                 .deals
                 .entry(format!("{:?}", decision(&choice)))
                 .or_default() += 1;
-        } else if let Some(listed) = js_order(action, &hand) {
-            // A ported order played leaves the same table, and starts the same battle.
+        } else if let Some(listed) = js_order(action) {
+            // An order played leaves the same table, and starts the same battle.
+            assert!(open_now, "{at}: {listed:?} with no turn open");
             let play = game
                 .legal_orders(seat)
                 .into_iter()
                 .find(|p| rust_order(p) == listed)
-                .unwrap();
-            let mut ours = game.clone();
-            ours.play(seat, &play).unwrap();
-            carried = Some(Carried::of(&ours));
-            let theirs = to_game(&state, after, None);
+                .unwrap_or_else(|| panic!("{at}: this crate lists {listed:?}"));
+            let (dealt, reshuffled) = follow(&mut ours, &theirs, seat, |g| {
+                g.play(seat, &play).unwrap();
+            });
+            agreed.drawn += dealt;
+            agreed.reshuffles += usize::from(reshuffled);
             same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {play:?}"));
-            if next_open == Some(false) {
-                open = Some(Open::Ported);
-            }
             *agreed
                 .orders
                 .entry(format!("{:?}", play.order))
                 .or_default() += 1;
         } else if let Some(called) = js_command(action, &hand) {
-            let mut ours = game.clone();
             give(&mut ours, seat, &called);
-            carried = Some(Carried::of(&ours));
             if ours.round.number != game.round.number {
                 // The last Buy ended the round: everyone discarded and drew, and the
                 // next round's production was collected.
@@ -1575,50 +1817,39 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
                 }
             } else {
                 // Any other command leaves the same table: a pass, which may expire
-                // the trade offers, or the end of a turn or of a Buy turn, which ends
-                // its improved bank rates.
-                let theirs = to_game(&state, after, None);
+                // the trade offers; the end of a turn or of a Buy turn, which ends its
+                // improved bank rates; or a card played with no choice, which may draw.
+                let mut ours = game.clone();
+                let (dealt, reshuffled) = follow(&mut ours, &theirs, seat, |g| {
+                    give(g, seat, &called);
+                });
+                agreed.drawn += dealt;
+                agreed.reshuffles += usize::from(reshuffled);
                 same_table_and_battle(&ours, &theirs, &state, &format!("{at}: {called:?}"));
                 agreed.tables_after_commands += 1;
+                carried = Some(Carried::of(&ours));
+                *agreed.commands.entry(called.0).or_default() += 1;
+                continue;
             }
             *agreed.commands.entry(called.0).or_default() += 1;
-        } else if open_now && game.round.phase == Phase::Operations && starts_action(action) {
-            open = Some(Open::Unported {
-                movement: movement_action(action),
-                was: observed["operationsTurn"].clone(),
-            });
+        } else {
+            panic!("{at}: app.js took a decision this crate does not play: {action}");
         }
-
-        // An action the JavaScript engine has not finished is told to this crate
-        // once a turn is open again, if the engine counted it.
-        if next_open == Some(true)
-            && let Some(Open::Unported { movement, was }) = open.take()
-        {
-            let now = &recording.turns[i + 1]["operationsTurn"];
-            let counted = now["serial"] != was["serial"]
-                || now["used"].as_u64().unwrap() > was["used"].as_u64().unwrap();
-            if counted {
-                let mut ours = game.clone();
-                if let Some(carried) = &carried {
-                    carried.apply(&mut ours);
-                }
-                ours.complete_action(movement);
-                carried = Some(Carried::of(&ours));
-                agreed.bridged += 1;
-            }
-        }
+        carried = Some(Carried::of(&ours));
     }
     agreed
 }
 
-/// One recorded game in which every ported order and turn command is played, and
-/// cards and Capacity Modules are bought, exchange cards and modules played, cards
+/// One recorded game in which every ported order and turn command is played, but
+/// for Worldseed, and cards and Capacity Modules are bought, exchange cards,
+/// modules and every kind of market card played, relics probed and excavated, cards
 /// converted and resources traded with the bank. Seed 6 is the one of seeds 1-8
 /// whose game includes a Capture, and the one with the most battles; a rules change
 /// that alters the game's course can move it (the heavy test prints each seed's
 /// orders, battles and deals). The driver never upgrades, trashes, discards or
 /// offers a trade, so those are compared as legal choices at every decision, and
-/// played on resumed tables below.
+/// played on resumed tables below, with Construct II and III, Move III and the
+/// relics seed 6 never excavates.
 #[test]
 fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     let agreed = compare(6, 2000);
@@ -1644,7 +1875,10 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
         agreed.lost_to_limits > 0,
         "no production went above a limit: {agreed:?}"
     );
-    for order in OrderKind::ALL {
+    for order in OrderKind::ALL
+        .iter()
+        .filter(|&&o| o != OrderKind::Worldseed)
+    {
         assert!(
             agreed
                 .orders
@@ -1678,6 +1912,7 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
         DecisionKind::BuyModule,
         DecisionKind::PlayExchange,
         DecisionKind::PlayModule,
+        DecisionKind::PlayCard,
     ] {
         assert!(
             agreed
@@ -1687,16 +1922,40 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
             "no {deal:?} was compared: {agreed:?}"
         );
     }
+    assert!(agreed.drawn > 0, "no card drawn was compared: {agreed:?}");
+    assert!(
+        agreed.reshuffles > 0,
+        "no draw reshuffled a discard: {agreed:?}"
+    );
 }
 
 /// More recorded games (the heavy tier: docs/release.md#heavy-tests).
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
+    let mut relics: BTreeMap<String, usize> = BTreeMap::new();
+    let mut drafts = 0;
     for seed in 1..=8 {
         let agreed = compare(seed, 2000);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
+        for (kind, n) in agreed.deals.into_iter().chain(agreed.commands) {
+            *relics.entry(kind).or_default() += n;
+        }
+        drafts += agreed.drafts;
     }
+    // Seed 2 excavates and plays the relics the recorded games reach.
+    for relic in [
+        format!("{:?}", DecisionKind::EchoesOfTheFirstDawn),
+        format!("{:?}", DecisionKind::StarfarersCompass),
+        format!("{:?}", DecisionKind::PrismaticReservoir),
+        format!("{:?}", CommandKind::Hourglass),
+    ] {
+        assert!(
+            relics.get(&relic).is_some_and(|n| *n > 0),
+            "no {relic} was compared"
+        );
+    }
+    assert!(drafts > 0, "no Prismatic Reservoir draft was compared");
 }
 
 fn seats() -> [(String, bool); 4] {
@@ -1769,8 +2028,7 @@ fn an_empty_hex_you_already_own_takes_a_building_in_both_engines() {
     assert_eq!(resumed.active_seat(), Some(seat));
     let legal = resumed.legal_actions(seat);
     let game = live(&snapshot["state"]);
-    let hand = &game.players[seat].hand;
-    let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
+    let js: BTreeSet<Listed> = legal.iter().filter_map(js_order).collect();
     let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
     assert_eq!(
         rust, js,
@@ -1796,10 +2054,9 @@ fn play_both(snapshot: &Value, seat: usize, listed: &Listed) {
     let mut resumed = resume(snapshot);
     let legal = resumed.legal_actions(seat);
     let game = live(&snapshot["state"]);
-    let hand = &game.players[seat].hand;
     let action = legal
         .iter()
-        .find(|a| js_order(a, hand).as_ref() == Some(listed))
+        .find(|a| js_order(a).as_ref() == Some(listed))
         .unwrap_or_else(|| panic!("app.js lists {listed:?}"))
         .clone();
     resumed.apply_action(seat, action).unwrap();
@@ -1868,8 +2125,7 @@ fn moves_through_the_corner_portal_agree_in_both_engines() {
     assert_eq!(resumed.active_seat(), Some(seat));
     let legal = resumed.legal_actions(seat);
     let game = live(&snapshot["state"]);
-    let hand = &game.players[seat].hand;
-    let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
+    let js: BTreeSet<Listed> = legal.iter().filter_map(js_order).collect();
     let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
     assert_eq!(
         rust, js,
@@ -1919,6 +2175,25 @@ fn moves_through_the_corner_portal_agree_in_both_engines() {
     );
 }
 
+/// Takes in this crate the decision a JavaScript command names: a choice, an order
+/// or a command.
+fn take(game: &mut Game, seat: usize, action: &Value) {
+    let hand = game.players[seat].hand.clone();
+    if let Some(choice) = js_choice(action, game, seat) {
+        game.choose(seat, &choice).unwrap();
+    } else if let Some(listed) = js_order(action) {
+        let play = game
+            .legal_orders(seat)
+            .into_iter()
+            .find(|p| rust_order(p) == listed)
+            .unwrap_or_else(|| panic!("this crate lists {listed:?}"));
+        game.play(seat, &play).unwrap();
+    } else {
+        let called = js_command(action, &hand).expect("a ported command");
+        give(game, seat, &called);
+    }
+}
+
 /// One table in both engines: resumed in the JavaScript engine, and rebuilt in this
 /// crate once. Afterwards each engine keeps its own state.
 struct Both {
@@ -1940,7 +2215,8 @@ impl Both {
     /// the same turn, and once a battle is over, the same report. At a round's end
     /// the cleanup draw is compared card by card, and the table that follows holds
     /// the next round's production. Each engine shuffles with its own random
-    /// stream, so this crate then takes app.js's hands and decks.
+    /// stream, so this crate then takes app.js's hands and decks, as it does after
+    /// any draw that reshuffles ([`follow`]).
     fn step(&mut self, what: &str, pick: impl Fn(&Value) -> bool) {
         let seat = self.js.active_seat().unwrap();
         assert_eq!(
@@ -1959,7 +2235,7 @@ impl Both {
             rust, js,
             "{what}: legal choices differ (left: this crate, right: app.js)"
         );
-        let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, &hand)).collect();
+        let js: BTreeSet<Listed> = legal.iter().filter_map(js_order).collect();
         let rust: BTreeSet<Listed> = self
             .ours
             .legal_orders(seat)
@@ -1987,32 +2263,23 @@ impl Both {
             .find(|a| pick(a))
             .unwrap_or_else(|| panic!("{what}: app.js lists it"))
             .clone();
-        let before = self.ours.clone();
-        if let Some(choice) = js_choice(&action, &self.ours, seat) {
-            self.ours.choose(seat, &choice).unwrap();
-        } else if let Some(listed) = js_order(&action, &hand) {
-            let play = self
-                .ours
-                .legal_orders(seat)
-                .into_iter()
-                .find(|p| rust_order(p) == listed)
-                .unwrap();
-            self.ours.play(seat, &play).unwrap();
-        } else {
-            let called = js_command(&action, &hand).expect("a ported command");
-            give(&mut self.ours, seat, &called);
-        }
-        self.js.apply_action(seat, action).unwrap();
-
+        self.js.apply_action(seat, action.clone()).unwrap();
         let state = table_state(&self.js);
         let theirs = live(&state);
-        if self.ours.round.number != before.round.number {
+
+        let before = self.ours.clone();
+        let mut ending = before.clone();
+        take(&mut ending, seat, &action);
+        if ending.round.number != before.round.number {
+            self.ours = ending;
             compare_cleanup(&before, &self.ours, &theirs, what);
             compare_production(&before, &self.ours, &theirs, what);
             for (ours, theirs) in self.ours.players.iter_mut().zip(&theirs.players) {
                 ours.hand = theirs.hand.clone();
                 ours.deck = theirs.deck.clone();
             }
+        } else {
+            follow(&mut self.ours, &theirs, seat, |g| take(g, seat, &action));
         }
         same_table_and_battle(&self.ours, &theirs, &state, what);
         if before.battle.is_some() && self.ours.battle.is_none() {

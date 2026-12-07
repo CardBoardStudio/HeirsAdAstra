@@ -2,8 +2,9 @@
 //! checked against the canonical rulebook (`prototypes/galactic-reach/rulebook.html`).
 use heirs_rules::{
     Action, Building, Card, Choice, Cluster, CommandKind, Cost, DecisionKind, DesignKind, Game,
-    Group, HeldCard, Hex, OrderKind, Outcome, Phase, PieceKind, Play, Resource, Resources, Role,
-    Row, Rule, Ruleset, Site, Stage, Status, StepKind, TacticKind, Terms, Unit, Units, fill,
+    Gives, Group, HeldCard, Hex, OrderKind, Outcome, Phase, PieceKind, Play, Relic, Resource,
+    Resources, Role, Row, Rule, Ruleset, Site, Stage, Status, StepKind, TacticKind, Terms, Unit,
+    Units, fill,
 };
 use std::collections::BTreeSet;
 
@@ -40,16 +41,19 @@ fn table() -> Game {
             center: CENTER,
             moon: false,
             surveyed_by: vec![0, 1],
+            located_by: vec![],
         },
         Cluster {
             center: MOON,
             moon: true,
             surveyed_by: vec![0],
+            located_by: vec![],
         },
         Cluster {
             center: FAR,
             moon: false,
             surveyed_by: vec![0, 1],
+            located_by: vec![],
         },
     ];
     let empty = |cluster, resource| Site {
@@ -60,6 +64,7 @@ fn table() -> Game {
         building: None,
         conquest: None,
         original_founder: None,
+        relic: false,
     };
     game.sites.insert(CENTER, empty(0, Some(Resource::Life)));
     for hex in CENTER.neighbours() {
@@ -467,7 +472,7 @@ fn orders_need_their_card_and_the_turn() {
     hold(&mut game, 0, Card::Other, "construct-9");
     assert!(
         !can(&game, OrderKind::CommissionFleet, yard),
-        "Construct II is not ported"
+        "a card that gives no Construct order"
     );
     hold(&mut game, 0, Card::Construct, "construct-1");
     game.round.active = 1;
@@ -546,7 +551,7 @@ fn a_group_moves_at_its_slowest_units_speed() {
     );
     says(
         OrderKind::Move,
-        &format!("Move II adds {}", n.move_two_bonus),
+        &format!("Move II and Move III add {}", n.move_two_bonus),
     );
     says(
         OrderKind::Move,
@@ -848,10 +853,13 @@ fn give(game: &mut Game, seat: usize, kind: CommandKind) {
         .unwrap_or_else(|e| panic!("seat {seat}: {e}"));
 }
 
-/// The seat takes an action this crate does not port, such as a draw card.
+/// The seat takes one action: it plays a Cargo Expansion, which only raises its
+/// limits and trashes itself.
 fn act(game: &mut Game, seat: usize) {
     assert_eq!(game.round.active, seat);
-    game.complete_action(false);
+    let id = format!("cargoExpansion-act-{}", game.players[seat].trash.len());
+    hold(game, seat, Card::Design(DesignKind::CargoExpansion), &id);
+    game.choose(seat, &Choice::Play { card: id }).unwrap();
 }
 
 fn ids(cards: &[HeldCard]) -> Vec<String> {
@@ -1087,7 +1095,12 @@ fn hourglass_grants_bonus_turns_of_one_card() {
     let [a, b, ..] = CENTER.neighbours();
     own(&mut game, CENTER, 0, true, None);
     hold(&mut game, 0, Card::Construct, "construct-2");
-    hold(&mut game, 0, Card::Hourglass, "hourglass-1");
+    hold(
+        &mut game,
+        0,
+        Card::Relic(Relic::HourglassOfTwoSuns),
+        "hourglass-1",
+    );
     place(&mut game, SPACE, 0, fleets(1));
 
     // After an ordinary action, Hourglass ends the turn.
@@ -1107,7 +1120,12 @@ fn hourglass_grants_bonus_turns_of_one_card() {
     // Once per round.
     act(&mut game, 1);
     give(&mut game, 1, CommandKind::EndTurn);
-    hold(&mut game, 0, Card::Hourglass, "hourglass-2");
+    hold(
+        &mut game,
+        0,
+        Card::Relic(Relic::HourglassOfTwoSuns),
+        "hourglass-2",
+    );
     assert!(!may(&game, 0, CommandKind::Hourglass), "once per round");
     game.round.number += 1;
     assert!(may(&game, 0, CommandKind::Hourglass), "the next round");
@@ -2757,7 +2775,12 @@ fn no_trade_is_offered_without_a_rival_in_operations_or_in_a_bonus_turn() {
         "every rival has passed"
     );
     let mut game = trading_table();
-    hold(&mut game, 0, Card::Hourglass, "hourglass-1");
+    hold(
+        &mut game,
+        0,
+        Card::Relic(Relic::HourglassOfTwoSuns),
+        "hourglass-1",
+    );
     game.command(0, CommandKind::Hourglass, Some("hourglass-1"))
         .unwrap();
     assert!(game.round.limit.is_some(), "a bonus turn");
@@ -2765,6 +2788,1127 @@ fn no_trade_is_offered_without_a_rival_in_operations_or_in_a_bonus_turn() {
         deals(&game, 0, DecisionKind::Offer).is_empty(),
         "not in a bonus turn"
     );
+}
+
+// Cards and relics.
+
+/// Gives seat 0 a deck of `count` cards of unknown kind, `deck-1` at the bottom and
+/// `deck-{count}` on top.
+fn stack_deck(game: &mut Game, count: usize) {
+    game.players[0].deck = (1..=count)
+        .map(|i| HeldCard {
+            id: format!("deck-{i}"),
+            card: Card::Other,
+        })
+        .collect();
+}
+
+/// The order seat 0 may give with this card on this hex.
+fn legal_with(game: &Game, kind: OrderKind, hex: Hex, card: &str) -> Option<Play> {
+    game.legal_orders(0)
+        .into_iter()
+        .find(|p| p.order == kind && p.hex == hex && p.card == card)
+}
+
+fn play_with(game: &mut Game, kind: OrderKind, hex: Hex, card: &str) {
+    let play = legal_with(game, kind, hex, card)
+        .unwrap_or_else(|| panic!("{kind:?} at {hex} with {card} is legal"));
+    game.play(0, &play).unwrap();
+}
+
+fn command_with(game: &mut Game, kind: CommandKind, card: &str) {
+    game.command(0, kind, Some(card))
+        .unwrap_or_else(|e| panic!("{kind:?} with {card}: {e}"));
+}
+
+fn relic_card(relic: Relic, id: &str) -> HeldCard {
+    HeldCard {
+        id: id.into(),
+        card: Card::Relic(relic),
+    }
+}
+
+fn gives(kind: DesignKind) -> Gives {
+    Ruleset::standard().design(kind).gives
+}
+
+#[test]
+fn movement_cards_add_their_printed_range() {
+    let n = Ruleset::standard().numbers;
+    let range = |kind| match gives(kind) {
+        Gives::Move { range, .. } => range,
+        other => panic!("{kind:?} gives {other:?}"),
+    };
+    for kind in [DesignKind::IonThrusters, DesignKind::FoldSpaceGate] {
+        design_says(
+            kind,
+            &format!("Move one group with +{} range.", range(kind)),
+        );
+    }
+    design_says(
+        DesignKind::SlipstreamCharts,
+        &format!(
+            "Move one group with +{} range. It cannot enter hostile hexes.",
+            range(DesignKind::SlipstreamCharts)
+        ),
+    );
+    says(OrderKind::Move, "a movement card its printed range");
+
+    let mut game = moving_table();
+    for (kind, id) in [
+        (DesignKind::IonThrusters, "ionThrusters-1"),
+        (DesignKind::FoldSpaceGate, "foldSpaceGate-1"),
+        (DesignKind::SlipstreamCharts, "slipstreamCharts-1"),
+    ] {
+        game.players[0].hand.push(design_card(kind, id));
+    }
+    place(&mut game, SPACE, 0, EXPLORER);
+    for (kind, id) in [
+        (DesignKind::IonThrusters, "ionThrusters-1"),
+        (DesignKind::FoldSpaceGate, "foldSpaceGate-1"),
+        (DesignKind::SlipstreamCharts, "slipstreamCharts-1"),
+    ] {
+        assert_eq!(
+            farthest(&game, id, SPACE, EXPLORER),
+            n.explorer_speed + range(kind),
+            "{kind:?}"
+        );
+    }
+
+    // A hostile hex: Ion Thrusters may end there, Slipstream Charts may not.
+    place(&mut game, NEAR, 1, FLEET);
+    assert!(can_move(&game, "ionThrusters-1", SPACE, EXPLORER, NEAR));
+    assert!(!can_move(
+        &game,
+        "slipstreamCharts-1",
+        SPACE,
+        EXPLORER,
+        NEAR
+    ));
+    // Staying where it starts is no entry: on a hostile hex it starts a battle, as
+    // any zero-movement Move does.
+    place(&mut game, SPACE, 1, FLEET);
+    make_move(&mut game, "slipstreamCharts-1", SPACE, EXPLORER, SPACE);
+    assert!(game.battle.is_some());
+}
+
+#[test]
+fn move_three_moves_as_far_as_move_two_and_draws_first() {
+    let n = Ruleset::standard().numbers;
+    says(
+        OrderKind::Move,
+        &format!(
+            "Move III also draws {} card as you play it, before the units move",
+            n.level_three_draw
+        ),
+    );
+    let mut game = moving_table();
+    hold(&mut game, 0, Card::MoveThree, "move-3");
+    stack_deck(&mut game, 3);
+    place(&mut game, SPACE, 0, EXPLORER);
+    assert_eq!(
+        farthest(&game, "move-3", SPACE, EXPLORER),
+        farthest(&game, "move-2", SPACE, EXPLORER)
+    );
+    make_move(&mut game, "move-3", SPACE, EXPLORER, NEAR);
+    assert!(game.players[0].hand.iter().any(|h| h.id == "deck-3"));
+    assert_eq!(game.players[0].deck.len(), 3 - n.level_three_draw as usize);
+    assert!(ids(&game.players[0].in_play).contains(&"move-3".to_string()));
+}
+
+#[test]
+fn construct_two_builds_twice_as_one_action() {
+    decision_says(
+        DecisionKind::SecondBuild,
+        "any legal ship, structure and site, even the same Shipyard, at its full price",
+    );
+    decision_says(
+        DecisionKind::SecondBuild,
+        "you may convert, trade with the bank, discard, accept or reject an offer, or withdraw your own, but take no other action, end your turn or pass",
+    );
+    decision_says(DecisionKind::SecondBuild, "Both builds are one action.");
+    command_says(
+        CommandKind::FinishBuild,
+        "you may stop instead of paying for a second, even if you could afford one",
+    );
+    let (mut game, yard) = shipyard();
+    let harvester = CENTER.neighbours()[1];
+    hold(&mut game, 0, Card::ConstructTwo, "construct-2");
+    hold(&mut game, 0, Card::Move, "move-1");
+    play_with(&mut game, OrderKind::CommissionFleet, yard, "construct-2");
+    assert_eq!(game.pending_build, Some((0, "construct-2".to_string())));
+    assert_eq!(game.round.actions_taken, 0, "not over yet");
+    assert!(game.legal_orders(0).is_empty(), "no other order");
+    assert!(!may(&game, 0, CommandKind::EndTurn));
+    assert!(!may(&game, 0, CommandKind::Pass));
+    assert!(deals(&game, 0, DecisionKind::PlayCard).is_empty());
+    assert!(
+        !deals(&game, 0, DecisionKind::Convert).is_empty(),
+        "conversions stay free"
+    );
+    let builds = deals(&game, 0, DecisionKind::SecondBuild);
+    assert!(builds.contains(&Choice::SecondBuild {
+        order: OrderKind::CommissionFleet,
+        hex: yard,
+    }));
+    let before = game.players[0].resources;
+    deal(
+        &mut game,
+        0,
+        Choice::SecondBuild {
+            order: OrderKind::BuildHarvester,
+            hex: harvester,
+        },
+    );
+    assert_eq!(
+        game.site(harvester).unwrap().building,
+        Some(Building::Harvester)
+    );
+    let mut spent = Resources::FREE;
+    for r in Resource::ALL {
+        *spent.get_mut(r) = before.get(r) - game.players[0].resources.get(r);
+    }
+    assert_eq!(spent, cost(OrderKind::BuildHarvester), "at its full price");
+    assert_eq!(game.pending_build, None);
+    assert_eq!(game.round.actions_taken, 1, "both builds are one action");
+
+    // Or finish after one.
+    let (mut game, yard) = shipyard();
+    hold(&mut game, 0, Card::ConstructTwo, "construct-2");
+    play_with(&mut game, OrderKind::CommissionFleet, yard, "construct-2");
+    assert!(may(&game, 0, CommandKind::FinishBuild));
+    give(&mut game, 0, CommandKind::FinishBuild);
+    assert_eq!(game.pending_build, None);
+    assert_eq!(game.round.actions_taken, 1);
+}
+
+#[test]
+fn construct_three_draws_after_its_first_build_or_instead_of_building() {
+    let n = Ruleset::standard().numbers;
+    command_says(
+        CommandKind::ConstructDraw,
+        &format!(
+            "play Construct III only to draw {} card: no build, no payment, and no second build",
+            n.level_three_draw
+        ),
+    );
+    let (mut game, yard) = shipyard();
+    hold(&mut game, 0, Card::ConstructThree, "construct-3");
+    stack_deck(&mut game, 2);
+    play_with(&mut game, OrderKind::CommissionFleet, yard, "construct-3");
+    assert!(game.players[0].hand.iter().any(|h| h.id == "deck-2"));
+    assert_eq!(game.pending_build, Some((0, "construct-3".to_string())));
+    give(&mut game, 0, CommandKind::FinishBuild);
+
+    // Only the draw: one action, no payment, no second build.
+    let (mut game, _) = shipyard();
+    hold(&mut game, 0, Card::ConstructThree, "construct-3");
+    stack_deck(&mut game, 2);
+    let before = game.players[0].resources;
+    command_with(&mut game, CommandKind::ConstructDraw, "construct-3");
+    assert!(game.players[0].hand.iter().any(|h| h.id == "deck-2"));
+    assert_eq!(game.players[0].resources, before);
+    assert_eq!(game.pending_build, None);
+    assert_eq!(game.round.actions_taken, 1);
+    // No other Construct card draws instead of building.
+    hold(&mut game, 0, Card::ConstructTwo, "construct-2");
+    let draws: Vec<_> = game
+        .legal_commands(0)
+        .into_iter()
+        .filter(|a| {
+            matches!(
+                a,
+                Action::Command {
+                    command: CommandKind::ConstructDraw,
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert!(draws.is_empty());
+}
+
+#[test]
+fn world_engine_builds_free_then_draws() {
+    let Gives::FreeBuild { draw } = gives(DesignKind::WorldEngine) else {
+        panic!("World Engine builds")
+    };
+    design_says(
+        DesignKind::WorldEngine,
+        &format!("Build or commission once at no resource cost, then draw {draw} card."),
+    );
+    let (mut game, yard) = shipyard();
+    game.players[0]
+        .hand
+        .push(design_card(DesignKind::WorldEngine, "worldEngine-1"));
+    game.players[0].resources = Resources::FREE;
+    stack_deck(&mut game, 2);
+    play_with(
+        &mut game,
+        OrderKind::CommissionSettler,
+        yard,
+        "worldEngine-1",
+    );
+    assert_eq!(game.units(yard, 0).settler, 1);
+    assert_eq!(game.players[0].resources, Resources::FREE, "at no cost");
+    assert!(game.players[0].hand.iter().any(|h| h.id == "deck-2"));
+    assert!(ids(&game.players[0].in_play).contains(&"worldEngine-1".to_string()));
+    assert_eq!(game.pending_build, None, "it builds once");
+    assert_eq!(game.round.actions_taken, 1);
+}
+
+#[test]
+fn genesis_charter_colonizes_for_nothing_and_keeps_the_settler() {
+    let Gives::Colonize { life, prestige, .. } = gives(DesignKind::GenesisCharter) else {
+        panic!("Genesis Charter colonizes")
+    };
+    design_says(
+        DesignKind::GenesisCharter,
+        &format!(
+            "Colonize for {life} Life without consuming the Settler, and gain {prestige} permanent Prestige."
+        ),
+    );
+    design_says(
+        DesignKind::GenesisCharter,
+        "a capture still needs your Fleet",
+    );
+    says(OrderKind::Capture, "Genesis Charter needs the Fleet too");
+
+    let mut game = table();
+    game.players[0]
+        .hand
+        .push(design_card(DesignKind::GenesisCharter, "genesisCharter-1"));
+    game.players[0].resources = Resources::FREE.life(life);
+    place(&mut game, CENTER, 0, SETTLER);
+    play_with(&mut game, OrderKind::Colonize, CENTER, "genesisCharter-1");
+    assert_eq!(game.site(CENTER).unwrap().owner, Some(0));
+    assert_eq!(game.units(CENTER, 0), SETTLER, "the Settler stays");
+    assert_eq!(game.players[0].card_prestige, prestige);
+    assert!(ids(&game.players[0].in_play).contains(&"genesisCharter-1".to_string()));
+
+    // A capture: still a Settler and a Fleet, for no Life.
+    let mut game = table();
+    own(&mut game, FAR, 1, true, None);
+    game.players[0]
+        .hand
+        .push(design_card(DesignKind::GenesisCharter, "genesisCharter-1"));
+    game.players[0].resources = Resources::FREE.life(life);
+    place(&mut game, FAR, 0, SETTLER);
+    assert!(legal_with(&game, OrderKind::Capture, FAR, "genesisCharter-1").is_none());
+    place(&mut game, FAR, 0, ESCORTED);
+    play_with(&mut game, OrderKind::Capture, FAR, "genesisCharter-1");
+    assert_eq!(game.site(FAR).unwrap().owner, Some(0));
+    assert_eq!(game.units(FAR, 0), ESCORTED);
+}
+
+#[test]
+fn draw_capacity_and_prestige_cards_are_actions_of_their_own() {
+    let n = Ruleset::standard().numbers;
+    for (kind, draw) in [
+        (DesignKind::StrategyCore, 3),
+        (DesignKind::CommandNexus, 4),
+        (DesignKind::SignalRelay, 2),
+        (DesignKind::SurveyNetwork, 2),
+        (DesignKind::TacticalBriefing, 2),
+        (DesignKind::LogisticsBriefing, 2),
+        (DesignKind::LivingArchives, 2),
+    ] {
+        let Gives::Effect { draw: d, .. } = gives(kind) else {
+            panic!("{kind:?} has an effect")
+        };
+        assert_eq!(d, draw, "{kind:?}");
+        design_says(kind, &format!("Draw {d} cards."));
+    }
+    design_says(
+        DesignKind::CargoExpansion,
+        "Permanently raise each resource limit by 2, then trash this card.",
+    );
+    design_says(
+        DesignKind::HyperspaceVaults,
+        "Permanently raise each resource limit by 2, then draw 1 card.",
+    );
+    design_says(
+        DesignKind::AscendancyCodex,
+        "Gain 2 permanent Prestige, then draw 1 card.",
+    );
+    deal_says(
+        DecisionKind::PlayCard,
+        &format!("none above {}", n.max_limit),
+    );
+
+    // Strategy Core draws three from the top of the deck.
+    let mut game = table();
+    game.players[0]
+        .hand
+        .push(design_card(DesignKind::StrategyCore, "strategyCore-1"));
+    stack_deck(&mut game, 4);
+    deal(
+        &mut game,
+        0,
+        Choice::Play {
+            card: "strategyCore-1".into(),
+        },
+    );
+    let hand = ids(&game.players[0].hand);
+    for drawn in ["deck-4", "deck-3", "deck-2"] {
+        assert!(hand.contains(&drawn.to_string()));
+    }
+    assert_eq!(ids(&game.players[0].deck), ["deck-1"]);
+    assert_eq!(game.round.actions_taken, 1);
+
+    // Command Nexus with one card left: the discard is shuffled into a new deck.
+    game.players[0]
+        .hand
+        .push(design_card(DesignKind::CommandNexus, "commandNexus-1"));
+    game.players[0].discard = (1..=5)
+        .map(|i| HeldCard {
+            id: format!("discard-{i}"),
+            card: Card::Other,
+        })
+        .collect();
+    deal(
+        &mut game,
+        0,
+        Choice::Play {
+            card: "commandNexus-1".into(),
+        },
+    );
+    assert!(ids(&game.players[0].hand).contains(&"deck-1".to_string()));
+    assert_eq!(game.players[0].discard.len(), 0);
+    assert_eq!(
+        game.players[0].deck.len(),
+        2,
+        "five shuffled in, three drawn"
+    );
+
+    // Cargo Expansion: each limit +2, none above the most, then trashed.
+    let mut game = table();
+    game.players[0].limits = Resources::each(4).data(n.max_limit - 1);
+    game.players[0]
+        .hand
+        .push(design_card(DesignKind::CargoExpansion, "cargoExpansion-1"));
+    deal(
+        &mut game,
+        0,
+        Choice::Play {
+            card: "cargoExpansion-1".into(),
+        },
+    );
+    assert_eq!(game.players[0].limits, Resources::each(6).data(n.max_limit));
+    assert!(game.players[0].in_play.is_empty());
+    assert_eq!(ids(&game.players[0].trash), ["cargoExpansion-1"]);
+
+    // Hyperspace Vaults stays in play; Ascendancy Codex scores Prestige.
+    let mut game = table();
+    stack_deck(&mut game, 2);
+    game.players[0].hand.push(design_card(
+        DesignKind::HyperspaceVaults,
+        "hyperspaceVaults-1",
+    ));
+    game.players[0].hand.push(design_card(
+        DesignKind::AscendancyCodex,
+        "ascendancyCodex-1",
+    ));
+    deal(
+        &mut game,
+        0,
+        Choice::Play {
+            card: "hyperspaceVaults-1".into(),
+        },
+    );
+    assert_eq!(game.players[0].limits, Resources::each(6));
+    deal(
+        &mut game,
+        0,
+        Choice::Play {
+            card: "ascendancyCodex-1".into(),
+        },
+    );
+    assert_eq!(game.players[0].card_prestige, 2);
+    assert_eq!(
+        ids(&game.players[0].in_play),
+        ["hyperspaceVaults-1", "ascendancyCodex-1"]
+    );
+    assert_eq!(game.players[0].deck.len(), 0);
+    assert_eq!(game.round.actions_taken, 2);
+}
+
+/// [`table`] with relics on the moon and the far world, and seat 0's Explorer on the
+/// center hex, as far from each. The relic row holds three relics and its deck one.
+fn relic_table() -> Game {
+    let mut game = table();
+    for hex in [MOON, FAR] {
+        game.sites.get_mut(&hex).unwrap().relic = true;
+    }
+    place(&mut game, CENTER, 0, EXPLORER);
+    game.relics.row = vec![
+        relic_card(Relic::FoldedWarehouse, "foldedWarehouse-1"),
+        relic_card(Relic::Worldseed, "worldseed-1"),
+        relic_card(Relic::OracleOfTheUnmade, "oracleOfTheUnmade-1"),
+    ];
+    game.relics.deck = vec![relic_card(Relic::GravityScepter, "gravityScepter-1")];
+    game
+}
+
+#[test]
+fn probe_locates_the_nearest_relic_you_have_not_located() {
+    says(
+        OrderKind::Probe,
+        "It privately locates the nearest remaining relic you have not located, by ordinary hex distance, with ties broken in a fixed site order.",
+    );
+    says(
+        OrderKind::Probe,
+        "Probe / Excavate stays in play until cleanup",
+    );
+    let mut game = relic_table();
+    assert_eq!(distance(CENTER, MOON), distance(CENTER, FAR));
+    // Another faction's signal is not yours.
+    game.clusters[1].located_by = vec![1];
+    hold(&mut game, 0, Card::ProbeExcavate, "probe-1");
+    hold(&mut game, 0, Card::ProbeExcavate, "probe-2");
+    hold(&mut game, 0, Card::ProbeExcavate, "probe-3");
+    assert!(
+        legal_with(&game, OrderKind::Probe, MOON, "probe-1").is_none(),
+        "where you have no Explorer"
+    );
+    play_with(&mut game, OrderKind::Probe, CENTER, "probe-1");
+    assert_eq!(
+        game.clusters[1].located_by,
+        [1, 0],
+        "the moon, numbered first"
+    );
+    assert!(ids(&game.players[0].in_play).contains(&"probe-1".to_string()));
+    assert_eq!(game.units(CENTER, 0), EXPLORER, "the Explorer stays");
+    play_with(&mut game, OrderKind::Probe, CENTER, "probe-2");
+    assert_eq!(game.clusters[2].located_by, [0]);
+    assert!(
+        legal_with(&game, OrderKind::Probe, CENTER, "probe-3").is_none(),
+        "no relic left to locate"
+    );
+    assert_eq!(game.round.actions_taken, 2);
+}
+
+#[test]
+fn excavate_takes_a_relic_and_refills_its_slot() {
+    let n = Ruleset::standard().numbers;
+    says(
+        OrderKind::Excavate,
+        &format!("pay {}", cost(OrderKind::Excavate)),
+    );
+    says(
+        OrderKind::Excavate,
+        &format!("you gain {} permanent Prestige", n.excavation_prestige),
+    );
+    says(
+        OrderKind::Excavate,
+        "its slot in the relic row refills at once from the relic deck, or with that deck empty, stays empty",
+    );
+    let mut game = relic_table();
+    hold(&mut game, 0, Card::ProbeExcavate, "probe-1");
+    place(&mut game, MOON, 0, units(0, 2, 1));
+    assert!(
+        legal_with(&game, OrderKind::Excavate, MOON, "probe-1").is_none(),
+        "not located"
+    );
+    game.locate(0, 1);
+    let excavations: Vec<Play> = game
+        .legal_orders(0)
+        .into_iter()
+        .filter(|p| p.order == OrderKind::Excavate)
+        .collect();
+    assert_eq!(excavations.len(), 3, "one for each face-up relic");
+    assert!(excavations.iter().all(|p| p.hex == MOON));
+    let take = excavations
+        .into_iter()
+        .find(|p| p.pick.as_deref() == Some("worldseed-1"))
+        .unwrap();
+    game.play(0, &take).unwrap();
+    assert_eq!(paid(&game), cost(OrderKind::Excavate));
+    assert_eq!(ids(&game.players[0].discard), ["worldseed-1"]);
+    assert_eq!(
+        ids(&game.relics.row),
+        [
+            "foldedWarehouse-1",
+            "gravityScepter-1",
+            "oracleOfTheUnmade-1"
+        ],
+        "its slot refills in place"
+    );
+    assert!(!game.site(MOON).unwrap().relic);
+    assert_eq!(game.relic_prestige(0), n.excavation_prestige);
+    assert_eq!(game.units(MOON, 0), units(0, 1, 1), "one Explorer used up");
+    assert_eq!(game.players[0].trash[0].id, "probe-1");
+
+    // With the relic deck empty, a slot stays empty; with the row empty, none.
+    game.locate(0, 2);
+    place(&mut game, FAR, 0, EXPLORER);
+    hold(&mut game, 0, Card::ProbeExcavate, "probe-2");
+    play_with(&mut game, OrderKind::Excavate, FAR, "probe-2");
+    assert_eq!(game.relics.row.len(), 2);
+    game.relics.row.clear();
+    game.sites.get_mut(&MOON).unwrap().relic = true;
+    hold(&mut game, 0, Card::ProbeExcavate, "probe-3");
+    assert!(legal_with(&game, OrderKind::Excavate, MOON, "probe-3").is_none());
+}
+
+#[test]
+fn echoes_returns_up_to_two_cards_from_play() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::EchoesOfTheFirstDawn,
+        &format!(
+            "return up to {} other cards from your In play pile to your hand, or none",
+            n.echoes_returns
+        ),
+    );
+    let mut game = table();
+    for id in ["a-1", "b-1", "c-1"] {
+        game.players[0].in_play.push(HeldCard {
+            id: id.into(),
+            card: Card::Construct,
+        });
+    }
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::EchoesOfTheFirstDawn, "firstDawnEchoes-1"));
+    let choices = deals(&game, 0, DecisionKind::EchoesOfTheFirstDawn);
+    assert_eq!(choices.len(), 1 + 3 + 3, "none, one, or two of the three");
+    let returned = vec!["a-1".to_string(), "c-1".to_string()];
+    deal(
+        &mut game,
+        0,
+        Choice::Echoes {
+            card: "firstDawnEchoes-1".into(),
+            returned,
+        },
+    );
+    assert!(ids(&game.players[0].hand).ends_with(&["a-1".to_string(), "c-1".to_string()]));
+    assert_eq!(ids(&game.players[0].in_play), ["b-1", "firstDawnEchoes-1"]);
+    assert_eq!(game.round.actions_taken, 1);
+}
+
+#[test]
+fn omniscient_chorus_locates_every_relic_then_is_trashed() {
+    let n = Ruleset::standard().numbers;
+    command_says(
+        CommandKind::OmniscientChorus,
+        &format!(
+            "privately locate every remaining relic, draw {} card, then permanently trash Omniscient Chorus",
+            n.chorus_draw
+        ),
+    );
+    let mut game = relic_table();
+    stack_deck(&mut game, 1);
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::OmniscientChorus, "omniscientChorus-1"));
+    command_with(
+        &mut game,
+        CommandKind::OmniscientChorus,
+        "omniscientChorus-1",
+    );
+    assert_eq!(game.clusters[1].located_by, [0]);
+    assert_eq!(game.clusters[2].located_by, [0]);
+    assert!(game.clusters[0].located_by.is_empty(), "no relic there");
+    assert!(ids(&game.players[0].hand).contains(&"deck-1".to_string()));
+    assert_eq!(ids(&game.players[0].trash), ["omniscientChorus-1"]);
+    assert_eq!(game.round.actions_taken, 1);
+}
+
+#[test]
+fn folded_warehouse_raises_each_limit_and_draws() {
+    let n = Ruleset::standard().numbers;
+    command_says(
+        CommandKind::FoldedWarehouse,
+        &format!(
+            "raise each resource's limit by {}, none above {}, then draw {} cards",
+            n.warehouse_limits, n.max_limit, n.warehouse_draw
+        ),
+    );
+    let mut game = table();
+    game.players[0].limits = Resources::each(4).life(n.max_limit);
+    stack_deck(&mut game, 3);
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::FoldedWarehouse, "foldedWarehouse-1"));
+    command_with(&mut game, CommandKind::FoldedWarehouse, "foldedWarehouse-1");
+    assert_eq!(
+        game.players[0].limits,
+        Resources::each(4 + n.warehouse_limits).life(n.max_limit)
+    );
+    assert_eq!(game.players[0].deck.len(), 3 - n.warehouse_draw as usize);
+    assert_eq!(ids(&game.players[0].in_play), ["foldedWarehouse-1"]);
+}
+
+#[test]
+fn starfarers_compass_takes_explorers_to_a_located_relic() {
+    deal_says(
+        DecisionKind::StarfarersCompass,
+        "directly to a remaining relic site you have located, however far",
+    );
+    deal_says(
+        DecisionKind::StarfarersCompass,
+        "a hostile destination starts a battle",
+    );
+    let mut game = relic_table();
+    let from = Hex::new(-8, 8);
+    place(&mut game, from, 0, units(1, 2, 1));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::StarfarersCompass, "starfarersCompass-1"));
+    assert!(
+        deals(&game, 0, DecisionKind::StarfarersCompass).is_empty(),
+        "no relic located"
+    );
+    game.locate(0, 1);
+    let choices = deals(&game, 0, DecisionKind::StarfarersCompass);
+    assert!(!choices.is_empty());
+    assert!(choices.iter().all(|c| matches!(c, Choice::Compass { to, units, .. } if *to == MOON && units.explorer > 0 && units.ships() == 0)));
+    game.clusters[1].surveyed_by.clear();
+    deal(
+        &mut game,
+        0,
+        Choice::Compass {
+            card: "starfarersCompass-1".into(),
+            from,
+            to: MOON,
+            units: units(0, 2, 0),
+        },
+    );
+    assert_eq!(game.units(MOON, 0), units(0, 2, 0));
+    assert_eq!(game.clusters[1].surveyed_by, [0, 1], "arriving surveys it");
+    assert_eq!(game.round.active, 1, "the turn ends after it");
+
+    // Only as the turn's first action; and onto enemy ships, a battle.
+    let mut game = relic_table();
+    game.locate(0, 1);
+    place(&mut game, from, 0, EXPLORER);
+    place(&mut game, MOON, 1, FLEET);
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::StarfarersCompass, "starfarersCompass-1"));
+    act(&mut game, 0);
+    assert!(deals(&game, 0, DecisionKind::StarfarersCompass).is_empty());
+    game.round.actions_taken = 0;
+    deal(
+        &mut game,
+        0,
+        Choice::Compass {
+            card: "starfarersCompass-1".into(),
+            from,
+            to: MOON,
+            units: EXPLORER,
+        },
+    );
+    assert!(game.battle.is_some());
+}
+
+#[test]
+fn horizon_sail_summons_a_group_within_its_reach() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::HorizonSail,
+        &format!(
+            "from up to {} hexes away by ordinary hex distance",
+            n.horizon_reach
+        ),
+    );
+    let mut game = table();
+    own(&mut game, CENTER, 0, true, None);
+    let near = Hex::new(n.horizon_reach as i32, 0);
+    let far = Hex::new(n.horizon_reach as i32 + 1, -1);
+    assert_eq!(distance(CENTER, near), n.horizon_reach);
+    assert_eq!(distance(CENTER, far), n.horizon_reach + 1);
+    place(&mut game, near, 0, units(1, 1, 2));
+    place(&mut game, far, 0, FLEET);
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::HorizonSail, "horizonSail-1"));
+    let choices = deals(&game, 0, DecisionKind::HorizonSail);
+    let to_colony = |from: Hex, units: Units| {
+        choices.contains(&Choice::Horizon {
+            card: "horizonSail-1".into(),
+            from,
+            to: CENTER,
+            units,
+        })
+    };
+    assert!(to_colony(near, units(1, 0, 2)));
+    assert!(to_colony(near, units(0, 1, 0)));
+    assert!(
+        !to_colony(near, units(1, 1, 2)),
+        "Explorers travel on their own"
+    );
+    assert!(!to_colony(far, FLEET), "too far");
+    deal(
+        &mut game,
+        0,
+        Choice::Horizon {
+            card: "horizonSail-1".into(),
+            from: near,
+            to: CENTER,
+            units: units(1, 0, 2),
+        },
+    );
+    assert_eq!(game.units(CENTER, 0), units(1, 0, 2));
+    assert_eq!(game.round.active, 1, "the turn ends after it");
+}
+
+#[test]
+fn gravity_scepter_moves_another_factions_units() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::GravityScepter,
+        &format!(
+            "up to {} hexes by ordinary hex distance, ignoring routes",
+            n.gravity_reach
+        ),
+    );
+    deal_says(
+        DecisionKind::GravityScepter,
+        "the moved faction attacks, and you defend",
+    );
+    let mut game = table();
+    place(&mut game, SPACE, 1, units(0, 1, 2));
+    let mine = Hex::new(0, 3);
+    place(&mut game, mine, 0, FLEET);
+    let theirs = Hex::new(2, 3);
+    place(&mut game, theirs, 1, FLEET);
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::GravityScepter, "gravityScepter-1"));
+    let choices = deals(&game, 0, DecisionKind::GravityScepter);
+    let lands = |to: Hex| {
+        choices
+            .iter()
+            .any(|c| matches!(c, Choice::Gravity { from, to: t, .. } if *from == SPACE && *t == to))
+    };
+    assert!(lands(mine), "onto your units");
+    assert!(lands(Hex::new(0, 2)), "onto empty space");
+    assert!(!lands(theirs), "never onto another faction's units");
+    assert!(!lands(Hex::new(0, 1)), "too far");
+    own(
+        &mut game,
+        CENTER.neighbours()[5],
+        0,
+        false,
+        Some(Building::Harvester),
+    );
+    let choices = deals(&game, 0, DecisionKind::GravityScepter);
+    assert!(
+        !choices
+            .iter()
+            .any(|c| matches!(c, Choice::Gravity { to, .. } if *to == CENTER.neighbours()[5])),
+        "never onto a building"
+    );
+    deal(
+        &mut game,
+        0,
+        Choice::Gravity {
+            card: "gravityScepter-1".into(),
+            owner: 1,
+            from: SPACE,
+            to: mine,
+            units: FLEET,
+        },
+    );
+    assert_eq!(
+        game.units(SPACE, 1),
+        units(0, 1, 1),
+        "units not chosen stay"
+    );
+    let battle = game.battle().clone();
+    assert_eq!(
+        (battle.attacker.seat, battle.defender.seat, battle.origin),
+        (1, 0, SPACE)
+    );
+    // The moved faction fights it out; then the turn the Scepter was played on ends.
+    while let Some(seat) = game.battle_actor() {
+        let commit = game.legal_choices(seat)[0].clone();
+        game.choose(seat, &commit).unwrap();
+    }
+    assert_eq!(game.round.active, 1, "the turn ends after the battle");
+}
+
+/// [`table`] on seat 0's Operations turn, with the market's rows dealt from decks
+/// that hold, top card last, the cards given.
+fn market_table(decks: [(Row, &[(DesignKind, &str)]); 3]) -> Game {
+    let mut game = table();
+    for (row, cards) in decks {
+        let deck = cards.iter().map(|&(d, id)| design_card(d, id)).collect();
+        game.market.decks.insert(row, deck);
+    }
+    game.run(StepKind::Market);
+    game
+}
+
+#[test]
+fn keepers_archive_buys_a_face_up_card_for_less() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::KeepersArchive,
+        &format!("for {} fewer resources in all", n.keepers_discount),
+    );
+    deal_says(
+        DecisionKind::KeepersArchive,
+        "its row refills from its deck",
+    );
+    let mut game = market_table([
+        (Row::Expensive, &[]),
+        (
+            Row::Moderate,
+            &[
+                (DesignKind::FoldSpaceGate, "foldSpaceGate-1"),
+                (DesignKind::SlipstreamCharts, "slipstreamCharts-1"),
+                (DesignKind::IonThrusters, "ionThrusters-2"),
+                (DesignKind::IonThrusters, "ionThrusters-1"),
+            ],
+        ),
+        (Row::Cheap, &[]),
+    ]);
+    assert_eq!(
+        face_up(&game, Row::Moderate),
+        ["ionThrusters-1", "ionThrusters-2", "slipstreamCharts-1"]
+    );
+    game.players[0].resources = Resources::FREE.energy(3);
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::KeepersArchive, "keepersArchive-1"));
+    let choices = deals(&game, 0, DecisionKind::KeepersArchive);
+    assert_eq!(
+        choices,
+        [Choice::Keepers {
+            card: "keepersArchive-1".into(),
+            purchase: "ionThrusters-1".into(),
+            discount: Resources::FREE.energy(n.keepers_discount),
+        }],
+        "one copy of each design, two off its Energy; Slipstream Charts would still cost Data"
+    );
+    deal(&mut game, 0, choices[0].clone());
+    assert_eq!(game.players[0].resources, Resources::FREE);
+    assert_eq!(ids(&game.players[0].discard), ["ionThrusters-1"]);
+    assert_eq!(
+        face_up(&game, Row::Moderate),
+        ["ionThrusters-2", "slipstreamCharts-1", "foldSpaceGate-1"],
+        "the row refills from its deck, the new card at its end"
+    );
+    assert_eq!(game.round.actions_taken, 1);
+    // A price below the discount costs nothing: every split of all of it.
+    assert_eq!(
+        Game::discounts(&Resources::FREE.energy(1), n.keepers_discount),
+        [Resources::FREE.energy(1)]
+    );
+}
+
+#[test]
+fn oracle_buys_from_a_deck_into_your_hand() {
+    deal_says(
+        DecisionKind::OracleOfTheUnmade,
+        "A normal card enters your hand at once; a military card joins your military deck",
+    );
+    let mut game = market_table([
+        (Row::Expensive, &[]),
+        (
+            Row::Moderate,
+            &[
+                (DesignKind::RailBattery, "railBattery-1"),
+                (DesignKind::IonThrusters, "ionThrusters-4"),
+                (DesignKind::IonThrusters, "ionThrusters-3"),
+                (DesignKind::CargoExpansion, "cargoExpansion-1"),
+                (DesignKind::CargoExpansion, "cargoExpansion-2"),
+                (DesignKind::CargoExpansion, "cargoExpansion-3"),
+            ],
+        ),
+        (Row::Cheap, &[]),
+    ]);
+    let rows = game.market.rows.clone();
+    game.players[0].resources = Resources::FREE.matter(5).energy(5);
+    for id in ["oracleOfTheUnmade-1", "oracleOfTheUnmade-2"] {
+        game.players[0]
+            .hand
+            .push(relic_card(Relic::OracleOfTheUnmade, id));
+    }
+    let bought = |game: &Game| -> BTreeSet<String> {
+        deals(game, 0, DecisionKind::OracleOfTheUnmade)
+            .into_iter()
+            .filter_map(|c| match c {
+                Choice::Oracle { card, purchase } if card == "oracleOfTheUnmade-1" => {
+                    Some(purchase)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        bought(&game),
+        BTreeSet::from(["ionThrusters-3".to_string(), "railBattery-1".to_string()]),
+        "one copy of each design left in a deck"
+    );
+    deal(
+        &mut game,
+        0,
+        Choice::Oracle {
+            card: "oracleOfTheUnmade-1".into(),
+            purchase: "ionThrusters-3".into(),
+        },
+    );
+    assert!(ids(&game.players[0].hand).contains(&"ionThrusters-3".to_string()));
+    assert_eq!(game.players[0].resources, Resources::FREE.matter(5));
+    assert_eq!(game.market.rows, rows, "the face-up cards stay");
+    deal(
+        &mut game,
+        0,
+        Choice::Oracle {
+            card: "oracleOfTheUnmade-2".into(),
+            purchase: "railBattery-1".into(),
+        },
+    );
+    assert_eq!(game.players[0].military, [TacticKind::RailBattery]);
+    assert_eq!(
+        ids(game.market.decks.get(&Row::Moderate).unwrap()),
+        ["ionThrusters-4"]
+    );
+}
+
+#[test]
+fn prismatic_reservoir_moves_capacity_between_limits() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::PrismaticReservoir,
+        &format!(
+            "Draft the change a move at a time, no limit ending below {} or what you hold of it, if more, or above {}; then confirm, or cancel and keep the card",
+            n.starting_limit, n.max_limit
+        ),
+    );
+    // The rulebook's example: 4/4/4/8, holding 5 Data, becomes 7/4/4/5.
+    let mut game = table();
+    game.players[0].limits = Resources::each(4).data(8);
+    game.players[0].resources = Resources::FREE.data(5);
+    hold(&mut game, 0, Card::Move, "move-1");
+    game.players[0].hand.push(relic_card(
+        Relic::PrismaticReservoir,
+        "prismaticReservoir-1",
+    ));
+    deal(
+        &mut game,
+        0,
+        Choice::Reservoir {
+            card: "prismaticReservoir-1".into(),
+        },
+    );
+    // While it is drafted, play waits: no conversion, order or turn command.
+    assert!(deals(&game, 0, DecisionKind::Convert).is_empty());
+    assert!(game.legal_orders(0).is_empty());
+    assert!(game.legal_commands(0).is_empty());
+    let shifts = deals(&game, 0, DecisionKind::PrismaticReservoir);
+    let most = |give, get| {
+        shifts
+            .iter()
+            .filter_map(|c| match c {
+                &Choice::Shift {
+                    give: g,
+                    get: t,
+                    amount,
+                } if g == give && t == get => Some(amount),
+                _ => None,
+            })
+            .max()
+    };
+    assert_eq!(
+        most(Resource::Data, Resource::Matter),
+        Some(3),
+        "down to what it holds"
+    );
+    assert_eq!(
+        most(Resource::Matter, Resource::Data),
+        None,
+        "never below the start"
+    );
+    deal(
+        &mut game,
+        0,
+        Choice::Shift {
+            give: Resource::Data,
+            get: Resource::Matter,
+            amount: 3,
+        },
+    );
+    assert_eq!(
+        game.players[0].limits,
+        Resources::each(4).data(8),
+        "only drafted"
+    );
+    deal(&mut game, 0, Choice::Confirm);
+    assert_eq!(game.players[0].limits, Resources::each(4).matter(7).data(5));
+    assert_eq!(ids(&game.players[0].in_play), ["prismaticReservoir-1"]);
+    assert_eq!(game.round.actions_taken, 1);
+
+    // Cancelling keeps the card and the action.
+    let mut game = table();
+    game.players[0].limits = Resources::each(4).data(8);
+    game.players[0].resources = Resources::FREE;
+    game.players[0].hand.push(relic_card(
+        Relic::PrismaticReservoir,
+        "prismaticReservoir-1",
+    ));
+    let start = Choice::Reservoir {
+        card: "prismaticReservoir-1".into(),
+    };
+    deal(&mut game, 0, start.clone());
+    deal(&mut game, 0, Choice::Cancel);
+    assert_eq!(game.draft, None);
+    assert_eq!(game.round.actions_taken, 0);
+    assert!(deals(&game, 0, DecisionKind::PrismaticReservoir).contains(&start));
+    // With every limit at its floor there is nothing to move.
+    game.players[0].limits = Resources::each(4);
+    assert!(deals(&game, 0, DecisionKind::PrismaticReservoir).is_empty());
+}
+
+#[test]
+fn worldseed_founds_a_colony_without_a_settler() {
+    let n = Ruleset::standard().numbers;
+    says(
+        OrderKind::Worldseed,
+        &format!("pay {}, the price of a Colony", cost(OrderKind::Worldseed)),
+    );
+    assert_eq!(cost(OrderKind::Worldseed), cost(OrderKind::Colonize));
+    let mut game = table();
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::Worldseed, "worldseed-1"));
+    assert!(legal_with(&game, OrderKind::Worldseed, FAR, "worldseed-1").is_some());
+    assert!(
+        legal_with(&game, OrderKind::Worldseed, MOON, "worldseed-1").is_none(),
+        "never a moon"
+    );
+    assert!(
+        legal_with(
+            &game,
+            OrderKind::Worldseed,
+            CENTER.neighbours()[0],
+            "worldseed-1"
+        )
+        .is_none(),
+        "a center hex"
+    );
+    place(&mut game, FAR, 0, EXPLORER);
+    assert!(
+        legal_with(&game, OrderKind::Worldseed, FAR, "worldseed-1").is_none(),
+        "nobody's units"
+    );
+    game.units.clear();
+    own(&mut game, FAR, 1, false, None);
+    assert!(
+        legal_with(&game, OrderKind::Worldseed, FAR, "worldseed-1").is_none(),
+        "nobody owns it"
+    );
+    game.sites.get_mut(&FAR).unwrap().owner = None;
+    play_with(&mut game, OrderKind::Worldseed, FAR, "worldseed-1");
+    assert_eq!(paid(&game), cost(OrderKind::Worldseed));
+    let site = game.site(FAR).unwrap();
+    assert_eq!((site.owner, site.colony), (Some(0), true));
+    assert_eq!(game.colony_prestige(0), n.colony_prestige);
+    assert_eq!(ids(&game.players[0].in_play), ["worldseed-1"]);
 }
 
 // The canonical rulebook agrees with rules.rs.
@@ -3242,4 +4386,150 @@ fn every_rule_cites_a_section_the_canonical_rulebook_has() {
             "{name}: no #{section} in rulebook.html"
         );
     }
+}
+
+#[test]
+fn the_canonical_rulebook_states_the_same_cards_and_relics() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    let row = |key: &str| {
+        RULEBOOK
+            .split(&format!("<tr data-card=\"{key}\">"))
+            .nth(1)
+            .and_then(|rest| rest.split("</tr>").next())
+            .unwrap_or_else(|| panic!("rulebook.html has a row for {key}"))
+            .to_string()
+    };
+    let row_says = |key: &str, text: String| {
+        let row = row(key);
+        assert!(
+            row.to_lowercase().contains(&text.to_lowercase()),
+            "rulebook.html's {key} row does not say {text:?}: {row}"
+        );
+    };
+    // #cards: what playing each market card gives.
+    for design in &rules.designs {
+        let key = design.name[..1].to_lowercase() + &design.name[1..];
+        match design.gives {
+            Gives::Move {
+                range,
+                avoids_hostile,
+            } => {
+                row_says(&key, format!("Move one group with +{range} range."));
+                if avoids_hostile {
+                    row_says(&key, "It cannot enter hostile hexes.".into());
+                }
+            }
+            Gives::FreeBuild { draw } => row_says(
+                &key,
+                format!(
+                    "Build or commission once at no resource cost, then draw {} card.",
+                    WORDS[draw as usize]
+                ),
+            ),
+            Gives::Colonize { life, prestige, .. } => row_says(
+                &key,
+                format!(
+                    "Colonize for {life} Life without consuming the Settler, and gain {prestige} permanent Prestige."
+                ),
+            ),
+            Gives::Effect {
+                limits,
+                prestige,
+                draw,
+                trash,
+            } => {
+                if limits > 0 {
+                    row_says(
+                        &key,
+                        format!("Permanently raise each resource limit by {limits}"),
+                    );
+                }
+                if prestige > 0 {
+                    row_says(&key, format!("Gain {prestige} permanent Prestige"));
+                }
+                if draw > 0 {
+                    row_says(&key, format!("draw {} card", WORDS[draw as usize]));
+                }
+                if trash {
+                    row_says(&key, "then trash this card".into());
+                }
+            }
+            Gives::Exchange | Gives::Nothing => {}
+        }
+    }
+    // #orders and #construct-two-builds: the level III starters and the second build.
+    says(format!(
+        "+{} movement; draw {} as you play it, before the units move",
+        n.move_two_bonus, n.level_three_draw
+    ));
+    says(format!(
+        "Build up to twice, drawing {0} after the first build; or only draw {0}",
+        n.level_three_draw
+    ));
+    says(format!(
+        "just to <strong>draw {} card</strong>",
+        n.level_three_draw
+    ));
+    says("Any legal ship, structure and site, even the same Shipyard, at its full price.".into());
+    // #probe and #excavation
+    says("by ordinary hex distance, with ties broken in a fixed site order".into());
+    assert_eq!(
+        price_after("play Excavate and pay"),
+        cost(OrderKind::Excavate)
+    );
+    says(format!(
+        "gain <strong>{} permanent Prestige</strong>",
+        n.excavation_prestige
+    ));
+    // #alien-relics: each relic's row.
+    row_says(
+        "firstDawnEchoes",
+        format!(
+            "Return up to {} other cards from your In play pile to your hand.",
+            WORDS[n.echoes_returns as usize]
+        ),
+    );
+    row_says(
+        "omniscientChorus",
+        format!(
+            "draw {} card, then permanently trash",
+            WORDS[n.chorus_draw as usize]
+        ),
+    );
+    row_says(
+        "foldedWarehouse",
+        format!(
+            "Raise each resource limit by {}, then draw {} cards.",
+            n.warehouse_limits, WORDS[n.warehouse_draw as usize]
+        ),
+    );
+    row_says(
+        "horizonSail",
+        format!("from within {} hexes", WORDS[n.horizon_reach as usize]),
+    );
+    row_says(
+        "gravityScepter",
+        format!("up to {} hexes", WORDS[n.gravity_reach as usize]),
+    );
+    row_says(
+        "keepersArchive",
+        format!(
+            "for {} fewer resources total",
+            WORDS[n.keepers_discount as usize]
+        ),
+    );
+    row_says(
+        "worldseed",
+        format!(
+            "Pay the normal {} Life Colony cost.",
+            cost(OrderKind::Worldseed).life
+        ),
+    );
+    // #relic-capacity
+    says(format!(
+        "every limit stays between {} and {} and at least what you hold",
+        n.starting_limit, n.max_limit
+    ));
 }

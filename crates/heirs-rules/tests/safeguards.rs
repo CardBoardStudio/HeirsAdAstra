@@ -1,6 +1,6 @@
 //! The four safeguards that keep the rule text and the engine one thing, for every
-//! kind of rule: orders, the round's steps, turn commands, decisions (a battle's and
-//! the market's), tactics and the market's card designs.
+//! kind of rule: orders, the round's steps, turn commands, decisions (a battle's,
+//! the market's and the cards'), tactics and the market's card designs.
 use heirs_rules::{
     CommandKind, DecisionKind, DesignKind, Game, Hex, OrderKind, Ruleset, Site, StepKind,
     TacticKind, render,
@@ -186,6 +186,29 @@ fn a_misspelt_placeholder_fails_the_rulebook_and_names_the_rule() {
     rules.design_mut(DesignKind::DysonLattice).text = " Gain {prestiege} Prestige.\n";
     let error = render(&rules).unwrap_err();
     assert!(error.contains("rule `DysonLattice`"), "{error}");
+
+    // And cards played on their own terms: what a design gives, a relic's decision,
+    // and a card's command.
+    let mut rules = Ruleset::standard();
+    rules.design_mut(DesignKind::IonThrusters).text = " Move with +{rnage} range.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `IonThrusters`"), "{error}");
+    assert!(error.contains("{rnage}"), "{error}");
+
+    let mut rules = Ruleset::standard();
+    let echoes = rules
+        .decisions
+        .iter_mut()
+        .find(|d| d.kind == DecisionKind::EchoesOfTheFirstDawn)
+        .unwrap();
+    echoes.text = " Return up to {echo_returns} cards.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `EchoesOfTheFirstDawn`"), "{error}");
+
+    let mut rules = Ruleset::standard();
+    rules.command_mut(CommandKind::ConstructDraw).text = " Draw {level_three_drew}.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `ConstructDraw`"), "{error}");
 }
 
 #[test]
@@ -208,6 +231,7 @@ fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
         center,
         moon: false,
         surveyed_by: vec![0, 1],
+        located_by: vec![],
     });
     let site = |colony, building| Site {
         cluster: 0,
@@ -217,6 +241,7 @@ fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
         building,
         conquest: Some(false),
         original_founder: Some(0),
+        relic: false,
     };
     game.sites.insert(center, site(true, None));
     game.sites
@@ -350,6 +375,7 @@ fn a_changed_hull_and_tactic_reach_the_printed_rules_and_the_battle_with_nothing
         center: Hex::new(9, 0),
         moon: true,
         surveyed_by: vec![],
+        located_by: vec![],
     });
     let (from, to) = (Hex::new(0, 0), Hex::new(1, 0));
     let fleet = Units {
@@ -441,4 +467,81 @@ fn a_changed_bank_rate_and_card_price_reach_the_printed_rules_and_the_market_wit
     };
     game.choose(0, &buy).unwrap();
     assert_eq!(game.players[0].resources, Resources::FREE.data(1));
+}
+
+#[test]
+fn a_changed_draw_and_range_reach_the_printed_rules_and_the_cards_with_nothing_else_edited() {
+    use heirs_rules::{Card, Choice, Gives, HeldCard, Resources, Units};
+    let standard = Ruleset::standard();
+    let mut changed = standard.clone();
+    changed.numbers.level_three_draw = 2;
+    changed.design_mut(DesignKind::IonThrusters).gives = Gives::Move {
+        range: 4,
+        avoids_hostile: false,
+    };
+    changed.design_mut(DesignKind::StrategyCore).gives = Gives::Effect {
+        limits: 0,
+        prestige: 0,
+        draw: 1,
+        trash: false,
+    };
+    let before = render(&standard).unwrap();
+    let after = render(&changed).unwrap();
+    assert!(before.contains("play Construct III only to draw 1 card"));
+    assert!(after.contains("play Construct III only to draw 2 card"));
+    assert!(before.contains("Ion Thrusters, a movement card. Move one group with +2 range."));
+    assert!(after.contains("Ion Thrusters, a movement card. Move one group with +4 range."));
+    assert!(before.contains("Strategy Core, a deckcraft card. Draw 3 cards."));
+    assert!(after.contains("Strategy Core, a deckcraft card. Draw 1 cards."));
+
+    // And the engine plays them: Ion Thrusters takes an Explorer seven hexes,
+    // Construct III draws two, and Strategy Core draws one.
+    let mut game = Game::new(changed, 2);
+    game.players[0].deck = (1..=6)
+        .map(|i| HeldCard {
+            id: format!("deck-{i}"),
+            card: Card::Other,
+        })
+        .collect();
+    let hold = |game: &mut Game, card, id: &str| {
+        game.players[0].hand.push(HeldCard {
+            id: id.into(),
+            card,
+        })
+    };
+    hold(
+        &mut game,
+        Card::Design(DesignKind::IonThrusters),
+        "ionThrusters-1",
+    );
+    let explorer = Units {
+        explorer: 1,
+        ..Units::default()
+    };
+    game.units.insert((Hex::new(0, 0), 0), explorer);
+    game.players[0].resources = Resources::FREE;
+    let farthest = game
+        .legal_orders(0)
+        .iter()
+        .filter(|p| p.card == "ionThrusters-1")
+        .map(|p| p.hex.distance(Hex::new(0, 0)))
+        .max();
+    assert_eq!(farthest, Some(3 + 4));
+    hold(&mut game, Card::ConstructThree, "construct-3");
+    hold(
+        &mut game,
+        Card::Design(DesignKind::StrategyCore),
+        "strategyCore-1",
+    );
+    game.command(0, CommandKind::ConstructDraw, Some("construct-3"))
+        .unwrap();
+    assert_eq!(game.players[0].deck.len(), 4);
+    game.choose(
+        0,
+        &Choice::Play {
+            card: "strategyCore-1".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(game.players[0].deck.len(), 3);
 }

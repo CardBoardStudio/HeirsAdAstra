@@ -3,8 +3,9 @@
 //! - `legal_actions` and `apply_action` are the ported orders, turn commands and
 //!   deals on resources and cards, and in a battle the ported choices.
 //! - `observe` is the table with every other seat's hand hidden, every deck's order
-//!   hidden, the market's decks hidden, the opponent's committed tactic hidden, and
-//!   this crate's shuffle state withheld.
+//!   hidden, the market's and the relic row's decks hidden, the relics this seat has
+//!   not located hidden and every other seat's signals withheld, the opponent's
+//!   committed tactic hidden, and this crate's shuffle state withheld.
 //! - `active_seat` is the seat whose turn it is, Operations or Buy; while a battle
 //!   is fought, the side whose choice it waits for.
 //! - `scores` is always `None`: victory is not ported, so no match can end.
@@ -41,9 +42,24 @@ impl GameAdapter for Game {
                 player.buy_start.hand.clear();
             }
         }
-        // The market's decks are face down: only how many cards each holds shows.
+        // The market's decks and the relic deck are face down: only how many cards
+        // each holds shows.
         for deck in view.market.decks.values_mut() {
             deck.iter_mut().for_each(|held| *held = hidden());
+        }
+        view.relics
+            .deck
+            .iter_mut()
+            .for_each(|held| *held = hidden());
+        // A relic signal is its finder's secret: a seat sees only the relics it has
+        // located, and whether it has.
+        for cluster in &mut view.clusters {
+            cluster.located_by.retain(|&finder| finder == seat);
+        }
+        for site in view.sites.values_mut() {
+            if !view.clusters[site.cluster].located_by.contains(&seat) {
+                site.relic = false;
+            }
         }
         if let Some(battle) = &mut view.battle {
             // You see whether your opponent has committed, never what.

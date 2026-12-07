@@ -29,9 +29,11 @@
 //! included), volleys and where hits land, the Shipyard's defence and its
 //! destruction, retreats, and decisive victories. It covers the market and trade:
 //! the market's rows and refills, the Buy turn's purchases, upgrades and trashing,
-//! the Capacity Module, conversions, the bank, exchange cards, and trade offers.
-//! Battle relics, the cards that give orders on their own terms, scoring and
-//! victory are not ported.
+//! the Capacity Module, conversions, the bank, exchange cards, and trade offers. And
+//! it covers cards and relics: playing every market card, Construct II's second
+//! build, the level III starters' draws, Probe and Excavate with the relic row, and
+//! every relic played as an Operations action. Battle relics, scoring and victory are
+//! not ported.
 
 #[cfg(feature = "adapter")]
 mod adapter;
@@ -40,9 +42,9 @@ mod rulebook;
 pub mod rules;
 
 pub use engine::{
-    Action, Answer, Battle, Building, BuyStart, Choice, Cluster, Commitment, Game, Group, Market,
-    Outcome, Phase, Piece, PieceKind, Play, Player, Report, Role, Round, Row, Side, Site, Stage,
-    Status, Stored, Terms, Then, TradeOffer, Unit, Units,
+    Action, Answer, Battle, Building, BuyStart, Choice, Cluster, Commitment, Draft, Game, Group,
+    Market, Outcome, Phase, Piece, PieceKind, Play, Player, Relics, Report, Role, Round, Row, Side,
+    Site, Stage, Status, Stored, Terms, Then, TradeOffer, Unit, Units,
 };
 pub use rulebook::{fill, render};
 pub use rules::{CommandKind, DecisionKind, DesignKind, Numbers, OrderKind, StepKind, TacticKind};
@@ -68,6 +70,12 @@ pub struct Hex {
 impl Hex {
     pub const fn new(q: i32, r: i32) -> Self {
         Self { q, r }
+    }
+    /// Ordinary hex distance (`hexDistance`): steps between two hexes, ignoring the
+    /// corner portal and anything in between.
+    pub fn distance(self, other: Hex) -> u32 {
+        let (dq, dr) = (self.q - other.q, self.r - other.r);
+        (dq.unsigned_abs() + dr.unsigned_abs() + (dq + dr).unsigned_abs()) / 2
     }
     /// The six hexes that share an edge with this one.
     pub fn neighbours(self) -> [Hex; 6] {
@@ -211,17 +219,17 @@ impl std::fmt::Display for Resources {
 /// Every other card is [`Card::Other`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Card {
-    /// Hourglass of Two Suns, an alien relic that grants bonus turns.
-    Hourglass,
+    /// An alien relic, excavated from a relic site.
+    Relic(Relic),
     /// The basic Colonize card. A commissioned Settler brings one.
     Colonize,
     /// A level I Construct starter.
     Construct,
-    /// A Construct starter upgraded to level II. Its orders, a build and an optional
-    /// second build, are not ported.
+    /// A Construct starter upgraded to level II: a build, then an optional second
+    /// build.
     ConstructTwo,
-    /// A Construct starter upgraded to level III. Its orders, which also draw, are
-    /// not ported.
+    /// A Construct starter upgraded to level III: Construct II's builds with a draw
+    /// after the first, or only the draw.
     ConstructThree,
     /// The combined Probe / Excavate card a commissioned Explorer brings.
     ProbeExcavate,
@@ -229,8 +237,7 @@ pub enum Card {
     Move,
     /// A Move starter upgraded to level II: a Move with more movement.
     MoveTwo,
-    /// A Move starter upgraded to level III. Its Move, which also draws a card, is
-    /// not ported.
+    /// A Move starter upgraded to level III: Move II's movement, and a draw.
     MoveThree,
     /// A Capacity Module, from the shared supply.
     CapacityModule,
@@ -246,7 +253,7 @@ pub enum Card {
 impl Card {
     pub const fn name(self) -> &'static str {
         match self {
-            Card::Hourglass => "Hourglass of Two Suns",
+            Card::Relic(relic) => relic.name(),
             Card::Colonize => "Colonize",
             Card::Construct => "Construct",
             Card::ConstructTwo => "Construct II",
@@ -261,10 +268,16 @@ impl Card {
             Card::Hidden => "a hidden card",
         }
     }
-    /// Whether this card gives orders written for `card`: itself, and Move II gives
-    /// every Move order.
+    /// Whether this card gives orders written for `card`: itself, and an upgraded
+    /// starter its level I starter's. A market card that gives an order says so in
+    /// its design ([`Gives`]).
     pub fn plays(self, card: Card) -> bool {
-        self == card || (self == Card::MoveTwo && card == Card::Move)
+        self == card
+            || matches!(
+                (self, card),
+                (Card::MoveTwo | Card::MoveThree, Card::Move)
+                    | (Card::ConstructTwo | Card::ConstructThree, Card::Construct)
+            )
     }
     /// A starter's level (`starterLevel`): one of the six original Move and
     /// Construct cards, at level I, II or III. No other card has one.
@@ -297,6 +310,72 @@ impl Card {
     }
 }
 
+/// The sixteen alien relics (`RELIC_CARDS`), one card of each. A relic played as an
+/// Operations action is a rule of its own; the battle relics (War-Song of the Hollow
+/// Stars, Crown of the Usurper, Phoenix Crucible, The Silent Hour, Eclipse Regalia,
+/// and Horizon Sail played in defence) are not ported.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Relic {
+    EchoesOfTheFirstDawn,
+    OmniscientChorus,
+    WarSongOfTheHollowStars,
+    StarfarersCompass,
+    HorizonSail,
+    FoldedWarehouse,
+    KeepersArchive,
+    PrismaticReservoir,
+    HourglassOfTwoSuns,
+    CrownOfTheUsurper,
+    PhoenixCrucible,
+    Worldseed,
+    TheSilentHour,
+    GravityScepter,
+    EclipseRegalia,
+    OracleOfTheUnmade,
+}
+
+impl Relic {
+    pub const ALL: [Relic; 16] = [
+        Relic::EchoesOfTheFirstDawn,
+        Relic::OmniscientChorus,
+        Relic::WarSongOfTheHollowStars,
+        Relic::StarfarersCompass,
+        Relic::HorizonSail,
+        Relic::FoldedWarehouse,
+        Relic::KeepersArchive,
+        Relic::PrismaticReservoir,
+        Relic::HourglassOfTwoSuns,
+        Relic::CrownOfTheUsurper,
+        Relic::PhoenixCrucible,
+        Relic::Worldseed,
+        Relic::TheSilentHour,
+        Relic::GravityScepter,
+        Relic::EclipseRegalia,
+        Relic::OracleOfTheUnmade,
+    ];
+    /// Its printed name.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Relic::EchoesOfTheFirstDawn => "Echoes of the First Dawn",
+            Relic::OmniscientChorus => "Omniscient Chorus",
+            Relic::WarSongOfTheHollowStars => "War-Song of the Hollow Stars",
+            Relic::StarfarersCompass => "Starfarer’s Compass",
+            Relic::HorizonSail => "Horizon Sail",
+            Relic::FoldedWarehouse => "Folded Warehouse",
+            Relic::KeepersArchive => "Keepers’ Archive",
+            Relic::PrismaticReservoir => "Prismatic Reservoir",
+            Relic::HourglassOfTwoSuns => "Hourglass of Two Suns",
+            Relic::CrownOfTheUsurper => "Crown of the Usurper",
+            Relic::PhoenixCrucible => "Phoenix Crucible",
+            Relic::Worldseed => "Worldseed",
+            Relic::TheSilentHour => "The Silent Hour",
+            Relic::GravityScepter => "Gravity Scepter",
+            Relic::EclipseRegalia => "Eclipse Regalia",
+            Relic::OracleOfTheUnmade => "Oracle of the Unmade",
+        }
+    }
+}
+
 /// A card a player holds: its table-wide id (as the JavaScript engine names it,
 /// such as `construct-12`) and what it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -321,6 +400,12 @@ pub enum Targets {
     /// Each group of the player's units on one hex, to each hex that group can
     /// reach within the movement [`Range`] gives it ([`Game::reach`]).
     Groups(Range),
+    /// The order's card played on one hex where the player has units, in space or
+    /// not.
+    Units,
+    /// The order's card played on one hex of a world or moon, taking one card of the
+    /// relic row ([`Play::pick`]).
+    Relics,
 }
 
 /// One rule: an order a player gives by playing a card. Declared with [`orders!`];
@@ -433,6 +518,9 @@ pub struct Command<K = CommandKind> {
     pub text: &'static str,
     /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
     pub section: &'static str,
+    /// Where the rulebook prints it: with the round unless the declaration says
+    /// otherwise.
+    pub chapter: Chapter,
     /// The card it is played with, if any. A command played with a card is one of
     /// the turn's actions; the others are not.
     pub card: Option<Card>,
@@ -447,6 +535,7 @@ impl<K: Clone> Clone for Command<K> {
             name: self.name,
             text: self.text,
             section: self.section,
+            chapter: self.chapter,
             card: self.card,
             condition: self.condition,
             effect: self.effect,
@@ -493,6 +582,9 @@ pub enum Chapter {
     Battles,
     /// The market, the Buy turn, and trading resources and cards.
     Market,
+    /// Cards played on their own terms: the market cards' effects, Construct II's
+    /// second build, the level III starters' draws, and the relics.
+    Cards,
 }
 
 /// One rule: a step the table takes by itself, such as Cleanup & draw. Declared with
@@ -654,9 +746,43 @@ impl<K> Rule for Tactic<K> {
     }
 }
 
-/// One rule: a market card's design (`MARKET_CARDS`), its price and what buying it
-/// gives. Declared with [`designs!`]; `K` is the design enum that macro declares
-/// beside it. Its row in the market follows from its price ([`Ruleset::row`]).
+/// What a market card gives once it is in your hand, as its printed text says
+/// (`order`, `effect`, `range`, `buildDiscount`, `colonyCost` and the like in
+/// `ADVANCED_CARDS`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gives {
+    /// Nothing to play: a Wonder, or a military card, which never reaches a hand.
+    Nothing,
+    /// An exchange card: played, it improves one resource's bank rate.
+    Exchange,
+    /// A Move order with `range` more movement (`{range}`). With `avoids_hostile`,
+    /// the group may not enter a hostile hex.
+    Move { range: u32, avoids_hostile: bool },
+    /// A Construct order at no cost, then `draw` cards (`{draw}`).
+    FreeBuild { draw: u32 },
+    /// A Colonize order, to found or to capture, for at most `life` Life (`{life}`),
+    /// keeping the Settler if `keeps_settler`, and `prestige` permanent Prestige
+    /// (`{gain}`). The card stays in play.
+    Colonize {
+        life: u32,
+        keeps_settler: bool,
+        prestige: u32,
+    },
+    /// An Operations action of its own: raise each limit by `limits` (`{limits}`),
+    /// gain `prestige` permanent Prestige (`{gain}`), draw `draw` cards (`{draw}`),
+    /// then, if `trash`, trash the card.
+    Effect {
+        limits: u32,
+        prestige: u32,
+        draw: u32,
+        trash: bool,
+    },
+}
+
+/// One rule: a market card's design (`MARKET_CARDS`), its price, what buying it
+/// gives, and what playing it gives. Declared with [`designs!`]; `K` is the design
+/// enum that macro declares beside it. Its row in the market follows from its price
+/// ([`Ruleset::row`]).
 #[derive(Clone, Debug)]
 pub struct Design<K = DesignKind> {
     pub kind: K,
@@ -674,8 +800,15 @@ pub struct Design<K = DesignKind> {
     pub prestige: u32,
     /// For a military card, the tactic it adds to its buyer's military deck.
     pub tactic: Option<TacticKind>,
+    /// What playing it from your hand gives.
+    pub gives: Gives,
+}
+
+impl<K> Design<K> {
     /// Whether it is an exchange card: played, it improves one resource's bank rate.
-    pub exchange: bool,
+    pub fn exchange(&self) -> bool {
+        self.gives == Gives::Exchange
+    }
 }
 
 impl<K> Rule for Design<K> {
@@ -689,11 +822,17 @@ impl<K> Rule for Design<K> {
         self.section
     }
     fn own(&self, placeholder: &str) -> Option<String> {
-        match placeholder {
-            "cost" => Some(self.cost.to_string()),
-            "prestige" => Some(self.prestige.to_string()),
-            _ => None,
-        }
+        let value = match (placeholder, self.gives) {
+            ("cost", _) => return Some(self.cost.to_string()),
+            ("prestige", _) => self.prestige,
+            ("range", Gives::Move { range, .. }) => range,
+            ("draw", Gives::FreeBuild { draw } | Gives::Effect { draw, .. }) => draw,
+            ("limits", Gives::Effect { limits, .. }) => limits,
+            ("life", Gives::Colonize { life, .. }) => life,
+            ("gain", Gives::Colonize { prestige, .. } | Gives::Effect { prestige, .. }) => prestige,
+            _ => return None,
+        };
+        Some(value.to_string())
     }
     fn title(&self) -> String {
         self.title.to_string()
@@ -934,12 +1073,14 @@ macro_rules! __card {
 }
 
 /// Declares the turn commands: decisions that name no hex. Each is its doc comment
-/// (the rulebook text), its name, `section`, optionally the `card` it is played with,
-/// `condition` and `effect`. It declares `CommandKind` and `standard_commands()`.
+/// (the rulebook text), its name, `section`, optionally its `chapter` (the round's
+/// unless it says otherwise) and the `card` it is played with, `condition` and
+/// `effect`. It declares `CommandKind` and `standard_commands()`.
 #[macro_export]
 macro_rules! commands {
     ($( $(#[doc = $doc:literal])* $name:ident {
         section: $section:literal,
+        $(chapter: $chapter:expr,)?
         $(card: $card:expr,)?
         condition: $condition:expr,
         effect: $effect:expr $(,)?
@@ -960,6 +1101,7 @@ macro_rules! commands {
                     name: stringify!($name),
                     text: concat!($($doc, "\n"),*),
                     section: $section,
+                    chapter: $crate::__chapter!($($chapter)?),
                     card: $crate::__card!($($card)?),
                     condition: $condition,
                     effect: $effect,
@@ -1113,9 +1255,10 @@ macro_rules! tactics {
 
 /// Declares the market's card designs. Each is its doc comment (the rulebook text),
 /// its name, its printed `name`, `section`, `cost`, and optionally `prestige` (given
-/// when bought), `tactic` (a military card's) and `exchange`. It declares
-/// `DesignKind` and `standard_designs()`; the doc comment may quote `{cost}` and
-/// `{prestige}`.
+/// when bought), `tactic` (a military card's) and `gives` (what playing it gives,
+/// [`Gives::Nothing`] unless it says otherwise). It declares `DesignKind` and
+/// `standard_designs()`; the doc comment may quote `{cost}`, `{prestige}`, and what
+/// it gives: `{range}`, `{draw}`, `{limits}`, `{life}` and `{gain}`.
 #[macro_export]
 macro_rules! designs {
     ($( $(#[doc = $doc:literal])* $name:ident {
@@ -1124,7 +1267,7 @@ macro_rules! designs {
         cost: $cost:expr
         $(, prestige: $prestige:expr)?
         $(, tactic: $tactic:expr)?
-        $(, exchange: $exchange:expr)? $(,)?
+        $(, gives: $gives:expr)? $(,)?
     } )*) => {
         /// The market's card designs, one per rule.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -1152,7 +1295,7 @@ macro_rules! designs {
                     cost: $cost,
                     prestige: $crate::__or!(0; $($prestige)?),
                     tactic: $crate::__or!(::core::option::Option::None; $(::core::option::Option::Some($tactic))?),
-                    exchange: $crate::__or!(false; $($exchange)?),
+                    gives: $crate::__or!($crate::Gives::Nothing; $($gives)?),
                 }
             ),*]
         }

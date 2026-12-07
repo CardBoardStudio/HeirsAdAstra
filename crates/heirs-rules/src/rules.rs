@@ -25,10 +25,17 @@
 //! The market and trade are decisions too, printed in their own chapter: a deal on
 //! resources and cards names its terms, such as the card bought or the resource
 //! paid. Each market card's design is a rule of its own, with its price; its row in
-//! the market follows from that price.
+//! the market follows from that price, and what playing it gives is printed with it.
+//!
+//! Cards played on their own terms have a chapter of their own: a market card's
+//! effect, Construct II's second build, Construct III's draw, and each relic played
+//! as an Operations action. A relic with a choice is a decision; one without, a
+//! command; Worldseed, which founds a Colony on a hex, an order beside Probe and
+//! Excavate.
 use crate::{
-    Answer, Building, Card, Chapter, Choice, Cost, Game, Hex, Outcome, Phase, PieceKind, Play,
-    Resource, Resources, Role, Stage, Status, Stored, Tactic, Targets, Terms, Then, Unit,
+    Answer, Building, Card, Chapter, Choice, Cost, Draft, Game, Gives, Hex, Outcome, Phase,
+    PieceKind, Play, Relic, Resource, Resources, Role, Stage, Status, Stored, Tactic, Targets,
+    Terms, Then, Unit,
 };
 
 crate::numbers! {
@@ -62,7 +69,7 @@ crate::numbers! {
     fleet_speed = 2;
     /// How far an Explorer moves.
     explorer_speed = 3;
-    /// Movement Move II adds to a Move order.
+    /// Movement an upgraded Move starter, Move II or Move III, adds to a Move order.
     move_two_bonus = 1;
     /// Movement each step to a neighbouring hex costs.
     step_cost = 1;
@@ -135,6 +142,26 @@ crate::numbers! {
     conversion_yield = 1;
     /// The most of one resource either side of a trade offer may name.
     offer_most = 5;
+    /// Cards a level III starter draws when its order is played: Move III as it is
+    /// played, Construct III after its first build or instead of building.
+    level_three_draw = 1;
+    /// Permanent Prestige each relic a faction excavates scores.
+    excavation_prestige = 2;
+    /// Most cards Echoes of the First Dawn returns from in play.
+    echoes_returns = 2;
+    /// How much Folded Warehouse raises each resource's limit.
+    warehouse_limits = 1;
+    /// Cards Folded Warehouse draws.
+    warehouse_draw = 2;
+    /// Cards Omniscient Chorus draws.
+    chorus_draw = 1;
+    /// Farthest Horizon Sail summons a group from, in ordinary hex distance.
+    horizon_reach = 6;
+    /// Farthest Gravity Scepter moves another faction's units, in ordinary hex
+    /// distance.
+    gravity_reach = 3;
+    /// Resources Keepers' Archive takes off a market card's price, in all.
+    keepers_discount = 2;
 }
 
 crate::steps! {
@@ -452,7 +479,9 @@ crate::commands! {
     /// later this round.
     EndTurn {
         section: "operations-actions",
-        condition: |g, seat| g.taking_turn(seat) && !g.first_action(),
+        condition: |g, seat| {
+            g.taking_turn(seat) && !g.first_action() && g.pending_build.is_none()
+        },
         effect: |g, _| g.end_turn(),
     }
 
@@ -462,7 +491,7 @@ crate::commands! {
     /// faction passes, every open trade offer expires before its Buy turn.
     Pass {
         section: "round",
-        condition: |g, seat| g.taking_turn(seat),
+        condition: |g, seat| g.taking_turn(seat) && g.pending_build.is_none(),
         effect: |g, seat| {
             g.players[seat].passed = true;
             g.give_up_bonus_turns(seat);
@@ -492,7 +521,7 @@ crate::commands! {
     /// limit. A movement card may be a bonus turn's only action.
     Hourglass {
         section: "relic-chains",
-        card: Card::Hourglass,
+        card: Card::Relic(Relic::HourglassOfTwoSuns),
         condition: |g, seat| {
             g.may_act(seat) && g.players[seat].hourglass_round != Some(g.round.number)
         },
@@ -502,13 +531,71 @@ crate::commands! {
             g.end_turn();
         },
     }
+
+    /// Finish building. After Construct II's or III's first build, you may stop
+    /// instead of paying for a second, even if you could afford one. The card counts
+    /// as one action.
+    FinishBuild {
+        section: "construct-two-builds",
+        chapter: Chapter::Cards,
+        condition: |g, seat| g.between_builds(seat),
+        effect: |g, _| {
+            g.pending_build = None;
+            g.complete(Then::CountAction);
+        },
+    }
+
+    /// Draw with Construct III. On your Operations turn you may play {card} only to
+    /// draw {level_three_draw} card: no build, no payment, and no second build. That
+    /// spends the card and one action. You draw nothing if your deck and discard are
+    /// both empty. No other Construct card has this choice.
+    ConstructDraw {
+        section: "construct-three-draw",
+        chapter: Chapter::Cards,
+        card: Card::ConstructThree,
+        condition: |g, seat| g.may_act(seat),
+        effect: |g, seat| g.draw(seat, g.n().level_three_draw),
+    }
+
+    /// Folded Warehouse. As an Operations action, play {card}: raise each resource's
+    /// limit by {warehouse_limits}, none above {max_limit}, then draw
+    /// {warehouse_draw} cards. It stays in play until cleanup, and you may play it
+    /// again in a later round.
+    FoldedWarehouse {
+        section: "alien-relics",
+        chapter: Chapter::Cards,
+        card: Card::Relic(Relic::FoldedWarehouse),
+        condition: |g, seat| g.may_act(seat),
+        effect: |g, seat| {
+            g.raise_each_limit(seat, g.n().warehouse_limits);
+            g.draw(seat, g.n().warehouse_draw);
+        },
+    }
+
+    /// Omniscient Chorus. As an Operations action, play {card}: privately locate
+    /// every remaining relic, draw {chorus_draw} card, then permanently trash
+    /// {card}. Located signals do not survey hidden moons.
+    OmniscientChorus {
+        section: "alien-relics",
+        chapter: Chapter::Cards,
+        card: Card::Relic(Relic::OmniscientChorus),
+        condition: |g, seat| g.may_act(seat),
+        effect: |g, seat| {
+            g.trash_played(seat);
+            for (cluster, _) in g.remaining_relics() {
+                g.locate(seat, cluster);
+            }
+            g.draw(seat, g.n().chorus_draw);
+        },
+    }
 }
 
 crate::orders! {
     /// Found a Colony. Play {card} on the center hex of a world with no Colony,
     /// where you have a Settler, and pay {cost}. The Settler is used up and the
     /// world is yours: its Colony scores {colony_prestige} Prestige while you hold
-    /// it. {card} is trashed after success; a failed attempt keeps it.
+    /// it. {card} is trashed after success; a failed attempt keeps it. Genesis
+    /// Charter gives this order on its own terms, as its card says.
     Colonize {
         section: "colonies",
         card: Card::Colonize,
@@ -518,10 +605,16 @@ crate::orders! {
                 && g.site(hex).is_some_and(|s| s.owner.is_none() && !s.has_building())
                 && g.units(hex, seat).settler > 0
         },
-        effect: |g, seat, &Play { hex, .. }| {
-            g.use_up(hex, seat, Unit::Settler);
+        effect: |g, seat, &Play { hex, ref card, .. }| {
+            let card = g.card_of(seat, card).expect("the card played is in play");
+            if !g.keeps_settler(card) {
+                g.use_up(hex, seat, Unit::Settler);
+            }
+            g.award_prestige(seat, g.colony_gain(card));
             g.found_colony(hex, seat);
-            g.trash_played(seat);
+            if card == Card::Colonize {
+                g.trash_played(seat);
+            }
         },
     }
 
@@ -530,8 +623,9 @@ crate::orders! {
     /// least one Fleet, and pay {cost}. The Settler is used up and the Fleet stays.
     /// Only the center changes owner, and it gains a conquest marker: every other
     /// building on the world keeps its owner. The Colony's {colony_prestige}
-    /// Prestige is now yours. A Settler alone cannot capture. {card} is trashed
-    /// after success.
+    /// Prestige is now yours. A Settler alone cannot capture, and neither can a card
+    /// that colonizes on its own terms: Genesis Charter needs the Fleet too. {card}
+    /// is trashed after success.
     Capture {
         section: "colonies",
         card: Card::Colonize,
@@ -544,10 +638,16 @@ crate::orders! {
                 && units.settler > 0
                 && units.fleet > 0
         },
-        effect: |g, seat, &Play { hex, .. }| {
-            g.use_up(hex, seat, Unit::Settler);
+        effect: |g, seat, &Play { hex, ref card, .. }| {
+            let card = g.card_of(seat, card).expect("the card played is in play");
+            if !g.keeps_settler(card) {
+                g.use_up(hex, seat, Unit::Settler);
+            }
+            g.award_prestige(seat, g.colony_gain(card));
             g.capture_colony(hex, seat);
-            g.trash_played(seat);
+            if card == Card::Colonize {
+                g.trash_played(seat);
+            }
         },
     }
 
@@ -566,7 +666,10 @@ crate::orders! {
         condition: |g, seat, &Play { hex, .. }| {
             g.may_build_on_world(hex, seat) || g.enemy_harvester_on_held_world(hex, seat)
         },
-        effect: |g, seat, &Play { hex, .. }| g.build(hex, seat, Building::Harvester),
+        effect: |g, seat, &Play { hex, ref card, .. }| {
+            g.build(hex, seat, Building::Harvester);
+            g.built(seat, card);
+        },
     }
 
     /// Build a Shipyard. Play {card} and pay {cost}. Build it where you could build
@@ -579,7 +682,10 @@ crate::orders! {
         card: Card::Construct,
         cost: Cost::FREE.matter(2).energy(2).data(1),
         condition: |g, seat, &Play { hex, .. }| g.may_build_on_world(hex, seat) || g.may_build_on_moon(hex, seat),
-        effect: |g, seat, &Play { hex, .. }| g.build(hex, seat, Building::Shipyard),
+        effect: |g, seat, &Play { hex, ref card, .. }| {
+            g.build(hex, seat, Building::Shipyard);
+            g.built(seat, card);
+        },
     }
 
     /// Commission a Settler. Play {card} and pay {cost} at a Shipyard you own. The
@@ -594,9 +700,10 @@ crate::orders! {
         condition: |g, seat, &Play { hex, .. }| {
             g.owns_shipyard(hex, seat) && g.count(seat, Unit::Settler) < g.n().settler_limit
         },
-        effect: |g, seat, &Play { hex, .. }| {
+        effect: |g, seat, &Play { hex, ref card, .. }| {
             g.commission(hex, seat, Unit::Settler);
             g.gain(seat, Card::Colonize);
+            g.built(seat, card);
         },
     }
 
@@ -612,9 +719,10 @@ crate::orders! {
         condition: |g, seat, &Play { hex, .. }| {
             g.owns_shipyard(hex, seat) && g.count(seat, Unit::Explorer) < g.n().explorer_limit
         },
-        effect: |g, seat, &Play { hex, .. }| {
+        effect: |g, seat, &Play { hex, ref card, .. }| {
             g.commission(hex, seat, Unit::Explorer);
             g.gain(seat, Card::ProbeExcavate);
+            g.built(seat, card);
         },
     }
 
@@ -631,7 +739,10 @@ crate::orders! {
                 && g.count(seat, Unit::Fleet) < g.n().fleet_limit
                 && g.units(hex, seat).fleet < g.n().fleets_per_hex
         },
-        effect: |g, seat, &Play { hex, .. }| g.commission(hex, seat, Unit::Fleet),
+        effect: |g, seat, &Play { hex, ref card, .. }| {
+            g.commission(hex, seat, Unit::Fleet);
+            g.built(seat, card);
+        },
     }
 
     /// Move a group. Play {card} on a hex where you have units, and choose the group
@@ -640,8 +751,10 @@ crate::orders! {
     /// behind stay put.
     ///
     /// The group moves at the speed of its slowest unit: Settlers {settler_speed},
-    /// Fleets {fleet_speed}, Explorers {explorer_speed}. Move II adds
-    /// {move_two_bonus}. Each step to a neighbouring hex costs {step_cost} movement,
+    /// Fleets {fleet_speed}, Explorers {explorer_speed}. Move II and Move III add
+    /// {move_two_bonus}, and a movement card its printed range. Move III also draws
+    /// {level_three_draw} card as you play it, before the units move. Each step to a
+    /// neighbouring hex costs {step_cost} movement,
     /// and no move leaves the board. The lower-left and upper-right corners are
     /// joined by a portal: crossing from an entrance to its paired exit costs
     /// {portal_cost} movement, and the group may keep moving after it. A group may
@@ -662,25 +775,86 @@ crate::orders! {
         section: "movement",
         card: Card::Move,
         cost: Cost::FREE,
-        targets: Targets::Groups(|g, card, group| {
-            let bonus = if card == Card::MoveTwo {
-                g.n().move_two_bonus
-            } else {
-                0
-            };
-            g.slowest_speed(group) + bonus
-        }),
-        condition: |g, seat, &Play { hex, group, .. }| {
+        targets: Targets::Groups(|g, card, group| g.slowest_speed(group) + g.move_bonus(card)),
+        condition: |g, seat, &Play { hex, group, ref card, .. }| {
+            let card = g.card_of(seat, card).expect("the card played is in hand");
             group.is_some_and(|group| {
-                g.first_action() && g.fleets_after(seat, group, hex) <= g.n().fleets_per_hex
+                g.first_action()
+                    && g.fleets_after(seat, group, hex) <= g.n().fleets_per_hex
+                    && !(g.avoids_hostile(card) && hex != group.from && g.hostile(hex, seat))
             })
         },
-        effect: |g, seat, &Play { hex, group, .. }| {
+        effect: |g, seat, &Play { hex, group, ref card, .. }| {
             let group = group.expect("a Move names its group");
+            let card = g.card_of(seat, card).expect("the card played is in play");
+            g.draw(seat, g.starter_draw(card));
             g.relocate(seat, group, hex);
             g.survey(hex, seat);
             g.attack_if_hostile(hex, seat, group.from);
             g.complete(Then::EndTurn);
+        },
+    }
+
+    /// Probe. Play {card} on a hex where you have an Explorer, anywhere on the map:
+    /// you need not reach the world or moon first. It privately locates the nearest
+    /// remaining relic you have not located, by ordinary hex distance, with ties
+    /// broken in a fixed site order. Sites you already know are skipped, and another
+    /// faction's signal is not yours. The Explorer
+    /// stays, and {card} stays in play until cleanup. With no relic left for you to
+    /// locate, Probe cannot be played: you keep the card and your action.
+    Probe {
+        section: "probe",
+        card: Card::ProbeExcavate,
+        cost: Cost::FREE,
+        targets: Targets::Units,
+        condition: |g, seat, &Play { hex, .. }| {
+            g.units(hex, seat).explorer > 0 && g.nearest_unlocated_relic(seat, hex).is_some()
+        },
+        effect: |g, seat, &Play { hex, .. }| {
+            let cluster = g.nearest_unlocated_relic(seat, hex).expect("a relic to locate");
+            g.locate(seat, cluster);
+        },
+    }
+
+    /// Excavate. Play {card} on the exact hex of a relic you have located, where you
+    /// have an Explorer, and pay {cost}. Choose one of the face-up relics and put it
+    /// in your discard pile; its slot in the relic row refills at once from the
+    /// relic deck, or with that deck empty, stays empty. The relic leaves the map,
+    /// you gain {excavation_prestige} permanent Prestige, one of your Explorers there
+    /// is used up, and {card} is trashed. Your other units there stay. With the row
+    /// empty, no more relics can be excavated.
+    Excavate {
+        section: "excavation",
+        card: Card::ProbeExcavate,
+        cost: Cost::FREE.energy(1).data(3),
+        targets: Targets::Relics,
+        condition: |g, seat, &Play { hex, .. }| {
+            g.site(hex).is_some_and(|s| s.relic && g.located(s.cluster, seat))
+                && g.units(hex, seat).explorer > 0
+        },
+        effect: |g, seat, &Play { hex, ref pick, .. }| {
+            let relic = pick.as_deref().expect("an Excavate takes a relic");
+            g.excavate(seat, hex, relic);
+            g.trash_played(seat);
+        },
+    }
+
+    /// Worldseed. Play {card} on the center hex of a world nobody owns, with no
+    /// Colony or building and nobody's units, and pay {cost}, the price of a Colony:
+    /// found a Colony there without a Settler. It scores {colony_prestige} Prestige
+    /// while you hold it. {card} stays in play until cleanup.
+    Worldseed {
+        section: "relic-targeting",
+        card: Card::Relic(Relic::Worldseed),
+        cost: Cost::FREE.life(3),
+        condition: |g, _, &Play { hex, .. }| {
+            g.is_world_center(hex)
+                && g.site(hex).is_some_and(|s| s.owner.is_none() && !s.has_building())
+                && g.seats().all(|seat| g.units(hex, seat).total() == 0)
+        },
+        effect: |g, seat, &Play { hex, .. }| {
+            g.found_colony(hex, seat);
+            g.survey(hex, seat);
         },
     }
 }
@@ -1016,7 +1190,7 @@ crate::decisions! {
                 let Some(design) = Game::design_of(held) else {
                     continue;
                 };
-                if g.rules.design(design).exchange {
+                if g.rules.design(design).exchange() {
                     deals.extend(Resource::ALL.map(|resource| Choice::Exchange {
                         card: held.id.clone(),
                         resource,
@@ -1148,6 +1322,437 @@ crate::decisions! {
             }
         },
     }
+
+    /// Play a card. As an Operations action, play a market card that has an effect
+    /// of its own, as its card says: a draw card, Cargo Expansion, Hyperspace Vaults
+    /// or Ascendancy Codex. Raise your limits as it says, none above {max_limit},
+    /// gain its Prestige, then draw. It stays in play until cleanup, unless it trashes
+    /// itself. Whenever you must draw from an empty deck, shuffle your discard pile
+    /// into a new deck; with both empty, draw no more.
+    PlayCard {
+        section: "cards",
+        chapter: Chapter::Cards,
+        options: |g, seat| {
+            if !g.may_act(seat) {
+                return vec![];
+            }
+            g.players[seat]
+                .hand
+                .iter()
+                .filter(|h| matches!(g.design_gives(h.card), Gives::Effect { .. }))
+                .map(|h| Choice::Play { card: h.id.clone() })
+                .collect()
+        },
+        effect: |g, seat, choice| {
+            if let Choice::Play { card } = choice {
+                let held = g.card_of(seat, card).expect("a played card is in hand");
+                let Gives::Effect {
+                    limits,
+                    prestige,
+                    draw,
+                    trash,
+                } = g.design_gives(held)
+                else {
+                    return;
+                };
+                g.into_play(seat, card);
+                if trash {
+                    g.trash_from_play(seat, card);
+                }
+                g.raise_each_limit(seat, limits);
+                g.award_prestige(seat, prestige);
+                g.draw(seat, draw);
+                g.complete(Then::CountAction);
+            }
+        },
+    }
+
+    /// Build again. After Construct II's or III's first build, you may pay for one
+    /// more: any legal ship, structure and site, even the same Shipyard, at its full
+    /// price. A card's discount applies to its first build only. Until you build
+    /// again or finish, you may convert, trade with the bank, discard, accept or
+    /// reject an offer, or withdraw your own, but take no other action, end your turn
+    /// or pass. If the first build starts a battle, the battle is fought before you
+    /// choose. Both builds are one action.
+    SecondBuild {
+        section: "construct-two-builds",
+        chapter: Chapter::Cards,
+        options: |g, seat| g.second_builds(seat),
+        effect: |g, seat, choice| {
+            if let &Choice::SecondBuild { order, hex } = choice {
+                g.second_build(seat, order, hex);
+                g.complete(Then::CountAction);
+            }
+        },
+    }
+
+    /// Echoes of the First Dawn. As an Operations action, play it to return up to
+    /// {echoes_returns} other cards from your In play pile to your hand, or none.
+    /// Upgraded starters and relics may return, never Echoes itself, a card in your
+    /// Storage pile or one in your discard. Echoes stays in play.
+    EchoesOfTheFirstDawn {
+        section: "relic-chains",
+        chapter: Chapter::Cards,
+        options: |g, seat| {
+            if !g.may_act(seat) {
+                return vec![];
+            }
+            let player = &g.players[seat];
+            let mut ids: Vec<String> = player.in_play.iter().map(|h| h.id.clone()).collect();
+            ids.sort();
+            let echoes = Card::Relic(Relic::EchoesOfTheFirstDawn);
+            let mut choices = vec![];
+            for held in player.hand.iter().filter(|h| h.card == echoes) {
+                for returned in Game::choices_of(&ids, g.n().echoes_returns) {
+                    choices.push(Choice::Echoes {
+                        card: held.id.clone(),
+                        returned,
+                    });
+                }
+            }
+            choices
+        },
+        effect: |g, seat, choice| {
+            if let Choice::Echoes { card, returned } = choice {
+                g.into_play(seat, card);
+                for id in returned {
+                    g.return_to_hand(seat, id);
+                }
+                g.complete(Then::CountAction);
+            }
+        },
+    }
+
+    /// Starfarer's Compass. As your turn's only action, play it to move any number of
+    /// your Explorers from one hex directly to a remaining relic site you have
+    /// located, however far: routes and distance do not matter. Arriving surveys a
+    /// world or moon as usual and never excavates, and a hostile destination starts
+    /// a battle. Your turn ends after it and any battle it starts.
+    StarfarersCompass {
+        section: "relic-targeting",
+        chapter: Chapter::Cards,
+        options: |g, seat| {
+            if !g.may_act(seat) || !g.first_action() {
+                return vec![];
+            }
+            let sites: Vec<Hex> = g
+                .remaining_relics()
+                .into_iter()
+                .filter(|&(cluster, _)| g.located(cluster, seat))
+                .map(|(_, hex)| hex)
+                .collect();
+            let compass = Card::Relic(Relic::StarfarersCompass);
+            let mut choices = vec![];
+            for held in g.players[seat].hand.iter().filter(|h| h.card == compass) {
+                for (&(from, owner), units) in &g.units {
+                    if owner != seat {
+                        continue;
+                    }
+                    for units in units.groups().into_iter().filter(|u| u.explorer > 0) {
+                        for &to in sites.iter().filter(|&&to| to != from) {
+                            choices.push(Choice::Compass {
+                                card: held.id.clone(),
+                                from,
+                                to,
+                                units,
+                            });
+                        }
+                    }
+                }
+            }
+            choices
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Compass {
+                ref card,
+                from,
+                to,
+                units,
+            } = choice
+            {
+                g.into_play(seat, card);
+                g.summon(seat, from, to, units);
+                g.complete(Then::EndTurn);
+            }
+        },
+    }
+
+    /// Horizon Sail. As your turn's only action, play it to summon a group of your
+    /// units to your ships, your Colony or your Shipyard on a hex free of enemy ships
+    /// and Shipyards. The group is any number of your Settlers and Fleets together,
+    /// or of your Explorers, from up to {horizon_reach} hexes away by ordinary hex
+    /// distance, ignoring routes and the corner portal; at most {fleets_per_hex} of
+    /// your Fleets may then stand where it arrives. Your turn ends after it.
+    HorizonSail {
+        section: "relic-targeting",
+        chapter: Chapter::Cards,
+        options: |g, seat| {
+            if !g.may_act(seat) || !g.first_action() {
+                return vec![];
+            }
+            let hosts: Vec<Hex> = g
+                .sites
+                .iter()
+                .filter(|&(&hex, site)| {
+                    let yours = site.owner == Some(seat)
+                        && (site.colony || site.building == Some(Building::Shipyard));
+                    !g.hostile(hex, seat) && (g.units(hex, seat).total() > 0 || yours)
+                })
+                .map(|(&hex, _)| hex)
+                .collect();
+            let reach = g.n().horizon_reach;
+            let sail = Card::Relic(Relic::HorizonSail);
+            let mut choices = vec![];
+            for held in g.players[seat].hand.iter().filter(|h| h.card == sail) {
+                for (&(from, owner), units) in &g.units {
+                    if owner != seat {
+                        continue;
+                    }
+                    for units in units.groups() {
+                        for &to in &hosts {
+                            let room = g.units(to, seat).fleet + units.fleet <= g.n().fleets_per_hex;
+                            if to != from && from.distance(to) <= reach && room {
+                                choices.push(Choice::Horizon {
+                                    card: held.id.clone(),
+                                    from,
+                                    to,
+                                    units,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            choices
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Horizon {
+                ref card,
+                from,
+                to,
+                units,
+            } = choice
+            {
+                g.into_play(seat, card);
+                g.summon(seat, from, to, units);
+                g.complete(Then::EndTurn);
+            }
+        },
+    }
+
+    /// Gravity Scepter. As your turn's only action, play it to move any of another
+    /// faction's units on one hex, of any kinds together, up to {gravity_reach} hexes
+    /// by ordinary hex distance, ignoring routes: onto a hex on the map with no
+    /// Colony or other building and no units but yours. They never change owner.
+    /// Landing on your units starts a battle: the moved faction attacks, and you
+    /// defend. Your turn ends after it and any battle it starts.
+    GravityScepter {
+        section: "relic-targeting",
+        chapter: Chapter::Cards,
+        options: |g, seat| {
+            if !g.may_act(seat) || !g.first_action() {
+                return vec![];
+            }
+            let (reach, radius) = (g.n().gravity_reach as i32, g.n().board_radius);
+            let landing = |to: Hex| {
+                to.on_board(radius)
+                    && !g.site(to).is_some_and(|s| s.has_building())
+                    && g.seats().all(|s| s == seat || g.units(to, s).total() == 0)
+            };
+            let scepter = Card::Relic(Relic::GravityScepter);
+            let mut choices = vec![];
+            for held in g.players[seat].hand.iter().filter(|h| h.card == scepter) {
+                for (&(from, owner), units) in &g.units {
+                    if owner == seat {
+                        continue;
+                    }
+                    for dq in -reach..=reach {
+                        for dr in -reach..=reach {
+                            let to = Hex::new(from.q + dq, from.r + dr);
+                            if to == from || from.distance(to) > reach as u32 || !landing(to) {
+                                continue;
+                            }
+                            for units in units.mixed_groups() {
+                                if g.units(to, owner).fleet + units.fleet <= g.n().fleets_per_hex {
+                                    choices.push(Choice::Gravity {
+                                        card: held.id.clone(),
+                                        owner,
+                                        from,
+                                        to,
+                                        units,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            choices
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Gravity {
+                ref card,
+                owner,
+                from,
+                to,
+                units,
+            } = choice
+            {
+                g.into_play(seat, card);
+                g.summon(owner, from, to, units);
+                g.complete(Then::EndTurn);
+            }
+        },
+    }
+
+    /// Keepers' Archive. As an Operations action, play it to buy one face-up market
+    /// card for {keepers_discount} fewer resources in all, taken from resources in
+    /// its price as you choose, none below zero; a card priced below that costs
+    /// nothing. The card enters your discard as if bought, a military card joins your
+    /// military deck, and a Wonder gives its Prestige; its row refills from its deck.
+    KeepersArchive {
+        section: "relic-purchases",
+        chapter: Chapter::Cards,
+        options: |g, seat| {
+            if !g.may_act(seat) {
+                return vec![];
+            }
+            let held = g.players[seat].resources;
+            let keepers = Card::Relic(Relic::KeepersArchive);
+            let mut choices = vec![];
+            for card in g.players[seat].hand.iter().filter(|h| h.card == keepers) {
+                for offer in Game::one_of_each(g.market.face_up().into_iter()) {
+                    let design = Game::design_of(offer).expect("the market holds designs");
+                    let price = g.rules.design(design).cost;
+                    for discount in Game::discounts(&price, g.n().keepers_discount) {
+                        let mut paid = price;
+                        for r in Resource::ALL {
+                            *paid.get_mut(r) -= discount.get(r);
+                        }
+                        if held.covers(&paid) {
+                            choices.push(Choice::Keepers {
+                                card: card.id.clone(),
+                                purchase: offer.id.clone(),
+                                discount,
+                            });
+                        }
+                    }
+                }
+            }
+            choices
+        },
+        effect: |g, seat, choice| {
+            if let Choice::Keepers {
+                card,
+                purchase,
+                discount,
+            } = choice
+            {
+                g.into_play(seat, card);
+                g.acquire(seat, purchase, *discount, false);
+                g.complete(Then::CountAction);
+            }
+        },
+    }
+
+    /// Oracle of the Unmade. As an Operations action, play it to search the market
+    /// rows' decks and buy one card from them at its printed price, never seeing the
+    /// decks' order. Only a design with a copy left in a deck can be bought. A normal
+    /// card enters your hand at once; a military card joins your military deck; a
+    /// Wonder gives its Prestige.
+    OracleOfTheUnmade {
+        section: "relic-purchases",
+        chapter: Chapter::Cards,
+        options: |g, seat| {
+            if !g.may_act(seat) {
+                return vec![];
+            }
+            let held = g.players[seat].resources;
+            let oracle = Card::Relic(Relic::OracleOfTheUnmade);
+            let decks = g.market.decks.values().flatten();
+            let designs = Game::one_of_each(decks);
+            let mut choices = vec![];
+            for card in g.players[seat].hand.iter().filter(|h| h.card == oracle) {
+                for offer in &designs {
+                    let design = Game::design_of(offer).expect("the market holds designs");
+                    if held.covers(&g.rules.design(design).cost) {
+                        choices.push(Choice::Oracle {
+                            card: card.id.clone(),
+                            purchase: offer.id.clone(),
+                        });
+                    }
+                }
+            }
+            choices
+        },
+        effect: |g, seat, choice| {
+            if let Choice::Oracle { card, purchase } = choice {
+                g.into_play(seat, card);
+                g.acquire(seat, purchase, Resources::FREE, true);
+                g.complete(Then::CountAction);
+            }
+        },
+    }
+
+    /// Prismatic Reservoir. As an Operations action, play it to move capacity between
+    /// your limits, keeping their total.
+    ///
+    /// Draft the change a move at a time, no limit ending below {starting_limit} or
+    /// what you hold of it, if more, or above {max_limit}; then confirm, or cancel and
+    /// keep the card. Confirming plays it, as your action. Stored Capacity Modules
+    /// keep their own splits.
+    PrismaticReservoir {
+        section: "relic-capacity",
+        chapter: Chapter::Cards,
+        options: |g, seat| {
+            match &g.draft {
+                Some(draft) if draft.seat == seat => {
+                    let mut choices = vec![Choice::Confirm, Choice::Cancel];
+                    choices.extend(g.shifts(seat));
+                    return choices;
+                }
+                Some(_) => return vec![],
+                None => {}
+            }
+            let player = &g.players[seat];
+            let spare = Resource::ALL
+                .into_iter()
+                .any(|r| player.limits.get(r) > g.reservoir_floor(seat, r));
+            if !g.may_act(seat) || !spare {
+                return vec![];
+            }
+            let reservoir = Card::Relic(Relic::PrismaticReservoir);
+            player
+                .hand
+                .iter()
+                .filter(|h| h.card == reservoir)
+                .map(|h| Choice::Reservoir { card: h.id.clone() })
+                .collect()
+        },
+        effect: |g, seat, choice| match choice {
+            Choice::Reservoir { card } => {
+                let limits = g.players[seat].limits;
+                g.draft = Some(Draft {
+                    seat,
+                    card: card.clone(),
+                    limits,
+                });
+            }
+            &Choice::Shift { give, get, amount } => {
+                let draft = g.draft.as_mut().expect("a draft is open");
+                *draft.limits.get_mut(give) -= amount;
+                *draft.limits.get_mut(get) += amount;
+            }
+            Choice::Confirm => {
+                let draft = g.draft.take().expect("a draft is open");
+                g.players[seat].limits = draft.limits;
+                g.into_play(seat, &draft.card);
+                g.complete(Then::CountAction);
+            }
+            Choice::Cancel => g.draft = None,
+            _ => {}
+        },
+    }
 }
 
 crate::tactics! {
@@ -1239,67 +1844,84 @@ crate::tactics! {
 }
 
 crate::designs! {
-    /// Ion Thrusters, a movement card.
+    /// Ion Thrusters, a movement card. Move one group with +{range} range.
     IonThrusters {
         name: "Ion Thrusters",
         section: "cards",
         cost: Cost::FREE.energy(5),
+        gives: Gives::Move { range: 2, avoids_hostile: false },
     }
 
-    /// Slipstream Charts, a movement card.
+    /// Slipstream Charts, a movement card. Move one group with +{range} range. It
+    /// cannot enter hostile hexes.
     SlipstreamCharts {
         name: "Slipstream Charts",
         section: "cards",
         cost: Cost::FREE.data(5),
+        gives: Gives::Move { range: 3, avoids_hostile: true },
     }
 
-    /// Fold-Space Gate, a movement card.
+    /// Fold-Space Gate, a movement card. Move one group with +{range} range.
     FoldSpaceGate {
         name: "Fold-Space Gate",
         section: "cards",
         cost: Cost::FREE.energy(6).data(1),
+        gives: Gives::Move { range: 5, avoids_hostile: false },
     }
 
-    /// World Engine, an industry card.
+    /// World Engine, an industry card. Build or commission once at no resource cost,
+    /// then draw {draw} card. You must complete the build to draw. The used World
+    /// Engine stays in play while you draw. It builds once.
     WorldEngine {
         name: "World Engine",
         section: "cards",
         cost: Cost::FREE.matter(6).energy(1).life(1),
+        gives: Gives::FreeBuild { draw: 1 },
     }
 
-    /// Genesis Charter, an expansion card.
+    /// Genesis Charter, an expansion card. Colonize for {life} Life without
+    /// consuming the Settler, and gain {gain} permanent Prestige. You must still bring
+    /// the Settler, and a capture still needs your Fleet. It stays in play.
     GenesisCharter {
         name: "Genesis Charter",
         section: "cards",
         cost: Cost::FREE.matter(2).life(8).data(1),
+        gives: Gives::Colonize { life: 0, keeps_settler: true, prestige: 2 },
     }
 
-    /// Strategy Core, a deckcraft card.
+    /// Strategy Core, a deckcraft card. Draw {draw} cards.
     StrategyCore {
         name: "Strategy Core",
         section: "cards",
         cost: Cost::FREE.energy(1).data(5),
+        gives: Gives::Effect { limits: 0, prestige: 0, draw: 3, trash: false },
     }
 
-    /// Command Nexus, a deckcraft card.
+    /// Command Nexus, a deckcraft card. Draw {draw} cards.
     CommandNexus {
         name: "Command Nexus",
         section: "cards",
         cost: Cost::FREE.energy(2).data(6),
+        gives: Gives::Effect { limits: 0, prestige: 0, draw: 4, trash: false },
     }
 
-    /// Cargo Expansion, a capacity card.
+    /// Cargo Expansion, a capacity card. Permanently raise each resource limit by
+    /// {limits}, then trash this card.
     CargoExpansion {
         name: "Cargo Expansion",
         section: "cards",
         cost: Cost::FREE.matter(1).life(5),
+        gives: Gives::Effect { limits: 2, prestige: 0, draw: 0, trash: true },
     }
 
-    /// Hyperspace Vaults, a capacity card.
+    /// Hyperspace Vaults, a capacity card. Permanently raise each resource limit by
+    /// {limits}, then draw {draw} card. It stays in play, and raises the limits again
+    /// each time it is played.
     HyperspaceVaults {
         name: "Hyperspace Vaults",
         section: "cards",
         cost: Cost::FREE.matter(2).energy(1).data(6),
+        gives: Gives::Effect { limits: 2, prestige: 0, draw: 1, trash: false },
     }
 
     /// Monument of Accord, a Wonder. When bought, gain {prestige} permanent
@@ -1322,70 +1944,83 @@ crate::designs! {
         prestige: 5,
     }
 
-    /// Ascendancy Codex, a Prestige card.
+    /// Ascendancy Codex, a Prestige card. Gain {gain} permanent Prestige, then draw
+    /// {draw} card.
     AscendancyCodex {
         name: "Ascendancy Codex",
         section: "cards",
         cost: Cost::FREE.energy(2).life(4).data(8),
+        gives: Gives::Effect { limits: 0, prestige: 2, draw: 1, trash: false },
     }
 
-    /// Signal Relay, a deckcraft card.
+    /// Signal Relay, a deckcraft card. Draw {draw} cards.
     SignalRelay {
         name: "Signal Relay",
         section: "cards",
         cost: Cost::FREE.matter(1).energy(2),
+        gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
 
-    /// Survey Network, a deckcraft card.
+    /// Survey Network, a deckcraft card. Draw {draw} cards.
     SurveyNetwork {
         name: "Survey Network",
         section: "cards",
         cost: Cost::FREE.energy(1).life(2),
+        gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
 
-    /// Tactical Briefing, a deckcraft card.
+    /// Tactical Briefing, a deckcraft card. Draw {draw} cards.
     TacticalBriefing {
         name: "Tactical Briefing",
         section: "cards",
         cost: Cost::FREE.matter(1).data(2),
+        gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
 
-    /// Logistics Briefing, a deckcraft card.
+    /// Logistics Briefing, a deckcraft card. Draw {draw} cards.
     LogisticsBriefing {
         name: "Logistics Briefing",
         section: "cards",
         cost: Cost::FREE.matter(2).energy(1),
+        gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
 
-    /// Living Archives, a deckcraft card.
+    /// Living Archives, a deckcraft card. Draw {draw} cards.
     LivingArchives {
         name: "Living Archives",
         section: "cards",
         cost: Cost::FREE.matter(1).life(2),
+        gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
 
-    /// Exchange Protocol, an exchange card.
+    /// Exchange Protocol, an exchange card. Play it in Operations or on your own Buy turn,
+    /// and choose a resource: until your Buy ends, the bank takes {exchange_rate} of
+    /// it for one of another.
     ExchangeProtocol {
         name: "Exchange Protocol",
         section: "cards",
         cost: Cost::FREE.matter(2).life(1),
-        exchange: true,
+        gives: Gives::Exchange,
     }
 
-    /// Barter Network, an exchange card.
+    /// Barter Network, an exchange card. Play it in Operations or on your own Buy turn,
+    /// and choose a resource: until your Buy ends, the bank takes {exchange_rate} of
+    /// it for one of another.
     BarterNetwork {
         name: "Barter Network",
         section: "cards",
         cost: Cost::FREE.life(2).data(1),
-        exchange: true,
+        gives: Gives::Exchange,
     }
 
-    /// Clearing House, an exchange card.
+    /// Clearing House, an exchange card. Play it in Operations or on your own Buy turn,
+    /// and choose a resource: until your Buy ends, the bank takes {exchange_rate} of
+    /// it for one of another.
     ClearingHouse {
         name: "Clearing House",
         section: "cards",
         cost: Cost::FREE.energy(1).data(2),
-        exchange: true,
+        gives: Gives::Exchange,
     }
 
     /// Rail Battery, a military card.
