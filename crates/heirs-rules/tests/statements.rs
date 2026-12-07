@@ -1492,6 +1492,54 @@ fn a_retreat_that_cannot_go_back_goes_anticlockwise_from_the_right() {
 }
 
 #[test]
+fn a_retreat_or_an_escape_surveys_what_it_reaches() {
+    decision_says(
+        DecisionKind::Escape,
+        "It is not a Move, but it still surveys a world or moon it reaches",
+    );
+    step_says(
+        StepKind::BattleEnd,
+        "A retreat is not a Move, but it still surveys a world or moon it reaches",
+    );
+    // A battle beside the moon, which is on the battle hex's right; nobody has
+    // surveyed the moon yet.
+    let hex = Hex::new(MOON.q - 1, MOON.r);
+    assert_eq!(hex.neighbours()[0], MOON);
+    let from = hex.neighbours()[3];
+    let unsurveyed = |game: &mut Game| game.clusters[1].surveyed_by.clear();
+
+    // Seat 1's Explorer escapes onto the moon, and surveys it for everyone.
+    let mut game = moving_table();
+    unsurveyed(&mut game);
+    game.players[1].resources.energy = 1;
+    place(&mut game, hex, 1, units(0, 1, 1));
+    place(&mut game, from, 0, FLEET);
+    make_move(&mut game, "move-1", from, FLEET, hex);
+    game.choose(
+        1,
+        &Choice::Escape {
+            to: MOON,
+            explorers: 1,
+        },
+    )
+    .unwrap();
+    assert_eq!(game.clusters[1].surveyed_by, [0, 1]);
+
+    // Seat 0's Fleet, with its own hex taken, retreats onto the moon and surveys it.
+    let mut game = moving_table();
+    unsurveyed(&mut game);
+    place(&mut game, hex, 1, FLEET);
+    place(&mut game, from, 0, FLEET);
+    make_move(&mut game, "move-1", from, FLEET, hex);
+    place(&mut game, from, 1, EXPLORER);
+    volley(&mut game, Screen, Screen);
+    volley(&mut game, Screen, Screen);
+    volley(&mut game, Fire, Fire);
+    assert_eq!(outcome(&game), (Outcome::Retreated(MOON), None));
+    assert_eq!(game.clusters[1].surveyed_by, [0, 1]);
+}
+
+#[test]
 fn a_battle_ends_when_either_side_has_no_pieces_left() {
     // A Fleet against a lone Explorer: the first volley ends it. Destroying only an
     // Explorer is no decisive victory.
@@ -2137,6 +2185,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
     says("Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order.".into());
     assert!(!RULEBOOK.contains("Construct may leave one non-movement action"));
     says("All your units on the hex attack, not only those the Move took.".into());
+    says("an escape follows the <a href=\"#explorer-escape\">combat rules</a>. Each still surveys a world or moon it reaches.".into());
     says("their starting hex if possible. If it is not, they take the first such hex going anticlockwise round the battle hex, starting from the hex to its right.".into());
     says("If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard’s owner. Any other faction’s Shipyard sits the battle out.".into());
     // #explorer-escape

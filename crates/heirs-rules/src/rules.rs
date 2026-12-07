@@ -317,7 +317,8 @@ crate::steps! {
     /// its right. The whole surviving group goes together, so at most
     /// {fleets_per_hex} of your Fleets may end up on that hex.
     /// If there is no such hex, they are destroyed. No side ever retreats for being
-    /// weaker. Then a decisive victory is scored, and the battle is over.
+    /// weaker. A retreat is not a Move, but it still surveys a world or moon it
+    /// reaches. Then a decisive victory is scored, and the battle is over.
     BattleEnd {
         section: "combat",
         chapter: Chapter::Battles,
@@ -629,7 +630,8 @@ crate::decisions! {
     /// adjacent hex on the map free of enemy ships and Shipyards, paying
     /// {escape_cost} Energy per Explorer. Explorers do not use the places of the
     /// {fleets_per_hex} Fleets a hex may hold. Ships left behind fight. Without the
-    /// Energy or a safe hex, your Explorers stay. This is the only paid escape.
+    /// Energy or a safe hex, your Explorers stay. This is the only paid escape. It
+    /// is not a Move, but it still surveys a world or moon it reaches.
     Escape {
         section: "explorer-escape",
         options: |g, seat| match g.deciding(seat, Stage::Escapes) {

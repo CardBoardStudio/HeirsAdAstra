@@ -2273,3 +2273,48 @@ fn a_retreat_goes_anticlockwise_from_the_right_in_both_engines() {
     }
     assert_eq!(ended(&both), (Outcome::Retreated(upper_right), None));
 }
+
+/// Rules #movement and #explorer-escape: an escape is not a Move, but it still
+/// surveys a world or moon it reaches. Checked on the JavaScript engine itself,
+/// resumed from a dealt table where an Explorer escapes onto a moon nobody has
+/// surveyed, against this crate.
+#[test]
+fn an_escape_surveys_a_moon_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    // A moon nobody has surveyed, with open space beside it.
+    let (moon, cluster) = state["clusters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c["kind"] == "moon" && c["revealedBy"] == json!([]))
+        .map(|(i, c)| (c["center"].as_str().unwrap().parse::<Hex>().unwrap(), i))
+        .find(|&(moon, _)| moon.neighbours().iter().any(|&n| clear(state, n)))
+        .expect("an unsurveyed moon beside open space");
+    let hex = moon
+        .neighbours()
+        .into_iter()
+        .find(|&n| {
+            clear(state, n) && n.neighbours().iter().filter(|&&m| clear(state, m)).count() >= 2
+        })
+        .unwrap();
+    let from = hex
+        .neighbours()
+        .into_iter()
+        .find(|&n| clear(state, n))
+        .unwrap();
+    put(state, from, seat, (0, 0, 3));
+    put(state, hex, enemy, (0, 1, 1));
+    state["players"][enemy]["resources"]["energy"] = json!(1);
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "three Fleets attack",
+        moving_to("move-900", from, hex, (0, 0, 3)),
+    );
+    both.step("the defender's Explorer escapes onto the moon", move |a| {
+        kind(a) == "combat_escape" && a["destination"] == moon.to_string()
+    });
+    assert_eq!(both.ours.clusters[cluster].surveyed_by, [0, 1, 2, 3]);
+}
