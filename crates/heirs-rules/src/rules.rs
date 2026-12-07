@@ -312,8 +312,10 @@ crate::steps! {
 
     /// The end of a battle. If attackers and defenders both survive the last volley,
     /// the attackers must retreat to an adjacent hex free of enemy ships and
-    /// Shipyards, their starting hex if possible. The whole surviving group goes
-    /// together, so at most {fleets_per_hex} of your Fleets may end up on that hex.
+    /// Shipyards, their starting hex if possible. If it is not, they take the first
+    /// such hex going anticlockwise round the battle hex, starting from the hex to
+    /// its right. The whole surviving group goes together, so at most
+    /// {fleets_per_hex} of your Fleets may end up on that hex.
     /// If there is no such hex, they are destroyed. No side ever retreats for being
     /// weaker. Then a decisive victory is scored, and the battle is over.
     BattleEnd {

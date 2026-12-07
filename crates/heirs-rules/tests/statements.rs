@@ -1445,6 +1445,53 @@ fn attackers_facing_defenders_after_the_last_volley_retreat_or_are_destroyed() {
 }
 
 #[test]
+fn a_retreat_that_cannot_go_back_goes_anticlockwise_from_the_right() {
+    step_says(
+        StepKind::BattleEnd,
+        "If it is not, they take the first such hex going anticlockwise round the battle hex, starting from the hex to its right",
+    );
+    // The hexes round SPACE, anticlockwise from the one to its right (rows of hexes
+    // run left to right, each row half a hex further right than the one above).
+    let [
+        right,
+        upper_right,
+        upper_left,
+        left_hex,
+        lower_left,
+        lower_right,
+    ] = SPACE.neighbours();
+    assert_eq!(right, Hex::new(SPACE.q + 1, SPACE.r));
+    assert_eq!(upper_right, Hex::new(SPACE.q + 1, SPACE.r - 1));
+    assert_eq!(upper_left, Hex::new(SPACE.q, SPACE.r - 1));
+    assert_eq!(left_hex, Hex::new(SPACE.q - 1, SPACE.r));
+    assert_eq!(lower_left, Hex::new(SPACE.q - 1, SPACE.r + 1));
+    assert_eq!(lower_right, NEAR);
+    let fight = |game: &mut Game| {
+        volley(game, Screen, Screen);
+        volley(game, Screen, Screen);
+        volley(game, Fire, Fire);
+    };
+    // The attackers came from the lower right. With it and the right taken, they
+    // go upper right.
+    let mut game = battle(FLEET, FLEET);
+    for taken in [NEAR, right] {
+        place(&mut game, taken, 1, EXPLORER);
+    }
+    fight(&mut game);
+    assert_eq!(outcome(&game), (Outcome::Retreated(upper_right), None));
+    // A commissioned unit's starting hex is the battle hex itself, so it goes to
+    // the first open hex from the right.
+    let (mut game, yard) = shipyard();
+    place(&mut game, yard, 1, FLEET);
+    play(&mut game, OrderKind::CommissionFleet, yard);
+    fight(&mut game);
+    assert_eq!(
+        outcome(&game),
+        (Outcome::Retreated(yard.neighbours()[0]), None)
+    );
+}
+
+#[test]
 fn a_battle_ends_when_either_side_has_no_pieces_left() {
     // A Fleet against a lone Explorer: the first volley ends it. Destroying only an
     // Explorer is no decisive victory.
@@ -2090,6 +2137,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
     says("Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order.".into());
     assert!(!RULEBOOK.contains("Construct may leave one non-movement action"));
     says("All your units on the hex attack, not only those the Move took.".into());
+    says("their starting hex if possible. If it is not, they take the first such hex going anticlockwise round the battle hex, starting from the hex to its right.".into());
     says("If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard’s owner. Any other faction’s Shipyard sits the battle out.".into());
     // #explorer-escape
     assert_eq!(

@@ -2244,3 +2244,32 @@ fn only_one_faction_defends_in_both_engines() {
     let bystander = *others.iter().max().unwrap();
     assert_eq!(both.ours.units(hex, bystander).fleet, 1, "untouched");
 }
+
+/// Rules #combat: attackers that cannot retreat where they came from take the first
+/// open hex going anticlockwise round the battle hex, from the one to its right.
+/// Checked on the JavaScript engine itself, resumed from a dealt table where the
+/// attackers' own hex and the hex to the right of the battle are taken, against
+/// this crate.
+#[test]
+fn a_retreat_goes_anticlockwise_from_the_right_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    let [right, upper_right, ..] = hex.neighbours();
+    put(state, from, seat, (0, 0, 1));
+    put(state, hex, enemy, (0, 0, 1));
+    for taken in [from, right] {
+        put(state, taken, enemy, (0, 1, 0));
+    }
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "a Fleet attacks a Fleet",
+        moving_to("move-900", from, hex, (0, 0, 1)),
+    );
+    for (attacker, defender) in [(SCREEN, SCREEN), (SCREEN, SCREEN), (FIRE, FIRE)] {
+        both.step("the attacker commits", committing(attacker));
+        both.step("the defender commits", committing(defender));
+    }
+    assert_eq!(ended(&both), (Outcome::Retreated(upper_right), None));
+}
