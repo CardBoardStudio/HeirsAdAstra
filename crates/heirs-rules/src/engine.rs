@@ -64,6 +64,11 @@ impl Units {
     pub fn total(&self) -> u32 {
         self.settler + self.explorer + self.fleet
     }
+    /// Settlers and Fleets: the units that fight, and that produce where they stand
+    /// (`combatShipCount`). Explorers are neither.
+    pub fn ships(&self) -> u32 {
+        self.settler + self.fleet
+    }
     /// Every group a Move may take from these units (`moveSubsets` in `adapter.js`):
     /// any number of Settlers and Fleets, or any number of Explorers, never both,
     /// and at least one unit.
@@ -128,6 +133,10 @@ impl Unit {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Player {
     pub resources: Resources,
+    /// The most of each resource the faction may hold (`resourceLimits`). Raising
+    /// them (Capacity Modules, relics and market cards) is not ported, so whoever
+    /// deals the table sets any above the starting limit.
+    pub limits: Resources,
     pub hand: Vec<HeldCard>,
     pub in_play: Vec<HeldCard>,
     pub discard: Vec<HeldCard>,
@@ -229,12 +238,17 @@ pub struct Game {
 
 impl Game {
     /// An empty table of `players` seats, playing by `rules`. It is the first round's
-    /// Operations, and seat 0 is the first player, on its turn. Setup is not ported,
-    /// so whoever deals the table sets the rest.
+    /// Operations, and seat 0 is the first player, on its turn. Each faction's
+    /// limits are the starting limit (`createPlayer`). Setup is not ported, so
+    /// whoever deals the table sets the rest.
     pub fn new(rules: Ruleset, players: usize) -> Self {
+        let player = Player {
+            limits: Resources::each(rules.numbers.starting_limit),
+            ..Player::default()
+        };
         Self {
             rules,
-            players: vec![Player::default(); players],
+            players: vec![player; players],
             sites: BTreeMap::new(),
             clusters: vec![],
             units: BTreeMap::new(),
@@ -578,8 +592,24 @@ impl Game {
         }
     }
 
-    /// Production (`produceAll`). It is not ported: resources are unchanged.
-    pub fn produce(&mut self) {}
+    /// `addResources`: the seat gains `gain`. Each resource keeps at most its own
+    /// limit, and whatever would go above it is lost at once. Returns what was lost.
+    pub fn collect(&mut self, seat: Seat, gain: Resources) -> Resources {
+        let player = &mut self.players[seat];
+        let mut lost = Resources::FREE;
+        for resource in Resource::ALL {
+            let amount = gain.get(resource);
+            if amount == 0 {
+                continue;
+            }
+            let held = player.resources.get_mut(resource);
+            let collected = *held + amount;
+            let limit = player.limits.get(resource);
+            *held = collected.min(limit);
+            *lost.get_mut(resource) = collected.saturating_sub(limit);
+        }
+        lost
+    }
 
     /// Whether the game has ended. Scoring and victory are not ported, so no game
     /// ends.

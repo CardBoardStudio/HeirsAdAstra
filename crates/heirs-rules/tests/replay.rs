@@ -14,10 +14,11 @@
 //!   `colonize`, `build`, `move`, `pass`, `end_turn`, `finish_buy` and Hourglass of
 //!   Two Suns commands, against this crate's `legal_orders` and `legal_commands`);
 //! - for each ported order played, on the table that follows;
-//! - and at each round's end, on the cards every faction discards and draws.
+//! - and at each round's end, on the cards every faction discards and draws, and on
+//!   every faction's resources once the next round's production is collected.
 //!
-//! This crate does not port combat, production, the market or most cards, so it
-//! cannot carry the table from one decision to the next: each comparison of the
+//! This crate does not port combat, the market or most cards, so it cannot carry
+//! the table from one decision to the next: each comparison of the
 //! table starts again from the JavaScript engine's recorded state. Commands it does
 //! not port are bridged for the turn: when the JavaScript engine completes one as
 //! an action, this crate is told so (`complete_action`), with whether it was
@@ -167,7 +168,8 @@ struct Recording {
     /// `portalLinks`, fixed at setup.
     portals: Value,
     /// At each decision that ends a round, the whole table before and after it,
-    /// decks included (`snapshotState`): the cleanup draw is compared card by card.
+    /// decks included (`snapshotState`): the cleanup draw is compared card by card,
+    /// and the next round's production resource by resource.
     round_ends: BTreeMap<usize, (Value, Value)>,
 }
 
@@ -325,17 +327,21 @@ fn phase(js: &Value) -> Phase {
 fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
     let mut game = Game::new(Ruleset::standard(), 4);
     for (seat, js) in view["players"].as_array().unwrap().iter().enumerate() {
-        let mut resources = Resources::FREE;
-        for (key, resource) in JS_RESOURCES {
-            *resources.get_mut(resource) = js["resources"][key].as_u64().unwrap() as u32;
-        }
+        let amounts = |of: &Value| {
+            let mut amounts = Resources::FREE;
+            for (key, resource) in JS_RESOURCES {
+                *amounts.get_mut(resource) = of[key].as_u64().unwrap() as u32;
+            }
+            amounts
+        };
         let unknown = HeldCard {
             id: String::new(),
             card: Card::Other,
         };
         let listed = cards.map(|table| &table["players"][seat]);
         game.players[seat] = Player {
-            resources,
+            resources: amounts(&js["resources"]),
+            limits: amounts(&js["resourceLimits"]),
             hand: held(&js["hand"]),
             in_play: held(&js["inPlay"]),
             discard: match listed {
@@ -498,7 +504,7 @@ fn rust_order(play: &Play) -> Listed {
     (play.card.clone(), play.hex.to_string(), what)
 }
 
-/// The part of a table the ported orders read or change.
+/// The part of a table the ported rules read or change.
 fn project(game: &Game) -> Value {
     let players: Vec<Value> = game
         .players
@@ -506,8 +512,10 @@ fn project(game: &Game) -> Value {
         .enumerate()
         .map(|(seat, p)| {
             let ids = |cards: &[HeldCard]| cards.iter().map(|h| h.id.clone()).collect::<Vec<_>>();
+            let amounts = |r: &Resources| json!([r.matter, r.energy, r.life, r.data]);
             json!({
-                "resources": [p.resources.matter, p.resources.energy, p.resources.life, p.resources.data],
+                "resources": amounts(&p.resources),
+                "limits": amounts(&p.limits),
                 "hand": ids(&p.hand),
                 "inPlay": ids(&p.in_play),
                 "discardCount": p.discard.len(),
@@ -710,6 +718,32 @@ fn compare_cleanup(before: &Game, ours: &Game, theirs: &Game, at: &str) {
     }
 }
 
+/// After the last Buy, once the next round's production is collected: every
+/// faction's resources the same in both engines.
+fn compare_production(before: &Game, ours: &Game, theirs: &Game, at: &str) {
+    for (seat, (ours, theirs)) in ours.players.iter().zip(&theirs.players).enumerate() {
+        assert_eq!(
+            ours.resources, theirs.resources,
+            "{at}: seat {seat}'s resources after production, from {:?} with limits {:?} (left: this crate, right: app.js)",
+            before.players[seat].resources, before.players[seat].limits
+        );
+    }
+}
+
+/// How much more of every resource each faction holds in `after` than in `before`.
+fn gained(before: &Game, after: &Game) -> u32 {
+    let mut total = 0;
+    for (was, now) in before.players.iter().zip(&after.players) {
+        for resource in Resource::ALL {
+            total += now
+                .resources
+                .get(resource)
+                .saturating_sub(was.resources.get(resource));
+        }
+    }
+    total
+}
+
 /// Each path where two projections differ, with both values.
 fn differences(ours: &Value, theirs: &Value, path: &str, out: &mut Vec<String>) {
     match (ours, theirs) {
@@ -747,6 +781,10 @@ struct Agreement {
     bridged: usize,
     battles: usize,
     round_ends: usize,
+    /// Resources the round ends' production gave, every faction's together.
+    produced: u32,
+    /// Of what production would have given, how much the limits took.
+    lost_to_limits: u32,
 }
 
 fn compare(seed: u8, decisions: usize) -> Agreement {
@@ -846,14 +884,24 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
             give(&mut ours, seat, &called);
             carried = Some(Carried::of(&ours));
             if ours.round.number != game.round.number {
-                // The last Buy ended the round: everyone discarded and drew.
+                // The last Buy ended the round: everyone discarded and drew, and the
+                // next round's production was collected.
                 let Some((_, after)) = round_end else {
                     panic!("{at}: this crate ended the round and app.js did not");
                 };
                 if after["winner"].is_null() {
                     let theirs = to_game(after, &turn_record(after), Some(after));
                     compare_cleanup(&game, &ours, &theirs, &at);
+                    compare_production(&game, &ours, &theirs, &at);
                     agreed.round_ends += 1;
+                    // The same round end with no limits: what production would give.
+                    let mut unlimited = game.clone();
+                    for player in &mut unlimited.players {
+                        player.limits = Resources::each(u32::MAX / 2);
+                    }
+                    give(&mut unlimited, seat, &called);
+                    agreed.produced += gained(&game, &ours);
+                    agreed.lost_to_limits += gained(&game, &unlimited) - gained(&game, &ours);
                 }
             }
             *agreed.commands.entry(called.0).or_default() += 1;
@@ -893,6 +941,11 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     assert!(agreed.legal_sets > 0);
     assert!(agreed.turns > 0);
     assert!(agreed.round_ends > 0, "no round ended: {agreed:?}");
+    assert!(agreed.produced > 0, "nothing was produced: {agreed:?}");
+    assert!(
+        agreed.lost_to_limits > 0,
+        "no production went above a limit: {agreed:?}"
+    );
     for order in OrderKind::ALL {
         assert!(
             agreed
@@ -1165,8 +1218,9 @@ impl Both {
     /// Takes the same decision in both engines, the JavaScript command `pick`
     /// chooses, after requiring the same legal orders and turn commands; then
     /// requires the same table and the same turn. At a round's end the cleanup draw
-    /// is compared card by card; production and the engines' own shuffles are not
-    /// ported, so this crate then takes app.js's resources and cards.
+    /// is compared card by card, and the table that follows holds the next round's
+    /// production. Each engine shuffles with its own random stream, so this crate
+    /// then takes app.js's hands and decks.
     fn step(&mut self, what: &str, pick: impl Fn(&Value) -> bool) {
         let seat = self.js.active_seat().unwrap();
         assert_eq!(
@@ -1222,8 +1276,8 @@ impl Both {
         let theirs = live(&table_state(&self.js));
         if self.ours.round.number != before.round.number {
             compare_cleanup(&before, &self.ours, &theirs, what);
+            compare_production(&before, &self.ours, &theirs, what);
             for (ours, theirs) in self.ours.players.iter_mut().zip(&theirs.players) {
-                ours.resources = theirs.resources;
                 ours.hand = theirs.hand.clone();
                 ours.deck = theirs.deck.clone();
             }
@@ -1348,4 +1402,160 @@ fn the_last_faction_in_operations_takes_its_turns_in_a_row_in_both_engines() {
     both.step("Pass & buy", command_named("pass"));
     both.step("the round's last Buy", command_named("finish_buy"));
     assert_eq!(both.ours.round.number, 2);
+}
+
+/// Rules #resources where the recorded games rarely go: ships on a hex another
+/// faction owns, two factions' ships on one hex, an Explorer alone, a Shipyard and
+/// a Fleet on a moon, raised limits, and production above a limit. Checked on the
+/// JavaScript engine itself, resumed from a dealt table with that position set up,
+/// against this crate: every faction passes, and the round's end collects the next
+/// round's production in both engines.
+#[test]
+fn production_agrees_in_both_engines() {
+    let n = Ruleset::standard().numbers;
+    let (mut snapshot, seat) = dealt();
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let planets = state["planets"].clone();
+    let clusters = state["clusters"].as_array().unwrap().clone();
+    let center = |c: &Value| c["center"].as_str().unwrap().to_string();
+    let hexes = |c: &Value| -> Vec<String> {
+        c["coords"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h.as_str().unwrap().to_string())
+            .filter(|h| *h != center(c))
+            .collect()
+    };
+    let world_of = |owner: Option<usize>| {
+        clusters
+            .iter()
+            .find(|c| c["kind"] == "world" && seat_of(&planets[center(c)]["owner"]) == owner)
+            .unwrap()
+    };
+    let (home, rival) = (world_of(Some(seat)), world_of(Some(enemy)));
+    let neutral = world_of(None);
+    let moon = clusters.iter().find(|c| c["kind"] == "moon").unwrap();
+    let (home_hexes, neutral_hexes) = (hexes(home), hexes(neutral));
+    let [harvester, shipyard, ..] = home_hexes.iter().map(String::as_str).collect::<Vec<_>>()[..]
+    else {
+        panic!("a home world has six hexes around its Colony")
+    };
+    let [taken, shared, explored, ..] =
+        neutral_hexes.iter().map(String::as_str).collect::<Vec<_>>()[..]
+    else {
+        panic!("a neutral world has six hexes around its center")
+    };
+    let moon = center(moon);
+    assert_eq!(planets[&moon]["type"], "moon");
+    let resource = |hex: &str| {
+        JS_RESOURCES
+            .iter()
+            .find(|(key, _)| planets[hex]["type"] == *key)
+            .map(|(_, r)| *r)
+            .unwrap()
+    };
+
+    // What each faction should produce, case by case.
+    let mut gain = [Resources::FREE; 4];
+    let mut add = |seat: usize, hex: &str, amount: u32| {
+        *gain[seat].get_mut(resource(hex)) += amount;
+    };
+    state["fleets"] = json!({});
+    let ships = |state: &mut Value,
+                 hex: &str,
+                 owner: usize,
+                 (settler, explorer, fleet): (u32, u32, u32)| {
+        state["fleets"][hex][owner.to_string()] =
+            json!({"settler": settler, "explorer": explorer, "fleet": fleet});
+    };
+    let build = |state: &mut Value, hex: &str, owner: usize, upgrade: &str| {
+        let site = &mut state["planets"][hex];
+        site["owner"] = json!(owner);
+        site["upgrade"] = json!(upgrade);
+        site["conquest"] = json!(false);
+    };
+    // Every faction's home Colony.
+    for owner in 0..4 {
+        add(owner, &center(world_of(Some(owner))), n.hex_yield);
+    }
+    // A Harvester; a Shipyard's hex, with a Settler and two Fleets on it.
+    build(state, harvester, seat, "harvester");
+    add(seat, harvester, n.harvester_yield);
+    build(state, shipyard, seat, "starbase");
+    add(seat, shipyard, n.hex_yield);
+    ships(state, shipyard, seat, (1, 0, 2));
+    add(seat, shipyard, n.ship_yield);
+    // A Fleet on the rival's Harvester: both produce there.
+    build(state, taken, enemy, "harvester");
+    add(enemy, taken, n.harvester_yield);
+    ships(state, taken, seat, (0, 0, 1));
+    add(seat, taken, n.ship_yield);
+    // Two factions' Fleets on one unowned hex: each produces there.
+    ships(state, shared, seat, (0, 0, 1));
+    ships(state, shared, enemy, (0, 0, 1));
+    add(seat, shared, n.ship_yield);
+    add(enemy, shared, n.ship_yield);
+    // A Settler on the rival's Colony.
+    let rival_colony = center(rival);
+    ships(state, &rival_colony, seat, (1, 0, 0));
+    add(seat, &rival_colony, n.ship_yield);
+    // Nothing from an Explorer alone, or from a moon with a Shipyard and a Fleet.
+    ships(state, explored, seat, (0, 1, 0));
+    build(state, &moon, seat, "starbase");
+    ships(state, &moon, seat, (0, 0, 1));
+
+    // The seat holds 5 of each under raised limits of 7; the rival holds a full
+    // Matter limit of 4; the others hold nothing, with room for plenty.
+    let stock = |r: &Resources| json!({"matter": r.matter, "energy": r.energy, "biomass": r.life, "data": r.data});
+    let mut holding = [(Resources::FREE, Resources::each(15)); 4];
+    holding[seat] = (Resources::each(5), Resources::each(7));
+    holding[enemy] = (
+        Resources::FREE.matter(n.starting_limit),
+        Resources::each(n.starting_limit),
+    );
+    for (owner, (held, limits)) in holding.iter().enumerate() {
+        state["players"][owner]["resources"] = stock(held);
+        state["players"][owner]["resourceLimits"] = stock(limits);
+    }
+
+    let owned: BTreeSet<String> = state["planets"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, p)| !p["owner"].is_null())
+        .map(|(hex, _)| hex.clone())
+        .collect();
+    let mut expected_owned: BTreeSet<String> =
+        (0..4).map(|owner| center(world_of(Some(owner)))).collect();
+    expected_owned.extend([harvester, shipyard, taken].map(String::from));
+    expected_owned.insert(moon.clone());
+    assert_eq!(owned, expected_owned, "only the hexes set up are owned");
+
+    let mut both = Both::new(&snapshot);
+    for _ in 0..4 {
+        both.step("Pass & buy", command_named("pass"));
+        both.step("Finish Buy", command_named("finish_buy"));
+    }
+    assert_eq!(both.ours.round.number, 2);
+
+    // Both engines agree (Both::step); and this is what the position is for.
+    for (owner, (held, limits)) in holding.iter().enumerate() {
+        let mut after = Resources::FREE;
+        for r in Resource::ALL {
+            *after.get_mut(r) = (held.get(r) + gain[owner].get(r)).min(limits.get(r));
+        }
+        assert_eq!(both.ours.players[owner].resources, after, "seat {owner}");
+    }
+    assert_eq!(
+        both.ours.players[seat].resources.get(resource(harvester)),
+        7,
+        "the Harvester fills the seat's raised limit, and no more"
+    );
+    assert!(gain[enemy].matter > 0, "the rival's Colony produces Matter");
+    assert_eq!(
+        both.ours.players[enemy].resources.matter, n.starting_limit,
+        "the rival's Matter, already at its limit, takes none of it"
+    );
 }
