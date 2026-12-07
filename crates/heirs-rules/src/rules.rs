@@ -11,7 +11,12 @@
 //!
 //! An order is given on a hex unless it names other `targets`: a Move names
 //! [`Targets::Groups`], each group of your units and how far it may go.
-use crate::{Building, Card, Cost, Play, Targets, Unit};
+//!
+//! Rounds and turns are two more kinds of rule. A step is something the table does
+//! by itself (begin a round, pass the turn on, clean up and draw); a command is a
+//! decision on a turn that names no hex (End turn, Pass & buy, Finish Buy, and
+//! Hourglass of Two Suns, a relic played as an action).
+use crate::{Building, Card, Cost, Phase, Play, Targets, Unit};
 
 crate::numbers! {
     /// Most Settlers one faction may have on the map.
@@ -44,6 +49,129 @@ crate::numbers! {
     /// Hexes from the board's center hex to its rim: the board is a hexagon of this
     /// radius, and no move leaves it.
     board_radius = 10;
+    /// Cards each faction draws at Cleanup & draw: its next hand.
+    hand_size = 5;
+    /// Bonus turns Hourglass of Two Suns grants.
+    bonus_turns = 2;
+    /// Cards a bonus turn may play. Ordinary turns have no limit.
+    bonus_turn_limit = 1;
+}
+
+crate::steps! {
+    /// A round. Every round runs Produce, Operations, Buy, then Cleanup & draw. In
+    /// Produce, everyone collects resources. Then Operations begins: nobody has
+    /// passed yet, and the first player takes the first turn.
+    Round {
+        section: "round",
+        effect: |g| {
+            for seat in g.seats() {
+                g.players[seat].passed = false;
+            }
+            g.round.phase = Phase::Production;
+            g.produce();
+            g.round.phase = Phase::Operations;
+            g.start_turn(g.round.first_player, None);
+        },
+    }
+
+    /// Turn order. From the first player, factions take Operations turns in seat
+    /// order. A faction that has passed is skipped: play resumes with the next
+    /// faction still in Operations. Once every other faction has passed, your turns
+    /// follow one another until you pass too. Bonus turns from Hourglass of Two Suns
+    /// come first, one after another. When every faction has passed and taken its
+    /// Buy turn, the round ends with Cleanup & draw.
+    TurnOrder {
+        section: "round",
+        effect: |g| {
+            let seat = g.round.active;
+            if g.bonus_turns_left(seat) > 0 {
+                g.use_bonus_turn(seat);
+                g.start_turn(seat, Some(g.n().bonus_turn_limit));
+                return;
+            }
+            g.give_up_bonus_turns(seat);
+            match g.next_in_operations(seat) {
+                Some(next) => g.start_turn(next, None),
+                None => g.run(StepKind::CleanupDraw),
+            }
+        },
+    }
+
+    /// Cleanup & draw. After the last Buy, hands and cards in play go to discard.
+    /// Check victory; if no one has won, everyone draws {hand_size}, and the first
+    /// player moves one seat on for the next round. Whenever you must draw from an
+    /// empty deck, shuffle your discard pile into a new deck. No hand is drawn after
+    /// the game ends.
+    CleanupDraw {
+        section: "cleanup-draw",
+        effect: |g| {
+            g.round.phase = Phase::Cleanup;
+            for seat in g.seats() {
+                g.discard_hand_and_play(seat);
+            }
+            if g.game_over() {
+                return;
+            }
+            for seat in g.seats() {
+                g.draw(seat, g.n().hand_size);
+            }
+            g.round.number += 1;
+            g.round.first_player = g.seat_after(g.round.first_player);
+            g.run(StepKind::Round);
+        },
+    }
+}
+
+crate::commands! {
+    /// End turn. After at least one action, you may end your Operations turn and
+    /// stay in Operations: the next faction takes its turn, and you take another
+    /// later this round.
+    EndTurn {
+        section: "operations-actions",
+        condition: |g, seat| g.taking_turn(seat) && !g.first_action(),
+        effect: |g, _| g.end_turn(),
+    }
+
+    /// Pass & buy. At any point in your Operations turn you may pass instead of
+    /// another action. You leave Operations for the rest of the round, give up any
+    /// bonus turns you have left, and take your Buy turn at once.
+    Pass {
+        section: "round",
+        condition: |g, seat| g.taking_turn(seat),
+        effect: |g, seat| {
+            g.players[seat].passed = true;
+            g.give_up_bonus_turns(seat);
+            g.start_buy(seat);
+        },
+    }
+
+    /// Finish Buy. When your Buy turn is done, play resumes with the next faction
+    /// still in Operations. You cannot return to Operations this round.
+    FinishBuy {
+        section: "buy",
+        condition: |g, seat| g.buying(seat),
+        effect: |g, _| {
+            g.round.phase = Phase::Operations;
+            g.end_turn();
+        },
+    }
+
+    /// Hourglass of Two Suns. Once per round, play {card} as an action on your
+    /// Operations turn. It ends your turn, then you take {bonus_turns} bonus turns in
+    /// a row, each limited to {bonus_turn_limit} card, though ordinary turns have no
+    /// limit. A movement card may be a bonus turn's only action.
+    Hourglass {
+        section: "relic-chains",
+        card: Card::Hourglass,
+        condition: |g, seat| {
+            g.may_act(seat) && g.players[seat].hourglass_round != Some(g.round.number)
+        },
+        effect: |g, seat| {
+            g.players[seat].hourglass_round = Some(g.round.number);
+            g.grant_bonus_turns(seat, g.n().bonus_turns);
+            g.end_turn();
+        },
+    }
 }
 
 crate::orders! {

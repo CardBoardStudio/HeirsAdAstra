@@ -1,5 +1,6 @@
-//! The four safeguards that keep the rule text and the engine one thing.
-use heirs_rules::{Game, Hex, OrderKind, Ruleset, Site, render};
+//! The four safeguards that keep the rule text and the engine one thing, for every
+//! kind of rule: orders, the round's steps and turn commands.
+use heirs_rules::{CommandKind, Game, Hex, OrderKind, Ruleset, Site, StepKind, render};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -16,6 +17,8 @@ fn compile(fixture: &str) -> (bool, String) {
         "missing_doc",
         "digit_in_number",
         "number_missing_doc",
+        "digit_in_step",
+        "command_missing_doc",
     ]
     .iter()
     .map(|name| {
@@ -88,6 +91,15 @@ fn rule_text_with_a_digit_or_without_a_doc_comment_does_not_compile() {
         "number_missing_doc",
         "number `settler_limit` has no doc comment",
     );
+    // Steps and commands are rules too.
+    fails_with(
+        "digit_in_step",
+        "rule `CleanupDraw` has a digit in its text; quote the number by name",
+    );
+    fails_with(
+        "command_missing_doc",
+        "rule `EndTurn` has no doc comment; its doc comment is its rulebook text",
+    );
 }
 
 #[test]
@@ -102,6 +114,23 @@ fn a_misspelt_placeholder_fails_the_rulebook_and_names_the_rule() {
     rules.order_mut(OrderKind::CommissionSettler).text = " Pay {cost.\n";
     let error = render(&rules).unwrap_err();
     assert!(error.contains("rule `CommissionSettler`"), "{error}");
+
+    // The round's steps and the turn commands print the same way.
+    let mut rules = Ruleset::standard();
+    let cleanup = rules
+        .steps
+        .iter_mut()
+        .find(|s| s.kind == StepKind::CleanupDraw)
+        .unwrap();
+    cleanup.text = " Everyone draws {hand_sise}.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `CleanupDraw`"), "{error}");
+    assert!(error.contains("{hand_sise}"), "{error}");
+
+    let mut rules = Ruleset::standard();
+    rules.command_mut(CommandKind::Hourglass).text = " Play {crad}.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `Hourglass`"), "{error}");
 }
 
 #[test]
@@ -146,7 +175,7 @@ fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
         id: "construct-1".into(),
         card: Card::Construct,
     });
-    game.turn = Some(0);
+    game.round.active = 0;
     (game, yard)
 }
 
@@ -178,4 +207,29 @@ fn a_changed_price_reaches_the_printed_rule_and_the_engine_with_nothing_else_edi
     assert_eq!(game.players[0].resources.life, 9 - 4);
     assert_eq!(game.players[0].resources.matter, 9 - 1);
     assert_eq!(game.units(yard, 0).settler, 1);
+}
+
+#[test]
+fn a_changed_hand_size_reaches_the_printed_step_and_the_engine_with_nothing_else_edited() {
+    use heirs_rules::{Card, HeldCard};
+    let standard = Ruleset::standard();
+    let mut larger = standard.clone();
+    larger.numbers.hand_size = 7;
+    let before = render(&standard).unwrap();
+    let after = render(&larger).unwrap();
+    assert!(before.contains("everyone draws 5, and the first player moves one seat on"));
+    assert!(after.contains("everyone draws 7, and the first player moves one seat on"));
+
+    // And the engine deals the larger hand when the round ends.
+    let mut game = Game::new(larger, 1);
+    game.players[0].deck = (0..9)
+        .map(|i| HeldCard {
+            id: format!("card-{i}"),
+            card: Card::Other,
+        })
+        .collect();
+    game.command(0, CommandKind::Pass, None).unwrap();
+    game.command(0, CommandKind::FinishBuy, None).unwrap();
+    assert_eq!(game.round.number, 2);
+    assert_eq!(game.players[0].hand.len(), 7);
 }

@@ -3,24 +3,37 @@
 //! A game is played on the current JavaScript rules (`galactic_reach::GalacticReach`)
 //! and recorded with the repository's own recorder (`galactic_reach::Trace`, the
 //! format arena replays are stored in). Each recorded state is rebuilt from the
-//! trace, and wherever a ported order could be played, both engines must agree:
+//! trace, and both engines must agree:
 //!
-//! - on which orders are legal (the JavaScript engine's `colonize`, `build` and
-//!   `move` commands, against this crate's `legal_orders`);
-//! - and, for each ported order played, on the state that follows and on whether
-//!   the Operations turn ended.
+//! - at every decision where a turn is open, on whose turn it is and which phase
+//!   the round is in: the round, the first player, who has passed, and the actions
+//!   taken and allowed on the current Operations turn. This crate carries its own
+//!   turn state through the whole game: after the first decision it is never copied
+//!   from the JavaScript engine;
+//! - on which orders and turn commands are legal (the JavaScript engine's
+//!   `colonize`, `build`, `move`, `pass`, `end_turn`, `finish_buy` and Hourglass of
+//!   Two Suns commands, against this crate's `legal_orders` and `legal_commands`);
+//! - for each ported order played, on the table that follows;
+//! - and at each round's end, on the cards every faction discards and draws.
 //!
-//! This crate ports only eight orders, so it cannot carry a game from one order to
-//! the next. Each comparison therefore starts again from the JavaScript engine's
-//! recorded state. Arena replays recorded with the browser rivals cannot be used:
-//! their frames record `browser_policy` steps, not the command each step chose. The
-//! games here are played by a seeded test driver that picks among the engine's
-//! own legal commands, favouring orders; it is not a rival policy.
+//! This crate does not port combat, production, the market or most cards, so it
+//! cannot carry the table from one decision to the next: each comparison of the
+//! table starts again from the JavaScript engine's recorded state. Commands it does
+//! not port are bridged for the turn: when the JavaScript engine completes one as
+//! an action, this crate is told so (`complete_action`), with whether it was
+//! movement (`movementAction` in adapter.js), and decides for itself whether the
+//! turn ends and who goes next. While a battle or a card's own choice is pending,
+//! no turn is open, and nothing is compared until it is over.
+//!
+//! Arena replays recorded with the browser rivals cannot be used: their frames
+//! record `browser_policy` steps, not the command each step chose. The games here
+//! are played by a seeded test driver that picks among the engine's own legal
+//! commands, favouring orders; it is not a rival policy.
 use galactic_reach::GalacticReach;
 use game_core::GameAdapter;
 use heirs_rules::{
-    Building, Card, Cluster, Game, HeldCard, Hex, OrderKind, Play, Player, Resource, Resources,
-    Ruleset, Site, Units,
+    Action, Building, Card, Cluster, CommandKind, Game, HeldCard, Hex, OrderKind, Phase, Play,
+    Player, Resource, Resources, Round, Ruleset, Site, Units,
 };
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -141,16 +154,27 @@ fn choose(game: &GalacticReach, seat: usize, legal: &[Value], dice: &mut Dice) -
 }
 
 /// One recorded game: the trace and, for each frame, what the JavaScript engine
-/// showed the seat that acted. The trace leaves out the Operations turn and the
-/// corner portal, so they come from that seat's observation.
+/// showed the seat that acted. The trace leaves out the Operations turn, the first
+/// player, who has passed and the corner portal, so they come from that seat's
+/// observation.
 struct Recording {
     trace: Value,
     /// The commands listed as legal.
     listed: Vec<Vec<Value>>,
-    /// `operationsTurn`: whose turn, its serial, and the actions taken in it.
+    /// The turn as the acting seat saw it: `operationsTurn` (whose turn, its
+    /// serial, the actions taken and its limit), `firstPlayer`, and who has passed.
     turns: Vec<Value>,
     /// `portalLinks`, fixed at setup.
     portals: Value,
+    /// At each decision that ends a round, the whole table before and after it,
+    /// decks included (`snapshotState`): the cleanup draw is compared card by card.
+    round_ends: BTreeMap<usize, (Value, Value)>,
+}
+
+/// The whole JavaScript table, secrets included.
+fn table_state(game: &GalacticReach) -> Value {
+    let snapshot: Value = serde_json::from_str(&game.snapshot().unwrap()).unwrap();
+    snapshot["state"].clone()
 }
 
 /// Plays one recorded game.
@@ -159,7 +183,8 @@ fn record(seed: u8, decisions: usize) -> Recording {
     game.start_trace().unwrap();
     let mut dice = Dice(0x9E37_79B9_7F4A_7C15 ^ u64::from(seed));
     let (mut listed, mut turns, mut portals) = (vec![], vec![], Value::Null);
-    for _ in 0..decisions {
+    let mut round_ends = BTreeMap::new();
+    for decision in 0..decisions {
         if game.scores().is_some() {
             break;
         }
@@ -172,9 +197,26 @@ fn record(seed: u8, decisions: usize) -> Recording {
         }
         let view = game.observe(seat).unwrap();
         portals = view["portalLinks"].clone();
-        turns.push(view["operationsTurn"].clone());
+        let passed: Vec<Value> = view["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["passed"].clone())
+            .collect();
+        let everyone_passed = passed.iter().all(|p| *p == json!(true));
+        turns.push(json!({
+            "operationsTurn": view["operationsTurn"],
+            "firstPlayer": view["firstPlayer"],
+            "passed": passed,
+        }));
         let index = choose(&game, seat, &legal, &mut dice);
+        // The last Buy of a round ends it.
+        let ends_round = everyone_passed && kind(&legal[index]) == "finish_buy";
+        let before = ends_round.then(|| table_state(&game));
         game.apply_action(seat, legal[index].clone()).unwrap();
+        if let Some(before) = before {
+            round_ends.insert(decision, (before, table_state(&game)));
+        }
         listed.push(legal);
     }
     Recording {
@@ -182,6 +224,7 @@ fn record(seed: u8, decisions: usize) -> Recording {
         listed,
         turns,
         portals,
+        round_ends,
     }
 }
 
@@ -217,6 +260,7 @@ fn card(js: &Value) -> Card {
     let upgraded = js["upgraded"] == json!(true);
     match js["key"].as_str() {
         _ if js["level"] == json!(3) => Card::Other,
+        Some("hourglassOfTwoSuns") => Card::Hourglass,
         Some("colonize") => Card::Colonize,
         Some("construct") if !upgraded => Card::Construct,
         Some("move") if !upgraded => Card::Move,
@@ -249,13 +293,36 @@ const JS_RESOURCES: [(&str, Resource); 4] = [
     ("data", Resource::Data),
 ];
 
+/// What a live JavaScript state says of the turn, in the shape a [`Recording`]
+/// keeps: `operationsTurn`, `firstPlayer`, who has passed, and the Hourglass of Two
+/// Suns state the observation does not show (`chainedActions`, `hourglassRound`).
+fn turn_record(state: &Value) -> Value {
+    let players = state["players"].as_array().unwrap();
+    json!({
+        "operationsTurn": state["operationsTurn"],
+        "firstPlayer": state["firstPlayer"],
+        "passed": players.iter().map(|p| p["passed"].clone()).collect::<Vec<_>>(),
+        "chainedActions": state["chainedActions"],
+        "hourglassRound": players.iter().map(|p| p["hourglassRound"].clone()).collect::<Vec<_>>(),
+    })
+}
+
+fn phase(js: &Value) -> Phase {
+    match js.as_str() {
+        Some("production") => Phase::Production,
+        Some("operations") => Phase::Operations,
+        Some("buy") => Phase::Buy,
+        Some("cleanup") => Phase::Cleanup,
+        other => panic!("unknown phase {other:?}"),
+    }
+}
+
 /// This crate's table from a JavaScript state: a live state, or a recorded replay
-/// view with `portalLinks` and `operationsTurn` added from the recording.
-/// `orders_open` says whether the seat to act may give an order now: turn order is
-/// not ported, so it comes from the JavaScript engine (its legal list offers `pass`
-/// only in an ordinary Operations turn, not during a battle, a relic draft or a
-/// pending build).
-fn to_game(view: &Value, orders_open: bool) -> Game {
+/// view with `portalLinks` added from the recording. `turn` is what the JavaScript
+/// engine says of the turn ([`turn_record`], or a recorded observation's). Decks
+/// and discards are cards of unknown kind, so many as the view counts, unless
+/// `cards` is a whole table that lists them (a live state, or [`table_state`]).
+fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
     let mut game = Game::new(Ruleset::standard(), 4);
     for (seat, js) in view["players"].as_array().unwrap().iter().enumerate() {
         let mut resources = Resources::FREE;
@@ -266,12 +333,22 @@ fn to_game(view: &Value, orders_open: bool) -> Game {
             id: String::new(),
             card: Card::Other,
         };
+        let listed = cards.map(|table| &table["players"][seat]);
         game.players[seat] = Player {
             resources,
             hand: held(&js["hand"]),
             in_play: held(&js["inPlay"]),
-            discard: vec![unknown; discarded(js)],
+            discard: match listed {
+                Some(table) => held(&table["discard"]),
+                None => vec![unknown.clone(); discarded(js)],
+            },
             trash: vec![],
+            deck: match listed {
+                Some(table) => held(&table["deck"]),
+                None => vec![unknown; js["deckCount"].as_u64().unwrap() as usize],
+            },
+            passed: turn["passed"][seat] == json!(true),
+            hourglass_round: turn["hourglassRound"][seat].as_u64().map(|r| r as u32),
         };
     }
     for js in view["clusters"].as_array().unwrap() {
@@ -328,21 +405,30 @@ fn to_game(view: &Value, orders_open: bool) -> Game {
             exit.as_str().unwrap().parse().unwrap(),
         );
     }
-    let quiet = view["phase"] == "operations"
-        && view["winner"].is_null()
-        && view["pendingCombat"].is_null()
-        && view["pendingConstruct"].is_null()
-        && view["pendingConsortium"].is_null();
-    game.turn = if quiet && orders_open {
-        // A replay view names the seat to act; a live state, its active player.
-        seat_of(&view["active"]).or(seat_of(&view["activePlayer"]))
-    } else {
-        None
+    // A live state names its active player; a replay view, the seat to act, which
+    // during a battle is the combatant. The Operations turn names its player.
+    let operations = &turn["operationsTurn"];
+    let active = seat_of(&view["activePlayer"])
+        .or(seat_of(&operations["playerId"]))
+        .unwrap();
+    let chain = &turn["chainedActions"];
+    game.round = Round {
+        number: view["round"].as_u64().unwrap() as u32,
+        phase: phase(&view["phase"]),
+        first_player: seat_of(&turn["firstPlayer"]).unwrap(),
+        active,
+        actions_taken: if seat_of(&operations["playerId"]) == Some(active) {
+            operations["used"].as_u64().unwrap() as u32
+        } else {
+            0
+        },
+        limit: operations["limit"].as_u64().map(|l| l as u32),
+        // `remaining` also counts the turn being played.
+        bonus_turns: seat_of(&chain["playerId"]).map(|owner| {
+            let remaining = chain["remaining"].as_u64().unwrap() as u32;
+            (owner, remaining.saturating_sub(1))
+        }),
     };
-    let turn = &view["operationsTurn"];
-    if game.turn.is_some() && seat_of(&turn["playerId"]) == game.turn {
-        game.actions_taken = turn["used"].as_u64().unwrap() as u32;
-    }
     game
 }
 
@@ -458,21 +544,170 @@ fn project(game: &Game) -> Value {
     json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed})
 }
 
-/// Whether the order ended the Operations turn, and if not, the actions taken in
-/// it: this crate's table after the order, against the JavaScript engine's
-/// `operationsTurn` before it (`was`) and after it (`now`).
-fn turn_after(ours: &Game) -> (bool, u32) {
-    (ours.turn.is_none(), ours.actions_taken)
+/// A turn command as (command, card): `pass`, `end_turn`, `finish_buy`, or the
+/// Hourglass of Two Suns relic, which names its card.
+type Called = (String, String);
+
+fn js_command(action: &Value, hand: &[HeldCard]) -> Option<Called> {
+    let command = match kind(action) {
+        "pass" => CommandKind::Pass,
+        "end_turn" => CommandKind::EndTurn,
+        "finish_buy" => CommandKind::FinishBuy,
+        "relic" if action["ability"] == "hourglass" => {
+            let id = action["card"].as_str()?;
+            hand.iter()
+                .find(|h| h.id == id && h.card == Card::Hourglass)?;
+            return Some((format!("{:?}", CommandKind::Hourglass), id.into()));
+        }
+        _ => return None,
+    };
+    Some((format!("{command:?}"), String::new()))
 }
 
-fn js_turn_after(was: &Value, now: &Value) -> (bool, u32) {
-    let ended = now["serial"] != was["serial"] || now["playerId"] != was["playerId"];
-    let taken = if ended {
-        0
-    } else {
-        now["used"].as_u64().unwrap() as u32
+fn rust_command(action: &Action) -> Option<Called> {
+    match action {
+        Action::Command { command, card } => {
+            Some((format!("{command:?}"), card.clone().unwrap_or_default()))
+        }
+        Action::Order(_) => None,
+    }
+}
+
+/// Gives a turn command listed as `called` in this crate.
+fn give(game: &mut Game, seat: usize, called: &Called) {
+    let action = game
+        .legal_commands(seat)
+        .into_iter()
+        .find(|a| rust_command(a).as_ref() == Some(called))
+        .unwrap_or_else(|| panic!("this crate lists {called:?}"));
+    game.act(seat, &action).unwrap();
+}
+
+/// Whether a turn is open: the JavaScript engine lists Pass on an Operations turn
+/// and Finish Buy on a Buy turn, and neither while a battle or a card's own choice
+/// is pending.
+fn turn_open(legal: &[Value]) -> bool {
+    legal
+        .iter()
+        .any(|a| kind(a) == "pass" || kind(a) == "finish_buy")
+}
+
+/// Whether a command plays a card or posts a trade on an Operations turn: an action
+/// once it is complete (`completeAction`).
+fn starts_action(action: &Value) -> bool {
+    [
+        "colonize",
+        "build",
+        "move",
+        "probe",
+        "excavate",
+        "special",
+        "relic",
+        "order_draw",
+        "construct_draw",
+        "trade_offer",
+    ]
+    .contains(&kind(action))
+}
+
+/// `movementAction` in adapter.js: a Move, or a relic that moves units.
+fn movement_action(action: &Value) -> bool {
+    kind(action) == "move"
+        || kind(action) == "relic"
+            && ["compass", "horizon", "gravity"].contains(&action["ability"].as_str().unwrap_or(""))
+}
+
+/// Whose turn it is and where the round stands, as both engines can show it.
+fn turn_of(game: &Game) -> Value {
+    let phase = match game.round.phase {
+        Phase::Production => "production",
+        Phase::Operations => "operations",
+        Phase::Buy => "buy",
+        Phase::Cleanup => "cleanup",
     };
-    (ended, taken)
+    let passed: Vec<bool> = game.players.iter().map(|p| p.passed).collect();
+    json!({
+        "round": game.round.number,
+        "phase": phase,
+        "first": game.round.first_player,
+        "active": game.round.active,
+        "actions": game.round.actions_taken,
+        "limit": game.round.limit,
+        "passed": passed,
+    })
+}
+
+/// This crate's turn state, carried from one decision to the next: the round, and
+/// each faction's pass and Hourglass of Two Suns round.
+#[derive(Clone, Debug)]
+struct Carried {
+    round: Round,
+    players: Vec<(bool, Option<u32>)>,
+}
+
+impl Carried {
+    fn of(game: &Game) -> Self {
+        Self {
+            round: game.round.clone(),
+            players: game
+                .players
+                .iter()
+                .map(|p| (p.passed, p.hourglass_round))
+                .collect(),
+        }
+    }
+    fn apply(&self, game: &mut Game) {
+        game.round = self.round.clone();
+        for (player, &(passed, hourglass)) in game.players.iter_mut().zip(&self.players) {
+            player.passed = passed;
+            player.hourglass_round = hourglass;
+        }
+    }
+}
+
+/// An action begun but not yet complete in the JavaScript engine: a battle or a
+/// card's own choice is pending.
+enum Open {
+    /// A ported order: this crate has counted it already.
+    Ported,
+    /// A command this crate does not port, and the JavaScript turn when it began.
+    Unported { movement: bool, was: Value },
+}
+
+/// The cards each faction holds, plays, discards and keeps in its deck.
+fn piles(game: &Game) -> Vec<[Vec<String>; 4]> {
+    let ids = |cards: &[HeldCard]| cards.iter().map(|h| h.id.clone()).collect::<Vec<_>>();
+    game.players
+        .iter()
+        .map(|p| [ids(&p.hand), ids(&p.in_play), ids(&p.discard), ids(&p.deck)])
+        .collect()
+}
+
+/// After the last Buy: the same cards discarded and drawn in both engines. Each
+/// engine shuffles a discard pile into a new deck with its own random stream, so
+/// after a reshuffle only the cards drawn before it are compared in order.
+fn compare_cleanup(before: &Game, ours: &Game, theirs: &Game, at: &str) {
+    let hand_size = ours.n().hand_size as usize;
+    for (seat, (ours, theirs)) in piles(ours).iter().zip(piles(theirs)).enumerate() {
+        let sizes = |piles: &[Vec<String>; 4]| piles.clone().map(|p| p.len());
+        assert_eq!(
+            sizes(ours),
+            sizes(&theirs),
+            "{at}: seat {seat}'s hand, play, discard and deck sizes after cleanup (left: this crate, right: app.js)"
+        );
+        let every = |piles: &[Vec<String>; 4]| {
+            let mut ids = piles.concat();
+            ids.sort();
+            ids
+        };
+        assert_eq!(every(ours), every(&theirs), "{at}: seat {seat}'s cards");
+        let kept = before.players[seat].deck.len().min(hand_size);
+        assert_eq!(
+            ours[0][..kept],
+            theirs[0][..kept],
+            "{at}: seat {seat} drew from the top of its deck"
+        );
+    }
 }
 
 /// Each path where two projections differ, with both values.
@@ -500,10 +735,16 @@ fn differences(ours: &Value, theirs: &Value, path: &str, out: &mut Vec<String>) 
 /// What both engines agreed on in one game.
 #[derive(Default, Debug)]
 struct Agreement {
+    /// Decisions with a turn open, where both engines agreed on whose turn it was
+    /// and where the round stood.
+    turns: usize,
+    /// Of those, ones in a bonus turn from Hourglass of Two Suns.
+    bonus_turns: usize,
     legal_sets: usize,
     orders: BTreeMap<String, usize>,
-    /// Ported orders after which both engines agreed whether the turn ended.
-    turns: usize,
+    commands: BTreeMap<String, usize>,
+    /// Actions of commands this crate does not port, told to it once complete.
+    bridged: usize,
     battles: usize,
     round_ends: usize,
 }
@@ -514,99 +755,144 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
     assert_eq!(frames.len(), recording.listed.len());
     let mut state = recording.trace["initial"].clone();
     let mut agreed = Agreement::default();
+    let mut carried: Option<Carried> = None;
+    let mut open: Option<Open> = None;
     for (i, (frame, legal)) in frames.iter().zip(&recording.listed).enumerate() {
         let seat = frame["seat"].as_u64().unwrap() as usize;
         let mut before = state.clone();
         before["portalLinks"] = recording.portals.clone();
-        before["operationsTurn"] = recording.turns[i].clone();
         apply_changes(&mut state, frame["changes"].as_array().unwrap());
-        let open = legal.iter().any(|a| kind(a) == "pass");
-        let game = to_game(&before, open);
+        let observed = &recording.turns[i];
+        let round_end = recording.round_ends.get(&i);
+        let mut game = to_game(&before, observed, round_end.map(|(was, _)| was));
         let at = format!(
             "seed {seed}, frame {i}, round {}, seat {seat}",
             before["round"]
         );
 
-        // The same orders are legal.
-        let hand = &game.players[seat].hand;
-        let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
-        let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
-        assert_eq!(
-            rust, js,
-            "{at}: legal orders differ (left: this crate, right: app.js)"
-        );
-        if !js.is_empty() {
+        // Whose turn it is, and where the round stands.
+        let theirs = turn_of(&game);
+        let ours = carried.get_or_insert_with(|| Carried::of(&game));
+        ours.apply(&mut game);
+        let open_now = turn_open(legal);
+        if open_now {
+            assert_eq!(
+                turn_of(&game),
+                theirs,
+                "{at}: the turn differs (left: this crate, right: app.js)"
+            );
+            assert_eq!(game.active_seat(), Some(seat), "{at}: the seat to act");
+            agreed.turns += 1;
+            if game.round.limit.is_some() {
+                agreed.bonus_turns += 1;
+            }
+
+            // The same orders and turn commands are legal.
+            let hand = &game.players[seat].hand;
+            let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
+            let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
+            assert_eq!(
+                rust, js,
+                "{at}: legal orders differ (left: this crate, right: app.js)"
+            );
+            let js: BTreeSet<Called> = legal.iter().filter_map(|a| js_command(a, hand)).collect();
+            let rust: BTreeSet<Called> = game
+                .legal_commands(seat)
+                .iter()
+                .filter_map(rust_command)
+                .collect();
+            assert_eq!(
+                rust, js,
+                "{at}: legal turn commands differ (left: this crate, right: app.js)"
+            );
             agreed.legal_sets += 1;
         }
 
-        // A ported order played leaves the same table.
-        let Some(listed) = js_order(&frame["action"], hand) else {
-            continue;
-        };
-        let play = game
-            .legal_orders(seat)
-            .into_iter()
-            .find(|p| rust_order(p) == listed)
-            .unwrap();
-        let mut ours = game.clone();
-        ours.play(seat, &play).unwrap();
-        if !ours.battles.is_empty() {
-            // A commissioned or moving unit attacked: combat is not ported.
-            agreed.battles += 1;
-        } else {
-            let theirs = project(&to_game(&state, false));
-            let round_ended =
-                before["round"] != state["round"] || before["phase"] != state["phase"];
-            let mut projected = project(&ours);
-            if round_ended {
-                // The order ended the round: production and the cleanup draw (not
-                // ported) then changed resources and hands. The board still agrees.
-                agreed.round_ends += 1;
-                projected["players"] = theirs["players"].clone();
-            }
-            let mut differ = vec![];
-            differences(&projected, &theirs, "", &mut differ);
-            assert!(
-                differ.is_empty(),
-                "{at}: {play:?} left different tables (this crate, then app.js):\n{}",
-                differ.join("\n")
-            );
-
-            // The turn ends after a Move, and stays open after any other order, in
-            // both engines (an ordinary turn has `limit: null` in app.js). Hourglass
-            // of Two Suns' chained turns, of one action each (`limit: 1`), are not
-            // ported, nor is the first turn of the next round.
-            let was = &recording.turns[i];
-            let chained = was["limit"] == json!(1);
-            if let Some(now) = recording.turns.get(i + 1)
-                && !chained
-                && !round_ended
-            {
-                assert_eq!(
-                    turn_after(&ours),
-                    js_turn_after(was, now),
-                    "{at}: {play:?} left the turn differently (left: this crate, right: app.js; ended, actions taken)"
+        let action = &frame["action"];
+        let hand = game.players[seat].hand.clone();
+        let next_open = recording.listed.get(i + 1).map(|l| turn_open(l));
+        if let Some(listed) = js_order(action, &hand) {
+            // A ported order played leaves the same table.
+            let play = game
+                .legal_orders(seat)
+                .into_iter()
+                .find(|p| rust_order(p) == listed)
+                .unwrap();
+            let mut ours = game.clone();
+            ours.play(seat, &play).unwrap();
+            carried = Some(Carried::of(&ours));
+            if !ours.battles.is_empty() {
+                // A commissioned or moving unit attacked: combat is not ported.
+                agreed.battles += 1;
+            } else {
+                let theirs = project(&to_game(&state, observed, None));
+                let mut differ = vec![];
+                differences(&project(&ours), &theirs, "", &mut differ);
+                assert!(
+                    differ.is_empty(),
+                    "{at}: {play:?} left different tables (this crate, then app.js):\n{}",
+                    differ.join("\n")
                 );
-                agreed.turns += 1;
+            }
+            if next_open == Some(false) {
+                open = Some(Open::Ported);
+            }
+            *agreed
+                .orders
+                .entry(format!("{:?}", play.order))
+                .or_default() += 1;
+        } else if let Some(called) = js_command(action, &hand) {
+            let mut ours = game.clone();
+            give(&mut ours, seat, &called);
+            carried = Some(Carried::of(&ours));
+            if ours.round.number != game.round.number {
+                // The last Buy ended the round: everyone discarded and drew.
+                let Some((_, after)) = round_end else {
+                    panic!("{at}: this crate ended the round and app.js did not");
+                };
+                if after["winner"].is_null() {
+                    let theirs = to_game(after, &turn_record(after), Some(after));
+                    compare_cleanup(&game, &ours, &theirs, &at);
+                    agreed.round_ends += 1;
+                }
+            }
+            *agreed.commands.entry(called.0).or_default() += 1;
+        } else if open_now && game.round.phase == Phase::Operations && starts_action(action) {
+            open = Some(Open::Unported {
+                movement: movement_action(action),
+                was: observed["operationsTurn"].clone(),
+            });
+        }
+
+        // An action the JavaScript engine has not finished is told to this crate
+        // once a turn is open again, if the engine counted it.
+        if next_open == Some(true)
+            && let Some(Open::Unported { movement, was }) = open.take()
+        {
+            let now = &recording.turns[i + 1]["operationsTurn"];
+            let counted = now["serial"] != was["serial"]
+                || now["used"].as_u64().unwrap() > was["used"].as_u64().unwrap();
+            if counted {
+                let mut ours = game.clone();
+                ours.complete_action(movement);
+                carried = Some(Carried::of(&ours));
+                agreed.bridged += 1;
             }
         }
-        *agreed
-            .orders
-            .entry(format!("{:?}", play.order))
-            .or_default() += 1;
     }
     agreed
 }
 
-/// One recorded game in which every ported order is played. Seed 6 is the one of
-/// seeds 1-8 whose game includes a Capture; a rules change that alters the game's
-/// course can move it (the heavy test prints each seed's orders).
+/// One recorded game in which every ported order and turn command is played. Seed
+/// 6 is the one of seeds 1-8 whose game includes a Capture; a rules change that
+/// alters the game's course can move it (the heavy test prints each seed's orders).
 #[test]
-fn a_recorded_game_agrees_with_the_javascript_engine_on_every_ported_order() {
+fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     let agreed = compare(6, 2000);
     println!("{agreed:?}");
     assert!(agreed.legal_sets > 0);
     assert!(agreed.turns > 0);
+    assert!(agreed.round_ends > 0, "no round ended: {agreed:?}");
     for order in OrderKind::ALL {
         assert!(
             agreed
@@ -614,6 +900,19 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_ported_order() {
                 .get(&format!("{order:?}"))
                 .is_some_and(|n| *n > 0),
             "no {order:?} was compared: {agreed:?}"
+        );
+    }
+    for command in [
+        CommandKind::EndTurn,
+        CommandKind::Pass,
+        CommandKind::FinishBuy,
+    ] {
+        assert!(
+            agreed
+                .commands
+                .get(&format!("{command:?}"))
+                .is_some_and(|n| *n > 0),
+            "no {command:?} was compared: {agreed:?}"
         );
     }
 }
@@ -651,6 +950,11 @@ fn dealt() -> (Value, usize) {
 fn resume(snapshot: &Value) -> GalacticReach {
     let snapshot = snapshot.to_string();
     GalacticReach::shared_on(galactic_reach::RULES, &seats(), 30, Some(&snapshot), deal).unwrap()
+}
+
+/// This crate's table from a live JavaScript state.
+fn live(state: &Value) -> Game {
+    to_game(state, &turn_record(state), Some(state))
 }
 
 /// Rules #building: you may build on an empty hex you already own, on any world,
@@ -692,8 +996,7 @@ fn an_empty_hex_you_already_own_takes_a_building_in_both_engines() {
     let resumed = resume(&snapshot);
     assert_eq!(resumed.active_seat(), Some(seat));
     let legal = resumed.legal_actions(seat);
-    let open = legal.iter().any(|a| kind(a) == "pass");
-    let game = to_game(&snapshot["state"], open);
+    let game = live(&snapshot["state"]);
     let hand = &game.players[seat].hand;
     let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
     let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
@@ -720,8 +1023,7 @@ fn an_empty_hex_you_already_own_takes_a_building_in_both_engines() {
 fn play_both(snapshot: &Value, seat: usize, listed: &Listed) {
     let mut resumed = resume(snapshot);
     let legal = resumed.legal_actions(seat);
-    let open = legal.iter().any(|a| kind(a) == "pass");
-    let game = to_game(&snapshot["state"], open);
+    let game = live(&snapshot["state"]);
     let hand = &game.players[seat].hand;
     let action = legal
         .iter()
@@ -739,25 +1041,18 @@ fn play_both(snapshot: &Value, seat: usize, listed: &Listed) {
         .unwrap_or_else(|| panic!("this crate lists {listed:?}"));
     ours.play(seat, &play).unwrap();
     assert!(ours.battles.is_empty(), "{listed:?} started a battle");
+    let theirs = live(&after["state"]);
     let mut differ = vec![];
-    differences(
-        &project(&ours),
-        &project(&to_game(&after["state"], false)),
-        "",
-        &mut differ,
-    );
+    differences(&project(&ours), &project(&theirs), "", &mut differ);
     assert!(
         differ.is_empty(),
         "{listed:?} left different tables (this crate, then app.js):\n{}",
         differ.join("\n")
     );
     assert_eq!(
-        turn_after(&ours),
-        js_turn_after(
-            &snapshot["state"]["operationsTurn"],
-            &after["state"]["operationsTurn"]
-        ),
-        "{listed:?} left the turn differently (ended, actions taken)"
+        turn_of(&ours),
+        turn_of(&theirs),
+        "{listed:?} left the turn differently (left: this crate, right: app.js)"
     );
 }
 
@@ -800,7 +1095,7 @@ fn moves_through_the_corner_portal_agree_in_both_engines() {
     let resumed = resume(&snapshot);
     assert_eq!(resumed.active_seat(), Some(seat));
     let legal = resumed.legal_actions(seat);
-    let game = to_game(&snapshot["state"], legal.iter().any(|a| kind(a) == "pass"));
+    let game = live(&snapshot["state"]);
     let hand = &game.players[seat].hand;
     let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, hand)).collect();
     let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
@@ -850,4 +1145,207 @@ fn moves_through_the_corner_portal_agree_in_both_engines() {
         seat,
         &order("move-901", "-6,9", "-7,10", (0, 0, 2)),
     );
+}
+
+/// One table in both engines: resumed in the JavaScript engine, and rebuilt in this
+/// crate once. Afterwards each engine keeps its own state.
+struct Both {
+    js: GalacticReach,
+    ours: Game,
+}
+
+impl Both {
+    fn new(snapshot: &Value) -> Self {
+        Self {
+            js: resume(snapshot),
+            ours: live(&snapshot["state"]),
+        }
+    }
+
+    /// Takes the same decision in both engines, the JavaScript command `pick`
+    /// chooses, after requiring the same legal orders and turn commands; then
+    /// requires the same table and the same turn. At a round's end the cleanup draw
+    /// is compared card by card; production and the engines' own shuffles are not
+    /// ported, so this crate then takes app.js's resources and cards.
+    fn step(&mut self, what: &str, pick: impl Fn(&Value) -> bool) {
+        let seat = self.js.active_seat().unwrap();
+        assert_eq!(
+            self.ours.active_seat(),
+            Some(seat),
+            "{what}: the seat to act"
+        );
+        let legal = self.js.legal_actions(seat);
+        let hand = self.ours.players[seat].hand.clone();
+        let js: BTreeSet<Listed> = legal.iter().filter_map(|a| js_order(a, &hand)).collect();
+        let rust: BTreeSet<Listed> = self
+            .ours
+            .legal_orders(seat)
+            .iter()
+            .map(rust_order)
+            .collect();
+        assert_eq!(
+            rust, js,
+            "{what}: legal orders differ (left: this crate, right: app.js)"
+        );
+        let js: BTreeSet<Called> = legal.iter().filter_map(|a| js_command(a, &hand)).collect();
+        let rust: BTreeSet<Called> = self
+            .ours
+            .legal_commands(seat)
+            .iter()
+            .filter_map(rust_command)
+            .collect();
+        assert_eq!(
+            rust, js,
+            "{what}: legal turn commands differ (left: this crate, right: app.js)"
+        );
+
+        let action = legal
+            .iter()
+            .find(|a| pick(a))
+            .unwrap_or_else(|| panic!("{what}: app.js lists it"))
+            .clone();
+        let before = self.ours.clone();
+        if let Some(listed) = js_order(&action, &hand) {
+            let play = self
+                .ours
+                .legal_orders(seat)
+                .into_iter()
+                .find(|p| rust_order(p) == listed)
+                .unwrap();
+            self.ours.play(seat, &play).unwrap();
+        } else {
+            let called = js_command(&action, &hand).expect("a ported command");
+            give(&mut self.ours, seat, &called);
+        }
+        self.js.apply_action(seat, action).unwrap();
+
+        let theirs = live(&table_state(&self.js));
+        if self.ours.round.number != before.round.number {
+            compare_cleanup(&before, &self.ours, &theirs, what);
+            for (ours, theirs) in self.ours.players.iter_mut().zip(&theirs.players) {
+                ours.resources = theirs.resources;
+                ours.hand = theirs.hand.clone();
+                ours.deck = theirs.deck.clone();
+            }
+        }
+        let mut differ = vec![];
+        differences(&project(&self.ours), &project(&theirs), "", &mut differ);
+        assert!(
+            differ.is_empty(),
+            "{what}: different tables (this crate, then app.js):\n{}",
+            differ.join("\n")
+        );
+        assert_eq!(
+            turn_of(&self.ours),
+            turn_of(&theirs),
+            "{what}: the turn differs (left: this crate, right: app.js)"
+        );
+        assert_eq!(
+            self.ours.round.bonus_turns, theirs.round.bonus_turns,
+            "{what}: bonus turns left (left: this crate, right: app.js)"
+        );
+    }
+}
+
+fn command_named(name: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == name
+}
+
+fn hourglass(id: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "relic" && a["ability"] == "hourglass" && a["card"] == id
+}
+
+fn harvester(id: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "build" && a["card"] == id && a["kind"] == "harvester"
+}
+
+/// A dealt table where the seat to act holds the stock and cards given.
+fn dealt_with(cards: &[(&str, &str)]) -> (Value, usize) {
+    let (mut snapshot, seat) = dealt();
+    let player = &mut snapshot["state"]["players"][seat];
+    player["resources"] = json!({"matter": 4, "energy": 4, "biomass": 4, "data": 4});
+    let hand = player["hand"].as_array_mut().unwrap();
+    for (key, id) in cards {
+        let starter = *key == "construct" || *key == "move";
+        hand.push(json!({"key": key, "id": id, "starter": starter, "upgraded": false}));
+    }
+    (snapshot, seat)
+}
+
+/// Rules #relic-chains and #round where the recorded games rarely go: Hourglass of
+/// Two Suns ends the turn and grants two bonus turns of one card each, once per
+/// round; then the round runs to its end. Checked on the JavaScript engine itself,
+/// resumed from a dealt table, against this crate.
+#[test]
+fn hourglass_bonus_turns_and_the_round_end_agree_in_both_engines() {
+    let (snapshot, seat) = dealt_with(&[
+        ("hourglassOfTwoSuns", "hourglassOfTwoSuns-900"),
+        ("hourglassOfTwoSuns", "hourglassOfTwoSuns-901"),
+        ("construct", "construct-901"),
+        ("construct", "construct-902"),
+    ]);
+    let mut both = Both::new(&snapshot);
+    let turn = |both: &Both| (both.ours.round.active, both.ours.round.limit);
+
+    both.step(
+        "Hourglass after no action",
+        hourglass("hourglassOfTwoSuns-900"),
+    );
+    assert_eq!(turn(&both), (seat, Some(1)), "the first bonus turn");
+    both.step("the first bonus turn's card", harvester("construct-901"));
+    assert_eq!(turn(&both), (seat, Some(1)), "the second bonus turn");
+    both.step("the second bonus turn's card", harvester("construct-902"));
+    let next = (seat + 1) % 4;
+    assert_eq!(turn(&both), (next, None), "then the next faction");
+
+    // The others pass and buy. On the seat's next turn the second Hourglass is not
+    // offered: once per round.
+    for other in [next, (seat + 2) % 4, (seat + 3) % 4] {
+        assert_eq!(both.ours.round.active, other);
+        both.step("Pass & buy", command_named("pass"));
+        both.step("Finish Buy", command_named("finish_buy"));
+    }
+    assert_eq!(both.ours.round.active, seat);
+    both.step("Pass & buy", command_named("pass"));
+    both.step("the round's last Buy", command_named("finish_buy"));
+    assert_eq!(both.ours.round.number, 2);
+}
+
+/// Rules #relic-chains: passing gives up the bonus turns left.
+#[test]
+fn passing_gives_up_bonus_turns_in_both_engines() {
+    let (snapshot, seat) = dealt_with(&[("hourglassOfTwoSuns", "hourglassOfTwoSuns-900")]);
+    let mut both = Both::new(&snapshot);
+    both.step("Hourglass", hourglass("hourglassOfTwoSuns-900"));
+    both.step("Pass & buy in a bonus turn", command_named("pass"));
+    assert_eq!(both.ours.round.bonus_turns, None);
+    both.step("Finish Buy", command_named("finish_buy"));
+    assert_eq!(both.ours.round.active, (seat + 1) % 4);
+}
+
+/// Rules #operations-actions: once every other faction has passed, your turns
+/// follow one another until you pass too. Checked on the JavaScript engine itself,
+/// resumed from a dealt table where the other three have passed, against this
+/// crate.
+#[test]
+fn the_last_faction_in_operations_takes_its_turns_in_a_row_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("construct", "construct-901"),
+        ("construct", "construct-902"),
+    ]);
+    for other in (0..4).filter(|&s| s != seat) {
+        snapshot["state"]["players"][other]["passed"] = json!(true);
+    }
+    let mut both = Both::new(&snapshot);
+    both.step("a Harvester", harvester("construct-901"));
+    both.step("End turn", command_named("end_turn"));
+    assert_eq!(
+        (both.ours.round.active, both.ours.round.actions_taken),
+        (seat, 0),
+        "the next turn is the same faction's"
+    );
+    both.step("a Harvester on the next turn", harvester("construct-902"));
+    both.step("Pass & buy", command_named("pass"));
+    both.step("the round's last Buy", command_named("finish_buy"));
+    assert_eq!(both.ours.round.number, 2);
 }

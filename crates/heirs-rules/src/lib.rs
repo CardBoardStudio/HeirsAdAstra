@@ -10,6 +10,8 @@
 //! - `cargo test -p heirs-rules` checks the printed statements against this engine,
 //!   the canonical `rulebook.html` against `rules.rs`, and replays games recorded from
 //!   the JavaScript engine through both engines.
+//! - Where `rulebook.html` and the JavaScript engine differ, the engine is the rule
+//!   and the rulebook changes to state it; `ENGINE_DEFERRALS.md` lists each case.
 //!
 //! Safeguards:
 //! - a digit in rule text fails to compile;
@@ -18,8 +20,10 @@
 //!
 //! So far this covers eight orders: Colonize, Capture, Build Harvester, Build
 //! Shipyard, Commission Settler, Explorer or Fleet, and Move, with the corner portal
-//! and the Operations turn's rule that a Move is its only action. Combat,
-//! production, the market, rounds and turn order are not ported.
+//! and the Operations turn's rule that a Move is its only action. It also covers
+//! rounds and turns: the round's phases, turn order, End turn, Pass & buy, Finish
+//! Buy, the cleanup draw, and Hourglass of Two Suns' bonus turns. Combat,
+//! production, the market, scoring and victory are not ported.
 
 #[cfg(feature = "adapter")]
 mod adapter;
@@ -27,9 +31,11 @@ mod engine;
 mod rulebook;
 pub mod rules;
 
-pub use engine::{Building, Cluster, Game, Group, Play, Player, Site, Unit, Units};
+pub use engine::{
+    Action, Building, Cluster, Game, Group, Phase, Play, Player, Round, Site, Unit, Units,
+};
 pub use rulebook::{fill, render};
-pub use rules::{Numbers, OrderKind};
+pub use rules::{CommandKind, Numbers, OrderKind, StepKind};
 
 /// The JavaScript rules these values were ported from: `galactic-reach/39.44` plus
 /// the unreleased changes on `main` at aad8281 (the dev revision `+dev.11`), which
@@ -178,9 +184,11 @@ impl std::fmt::Display for Resources {
     }
 }
 
-/// The cards an order can be played with. Every other card is [`Card::Other`].
+/// The cards a ported rule can be played with. Every other card is [`Card::Other`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Card {
+    /// Hourglass of Two Suns, an alien relic that grants bonus turns.
+    Hourglass,
     /// The basic Colonize card. A commissioned Settler brings one.
     Colonize,
     /// A level I Construct starter. Construct II and III, which offer a second
@@ -202,6 +210,7 @@ pub enum Card {
 impl Card {
     pub const fn name(self) -> &'static str {
         match self {
+            Card::Hourglass => "Hourglass of Two Suns",
             Card::Colonize => "Colonize",
             Card::Construct => "Construct",
             Card::ProbeExcavate => "Probe / Excavate",
@@ -281,14 +290,7 @@ impl<K: Clone> Clone for Order<K> {
 impl<K> Order<K> {
     /// The title the rulebook prints: `BuildHarvester` becomes "Build Harvester".
     pub fn title(&self) -> String {
-        let mut title = String::new();
-        for c in self.name.chars() {
-            if c.is_uppercase() && !title.is_empty() {
-                title.push(' ');
-            }
-            title.push(c);
-        }
-        title
+        Rule::title(self)
     }
 }
 
@@ -302,11 +304,171 @@ impl<K: std::fmt::Debug> std::fmt::Debug for Order<K> {
     }
 }
 
-/// The numbers and orders a [`Game`] plays by. [`Ruleset::standard`] is `rules.rs`;
+/// What every declared rule has: a name, its rulebook text and the canonical
+/// section it ports. The rulebook is printed through it.
+pub trait Rule {
+    /// The declaration's name, such as `BuildHarvester`.
+    fn name(&self) -> &'static str;
+    /// The doc comment, placeholders and all.
+    fn text(&self) -> &'static str;
+    /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
+    fn section(&self) -> &'static str;
+    /// The value of a placeholder that is the rule's own rather than a number, such
+    /// as `{cost}` or `{card}`.
+    fn own(&self, placeholder: &str) -> Option<String>;
+    /// The title the rulebook prints: `BuildHarvester` becomes "Build Harvester".
+    fn title(&self) -> String {
+        let mut title = String::new();
+        for c in self.name().chars() {
+            if c.is_uppercase() && !title.is_empty() {
+                title.push(' ');
+            }
+            title.push(c);
+        }
+        title
+    }
+}
+
+impl<K> Rule for Order<K> {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn text(&self) -> &'static str {
+        self.text
+    }
+    fn section(&self) -> &'static str {
+        self.section
+    }
+    fn own(&self, placeholder: &str) -> Option<String> {
+        match placeholder {
+            "cost" => Some(self.cost.to_string()),
+            "card" => Some(self.card.name().to_string()),
+            _ => None,
+        }
+    }
+}
+
+/// Whether the seat may give the command now.
+pub type CommandCondition = fn(&Game, Seat) -> bool;
+/// What the command does.
+pub type CommandEffect = fn(&mut Game, Seat);
+
+/// One rule: a decision on a turn that names no hex, such as End turn. Declared with
+/// [`commands!`]; `K` is the command enum that macro declares beside it.
+pub struct Command<K = CommandKind> {
+    pub kind: K,
+    /// The declaration's name, such as `EndTurn`.
+    pub name: &'static str,
+    /// The doc comment, placeholders and all: the rule's rulebook text.
+    pub text: &'static str,
+    /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
+    pub section: &'static str,
+    /// The card it is played with, if any. A command played with a card is one of
+    /// the turn's actions; the others are not.
+    pub card: Option<Card>,
+    pub condition: CommandCondition,
+    pub effect: CommandEffect,
+}
+
+impl<K: Clone> Clone for Command<K> {
+    fn clone(&self) -> Self {
+        Self {
+            kind: self.kind.clone(),
+            name: self.name,
+            text: self.text,
+            section: self.section,
+            card: self.card,
+            condition: self.condition,
+            effect: self.effect,
+        }
+    }
+}
+
+impl<K: std::fmt::Debug> std::fmt::Debug for Command<K> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Command")
+            .field("kind", &self.kind)
+            .field("card", &self.card)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<K> Rule for Command<K> {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn text(&self) -> &'static str {
+        self.text
+    }
+    fn section(&self) -> &'static str {
+        self.section
+    }
+    fn own(&self, placeholder: &str) -> Option<String> {
+        match placeholder {
+            "card" => self.card.map(|card| card.name().to_string()),
+            _ => None,
+        }
+    }
+}
+
+/// What a step of the round does.
+pub type StepEffect = fn(&mut Game);
+
+/// One rule: a step the table takes by itself, such as Cleanup & draw. Declared with
+/// [`steps!`]; `K` is the step enum that macro declares beside it.
+pub struct Step<K = StepKind> {
+    pub kind: K,
+    /// The declaration's name, such as `CleanupDraw`.
+    pub name: &'static str,
+    /// The doc comment, placeholders and all: the rule's rulebook text.
+    pub text: &'static str,
+    /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
+    pub section: &'static str,
+    pub effect: StepEffect,
+}
+
+impl<K: Clone> Clone for Step<K> {
+    fn clone(&self) -> Self {
+        Self {
+            kind: self.kind.clone(),
+            name: self.name,
+            text: self.text,
+            section: self.section,
+            effect: self.effect,
+        }
+    }
+}
+
+impl<K: std::fmt::Debug> std::fmt::Debug for Step<K> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Step")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<K> Rule for Step<K> {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn text(&self) -> &'static str {
+        self.text
+    }
+    fn section(&self) -> &'static str {
+        self.section
+    }
+    fn own(&self, _: &str) -> Option<String> {
+        None
+    }
+}
+
+/// The numbers and rules a [`Game`] plays by. [`Ruleset::standard`] is `rules.rs`;
 /// a test may change a value to see it reach both the engine and the rulebook.
 #[derive(Clone, Debug)]
 pub struct Ruleset {
     pub numbers: Numbers,
+    pub steps: Vec<Step>,
+    pub commands: Vec<Command>,
     pub orders: Vec<Order>,
 }
 
@@ -314,8 +476,28 @@ impl Ruleset {
     pub fn standard() -> Self {
         Self {
             numbers: Numbers::STANDARD,
+            steps: rules::standard_steps(),
+            commands: rules::standard_commands(),
             orders: rules::standard_orders(),
         }
+    }
+    pub fn step(&self, kind: StepKind) -> &Step {
+        self.steps
+            .iter()
+            .find(|s| s.kind == kind)
+            .expect("every step kind is declared")
+    }
+    pub fn command(&self, kind: CommandKind) -> &Command {
+        self.commands
+            .iter()
+            .find(|c| c.kind == kind)
+            .expect("every command kind is declared")
+    }
+    pub fn command_mut(&mut self, kind: CommandKind) -> &mut Command {
+        self.commands
+            .iter_mut()
+            .find(|c| c.kind == kind)
+            .expect("every command kind is declared")
     }
     pub fn order(&self, kind: OrderKind) -> &Order {
         self.orders
@@ -441,6 +623,88 @@ macro_rules! orders {
                     cost: $cost,
                     targets: $crate::__targets!($($targets)?),
                     condition: $condition,
+                    effect: $effect,
+                }
+            ),*]
+        }
+        $( $crate::__check_text!("rule", $name, [$($doc),*]); )*
+    };
+}
+
+/// A command's card: none unless its declaration names one.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __card {
+    () => {
+        ::core::option::Option::None
+    };
+    ($card:expr) => {
+        ::core::option::Option::Some($card)
+    };
+}
+
+/// Declares the turn commands: decisions that name no hex. Each is its doc comment
+/// (the rulebook text), its name, `section`, optionally the `card` it is played with,
+/// `condition` and `effect`. It declares `CommandKind` and `standard_commands()`.
+#[macro_export]
+macro_rules! commands {
+    ($( $(#[doc = $doc:literal])* $name:ident {
+        section: $section:literal,
+        $(card: $card:expr,)?
+        condition: $condition:expr,
+        effect: $effect:expr $(,)?
+    } )*) => {
+        /// The turn commands, one per rule.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum CommandKind {
+            $( $(#[doc = $doc])* $name, )*
+        }
+        impl CommandKind {
+            pub const ALL: &'static [CommandKind] = &[$(CommandKind::$name),*];
+        }
+        /// The commands as the game plays them.
+        pub fn standard_commands() -> ::std::vec::Vec<$crate::Command<CommandKind>> {
+            ::std::vec![$(
+                $crate::Command {
+                    kind: CommandKind::$name,
+                    name: stringify!($name),
+                    text: concat!($($doc, "\n"),*),
+                    section: $section,
+                    card: $crate::__card!($($card)?),
+                    condition: $condition,
+                    effect: $effect,
+                }
+            ),*]
+        }
+        $( $crate::__check_text!("rule", $name, [$($doc),*]); )*
+    };
+}
+
+/// Declares the steps the table takes by itself. Each is its doc comment (the
+/// rulebook text), its name, `section` and `effect`. It declares `StepKind` and
+/// `standard_steps()`.
+#[macro_export]
+macro_rules! steps {
+    ($( $(#[doc = $doc:literal])* $name:ident {
+        section: $section:literal,
+        effect: $effect:expr $(,)?
+    } )*) => {
+        /// The round's steps, one per rule.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum StepKind {
+            $( $(#[doc = $doc])* $name, )*
+        }
+        impl StepKind {
+            pub const ALL: &'static [StepKind] = &[$(StepKind::$name),*];
+        }
+        /// The steps as the game plays them.
+        pub fn standard_steps() -> ::std::vec::Vec<$crate::Step<StepKind>> {
+            ::std::vec![$(
+                $crate::Step {
+                    kind: StepKind::$name,
+                    name: stringify!($name),
+                    text: concat!($($doc, "\n"),*),
+                    section: $section,
                     effect: $effect,
                 }
             ),*]
