@@ -502,7 +502,7 @@
   const reducedMotion = () => Boolean(matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const SVG = 'http://www.w3.org/2000/svg';
   // Parts of the table that carry text: a note avoids lying over them, preferring empty felt or the map.
-  const TEXTY = '.game-card, .panel, #fleet-glance, .log-panel, .relic-row, .resource-box, #prestige-track, .phase-stepper, .pile-stats > button, #map-legend-corner, .map-tools, .board-heading, .console-tab, #board-primary, #open-trade, #market-handle, #convert-all-button';
+  const TEXTY = '.game-card, .panel, #fleet-glance, .log-panel, .relic-row, .resource-box, #prestige-track, .phase-stepper, .pile-stats > button, #map-legend-corner, .map-tools, .board-heading, .console-tab, #board-primary, #open-trade, #market-handle, #relics-handle, #convert-all-button';
   function ensureStage() {
     if (stage) return stage;
     stage = document.createElement('div');
@@ -700,7 +700,7 @@
     }
     // Of the sides that fit, prefer the one that hides least of what you may need next: the lit
     // hexes of an aimed order and an open Sector Scan.
-    const avoid = [around, ...$$('.hex.cf-drop-target, .hex.target'), ...$$('#sector-popover:popover-open'), ...extraAvoid, ...$$('#hand-row .game-card, .pile-stats > button, #board-primary:not([hidden]), #resource-grid, #open-trade, #market-handle, #market-size:not([hidden]), #convert-all-button:not([hidden]), #prestige-track, [data-guide-switch]')].filter((el, i) => el && el !== box && (i === 0 || (el !== around && !around.contains(el)))).map(el => el.getBoundingClientRect());
+    const avoid = [around, ...$$('.hex.cf-drop-target, .hex.target'), ...$$('#sector-popover:popover-open'), ...extraAvoid, ...$$('#hand-row .game-card, .pile-stats > button, #board-primary:not([hidden]), #resource-grid, #open-trade, #market-handle, #relics-handle, #convert-all-button:not([hidden]), #prestige-track, [data-guide-switch]')].filter((el, i) => el && el !== box && (i === 0 || (el !== around && !around.contains(el)))).map(el => el.getBoundingClientRect());
     const covered = o => avoid.reduce((sum, r) => sum + Math.max(0, Math.min(o.left + width, r.right) - Math.max(o.left, r.left)) * Math.max(0, Math.min(o.top + height, r.bottom) - Math.max(o.top, r.top)), 0);
     const raised = $$(':is(#hand-row, .market-cards, .relic-row) .game-card:is(:hover, :focus-within), .toast').map(el => el.getBoundingClientRect());
     const texty = $$(TEXTY).filter(el => el !== around && !el.contains(around) && !around.contains(el) && shown(el)).map(el => el.getBoundingClientRect());
@@ -851,13 +851,16 @@
   // you had once it is over); a part it only mentions opens a drawer too, unless the note is about
   // the map, which a drawer would cover. A part left in a closed drawer is shown by that drawer's
   // handle instead, lit and labelled with where it is.
-  const DRAWERS = [['.resource-panel', 'mat', 'Mat'], ['#prestige-track', 'table', 'Table'], ['.board-shared', 'comms', 'Comms'], ['#relics-panel, #market-panel', 'supply', 'Supply']];
+  const DRAWERS = [['.resource-panel', 'mat', 'Mat'], ['#prestige-track', 'table', 'Table'], ['.board-shared', 'comms', 'Comms'], ['#relics-panel', 'supply', 'Relics', 'relics'], ['#market-panel', 'supply', 'Market', 'market']];
   const sideways = () => matchMedia('(max-height: 599px) and (orientation: landscape)').matches;
   // The resource card lies along the top edge in Willem's UI (phone.css), in no drawer, unless the
   // phone is too narrow for it (.card-in-drawer) and it stays in the Mat drawer.
   const onTopEdge = el => el?.closest?.('#resource-grid.resource-card') && !document.documentElement.classList.contains('card-in-drawer');
   const drawerOf = el => onTopEdge(el) ? undefined : DRAWERS.find(([sel]) => el?.closest?.(sel));
-  const drawerHandle = drawer => { const handle = drawer && $(`.phone-drawers [data-drawer="${drawer[1]}"]`); return handle && shown(handle) ? handle : null; };
+  // The shared interface's rail has a handle for each supply panel (data-supply); Max's UI has one.
+  const drawerHandle = drawer => drawer ? [drawer[3] && $(`.phone-drawers [data-supply="${drawer[3]}"]`), $(`.phone-drawers [data-drawer="${drawer[1]}"]`)].find(handle => handle && shown(handle)) || null : null;
+  // The handle's own name, as it reads on the rail (Max's UI calls the market's Supply).
+  const drawerName = drawer => drawerHandle(drawer)?.innerText?.trim() || drawer[2];
   let drawerKey = '';
   function drawerTip(tip) {
     const need = globalThis.galacticReachMarket?.drawer;
@@ -877,11 +880,11 @@
     let next = tip;
     if (tip.anchor && !shown(tip.anchor) && drawerHandle(drawerOf(tip.anchor))) {
       const drawer = drawerOf(tip.anchor);
-      next = { ...next, anchor: drawerHandle(drawer), text: `${tip.text} Open ${drawer[2]} on the left edge to see it.` };
+      next = { ...next, anchor: drawerHandle(drawer), text: `${tip.text} Open ${drawerName(drawer)} on the left edge to see it.` };
     }
     const callouts = tip.show?.callouts;
     if (callouts?.some(c => c?.el && !shown(c.el) && drawerHandle(drawerOf(c.el)))) {
-      next = { ...next, show: { ...tip.show, callouts: callouts.map(c => c?.el && !shown(c.el) && drawerHandle(drawerOf(c.el)) ? { el: drawerHandle(drawerOf(c.el)), label: `${c.label} (${drawerOf(c.el)[2]})`, side: 'right' } : c) } };
+      next = { ...next, show: { ...tip.show, callouts: callouts.map(c => c?.el && !shown(c.el) && drawerHandle(drawerOf(c.el)) ? { el: drawerHandle(drawerOf(c.el)), label: `${c.label} (${drawerName(drawerOf(c.el))})`, side: 'right' } : c) } };
     }
     return next;
   }
@@ -924,7 +927,7 @@
       if (parts.some(el => !shown(el))) drawer?.need('guide', parts.some(el => el.closest('#relics-panel')) ? 'relics' : 'market');
     }
     if (!tip?.anchor?.closest?.(SUPPLY) || shown(tip.anchor) || supplyMoving()) return tip;
-    const handle = $('#market-handle');
+    const handle = tip.anchor.closest('#relics-panel') ? $('#relics-handle') : $('#market-handle');
     return shown(handle) ? { ...tip, anchor: handle } : tip;
   }
 

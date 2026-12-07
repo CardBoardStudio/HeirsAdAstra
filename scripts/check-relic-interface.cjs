@@ -27,6 +27,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
   s.fleets['0,0']={1:{settler:2,explorer:3,fleet:5}};
  }
  if(kind==='worldseed'){p.hand=[card('worldseed')];p.resources.biomass=3;const blocked=s.clusters.find(c=>c.kind==='world'&&s.planets[c.center].owner===null).center;s.fleets[blocked]={1:{fleet:1,explorer:0,settler:0}};}
+ if(kind==='board'){p.hand=[card('move'),card('construct')];}
  if(kind==='echoes'){p.hand=[card('firstDawnEchoes')];p.inPlay=[{...card('construct'),starter:true,upgraded:true,level:3},card('foldedWarehouse')];}
  if(kind==='keepers'){p.hand=[card('keepersArchive')];p.resources={matter:10,energy:10,biomass:10,data:10};p.resourceLimits={matter:20,energy:20,biomass:20,data:20};s.market=[card('worldEngine')];}
  if(kind==='reservoir'||kind==='reservoir-draft'){p.hand=[card('prismaticReservoir')];p.resourceLimits={matter:4,energy:4,biomass:4,data:8};p.resources={matter:0,energy:0,biomass:0,data:5};}
@@ -102,6 +103,35 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
      assert.equal((await saved()).pendingCombat.stage,'aftermath','Turning the phone does not spend recovery');
     }
     console.log(`ok - phone portrait requires landscape and preserves recovery ${width}×${height}`);continue;
+   }
+   // The board behind a menu (rulebook #shared-board): opening, closing or resizing the market, the
+   // relics, the game menu, Trade, the map key, the comms log or a phone's drawers never moves,
+   // scrolls, zooms or resizes the board.
+   {
+    await load('board');
+    const board=()=>evaluate('(()=>{const g=document.querySelector("#galaxy-board").getBoundingClientRect(),r=document.querySelector(".board-map-region");return [g.left,g.top,g.width,g.height,r.scrollLeft,r.scrollTop].map(v=>Math.round(v*10)/10).join()+(document.querySelector(".board-stage.map-zoomed")?" zoomed":"");})()');
+    const settle=()=>evaluate('new Promise(r=>{const t=Date.now(),poll=()=>!document.documentElement.classList.contains("market-moving")&&Date.now()-t>250?requestAnimationFrame(()=>requestAnimationFrame(r)):setTimeout(poll,30);poll();})');
+    const shown=selector=>evaluate(`!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`);
+    await settle();const still=await board();let menus=0;
+    for(const menu of ['#market-handle','#relics-handle','#table-menu-button','#open-trade','#open-map-key','#log-toggle','.phone-drawers [data-supply="market"]','.phone-drawers [data-supply="relics"]','.phone-drawers [data-drawer="mat"]','.phone-drawers [data-drawer="comms"]','.phone-drawers [data-drawer="table"]']){
+     if(!await shown(menu))continue;
+     await pointer(menu,touch);await settle();
+     assert.equal(await board(),still,`Opening ${menu} leaves the board as it was ${width}×${height}`);
+     if(await evaluate('!!document.querySelector("dialog[open]")'))await evaluate('document.querySelectorAll("dialog[open]").forEach(d=>d.close())');
+     else await pointer(menu,touch);
+     await settle();
+     assert.equal(await board(),still,`Closing ${menu} leaves the board as it was ${width}×${height}`);
+     menus++;
+    }
+    assert(menus>=5,`Every menu was tried (${menus}) ${width}×${height}`);
+    if(await shown('#relics-handle')){
+     await pointer('#relics-handle',touch);await settle();
+     assert.equal(await shown('#relic-row .game-card'),true,'The Relics card shows the relics');
+     assert.equal(await shown('#market-row .game-card'),false,'The Relics card is not the market');
+     assert.equal(await evaluate('[...document.querySelectorAll("#relics-panel :is([data-buy-market], [data-excavate-relic], .relic-payment)")].filter(e=>e.checkVisibility()).length'),0,'Nothing on the Relics card buys, takes or prices a relic');
+     await pointer('#relics-handle',touch);await settle();
+    }
+    console.log(`ok - the board stays still behind ${menus} menus ${width}×${height}`);
    }
    for(const stars of [false,true]){
     await load('worldseed',stars);const before=await saved();await click('[data-order-card]');await wait('document.querySelector("#relic-map-controls") && !document.querySelector("#relic-map-controls").hidden');

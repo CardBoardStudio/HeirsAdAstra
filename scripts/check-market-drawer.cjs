@@ -1,9 +1,10 @@
 // The market drawer (rulebook #shared-board), in Chrome against the real page: the supply is
-// closed by default and the map takes its room; the Market handle opens it as the side panel and
-// closes it, and the choice stays; your Buy turn brings the whole-card view and its end restores
-// what you had; choosing a relic for Excavate opens the relics while it lasts; a guidance note
-// never rides along with the moving panel; phones move the Supply drawer the same way; Max's
-// table keeps its card banks.
+// closed by default and the map takes its room; the Market handle opens the market's whole cards
+// and the Relics handle the relics' card, both over the map, which never moves for them, and the
+// choice stays; your Buy turn brings the market and its end restores what you had; choosing a
+// relic for Excavate opens the relics while it lasts; a guidance note never rides along with the
+// moving panel; phones have a Market and a Relics handle for the Supply drawer; Max's table keeps
+// its card banks.
 //   node scripts/check-market-drawer.cjs
 //   CHECK_SIZES=1440x900,844x390 node scripts/check-market-drawer.cjs
 const assert = require('node:assert/strict');
@@ -71,7 +72,9 @@ async function main() {
     await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code });
     await wait(30); await settled();
   }
-  const view = () => evaluate(`(() => { const c = document.documentElement.classList; return c.contains('market-drawer') ? ['closed','side','full'].find(v => c.contains('market-' + v)) : 'none'; })()`);
+  const view = () => evaluate(`(() => { const c = document.documentElement.classList; return c.contains('market-drawer') ? ['closed','full','relics'].find(v => c.contains('market-' + v)) : 'none'; })()`);
+  // The board's place and size, and how far its window is scrolled.
+  const board = () => evaluate(`(() => { const g = document.querySelector('#galaxy-board').getBoundingClientRect(), r = document.querySelector('.board-map-region'); return [g.x, g.y, g.width, g.height, r.scrollLeft, r.scrollTop].map(v => Math.round(v)).join(); })()`);
   const shown = selector => evaluate(`!!document.querySelector(${source(selector)})?.checkVisibility()`);
   const mapWidth = () => evaluate(`Math.round(document.querySelector('#galaxy-board').getBoundingClientRect().width)`);
   const drawer = () => evaluate('document.body.dataset.drawer');
@@ -79,10 +82,10 @@ async function main() {
   const fitsWindow = async () => {
     const problems = await evaluate(`(() => {
       const out = [];
-      // The Market handle and its size button keep clear of the map's tools (the Guidance switch,
-      // Map key, Zoom map): at least 12px apart.
+      // The Market and Relics handles keep clear of the map's tools (the Guidance switch, Map key,
+      // Zoom map): at least 12px apart.
       const box = s => { const e = document.querySelector(s); return e?.checkVisibility() ? e.getBoundingClientRect() : null; };
-      for (const a of ['#market-handle', '#market-size'].map(box).filter(Boolean)) for (const [name, c] of [['Guidance switch', box('#guide-switch')], ['Map key', box('#open-map-key')], ['Zoom map', box('#map-zoom')]]) {
+      for (const a of ['#market-handle', '#relics-handle'].map(box).filter(Boolean)) for (const [name, c] of [['Guidance switch', box('#guide-switch')], ['Map key', box('#open-map-key')], ['Zoom map', box('#map-zoom')]]) {
         if (c && Math.max(c.left - a.right, a.left - c.right, c.top - a.bottom, a.top - c.bottom) < 12) out.push('the market handle crowds the ' + name);
       }
       if (document.documentElement.scrollWidth > innerWidth + 1 || document.documentElement.scrollHeight > innerHeight + 1) out.push('page scrolls');
@@ -107,17 +110,24 @@ async function main() {
       await browser.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
       const label = `${width}x${height}`;
       if (phone) {
-        // Phones: the Supply drawer is closed by default, comes forward for the Buy turn and goes
-        // back to the drawer you had when it ends; Excavate opens it on the relics.
+        // Phones: the Supply drawer is closed by default, has a Market and a Relics handle, comes
+        // forward for the Buy turn and goes back to the drawer you had when it ends; Excavate opens
+        // it on the relics.
         await load(ops());
         assert.equal(await view(), 'none', `${label}: phones use the drawers, not the handle`);
         assert.equal(await shown('#market-handle'), false, `${label}: no table handle on a phone`);
         assert.equal(await drawer(), 'hand', `${label}: Operations opens the hand`);
         assert.equal(await shown('#market-row > .game-card'), false, `${label}: the market starts closed`);
-        await click('.phone-drawers [data-drawer="supply"]');
-        assert.equal(await shown('#market-row > .game-card'), true, `${label}: the Supply drawer opens on demand`);
-        await click('.phone-drawers [data-drawer="supply"]');
-        assert.equal(await shown('#market-row > .game-card'), false, `${label}: and closes again`);
+        const still = await board();
+        await click('.phone-drawers [data-supply="market"]');
+        assert.equal(await shown('#market-row > .game-card'), true, `${label}: the Market handle opens the market`);
+        assert.equal(await shown('#relic-row .game-card'), false, `${label}: without the relics`);
+        await click('.phone-drawers [data-supply="relics"]');
+        assert.equal(await shown('#relic-row .game-card'), true, `${label}: the Relics handle opens the relics`);
+        assert.equal(await shown('#market-row > .game-card'), false, `${label}: without the market`);
+        assert.equal(await board(), still, `${label}: the map stays where it was`);
+        await click('.phone-drawers [data-supply="relics"]');
+        assert.equal(await shown('#relic-row .game-card'), false, `${label}: and closes again`);
         // Held sideways (phones are played sideways) the hand is always on the table and has no
         // drawer: the drawer you had is none. Held upright (a narrow desktop window) it is Hand.
         const had = width > height ? '' : 'hand';
@@ -133,33 +143,35 @@ async function main() {
         await click('#cancel-excavate');
         assert.equal(await drawer(), 'hand', `${label}: cancelling returns the drawer you had`);
         clean();
-        console.log(`ok - ${label} phone Supply drawer: closed, on demand, Buy turn, Excavate`);
+        console.log(`ok - ${label} phone Supply drawer: closed, Market and Relics handles, Buy turn, Excavate`);
         continue;
       }
       if (height > width) {
-        // An upright table: the supply band under the map, closed by default, opened by the handle,
-        // by the Buy turn (there is no whole-card view) and by Excavate.
+        // An upright table: the open card is a band over the foot of the map, closed by default,
+        // opened by its handle, by the Buy turn and by Excavate; the map never moves for it.
         await load(ops());
         assert.equal(await view(), 'closed', `${label}: the band starts closed`);
         assert.equal(await shown('#market-row > .game-card'), false, `${label}: no market cards on the table`);
-        const closedMap = await mapWidth();
+        const still = await board();
         await click('#market-handle');
-        assert.equal(await view(), 'side', `${label}: the handle opens the band`);
+        assert.equal(await view(), 'full', `${label}: the Market handle opens the band`);
         assert.equal(await shown('#market-row > .game-card'), true, `${label}: with the market`);
-        assert.equal(await shown('#market-size'), false, `${label}: no size button upright`);
-        assert((await mapWidth()) <= closedMap, `${label}: the map makes room for the band`);
+        assert.equal(await board(), still, `${label}: the map stays where it was`);
         await fitsWindow();
-        await click('#market-handle');
+        await click('#relics-handle');
+        assert.equal(await view(), 'relics', `${label}: the Relics handle opens the relics`);
+        assert.equal(await board(), still, `${label}: the map stays where it was`);
+        await click('#relics-handle');
         await click('#board-primary');
-        assert.equal(await view(), 'side', `${label}: the Buy turn opens the band`);
+        assert.equal(await view(), 'full', `${label}: the Buy turn opens the band`);
         await fitsWindow();
         await click('#board-primary');
         assert.equal(await view(), 'closed', `${label}: Finish Buy closes it again`);
         await load(excavating());
-        assert.equal(await view(), 'side', `${label}: Excavate opens the band`);
+        assert.equal(await view(), 'relics', `${label}: Excavate opens the band`);
         assert.equal(await shown('#relic-row .game-card'), true, `${label}: with the relics`);
         clean();
-        console.log(`ok - ${label} upright market band: closed, handle, Buy turn, Excavate`);
+        console.log(`ok - ${label} upright market band: closed, handles over a still map, Buy turn, Excavate`);
         continue;
       }
       // Closed by default: no supply on the table and a larger map; the handle is a real button.
@@ -170,39 +182,48 @@ async function main() {
       const handle = await evaluate(`(() => { const b = document.querySelector('#market-handle'), r = b.getBoundingClientRect(); return { tag: b.tagName, expanded: b.getAttribute('aria-expanded'), name: b.getAttribute('aria-label'), w: r.width, h: r.height }; })()`);
       assert.equal(handle.tag, 'BUTTON'); assert.equal(handle.expanded, 'false'); assert.match(handle.name, /market/i);
       assert(handle.h >= 44, `${label}: the handle is at least a finger tall`);
-      assert.equal(await shown('#market-size'), false, `${label}: no size button while closed`);
+      assert.equal(await shown('#relics-handle'), true, `${label}: the Relics handle shows`);
       await fitsWindow();
-      const closedMap = await mapWidth();
-      // Open as the side panel: the map re-fits once, smaller; the choice survives a reload.
+      const still = await board();
+      // Market: the whole cards over the map, which stays where it was; the choice survives a reload.
       await click('#market-handle');
-      assert.equal(await view(), 'side', `${label}: the handle opens the side panel`);
+      assert.equal(await view(), 'full', `${label}: the Market handle opens the whole cards`);
       assert.equal(await evaluate(`document.querySelector('#market-handle').getAttribute('aria-expanded')`), 'true');
-      for (const part of ['#market-row', '#relic-row', '#upgrade-market', '#market-size']) assert.equal(await shown(part), true, `${label}: ${part} shows in the side panel`);
-      { const sideMap = await mapWidth(); assert(sideMap <= closedMap, `${label}: the map makes room for the side panel (${sideMap} > ${closedMap})`); }
+      for (const part of ['#market-row', '#upgrade-market']) assert.equal(await shown(part), true, `${label}: ${part} shows`);
+      assert.equal(await shown('#relic-row'), false, `${label}: the relics are not in the market`);
+      assert.equal(await board(), still, `${label}: the map stays where it was under the market`);
       await fitsWindow();
-      await load(ops(), { view: 'side' });
-      assert.equal(await view(), 'side', `${label}: the side panel stays open across a reload`);
-      await click('#market-handle');
-      assert.equal(await view(), 'closed', `${label}: the handle closes it`);
-      assert(Math.abs(await mapWidth() - closedMap) <= 2, `${label}: and the map takes the room back`);
-      // Keyboard: Enter on the handle opens it, Escape inside it closes it and returns focus.
+      // Relics: their own card over the map, with nothing to buy.
+      await click('#relics-handle');
+      assert.equal(await view(), 'relics', `${label}: the Relics handle opens the relics`);
+      assert.equal(await evaluate(`document.querySelector('#relics-handle').getAttribute('aria-expanded')`), 'true');
+      assert.equal(await shown('#relic-row .game-card'), true, `${label}: the relics show`);
+      for (const part of ['#market-row', '#upgrade-market', '#relics-panel .relic-payment']) assert.equal(await shown(part), false, `${label}: ${part} is not on the relics' card`);
+      assert.equal(await board(), still, `${label}: the map stays where it was under the relics`);
+      await fitsWindow();
+      await load(ops(), { view: 'relics' });
+      assert.equal(await view(), 'relics', `${label}: the relics stay open across a reload`);
+      await click('#relics-handle');
+      assert.equal(await view(), 'closed', `${label}: the handle closes them`);
+      // A page loaded with a card open fits the map once under it, to within a pixel of the closed fit.
+      { const now = (await board()).split(',').map(Number), was = still.split(',').map(Number); assert(now.every((v, i) => Math.abs(v - was[i]) <= 2), `${label}: and the map is where it was (${now} vs ${was})`); }
+      // Keyboard: Enter on a handle opens it, Escape inside it closes it and returns focus.
       await evaluate(`document.querySelector('#market-handle').focus()`);
       await key('Enter');
-      assert.equal(await view(), 'side', `${label}: Enter on the handle opens the market`);
-      await evaluate(`document.querySelector('#market-size').focus()`);
+      assert.equal(await view(), 'full', `${label}: Enter on the handle opens the market`);
+      await evaluate(`document.querySelector('#market-gallery').focus()`);
       await key('Escape');
       assert.equal(await view(), 'closed', `${label}: Escape on the market's controls closes it`);
       assert.equal(await evaluate('document.activeElement?.id'), 'market-handle', `${label}: focus returns to the handle`);
       clean();
 
       // Your Buy turn: whole cards (63:88, picture shown), then back to how you left it.
-      for (const before of ['closed', 'side']) {
+      for (const before of ['closed', 'relics']) {
         await load(ops(), { view: before });
         const opsMap = await mapWidth();
         await click('#board-primary');
         assert.equal(await view(), 'full', `${label}: the Buy turn shows whole cards (from ${before})`);
-        // Over a closed column the map may slide against the left-hand panels (one re-fit), never smaller.
-        { const under = await mapWidth(); assert(under >= opsMap - 2, `${label}: the map keeps its size under the whole cards (${under} vs ${opsMap})`); }
+        { const under = await mapWidth(); assert(Math.abs(under - opsMap) <= 2, `${label}: the map keeps its size under the whole cards (${under} vs ${opsMap})`); }
         await fitsWindow();
         // Each card is its printed face (rulebook #card-face): the sheet is card-shaped and its picture shows.
         const cards = await evaluate(`[...document.querySelectorAll('#market-row > .game-card')].map(c => { const r = c.querySelector('.cf-sheet').getBoundingClientRect(), art = c.querySelector('.cf-art:not([hidden])'); return { ratio: r.height / r.width, art: art ? art.getBoundingClientRect().height : 0 }; })`);
@@ -215,17 +236,17 @@ async function main() {
         // Rivals start their turns after Finish Buy and their comms entries may re-fit the map a little.
         { const after = await mapWidth(); assert(Math.abs(after - opsMap) <= Math.max(2, 0.03 * opsMap), `${label}: and the map to its place (${after} vs ${opsMap}, from ${before})`); }
       }
-      // During the Buy turn the player may close, reopen and shrink it; the next Buy turn starts whole again.
+      // During the Buy turn the player may close and reopen it, or look at the relics; the next Buy turn starts with the market again.
       await load(buy());
       assert.equal(await view(), 'full', `${label}: a saved Buy turn opens whole`);
       await click('#market-handle');
       assert.equal(await view(), 'closed', `${label}: the handle closes it during the Buy turn`);
       await click('#market-handle');
       assert.equal(await view(), 'full', `${label}: and reopens it whole`);
-      await click('#market-size');
-      assert.equal(await view(), 'side', `${label}: Smaller shows the side panel`);
-      await click('#market-size');
-      assert.equal(await view(), 'full', `${label}: Larger shows whole cards again`);
+      await click('#relics-handle');
+      assert.equal(await view(), 'relics', `${label}: the Relics handle shows the relics`);
+      await click('#market-handle');
+      assert.equal(await view(), 'full', `${label}: and the Market handle the market again`);
       assert.equal(await evaluate(`localStorage.getItem('galactic-reach-market-view')`), null, `${label}: choices during the Buy turn are not kept after it`);
       clean();
 
@@ -235,7 +256,7 @@ async function main() {
         const note = () => document.querySelector('#gr-coach');
         const at = () => { const n = note(); if (!n || n.hidden || getComputedStyle(n).visibility === 'hidden') return 'hidden'; const r = n.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top); };
         const out = [], start = performance.now();
-        document.querySelector('#market-size').click();
+        document.querySelector('#relics-handle').click();
         const tick = () => { out.push([document.documentElement.classList.contains('market-moving'), at()]); performance.now() - start < 700 ? requestAnimationFrame(tick) : done(out); };
         tick();
       })`);
@@ -246,9 +267,9 @@ async function main() {
       assert(after.length <= 1, `${label}: the note is placed once after the panel settles (${[...after]})`);
       clean();
 
-      // Excavate opens the relics (in the side panel) while you choose, then restores the table.
+      // Excavate opens the relics' card while you choose, then restores the table.
       await load(excavating());
-      assert.equal(await view(), 'side', `${label}: Excavate opens the side panel`);
+      assert.equal(await view(), 'relics', `${label}: Excavate opens the relics`);
       assert.equal(await shown('#relic-row'), true, `${label}: with the relics`);
       await click('#cancel-excavate');
       assert.equal(await view(), 'closed', `${label}: cancelling closes it again`);
@@ -256,13 +277,13 @@ async function main() {
       await load(ops(), { reduce: true });
       const classes = await evaluate(`new Promise(done => { const seen = new Set(); const o = new MutationObserver(() => document.documentElement.classList.forEach(c => seen.add(c))); o.observe(document.documentElement, { attributes: true }); document.querySelector('#market-handle').click(); setTimeout(() => { o.disconnect(); done([...seen]); }, 300); })`);
       assert(!classes.includes('market-in') && !classes.includes('market-out'), `${label}: no slide under reduced motion`);
-      assert.equal(await view(), 'side');
+      assert.equal(await view(), 'full');
       // Max's table keeps its card banks and has no drawer.
       await load(ops(), { stars: true });
       assert.equal(await view(), 'none', `${label}: Max's table has no market drawer`);
       assert.equal(await shown('#market-handle'), false);
       clean();
-      console.log(`ok - ${label} market drawer: closed, side panel, Buy turn whole cards and restore, notes, Excavate, keyboard, reduced motion`);
+      console.log(`ok - ${label} market drawer: closed, market and relics over a still map, Buy turn and restore, notes, Excavate, keyboard, reduced motion`);
     }
   } finally { browser.close(); server.close(); }
 }

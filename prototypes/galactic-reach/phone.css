@@ -361,3 +361,20 @@
   html.rotate-now dialog::backdrop { background: none !important; }
 }
 
+
+/* ---- The supply on a phone (rulebook #shared-board). The shared interface's rail has two handles
+   for it, Market and Relics (app.js data-supply), each opening its own panel without tabs; the
+   market always shows its wide view. Max's UI keeps one Supply handle and the panels' tabs. ---- */
+body:not(.background-stars) .phone-drawers .drawer-name-max, body.background-stars .phone-drawers .drawer-name-shared,
+body.background-stars .phone-drawers [data-supply="relics"] { display: none !important; }
+@media (max-width: 599px), (max-height: 599px) {
+  body:not(.background-stars)[data-drawer="supply"] .console .console-nav { display: none !important; }
+}
+@media (max-height: 599px) and (orientation: landscape) {
+  /* Six handles in the rail: Market, Relics, Mat, Comms, Table, then Trade. */
+  :root body:not(.background-stars) .phone-drawers { gap: 0; }
+  :root body:not(.background-stars) .trade-handle, :root body:not(.background-stars) .trade-drawer.open .trade-handle { top: calc(var(--safe-t) + 52px + 5 * 44px) !important; }
+  :root body:not(.background-stars)[data-drawer="supply"] :is(#market-panel, #relics-panel):not([hidden]) { padding-top: calc(var(--safe-t) + 10px) !important; }
+  :root body:not(.background-stars)[data-drawer="supply"] #market-panel:not([hidden]) { width: calc(100vw - var(--rail) - var(--safe-r) - var(--note-gap) - 162px) !important; }
+  :root body:not(.background-stars)[data-drawer="supply"] #market-panel .market-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

@@ -4506,10 +4506,8 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
   :root:not(.table-wide) body:not(.background-stars) #hand-row {
     --hand-side: max(calc(52px + 3 * var(--pile-w) + 32px), calc(var(--tools-w) + var(--side-w) + 46px + max(0px, 200px - var(--top-w))));
   }
-  /* An open supply column (with your resources beside it) or the whole-card sheet takes the table's
-     right side: the hand then lies in the room left of them, its fan centred there, so a raised card
-     never covers them. */
-  :root.market-drawer.market-side body:not(.background-stars) #hand-row { margin-right: max(var(--hand-side), calc(var(--supply-w, 0px) + 14px + var(--card-face, 112px) + 18px + 14px)) !important; }
+  /* The whole-card sheet takes the table's right side: the hand then lies in the room left of it,
+     its fan centred there, so a raised card never covers it. */
   /* (The sheet's tabs hang 30px off its left edge.) */
   :root.market-drawer.market-full body:not(.background-stars) #hand-row { margin-right: max(var(--hand-side), calc(var(--sheet-w, 0px) + var(--sheet-right, 0px) + 30px + 14px)) !important; }
 }

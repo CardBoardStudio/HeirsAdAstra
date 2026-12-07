@@ -1,16 +1,19 @@
 /* ==== The market drawer (rules #shared-board). On the table the supply - the relics, the market's
-   three rows and the Upgrades - is a drawer on the table's right edge:
-   - closed (the default): no column at all, the map takes the room; only the Market button shows,
-     inside the play area under the map tools (its sizes and the gallery join it while it is open);
-   - side: the supply column as before (compact cards), the map re-fitted beside it;
-   - full (your Buy turn): the market and the Upgrades as whole cards on a sheet laid over the map's
-     right-hand side, ending short of your resources (--sheet-right). The column under it keeps its
-     width, so the map does not move for it.
-   An upright table (an iPad held upright) has only closed and open: its supply band under the map.
-   app.js (showMarket) sets :root.market-drawer and one of .market-closed, .market-side,
-   .market-full (.market-no-column while the column under them is closed); .market-in and
-   .market-out run the one movement in or out, .market-moving lasts until it has settled. Without
-   .market-drawer (Max's table, retained engines) nothing here applies. ==== */
+   three rows and the Upgrades - is a drawer on the table's right edge, with two handles, Market and
+   Relics. It never takes a column: whatever is open lies over the map, and the map never moves or
+   resizes for it.
+   - closed (the default): only the two buttons show, in a row inside the play area under the map
+     tools (the gallery joins them while the market is open);
+   - full (Market, and your Buy turn): the market and the Upgrades as whole cards on a sheet laid
+     over the map's right-hand side, ending short of your resources (--sheet-right);
+   - relics (Relics, and choosing a relic for Excavate): the face-up relics as whole cards, with
+     what each does, on a card laid over the map's right-hand side, short of your resources.
+     Nothing is bought there.
+   An upright table (an iPad held upright) lays each one as a band over the foot of the map.
+   app.js (showMarket) sets :root.market-drawer, .market-no-column and one of .market-closed,
+   .market-full, .market-relics; .market-in and .market-out run the one movement in or out,
+   .market-moving lasts until it has settled. Without .market-drawer (Max's table, retained
+   engines) nothing here applies. ==== */
 .market-handles[hidden], .market-sheet { display: none; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
@@ -20,7 +23,7 @@
     grid-column: 2; grid-row: 1 / 9; align-self: start; justify-self: end; z-index: 32;
     display: flex; flex-direction: row-reverse; align-items: center; gap: 6px; margin: var(--handles-top, 52px) 0 0;
   }
-  :root.market-drawer:not(.market-full) .market-handles :is(.market-handle, .market-size) {
+  :root.market-drawer:not(.market-full, .market-relics) .market-handles :is(.market-handle, .market-size) {
     writing-mode: horizontal-tb; transform: none; min-width: 0; min-height: 30px; padding: 4px 12px;
     border: 1.5px solid #a49c6f; border-radius: 8px; font-size: 12.5px; letter-spacing: .02em;
     box-shadow: 0 2px 0 #0a1513, 0 6px 12px -4px #000a;
@@ -31,10 +34,9 @@
   /* Closed, the map is centred in the room it has, or as near the middle as its corners allow (see fitMap). */
   :root.market-drawer.market-no-column .board-map-region { place-items: start !important; }
   :root.market-drawer.market-no-column .board-map-region > .galaxy-board { justify-self: start !important; margin-left: var(--map-left, 0px) !important; }
-  /* Beside an open supply column the map lies left of your resources (see fitMap). */
-  :root.market-drawer:not(.market-no-column) .board-map-region > .galaxy-board { margin-right: var(--map-right, 0px) !important; }
-  /* The whole-card sheet keeps its tabs on its left edge, over the map. */
+  /* An open card keeps its buttons on its left edge, over the map. */
   :root.market-drawer.market-full .market-handles { grid-column: 2 / 4; align-self: center; justify-self: end; flex-direction: column; align-items: flex-end; gap: 8px; margin: 0 calc(var(--sheet-w) + var(--sheet-right, 0px)) 0 0; }
+  :root.market-drawer.market-relics .market-handles { grid-column: 2 / 4; align-self: start; justify-self: end; flex-direction: column; align-items: flex-end; gap: 8px; margin: var(--handles-top, 52px) calc(var(--relics-w) + var(--sheet-right, 0px)) 0 0; }
 }
 /* Upright: the handle on the table's right edge in the map's empty upper-right corner, under the map tools. */
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
@@ -42,15 +44,23 @@
     grid-column: 1 / -1; grid-row: 3; align-self: start; justify-self: end; z-index: 32;
     display: flex; flex-direction: column; align-items: flex-end; margin: 150px 0 0 0;
   }
-  /* Closed, the map grows into the band's room but starts below the notices' place at the top left
-     (notices never move; the map makes way). */
-  :root.market-drawer.market-closed .board-map-region { margin-top: 120px !important; }
+  /* The map has the band's room and starts below the notices' place at the top left (notices never
+     move; the map makes way). An open card lies over the foot of the map, so the map stays put. */
+  :root.market-drawer .board-map-region { margin-top: 120px !important; }
+  :root.market-drawer:is(.market-full, .market-relics) :is(#market-panel, #upgrade-group, #relics-panel) {
+    grid-column: 1 / -1 !important; grid-row: 3 !important; align-self: end !important; z-index: 21; box-sizing: border-box; margin: 0 !important;
+    padding: 10px 12px !important; border: 1.5px solid #a49c6f99; border-radius: 12px; background: linear-gradient(160deg, #22352f, #182824); box-shadow: 0 -18px 40px -12px #000c;
+  }
+  /* The market lies above the Upgrades (app.js measures --upgrade-h). */
+  :root.market-drawer.market-full #market-panel { margin-bottom: calc(var(--upgrade-h, 0px) - 1.5px) !important; border-radius: 12px 12px 0 0; }
+  :root.market-drawer.market-full #upgrade-group { border-top: 0; border-radius: 0 0 12px 12px; }
 }
 
 @media (min-width: 600px) and (min-height: 600px) {
   /* A tab on the edge, like Trade's on the left edge. */
   :root.market-drawer :is(.market-handle, .market-size) {
     position: relative; display: flex; align-items: center; justify-content: center; min-width: 30px; min-height: 104px; margin: 0; padding: 10px 4px;
+    box-sizing: border-box;
     border: 1.5px solid #a49c6f; border-right: 0; border-radius: 10px 0 0 10px;
     background: linear-gradient(270deg, #22322f, #2d403b); box-shadow: -2px 3px 0 #0a1513, -4px 8px 14px -4px #000a;
     color: var(--text); font: 700 12.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; cursor: pointer;
@@ -75,82 +85,107 @@
   :root.market-drawer.market-in :is(#relics-panel, #market-panel, #upgrade-group, .market-sheet) { transition: none; }
   :root.market-drawer:not(.market-moving) :is(#relics-panel, #market-panel, #upgrade-group, .market-sheet) { clip-path: none; }
 
-  /* Full: a sheet over the map's right-hand side, just large enough for the market's three rows of
-     three whole cards and the Upgrades in two columns at its right (Move, Construct, then Capacity
-     and Trash). The strip of map it leaves is a guidance note's place (see fitMarketSheet). */
-  :root.market-drawer.market-full .market-sheet {
-    display: block; grid-column: 2 / 4; grid-row: 1 / 9; justify-self: end; align-self: start; z-index: 20; box-sizing: border-box; margin: 0 var(--sheet-right, 0px) 0 0;
-    width: var(--sheet-w); height: calc(2 * var(--sheet-pad) + 3 * var(--card-h) + 2 * var(--card-gap));
-    border: 1.5px solid #a49c6f99; border-radius: 12px;
-    background: linear-gradient(160deg, #22352f, #182824); box-shadow: -18px 0 40px -12px #000c, inset 0 0 0 4px #101d1d66;
-  }
   :root.market-drawer.market-full #relics-panel { display: none !important; }
-  /* The sheet is sized to the table (see fitMarketSheet); while the table re-fits it must not push
-     the table past the window for a moment. */
-  :root.market-drawer.market-full .app-shell { overflow-x: clip; }
-  :root.market-drawer.market-full #market-panel {
-    grid-column: 2 / 4 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important; z-index: 21;
-    width: calc(3 * var(--card-w) + 2 * var(--card-gap)); margin: var(--sheet-pad) calc(var(--sheet-pad) + 2 * var(--card-w) + var(--card-gap) + var(--sheet-split) + var(--sheet-right, 0px)) 0 0 !important;
-  }
-  :root.market-drawer.market-full #upgrade-group {
-    grid-column: 2 / 4 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important; z-index: 21;
-    width: calc(2 * var(--card-w) + var(--card-gap)); margin: var(--sheet-pad) calc(var(--sheet-pad) + var(--sheet-right, 0px)) 0 0 !important;
-  }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market { grid-template-columns: repeat(2, var(--card-w)) !important; gap: var(--card-gap) !important; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="2"][data-upgrade-offer="move"] { order: 1; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="3"][data-upgrade-offer="move"] { order: 2; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="2"][data-upgrade-offer="construct"] { order: 3; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="3"][data-upgrade-offer="construct"] { order: 4; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > .capacity-offer { order: 5; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > .trash-pile { order: 6; }
-  :root.market-drawer.market-full #market-row { gap: var(--card-gap) !important; }
+  :root.market-drawer.market-relics :is(#market-panel, #upgrade-group, .market-sheet) { display: none !important; }
+  /* The cards over the map are a landscape table's; an upright table lays them as a band (above). */
+  @media (orientation: landscape) {
+    /* Full: a sheet over the map's right-hand side, just large enough for the market's three rows of
+       three whole cards and the Upgrades in two columns at its right (Move, Construct, then Capacity
+       and Trash). The strip of map it leaves is a guidance note's place (see fitMarketSheet). */
+    :root.market-drawer.market-full .market-sheet {
+      display: block; grid-column: 2 / 4; grid-row: 1 / 9; justify-self: end; align-self: start; z-index: 20; box-sizing: border-box; margin: 0 var(--sheet-right, 0px) 0 0;
+      width: var(--sheet-w); height: calc(2 * var(--sheet-pad) + 3 * var(--card-h) + 2 * var(--card-gap));
+      border: 1.5px solid #a49c6f99; border-radius: 12px;
+      background: linear-gradient(160deg, #22352f, #182824); box-shadow: -18px 0 40px -12px #000c, inset 0 0 0 4px #101d1d66;
+    }
+    /* Relics: a card over the map's right-hand side, as wide as three whole cards of the market's size
+       (see fitMarketSheet), with the deck's count, what the relics are for, and each relic's face. */
+    :root.market-drawer { --relics-w: calc(3 * var(--card-w) + 2 * var(--card-gap) + 2 * var(--sheet-pad)); }
+    :root.market-drawer.market-relics #relics-panel {
+      grid-column: 2 / 4 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important; z-index: 21;
+      display: flex !important; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px;
+      box-sizing: border-box; width: var(--relics-w); margin: 0 var(--sheet-right, 0px) 0 0 !important; padding: var(--sheet-pad) !important;
+      border: 1.5px solid #a49c6f99; border-radius: 12px;
+      background: linear-gradient(160deg, #22352f, #182824); box-shadow: -18px 0 40px -12px #000c, inset 0 0 0 4px #101d1d66;
+    }
+    :root.market-drawer.market-relics #relics-panel > .section-intro:has(#relic-deck-count) { display: flex !important; justify-content: space-between; align-items: center; gap: 10px; }
+    :root.market-drawer.market-relics #relics-panel > .section-intro h2 { font-size: 18px; }
+    :root.market-drawer.market-relics #relics-panel > .section-intro p { font-size: 12.5px; }
+    :root.market-drawer.market-relics #relic-row-help { display: block !important; position: static; width: auto; height: auto; overflow: visible; clip-path: none; margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted); white-space: normal; }
+    :root.market-drawer.market-relics #relics-panel:has(#cancel-excavate:not([hidden])) .relic-payment { display: flex !important; align-items: center; gap: 6px; margin: 0; }
+    :root.market-drawer.market-relics .relic-row { flex: none; gap: var(--card-gap) !important; }
 
-  /* Whole cards: the same card face as the tiles, in card proportions, read from the corners
-     (rules #card-corners) - the symbols upper left, the price upper right and the name between
-     them, then the effect and the picture, whole and readable. A name that does not fit between
-     the corners lies under them, across the card (card-feel.js fitNames). */
-  :root.market-drawer.market-full .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) {
-    grid-template-columns: max-content minmax(0, 1fr) auto !important; grid-template-areas: "sym name cost" "head head head" "art art art" !important;
-    grid-template-rows: auto auto minmax(0, 1fr) !important; column-gap: 6px !important; row-gap: 6px !important; padding-bottom: 8px !important; padding-left: 9px !important;
+    /* The sheet is sized to the table (see fitMarketSheet); while the table re-fits it must not push
+       the table past the window for a moment. */
+    :root.market-drawer.market-full .app-shell { overflow-x: clip; }
+    :root.market-drawer.market-full #market-panel {
+      grid-column: 2 / 4 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important; z-index: 21;
+      width: calc(3 * var(--card-w) + 2 * var(--card-gap)); margin: var(--sheet-pad) calc(var(--sheet-pad) + 2 * var(--card-w) + var(--card-gap) + var(--sheet-split) + var(--sheet-right, 0px)) 0 0 !important;
+    }
+    :root.market-drawer.market-full #upgrade-group {
+      grid-column: 2 / 4 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important; z-index: 21;
+      width: calc(2 * var(--card-w) + var(--card-gap)); margin: var(--sheet-pad) calc(var(--sheet-pad) + var(--sheet-right, 0px)) 0 0 !important;
+    }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market { grid-template-columns: repeat(2, var(--card-w)) !important; gap: var(--card-gap) !important; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="2"][data-upgrade-offer="move"] { order: 1; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="3"][data-upgrade-offer="move"] { order: 2; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="2"][data-upgrade-offer="construct"] { order: 3; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="3"][data-upgrade-offer="construct"] { order: 4; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > .capacity-offer { order: 5; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > .trash-pile { order: 6; }
+    :root.market-drawer.market-full #market-row { gap: var(--card-gap) !important; }
+
+    /* Whole cards: the same card face as the tiles, in card proportions, read from the corners
+       (rules #card-corners) - the symbols upper left, the price upper right and the name between
+       them, then the effect and the picture, whole and readable. A name that does not fit between
+       the corners lies under them, across the card (card-feel.js fitNames). */
+    :root.market-drawer.market-full .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) {
+      grid-template-columns: max-content minmax(0, 1fr) auto !important; grid-template-areas: "sym name cost" "head head head" "art art art" !important;
+      grid-template-rows: auto auto minmax(0, 1fr) !important; column-gap: 6px !important; row-gap: 6px !important; padding-bottom: 8px !important; padding-left: 9px !important;
+    }
+    :root.market-drawer.market-full .market-cards #market-row > .game-card:not(.has-symbols):not(:hover):not(:focus):not(:focus-within) { grid-template-areas: "name name cost" "head head head" "art art art" !important; }
+    :root.market-drawer.market-full .market-cards #market-row > .game-card.name-under:not(:hover):not(:focus):not(:focus-within) {
+      grid-template-areas: "sym . cost" "name name name" "head head head" "art art art" !important; grid-template-rows: auto auto auto minmax(0, 1fr) !important;
+    }
+    /* A name wraps only between words and is never cut off: where a word is wider than the card it
+       gets smaller (card-feel.js sets --name-fs, down to 9px). */
+    :root.market-drawer.market-full :is(.market-cards #market-row, .upgrade-group #upgrade-market) > .game-card:not(:hover):not(:focus):not(:focus-within) .card-name {
+      display: block !important; -webkit-line-clamp: unset !important; line-clamp: unset !important; max-height: none !important;
+      white-space: normal !important; overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; text-overflow: clip !important;
+    }
+    :root.market-drawer.market-full :is(.market-cards #market-row, .upgrade-group #upgrade-market) > .game-card.name-under:not(:hover):not(:focus):not(:focus-within) .card-name { margin-right: 8px !important; }
+    :root.market-drawer.market-full .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) .card-name { font-size: var(--name-fs, 15px) !important; line-height: 1.15 !important; }
+    :root.market-drawer.market-full .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) .card-icons {
+      display: block !important; grid-area: head !important; margin: 0 8px 0 0 !important; font-size: var(--rules-fs, 12.5px) !important; line-height: 1.3 !important;
+      white-space: normal !important; overflow: visible !important; -webkit-line-clamp: unset !important; line-clamp: unset !important; -webkit-mask-image: none !important; mask-image: none !important;
+    }
+    :root.market-drawer.market-full .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) .card-art.has-picture { display: block !important; grid-area: art !important; min-height: 0; margin-right: 8px; }
+    :root.market-drawer.market-full .market-cards #market-row > .game-card .card-picture { object-position: 50% 40%; }
+    /* Upgrade cards keep their price box and show their picture under the effect, like the market's. */
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > .upgrade-offer:not(:hover):not(:focus):not(:focus-within) {
+      grid-template-columns: max-content minmax(0, 1fr) auto !important; grid-template-areas: "sym name cost" "effect effect cost" "art art art" !important;
+      grid-template-rows: auto auto minmax(0, 1fr) !important; column-gap: 6px !important; row-gap: 6px !important; padding-bottom: 8px !important;
+    }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > .upgrade-offer:not(.has-symbols):not(:hover):not(:focus):not(:focus-within) { grid-template-areas: "name name cost" "effect effect cost" "art art art" !important; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > .upgrade-offer.name-under:not(:hover):not(:focus):not(:focus-within) {
+      grid-template-areas: "sym . cost" "name name name" "effect effect effect" "art art art" !important; grid-template-rows: auto auto auto minmax(0, 1fr) !important;
+    }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > .upgrade-offer:not(:hover):not(:focus):not(:focus-within) .card-art.has-picture { display: block !important; grid-area: art !important; min-height: 0; margin-right: 8px; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market > .capacity-offer:not(:hover):not(:focus):not(:focus-within) { padding-bottom: 22px !important; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market .game-card:not(:hover):not(:focus):not(:focus-within) .card-effect { font-size: var(--rules-fs, 12px) !important; line-height: 1.3 !important; -webkit-line-clamp: unset !important; line-clamp: unset !important; }
+    :root.market-drawer.market-full .upgrade-group #upgrade-market .game-card:not(:hover):not(:focus):not(:focus-within) .card-name { font-size: var(--name-fs, 14px) !important; }
+    /* An effect too long for the card even at its smallest is left to the raised card (kept for
+       screen readers), and a picture with almost no height left is left out (card-feel.js). */
+    :root.market-drawer.market-full :is(.market-cards #market-row, .upgrade-group #upgrade-market) > .game-card.rules-tucked:not(:hover):not(:focus):not(:focus-within) > :is(.card-icons, .card-effect) {
+      position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; margin: 0 !important;
+    }
+    :root.market-drawer.market-full :is(.market-cards #market-row, .upgrade-group #upgrade-market) > .game-card.art-tucked:not(:hover):not(:focus):not(:focus-within) > .card-art { display: none !important; }
   }
-  :root.market-drawer.market-full .market-cards #market-row > .game-card:not(.has-symbols):not(:hover):not(:focus):not(:focus-within) { grid-template-areas: "name name cost" "head head head" "art art art" !important; }
-  :root.market-drawer.market-full .market-cards #market-row > .game-card.name-under:not(:hover):not(:focus):not(:focus-within) {
-    grid-template-areas: "sym . cost" "name name name" "head head head" "art art art" !important; grid-template-rows: auto auto auto minmax(0, 1fr) !important;
-  }
-  /* A name wraps only between words and is never cut off: where a word is wider than the card it
-     gets smaller (card-feel.js sets --name-fs, down to 9px). */
-  :root.market-drawer.market-full :is(.market-cards #market-row, .upgrade-group #upgrade-market) > .game-card:not(:hover):not(:focus):not(:focus-within) .card-name {
-    display: block !important; -webkit-line-clamp: unset !important; line-clamp: unset !important; max-height: none !important;
-    white-space: normal !important; overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; text-overflow: clip !important;
-  }
-  :root.market-drawer.market-full :is(.market-cards #market-row, .upgrade-group #upgrade-market) > .game-card.name-under:not(:hover):not(:focus):not(:focus-within) .card-name { margin-right: 8px !important; }
-  :root.market-drawer.market-full .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) .card-name { font-size: var(--name-fs, 15px) !important; line-height: 1.15 !important; }
-  :root.market-drawer.market-full .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) .card-icons {
-    display: block !important; grid-area: head !important; margin: 0 8px 0 0 !important; font-size: var(--rules-fs, 12.5px) !important; line-height: 1.3 !important;
-    white-space: normal !important; overflow: visible !important; -webkit-line-clamp: unset !important; line-clamp: unset !important; -webkit-mask-image: none !important; mask-image: none !important;
-  }
-  :root.market-drawer.market-full .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) .card-art.has-picture { display: block !important; grid-area: art !important; min-height: 0; margin-right: 8px; }
-  :root.market-drawer.market-full .market-cards #market-row > .game-card .card-picture { object-position: 50% 40%; }
-  /* Upgrade cards keep their price box and show their picture under the effect, like the market's. */
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > .upgrade-offer:not(:hover):not(:focus):not(:focus-within) {
-    grid-template-columns: max-content minmax(0, 1fr) auto !important; grid-template-areas: "sym name cost" "effect effect cost" "art art art" !important;
-    grid-template-rows: auto auto minmax(0, 1fr) !important; column-gap: 6px !important; row-gap: 6px !important; padding-bottom: 8px !important;
-  }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > .upgrade-offer:not(.has-symbols):not(:hover):not(:focus):not(:focus-within) { grid-template-areas: "name name cost" "effect effect cost" "art art art" !important; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > .upgrade-offer.name-under:not(:hover):not(:focus):not(:focus-within) {
-    grid-template-areas: "sym . cost" "name name name" "effect effect effect" "art art art" !important; grid-template-rows: auto auto auto minmax(0, 1fr) !important;
-  }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > .upgrade-offer:not(:hover):not(:focus):not(:focus-within) .card-art.has-picture { display: block !important; grid-area: art !important; min-height: 0; margin-right: 8px; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market > .capacity-offer:not(:hover):not(:focus):not(:focus-within) { padding-bottom: 22px !important; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market .game-card:not(:hover):not(:focus):not(:focus-within) .card-effect { font-size: var(--rules-fs, 12px) !important; line-height: 1.3 !important; -webkit-line-clamp: unset !important; line-clamp: unset !important; }
-  :root.market-drawer.market-full .upgrade-group #upgrade-market .game-card:not(:hover):not(:focus):not(:focus-within) .card-name { font-size: var(--name-fs, 14px) !important; }
-  /* An effect too long for the card even at its smallest is left to the raised card (kept for
-     screen readers), and a picture with almost no height left is left out (card-feel.js). */
-  :root.market-drawer.market-full :is(.market-cards #market-row, .upgrade-group #upgrade-market) > .game-card.rules-tucked:not(:hover):not(:focus):not(:focus-within) > :is(.card-icons, .card-effect) {
-    position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; margin: 0 !important;
-  }
-  :root.market-drawer.market-full :is(.market-cards #market-row, .upgrade-group #upgrade-market) > .game-card.art-tucked:not(:hover):not(:focus):not(:focus-within) > .card-art { display: none !important; }
 }
+
+/* The shared interface's relics are not for sale: the price beside them is Excavate's, so it shows
+   only while you choose a relic (rules #alien-relics), on the table and on a phone. */
+body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]))) .relic-payment { display: none !important; }
 
 /* Beside the whole cards a guidance note fits the strip of map they leave (see fitMarketSheet). */
 :root.market-drawer.market-full .gr-coach:not(.in-dialog):not(.quiet) { width: min(320px, var(--sheet-note-w, 320px)); }

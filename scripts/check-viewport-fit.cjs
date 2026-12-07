@@ -269,13 +269,13 @@ const CASES = [
   // glow, no red anywhere, and each face a whole trade target (on a narrow phone, in the Mat drawer).
   { name: 'resource card: zero, mid, at its limit and a gain cut at the limit', save: cardState(), cardStates: true, guidanceOff: true, devices: true },
   // The market drawer (rulebook #shared-board): closed by default, the map taking its room; the
-  // Market handle opens the side panel (the Supply drawer on phones); your Buy turn shows whole
-  // cards over the map, and Smaller returns the side panel.
+  // Market handle opens the whole cards over the map and the Relics handle the relics' card (each
+  // its own Supply drawer handle on phones); your Buy turn shows the whole cards too.
   { name: 'market closed (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), marketView: 'closed', extraSizes: true, devices: true },
-  { name: 'market side panel (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), click: ['#market-handle', '.phone-drawers [data-drawer="supply"]'], marketView: 'side', extraSizes: true, devices: true },
+  { name: 'market whole cards (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), click: ['#market-handle', '.phone-drawers [data-supply="market"]'], marketView: 'full', extraSizes: true, devices: true },
+  { name: 'relics card (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), click: ['#relics-handle', '.phone-drawers [data-supply="relics"]'], marketView: 'relics', extraSizes: true, devices: true },
   { name: 'buy, whole-card market', save: buyState(chunks[0], { matter: 8, energy: 8, biomass: 8, data: 8 }), marketView: 'full', buyVisible: true, wholeCards: true, extraSizes: true, devices: true },
   { name: 'buy, whole-card market, long names and a long hand', save: (() => { const s = buyState(longNames, { matter: 8, energy: 8, biomass: 8, data: 8 }); s.players[0].hand = fanHand(10).map(key => card(key, { starter: key === 'move' || key === 'construct' })); return s; })(), marketView: 'full', buyVisible: true, wholeCards: true, extraSizes: true, devices: true },
-  { name: 'buy, market shrunk to the side panel', save: buyState(chunks[0]), click: ['#market-size'], marketView: 'side', buyVisible: true },
   { name: 'operations, market panel (shaded)', save: operationsState(['move', 'construct']), click: ['#market-tab', '#market-handle'] },
   ...chunks.map((keys, i) => ({ name: `buy, market ${i + 1}/4 with upgrades`, save: buyState(keys), click: ['#market-tab'], buyVisible: true, extraSizes: i === 0 })),
   // Buy with an empty hand (everything converted or played): the market and Finish Buy must show.
@@ -641,10 +641,10 @@ const MEASURE = `(() => {
       .find(e => !toast.contains(e) && shown(e) && (() => { const r = e.getBoundingClientRect(); return r.width > 1 && r.left < t.right - 1 && r.right > t.left + 1 && r.top < t.bottom - 1 && r.bottom > t.top + 1; })());
     if (under) problems.push('toast covers ' + label(under));
   }
-  if (!phone && !modal && !document.querySelector(':is(#hand-row, .market-cards) .game-card:is(:hover, :focus, :focus-within)')) for (const hex of document.querySelectorAll('.hex')) {
+  if (!phone && !modal && !document.querySelector(':is(#hand-row, .market-cards, .relic-row) .game-card:is(:hover, :focus, :focus-within)')) for (const hex of document.querySelectorAll('.hex')) {
     // The centre and both side edges of every hex must be clickable.
     const r = hex.getBoundingClientRect(), y = r.top + r.height / 2;
-    const blocked = [0.06, 0.5, 0.94].map(f => [r.left + r.width * f, y]).find(([x]) => { const hit = document.elementFromPoint(x, y); return !hit || !hex.contains(hit) && !hit.closest('.sector-popover, .log-panel.open, .trade-drawer.open, #gr-coach, .gr-coach-pointer, .gr-stage, .market-full :is(.market-sheet, #market-panel, #upgrade-group, .market-handles)'); });
+    const blocked = [0.06, 0.5, 0.94].map(f => [r.left + r.width * f, y]).find(([x]) => { const hit = document.elementFromPoint(x, y); return !hit || !hex.contains(hit) && !hit.closest('.sector-popover, .log-panel.open, .trade-drawer.open, #gr-coach, .gr-coach-pointer, .gr-stage, .market-full :is(.market-sheet, #market-panel, #upgrade-group, .market-handles), .market-relics :is(#relics-panel, .market-handles)'); });
     if (blocked) { const hit = document.elementFromPoint(...blocked); problems.push('hex covered at ' + Math.round(blocked[0]) + ',' + Math.round(y) + ' by ' + (hit ? label(hit) : 'nothing')); break; }
   }
   // The map fills the space left to it. On a landscape table it reaches between the left-hand
@@ -675,11 +675,11 @@ const MEASURE = `(() => {
   // Only the table during a game is measured (not a waiting room, nor a shared table's top bar).
   // With the market drawer closed (rulebook #shared-board) the map is limited by the window's
   // height, so the closed market's room shows as felt beside the centred map: that state alone is
-  // not measured (at 1920x1080 an empty 568x736 area, 20% of the window). Nor are the whole cards
-  // over a closed column: the map keeps that same place under their sheet, which covers only the cards.
+  // not measured (at 1920x1080 an empty 568x736 area, 20% of the window). Nor are the market's or
+  // the relics' cards over it: the map keeps that same place under them, and they cover only their cards.
   const tableArea = document.querySelector('.app-shell')?.getBoundingClientRect();
   const drawerClass = name => document.documentElement.classList.contains('market-drawer') && document.documentElement.classList.contains(name);
-  const marketClosed = drawerClass('market-closed') || (drawerClass('market-full') && drawerClass('market-no-column'));
+  const marketClosed = drawerClass('market-closed') || ((drawerClass('market-full') || drawerClass('market-relics')) && drawerClass('market-no-column'));
   if (!phone && !modal && !marketClosed && tableArea?.height && document.querySelector('#galaxy-board .hex') && [1920, 2000].includes(innerWidth) && [1080, 1075].includes(innerHeight) && !document.querySelector('.game-card:is(:hover, :focus, :focus-within), .log-panel.open, .board-stage.map-zoomed')) {
     const pieces = [...document.querySelectorAll('.hex, #hand-row, #prestige-track, .standings-stats, .phase-stepper, .log-panel, #map-legend-corner, .map-tools > :not([hidden]), .relic-row > *, #relics-panel > .section-intro, #market-row > .game-card, #upgrade-market > .game-card, #resource-grid, #hand-row > .game-card, .pile-stats > button, #hand-panel .hand-tools > :not([hidden]), .table-menu-button, .toast, .market-full .market-sheet')].filter(shown).map(e => e.getBoundingClientRect()).filter(r => r.width > 1 && r.height > 1);
     const cell = 8, cols = Math.ceil(innerWidth / cell), rows = Math.ceil(innerHeight / cell), heights = new Array(cols).fill(0);
@@ -1030,11 +1030,11 @@ async function runCase(browser, origin, testCase, viewport) {
     const share = await browser.evaluate(`(() => { let map = 0, all = 0; const card = document.querySelector('#resource-grid.resource-card'), band = card?.checkVisibility() && getComputedStyle(card).position === 'fixed' ? card.getBoundingClientRect().bottom : 0; for (let y = 3; y < innerHeight; y += 6) for (let x = 3; x < innerWidth; x += 6) { if (y < band) continue; all++; const hit = document.elementFromPoint(x, y); if (hit?.closest('.board-map-region') && !hit.closest('.map-tools')) map++; } return map / all; })()`);
     if (share < testCase.mapShare) problems.push(`the map has ${Math.round(share * 100)}% of the screen below any top-edge card (at least ${Math.round(testCase.mapShare * 100)}% expected)`);
   }
-  // The market drawer's state: the table's view (closed, side, full; an upright table has no
-  // whole-card view, so its Buy turn opens the band), or on a phone whether the Supply drawer is open.
+  // The market drawer's state: the table's view (closed, full or relics; an upright table lays the
+  // open one as a band over the map), or on a phone whether the Supply drawer is open.
   if (testCase.marketView) {
-    const got = await browser.evaluate(`(() => { const c = document.documentElement.classList; if (c.contains('market-drawer')) return ['closed', 'side', 'full'].find(v => c.contains('market-' + v)); if (matchMedia('(max-width: 599px), (max-height: 599px)').matches) return document.body.dataset.drawer === 'supply' ? 'open' : 'closed'; return 'band'; })()`);
-    const want = isPhone([width, height]) ? (testCase.marketView === 'closed' ? 'closed' : 'open') : height >= width && testCase.marketView === 'full' ? 'side' : testCase.marketView;
+    const got = await browser.evaluate(`(() => { const c = document.documentElement.classList; if (c.contains('market-drawer')) return ['closed', 'full', 'relics'].find(v => c.contains('market-' + v)); if (matchMedia('(max-width: 599px), (max-height: 599px)').matches) return document.body.dataset.drawer === 'supply' ? 'open' : 'closed'; return 'band'; })()`);
+    const want = isPhone([width, height]) ? (testCase.marketView === 'closed' ? 'closed' : 'open') : testCase.marketView;
     if (got !== want) problems.push(`market drawer: ${got}, expected ${want}`);
   }
   if (testCase.buyVisible) {

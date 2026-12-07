@@ -6970,10 +6970,18 @@ function createGalacticReach(options = {}) {
   // your Operations turn the Hand drawer, once each time the phase changes.
   const phoneLayout = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 599px), (max-height: 599px)').matches;
   let drawerPhase = null;
-  function setDrawer(name) {
+  // The shared interface's phone rail opens the Supply drawer from two handles, Market and Relics
+  // (data-supply), each on its own panel; Max's UI has one, Supply, with the panels' tabs.
+  const railSupply = button => !globalThis.document?.body?.classList?.contains('background-stars') && button?.dataset?.supply;
+  function pressDrawers() {
+    const name = document.body.dataset.drawer, tab = $('.console-tab.active')?.dataset?.tab;
+    $$('.phone-drawers [data-drawer]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.drawer === name && (!railSupply(button) || railSupply(button) === tab))));
+  }
+  function setDrawer(name, supply) {
     if (typeof document === 'undefined' || !document.body?.dataset) return;
     document.body.dataset.drawer = name || '';
-    $$('.phone-drawers [data-drawer]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.drawer === name)));
+    if (name === 'supply' && supply) switchTab(supply);
+    pressDrawers();
   }
   function setupLogCard() {
     const panel = $('.log-panel'), toggle = $('#log-toggle');
@@ -7049,26 +7057,24 @@ function createGalacticReach(options = {}) {
     showMarket();
   }
 
-  // The market drawer (rules #shared-board). The supply (the relics, the market and the Upgrades)
-  // is closed by default and the map takes its room; the Market handle on the table's right edge
-  // opens it as the side panel and closes it again, and that choice stays until you change it. Your
-  // Buy turn brings the market forward as whole cards over the map (Smaller and the handle still
-  // shrink or close it), and when the turn ends it is back as you left it. A task outside your Buy
-  // turn that needs the supply (choosing a relic for Excavate, a note about a supply card) opens
-  // it while the task lasts, unless you close it yourself. On a phone the same rules move the
-  // Supply drawer.
-  const MARKET_VIEWS = ['closed', 'side', 'full'], MARKET_PREF = 'galactic-reach-market-view', MARKET_MOVE_MS = 200;
-  let marketPref = 'closed', marketBuyKey = null, marketBuyView = null, marketShown = null, marketColumn = 'closed', marketStep = 0;
+  // The market drawer (rules #shared-board). The supply is closed by default. Two handles on the
+  // table's right edge open it as a card laid over the map, which never moves or resizes the map:
+  // Market shows the market and the Upgrades as whole cards ('full'), Relics shows the face-up
+  // relics and what they do ('relics'). The choice stays until you change it. Your Buy turn brings
+  // the market forward (the handle still closes it), and when the turn ends it is back as you left
+  // it. A task outside your Buy turn that needs the supply (choosing a relic for Excavate, a note
+  // about a supply card) opens it while the task lasts, unless you close it yourself. On an upright
+  // table each card is a band laid over the foot of the map (market-drawer.css). On a phone the same
+  // rules move the Market and Relics drawers.
+  const MARKET_VIEWS = ['closed', 'full', 'relics'], MARKET_SHEETS = ['full', 'relics'], MARKET_PREF = 'galactic-reach-market-view', MARKET_MOVE_MS = 200;
+  let marketPref = 'closed', marketBuyKey = null, marketBuyView = null, marketShown = null, marketStep = 0;
   let phoneMarket = null, phoneMarketFrom = '';
   const marketNeeds = new Map(), marketDeclined = new Set();
   if (!headless && typeof window !== 'undefined') try { const saved = window.localStorage?.getItem(MARKET_PREF); if (MARKET_VIEWS.includes(saved)) marketPref = saved; } catch { /* storage blocked: closed */ }
   const marketDrawerOn = () => !headless && typeof window !== 'undefined' && !!document.documentElement?.classList && tableLayout()
     && !globalThis.document?.body?.classList?.contains('background-stars');
-  // An upright table (an iPad held upright) has the supply as a band under the map: open or closed,
-  // with no whole-card sheet, so the Buy turn opens the band.
-  const marketUpright = () => typeof window !== 'undefined' && !window.matchMedia?.('(orientation: landscape)').matches;
   const myBuyTurn = () => !replayMode && state.winner === null && state.phase === 'buy' && state.activePlayer === ME;
-  // need: 'relics' (only the side panel shows the relics), 'market' (any open view) or null (done).
+  // need: 'relics' (the Relics card), 'market' (the market) or null (done).
   function needMarket(reason, need) {
     if (!need) { if (marketNeeds.delete(reason) | marketDeclined.delete(reason)) showMarket(); return; }
     if (marketDeclined.has(reason) || marketNeeds.get(reason) === need) return;
@@ -7080,9 +7086,9 @@ function createGalacticReach(options = {}) {
     if (key !== marketBuyKey) { marketBuyKey = key; marketBuyView = key ? 'full' : null; }
     let view = key ? marketBuyView : marketPref;
     const needs = [...marketNeeds.values()];
-    if (needs.includes('relics')) view = 'side';
-    else if (needs.includes('market') && view === 'closed') view = 'side';
-    return view === 'full' && marketUpright() ? 'side' : view;
+    if (needs.includes('relics')) view = 'relics';
+    else if (needs.includes('market') && view !== 'full') view = 'full';
+    return view;
   }
   // The player's own choice: it outranks any task's need until that task is over.
   function chooseMarketView(view) {
@@ -7093,21 +7099,20 @@ function createGalacticReach(options = {}) {
     showMarket();
   }
   function labelMarketHandles(view) {
-    const handle = $('#market-handle'), size = $('#market-size');
-    if (!handle?.setAttribute || !size) return;
-    const open = view !== 'closed';
-    handle.setAttribute('aria-expanded', String(open));
-    handle.setAttribute('aria-label', open ? 'Close the market' : 'Open the market');
-    handle.title = open ? 'Close the market' : marketBuyKey ? 'Open the market: your Buy turn' : 'Open the market';
+    const handle = $('#market-handle'), relics = $('#relics-handle');
+    if (!handle?.setAttribute || !relics?.setAttribute) return;
+    const market = view === 'full';
+    handle.setAttribute('aria-expanded', String(market));
+    handle.setAttribute('aria-label', market ? 'Close the market' : 'Open the market');
+    handle.title = market ? 'Close the market' : marketBuyKey ? 'Open the market: your Buy turn' : 'Open the market';
     handle.dataset.buying = String(Boolean(marketBuyKey));
-    size.hidden = !open || marketUpright();
+    relics.setAttribute('aria-expanded', String(view === 'relics'));
+    relics.setAttribute('aria-label', view === 'relics' ? 'Close the relics' : 'Open the relics');
+    relics.title = view === 'relics' ? 'Close the relics' : 'Open the relics: what each one does';
     const gallery=$('#market-gallery');
-    if(gallery)gallery.hidden=!open;
-    size.firstElementChild.textContent = view === 'full' ? 'Smaller' : 'Larger';
-    size.setAttribute('aria-label', view === 'full' ? 'Smaller market: the side panel' : 'Larger market: whole cards');
+    if(gallery)gallery.hidden=!market;
   }
-  // A column that opens or closes starts its extra width afresh; the whole-card sheet keeps the column under it as it is.
-  function refitMarketTable(columnChanged = true) { if (columnChanged) supplyExtra = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); }
+  function refitMarketTable() { supplyExtra = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); }
   function showMarket() {
     if (typeof document === 'undefined' || !document.documentElement?.classList || !document.body?.classList) return;
     if (phoneLayout()) followMarketOnPhone();
@@ -7116,12 +7121,12 @@ function createGalacticReach(options = {}) {
       if (handles) handles.hidden = true;
       if (!root.classList.contains('market-drawer')) return;
       clearTimeout(marketStep);
-      root.classList.remove('market-drawer', 'market-closed', 'market-side', 'market-full', 'market-in', 'market-out', 'market-moving', 'market-no-column');
-      marketShown = null; marketColumn = 'closed';
+      root.classList.remove('market-drawer', 'market-closed', 'market-full', 'market-relics', 'market-in', 'market-out', 'market-moving', 'market-no-column');
+      marketShown = null;
       refitMarketTable();
       return;
     }
-    root.classList.add('market-drawer');
+    root.classList.add('market-drawer', 'market-no-column');
     if (handles) handles.hidden = false;
     const view = marketTarget();
     labelMarketHandles(view);
@@ -7130,14 +7135,11 @@ function createGalacticReach(options = {}) {
     marketShown = view;
     clearTimeout(marketStep);
     root.classList.remove('market-in', 'market-out');
-    // The whole cards lie over the map, so the column under them (and the map) stays as it was.
+    // The cards lie over the map, so the map stays where it is (fitMap).
     const place = next => {
-      root.classList.remove('market-closed', 'market-side', 'market-full');
+      root.classList.remove('market-closed', 'market-full', 'market-relics');
       root.classList.add(`market-${next}`);
-      const columnChanged = next !== 'full' && next !== marketColumn;
-      if (next !== 'full') marketColumn = next;
-      root.classList.toggle('market-no-column', marketColumn === 'closed');
-      refitMarketTable(columnChanged);
+      fitMarket(); stackLeft(); fitMap(); settleFit();
     };
     // Notes and the guide wait for this: nothing on the table is placed against a moving panel.
     const settled = () => { root.classList.remove('market-moving', 'market-in', 'market-out'); window.dispatchEvent(new Event('gr-market-settled')); };
@@ -7158,8 +7160,8 @@ function createGalacticReach(options = {}) {
     requestAnimationFrame(() => root.classList.remove('market-in'));
     marketStep = setTimeout(settled, MARKET_MOVE_MS + 34);
   }
-  // Phones: your Buy turn opens the Supply drawer on the market and its end returns the drawer you
-  // had; a task that needs the supply opens it the same way.
+  // Phones: your Buy turn opens the Market drawer and its end returns the drawer you had; a task
+  // that needs the supply opens the Market or Relics drawer the same way.
   function followMarketOnPhone() {
     if (replayMode) return;
     const needs = [...marketNeeds.values()], want = myBuyTurn() ? 'buy' : needs.length ? needs.includes('relics') ? 'relics' : 'market' : null;
@@ -7170,8 +7172,7 @@ function createGalacticReach(options = {}) {
     document.body.classList.toggle('phone-buy', want === 'buy');
     if (want) {
       if (!was) phoneMarketFrom = document.body.dataset.drawer || '';
-      setDrawer('supply');
-      switchTab(want === 'relics' ? 'relics' : 'market');
+      setDrawer('supply', want === 'relics' ? 'relics' : 'market');
     } else if (document.body.dataset.drawer === 'supply') setDrawer(phoneMarketFrom);
   }
   // A note about a part in a closed drawer (your mat, the score track, the comms log) opens that
@@ -7189,15 +7190,16 @@ function createGalacticReach(options = {}) {
     } else if (drawerNeedFrom !== null) { setDrawer(drawerNeedFrom); drawerNeedFrom = null; }
   }
   function setupMarketDrawer() {
-    const handle = $('#market-handle'), size = $('#market-size');
-    if (!handle?.addEventListener || !size?.addEventListener || typeof document === 'undefined') return;
-    handle.addEventListener('click', () => chooseMarketView(marketShown === 'closed' ? (marketBuyKey ? 'full' : 'side') : 'closed'));
-    size.addEventListener('click', () => chooseMarketView(marketShown === 'full' ? 'side' : 'full'));
+    const handle = $('#market-handle'), relics = $('#relics-handle');
+    if (!handle?.addEventListener || !relics?.addEventListener || typeof document === 'undefined') return;
+    handle.addEventListener('click', () => chooseMarketView(marketShown === 'full' ? 'closed' : 'full'));
+    relics.addEventListener('click', () => chooseMarketView(marketShown === 'relics' ? 'closed' : 'relics'));
     // Escape from inside the open market (or on its handles) closes it and returns to the handle.
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !marketShown || marketShown === 'closed' || document.querySelector?.('dialog[open]')) return;
       if (!event.target?.closest?.('#relics-panel, #market-panel, #upgrade-group, #market-handles')) return;
-      chooseMarketView('closed'); handle.focus?.();
+      const opener = marketShown === 'relics' ? relics : handle;
+      chooseMarketView('closed'); opener.focus?.();
     });
     // On a phone, choosing another drawer is the player's own choice too.
     $$('.phone-drawers [data-drawer]').forEach(button => button.addEventListener('click', () => {
@@ -7351,10 +7353,10 @@ function createGalacticReach(options = {}) {
     const root = document.documentElement, region = $('.board-map-region'), board = $('#galaxy-board');
     const landscape = mapFitsTable();
     if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); return; }
-    // The market's whole cards lie over the map: it keeps the place it has beside the column under
-    // them (see showMarket), fitted once for that column at the table's current size.
-    const sheet = root.classList.contains('market-drawer') && root.classList.contains('market-full');
-    const fitKey = r => `${marketColumn}:${Math.round(r.width)}x${Math.round(r.height)}`;
+    // The market's and the relics' cards lie over the map: it keeps the place it has (see
+    // showMarket), fitted once at the table's current size.
+    const sheet = root.classList.contains('market-drawer') && MARKET_SHEETS.some(view => root.classList.contains(`market-${view}`));
+    const fitKey = r => `${Math.round(r.width)}x${Math.round(r.height)}`;
     if (sheet && mapFitFor === fitKey(region.getBoundingClientRect())) return;
     const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1;
     const box = region.getBoundingClientRect(), b = board.getBoundingClientRect();
@@ -7379,17 +7381,13 @@ function createGalacticReach(options = {}) {
     // The board is centred and symmetric in the middle of the screen, in both interfaces (#220), and
     // grows until either side meets a panel. With the market drawer (see showMarket) its centre is
     // the window's; Max's table has no drawer, and its map region is already the table's middle.
-    // Only an open supply column, which takes the table's right-hand side, has the map lie against
-    // it. A map shorter than its space may also slide up or down (centred first) so its empty
-    // corners take the panels above and below.
-    const drawer = root.classList.contains('market-drawer'), closed = drawer && marketColumn === 'closed';
-    // Willem's UI keeps your resources at the right edge of the map's column: an open supply column's
-    // map lies against them instead.
-    const against = () => { const card = drawer && !closed ? resourceColumn() : null; return card ? Math.min(box.right, card.left - gap) : box.right; };
-    let right = against();
+    // The drawer never takes a column, so the board never lies against one. A map shorter than its
+    // space may also slide up or down (centred first) so its empty corners take the panels above
+    // and below.
+    const drawer = root.classList.contains('market-drawer');
     const fits = (blocks, width) => {
       const slack = box.height - width * ratio, tops = [slack / 2, ...Array.from({ length: 33 }, (_, i) => slack * i / 32)];
-      const left = !drawer ? box.left + (box.width - width) / 2 : closed ? (root.clientWidth - width) / 2 : right - width;
+      const left = drawer ? (root.clientWidth - width) / 2 : box.left + (box.width - width) / 2;
       const dy = tops.find(dy => clear(blocks, width, box.top + dy, left));
       return dy === undefined ? undefined : { dy, dx: left - box.left };
     };
@@ -7402,16 +7400,14 @@ function createGalacticReach(options = {}) {
     // final one, and the card's own size never feeds back into it (sizeResourceCard).
     if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(Math.max(...hexes.map(([, top, , bottom]) => bottom - top)) * open / zoom); }
     // A new card size moves the card and resizes the star in the map tools (styles.css): measure them again.
-    fixed = fixedBlocks(); right = against();
+    fixed = fixedBlocks();
     const blocks = [...fixed, ...[...document.querySelectorAll('#hand-row, #resource-grid, #hand-panel .hand-tools > :not([hidden])')].map(e => rect(e)).filter(Boolean)];
     const width = widest(blocks);
-    if (!width) { ['--map-w', '--map-top', '--map-left', '--map-right'].forEach(name => root.style.removeProperty(name)); return; }
+    if (!width) { ['--map-w', '--map-top', '--map-left'].forEach(name => root.style.removeProperty(name)); return; }
     const place = fits(blocks, width);
     root.style.setProperty('--map-w', `${Math.floor(width / zoom)}px`);
     root.style.setProperty('--map-top', `${Math.floor(place.dy / zoom)}px`);
-    if (closed) root.style.setProperty('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
-    // Beside an open supply column the map lies at its region's right edge, or left of your resources.
-    if (drawer && !closed && right < box.right) root.style.setProperty('--map-right', `${Math.ceil((box.right - right) / zoom)}px`); else root.style.removeProperty('--map-right');
+    if (drawer) root.style.setProperty('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
     fitMapFrom = b.width;
     mapFitFor = fitKey(box);
   }
@@ -7430,7 +7426,7 @@ function createGalacticReach(options = {}) {
   let supplyExtra = 0, supplyRoom = 0;
   function balanceSupply() {
     if (typeof window === 'undefined' || !document.documentElement?.style || !tableLayout() || !window.matchMedia?.('(orientation: landscape)').matches || $('.board-stage.map-zoomed')) return;
-    if (document.documentElement.classList.contains('market-drawer') && marketColumn !== 'side') return;
+    if (document.documentElement.classList.contains('market-drawer')) return;
     const board = $('#galaxy-board')?.getBoundingClientRect?.();
     if (!board?.width) return;
     const zoom = Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1;
@@ -7455,15 +7451,14 @@ function createGalacticReach(options = {}) {
     if (height < 200) return;
     const cardH = Math.floor((height - (SUPPLY_ROWS - 1) * CARD_GAP) / SUPPLY_ROWS), baseW = Math.max(Math.floor(cardH * 63 / 88), CARD_MIN_W, Math.ceil(CARD_TEXT_AREA / cardH));
     supplyRoom = Math.max(0, Math.floor(cardH * 1.5) - baseW);
-    // The market drawer (see showMarket): closed, the supply has no column; its whole cards lie on
-    // a sheet over the map, and the column under the sheet keeps the width it had.
-    const drawer = root.classList.contains('market-drawer'), full = drawer && root.classList.contains('market-full');
-    if (!drawer || marketColumn === 'side') supplyExtra = Math.min(supplyExtra, supplyRoom); else supplyExtra = 0;
+    // The market drawer (see showMarket): the supply has no column; its cards lie on a sheet over the map.
+    const drawer = root.classList.contains('market-drawer'), sheet = drawer && MARKET_SHEETS.some(view => root.classList.contains(`market-${view}`));
+    if (!drawer) supplyExtra = Math.min(supplyExtra, supplyRoom); else supplyExtra = 0;
     const cardW = baseW + supplyExtra;
     root.style.setProperty('--card-h', `${cardH}px`);
     root.style.setProperty('--card-w', `${cardW}px`);
-    root.style.setProperty('--supply-w', drawer && marketColumn === 'closed' ? '0px' : `${cardW * 3 + CARD_GAP * 2}px`);
-    if (full) fitMarketSheet(box.width / zoom, height);
+    root.style.setProperty('--supply-w', drawer ? '0px' : `${cardW * 3 + CARD_GAP * 2}px`);
+    if (sheet) fitMarketSheet(box.width / zoom, height);
   }
   // The whole-card sheet: the market's three rows of three cards in real card proportions (63:88)
   // as tall as the column allows, the Upgrades in two columns beside them; on a narrower table the
@@ -7505,6 +7500,9 @@ function createGalacticReach(options = {}) {
     const row = $('#market-row'), root = document.documentElement;
     if (!row?.getBoundingClientRect || !tableLayout()) { row?.style?.removeProperty?.('--mrow-h'); return; }
     const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = row.getBoundingClientRect();
+    // The market drawer's band lies above the Upgrades (market-drawer.css).
+    const upgrades = $('#upgrade-group')?.getBoundingClientRect?.();
+    root.style.setProperty('--upgrade-h', `${Math.ceil((upgrades?.height || 0) / zoom)}px`);
     const panel = row.closest('#market-panel')?.getBoundingClientRect() || box;
     const height = (panel.bottom - box.top) / zoom - 2, gap = 5;
     if (height < 60) return;
@@ -7592,6 +7590,7 @@ function createGalacticReach(options = {}) {
     if (name==='hand' || name==='trade' || name==='fleet') name='market';
     $$('.console-tab[data-tab]').forEach(tab=>{const active=tab.dataset.tab===name;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;});
     $$('.tab-panel').forEach(panel=>{const active=panel.dataset.panel===name;panel.classList.toggle('active',active);panel.hidden=!active;});
+    if(typeof document!=='undefined'&&document.body?.dataset)pressDrawers();
   }
 
   function positionSectorScan() {
@@ -7910,7 +7909,7 @@ function createGalacticReach(options = {}) {
       });
     });
     // On a phone the map fills the screen and the rest of the table slides up in drawers.
-    $$('.phone-drawers [data-drawer]').forEach(button=>button.addEventListener('click',()=>setDrawer(document.body.dataset.drawer===button.dataset.drawer?'':button.dataset.drawer)));
+    $$('.phone-drawers [data-drawer]').forEach(button=>button.addEventListener('click',()=>setDrawer(button.getAttribute('aria-pressed')==='true'?'':button.dataset.drawer,railSupply(button))));
     setDrawer(phoneMarket ? 'supply' : 'hand');
     // At the table the bank lies open at the foot of the comms feed; its heading is a label.
     const bankTools=$('#resource-tools'), bankLabel=bankTools?.querySelector('summary');
