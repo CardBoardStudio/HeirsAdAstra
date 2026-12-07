@@ -16,7 +16,15 @@
 //! by itself (begin a round, produce, pass the turn on, clean up and draw); a
 //! command is a decision on a turn that names no hex (End turn, Pass & buy, Finish
 //! Buy, and Hourglass of Two Suns, a relic played as an action).
-use crate::{Building, Card, Cost, Phase, Play, Resources, Targets, Unit};
+//!
+//! Battles add two more. A battle's steps are in the battles chapter (begin, escapes,
+//! volleys, losses, the end and a decisive victory); a decision is what a side
+//! chooses in a battle (escape, stay, commit a tactic); and each tactic is a rule of
+//! its own, quoting its `{attack}`, `{shield}`, `{copies}` and `{prestige}`.
+use crate::{
+    Building, Card, Chapter, Choice, Cost, Game, Hex, Outcome, Phase, PieceKind, Play, Resources,
+    Role, Stage, Tactic, Targets, Then, Unit,
+};
 
 crate::numbers! {
     /// Most Settlers one faction may have on the map.
@@ -65,6 +73,30 @@ crate::numbers! {
     bonus_turns = 2;
     /// Cards a bonus turn may play. Ordinary turns have no limit.
     bonus_turn_limit = 1;
+    /// Hits a Fleet deals each volley.
+    fleet_attack = 3;
+    /// Hits that destroy a Fleet.
+    fleet_hull = 7;
+    /// Hits a Settler deals each volley.
+    settler_attack = 1;
+    /// Hits that destroy an attacking Settler.
+    settler_hull = 2;
+    /// Hits that destroy a defending Settler.
+    settler_defending_hull = 4;
+    /// Hits an Explorer deals each volley.
+    explorer_attack = 1;
+    /// Hits that destroy an Explorer.
+    explorer_hull = 1;
+    /// Hits a defending Shipyard deals each volley.
+    shipyard_attack = 3;
+    /// Hits that destroy a Shipyard.
+    shipyard_hull = 3;
+    /// Most volleys in one battle.
+    volleys = 3;
+    /// Energy each Explorer pays to escape a battle.
+    escape_cost = 1;
+    /// Permanent Prestige a decisive victory scores.
+    victory_prestige = 1;
 }
 
 crate::steps! {
@@ -164,6 +196,198 @@ crate::steps! {
             g.round.number += 1;
             g.round.first_player = g.seat_after(g.round.first_player);
             g.run(StepKind::Round);
+        },
+    }
+
+    /// A battle. A battle starts when units end a move on a hostile hex, when a Move
+    /// with no movement is played on one, or when a unit is commissioned at a
+    /// Shipyard with enemy ships on it. The faction that arrived attacks; the faction
+    /// there defends. A commissioned unit attacks with your other units there. All
+    /// your units on the hex attack, not only those the Move took. If more than one
+    /// other faction is on the hex, only one defends: the one in the earliest seat
+    /// with units there or, with none, the Shipyard's owner. Any other faction's
+    /// Shipyard sits the battle out. Play
+    /// stops, even on another faction's turn, until the battle is over. Finish the
+    /// battle before completing the action that started it: a Move ends the turn; a
+    /// Construct counts as one action, and your turn goes on as after any other
+    /// order.
+    ///
+    /// Units fight as pieces, each with its attack and hull: a Fleet has
+    /// {fleet_attack} attack and {fleet_hull} hull, a Settler {settler_attack} and
+    /// {settler_hull}, or {settler_defending_hull} hull while defending, an Explorer
+    /// {explorer_attack} and {explorer_hull}. A defending Shipyard fights too, with
+    /// {shipyard_attack} attack and {shipyard_hull} hull; your own Shipyard sits out
+    /// an attack you make from it. Each side holds its tactics: the basic ones, plus
+    /// one for each military card its faction owns. Then come the escapes.
+    Battle {
+        section: "combat",
+        chapter: Chapter::Battles,
+        effect: |g| {
+            g.muster(Role::Attacker);
+            g.muster(Role::Defender);
+            g.run(StepKind::Escapes);
+        },
+    }
+
+    /// Escapes. Before the first volley, the attacker and then the defender may
+    /// escape with Explorers; a side is asked only when an escape is open to it. If
+    /// either side then has no pieces left, the battle ends without a volley: if
+    /// every defender escapes and no defending Shipyard remains, the attacker takes
+    /// the hex. Otherwise the volleys begin.
+    Escapes {
+        section: "explorer-escape",
+        chapter: Chapter::Battles,
+        effect: |g| {
+            if g.side_gone() {
+                g.run(StepKind::BattleEnd);
+                return;
+            }
+            for role in Role::BOTH {
+                if !g.battle().side(role).escape_done && g.escape_routes(role).is_empty() {
+                    g.battle_mut().side_mut(role).escape_done = true;
+                }
+                if !g.battle().side(role).escape_done {
+                    return;
+                }
+            }
+            g.battle_mut().stage = Stage::Volleys;
+        },
+    }
+
+    /// A volley. A battle is up to {volleys} volleys. Once both sides have committed
+    /// a tactic, both are revealed and set aside for the rest of the battle. Each
+    /// side deals damage: the attack of all its surviving pieces, plus its tactic's
+    /// hits, minus the opponent's shields, never below zero. Both deal it at the same
+    /// time, with the pieces alive at the start of the volley.
+    ///
+    /// Hits land on Fleets first, then Settlers, then Explorers, then a Shipyard;
+    /// within a kind, on the piece with the least hull left. Damage stays on pieces
+    /// between volleys, and survivors repair fully after the battle. The battle ends
+    /// when either side has no pieces left, or after the last volley.
+    Volley {
+        section: "combat-tactics",
+        chapter: Chapter::Battles,
+        effect: |g| {
+            let [attacking, defending] = Role::BOTH.map(|role| {
+                let tactic = g.reveal(role);
+                g.rules.tactic(tactic).clone()
+            });
+            let deals = |g: &Game, role, own: &Tactic, other: &Tactic| {
+                let shields = if own.pierce { 0 } else { other.shield };
+                (g.attack(role) + own.attack).saturating_sub(shields)
+            };
+            // Both sides deal damage at once, from the pieces alive before either lands.
+            let by_attacker = deals(g, Role::Attacker, &attacking, &defending);
+            let by_defender = deals(g, Role::Defender, &defending, &attacking);
+            g.hit(Role::Defender, by_attacker);
+            g.hit(Role::Attacker, by_defender);
+            g.run(StepKind::Losses);
+            g.battle_mut().volleys += 1;
+            if g.side_gone() || g.battle().volleys >= g.n().volleys {
+                g.run(StepKind::BattleEnd);
+            }
+        },
+    }
+
+    /// Losses. A piece whose damage reaches its hull is destroyed, and its unit
+    /// leaves the map. Destroying a Shipyard is the only way a battle changes who
+    /// owns a hex: remove it and clear its hex's owner, even if both sides were wiped
+    /// out. The former owner stops producing there, and anyone meeting the normal
+    /// requirements may build there again. The Colony and the hexes around it keep
+    /// their owners, and a damaged Shipyard that survives keeps its owner.
+    Losses {
+        section: "destroyed-shipyards",
+        chapter: Chapter::Battles,
+        effect: |g| {
+            let hex = g.battle().hex;
+            for role in Role::BOTH {
+                if g.remove_destroyed(role) {
+                    let site = g.sites.get_mut(&hex).expect("a Shipyard stands on a site");
+                    site.building = None;
+                    site.owner = None;
+                }
+            }
+        },
+    }
+
+    /// The end of a battle. If attackers and defenders both survive the last volley,
+    /// the attackers must retreat to an adjacent hex free of enemy ships and
+    /// Shipyards, their starting hex if possible. If it is not, they take the first
+    /// such hex going anticlockwise round the battle hex, starting from the hex to
+    /// its right. The whole surviving group goes together, so at most
+    /// {fleets_per_hex} of your Fleets may end up on that hex.
+    /// If there is no such hex, they are destroyed. No side ever retreats for being
+    /// weaker. A retreat is not a Move, but it still surveys a world or moon it
+    /// reaches. Then a decisive victory is scored, and the battle is over.
+    BattleEnd {
+        section: "combat",
+        chapter: Chapter::Battles,
+        effect: |g| {
+            g.run(StepKind::Losses);
+            let battle = g.battle();
+            let (hex, origin, attacker) = (battle.hex, battle.origin, battle.attacker.seat);
+            let survivors = g.units(hex, attacker);
+            let outcome = if survivors.total() == 0 {
+                Outcome::AttackersGone
+            } else if !battle.defender.alive() {
+                Outcome::AttackerWon
+            } else {
+                let n = g.n();
+                let open = |to: Hex| {
+                    hex.neighbours().contains(&to)
+                        && to.on_board(n.board_radius)
+                        && !g.hostile(to, attacker)
+                        && g.units(to, attacker).fleet + survivors.fleet <= n.fleets_per_hex
+                };
+                let retreat = Some(origin)
+                    .filter(|&to| open(to))
+                    .or_else(|| hex.neighbours().into_iter().find(|&to| open(to)));
+                match retreat {
+                    Some(to) => {
+                        g.retreat(attacker, hex, to);
+                        Outcome::Retreated(to)
+                    }
+                    None => {
+                        g.destroy(Role::Attacker);
+                        g.run(StepKind::Losses);
+                        Outcome::Destroyed
+                    }
+                }
+            };
+            g.run(StepKind::DecisiveVictory);
+            g.end_battle(outcome);
+        },
+    }
+
+    /// A decisive victory. Your side scores {victory_prestige} permanent Prestige
+    /// when it survives the battle and destroys every opposing unit that took part,
+    /// at least one of them a Fleet, and none escaped or retreated. Opposing
+    /// survivors destroyed because they could not retreat count as destroyed.
+    /// Attacker or defender can earn it, at most once per battle; nobody does if both
+    /// sides are wiped out. Destroying only Settlers, Explorers or a Shipyard scores
+    /// nothing. A tactic that scores Prestige in a decisive victory, such as Victory
+    /// Doctrine, scores it for each time the winner played it.
+    DecisiveVictory {
+        section: "combat",
+        chapter: Chapter::Battles,
+        effect: |g| {
+            let battle = g.battle();
+            let winner = match (battle.attacker.alive(), battle.defender.alive()) {
+                (true, false) => Role::Attacker,
+                (false, true) => Role::Defender,
+                _ => return,
+            };
+            let loser = battle.side(winner.other());
+            let lost_a_fleet = loser.pieces.iter().any(|p| p.kind == PieceKind::Fleet);
+            if !lost_a_fleet || loser.escaped > 0 {
+                return;
+            }
+            let side = battle.side(winner);
+            let seat = side.seat;
+            let prestige: u32 = side.played.iter().map(|&t| g.rules.tactic(t).prestige).sum();
+            g.battle_mut().decisive = Some(seat);
+            g.players[seat].combat_victories += 1;
+            g.players[seat].card_prestige += prestige;
         },
     }
 }
@@ -370,9 +594,10 @@ crate::orders! {
     /// {fleets_per_hex} of your Fleets may share the hex where it stops.
     ///
     /// Ending a move on a world or moon surveys it for everyone. Movement must be
-    /// your turn's only action: play it first, and your turn ends after it. You
-    /// cannot move after any other order on that turn. A turn without a Move may
-    /// give any number of other orders, as your cards and resources allow.
+    /// your turn's only action: play it first, and your turn ends after it and any
+    /// battle it starts. You cannot move after any other order on that turn. A turn
+    /// without a Move may give any number of other orders, as your cards and
+    /// resources allow.
     Move {
         section: "movement",
         card: Card::Move,
@@ -394,8 +619,151 @@ crate::orders! {
             let group = group.expect("a Move names its group");
             g.relocate(seat, group, hex);
             g.survey(hex, seat);
-            g.attack_if_hostile(hex, seat);
-            g.end_turn();
+            g.attack_if_hostile(hex, seat, group.from);
+            g.complete(Then::EndTurn);
         },
+    }
+}
+
+crate::decisions! {
+    /// Escape. In the escapes, a side may move some or all of its Explorers to one
+    /// adjacent hex on the map free of enemy ships and Shipyards, paying
+    /// {escape_cost} Energy per Explorer. Explorers do not use the places of the
+    /// {fleets_per_hex} Fleets a hex may hold. Ships left behind fight. Without the
+    /// Energy or a safe hex, your Explorers stay. This is the only paid escape. It
+    /// is not a Move, but it still surveys a world or moon it reaches.
+    Escape {
+        section: "explorer-escape",
+        options: |g, seat| match g.deciding(seat, Stage::Escapes) {
+            Some(role) => g.escape_routes(role),
+            None => vec![],
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Escape { to, explorers } = choice {
+                g.escape(seat, to, explorers);
+            }
+            g.done_escaping(seat);
+        },
+    }
+
+    /// Stay. A side that could escape may instead keep all its Explorers in the
+    /// battle.
+    Stay {
+        section: "explorer-escape",
+        options: |g, seat| match g.deciding(seat, Stage::Escapes) {
+            Some(_) => vec![Choice::Stay],
+            None => vec![],
+        },
+        effect: |g, seat, _| g.done_escaping(seat),
+    }
+
+    /// Commit a tactic. Before each volley, each side privately commits one of the
+    /// tactics it still holds, the attacker first. You can see whether your opponent
+    /// has committed, never what. Each tactic can be used once per battle, and all
+    /// return for the next battle. Any piece type can use any tactic. Each military
+    /// card you own is one more tactic in every battle. Once both have committed,
+    /// the volley is fought.
+    Commit {
+        section: "combat-tactics",
+        options: |g, seat| match g.deciding(seat, Stage::Volleys) {
+            Some(role) => g.tactics_left(role).into_iter().map(Choice::Commit).collect(),
+            None => vec![],
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Commit(tactic) = choice {
+                g.commit(seat, tactic);
+            }
+            if g.both_committed() {
+                g.run(StepKind::Volley);
+            }
+        },
+    }
+}
+
+crate::tactics! {
+    /// Concentrated Fire. +{attack} hit. Every side holds {copies} in every battle.
+    ConcentratedFire {
+        section: "military-deck",
+        copies: 2,
+        attack: 1,
+        shield: 0,
+    }
+
+    /// Defensive Screen. Prevent {shield} hits. Every side holds {copies} in every
+    /// battle.
+    DefensiveScreen {
+        section: "military-deck",
+        copies: 2,
+        attack: 0,
+        shield: 2,
+    }
+
+    /// Rail Battery, a military card. +{attack} hits this volley.
+    RailBattery {
+        section: "cards",
+        attack: 2,
+        shield: 0,
+    }
+
+    /// Deflector Grid, a military card. Prevent {shield} hits this volley.
+    DeflectorGrid {
+        section: "cards",
+        attack: 0,
+        shield: 3,
+    }
+
+    /// Flak Screen, a military card. +{attack} hit and prevent {shield} hits this
+    /// volley.
+    FlakScreen {
+        section: "cards",
+        attack: 1,
+        shield: 2,
+    }
+
+    /// Torpedo Spread, a military card. +{attack} hits this volley.
+    TorpedoSpread {
+        section: "cards",
+        attack: 3,
+        shield: 0,
+    }
+
+    /// Hardlight Bulwark, a military card. Prevent {shield} hits this volley.
+    HardlightBulwark {
+        section: "cards",
+        attack: 0,
+        shield: 5,
+    }
+
+    /// Phase Lance, a military card. +{attack} hits this volley. The opponent's
+    /// shields prevent none of your hits.
+    PhaseLance {
+        section: "cards",
+        attack: 2,
+        shield: 0,
+        pierce: true,
+    }
+
+    /// Nova Barrage, a military card. +{attack} hits this volley.
+    NovaBarrage {
+        section: "cards",
+        attack: 5,
+        shield: 0,
+    }
+
+    /// Aegis Lattice, a military card. Prevent {shield} hits this volley.
+    AegisLattice {
+        section: "cards",
+        attack: 0,
+        shield: 8,
+    }
+
+    /// Victory Doctrine, a military card. +{attack} hits this volley. If your side
+    /// wins a decisive combat victory against at least one enemy Fleet, gain
+    /// {prestige} more permanent Prestige.
+    VictoryDoctrine {
+        section: "cards",
+        attack: 2,
+        shield: 0,
+        prestige: 2,
     }
 }

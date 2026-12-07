@@ -22,10 +22,13 @@
 //! Shipyard, Commission Settler, Explorer or Fleet, and Move, with the corner portal
 //! and the Operations turn's rule that a Move is its only action. It also covers
 //! rounds and turns: the round's phases, turn order, End turn, Pass & buy, Finish
-//! Buy, the cleanup draw, and Hourglass of Two Suns' bonus turns. And it covers
+//! Buy, the cleanup draw, and Hourglass of Two Suns' bonus turns. It covers
 //! production: what each hex and Harvester yields, the yield of ships on a world,
-//! and each resource's limit. Combat, the market, capacity, scoring and victory are
-//! not ported.
+//! and each resource's limit. And it covers combat: the battle a move or a
+//! commissioned unit starts, Explorer escapes, the tactics (the military deck's
+//! included), volleys and where hits land, the Shipyard's defence and its
+//! destruction, retreats, and decisive victories. Battle relics, the market,
+//! capacity, scoring and victory are not ported.
 
 #[cfg(feature = "adapter")]
 mod adapter;
@@ -34,10 +37,11 @@ mod rulebook;
 pub mod rules;
 
 pub use engine::{
-    Action, Building, Cluster, Game, Group, Phase, Play, Player, Round, Site, Unit, Units,
+    Action, Battle, Building, Choice, Cluster, Commitment, Game, Group, Outcome, Phase, Piece,
+    PieceKind, Play, Player, Report, Role, Round, Side, Site, Stage, Then, Unit, Units,
 };
 pub use rulebook::{fill, render};
-pub use rules::{CommandKind, Numbers, OrderKind, StepKind};
+pub use rules::{CommandKind, DecisionKind, Numbers, OrderKind, StepKind, TacticKind};
 
 /// The JavaScript rules these values were ported from: `galactic-reach/39.44` plus
 /// the unreleased changes on `main` at aad8281 (the dev revision `+dev.11`), which
@@ -425,6 +429,15 @@ impl<K> Rule for Command<K> {
 /// What a step of the round does.
 pub type StepEffect = fn(&mut Game);
 
+/// The part of the printed rulebook a step belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chapter {
+    /// The round and its turns.
+    Rounds,
+    /// A battle, from the moment it starts until it is over.
+    Battles,
+}
+
 /// One rule: a step the table takes by itself, such as Cleanup & draw. Declared with
 /// [`steps!`]; `K` is the step enum that macro declares beside it.
 pub struct Step<K = StepKind> {
@@ -435,6 +448,9 @@ pub struct Step<K = StepKind> {
     pub text: &'static str,
     /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
     pub section: &'static str,
+    /// Where the rulebook prints it: with the round unless the declaration says
+    /// otherwise.
+    pub chapter: Chapter,
     pub effect: StepEffect,
 }
 
@@ -445,6 +461,7 @@ impl<K: Clone> Clone for Step<K> {
             name: self.name,
             text: self.text,
             section: self.section,
+            chapter: self.chapter,
             effect: self.effect,
         }
     }
@@ -473,6 +490,108 @@ impl<K> Rule for Step<K> {
     }
 }
 
+/// What the seat may choose now with a decision, one entry per option.
+pub type Options = fn(&Game, Seat) -> Vec<Choice>;
+/// What the decision does with the option chosen.
+pub type DecisionEffect = fn(&mut Game, Seat, &Choice);
+
+/// One rule: a decision a side makes in a battle, such as committing a tactic.
+/// Declared with [`decisions!`]; `K` is the decision enum that macro declares beside
+/// it.
+pub struct Decision<K = DecisionKind> {
+    pub kind: K,
+    /// The declaration's name, such as `Escape`.
+    pub name: &'static str,
+    /// The doc comment, placeholders and all: the rule's rulebook text.
+    pub text: &'static str,
+    /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
+    pub section: &'static str,
+    pub options: Options,
+    pub effect: DecisionEffect,
+}
+
+impl<K: Clone> Clone for Decision<K> {
+    fn clone(&self) -> Self {
+        Self {
+            kind: self.kind.clone(),
+            name: self.name,
+            text: self.text,
+            section: self.section,
+            options: self.options,
+            effect: self.effect,
+        }
+    }
+}
+
+impl<K: std::fmt::Debug> std::fmt::Debug for Decision<K> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decision")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<K> Rule for Decision<K> {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn text(&self) -> &'static str {
+        self.text
+    }
+    fn section(&self) -> &'static str {
+        self.section
+    }
+    fn own(&self, _: &str) -> Option<String> {
+        None
+    }
+}
+
+/// One rule: a tactic a side may commit for a volley (`MILITARY_CARDS`). Declared
+/// with [`tactics!`]; `K` is the tactic enum that macro declares beside it.
+#[derive(Clone, Debug)]
+pub struct Tactic<K = TacticKind> {
+    pub kind: K,
+    /// The declaration's name, such as `ConcentratedFire`.
+    pub name: &'static str,
+    /// The doc comment, placeholders and all: the rule's rulebook text.
+    pub text: &'static str,
+    /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
+    pub section: &'static str,
+    /// Copies every side holds in every battle. A military card's tactic has none:
+    /// a side holds one for each card of it the faction owns.
+    pub copies: u32,
+    /// Hits it adds to its side's attack.
+    pub attack: u32,
+    /// Hits it prevents of the opponent's.
+    pub shield: u32,
+    /// Whether the opponent's shields prevent none of its side's hits.
+    pub pierce: bool,
+    /// Prestige it scores when played in a decisive victory against a Fleet.
+    pub prestige: u32,
+}
+
+impl<K> Rule for Tactic<K> {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn text(&self) -> &'static str {
+        self.text
+    }
+    fn section(&self) -> &'static str {
+        self.section
+    }
+    fn own(&self, placeholder: &str) -> Option<String> {
+        let value = match placeholder {
+            "copies" => self.copies,
+            "attack" => self.attack,
+            "shield" => self.shield,
+            "prestige" => self.prestige,
+            _ => return None,
+        };
+        Some(value.to_string())
+    }
+}
+
 /// The numbers and rules a [`Game`] plays by. [`Ruleset::standard`] is `rules.rs`;
 /// a test may change a value to see it reach both the engine and the rulebook.
 #[derive(Clone, Debug)]
@@ -481,6 +600,8 @@ pub struct Ruleset {
     pub steps: Vec<Step>,
     pub commands: Vec<Command>,
     pub orders: Vec<Order>,
+    pub decisions: Vec<Decision>,
+    pub tactics: Vec<Tactic>,
 }
 
 impl Ruleset {
@@ -490,7 +611,27 @@ impl Ruleset {
             steps: rules::standard_steps(),
             commands: rules::standard_commands(),
             orders: rules::standard_orders(),
+            decisions: rules::standard_decisions(),
+            tactics: rules::standard_tactics(),
         }
+    }
+    pub fn decision(&self, kind: DecisionKind) -> &Decision {
+        self.decisions
+            .iter()
+            .find(|d| d.kind == kind)
+            .expect("every decision kind is declared")
+    }
+    pub fn tactic(&self, kind: TacticKind) -> &Tactic {
+        self.tactics
+            .iter()
+            .find(|t| t.kind == kind)
+            .expect("every tactic kind is declared")
+    }
+    pub fn tactic_mut(&mut self, kind: TacticKind) -> &mut Tactic {
+        self.tactics
+            .iter_mut()
+            .find(|t| t.kind == kind)
+            .expect("every tactic kind is declared")
     }
     pub fn step(&self, kind: StepKind) -> &Step {
         self.steps
@@ -691,13 +832,26 @@ macro_rules! commands {
     };
 }
 
+/// A step's chapter: the round's unless its declaration names another.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __chapter {
+    () => {
+        $crate::Chapter::Rounds
+    };
+    ($chapter:expr) => {
+        $chapter
+    };
+}
+
 /// Declares the steps the table takes by itself. Each is its doc comment (the
-/// rulebook text), its name, `section` and `effect`. It declares `StepKind` and
-/// `standard_steps()`.
+/// rulebook text), its name, `section`, optionally its `chapter` (the round's unless
+/// it says otherwise) and `effect`. It declares `StepKind` and `standard_steps()`.
 #[macro_export]
 macro_rules! steps {
     ($( $(#[doc = $doc:literal])* $name:ident {
         section: $section:literal,
+        $(chapter: $chapter:expr,)?
         effect: $effect:expr $(,)?
     } )*) => {
         /// The round's steps, one per rule.
@@ -716,7 +870,98 @@ macro_rules! steps {
                     name: stringify!($name),
                     text: concat!($($doc, "\n"),*),
                     section: $section,
+                    chapter: $crate::__chapter!($($chapter)?),
                     effect: $effect,
+                }
+            ),*]
+        }
+        $( $crate::__check_text!("rule", $name, [$($doc),*]); )*
+    };
+}
+
+/// Declares the decisions a side makes in a battle. Each is its doc comment (the
+/// rulebook text), its name, `section`, `options` (what the seat may choose now)
+/// and `effect`. It declares `DecisionKind` and `standard_decisions()`.
+#[macro_export]
+macro_rules! decisions {
+    ($( $(#[doc = $doc:literal])* $name:ident {
+        section: $section:literal,
+        options: $options:expr,
+        effect: $effect:expr $(,)?
+    } )*) => {
+        /// The battle decisions, one per rule.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum DecisionKind {
+            $( $(#[doc = $doc])* $name, )*
+        }
+        impl DecisionKind {
+            pub const ALL: &'static [DecisionKind] = &[$(DecisionKind::$name),*];
+        }
+        /// The decisions as the game plays them.
+        pub fn standard_decisions() -> ::std::vec::Vec<$crate::Decision<DecisionKind>> {
+            ::std::vec![$(
+                $crate::Decision {
+                    kind: DecisionKind::$name,
+                    name: stringify!($name),
+                    text: concat!($($doc, "\n"),*),
+                    section: $section,
+                    options: $options,
+                    effect: $effect,
+                }
+            ),*]
+        }
+        $( $crate::__check_text!("rule", $name, [$($doc),*]); )*
+    };
+}
+
+/// An optional value of a declaration, or its default.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __or {
+    ($default:expr;) => {
+        $default
+    };
+    ($default:expr; $value:expr) => {
+        $value
+    };
+}
+
+/// Declares the tactics. Each is its doc comment (the rulebook text), its name,
+/// `section`, optionally `copies` (held in every battle; none for a military card),
+/// `attack`, `shield`, and optionally `pierce` and `prestige`. It declares
+/// `TacticKind` and `standard_tactics()`; the doc comment may quote `{copies}`,
+/// `{attack}`, `{shield}` and `{prestige}`.
+#[macro_export]
+macro_rules! tactics {
+    ($( $(#[doc = $doc:literal])* $name:ident {
+        section: $section:literal,
+        $(copies: $copies:expr,)?
+        attack: $attack:expr,
+        shield: $shield:expr
+        $(, pierce: $pierce:expr)?
+        $(, prestige: $prestige:expr)? $(,)?
+    } )*) => {
+        /// The tactics, one per rule, in the order a battle lists them.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum TacticKind {
+            $( $(#[doc = $doc])* $name, )*
+        }
+        impl TacticKind {
+            pub const ALL: &'static [TacticKind] = &[$(TacticKind::$name),*];
+        }
+        /// The tactics as the game plays them.
+        pub fn standard_tactics() -> ::std::vec::Vec<$crate::Tactic<TacticKind>> {
+            ::std::vec![$(
+                $crate::Tactic {
+                    kind: TacticKind::$name,
+                    name: stringify!($name),
+                    text: concat!($($doc, "\n"),*),
+                    section: $section,
+                    copies: $crate::__or!(0; $($copies)?),
+                    attack: $attack,
+                    shield: $shield,
+                    pierce: $crate::__or!(false; $($pierce)?),
+                    prestige: $crate::__or!(0; $($prestige)?),
                 }
             ),*]
         }

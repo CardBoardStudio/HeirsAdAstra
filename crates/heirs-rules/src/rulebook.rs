@@ -1,10 +1,10 @@
 //! Prints the rulebook from the rules' doc comments, filling each placeholder with
 //! the value the engine plays with.
-use crate::{PORTED_FROM, Rule, Ruleset};
+use crate::{Chapter, PORTED_FROM, Rule, Ruleset};
 
-/// The rulebook as Markdown: the round and its turns, the orders, then the numbers.
-/// Fails, naming the rule, on a placeholder that names no number (`{setler_limit}`)
-/// or on an unclosed `{`.
+/// The rulebook as Markdown: the round and its turns, the orders, battles and their
+/// tactics, then the numbers. Fails, naming the rule, on a placeholder that names no
+/// number (`{setler_limit}`) or on an unclosed `{`.
 pub fn render(rules: &Ruleset) -> Result<String, String> {
     let mut out = String::new();
     out.push_str("# Heirs Ad Astra: the ported rules\n\n");
@@ -14,8 +14,9 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
          rulebook is `prototypes/galactic-reach/rulebook.html`; each rule cites the \
          section it ports.\n"
     ));
+    let steps = |chapter| rules.steps.iter().filter(move |s| s.chapter == chapter);
     out.push_str("\n## Rounds and turns\n");
-    for step in &rules.steps {
+    for step in steps(Chapter::Rounds) {
         out.push_str(&rule(step, rules, &[])?);
     }
     for command in &rules.commands {
@@ -31,6 +32,26 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
             format!("- Cost: {}\n", order.cost),
         ];
         out.push_str(&rule(order, rules, &terms)?);
+    }
+    out.push_str("\n## Battles\n");
+    for step in steps(Chapter::Battles) {
+        out.push_str(&rule(step, rules, &[])?);
+    }
+    for decision in &rules.decisions {
+        out.push_str(&rule(decision, rules, &[])?);
+    }
+    out.push_str("\n## Tactics\n");
+    for tactic in &rules.tactics {
+        let terms: Vec<String> = [
+            ("Hits", tactic.attack),
+            ("Shields", tactic.shield),
+            ("In every battle", tactic.copies),
+        ]
+        .iter()
+        .filter(|(_, value)| *value > 0)
+        .map(|(term, value)| format!("- {term}: {value}\n"))
+        .collect();
+        out.push_str(&rule(tactic, rules, &terms)?);
     }
     out.push_str("\n## Numbers\n\n| Name | Value | Meaning |\n| --- | --- | --- |\n");
     for (name, text) in crate::Numbers::DESCRIBED {
