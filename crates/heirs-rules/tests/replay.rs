@@ -512,11 +512,12 @@ const SEVEN: [&str; 7] = [
     "CommissionFleet",
 ];
 
-/// One recorded game in which every ported order is played (seed 2; the others
-/// lack a Capture).
+/// One recorded game in which every ported order is played. Seed 6 is the one of
+/// seeds 1-8 whose game includes a Capture; a rules change that alters the game's
+/// course can move it (the heavy test prints each seed's orders).
 #[test]
 fn a_recorded_game_agrees_with_the_javascript_engine_on_every_ported_order() {
-    let agreed = compare(2, 2000);
+    let agreed = compare(6, 2000);
     println!("{agreed:?}");
     assert!(agreed.legal_sets > 0);
     for order in SEVEN {

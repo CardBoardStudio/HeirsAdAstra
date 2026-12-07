@@ -31,11 +31,12 @@ pub use rulebook::{fill, render};
 pub use rules::{Numbers, OrderKind};
 
 /// The JavaScript rules these values were ported from: `galactic-reach/39.44` plus
-/// the unreleased changes on `main` at 05c9691 (the dev revision `+dev.10`), which
-/// include two-action turns.
-pub const PORTED_FROM: &str = "galactic-reach/39.44+dev.10";
+/// the unreleased changes on `main` at aad8281 (the dev revision `+dev.11`), which
+/// include unlimited non-movement actions. Turn structure is not ported, so neither
+/// that change nor the two-action turns before it alter the seven orders.
+pub const PORTED_FROM: &str = "galactic-reach/39.44+dev.11";
 /// The name [`Game`] reports as its rules version.
-pub const RULES_VERSION: &str = "heirs-rules/galactic-reach-39.44+dev.10";
+pub const RULES_VERSION: &str = "heirs-rules/galactic-reach-39.44+dev.11";
 
 /// A seat at the table, from 0.
 pub type Seat = usize;
