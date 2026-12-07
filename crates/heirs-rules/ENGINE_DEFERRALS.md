@@ -194,3 +194,30 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The rule now:** "The ships you lost are those destroyed fighting on your side: a Fleet you took with Crown of the Usurper counts, and one taken from you does not."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/232
 - **Commit:** 4b1cc1d
+
+## 22. After an action, movement next turn ends the turn rather than passing
+
+- **Rule:** [Turns with nothing to decide finish for you](../../prototypes/galactic-reach/rulebook.html#automatic-turns), and the crate's Automatic turns step.
+- **The rulebook said:** "If no Operations card or conversion can be played, the table passes you to Buy, even if unusable cards remain in hand"; it ended the turn instead only "if only movement action cards remain".
+- **The engine does:** with nothing to play now, ends the turn rather than passing whenever the faction has taken an action and movement is available next turn, unusable cards in hand or not (`automaticTurnAction` in `adapter.js`).
+- **The rule now:** "But after an action, if movement is available next turn, your turn ends instead, without passing for the round."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/233
+- **Commit:** aff3577
+
+## 23. Only a bank exchange that pays for an order holds an Operations turn open
+
+- **Rule:** [Turns with nothing to decide finish for you](../../prototypes/galactic-reach/rulebook.html#automatic-turns), and the crate's Automatic turns step.
+- **The rulebook said:** "Relevant resource choices stay available" and "Posting a new trade offer alone does not hold the turn open", but not which resource choices hold an Operations turn open.
+- **The engine does:** waits only when a bank exchange could pay for an order or relic the faction could then play; withdrawing an offer, discarding and any other bank exchange do not hold the turn (`automaticTurnAction` and `bankFundsOperation` in `adapter.js`, `bankPlanForCost` in `app.js`).
+- **The rule now:** "On an Operations turn the table also waits when a bank exchange could pay for an order or relic you could then play. Posting or withdrawing a trade offer, discarding, and a bank exchange that pays for none of them never hold the turn open."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/233
+- **Commit:** b38e2e5
+
+## 24. An exchange card you could play holds a Buy turn open
+
+- **Rule:** [Exchange cards](../../prototypes/galactic-reach/rulebook.html#exchange-orders) and [Turns with nothing to decide finish for you](../../prototypes/galactic-reach/rulebook.html#automatic-turns), and the crate's Automatic turns step.
+- **The rulebook said:** "A Buy turn ends when you cannot buy, upgrade or trash anything, and have no conversion or Buy effect to use"; an exchange card is played free on your Buy turn, but it is not a Buy effect.
+- **The engine does:** holds the Buy turn open while an exchange card in hand can be played (`humanBuyHasChoice`, with `canPlayExchange`).
+- **The rule now:** "An exchange card you could play holds your Buy turn open: the table does not finish it for you."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/233
+- **Commit:** 8e94172
