@@ -1,10 +1,11 @@
 //! The printed rulebook's statements, checked against the engine, and `rules.rs`
 //! checked against the canonical rulebook (`prototypes/galactic-reach/rulebook.html`).
 use heirs_rules::{
-    Action, Building, Card, Choice, Cluster, CommandKind, Cost, DecisionKind, Game, Group,
-    HeldCard, Hex, OrderKind, Outcome, Phase, PieceKind, Play, Resource, Resources, Role, Rule,
-    Ruleset, Site, Stage, StepKind, TacticKind, Unit, Units, fill,
+    Action, Building, Card, Choice, Cluster, CommandKind, Cost, DecisionKind, DesignKind, Game,
+    Group, HeldCard, Hex, OrderKind, Outcome, Phase, PieceKind, Play, Resource, Resources, Role,
+    Row, Rule, Ruleset, Site, Stage, Status, StepKind, TacticKind, Terms, Unit, Units, fill,
 };
+use std::collections::BTreeSet;
 
 const RICH: Resources = Resources::FREE.matter(20).energy(20).life(20).data(20);
 const CENTER: Hex = Hex::new(0, 0);
@@ -847,7 +848,7 @@ fn give(game: &mut Game, seat: usize, kind: CommandKind) {
         .unwrap_or_else(|e| panic!("seat {seat}: {e}"));
 }
 
-/// The seat takes an action this crate does not port, such as a trade offer.
+/// The seat takes an action this crate does not port, such as a draw card.
 fn act(game: &mut Game, seat: usize) {
     assert_eq!(game.round.active, seat);
     game.complete_action(false);
@@ -959,7 +960,15 @@ fn passing_starts_your_buy_turn_at_once() {
         (game.round.phase, game.round.active),
         (Phase::Operations, 1)
     );
-    assert!(game.legal_actions(0).is_empty(), "seat 0 has passed");
+    assert!(game.legal_orders(0).is_empty(), "seat 0 has passed");
+    assert!(game.legal_commands(0).is_empty(), "seat 0 has passed");
+    assert!(
+        game.legal_choices(0)
+            .iter()
+            .all(|c| matches!(c, Choice::Bank { .. } | Choice::Convert { .. })),
+        "off turn, only the free deals: {:?}",
+        game.legal_choices(0)
+    );
 }
 
 #[test]
@@ -971,7 +980,7 @@ fn the_round_ends_with_cleanup_and_the_next_hand() {
     );
     step_says(
         StepKind::Round,
-        "nobody has passed yet, and the first player takes the first turn",
+        "nobody has passed or offered a trade yet, and the first player takes the first turn",
     );
     step_says(
         StepKind::CleanupDraw,
@@ -1940,6 +1949,824 @@ fn military_tactics_pierce_shields_and_score_prestige() {
     assert_eq!(game.combat_prestige(0), n.victory_prestige);
 }
 
+// The market and trade.
+
+fn deal_says(kind: DecisionKind, statement: &str) {
+    decision_says(kind, statement);
+}
+
+fn design_says(kind: DesignKind, statement: &str) {
+    let rules = Ruleset::standard();
+    let text = flat(fill(rules.design(kind), &rules).unwrap());
+    assert!(
+        text.contains(statement),
+        "{kind:?} does not say {statement:?}:\n{text}"
+    );
+}
+
+/// A market card of a design, with an id.
+fn design_card(design: DesignKind, id: &str) -> HeldCard {
+    HeldCard {
+        id: id.into(),
+        card: Card::Design(design),
+    }
+}
+
+/// Every choice the seat has of one decision.
+fn deals(game: &Game, seat: usize, kind: DecisionKind) -> Vec<Choice> {
+    let rules = Ruleset::standard();
+    (rules.decision(kind).options)(game, seat)
+}
+
+fn deal(game: &mut Game, seat: usize, choice: Choice) {
+    game.choose(seat, &choice)
+        .unwrap_or_else(|e| panic!("seat {seat}: {e}"));
+}
+
+/// [`table`] on seat 0's Buy turn, its hand Colonize and a Construct, with the
+/// market's rows dealt from decks that hold, top card last, the cards given.
+fn buying_table(decks: [(Row, &[(DesignKind, &str)]); 3]) -> Game {
+    let mut game = table();
+    for (row, cards) in decks {
+        let deck = cards.iter().map(|&(d, id)| design_card(d, id)).collect();
+        game.market.decks.insert(row, deck);
+    }
+    game.run(StepKind::Market);
+    give(&mut game, 0, CommandKind::Pass);
+    game
+}
+
+fn face_up(game: &Game, row: Row) -> Vec<String> {
+    ids(game.market.rows.get(&row).map_or(&[][..], Vec::as_slice))
+}
+
+#[test]
+fn the_market_deals_three_rows_by_total_price() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    step_says(
+        StepKind::Market,
+        &format!(
+            "each deals from its deck until it shows {} face-up cards",
+            n.market_slots
+        ),
+    );
+    step_says(
+        StepKind::Market,
+        &format!(
+            "{} or more is Expensive; {} or more, or at least {} of one resource, is Moderate",
+            n.expensive_price, n.moderate_price, n.moderate_single
+        ),
+    );
+    step_says(
+        StepKind::Market,
+        "A discount changes what you pay, never a card's row",
+    );
+    let row = |design| rules.row(&rules.design(design).cost);
+    // Total eight or more.
+    assert_eq!(row(DesignKind::WorldEngine), Row::Expensive);
+    assert_eq!(row(DesignKind::NovaBarrage), Row::Expensive);
+    // Six or seven in all, or five of one resource below eight.
+    assert_eq!(row(DesignKind::FoldSpaceGate), Row::Moderate);
+    assert_eq!(row(DesignKind::IonThrusters), Row::Moderate);
+    assert_eq!(row(DesignKind::FlakScreen), Row::Moderate);
+    // Three in all.
+    assert_eq!(row(DesignKind::SignalRelay), Row::Cheap);
+    assert_eq!(row(DesignKind::ClearingHouse), Row::Cheap);
+
+    // Each row deals from the top of its own deck, and no further than its slots.
+    let mut game = Game::new(Ruleset::standard(), 2);
+    let cheap: Vec<HeldCard> = (0..4)
+        .map(|i| design_card(DesignKind::SignalRelay, &format!("relay-{i}")))
+        .collect();
+    game.market.decks.insert(Row::Cheap, cheap);
+    game.market.decks.insert(
+        Row::Moderate,
+        vec![design_card(DesignKind::IonThrusters, "ion-1")],
+    );
+    game.run(StepKind::Market);
+    assert_eq!(
+        face_up(&game, Row::Cheap),
+        ["relay-3", "relay-2", "relay-1"]
+    );
+    assert_eq!(face_up(&game, Row::Moderate), ["ion-1"]);
+    assert_eq!(face_up(&game, Row::Expensive), Vec::<String>::new());
+    assert_eq!(game.market.decks[&Row::Cheap].len(), 1);
+}
+
+#[test]
+fn every_other_card_is_cheap() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    step_says(
+        StepKind::Market,
+        &format!(
+            "Every other card is Cheap: below {}, with less than {} of each resource",
+            n.moderate_price, n.moderate_single
+        ),
+    );
+    // Below the Moderate total with less than the Moderate amount of each resource,
+    // whatever the total: not only the price every Cheap design has.
+    let below = n.moderate_price - 1;
+    let spread = Cost::FREE.matter(2).energy(2).life(below - 4);
+    assert_eq!(spread.total(), below);
+    assert_eq!(rules.row(&spread), Row::Cheap);
+    assert_eq!(
+        rules.row(&Cost::FREE.data(n.moderate_single - 1)),
+        Row::Cheap
+    );
+    assert_eq!(
+        rules.row(&Cost::FREE.data(n.moderate_single)),
+        Row::Moderate
+    );
+    assert_eq!(rules.row(&Cost::FREE), Row::Cheap);
+
+    // rulebook.html#market-tiers says so, and that each Cheap design costs the same.
+    let cheap: BTreeSet<u32> = rules
+        .designs
+        .iter()
+        .filter(|d| rules.row(&d.cost) == Row::Cheap)
+        .map(|d| d.cost.total())
+        .collect();
+    let [price] = cheap.into_iter().collect::<Vec<_>>()[..] else {
+        panic!("every Cheap design costs the same");
+    };
+    assert!(RULEBOOK.contains(&format!(
+        "<tr><th>Cheap</th><td>Below {}, with less than {} of each resource (each of its designs costs {price})</td>",
+        n.moderate_price, n.moderate_single
+    )));
+}
+
+#[test]
+fn buying_a_card_pays_its_price_and_refills_its_slot_from_its_row() {
+    let rules = Ruleset::standard();
+    deal_says(
+        DecisionKind::BuyCard,
+        "buy any of the face-up market cards you can afford, paying each price separately; there is no purchase limit",
+    );
+    deal_says(
+        DecisionKind::BuyCard,
+        "A bought card's slot refills at once from the same row's deck, so you may buy the new card too",
+    );
+    deal_says(
+        DecisionKind::BuyCard,
+        "When a row's deck is empty, its slot stays empty: no card moves in from another row",
+    );
+    deal_says(
+        DecisionKind::BuyCard,
+        "A bought military card joins your military deck; every other card enters your discard",
+    );
+    use DesignKind::*;
+    let mut game = buying_table([
+        (
+            Row::Expensive,
+            &[
+                (MonumentOfAccord, "monument-1"),
+                (NovaBarrage, "nova-1"),
+                (DysonLattice, "dyson-1"),
+            ],
+        ),
+        (
+            Row::Moderate,
+            &[
+                (StrategyCore, "core-2"),
+                (StrategyCore, "core-1"),
+                (RailBattery, "rail-1"),
+                (IonThrusters, "ion-1"),
+            ],
+        ),
+        (
+            Row::Cheap,
+            &[
+                (SignalRelay, "relay-1"),
+                (TacticalBriefing, "briefing-1"),
+                (ExchangeProtocol, "protocol-1"),
+            ],
+        ),
+    ]);
+    assert_eq!(face_up(&game, Row::Moderate), ["ion-1", "rail-1", "core-1"]);
+    let buy = |id: &str| Choice::Buy { card: id.into() };
+    // Nothing is bought outside a Buy turn.
+    assert!(deals(&table(), 0, DecisionKind::BuyCard).is_empty());
+
+    // Ion Thrusters' slot refills in place from the Moderate deck.
+    let before = game.players[0].resources;
+    deal(&mut game, 0, buy("ion-1"));
+    assert_eq!(
+        face_up(&game, Row::Moderate),
+        ["core-2", "rail-1", "core-1"]
+    );
+    let paid = rules.design(IonThrusters).cost;
+    assert_eq!(
+        game.players[0].resources.energy,
+        before.energy - paid.energy
+    );
+    assert_eq!(game.players[0].discard.last().unwrap().id, "ion-1");
+    // The new card can be bought too; with the deck empty, its slot stays empty.
+    deal(&mut game, 0, buy("core-2"));
+    assert_eq!(face_up(&game, Row::Moderate), ["rail-1", "core-1"]);
+    assert_eq!(
+        face_up(&game, Row::Cheap).len(),
+        3,
+        "no card moves in from another row"
+    );
+    // A military card joins the military deck, never the discard.
+    let discarded = game.players[0].discard.len();
+    deal(&mut game, 0, buy("rail-1"));
+    assert_eq!(game.players[0].military, [TacticKind::RailBattery]);
+    assert_eq!(game.players[0].discard.len(), discarded);
+    // A Wonder gives its Prestige the moment it is bought.
+    let wonder = rules.design(DysonLattice);
+    design_says(
+        DysonLattice,
+        &format!("When bought, gain {} permanent Prestige", wonder.prestige),
+    );
+    deal(&mut game, 0, buy("dyson-1"));
+    assert_eq!(game.players[0].card_prestige, wonder.prestige);
+    // A card the seat cannot afford is not offered.
+    game.players[0].resources = Resources::FREE;
+    assert!(deals(&game, 0, DecisionKind::BuyCard).is_empty());
+}
+
+#[test]
+fn a_capacity_module_is_bought_for_one_of_each_and_played_for_its_points() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::BuyModule,
+        &format!(
+            "for {} of each resource however many you own; it enters your discard",
+            n.module_price
+        ),
+    );
+    deal_says(
+        DecisionKind::BuyModule,
+        &format!(
+            "Once all four of your limits are {}, you cannot buy more, and once the supply of {} runs out, nobody can",
+            n.max_limit, n.module_supply
+        ),
+    );
+    deal_says(
+        DecisionKind::PlayModule,
+        &format!(
+            "as your action, split {} capacity points among your limits, taking none above {}",
+            n.module_points, n.max_limit
+        ),
+    );
+    let mut game = buying_table([
+        (Row::Expensive, &[]),
+        (Row::Moderate, &[]),
+        (Row::Cheap, &[]),
+    ]);
+    assert_eq!(game.market.modules, n.module_supply);
+    let before = game.players[0].resources;
+    deal(&mut game, 0, Choice::BuyModule);
+    deal(&mut game, 0, Choice::BuyModule);
+    let spent = Resources::each(2 * n.module_price);
+    for r in Resource::ALL {
+        assert_eq!(
+            game.players[0].resources.get(r),
+            before.get(r) - spent.get(r)
+        );
+    }
+    assert_eq!(game.market.modules, n.module_supply - 2);
+    let bought = game.players[0]
+        .discard
+        .iter()
+        .filter(|h| h.card == Card::CapacityModule);
+    assert_eq!(bought.count(), 2, "both enter the discard");
+    // With the supply gone, or every limit at its most, none can be bought.
+    game.market.modules = 0;
+    assert!(deals(&game, 0, DecisionKind::BuyModule).is_empty());
+    game.market.modules = 1;
+    game.players[0].limits = Resources::each(n.max_limit);
+    assert!(deals(&game, 0, DecisionKind::BuyModule).is_empty());
+    game.players[0].limits.data = n.max_limit - 1;
+    assert_eq!(
+        deals(&game, 0, DecisionKind::BuyModule),
+        [Choice::BuyModule]
+    );
+
+    // Played on an Operations turn, as its action: every split of its points.
+    let mut game = table();
+    hold(&mut game, 0, Card::CapacityModule, "module-1");
+    let splits = deals(&game, 0, DecisionKind::PlayModule);
+    assert_eq!(
+        splits.len(),
+        35,
+        "every split of four points among four limits"
+    );
+    let points = Resources::FREE.energy(1).data(3);
+    deal(
+        &mut game,
+        0,
+        Choice::Expand {
+            card: "module-1".into(),
+            points,
+        },
+    );
+    let limits = Resources::each(n.starting_limit);
+    assert_eq!(
+        game.players[0].limits,
+        Resources {
+            energy: limits.energy + 1,
+            data: limits.data + 3,
+            ..limits
+        }
+    );
+    assert_eq!(game.players[0].storage.len(), 1);
+    assert_eq!(game.players[0].storage[0].points, points);
+    assert!(
+        game.players[0]
+            .hand
+            .iter()
+            .all(|h| h.card != Card::CapacityModule)
+    );
+    assert_eq!(game.round.actions_taken, 1, "playing it is an action");
+    // Near the most a limit may reach, only the points that fit.
+    let mut game = table();
+    hold(&mut game, 0, Card::CapacityModule, "module-1");
+    game.players[0].limits = Resources::each(n.max_limit).matter(n.max_limit - 2);
+    let fits = Choice::Expand {
+        card: "module-1".into(),
+        points: Resources::FREE.matter(2),
+    };
+    assert_eq!(deals(&game, 0, DecisionKind::PlayModule), [fits]);
+}
+
+#[test]
+fn starters_are_upgraded_on_the_buy_turn_for_any_one_resource() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::Upgrade,
+        &format!(
+            "pay {} of any one resource to raise a level I starter to level II, or {} to raise a level II starter to level III",
+            n.upgrade_price, n.top_upgrade_price
+        ),
+    );
+    let mut game = table();
+    hold(&mut game, 0, Card::Move, "move-1");
+    game.players[0].discard.push(HeldCard {
+        id: "move-2".into(),
+        card: Card::MoveTwo,
+    });
+    game.players[0].in_play.push(HeldCard {
+        id: "move-3".into(),
+        card: Card::MoveThree,
+    });
+    assert!(
+        deals(&game, 0, DecisionKind::Upgrade).is_empty(),
+        "not in Operations"
+    );
+    give(&mut game, 0, CommandKind::Pass);
+    game.players[0].resources = Resources::FREE
+        .energy(n.upgrade_price)
+        .data(n.top_upgrade_price);
+    let upgrade = |card: &str, pay| Choice::Upgrade {
+        card: card.into(),
+        pay,
+    };
+    let offered = deals(&game, 0, DecisionKind::Upgrade);
+    assert_eq!(
+        offered,
+        [
+            upgrade("construct-1", Resource::Energy),
+            upgrade("construct-1", Resource::Data),
+            upgrade("move-1", Resource::Energy),
+            upgrade("move-1", Resource::Data),
+            upgrade("move-2", Resource::Data),
+        ],
+        "level I in hand for either, level II in the discard for Data only, level III never"
+    );
+    deal(&mut game, 0, upgrade("move-1", Resource::Energy));
+    assert_eq!(game.players[0].resources.energy, 0);
+    let held = |game: &Game, id: &str| {
+        game.players[0]
+            .hand
+            .iter()
+            .chain(&game.players[0].discard)
+            .find(|h| h.id == id)
+            .unwrap()
+            .card
+    };
+    assert_eq!(held(&game, "move-1"), Card::MoveTwo);
+    assert_eq!(
+        Card::MoveTwo.converts_to(),
+        None,
+        "an upgraded starter never converts"
+    );
+    deal(&mut game, 0, upgrade("move-2", Resource::Data));
+    assert_eq!(held(&game, "move-2"), Card::MoveThree);
+}
+
+#[test]
+fn trashing_takes_only_cards_held_when_the_buy_turn_began() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::Trash,
+        &format!(
+            "pay {} of any one resource to remove a card from the game",
+            n.trash_price
+        ),
+    );
+    deal_says(
+        DecisionKind::Trash,
+        "not a card you gained, drew or discarded during this Buy turn, or put into play during it",
+    );
+    use DesignKind::*;
+    let mut game = table();
+    hold(&mut game, 0, Card::Move, "move-1");
+    game.players[0]
+        .discard
+        .push(design_card(MonumentOfAccord, "monument-1"));
+    game.players[0].in_play.push(HeldCard {
+        id: "move-2".into(),
+        card: Card::Move,
+    });
+    game.players[0].military.push(TacticKind::RailBattery);
+    game.market.decks.insert(
+        Row::Cheap,
+        vec![design_card(TacticalBriefing, "briefing-1")],
+    );
+    game.run(StepKind::Market);
+    give(&mut game, 0, CommandKind::Pass);
+    game.players[0].resources = Resources::FREE.matter(10).data(10);
+    game.players[0].limits = Resources::each(n.max_limit);
+    // Converting during Buy puts a card into play, and buying gains one.
+    deal(
+        &mut game,
+        0,
+        Choice::Convert {
+            card: "construct-1".into(),
+        },
+    );
+    deal(
+        &mut game,
+        0,
+        Choice::Buy {
+            card: "briefing-1".into(),
+        },
+    );
+    let trashable: BTreeSet<String> = deals(&game, 0, DecisionKind::Trash)
+        .into_iter()
+        .filter_map(|c| match c {
+            Choice::Trash {
+                card,
+                pay: Resource::Matter,
+            } => Some(card),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        trashable,
+        BTreeSet::from(["colonize-1", "move-1", "monument-1", "move-2"].map(String::from)),
+        "the hand, discard and play at the start of Buy, still there"
+    );
+    let matter = game.players[0].resources.matter;
+    deal(
+        &mut game,
+        0,
+        Choice::Trash {
+            card: "monument-1".into(),
+            pay: Resource::Matter,
+        },
+    );
+    assert_eq!(game.players[0].resources.matter, matter - n.trash_price);
+    assert!(game.players[0].discard.iter().all(|h| h.id != "monument-1"));
+    // Not on an Operations turn.
+    assert!(deals(&table(), 0, DecisionKind::Trash).is_empty());
+}
+
+#[test]
+fn level_one_starters_convert_for_free_any_time_in_operations_or_buy() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::Convert,
+        &format!(
+            "a Move gives {} Energy and a Construct {} Matter, and the card goes into play",
+            n.conversion_yield, n.conversion_yield
+        ),
+    );
+    deal_says(
+        DecisionKind::Convert,
+        "Converting is free: it costs no action and draws no card",
+    );
+    let mut game = table();
+    hold(&mut game, 0, Card::Move, "move-1");
+    hold(&mut game, 0, Card::MoveTwo, "move-2");
+    hold(&mut game, 1, Card::Construct, "construct-9");
+    game.players[0].resources = Resources::FREE;
+    let convert = |card: &str| Choice::Convert { card: card.into() };
+    assert_eq!(
+        deals(&game, 0, DecisionKind::Convert),
+        [convert("construct-1"), convert("move-1")],
+        "level I starters only"
+    );
+    assert_eq!(
+        deals(&game, 1, DecisionKind::Convert),
+        [convert("construct-9")],
+        "even off turn"
+    );
+    deal(&mut game, 0, convert("move-1"));
+    assert_eq!(
+        game.players[0].resources,
+        Resources::FREE.energy(n.conversion_yield)
+    );
+    assert_eq!(ids(&game.players[0].in_play), ["move-1"]);
+    assert_eq!(game.round.actions_taken, 0, "no action");
+    // At the limit, the gain is lost.
+    game.players[0].resources = Resources::FREE.matter(n.starting_limit);
+    deal(&mut game, 0, convert("construct-1"));
+    assert_eq!(game.players[0].resources.matter, n.starting_limit);
+}
+
+#[test]
+fn you_may_discard_resources_on_your_own_turn() {
+    decision_says(
+        DecisionKind::DiscardResources,
+        "On your own turn in Operations or Buy, you may discard as many of your resources as you like, one resource at a time, except during a battle. It costs no action.",
+    );
+    assert!(RULEBOOK.contains("<p><strong>Discarding.</strong> On your own turn in Operations or Buy, you may discard as many of your resources as you like, one resource at a time, except during a battle. It costs no action.</p>"));
+    let mut game = table();
+    game.players[0].resources = Resources::FREE.matter(2).data(1);
+    game.players[1].resources = Resources::FREE.matter(2);
+    let discard = |resource, amount| Choice::Discard { resource, amount };
+    assert_eq!(
+        deals(&game, 0, DecisionKind::DiscardResources),
+        [
+            discard(Resource::Matter, 1),
+            discard(Resource::Matter, 2),
+            discard(Resource::Data, 1),
+        ]
+    );
+    assert!(
+        deals(&game, 1, DecisionKind::DiscardResources).is_empty(),
+        "only on your own turn"
+    );
+    deal(&mut game, 0, discard(Resource::Matter, 2));
+    assert_eq!(game.players[0].resources, Resources::FREE.data(1));
+    assert_eq!(game.round.actions_taken, 0, "no action");
+    // On the Buy turn too, but not during a battle.
+    give(&mut game, 0, CommandKind::Pass);
+    assert_eq!(
+        deals(&game, 0, DecisionKind::DiscardResources),
+        [discard(Resource::Data, 1)]
+    );
+    let mut game = moving_table();
+    game.players[0].resources = Resources::FREE.energy(1);
+    place(&mut game, SPACE, 1, FLEET);
+    let game = attack(&mut game, FLEET);
+    assert!(deals(&game, 0, DecisionKind::DiscardResources).is_empty());
+}
+
+#[test]
+fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::BankExchange,
+        &format!(
+            "Give {} of one resource for one of a different resource, as often as you can pay; a resource your exchange card improved costs only {}",
+            n.bank_rate, n.exchange_rate
+        ),
+    );
+    deal_says(
+        DecisionKind::PlayExchange,
+        "Play one from your hand as your Operations action, or free on your own Buy turn, and choose a resource",
+    );
+    command_says(
+        CommandKind::FinishBuy,
+        "Any bank rate your exchange cards improved ends with your Buy turn",
+    );
+    let mut game = table();
+    game.players[0].resources = Resources::FREE.matter(n.bank_rate).life(n.exchange_rate);
+    let bank = |give, get| Choice::Bank { give, get };
+    let banked = deals(&game, 0, DecisionKind::BankExchange);
+    assert_eq!(banked.len(), 3, "four Matter for any other one: {banked:?}");
+    deal(&mut game, 0, bank(Resource::Matter, Resource::Data));
+    assert_eq!(
+        game.players[0].resources,
+        Resources::FREE.life(n.exchange_rate).data(1)
+    );
+    assert_eq!(game.round.actions_taken, 0, "the bank is free");
+
+    // An exchange card, played as an action in Operations, improves Life.
+    hold(
+        &mut game,
+        0,
+        Card::Design(DesignKind::BarterNetwork),
+        "barter-1",
+    );
+    let exchange = Choice::Exchange {
+        card: "barter-1".into(),
+        resource: Resource::Life,
+    };
+    assert_eq!(deals(&game, 0, DecisionKind::PlayExchange).len(), 4);
+    deal(&mut game, 0, exchange);
+    assert_eq!(game.round.actions_taken, 1, "an action in Operations");
+    assert_eq!(game.bank_rate(0, Resource::Life), n.exchange_rate);
+    assert_eq!(game.bank_rate(0, Resource::Data), n.bank_rate);
+    deal(&mut game, 0, bank(Resource::Life, Resource::Matter));
+    assert_eq!(game.players[0].resources, Resources::FREE.matter(1).data(1));
+    // Free on the Buy turn; the rates end with it.
+    give(&mut game, 0, CommandKind::Pass);
+    hold(
+        &mut game,
+        0,
+        Card::Design(DesignKind::ClearingHouse),
+        "clearing-1",
+    );
+    let actions = game.round.actions_taken;
+    deal(
+        &mut game,
+        0,
+        Choice::Exchange {
+            card: "clearing-1".into(),
+            resource: Resource::Data,
+        },
+    );
+    assert_eq!(game.round.actions_taken, actions, "free on the Buy turn");
+    assert_eq!(game.players[0].exchange, [Resource::Life, Resource::Data]);
+    give(&mut game, 0, CommandKind::FinishBuy);
+    assert!(game.players[0].exchange.is_empty());
+    assert_eq!(game.bank_rate(0, Resource::Life), n.bank_rate);
+}
+
+/// [`table`] for four seats, each with plenty of every resource and room for it.
+fn trading_table() -> Game {
+    let mut game = Game::new(Ruleset::standard(), 4);
+    for player in &mut game.players {
+        player.resources = Resources::each(4);
+        player.limits = Resources::each(10);
+    }
+    game
+}
+
+#[test]
+fn a_trade_offer_is_an_action_answered_for_free_on_each_rivals_turn() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::Offer,
+        &format!(
+            "Once per round, as your Operations action, offer from one up to {} of one resource for one up to {} of a different resource",
+            n.offer_most, n.offer_most
+        ),
+    );
+    deal_says(
+        DecisionKind::Accept,
+        "The first acceptance settles the trade, as long as both sides still hold what they give and have room for what they receive",
+    );
+    command_says(
+        CommandKind::Pass,
+        "When the last faction passes, every open trade offer expires before its Buy turn",
+    );
+    let terms = Terms {
+        give: Resource::Matter,
+        give_amount: 2,
+        get: Resource::Data,
+        get_amount: 3,
+    };
+    let mut game = trading_table();
+    let offers = deals(&game, 0, DecisionKind::Offer);
+    // Four resources to give, each for three others, in amounts up to what is held
+    // (four) and up to the most an offer names.
+    assert_eq!(offers.len(), 4 * 3 * 4 * n.offer_most as usize);
+    assert!(offers.contains(&Choice::Offer(terms)));
+    deal(&mut game, 0, Choice::Offer(terms));
+    assert_eq!(game.round.actions_taken, 1, "offering is an action");
+    assert!(
+        deals(&game, 0, DecisionKind::Offer).is_empty(),
+        "once per round"
+    );
+    assert_eq!(
+        deals(&game, 0, DecisionKind::Withdraw),
+        [Choice::Withdraw(1)]
+    );
+    assert!(
+        deals(&game, 1, DecisionKind::Accept).is_empty(),
+        "not on another faction's turn"
+    );
+    give(&mut game, 0, CommandKind::EndTurn);
+
+    // Seat 1 rejects, for free; seat 2 cannot hold the Matter, so may only reject.
+    assert_eq!(deals(&game, 1, DecisionKind::Accept), [Choice::Accept(1)]);
+    deal(&mut game, 1, Choice::Reject(1));
+    assert_eq!(game.round.actions_taken, 0, "answering is free");
+    give(&mut game, 1, CommandKind::Pass);
+    give(&mut game, 1, CommandKind::FinishBuy);
+    game.players[2].limits.matter = game.players[2].resources.matter + 1;
+    assert!(
+        deals(&game, 2, DecisionKind::Accept).is_empty(),
+        "no room for the Matter"
+    );
+    assert_eq!(deals(&game, 2, DecisionKind::Reject), [Choice::Reject(1)]);
+    give(&mut game, 2, CommandKind::Pass);
+    give(&mut game, 2, CommandKind::FinishBuy);
+    // Seat 3 accepts: the trade settles.
+    deal(&mut game, 3, Choice::Accept(1));
+    let offer = game.offer(1).unwrap();
+    assert_eq!(
+        (offer.status, offer.accepted_by),
+        (Status::Accepted, Some(3))
+    );
+    assert_eq!(
+        game.players[0].resources,
+        Resources::each(4).matter(2).data(7)
+    );
+    assert_eq!(
+        game.players[3].resources,
+        Resources::each(4).matter(6).data(1)
+    );
+
+    // A second round: the offer is made again, withdrawn, and the next expires.
+    let mut game = trading_table();
+    deal(&mut game, 0, Choice::Offer(terms));
+    deal(&mut game, 0, Choice::Withdraw(1));
+    assert_eq!(game.offer(1).unwrap().status, Status::Withdrawn);
+    assert!(
+        deals(&game, 0, DecisionKind::Offer).is_empty(),
+        "still once per round"
+    );
+    give(&mut game, 0, CommandKind::EndTurn);
+    deal(&mut game, 1, Choice::Offer(terms));
+    for seat in [1, 2, 3, 0] {
+        assert_eq!(game.offer(2).unwrap().status, Status::Open);
+        give(&mut game, seat, CommandKind::Pass);
+        if seat != 0 {
+            give(&mut game, seat, CommandKind::FinishBuy);
+        }
+    }
+    assert_eq!(
+        game.offer(2).unwrap().status,
+        Status::Expired,
+        "the last pass expires it"
+    );
+}
+
+#[test]
+fn an_offer_every_rival_rejects_closes() {
+    decision_says(
+        DecisionKind::Reject,
+        "Once every faction still in Operations when the offer was made has rejected it, the offer closes.",
+    );
+    assert!(RULEBOOK.contains(
+        "Once every rival still in Operations when you made it has rejected it, the offer closes."
+    ));
+    let terms = Terms {
+        give: Resource::Matter,
+        give_amount: 1,
+        get: Resource::Data,
+        get_amount: 1,
+    };
+    // Seat 3 has passed, so only seats 1 and 2 may answer.
+    let mut game = trading_table();
+    game.players[3].passed = true;
+    deal(&mut game, 0, Choice::Offer(terms));
+    give(&mut game, 0, CommandKind::EndTurn);
+    for seat in [1, 2] {
+        assert_eq!(game.offer(1).unwrap().status, Status::Open);
+        deal(&mut game, seat, Choice::Reject(1));
+        give(&mut game, seat, CommandKind::Pass);
+        give(&mut game, seat, CommandKind::FinishBuy);
+    }
+    assert_eq!(game.offer(1).unwrap().status, Status::Rejected);
+    assert_eq!(game.round.active, 0);
+    assert!(
+        deals(&game, 0, DecisionKind::Withdraw).is_empty(),
+        "a closed offer cannot be withdrawn"
+    );
+    // A rival that passes without answering never closes it: it stays open.
+    let mut game = trading_table();
+    deal(&mut game, 0, Choice::Offer(terms));
+    give(&mut game, 0, CommandKind::EndTurn);
+    deal(&mut game, 1, Choice::Reject(1));
+    give(&mut game, 1, CommandKind::Pass);
+    give(&mut game, 1, CommandKind::FinishBuy);
+    give(&mut game, 2, CommandKind::Pass);
+    give(&mut game, 2, CommandKind::FinishBuy);
+    deal(&mut game, 3, Choice::Reject(1));
+    assert_eq!(game.offer(1).unwrap().status, Status::Open);
+}
+
+#[test]
+fn no_trade_is_offered_without_a_rival_in_operations_or_in_a_bonus_turn() {
+    let mut game = trading_table();
+    for seat in 1..4 {
+        game.players[seat].passed = true;
+    }
+    assert!(
+        deals(&game, 0, DecisionKind::Offer).is_empty(),
+        "every rival has passed"
+    );
+    let mut game = trading_table();
+    hold(&mut game, 0, Card::Hourglass, "hourglass-1");
+    game.command(0, CommandKind::Hourglass, Some("hourglass-1"))
+        .unwrap();
+    assert!(game.round.limit.is_some(), "a bonus turn");
+    assert!(
+        deals(&game, 0, DecisionKind::Offer).is_empty(),
+        "not in a bonus turn"
+    );
+}
+
 // The canonical rulebook agrees with rules.rs.
 
 const RULEBOOK: &str = include_str!("../../../prototypes/galactic-reach/rulebook.html");
@@ -2233,6 +3060,170 @@ fn the_canonical_rulebook_states_the_same_combat() {
     }
 }
 
+/// The number an "any one resource" price after `marker` names: "2 of any one
+/// resource: 2 Matter, 2 Energy, 2 Life or 2 Data".
+fn any_one_after(marker: &str) -> u32 {
+    let at = RULEBOOK
+        .find(marker)
+        .unwrap_or_else(|| panic!("rulebook.html has {marker:?}"));
+    let label = RULEBOOK[at..]
+        .split("aria-label=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    let (count, rest) = label.split_once(' ').unwrap();
+    let count: u32 = count.parse().unwrap();
+    assert_eq!(
+        rest,
+        format!(
+            "of any one resource: {count} Matter, {count} Energy, {count} Life or {count} Data"
+        ),
+        "after {marker:?}"
+    );
+    count
+}
+
+#[test]
+fn the_canonical_rulebook_states_the_same_market_and_trade() {
+    let rules = Ruleset::standard();
+    let n = rules.numbers;
+    let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    // #cards: each design's printed price, as its row in the card reference, and a
+    // Wonder's Prestige.
+    for design in &rules.designs {
+        let key = design.name[..1].to_lowercase() + &design.name[1..];
+        let row = RULEBOOK
+            .split(&format!("<tr data-card=\"{key}\">"))
+            .nth(1)
+            .and_then(|rest| rest.split("</tr>").next())
+            .unwrap_or_else(|| panic!("rulebook.html has a row for {key}"));
+        assert!(
+            row.contains(&format!("<th>{}</th>", design.title)),
+            "{key}: {row}"
+        );
+        let label = row
+            .split("aria-label=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .unwrap();
+        assert_eq!(price(label), design.cost, "{key}'s price");
+        if design.prestige > 0 {
+            assert!(
+                row.contains(&format!(
+                    "When bought, gain {} permanent Prestige.",
+                    design.prestige
+                )),
+                "{key}: {row}"
+            );
+        }
+    }
+    // #market-tiers: the rows, and the designs each holds.
+    says(format!(
+        "each with its own row of <strong>{} face-up cards</strong>",
+        WORDS[n.market_slots as usize]
+    ));
+    says(format!(
+        "<tr><th>Expensive</th><td>{} or more</td>",
+        n.expensive_price
+    ));
+    says(format!(
+        "<tr><th>Moderate</th><td>{} or {}, or at least {} of one resource below {}</td>",
+        n.moderate_price,
+        n.expensive_price - 1,
+        n.moderate_single,
+        n.expensive_price
+    ));
+    for (row, name) in [
+        (Row::Expensive, "Expensive"),
+        (Row::Moderate, "Moderate"),
+        (Row::Cheap, "Cheap"),
+    ] {
+        let listed = RULEBOOK
+            .split(&format!("<tr><th>{name}</th>"))
+            .nth(1)
+            .and_then(|rest| rest.split("</tr>").next())
+            .unwrap();
+        let designs: Vec<_> = rules
+            .designs
+            .iter()
+            .filter(|d| rules.row(&d.cost) == row)
+            .collect();
+        assert!(
+            listed.contains(&format!("<td>{} (", designs.len())),
+            "{name}: {listed}"
+        );
+        for design in designs {
+            assert!(
+                listed.contains(design.title),
+                "{name} lists {}",
+                design.title
+            );
+        }
+    }
+    // #market
+    says("A bought card’s slot refills at once from the same row’s deck, so you may buy the new card too.".into());
+    says("When a row’s deck is empty, its empty slot stays empty. No card moves in from another row.".into());
+    says("A bought military card joins your <a href=\"#military-deck\">military deck</a>; every other card enters your discard.".into());
+    says("A Wonder gives its Prestige the moment you buy it".into());
+    // #buy: upgrades and trashing.
+    assert_eq!(
+        any_one_after("<tr><th>Upgrade a starter, I → II</th>"),
+        n.upgrade_price
+    );
+    assert_eq!(
+        any_one_after("<tr><th>Upgrade a starter, II → III</th>"),
+        n.top_upgrade_price
+    );
+    assert_eq!(any_one_after("<tr><th>Trash cards</th>"), n.trash_price);
+    says(format!(
+        "<strong>Trashing</strong> removes a card from the game for {} of one resource each.",
+        n.trash_price
+    ));
+    says("Not a card you gained, drew or discarded during this Buy turn, or put into play during it.".into());
+    // #storage-allocation and #capacity-module
+    assert_eq!(
+        price_after("<strong>The price never changes:</strong>"),
+        Cost::each(n.module_price)
+    );
+    says(format!(
+        "The table shares a supply of <strong>{}</strong>",
+        n.module_supply
+    ));
+    says(format!(
+        "split {} capacity points among limits that are below {}.",
+        n.module_points, n.max_limit
+    ));
+    says(format!(
+        "Each resource starts with a limit of {} and can unlock at most <strong>{}</strong>.",
+        n.starting_limit, n.max_limit
+    ));
+    // #trade
+    says(format!(
+        "<td>{} of one resource for 1 of another</td>",
+        n.bank_rate
+    ));
+    says(format!(
+        "<td>{} of your chosen resource for 1 of another</td>",
+        n.exchange_rate
+    ));
+    says(format!(
+        "<td>1–{0} of one resource for 1–{0} of another</td>",
+        n.offer_most
+    ));
+    says(format!(
+        "improve one resource’s bank rate to <strong>{}:1</strong>",
+        n.exchange_rate
+    ));
+    says("Every open offer expires when the last faction passes, before its Buy turn.".into());
+    // #orders: conversions.
+    says(format!(
+        "A Move gives {0} Energy and a Construct {0} Matter.",
+        n.conversion_yield
+    ));
+}
+
 #[test]
 fn every_rule_cites_a_section_the_canonical_rulebook_has() {
     let rules = Ruleset::standard();
@@ -2243,7 +3234,8 @@ fn every_rule_cites_a_section_the_canonical_rulebook_has() {
         .chain(rules.commands.iter().map(|r| (r.name(), r.section())))
         .chain(rules.orders.iter().map(|r| (r.name(), r.section())))
         .chain(rules.decisions.iter().map(|r| (r.name(), r.section())))
-        .chain(rules.tactics.iter().map(|r| (r.name(), r.section())));
+        .chain(rules.tactics.iter().map(|r| (r.name(), r.section())))
+        .chain(rules.designs.iter().map(|r| (r.name(), r.section())));
     for (name, section) in cited {
         assert!(
             RULEBOOK.contains(&format!("id=\"{section}\"")),

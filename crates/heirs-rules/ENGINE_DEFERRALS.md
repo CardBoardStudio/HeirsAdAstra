@@ -86,3 +86,30 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The rule now:** "Each still surveys a world or moon it reaches."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
 - **Commit:** 269785b
+
+## 10. Every other card is in the Cheap row
+
+- **Rule:** [Three market rows](../../prototypes/galactic-reach/rulebook.html#market-tiers), and the crate's market step.
+- **The rulebook said:** that the Cheap row's total price is 3, the price of each design in it today, and nothing of a card below 6 at any other price.
+- **The engine does:** puts every card below 6 in all, with less than 5 of each resource, in the Cheap row (`marketTier`).
+- **The rule now:** the market rows table's Cheap cell reads "Below 6, with less than 5 of each resource (each of its designs costs 3)".
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/230
+- **Commit:** 0a32d73
+
+## 11. You may discard resources on your own turn
+
+- **Rule:** [Resources](../../prototypes/galactic-reach/rulebook.html#resources), and the crate's Discard resources decision.
+- **The rulebook said:** nothing. It named only the interface's "Bank exchange & discards" ([Trade](../../prototypes/galactic-reach/rulebook.html#trade)), and `docs/rules/implementation-notes.md` listed voluntary discards as an open proposal.
+- **The engine does:** lets the faction whose turn it is, in Operations or Buy and outside a battle, discard any amount of one resource at a time, as no action (`discardResources`, listed as `discard_resources` in `adapter.js`).
+- **The rule now:** "Discarding. On your own turn in Operations or Buy, you may discard as many of your resources as you like, one resource at a time, except during a battle. It costs no action." The implementation notes no longer call discards a proposal.
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/230
+- **Commit:** 7f67448
+
+## 12. An offer every rival rejects closes
+
+- **Rule:** [Trade](../../prototypes/galactic-reach/rulebook.html#trade), and the crate's Reject decision.
+- **The rulebook said:** nothing on an offer every rival rejects. It said each rival may accept or reject an offer, and that its author may withdraw it.
+- **The engine does:** closes an offer as rejected once no answer is pending (`respondTrade`). Rivals that had passed when it was made never answer it, and one that passes later without answering keeps it open until it expires. A closed offer cannot be withdrawn.
+- **The rule now:** "Once every rival still in Operations when you made it has rejected it, the offer closes."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/230
+- **Commit:** 8369544

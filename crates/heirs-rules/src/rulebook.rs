@@ -3,7 +3,7 @@
 use crate::{Chapter, PORTED_FROM, Rule, Ruleset};
 
 /// The rulebook as Markdown: the round and its turns, the orders, battles and their
-/// tactics, then the numbers. Fails, naming the rule, on a placeholder that names no
+/// tactics, the market and trade with the market's cards, then the numbers. Fails, naming the rule, on a placeholder that names no
 /// number (`{setler_limit}`) or on an unclosed `{`.
 pub fn render(rules: &Ruleset) -> Result<String, String> {
     let mut out = String::new();
@@ -37,7 +37,8 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
     for step in steps(Chapter::Battles) {
         out.push_str(&rule(step, rules, &[])?);
     }
-    for decision in &rules.decisions {
+    let decisions = |chapter| rules.decisions.iter().filter(move |d| d.chapter == chapter);
+    for decision in decisions(Chapter::Battles) {
         out.push_str(&rule(decision, rules, &[])?);
     }
     out.push_str("\n## Tactics\n");
@@ -52,6 +53,21 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
         .map(|(term, value)| format!("- {term}: {value}\n"))
         .collect();
         out.push_str(&rule(tactic, rules, &terms)?);
+    }
+    out.push_str("\n## Market and trade\n");
+    for step in steps(Chapter::Market) {
+        out.push_str(&rule(step, rules, &[])?);
+    }
+    for decision in decisions(Chapter::Market) {
+        out.push_str(&rule(decision, rules, &[])?);
+    }
+    out.push_str("\n## Market cards\n");
+    for design in &rules.designs {
+        let terms = [
+            format!("- Cost: {}\n", design.cost),
+            format!("- Row: {:?}\n", rules.row(&design.cost)),
+        ];
+        out.push_str(&rule(design, rules, &terms)?);
     }
     out.push_str("\n## Numbers\n\n| Name | Value | Meaning |\n| --- | --- | --- |\n");
     for (name, text) in crate::Numbers::DESCRIBED {

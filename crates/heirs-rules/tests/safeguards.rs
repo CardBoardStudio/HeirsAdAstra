@@ -1,8 +1,9 @@
 //! The four safeguards that keep the rule text and the engine one thing, for every
-//! kind of rule: orders, the round's steps, turn commands, battle decisions and
-//! tactics.
+//! kind of rule: orders, the round's steps, turn commands, decisions (a battle's and
+//! the market's), tactics and the market's card designs.
 use heirs_rules::{
-    CommandKind, DecisionKind, Game, Hex, OrderKind, Ruleset, Site, StepKind, TacticKind, render,
+    CommandKind, DecisionKind, DesignKind, Game, Hex, OrderKind, Ruleset, Site, StepKind,
+    TacticKind, render,
 };
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,6 +25,7 @@ fn compile(fixture: &str) -> (bool, String) {
         "command_missing_doc",
         "digit_in_tactic",
         "decision_missing_doc",
+        "digit_in_design",
     ]
     .iter()
     .map(|name| {
@@ -114,6 +116,11 @@ fn rule_text_with_a_digit_or_without_a_doc_comment_does_not_compile() {
         "decision_missing_doc",
         "rule `Stay` has no doc comment; its doc comment is its rulebook text",
     );
+    // And so is a market card's design.
+    fails_with(
+        "digit_in_design",
+        "rule `IonThrusters` has a digit in its text; quote the number by name",
+    );
 }
 
 #[test]
@@ -162,6 +169,23 @@ fn a_misspelt_placeholder_fails_the_rulebook_and_names_the_rule() {
     rules.tactic_mut(TacticKind::RailBattery).text = " +{atack} hits.\n";
     let error = render(&rules).unwrap_err();
     assert!(error.contains("rule `RailBattery`"), "{error}");
+
+    // And the market's decisions and card designs.
+    let mut rules = Ruleset::standard();
+    let bank = rules
+        .decisions
+        .iter_mut()
+        .find(|d| d.kind == DecisionKind::BankExchange)
+        .unwrap();
+    bank.text = " Give {bank_rates} of one resource.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `BankExchange`"), "{error}");
+    assert!(error.contains("{bank_rates}"), "{error}");
+
+    let mut rules = Ruleset::standard();
+    rules.design_mut(DesignKind::DysonLattice).text = " Gain {prestiege} Prestige.\n";
+    let error = render(&rules).unwrap_err();
+    assert!(error.contains("rule `DysonLattice`"), "{error}");
 }
 
 #[test]
@@ -370,4 +394,51 @@ fn a_changed_hull_and_tactic_reach_the_printed_rules_and_the_battle_with_nothing
         game.last_battle.map(|r| r.outcome),
         Some(Outcome::Retreated(from))
     );
+}
+
+#[test]
+fn a_changed_bank_rate_and_card_price_reach_the_printed_rules_and_the_market_with_nothing_else_edited()
+ {
+    use heirs_rules::{Card, Choice, HeldCard, Resource, Resources, Row};
+    let standard = Ruleset::standard();
+    let mut changed = standard.clone();
+    changed.numbers.bank_rate = 3;
+    changed.design_mut(DesignKind::SignalRelay).cost = heirs_rules::Cost::FREE.energy(5);
+    let before = render(&standard).unwrap();
+    let after = render(&changed).unwrap();
+    assert!(before.contains("Give 4 of one resource for one of a different resource"));
+    assert!(after.contains("Give 3 of one resource for one of a different resource"));
+    let relay = |rulebook: &str| {
+        let at = rulebook.find("### Signal Relay").unwrap();
+        rulebook[at..]
+            .lines()
+            .take(6)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(relay(&before).contains("- Cost: 1 Matter and 2 Energy\n- Row: Cheap"));
+    assert!(relay(&after).contains("- Cost: 5 Energy\n- Row: Moderate"));
+
+    // And the engine trades at the new rate, puts the card in its new row, and
+    // charges its new price.
+    let mut game = Game::new(changed, 2);
+    game.players[0].resources = Resources::FREE.matter(3).energy(5);
+    let bank = Choice::Bank {
+        give: Resource::Matter,
+        get: Resource::Data,
+    };
+    game.choose(0, &bank).unwrap();
+    assert_eq!(game.players[0].resources, Resources::FREE.energy(5).data(1));
+    assert_eq!(game.row_of(DesignKind::SignalRelay), Row::Moderate);
+    let relay = HeldCard {
+        id: "relay-1".into(),
+        card: Card::Design(DesignKind::SignalRelay),
+    };
+    game.market.rows.insert(Row::Moderate, vec![relay]);
+    game.command(0, CommandKind::Pass, None).unwrap();
+    let buy = Choice::Buy {
+        card: "relay-1".into(),
+    };
+    game.choose(0, &buy).unwrap();
+    assert_eq!(game.players[0].resources, Resources::FREE.data(1));
 }

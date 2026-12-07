@@ -1,10 +1,10 @@
 //! game-core's shared contract, as far as the ported rules cover it.
 //!
-//! - `legal_actions` and `apply_action` are the ported orders and turn commands,
-//!   and in a battle the ported choices.
+//! - `legal_actions` and `apply_action` are the ported orders, turn commands and
+//!   deals on resources and cards, and in a battle the ported choices.
 //! - `observe` is the table with every other seat's hand hidden, every deck's order
-//!   hidden, the opponent's committed tactic hidden, and this crate's shuffle state
-//!   withheld.
+//!   hidden, the market's decks hidden, the opponent's committed tactic hidden, and
+//!   this crate's shuffle state withheld.
 //! - `active_seat` is the seat whose turn it is, Operations or Buy; while a battle
 //!   is fought, the side whose choice it waits for.
 //! - `scores` is always `None`: victory is not ported, so no match can end.
@@ -37,7 +37,13 @@ impl GameAdapter for Game {
             } else {
                 player.hand.iter_mut().for_each(|held| *held = hidden());
                 player.deck.iter_mut().for_each(|held| *held = hidden());
+                // The ids held when a Buy turn began name cards in hand.
+                player.buy_start.hand.clear();
             }
+        }
+        // The market's decks are face down: only how many cards each holds shows.
+        for deck in view.market.decks.values_mut() {
+            deck.iter_mut().for_each(|held| *held = hidden());
         }
         if let Some(battle) = &mut view.battle {
             // You see whether your opponent has committed, never what.

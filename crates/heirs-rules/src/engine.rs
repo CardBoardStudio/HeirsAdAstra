@@ -133,9 +133,9 @@ impl Unit {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Player {
     pub resources: Resources,
-    /// The most of each resource the faction may hold (`resourceLimits`). Raising
-    /// them (Capacity Modules, relics and market cards) is not ported, so whoever
-    /// deals the table sets any above the starting limit.
+    /// The most of each resource the faction may hold (`resourceLimits`). A played
+    /// Capacity Module raises them; relics and market cards that raise them are not
+    /// ported, so whoever deals the table sets what they added.
     pub limits: Resources,
     pub hand: Vec<HeldCard>,
     pub in_play: Vec<HeldCard>,
@@ -147,14 +147,121 @@ pub struct Player {
     pub passed: bool,
     /// The round in which it last played Hourglass of Two Suns (`hourglassRound`).
     pub hourglass_round: Option<u32>,
-    /// The military cards it owns, each one more tactic in every battle (`military`).
-    /// Buying them is not ported, so whoever deals the table sets them.
+    /// The military cards it owns, each one more tactic in every battle (`military`),
+    /// bought from the market.
     pub military: Vec<TacticKind>,
     /// Decisive victories it has won (`combatVictories`).
     pub combat_victories: u32,
     /// Permanent Prestige printed on its cards (`cardPrestige`). Of the cards that
-    /// give it, only Victory Doctrine is ported; the table sets the rest.
+    /// give it, Victory Doctrine and the Wonders are ported; the table sets the rest.
     pub card_prestige: u32,
+    /// Its Storage pile: every Capacity Module it has played, with the split of its
+    /// points (`storage`).
+    pub storage: Vec<Stored>,
+    /// The resources an exchange card has improved until its Buy turn ends, in the
+    /// order chosen (`bankExchangeResources`).
+    pub exchange: Vec<Resource>,
+    /// Whether it has offered a trade this round (`tradeUsed`).
+    pub trade_used: bool,
+    /// The cards in its hand, in play and in its discard when its Buy turn began
+    /// (`buyStartHandIds`, `buyStartInPlayIds`, `buyStartDiscardIds`).
+    pub buy_start: BuyStart,
+}
+
+/// A played Capacity Module in a Storage pile, and the points it added to each limit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stored {
+    pub card: HeldCard,
+    pub points: Resources,
+}
+
+/// The ids of the cards a faction held in each pile when its Buy turn began: the
+/// cards it may trash. Empty outside a Buy turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BuyStart {
+    pub hand: Vec<String>,
+    pub in_play: Vec<String>,
+    pub discard: Vec<String>,
+}
+
+/// A market row, in table order (`MARKET_TIERS`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Row {
+    Expensive,
+    Moderate,
+    Cheap,
+}
+
+impl Row {
+    pub const ALL: [Row; 3] = [Row::Expensive, Row::Moderate, Row::Cheap];
+}
+
+/// The market and the shared supply of Capacity Modules.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Market {
+    /// Each row's face-up cards, left to right (`state.market`, by `marketTier`).
+    pub rows: BTreeMap<Row, Vec<HeldCard>>,
+    /// Each row's deck. The last card is the top, dealt first (`marketDecks`).
+    pub decks: BTreeMap<Row, Vec<HeldCard>>,
+    /// Capacity Modules left in the shared supply (`capacitySupply`).
+    pub modules: u32,
+}
+
+impl Market {
+    /// Every face-up card, row by row in table order: the market as the table lists
+    /// it (`marketOffers`).
+    pub fn face_up(&self) -> Vec<&HeldCard> {
+        Row::ALL
+            .iter()
+            .flat_map(|row| self.rows.get(row).into_iter().flatten())
+            .collect()
+    }
+}
+
+/// What a trade offer gives and asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Terms {
+    pub give: Resource,
+    pub give_amount: u32,
+    pub get: Resource,
+    pub get_amount: u32,
+}
+
+/// Where a trade offer stands (`status`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Open,
+    Accepted,
+    Rejected,
+    Withdrawn,
+    Expired,
+}
+
+/// One faction's answer to a trade offer (`responses`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    /// The faction that offered it.
+    Author,
+    /// A faction that had passed when it was offered, and so cannot answer.
+    Passed,
+    /// Not answered yet.
+    Pending,
+    Accepted,
+    Rejected,
+}
+
+/// A trade offered to the other factions (`tradeOffers`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeOffer {
+    pub id: u32,
+    pub from: Seat,
+    /// The round it was offered in.
+    pub round: u32,
+    pub status: Status,
+    pub terms: Terms,
+    /// Each seat's answer, in seat order.
+    pub answers: Vec<Answer>,
+    pub accepted_by: Option<Seat>,
 }
 
 /// The steps of a round, as the JavaScript engine names them (`state.phase`). Buy is
@@ -218,8 +325,9 @@ pub enum Action {
     Choice(Choice),
 }
 
-/// What a side chooses in a battle: an option of one of its decisions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// What a seat chooses with one of its decisions: an option in a battle, or a deal
+/// on resources and cards.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Choice {
     /// Keep its Explorers in the battle (`combat_stay`).
     Stay,
@@ -227,6 +335,32 @@ pub enum Choice {
     Escape { to: Hex, explorers: u32 },
     /// Commit this tactic for the volley (`combat_tactic`).
     Commit(TacticKind),
+    /// Convert a level I starter from its hand (`resource`).
+    Convert { card: String },
+    /// Give the bank resources of one kind for one of another (`bank_trade`).
+    Bank { give: Resource, get: Resource },
+    /// Discard some of one resource (`discard_resources`).
+    Discard { resource: Resource, amount: u32 },
+    /// Buy a face-up market card (`buy` from the market).
+    Buy { card: String },
+    /// Buy a Capacity Module from the supply (`buy` from capacity).
+    BuyModule,
+    /// Upgrade a starter, paying in one resource (`upgrade`).
+    Upgrade { card: String, pay: Resource },
+    /// Trash a card, paying in one resource (`decommission`).
+    Trash { card: String, pay: Resource },
+    /// Play an exchange card, choosing the resource it improves (`special`).
+    Exchange { card: String, resource: Resource },
+    /// Play a Capacity Module, with the points it adds to each limit (`special`).
+    Expand { card: String, points: Resources },
+    /// Offer a trade to the other factions (`trade_offer`).
+    Offer(Terms),
+    /// Accept another faction's open offer (`trade_accept`).
+    Accept(u32),
+    /// Reject another faction's open offer (`trade_reject`).
+    Reject(u32),
+    /// Withdraw its own open offer (`trade_cancel`).
+    Withdraw(u32),
 }
 
 /// A kind of piece in a battle (`combatPieces`), in the order hits land on them:
@@ -462,6 +596,11 @@ pub struct Game {
     pub battle: Option<Battle>,
     /// The report of the last battle fought.
     pub last_battle: Option<Report>,
+    /// The market's rows and decks, and the Capacity Module supply. Setup is not
+    /// ported, so whoever deals the table deals them.
+    pub market: Market,
+    /// Trade offers, oldest first (`tradeOffers`).
+    pub offers: Vec<TradeOffer>,
     /// The state of this crate's own shuffle. The JavaScript engine shuffles from
     /// the table's hidden random stream instead, so a reshuffled deck's order is
     /// this crate's own.
@@ -482,6 +621,7 @@ impl Game {
             limits: Resources::each(rules.numbers.starting_limit),
             ..Player::default()
         };
+        let modules = rules.numbers.module_supply;
         Self {
             rules,
             players: vec![player; players],
@@ -500,6 +640,11 @@ impl Game {
             },
             battle: None,
             last_battle: None,
+            market: Market {
+                modules,
+                ..Market::default()
+            },
+            offers: vec![],
             seed: 0x9E37_79B9_7F4A_7C15,
             next_card: 0,
             turns_begun: 0,
@@ -1053,12 +1198,19 @@ impl Game {
         self.turns_begun += 1;
     }
 
-    /// Begins the seat's Buy turn (`startBuyPhase`). The Operations turn it passed
-    /// on keeps its count of actions.
+    /// Begins the seat's Buy turn (`startBuyPhase`), noting the cards it may trash.
+    /// The Operations turn it passed on keeps its count of actions.
     pub fn start_buy(&mut self, seat: Seat) {
         self.round.phase = Phase::Buy;
         self.round.active = seat;
         self.turns_begun += 1;
+        let player = &mut self.players[seat];
+        let ids = |cards: &[HeldCard]| cards.iter().map(|h| h.id.clone()).collect();
+        player.buy_start = BuyStart {
+            hand: ids(&player.hand),
+            in_play: ids(&player.in_play),
+            discard: ids(&player.discard),
+        };
     }
 
     /// Whether it is the seat's Operations turn, it has not passed, and no battle
@@ -1469,6 +1621,318 @@ impl Game {
         Ok(())
     }
 }
+
+/// Market and trade: resources and cards changing hands.
+impl Game {
+    /// `canManageResources`: whether the seat may convert, trade with the bank or
+    /// discard now. Any time in Operations or Buy, on anyone's turn, except while a
+    /// battle is fought.
+    pub fn may_manage(&self, seat: Seat) -> bool {
+        seat < self.players.len()
+            && matches!(self.round.phase, Phase::Operations | Phase::Buy)
+            && self.battle.is_none()
+            && !self.game_over()
+    }
+
+    /// `bankTradeRate`: how many of a resource the seat gives the bank for one of
+    /// another.
+    pub fn bank_rate(&self, seat: Seat, resource: Resource) -> u32 {
+        if self.players[seat].exchange.contains(&resource) {
+            self.n().exchange_rate
+        } else {
+            self.n().bank_rate
+        }
+    }
+
+    /// Whether this seat is in a bonus turn from Hourglass of Two Suns
+    /// (`chainedActions`).
+    pub fn in_bonus_turn(&self, seat: Seat) -> bool {
+        self.round.active == seat && self.round.limit.is_some()
+    }
+
+    /// How far each of the seat's limits may still rise.
+    pub fn room(&self, seat: Seat) -> Resources {
+        let max = self.n().max_limit;
+        let limits = self.players[seat].limits;
+        let mut room = Resources::FREE;
+        for r in Resource::ALL {
+            *room.get_mut(r) = max.saturating_sub(limits.get(r));
+        }
+        room
+    }
+
+    /// `capacityAllocations`: every split of `points` among the seat's limits, each
+    /// within its room. If fewer points fit in all, every split of those that fit.
+    pub fn allocations(&self, seat: Seat, points: u32) -> Vec<Resources> {
+        let room = self.room(seat);
+        let points = points.min(room.total());
+        let mut splits = vec![];
+        for matter in 0..=points.min(room.matter) {
+            for energy in 0..=(points - matter).min(room.energy) {
+                for life in 0..=(points - matter - energy).min(room.life) {
+                    let data = points - matter - energy - life;
+                    if data <= room.data {
+                        splits.push(Resources {
+                            matter,
+                            energy,
+                            life,
+                            data,
+                        });
+                    }
+                }
+            }
+        }
+        splits
+    }
+
+    /// `addStorageCapacity`: raises the seat's limits, none above the most a limit
+    /// may reach.
+    pub fn raise_limits(&mut self, seat: Seat, points: Resources) {
+        let room = self.room(seat);
+        let limits = &mut self.players[seat].limits;
+        for r in Resource::ALL {
+            *limits.get_mut(r) += points.get(r).min(room.get(r));
+        }
+    }
+
+    /// The design a market card is, if it is one.
+    pub fn design_of(card: &HeldCard) -> Option<crate::DesignKind> {
+        match card.card {
+            Card::Design(design) => Some(design),
+            _ => None,
+        }
+    }
+
+    /// The row a market design belongs in (`marketTier`).
+    pub fn row_of(&self, design: crate::DesignKind) -> Row {
+        self.rules.row(&self.rules.design(design).cost)
+    }
+
+    /// `fillMarket`: each row deals from its own deck until it shows as many cards
+    /// as a row holds, or its deck is empty.
+    pub fn fill_market(&mut self) {
+        let slots = self.n().market_slots as usize;
+        for row in Row::ALL {
+            let deck = self.market.decks.entry(row).or_default();
+            let shown = self.market.rows.entry(row).or_default();
+            while shown.len() < slots {
+                let Some(card) = deck.pop() else {
+                    break;
+                };
+                shown.push(card);
+            }
+        }
+    }
+
+    /// `buyCard`, from the market: the seat pays the card's price. Its slot refills
+    /// in place from its row's deck, or with that deck empty, is gone. A military
+    /// card joins the military deck; any other card enters the discard, and a
+    /// Wonder gives its Prestige.
+    pub fn buy_card(&mut self, seat: Seat, id: &str) {
+        let (row, slot) = self
+            .market
+            .rows
+            .iter()
+            .find_map(|(&row, cards)| cards.iter().position(|h| h.id == id).map(|i| (row, i)))
+            .expect("a bought card is face up");
+        let shown = self.market.rows.get_mut(&row).expect("its row");
+        let bought = match self.market.decks.get_mut(&row).and_then(Vec::pop) {
+            Some(refill) => std::mem::replace(&mut shown[slot], refill),
+            None => shown.remove(slot),
+        };
+        let design = Self::design_of(&bought).expect("the market holds designs");
+        let design = self.rules.design(design).clone();
+        let player = &mut self.players[seat];
+        pay(&mut player.resources, &design.cost);
+        player.card_prestige += design.prestige;
+        match design.tactic {
+            Some(tactic) => player.military.push(tactic),
+            None => player.discard.push(bought),
+        }
+    }
+
+    /// `trashEligibleCards`: the cards the seat may trash on its Buy turn. Each was
+    /// in the same pile, its hand, in play or its discard, when the Buy turn began.
+    pub fn trashable(&self, seat: Seat) -> Vec<&HeldCard> {
+        let player = &self.players[seat];
+        let start = &player.buy_start;
+        let mut cards: Vec<&HeldCard> = vec![];
+        for (pile, ids) in [
+            (&player.discard, &start.discard),
+            (&player.in_play, &start.in_play),
+            (&player.hand, &start.hand),
+        ] {
+            cards.extend(pile.iter().filter(|h| ids.contains(&h.id)));
+        }
+        cards
+    }
+
+    /// `decommission`: the card leaves the game, from whichever pile holds it.
+    pub fn trash_card(&mut self, seat: Seat, id: &str) {
+        let player = &mut self.players[seat];
+        for pile in [&mut player.discard, &mut player.in_play, &mut player.hand] {
+            if let Some(i) = pile.iter().position(|h| h.id == id) {
+                let card = pile.remove(i);
+                player.trash.push(card);
+                return;
+            }
+        }
+    }
+
+    /// A starter in the seat's hand, discard or in play, by id.
+    pub fn starter_mut(&mut self, seat: Seat, id: &str) -> Option<&mut HeldCard> {
+        let player = &mut self.players[seat];
+        player
+            .hand
+            .iter_mut()
+            .chain(player.discard.iter_mut())
+            .chain(player.in_play.iter_mut())
+            .find(|h| h.id == id)
+    }
+
+    /// Moves a card from the seat's hand into play.
+    pub fn into_play(&mut self, seat: Seat, id: &str) {
+        let player = &mut self.players[seat];
+        let card = take_card(player, id);
+        player.in_play.push(card);
+    }
+
+    /// The seat pays `price`.
+    pub fn spend(&mut self, seat: Seat, price: &Cost) {
+        pay(&mut self.players[seat].resources, price);
+    }
+
+    /// The trade offer with this id.
+    pub fn offer(&self, id: u32) -> Option<&TradeOffer> {
+        self.offers.iter().find(|o| o.id == id)
+    }
+
+    /// `tradeResponseAllowed`: whether the seat may answer the offer now. On its own
+    /// Operations turn, an open offer of this round from another faction that it
+    /// has not answered.
+    pub fn may_answer(&self, seat: Seat, offer: &TradeOffer) -> bool {
+        self.taking_turn(seat)
+            && offer.status == Status::Open
+            && offer.round == self.round.number
+            && offer.from != seat
+            && offer.answers.get(seat) == Some(&Answer::Pending)
+    }
+
+    /// `tradeBlockReason`, as a yes or no: whether the trade can settle now. Both
+    /// sides still hold what they give, and neither goes above a limit.
+    pub fn trade_settles(&self, seat: Seat, offer: &TradeOffer) -> bool {
+        let terms = offer.terms;
+        let (from, to) = (&self.players[offer.from], &self.players[seat]);
+        if from.resources.get(terms.give) < terms.give_amount
+            || to.resources.get(terms.get) < terms.get_amount
+        {
+            return false;
+        }
+        let fits = |player: &Player, gives: Resource, n: u32, gets: Resource, m: u32| {
+            let mut after = player.resources;
+            *after.get_mut(gives) -= n;
+            *after.get_mut(gets) += m;
+            Resource::ALL
+                .iter()
+                .all(|&r| after.get(r) <= player.limits.get(r))
+        };
+        fits(
+            from,
+            terms.give,
+            terms.give_amount,
+            terms.get,
+            terms.get_amount,
+        ) && fits(
+            to,
+            terms.get,
+            terms.get_amount,
+            terms.give,
+            terms.give_amount,
+        )
+    }
+
+    /// `expireTrades`: every open offer expires.
+    pub fn expire_offers(&mut self) {
+        for offer in &mut self.offers {
+            if offer.status == Status::Open {
+                offer.status = Status::Expired;
+            }
+        }
+    }
+
+    /// `offerTrade`: the seat's offer joins the table's, answerable by every other
+    /// faction still in Operations. The table remembers only its latest offers.
+    pub fn post_offer(&mut self, seat: Seat, terms: Terms) {
+        let id = self.offers.iter().map(|o| o.id).max().unwrap_or(0) + 1;
+        let answers = self
+            .players
+            .iter()
+            .enumerate()
+            .map(|(other, p)| match () {
+                _ if other == seat => Answer::Author,
+                _ if p.passed => Answer::Passed,
+                _ => Answer::Pending,
+            })
+            .collect();
+        self.offers.push(TradeOffer {
+            id,
+            from: seat,
+            round: self.round.number,
+            status: Status::Open,
+            terms,
+            answers,
+            accepted_by: None,
+        });
+        let excess = self.offers.len().saturating_sub(KEPT_OFFERS);
+        self.offers.drain(..excess);
+        self.players[seat].trade_used = true;
+    }
+
+    /// `respondTrade`, accepting: both sides hand over what the offer names.
+    pub fn accept_offer(&mut self, seat: Seat, id: u32) {
+        let offer = self.offer(id).expect("an answered offer exists").clone();
+        let terms = offer.terms;
+        let swap = |p: &mut Player, gives: Resource, n: u32, gets: Resource, m: u32| {
+            *p.resources.get_mut(gives) -= n;
+            *p.resources.get_mut(gets) += m;
+        };
+        swap(
+            &mut self.players[offer.from],
+            terms.give,
+            terms.give_amount,
+            terms.get,
+            terms.get_amount,
+        );
+        swap(
+            &mut self.players[seat],
+            terms.get,
+            terms.get_amount,
+            terms.give,
+            terms.give_amount,
+        );
+        let offer = self.offer_mut(id);
+        offer.status = Status::Accepted;
+        offer.accepted_by = Some(seat);
+        offer.answers[seat] = Answer::Accepted;
+    }
+
+    /// `respondTrade`, rejecting.
+    pub fn reject_offer(&mut self, seat: Seat, id: u32) {
+        let offer = self.offer_mut(id);
+        offer.answers[seat] = Answer::Rejected;
+    }
+
+    pub fn offer_mut(&mut self, id: u32) -> &mut TradeOffer {
+        self.offers
+            .iter_mut()
+            .find(|o| o.id == id)
+            .expect("an answered offer exists")
+    }
+}
+
+/// How many trade offers the table remembers (`offerTrade` keeps the latest
+/// forty). Older ones are forgotten; at most one per faction is open at a time.
+const KEPT_OFFERS: usize = 40;
 
 /// Takes the card with this id from the player's hand.
 fn take_card(player: &mut Player, id: &str) -> HeldCard {
