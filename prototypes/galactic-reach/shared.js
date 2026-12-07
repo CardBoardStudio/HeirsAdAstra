@@ -184,6 +184,8 @@
       bar.querySelector('#table-rules').textContent = `Rules ${view.rules_version.split('/')[1]} · shared`;
       describe(view);
       if (tabletop) controls = globalThis.createTabletopControls({bar, status, game:()=>game});
+      // Report an issue (report-issue.js) attaches the view this page holds.
+      globalThis.galacticReachReportState = () => ({kind: tabletop ? 'tabletop' : 'shared table', table: id, seq: current?.seq, view: current});
       game = globalThis.createGalacticReach({
         network: {tabletop, committedOnly:view.committed_only===true, seat: view.seat, rules: view.rules_version, initial: view,
           act: send, undo, busy: () => busy, report},

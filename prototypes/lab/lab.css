@@ -851,6 +851,8 @@ dialog > .primary {
     gap: 5px;
     margin-top: 20px;
     border-bottom: 1px solid var(--line);
+    /* An administrator's longer list scrolls within the bar instead of widening the page. */
+    overflow-x: auto;
   }
   nav a {
     font-size: 12px;
@@ -1129,3 +1131,14 @@ dialog:not(.arena-replay) .primary {
 .cards > .panel .arena-icon {
   color: color-mix(in srgb, var(--purple) 40%, var(--ink));
 }
+
+/* Reports (docs/issue-reports.md): one card per report, its screenshot beside its note. */
+.report-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; margin-bottom: 16px; }
+.report-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #060911; }
+.report-note { margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+.report-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 14px; font-size: 13px; }
+.report-facts dt { color: var(--muted); }
+.report-facts dd { margin: 0; overflow-wrap: anywhere; }
+.report-facts small { color: var(--muted); }
+@media (max-width: 760px) and (orientation: portrait), (max-width: 480px) { .report-row { grid-template-columns: 1fr; } }
+@media (max-height: 599px) and (orientation: landscape) { .report-row { gap: 14px; padding: 14px; } .report-shot img { max-height: calc(100dvh - 60px); object-fit: contain; } }

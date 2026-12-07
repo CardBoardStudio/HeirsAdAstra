@@ -56,6 +56,8 @@ Everything else is refused, including the game pages, rulebooks, game APIs, and 
 
 Search, filter and sort happen in the browser. Each list shows the newest 1,000 rows. **Last seen** is the last time the server rechecked one of the account's Nido sessions, at most once a minute while it is in use; the server records no sign-in time, so other sign-in methods show only their session count, and an expired session leaves no trace. The response never includes token or key hashes, recovery keys, Nido public keys or signatures. Creating and revoking links stays on **Invitations**; the dashboard adds no new actions.
 
+**Reports** in the sidebar (administrators only) lists what players sent with **Report an issue**, newest first: the screenshot, note, who sent it, rules version, round and time, with the game state to download. See [issue reports](issue-reports.md).
+
 ## Making the first administrator
 
 Bootstrap from a shell on the host. Do it **before** the host is reachable from the internet.
