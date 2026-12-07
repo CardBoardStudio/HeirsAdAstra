@@ -3224,6 +3224,39 @@ fn gravity_scepter_agrees_in_both_engines() {
     assert_eq!(both.ours.round.active, enemy, "the seat's turn ended");
 }
 
+/// Rules #relic-targeting: units Gravity Scepter moves survey a world or moon they
+/// reach. Checked on the JavaScript engine itself, resumed from a dealt table where
+/// an enemy Fleet beside a moon nobody has surveyed is moved onto it, against this
+/// crate.
+#[test]
+fn gravity_scepter_surveys_a_moon_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("gravityScepter", "gravityScepter-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (moon, cluster) = state["clusters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c["kind"] == "moon" && c["revealedBy"] == json!([]))
+        .map(|(i, c)| (c["center"].as_str().unwrap().parse::<Hex>().unwrap(), i))
+        .find(|&(moon, _)| moon.neighbours().iter().any(|&n| clear(state, n)))
+        .expect("an unsurveyed moon beside open space");
+    let from = moon
+        .neighbours()
+        .into_iter()
+        .find(|&n| clear(state, n))
+        .unwrap();
+    put(state, from, enemy, (0, 0, 1));
+    let mut both = Both::new(&snapshot);
+    both.step("Gravity Scepter onto the moon", move |a| {
+        relic_named("gravity")(a)
+            && a["source"] == from.to_string()
+            && a["destination"] == moon.to_string()
+    });
+    assert_eq!(both.ours.clusters[cluster].surveyed_by, [0, 1, 2, 3]);
+}
+
 /// Rules #alien-relics and #relic-targeting where the recorded games never go:
 /// Omniscient Chorus locates every relic and is trashed, and Worldseed founds a
 /// Colony without a Settler. Checked on the JavaScript engine itself, resumed from a

@@ -3664,6 +3664,60 @@ fn gravity_scepter_moves_another_factions_units() {
     assert_eq!(game.round.active, 1, "the turn ends after the battle");
 }
 
+#[test]
+fn units_horizon_sail_or_gravity_scepter_moves_survey_what_they_reach() {
+    deal_says(
+        DecisionKind::HorizonSail,
+        "and arriving surveys a world or moon as usual.",
+    );
+    assert!(RULEBOOK.contains(
+        "Units that Horizon Sail or Gravity Scepter moves survey a world or moon they reach in the same way."
+    ));
+    deal_says(
+        DecisionKind::GravityScepter,
+        "They never change owner, and arriving surveys a world or moon as usual.",
+    );
+    let near = Hex::new(MOON.q, MOON.r + 2);
+    // Horizon Sail summons seat 0's Fleets to its Fleet on the moon nobody surveyed.
+    let mut game = table();
+    game.clusters[1].surveyed_by.clear();
+    place(&mut game, MOON, 0, FLEET);
+    place(&mut game, near, 0, fleets(2));
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::HorizonSail, "horizonSail-1"));
+    deal(
+        &mut game,
+        0,
+        Choice::Horizon {
+            card: "horizonSail-1".into(),
+            from: near,
+            to: MOON,
+            units: fleets(2),
+        },
+    );
+    assert_eq!(game.clusters[1].surveyed_by, [0, 1]);
+    // Gravity Scepter moves seat 1's Fleet onto it.
+    let mut game = table();
+    game.clusters[1].surveyed_by.clear();
+    place(&mut game, near, 1, FLEET);
+    game.players[0]
+        .hand
+        .push(relic_card(Relic::GravityScepter, "gravityScepter-1"));
+    deal(
+        &mut game,
+        0,
+        Choice::Gravity {
+            card: "gravityScepter-1".into(),
+            owner: 1,
+            from: near,
+            to: MOON,
+            units: FLEET,
+        },
+    );
+    assert_eq!(game.clusters[1].surveyed_by, [0, 1]);
+}
+
 /// [`table`] on seat 0's Operations turn, with the market's rows dealt from decks
 /// that hold, top card last, the cards given.
 fn market_table(decks: [(Row, &[(DesignKind, &str)]); 3]) -> Game {

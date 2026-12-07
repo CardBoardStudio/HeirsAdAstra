@@ -1484,7 +1484,8 @@ crate::decisions! {
     /// and Shipyards. The group is any number of your Settlers and Fleets together,
     /// or of your Explorers, from up to {horizon_reach} hexes away by ordinary hex
     /// distance, ignoring routes and the corner portal; at most {fleets_per_hex} of
-    /// your Fleets may then stand where it arrives. Your turn ends after it.
+    /// your Fleets may then stand where it arrives, and arriving surveys a world or
+    /// moon as usual. Your turn ends after it.
     HorizonSail {
         section: "relic-targeting",
         chapter: Chapter::Cards,
@@ -1545,8 +1546,8 @@ crate::decisions! {
     /// Gravity Scepter. As your turn's only action, play it to move any of another
     /// faction's units on one hex, of any kinds together, up to {gravity_reach} hexes
     /// by ordinary hex distance, ignoring routes: onto a hex on the map with no
-    /// Colony or other building and no units but yours. They never change owner.
-    /// Landing on your units starts a battle: the moved faction attacks, and you
+    /// Colony or other building and no units but yours. They never change owner, and
+    /// arriving surveys a world or moon as usual. Landing on your units starts a battle: the moved faction attacks, and you
     /// defend. Your turn ends after it and any battle it starts.
     GravityScepter {
         section: "relic-targeting",
