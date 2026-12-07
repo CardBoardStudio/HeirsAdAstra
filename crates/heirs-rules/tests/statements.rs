@@ -1571,6 +1571,51 @@ fn every_unit_you_have_on_the_hex_attacks() {
 }
 
 #[test]
+fn only_one_faction_defends() {
+    step_says(
+        StepKind::Battle,
+        "If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard's owner. Any other faction's Shipyard sits the battle out",
+    );
+    // Three seats. Seat 1 moves onto a hex where seats 0 and 2 have Fleets: seat 0,
+    // the earliest, defends, though seat 2 comes next in turn order.
+    let mut game = moving_table();
+    game.players.push(game.players[1].clone());
+    hold(&mut game, 1, Card::Move, "move-9");
+    game.round.active = 1;
+    for seat in [0, 2] {
+        place(&mut game, SPACE, seat, FLEET);
+    }
+    place(&mut game, NEAR, 1, FLEET);
+    let play = game
+        .legal_orders(1)
+        .into_iter()
+        .find(|p| p.card == "move-9" && p.hex == SPACE)
+        .unwrap();
+    game.play(1, &play).unwrap();
+    let battle = game.battle();
+    assert_eq!((battle.attacker.seat, battle.defender.seat), (1, 0));
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 7)]);
+
+    // Seat 0 attacks seat 2's Shipyard, where seat 1 has a Fleet: seat 1 defends,
+    // and the Shipyard sits the battle out.
+    let mut game = moving_table();
+    game.players.push(game.players[1].clone());
+    let yard = CENTER.neighbours()[0];
+    own(&mut game, yard, 2, false, Some(Building::Shipyard));
+    place(&mut game, yard, 1, FLEET);
+    let outside = Hex::new(2, 0);
+    place(&mut game, outside, 0, fleets(2));
+    make_move(&mut game, "move-1", outside, fleets(2), yard);
+    assert_eq!(game.battle().defender.seat, 1);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 7)]);
+    for _ in 0..2 {
+        volley(&mut game, Fire, Screen);
+    }
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
+    assert_eq!(game.site(yard).unwrap().owner, Some(2), "untouched");
+}
+
+#[test]
 fn after_a_constructs_battle_your_turn_goes_on() {
     step_says(
         StepKind::Battle,
@@ -2045,6 +2090,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
     says("Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order.".into());
     assert!(!RULEBOOK.contains("Construct may leave one non-movement action"));
     says("All your units on the hex attack, not only those the Move took.".into());
+    says("If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard’s owner. Any other faction’s Shipyard sits the battle out.".into());
     // #explorer-escape
     assert_eq!(
         price_after("may move some or all of their Explorers"),

@@ -203,7 +203,10 @@ crate::steps! {
     /// with no movement is played on one, or when a unit is commissioned at a
     /// Shipyard with enemy ships on it. The faction that arrived attacks; the faction
     /// there defends. A commissioned unit attacks with your other units there. All
-    /// your units on the hex attack, not only those the Move took. Play
+    /// your units on the hex attack, not only those the Move took. If more than one
+    /// other faction is on the hex, only one defends: the one in the earliest seat
+    /// with units there or, with none, the Shipyard's owner. Any other faction's
+    /// Shipyard sits the battle out. Play
     /// stops, even on another faction's turn, until the battle is over. Finish the
     /// battle before completing the action that started it: a Move ends the turn; a
     /// Construct counts as one action, and your turn goes on as after any other

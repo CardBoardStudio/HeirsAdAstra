@@ -2214,3 +2214,33 @@ fn every_unit_on_the_hex_attacks_in_both_engines() {
     }
     assert_eq!(ended(&both), (Outcome::AttackerWon, Some(seat)));
 }
+
+/// Rules #combat: if more than one other faction is on the hex, only one defends:
+/// the earliest seat with units there. Checked on the JavaScript engine itself,
+/// resumed from a dealt table where two other factions' Fleets share the hex the
+/// seat attacks, against this crate.
+#[test]
+fn only_one_faction_defends_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+    let others = [(seat + 1) % 4, (seat + 2) % 4];
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 2));
+    for other in others {
+        put(state, hex, other, (0, 0, 1));
+    }
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "two Fleets attack",
+        moving_to("move-900", from, hex, (0, 0, 2)),
+    );
+    let defender = *others.iter().min().unwrap();
+    assert_eq!(both.ours.battle().defender.seat, defender);
+    for _ in 0..2 {
+        both.step("the attacker commits", committing(FIRE));
+        both.step("the defender commits", committing(SCREEN));
+    }
+    assert_eq!(ended(&both), (Outcome::AttackerWon, Some(seat)));
+    let bystander = *others.iter().max().unwrap();
+    assert_eq!(both.ours.units(hex, bystander).fleet, 1, "untouched");
+}
