@@ -33,14 +33,19 @@
 //! it covers cards and relics: playing every market card, Construct II's second
 //! build, the level III starters' draws, Probe and Excavate with the relic row, and
 //! every relic played as an Operations action, and the battle relics in their
-//! windows. And it covers how to win: Prestige, the victory checked at a round's end,
-//! and the game's end.
+//! windows. It covers how to win: Prestige, the victory checked at a round's end,
+//! and the game's end. And it covers the whole match from its deal: setup (the
+//! board, each faction's starting kit, the market's and the relic decks, the table's
+//! target), every shuffle drawn from the table's random stream as the JavaScript
+//! engine draws it, and the turns the table finishes by itself. [`Game::deal`]
+//! deals a table, and game-core's `GameAdapter` plays it to its end.
 
 #[cfg(feature = "adapter")]
 mod adapter;
 mod engine;
 mod rulebook;
 pub mod rules;
+mod setup;
 
 pub use engine::{
     Action, Answer, Battle, Building, BuyStart, Choice, Cluster, Commitment, Draft, Game, Group,
@@ -49,6 +54,7 @@ pub use engine::{
 };
 pub use rulebook::{fill, render};
 pub use rules::{CommandKind, DecisionKind, DesignKind, Numbers, OrderKind, StepKind, TacticKind};
+pub use setup::{Stream, Withheld, Xorshift};
 
 /// The JavaScript rules these values were ported from: `galactic-reach/39.44` plus
 /// the unreleased changes on `main` at aad8281 (the dev revision `+dev.11`), which
@@ -309,6 +315,21 @@ impl Card {
             _ => None,
         }
     }
+    /// The key the JavaScript engine names the card by (`ALL_CARDS`), which begins
+    /// every id it gives a new card (`makeCard`): `move` for any Move starter,
+    /// `ionThrusters` for Ion Thrusters.
+    pub fn key(self) -> String {
+        match self {
+            Card::Relic(relic) => relic.key().into(),
+            Card::Colonize => "colonize".into(),
+            Card::Construct | Card::ConstructTwo | Card::ConstructThree => "construct".into(),
+            Card::ProbeExcavate => "probe".into(),
+            Card::Move | Card::MoveTwo | Card::MoveThree => "move".into(),
+            Card::CapacityModule => "capacityModule".into(),
+            Card::Design(design) => design.key(),
+            Card::Other | Card::Hidden => String::new(),
+        }
+    }
 }
 
 /// The sixteen alien relics (`RELIC_CARDS`), one card of each. Each is a rule of its
@@ -374,6 +395,48 @@ impl Relic {
             Relic::EclipseRegalia => "Eclipse Regalia",
             Relic::OracleOfTheUnmade => "Oracle of the Unmade",
         }
+    }
+    /// The key the JavaScript engine names it by (`RELIC_CARDS`).
+    pub const fn key(self) -> &'static str {
+        match self {
+            Relic::EchoesOfTheFirstDawn => "firstDawnEchoes",
+            Relic::OmniscientChorus => "omniscientChorus",
+            Relic::WarSongOfTheHollowStars => "warSongOfHollowStars",
+            Relic::StarfarersCompass => "starfarersCompass",
+            Relic::HorizonSail => "horizonSail",
+            Relic::FoldedWarehouse => "foldedWarehouse",
+            Relic::KeepersArchive => "keepersArchive",
+            Relic::PrismaticReservoir => "prismaticReservoir",
+            Relic::HourglassOfTwoSuns => "hourglassOfTwoSuns",
+            Relic::CrownOfTheUsurper => "crownOfTheUsurper",
+            Relic::PhoenixCrucible => "phoenixCrucible",
+            Relic::Worldseed => "worldseed",
+            Relic::TheSilentHour => "theSilentHour",
+            Relic::GravityScepter => "gravityScepter",
+            Relic::EclipseRegalia => "eclipseRegalia",
+            Relic::OracleOfTheUnmade => "oracleOfTheUnmade",
+        }
+    }
+    /// Whether it is played in a battle, not as an Operations action
+    /// (`battleRelic`): War-Song of the Hollow Stars, Crown of the Usurper, Phoenix
+    /// Crucible, The Silent Hour and Eclipse Regalia. Horizon Sail is played in both.
+    pub const fn in_battle(self) -> bool {
+        matches!(
+            self,
+            Relic::WarSongOfTheHollowStars
+                | Relic::CrownOfTheUsurper
+                | Relic::PhoenixCrucible
+                | Relic::TheSilentHour
+                | Relic::EclipseRegalia
+        )
+    }
+    /// Whether its Operations action moves units (`movementOperation`): Starfarer's
+    /// Compass, Horizon Sail and Gravity Scepter.
+    pub const fn moves(self) -> bool {
+        matches!(
+            self,
+            Relic::StarfarersCompass | Relic::HorizonSail | Relic::GravityScepter
+        )
     }
 }
 
@@ -579,6 +642,8 @@ pub type StepEffect = fn(&mut Game);
 pub enum Chapter {
     /// How to win: Prestige, and the victory checked at a round's end.
     Victory,
+    /// Setup: the board, each faction's starting kit, and the decks.
+    Setup,
     /// The round and its turns.
     Rounds,
     /// A battle, from the moment it starts until it is over.
@@ -1278,12 +1343,22 @@ macro_rules! designs {
             $( $(#[doc = $doc])* $name, )*
         }
         impl DesignKind {
+            /// Every design, in declaration order: the order the market's decks are
+            /// made in (`MARKET_CARDS`).
             pub const ALL: &'static [DesignKind] = &[$(DesignKind::$name),*];
             /// The card's printed name.
             pub const fn name(self) -> &'static str {
                 match self {
                     $( DesignKind::$name => $title, )*
                 }
+            }
+            /// The key the JavaScript engine names it by: the declaration's name
+            /// with a lower-case first letter, `ionThrusters` for `IonThrusters`.
+            pub fn key(self) -> ::std::string::String {
+                let name = match self {
+                    $( DesignKind::$name => stringify!($name), )*
+                };
+                name[..1].to_lowercase() + &name[1..]
             }
         }
         /// The designs as the game plays them.

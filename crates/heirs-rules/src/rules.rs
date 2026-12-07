@@ -54,6 +54,30 @@ crate::numbers! {
     /// The Prestige target a table plays to unless it chooses another when the game
     /// is created.
     victory_target = 30;
+    /// The lowest Prestige target a table may choose.
+    fewest_target = 20;
+    /// The highest Prestige target a table may choose.
+    most_target = 60;
+    /// The step between the Prestige targets a table may choose, from the lowest to
+    /// the highest.
+    target_step = 10;
+    /// The Prestige target of a table saved before tables chose one: the goal it
+    /// was dealt with.
+    legacy_target = 40;
+    /// Move starters each faction begins with, at level I.
+    starting_moves = 3;
+    /// Construct starters each faction begins with, at level I.
+    starting_constructs = 3;
+    /// Cards each faction draws at setup: its opening hand.
+    opening_hand = 5;
+    /// Life each faction begins with.
+    starting_life = 1;
+    /// Data each faction begins with. A faction begins with no Matter or Energy.
+    starting_data = 1;
+    /// Copies of each market card's design in its row's deck.
+    market_copies = 2;
+    /// Relics dealt face up to the relic row at setup.
+    face_up_relics = 3;
     /// How much of its resource each world hex a faction owns produces for it each
     /// round.
     hex_yield = 1;
@@ -83,6 +107,9 @@ crate::numbers! {
     /// Hexes from the board's center hex to its rim: the board is a hexagon of this
     /// radius, and no move leaves it.
     board_radius = 10;
+    /// Rim hexes along each side of a portal corner that are entrances to the
+    /// corner portal, besides the corner hex itself.
+    portal_reach = 4;
     /// Cards each faction draws at Cleanup & draw: its next hand.
     hand_size = 5;
     /// Bonus turns Hourglass of Two Suns grants.
@@ -183,11 +210,54 @@ crate::steps! {
     /// ends. Reaching the target mid-round locks nothing in, and there is no round
     /// limit. Ties go to the most Colonies, then the most stored resources, then the
     /// earliest seat. The target is chosen when the game is created, {victory_target}
-    /// unless the table chooses another, and never changes.
+    /// unless the table chooses another, and never changes. The choices run from
+    /// {fewest_target} to {most_target} in steps of {target_step}; a save made before
+    /// tables chose a target keeps its original goal of {legacy_target}.
     Victory {
         section: "victory",
         chapter: Chapter::Victory,
         effect: |g| g.winner = g.victor(),
+    }
+
+    /// Setup. The board is a hexagon of hexes, {board_radius} from its center hex to
+    /// its rim. Each faction's home world touches the rim, with that faction's
+    /// Colony at its center. A home world's resource tiles are the same every game,
+    /// with Energy on the tile facing the board's center. The neutral worlds are
+    /// dealt to the other world places in shuffled order, one of them on the center
+    /// hex, and each neutral world's tiles are shuffled. The moons take places at
+    /// random, in one of the layouts that keeps them clear of every world and of
+    /// each other, with comparable travel from every home. Every world is public
+    /// from the start; moons and relic sites start hidden. Each neutral world and
+    /// each moon holds one relic site. The corner portal joins the lower-left and
+    /// upper-right corners: the corner hex and the {portal_reach} rim hexes along
+    /// each side of it lead to the matching hex straight across at the other corner.
+    ///
+    /// Each faction begins with its Colony, {starting_moves} Move and
+    /// {starting_constructs} Construct starters at level I, shuffled into its deck,
+    /// and {starting_life} Life and {starting_data} Data, with a limit of
+    /// {starting_limit} for each resource: no units, no Shipyard, and no Matter or
+    /// Energy. Each faction draws {opening_hand}.
+    ///
+    /// Each market row's deck holds {market_copies} copies of each design of that
+    /// row, normal and military mixed, shuffled; each row then deals from its deck.
+    /// The relic deck holds one card of each relic, shuffled, and {face_up_relics}
+    /// lie face up in the relic row. The Capacity Module supply holds
+    /// {module_supply}. The first seat is the first player, and the first round
+    /// begins.
+    Setup {
+        section: "setup",
+        chapter: Chapter::Setup,
+        effect: |g| {
+            g.deal_board();
+            g.deal_kits();
+            g.deal_market_decks();
+            g.deal_relics();
+            for seat in g.seats() {
+                g.draw(seat, g.n().opening_hand);
+            }
+            g.run(StepKind::Market);
+            g.run(StepKind::Round);
+        },
     }
 
     /// A round. Every round runs Produce, Operations, Buy, then Cleanup & draw. In
@@ -291,6 +361,36 @@ crate::steps! {
             g.round.first_player = g.seat_after(g.round.first_player);
             g.run(StepKind::Round);
         },
+    }
+
+    /// Automatic turns. The table finishes a turn that has nothing to decide, for the
+    /// faction whose turn it is. It waits while a battle is fought, a second build is
+    /// open, a Prismatic Reservoir is drafted or the game has ended, and while a trade
+    /// offer needs your answer.
+    /// On an Operations turn the table also waits when a bank exchange could pay for
+    /// an order or relic you could then play. Posting or withdrawing a trade offer,
+    /// discarding, and a bank exchange that pays for none of them never hold the
+    /// turn open.
+    ///
+    /// If no Operations card or conversion can be played, the table passes you to
+    /// Buy, even if unusable cards remain in hand. Relevant resource choices stay
+    /// available. Posting a new trade offer alone does not hold the turn open.
+    /// But after an action, if movement is available next turn, your turn ends
+    /// instead, without passing for the round.
+    ///
+    /// After a non-movement action, if only movement action cards remain and
+    /// movement is available next turn, your turn ends without passing for the
+    /// round. A convertible Move does not hold it open. You keep that card and may
+    /// still convert it off turn.
+    ///
+    /// A Buy turn ends when you cannot buy, upgrade or trash anything, and have no
+    /// conversion or Buy effect to use. The table also waits when bank exchanges can
+    /// fund a purchase, upgrade or trash payment; an exchange that cannot fund any of
+    /// them does not hold Buy open. An exchange card you could play holds your Buy
+    /// turn open too.
+    AutomaticTurn {
+        section: "automatic-turns",
+        effect: |g| g.take_automatic_turn(),
     }
 
     /// A battle. A battle starts when units end a move on a hostile hex, when a Move

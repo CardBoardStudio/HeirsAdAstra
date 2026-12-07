@@ -1,17 +1,22 @@
-//! game-core's shared contract, as far as the ported rules cover it.
+//! game-core's shared contract, for a whole match: deal a table with
+//! [`Game::deal`] and play it to its end.
 //!
-//! - `legal_actions` and `apply_action` are the ported orders, turn commands and
-//!   deals on resources and cards, and in a battle the ported choices.
+//! - `legal_actions` and `apply_action` are every decision of the current rules,
+//!   as `adapter.js` lists them: orders, turn commands, deals on resources and
+//!   cards, cards and relics played on their own terms, and in a battle each
+//!   side's choices. Like `adapter.js`, `apply_action` takes no automatic turn:
+//!   whoever runs the table takes it (`Game::automatic_action`, the Automatic turns
+//!   step).
 //! - `observe` is the table with every other seat's hand hidden, every deck's order
 //!   hidden, the market's and the relic row's decks hidden, the relics this seat has
 //!   not located hidden and every other seat's signals withheld, the opponent's
-//!   committed tactic hidden, and this crate's shuffle state withheld.
+//!   committed tactic hidden, and the table's random stream withheld.
 //! - `active_seat` is the seat whose turn it is, Operations or Buy; while a battle
 //!   is fought, the side whose choice it waits for.
 //! - `scores` is `None` until the game ends; then each seat scores the number of
 //!   seats below its place in the standings (`scores` in `adapter.js`, which plays
 //!   four seats: `4 - rank`), so factions that tie score the same.
-use crate::{Action, Card, Commitment, Game, HeldCard, RULES_VERSION, Role, Seat};
+use crate::{Action, Card, Commitment, Game, HeldCard, RULES_VERSION, Role, Seat, Withheld};
 use game_core::GameAdapter;
 
 impl GameAdapter for Game {
@@ -21,7 +26,7 @@ impl GameAdapter for Game {
         RULES_VERSION
     }
     fn active_seat(&self) -> Option<Seat> {
-        (!self.game_over()).then(|| self.battle_actor().unwrap_or(self.round.active))
+        self.to_act()
     }
     fn observe(&self, seat: Seat) -> Option<Game> {
         if seat >= self.players.len() {
@@ -32,7 +37,7 @@ impl GameAdapter for Game {
             card: Card::Hidden,
         };
         let mut view = self.clone();
-        view.seed = 0;
+        view.stream = Box::new(Withheld);
         for (other, player) in view.players.iter_mut().enumerate() {
             if other == seat {
                 // You may look through your own deck, never at its order.
