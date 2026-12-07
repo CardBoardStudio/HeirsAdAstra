@@ -1,8 +1,8 @@
 //! The printed rulebook's statements, checked against the engine, and `rules.rs`
 //! checked against the canonical rulebook (`prototypes/galactic-reach/rulebook.html`).
 use heirs_rules::{
-    Building, Card, Cluster, Cost, Game, HeldCard, Hex, OrderKind, Play, Resource, Resources,
-    Ruleset, Site, Unit, Units, fill,
+    Building, Card, Cluster, Cost, Game, Group, HeldCard, Hex, OrderKind, Play, Resource,
+    Resources, Ruleset, Site, Unit, Units, fill,
 };
 
 const RICH: Resources = Resources::FREE.matter(20).energy(20).life(20).data(20);
@@ -472,6 +472,343 @@ fn orders_need_their_card_and_the_turn() {
     assert!(game.legal_orders(0).is_empty(), "not seat 0's turn");
 }
 
+// Moving.
+
+/// An empty stretch of space, clear of every site in [`table`].
+const SPACE: Hex = Hex::new(0, 5);
+
+const EXPLORER: Units = Units {
+    settler: 0,
+    explorer: 1,
+    fleet: 0,
+};
+
+fn fleets(fleet: u32) -> Units {
+    Units {
+        fleet,
+        ..Units::default()
+    }
+}
+
+fn distance(a: Hex, b: Hex) -> u32 {
+    let (dq, dr) = (a.q - b.q, a.r - b.r);
+    ((dq.abs() + dr.abs() + (dq + dr).abs()) / 2) as u32
+}
+
+/// [`table`] with a Move and a Move II in seat 0's hand.
+fn moving_table() -> Game {
+    let mut game = table();
+    hold(&mut game, 0, Card::Move, "move-1");
+    hold(&mut game, 0, Card::MoveTwo, "move-2");
+    game
+}
+
+/// The Move seat 0 may give with `card`, taking `units` from `from` to `to`.
+fn movement(game: &Game, card: &str, from: Hex, units: Units, to: Hex) -> Option<Play> {
+    let group = Some(Group { from, units });
+    game.legal_orders(0)
+        .into_iter()
+        .find(|p| p.order == OrderKind::Move && p.card == card && p.group == group && p.hex == to)
+}
+
+fn can_move(game: &Game, card: &str, from: Hex, units: Units, to: Hex) -> bool {
+    movement(game, card, from, units, to).is_some()
+}
+
+fn make_move(game: &mut Game, card: &str, from: Hex, units: Units, to: Hex) {
+    let play = movement(game, card, from, units, to)
+        .unwrap_or_else(|| panic!("moving {units:?} from {from} to {to} with {card} is legal"));
+    game.play(0, &play).unwrap();
+}
+
+/// How far, in hexes, `units` from `from` may go with `card`.
+fn farthest(game: &Game, card: &str, from: Hex, units: Units) -> u32 {
+    let group = Some(Group { from, units });
+    game.legal_orders(0)
+        .iter()
+        .filter(|p| p.card == card && p.group == group)
+        .map(|p| distance(from, p.hex))
+        .max()
+        .unwrap_or_else(|| panic!("{units:?} may move with {card}"))
+}
+
+#[test]
+fn a_group_moves_at_its_slowest_units_speed() {
+    let n = Ruleset::standard().numbers;
+    says(
+        OrderKind::Move,
+        &format!(
+            "Settlers {}, Fleets {}, Explorers {}",
+            n.settler_speed, n.fleet_speed, n.explorer_speed
+        ),
+    );
+    says(
+        OrderKind::Move,
+        &format!("Move II adds {}", n.move_two_bonus),
+    );
+    says(
+        OrderKind::Move,
+        &format!(
+            "Each step to a neighbouring hex costs {} movement",
+            n.step_cost
+        ),
+    );
+    says(OrderKind::Move, "Explorers never travel with combat ships");
+
+    let mut game = moving_table();
+    let all = Units {
+        settler: 1,
+        explorer: 1,
+        fleet: 1,
+    };
+    place(&mut game, SPACE, 0, all);
+    let cases = [
+        (SETTLER, n.settler_speed),
+        (fleets(1), n.fleet_speed),
+        (ESCORTED, n.settler_speed.min(n.fleet_speed)),
+        (EXPLORER, n.explorer_speed),
+    ];
+    for (units, speed) in cases {
+        assert_eq!(
+            farthest(&game, "move-1", SPACE, units),
+            speed / n.step_cost,
+            "{units:?}"
+        );
+        assert_eq!(
+            farthest(&game, "move-2", SPACE, units),
+            (speed + n.move_two_bonus) / n.step_cost,
+            "{units:?} with Move II"
+        );
+    }
+    assert!(
+        game.legal_orders(0)
+            .iter()
+            .filter_map(|p| p.group)
+            .all(|g| g.units.explorer == 0 || g.units.settler + g.units.fleet == 0),
+        "Explorers never travel with combat ships"
+    );
+
+    let to = SPACE.neighbours()[0];
+    make_move(&mut game, "move-1", SPACE, fleets(1), to);
+    assert_eq!(game.units(to, 0), fleets(1));
+    assert_eq!(
+        game.units(SPACE, 0),
+        Units { fleet: 0, ..all },
+        "units left behind stay put"
+    );
+}
+
+#[test]
+fn a_group_may_stay_where_it_is() {
+    says(
+        OrderKind::Move,
+        "A group may also stay where it is, using no movement",
+    );
+    let mut game = moving_table();
+    place(&mut game, SPACE, 0, ESCORTED);
+    make_move(&mut game, "move-1", SPACE, ESCORTED, SPACE);
+    assert_eq!(game.units(SPACE, 0), ESCORTED);
+    assert_eq!(game.players[0].in_play[0].id, "move-1");
+    assert!(game.battles.is_empty());
+}
+
+#[test]
+fn a_hostile_hex_stops_a_move_and_starts_a_battle() {
+    says(
+        OrderKind::Move,
+        "The group may end its move there, which starts a battle, but never moves through it",
+    );
+    says(
+        OrderKind::Move,
+        "A group may cross or stop on a hex another faction only owns",
+    );
+
+    // In a straight line, the only two-step route runs through the middle hex.
+    let line = |from: Hex| {
+        [
+            from,
+            Hex::new(from.q, from.r - 1),
+            Hex::new(from.q, from.r - 2),
+        ]
+    };
+    let [start, middle, end] = line(SPACE);
+    let mut game = moving_table();
+    place(&mut game, start, 0, fleets(1));
+    place(&mut game, middle, 1, fleets(1));
+    assert!(can_move(&game, "move-1", start, fleets(1), middle));
+    assert!(
+        !can_move(&game, "move-1", start, fleets(1), end),
+        "never through"
+    );
+    make_move(&mut game, "move-1", start, fleets(1), middle);
+    assert_eq!(game.battles, vec![middle]);
+
+    // Another faction's Harvester alone is not hostile; its Shipyard is.
+    let [start, middle, end] = line(Hex::new(0, 2));
+    assert_eq!(end, CENTER);
+    for (building, through) in [(Building::Harvester, true), (Building::Shipyard, false)] {
+        let mut game = moving_table();
+        own(&mut game, middle, 1, false, Some(building));
+        place(&mut game, start, 0, fleets(1));
+        assert_eq!(
+            can_move(&game, "move-1", start, fleets(1), end),
+            through,
+            "{building:?}"
+        );
+        assert!(can_move(&game, "move-1", start, fleets(1), middle));
+    }
+}
+
+#[test]
+fn a_group_may_leave_a_hostile_hex_it_starts_on() {
+    says(
+        OrderKind::Move,
+        "A group that starts its move on a hostile hex may leave it",
+    );
+    let mut game = moving_table();
+    let away = SPACE.neighbours()[0];
+    let past = Hex::new(2 * away.q - SPACE.q, 2 * away.r - SPACE.r);
+    place(&mut game, SPACE, 0, fleets(1));
+    place(&mut game, SPACE, 1, fleets(1));
+    assert!(game.hostile(SPACE, 0));
+    assert!(can_move(&game, "move-1", SPACE, fleets(1), past), "leaves");
+    assert!(
+        can_move(&game, "move-1", SPACE, fleets(1), SPACE),
+        "or stays and fights"
+    );
+    make_move(&mut game, "move-1", SPACE, fleets(1), past);
+    assert_eq!(game.units(past, 0), fleets(1));
+    assert!(game.battles.is_empty());
+}
+
+#[test]
+fn the_corner_portal_costs_its_crossing() {
+    let n = Ruleset::standard().numbers;
+    says(
+        OrderKind::Move,
+        &format!(
+            "crossing from an entrance to its paired exit costs {} movement, and the group may keep moving after it",
+            n.portal_cost
+        ),
+    );
+    let (entrance, exit) = (Hex::new(-10, 8), Hex::new(8, -10));
+    let beside = Hex::new(-9, 7);
+    let past = Hex::new(8, -9);
+    assert_eq!(distance(beside, entrance), 1);
+    assert_eq!(distance(exit, past), 1);
+    let mut game = moving_table();
+    game.portals = [(entrance, exit), (exit, entrance)].into();
+
+    // An Explorer walks onto the entrance and crosses.
+    place(&mut game, beside, 0, EXPLORER);
+    assert_eq!(n.step_cost + n.portal_cost, n.explorer_speed);
+    assert!(can_move(&game, "move-1", beside, EXPLORER, exit));
+    assert!(!can_move(&game, "move-1", beside, EXPLORER, past));
+    assert!(
+        can_move(&game, "move-2", beside, EXPLORER, past),
+        "keeps moving"
+    );
+
+    // A Fleet standing on the entrance crosses; a Settler needs Move II.
+    place(&mut game, entrance, 0, ESCORTED);
+    assert!(can_move(&game, "move-1", entrance, fleets(1), exit));
+    assert!(n.settler_speed < n.portal_cost);
+    assert!(!can_move(&game, "move-1", entrance, SETTLER, exit));
+    assert!(can_move(&game, "move-2", entrance, SETTLER, exit));
+
+    make_move(&mut game, "move-1", beside, EXPLORER, exit);
+    assert_eq!(game.units(exit, 0), EXPLORER);
+    assert_eq!(game.units(beside, 0), Units::default());
+}
+
+#[test]
+fn at_most_so_many_fleets_end_a_move_on_one_hex() {
+    let n = Ruleset::standard().numbers;
+    says(
+        OrderKind::Move,
+        &format!(
+            "pass through your own ships, but at most {} of your Fleets may share the hex where it stops",
+            n.fleets_per_hex
+        ),
+    );
+    let mut game = moving_table();
+    let beside = SPACE.neighbours()[0];
+    let half = n.fleets_per_hex / 2 + 1;
+    place(&mut game, SPACE, 0, fleets(half));
+    place(&mut game, beside, 0, fleets(half));
+    assert!(!can_move(&game, "move-1", SPACE, fleets(half), beside));
+    assert!(can_move(
+        &game,
+        "move-1",
+        SPACE,
+        fleets(n.fleets_per_hex - half),
+        beside
+    ));
+
+    // A full hex may be passed through: here it is the only two-step route.
+    place(&mut game, beside, 0, fleets(n.fleets_per_hex));
+    let past = Hex::new(2 * beside.q - SPACE.q, 2 * beside.r - SPACE.r);
+    assert_eq!(distance(SPACE, past), 2);
+    assert!(can_move(&game, "move-1", SPACE, fleets(1), past));
+}
+
+#[test]
+fn ending_a_move_on_a_world_or_moon_surveys_it_for_everyone() {
+    says(
+        OrderKind::Move,
+        "Ending a move on a world or moon surveys it for everyone",
+    );
+    let mut game = moving_table();
+    game.clusters[1].surveyed_by.clear();
+    let start = Hex::new(MOON.q, MOON.r + 2);
+    place(&mut game, start, 0, EXPLORER);
+    make_move(&mut game, "move-1", start, EXPLORER, MOON);
+    assert_eq!(game.clusters[1].surveyed_by, vec![0, 1]);
+}
+
+#[test]
+fn movement_is_the_turns_only_action() {
+    says(
+        OrderKind::Move,
+        "Movement must be your turn's only action: play it first, and your turn ends after it",
+    );
+    says(
+        OrderKind::Move,
+        "A turn without a Move may give any number of other orders",
+    );
+
+    // A Move ends the turn.
+    let mut game = moving_table();
+    place(&mut game, SPACE, 0, ESCORTED);
+    make_move(&mut game, "move-1", SPACE, ESCORTED, SPACE);
+    assert_eq!(game.turn, None);
+    assert!(game.legal_orders(0).is_empty());
+
+    // After another order, no Move; other orders go on with no limit.
+    let mut game = moving_table();
+    place(&mut game, SPACE, 0, ESCORTED);
+    place(&mut game, CENTER, 0, SETTLER);
+    play(&mut game, OrderKind::Colonize, CENTER);
+    let builds = CENTER.neighbours().len();
+    for (i, beside) in CENTER.neighbours().into_iter().enumerate() {
+        assert!(
+            game.legal_orders(0)
+                .iter()
+                .all(|p| p.order != OrderKind::Move),
+            "no Move after another order"
+        );
+        hold(
+            &mut game,
+            0,
+            Card::Construct,
+            &format!("construct-{}", i + 2),
+        );
+        play(&mut game, OrderKind::BuildHarvester, beside);
+    }
+    assert_eq!(game.turn, Some(0), "the turn is still open");
+    assert_eq!(game.actions_taken, 1 + builds as u32);
+}
+
 // The canonical rulebook agrees with rules.rs.
 
 const RULEBOOK: &str = include_str!("../../../prototypes/galactic-reach/rulebook.html");
@@ -561,13 +898,47 @@ fn the_canonical_rulebook_prints_the_same_numbers() {
         n.colony_prestige
     );
     assert_eq!(number_after("<td>Produces "), n.harvester_yield);
-    let words = [
-        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-    ];
     assert!(RULEBOOK.contains(&format!(
         "at most <strong>{} of your Fleets</strong> may share a hex",
-        words[n.fleets_per_hex as usize]
+        WORDS[n.fleets_per_hex as usize]
     )));
+}
+
+/// Numbers the rulebook spells out.
+const WORDS: [&str; 11] = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+];
+
+#[test]
+fn the_canonical_rulebook_states_the_same_movement() {
+    let n = Ruleset::standard().numbers;
+    let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    // #movement
+    says(format!(
+        "<strong>Speed:</strong> Settlers move {}, Fleets {}, Explorers {}. Each hex step costs {} movement. Move II adds {},",
+        n.settler_speed, n.fleet_speed, n.explorer_speed, n.step_cost, n.move_two_bonus
+    ));
+    says("A group that starts its move on a hostile hex may leave it.".into());
+    // #corner-portals, and the Move card's own text.
+    says(format!(
+        "<strong>Crossing costs {} movement</strong>",
+        n.portal_cost
+    ));
+    says(format!(
+        "Crossing the corner portal costs {} movement.",
+        n.portal_cost
+    ));
+    // #setup
+    let r = n.board_radius;
+    says(format!(
+        "hex board {} hexes across (radius {r}, {} hexes)",
+        2 * r + 1,
+        3 * r * (r + 1) + 1
+    ));
+    // #round, and #operations-actions: the turn rule the Move order states.
+    says("Take any number of non-movement actions, or one movement action by itself.".into());
+    says("On an Operations turn, take <strong>any number of non-movement actions</strong>".into());
+    says("<strong>Movement must be your only action.</strong> Play it first and your turn ends after it fully resolves. You cannot move after any non-movement action on that turn.".into());
 }
 
 #[test]

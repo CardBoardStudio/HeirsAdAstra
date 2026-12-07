@@ -1,9 +1,9 @@
-//! game-core's shared contract, as far as the seven orders cover it.
+//! game-core's shared contract, as far as the ported orders cover it.
 //!
 //! - `legal_actions` and `apply_action` are the ported orders.
 //! - `observe` is the table with every other seat's hand hidden.
-//! - `active_seat` is the seat whose turn was set; turn order is not ported, so an
-//!   order never passes the turn.
+//! - `active_seat` is the seat whose turn was set, until a Move ends it. Turn order
+//!   is not ported, so the turn then passes to no one.
 //! - `scores` is always `None`: rounds, production and victory are not ported, so no
 //!   match can end.
 use crate::{Card, Game, HeldCard, Play, RULES_VERSION, Seat};
