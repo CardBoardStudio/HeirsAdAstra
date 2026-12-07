@@ -1025,24 +1025,26 @@ test("Max's UI keeps its mat: production rings, the hidden green track and the s
  assert(!html.includes('resource-dial'),'No clock faces in Max\'s UI');
  assert(html.includes('mat-pips rate mat-classic'),'The hidden green track keeps its production squares');
  assert(html.includes('mat-key cap'),'The hidden green track keeps its capacity marker');
- assert(html.includes('max-resource-dividers'),'The star columns keep their five-count dividers');
+ assert(html.includes('max-resource-dividers" aria-hidden="true"><i></i><i></i><i></i></span>'),'The star columns keep their five-count dividers, three for 20');
  for(const resource of ['matter','energy','biomass','data']){
   const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))[0];
   const pips=[...article.matchAll(/<i aria-hidden="true" class="([^"]*)"><\/i>/g)].map(m=>m[1].trim().split(/\s+/));
-  assert.equal(pips.length,15);assert.equal(pips.filter(p=>p.includes('shut')).length,11,'Only four slots available');
+  assert.equal(pips.length,20,'One circle per point up to the most a limit may reach');assert.equal(pips.filter(p=>p.includes('shut')).length,16,'Only four slots available');
+  assert.deepEqual(pips.flatMap((p,i)=>p.includes('five')?[i+1]:[]),[5,10,15],'A guide after every fifth circle');
   assert.equal(pips.filter(p=>p.includes('producing')).length,resource==='matter'?1:0);
   assert.equal(pips.filter(p=>p.includes('full')).length,resource==='energy'?0:1);
  }
 });
-// Rules #player-mat: one clock face per resource in Willem's UI. Hex v (1-23) on the ring counts v;
-// the top hex is 0. Each hex's part: now (filled), gain (outlined, next round up to the limit),
-// room (faint, up to the limit) or past (beyond it). No red: nothing marks what would be lost.
+// Rules #player-mat: one clock face per resource in Willem's UI. Hex v (1-20) on the ring counts v,
+// like a clock's hours: the top hex is 20, the most a limit may reach. Each hex's part: now (filled),
+// gain (outlined, next round up to the limit), room (faint, up to the limit) or past (beyond it). No
+// red and no gold: nothing marks what would be lost, and the limit is where the room ends.
 function dialOf(html,resource){
  const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))?.[0];assert(article,resource);
- const hexes=[...article.matchAll(/<polygon class="([^"]*)"/g)].map(m=>m[1].split(/\s+/));
+ const hexes=[...article.matchAll(/<polygon class="([^"]*)"(?: data-dial="([^"]*)")?/g)].map(m=>({classes:m[1].split(/\s+/),names:(m[2]||'').split(/\s+/).filter(Boolean)}));
  const numerals=[...article.matchAll(/<text class="([^"]*)"[^>]*>(\d+)<\/text>/g)].map(m=>({value:Number(m[2]),past:m[1].includes('dial-past')}));
- const part=v=>hexes[v].find(c=>/^dial-(now|gain|room|past)$/.test(c)).slice(5);
- return {article,hexes,numerals,part,parts:hexes.map((_,v)=>part(v)),limit:hexes.flatMap((c,v)=>c.includes('dial-limit')?[v]:[]),reached:hexes.some(c=>c.includes('dial-reached')),label:article.match(/aria-label="([^"]*)"/)[1]};
+ const part=v=>hexes[v-1].classes.find(c=>/^dial-(now|gain|room|past)$/.test(c)).slice(5);
+ return {article,hexes,numerals,part,parts:hexes.map((_,i)=>part(i+1)),limit:hexes.flatMap((h,i)=>h.names.includes('limit')?[i+1]:[]),label:article.match(/aria-label="([^"]*)"/)[1]};
 }
 // The map legend shows the rules crate's prices and limits (rules-data.js, written from
 // crates/heirs-rules/src/rules.rs; #220), and the engine plays with the same ones.
@@ -1074,7 +1076,7 @@ test('Rules data: the engine plays with the rules crate\'s prices and limits', (
   const data = rulesData(), start = source.indexOf('\n  if (headless) {\n    state = newState();');
   assert(start > 0, 'the headless start of app.js');
   const context = vm.createContext({});
-  vm.runInContext(`${adapterSource}\n${source.slice(0, start)}\nreturn { SHIP_STATS, STRUCTURES, colonyTerms, COLONY_LIFE_COST, EXCAVATION_COST, MAX_FLEETS_PER_GROUP, HARVESTER_YIELD, canPlaceShip, newState, set state(next) { state = next; } };\n}`, context);
+  vm.runInContext(`${adapterSource}\n${source.slice(0, start)}\nreturn { SHIP_STATS, STRUCTURES, colonyTerms, COLONY_LIFE_COST, EXCAVATION_COST, MAX_FLEETS_PER_GROUP, HARVESTER_YIELD, MAX_RESOURCE_LIMIT, canPlaceShip, newState, set state(next) { state = next; } };\n}`, context);
   const engine = context.createGalacticReach({ headless: true, random: seededRandom(1) }), plain = value => JSON.parse(JSON.stringify(value));
   const prices = {
     Colonize: { biomass: engine.colonyTerms(null, false).biomass }, Capture: { biomass: engine.colonyTerms(null, true).biomass },
@@ -1089,6 +1091,7 @@ test('Rules data: the engine plays with the rules crate\'s prices and limits', (
   for (const [order, cost] of Object.entries(prices)) assert.deepEqual(plain(cost), plain(data.orders[order].cost), `${order}: app.js and rules-data.js disagree`);
   assert.equal(engine.MAX_FLEETS_PER_GROUP, data.numbers.fleets_per_hex, 'fleets_per_hex');
   assert.equal(engine.HARVESTER_YIELD, data.numbers.harvester_yield, 'harvester_yield');
+  assert.equal(engine.MAX_RESOURCE_LIMIT, data.numbers.max_limit, 'max_limit');
   // A faction may place a unit one below its limit, and none at it.
   const state = engine.newState();
   engine.state = state;
@@ -1110,23 +1113,23 @@ test('Resource card: a clock face per resource reads stock, next round up to the
  const runs=(dial,from,to,part)=>{for(let v=from;v<=to;v++)assert.equal(dial.part(v),part,`hex ${v} is ${part}`);};
  for(const resource of ['matter','energy','biomass','data']){
   const dial=dialOf(html,resource);
-  assert.equal(dial.hexes.length,24,'24 hexes: 0 to 23 on a 0-24 scale');
-  assert.deepEqual(dial.numerals.map(n=>n.value),[0,3,6,9,12,15,18,21],'Numerals every third hex and no other number');
-  assert.deepEqual(dial.numerals.filter(n=>n.past).map(n=>n.value),[6,9,12,15,18,21],'Numerals past the limit of 4 are dimmed');
-  assert.deepEqual(dial.limit,[4],'The limit\'s hex is edged in gold');
-  assert.equal(dial.part(0),'room','The top hex is 0, never filled');
-  runs(dial,7,23,'past');
+  assert.equal(dial.hexes.length,20,'20 hexes, 1 to 20: the most a limit may reach');
+  assert.deepEqual(dial.numerals.map(n=>n.value),[5,10,15],'Numerals at 5, 10 and 15 and no other number');
+  assert.deepEqual(dial.numerals.filter(n=>n.past).map(n=>n.value),[5,10,15],'Numerals past the limit of 4 are dimmed');
+  assert.deepEqual(dial.limit,[4],'Guidance finds the limit at hex 4');
+  assert(!/dial-limit|dial-reached/.test(dial.article),'No gold mark on the limit: the room ends there');
+  runs(dial,7,20,'past');
   assert.match(dial.article,/<button type="button" class="resource-face-trade" data-mat-trade="/,'The face is the bank trade\'s target');
  }
  const matter=dialOf(html,'matter');
  assert.equal(matter.parts.filter(p=>p==='now').length,0,'At zero no hex is filled');
- assert.equal(matter.part(1),'gain','Next round\'s +1 is outlined');runs(matter,2,4,'room');assert(!matter.reached);
+ assert.equal(matter.part(1),'gain','Next round\'s +1 is outlined');runs(matter,2,4,'room');
  assert.match(matter.label,/^Matter: 0 of 4, \+1 per round$/);
- const energy=dialOf(html,'energy');runs(energy,1,2,'now');runs(energy,3,4,'room');assert(!energy.reached);
- const life=dialOf(html,'biomass');runs(life,1,4,'now');assert(life.reached,'A full resource lights its limit');assert.match(life.label,/4 of 4, \+0 per round, full$/);
- const data=dialOf(html,'data');runs(data,1,6,'now');assert(data.hexes[4].includes('dial-limit'),'Stock above the limit fills past the gold hex, with no red');assert.match(data.label,/6 of 4, \+0 per round, above the limit$/);
+ const energy=dialOf(html,'energy');runs(energy,1,2,'now');runs(energy,3,4,'room');
+ const life=dialOf(html,'biomass');runs(life,1,4,'now');assert.equal(life.part(5),'past','A full resource has no room left');assert.match(life.label,/4 of 4, \+0 per round, full$/);
+ const data=dialOf(html,'data');runs(data,1,6,'now');assert.deepEqual(data.limit,[4],'Stock above the limit fills past it, with no red');assert.match(data.label,/6 of 4, \+0 per round, above the limit$/);
 });
-test('Resource card: a gain that would pass the limit stops at it, and the limit glows',()=>{
+test('Resource card: a gain that would pass the limit stops at it',()=>{
  const storage=createStorage(),state=boot(storage).saved();
  const [home]=Object.entries(state.planets).find(([,p])=>p.owner===0&&p.hasColony);
  const site=Object.keys(state.planets).find(k=>state.planets[k].cluster===state.planets[home].cluster&&k!==home&&state.planets[k].type==='matter');
@@ -1135,10 +1138,10 @@ test('Resource card: a gain that would pass the limit stops at it, and the limit
  const game=boot(storage),html=game.dom.element('resource-grid').innerHTML,rate=productionNumbers(game).matter;
  assert(rate>=2,'Matter makes at least 2 a round');
  const matter=dialOf(html,'matter');
- assert.deepEqual(matter.parts.slice(1,6),['now','now','now','gain','past'],'Next round fills only up to the limit');
- assert(matter.hexes[4].includes('dial-limit')&&matter.reached,'The limit hex glows: next round reaches it');
+ assert.deepEqual(matter.parts.slice(0,5),['now','now','now','gain','past'],'Next round fills only up to the limit');
+ assert.deepEqual(matter.limit,[4]);
  assert.match(matter.label,new RegExp(`Matter: 3 of 4, \\+${rate} per round, next round would pass the limit$`));
- const energy=dialOf(html,'energy');assert(!energy.reached,'Without production the limit stays unlit');
+ const energy=dialOf(html,'energy');assert.deepEqual(energy.parts.slice(0,5),['now','now','now','room','past'],'Without production the room is left faint');
 });
 test('Production readout includes Harvesters and per-group collection and reacts to control changes',()=>{
  const storage=createStorage(),state=boot(storage).saved();
@@ -1745,6 +1748,17 @@ test('storage allocations cancel atomically, survive commitment and undo with th
  const reload=boot(storage);assert.deepEqual(reload.saved(),game.saved());reload.click('undo-turn-button');assert.deepEqual(reload.saved().players[0].resourceLimits,before.players[0].resourceLimits);
 });
 
+// Rules #storage-allocation: a module's points stop at the most a limit may reach, 20.
+test('storage allocation fills limits up to 20 and no further',()=>{
+ const storage=moduleSave(),state=JSON.parse(storage.getItem(SAVE_KEY));state.players[0].resourceLimits={matter:18,energy:20,biomass:19,data:4};writeSave(storage,state);
+ const game=boot(storage),set=values=>{for(const [r,v] of Object.entries(values))game.dom.element('storage-points-'+r).value=String(v);fire(game.dom.element('storage-points-data'),'input');};
+ playModule(game);game.settle();assert(game.dialog('storage-allocation').open);
+ set({matter:3,energy:0,biomass:0,data:1});assert(game.dom.element('storage-allocation-confirm').disabled,'Matter cannot pass 20');
+ set({matter:1,energy:1,biomass:1,data:1});assert(game.dom.element('storage-allocation-confirm').disabled,'Energy is already at 20');
+ set({matter:2,energy:0,biomass:1,data:1});assert(!game.dom.element('storage-allocation-confirm').disabled);
+ fire(game.dom.element('storage-allocation-form'),'submit',{cancelable:true});game.settle();
+ assert.deepEqual(game.saved().players[0].resourceLimits,{matter:20,energy:20,biomass:20,data:5});
+});
 
 function constructTwoSave(){const storage=createStorage(),state=boot(storage).saved(),coord=state.clusters[0].coords[1];Object.assign(state,{activePlayer:0,phase:'operations',turnStage:'prep',selected:coord});state.players[0].resources={matter:4,energy:4,biomass:3,data:2};state.players[0].hand=[{id:'two-builds',key:'construct',starter:true,upgraded:true},{id:'fund-more',key:'construct'}];writeSave(storage,state);return{storage,coord};}
 function startFirstBuild(game){game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='two-builds').click();const button=game.dom.contextButton('Build Shipyard');assert(button&&!button.disabled);button.click();game.settle();}

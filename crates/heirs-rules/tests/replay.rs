@@ -4372,9 +4372,10 @@ fn relic_purchases_and_the_reservoir_agree_in_both_engines() {
         ("oracleOfTheUnmade", "oracleOfTheUnmade-900"),
         ("prismaticReservoir", "prismaticReservoir-900"),
     ]);
-    stock(&mut snapshot["state"], 8, 15);
-    // Room below the most on one limit, so capacity can move into it.
-    snapshot["state"]["players"][seat]["resourceLimits"]["data"] = json!(12);
+    // Every limit at the most it may reach but Data, so capacity can move only into Data.
+    let max = Ruleset::standard().numbers.max_limit;
+    stock(&mut snapshot["state"], 8, max);
+    snapshot["state"]["players"][seat]["resourceLimits"]["data"] = json!(max - 3);
     let mut both = Both::new(&snapshot);
     let total = both.ours.players[seat].limits.total();
     both.step("Keepers' Archive", relic_named("keepers"));
@@ -4396,7 +4397,10 @@ fn relic_purchases_and_the_reservoir_agree_in_both_engines() {
         total,
         "the same total"
     );
-    assert!(both.ours.players[seat].limits.data > 12, "moved into Data");
+    assert!(
+        both.ours.players[seat].limits.data > max - 3,
+        "moved into Data"
+    );
 }
 
 /// Rules #relic-capacity: a Prismatic Reservoir can be played only when at least one

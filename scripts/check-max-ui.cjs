@@ -95,7 +95,9 @@ async function main() {
       if (!d.open) {
         const palette=getComputedStyle(document.body);
         for(const [resource,color] of Object.entries({matter:'#a8b7c8',energy:'#62c9ff',biomass:'#70d994',data:'#c297ff'}))if(palette.getPropertyValue('--'+resource).trim()!==color)problems.push('Max resource color changed: '+resource);
-        if(document.querySelectorAll('.max-resource-dividers > i').length!==2)problems.push('Max needs exactly two full-width dividers');
+        // A full-width divider after every fifth circle below the top of the column (three for a limit of 20).
+        const circles=document.querySelector('#resource-grid .resource-box')?.querySelectorAll('.mat-stars.mat-stock > i').length||0;
+        if(document.querySelectorAll('.max-resource-dividers > i').length!==Math.ceil(circles/5)-1)problems.push('Max needs a full-width divider after every fifth circle');
         if(document.querySelector('#hand-row .corner-button'))problems.push('Willem corner buttons leaked into Max hand');
         if(!document.querySelector('#map-legend-corner .legend-cost-table'))problems.push('Max numeric cost reference was replaced');
         if(document.querySelectorAll('#map-legend-corner .legend-cost-table thead .resource-symbol svg').length!==4)problems.push('cost table must use the four actual resource symbols');

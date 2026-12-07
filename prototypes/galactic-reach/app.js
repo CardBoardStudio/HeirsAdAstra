@@ -39,7 +39,8 @@ function createGalacticReach(options = {}) {
   if (options.storageKeys === true) return {save:SAVE_KEY,turnHistory:TURN_HISTORY_KEY,history:HISTORY_KEY};
   if (CHANNEL && typeof document !== 'undefined') document.querySelectorAll('.rules-badge').forEach(badge => { badge.textContent = CHANNEL.label; });
   const COLONY_LIFE_COST = 3;
-  const MAX_RESOURCE_LIMIT = 15;
+  // The most any resource's limit may reach (rulebook #storage-pile).
+  const MAX_RESOURCE_LIMIT = 20;
   const MAX_FLEETS_PER_GROUP = 5;
   const RESOURCES = ['matter', 'energy', 'biomass', 'data'];
   const RESOURCE_NAMES = { matter: 'Matter', energy: 'Energy', biomass: 'Life', data: 'Data' };
@@ -390,7 +391,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "order": "special",
     "tag": "foldedWarehouse",
-    "text": "Increase all resource capacities by 1 (maximum 15 each), then draw two cards.",
+    "text": "Increase all resource capacities by 1 (maximum 20 each), then draw two cards.",
     "lore": "A fragment of the civilizations that came before.",
     "effect": {
       "limits": {
@@ -491,7 +492,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Folded Warehouse",
     "affinity": "Settlement",
-    "text": "Increase all resource capacities by 1 (maximum 15 each), then draw two cards.",
+    "text": "Increase all resource capacities by 1 (maximum 20 each), then draw two cards.",
     "order": "special",
     "tag": "foldedWarehouse",
     "effect": {
@@ -5457,35 +5458,37 @@ function createGalacticReach(options = {}) {
   // Both themes share one bank control and the same values. Willem's UI shows the resource card
   // (resourceCard); Max's UI keeps its star-background mat. Switching backgrounds draws the table
   // again (wireUi), so each theme renders its own markup.
-  const MAT_SLOTS = 20; // Max's mat: the hidden classic track includes zero; star columns show only 1–15.
+  const MAT_SLOTS = 20; // Max's mat: the hidden classic track includes zero; star columns show 1 to MAX_RESOURCE_LIMIT.
+  // Max's star columns: a dashed guide after every fifth circle below the limit (5, 10 and 15).
+  const MAX_GUIDES = Array.from({ length: Math.ceil(MAX_RESOURCE_LIMIT / 5) - 1 }, (_, i) => 5 * (i + 1));
   const matSeen = {};
   let matPick = null;
 
-  // The resource card (rulebook #player-mat): one clock face per resource. A ring of DIAL_SCALE
-  // small hexes counts clockwise from twelve o'clock, where the top hex is 0; every third hex is
-  // larger and the numerals 0, 3 … 21 sit inside the ring, dimmed past the limit. Filled hexes are
-  // the stock; outlined ones are next round's production, stopping at the limit; faint ones are the
-  // room left; the limit's hex is edged in gold and glows once next round reaches it. The dial's
-  // scale is only drawn: limits still stop at MAX_RESOURCE_LIMIT. No other number is printed; the
-  // face's accessible name carries the exact values.
-  const DIAL_SCALE = 24;
+  // The resource card (rulebook #player-mat): one clock face per resource. A ring of DIAL_SCALE small
+  // hexes, the most any limit may reach, counts clockwise like a clock's hours: 1 just past twelve
+  // o'clock and DIAL_SCALE at the top. Every fifth hex is larger and the numerals 5, 10 and 15 sit
+  // inside the ring at three, six and nine o'clock, dimmed past the limit. Filled hexes are the
+  // stock; outlined ones are next round's production, stopping at the limit; faint ones are the
+  // room left, so the limit is where they end, and past it the ring is nearly invisible. No other
+  // number is printed; the face's accessible name carries the exact values.
+  const DIAL_SCALE = MAX_RESOURCE_LIMIT;
   const DIAL_BAND = 32; // CSS px from the symbol's box to the face's edge: the numerals, then the ring
-  const DIAL_HEX = 3.8; // a ring hex's corner radius; every third is 1.25 times larger
+  const DIAL_HEX = 4.2; // a ring hex's corner radius; every fifth is 1.25 times larger
   let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
   const dialSize = () => cardSymbol + 2 * DIAL_BAND;
   function resourceDial(have, cap, rate, size) {
     const c = size / 2, gain = Math.min(cap, have + rate), f = n => +n.toFixed(2);
     const at = (radius, v) => { const a = (2 * v / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
     let hexes = '', numerals = '';
-    for (let v = 0; v < DIAL_SCALE; v++) {
-      const [x, y] = at(c - 8, v), r = DIAL_HEX * (v % 3 ? 1 : 1.25);
+    for (let v = 1; v <= DIAL_SCALE; v++) {
+      const [x, y] = at(c - 8, v), r = DIAL_HEX * (v % 5 ? 1 : 1.25);
       const points = [0, 1, 2, 3, 4, 5].map(k => { const a = (k / 3 - 0.5) * Math.PI; return `${f(x + r * Math.cos(a))},${f(y + r * Math.sin(a))}`; }).join(' ');
-      const part = v && v <= have ? 'now' : v && v <= gain ? 'gain' : v <= cap ? 'room' : 'past';
+      const part = v <= have ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'past';
       // Named ends, for guidance callouts: the last stock hex, the last gained hex and the limit.
-      const names = [v && v === have && 'now', v > have && v === gain && 'gain', v === cap && 'limit'].filter(Boolean).join(' ');
-      hexes += `<polygon class="dial-${part}${v === cap ? ` dial-limit${have + rate >= cap ? ' dial-reached' : ''}` : ''}"${names ? ` data-dial="${names}"` : ''} points="${points}"/>`;
+      const names = [v === have && 'now', v > have && v === gain && 'gain', v === cap && 'limit'].filter(Boolean).join(' ');
+      hexes += `<polygon class="dial-${part}"${names ? ` data-dial="${names}"` : ''} points="${points}"/>`;
     }
-    for (let v = 0; v < DIAL_SCALE; v += 3) {
+    for (let v = 5; v < DIAL_SCALE; v += 5) {
       const [x, y] = at(c - 22, v);
       numerals += `<text class="dial-numeral${v > cap ? ' dial-past' : ''}" x="${f(x)}" y="${f(y)}">${v}</text>`;
     }
@@ -5528,7 +5531,7 @@ function createGalacticReach(options = {}) {
     const slot=dot=>{if(!dot?.offsetParent)return null;const parent=dot.offsetParent.getBoundingClientRect(),left=parent.left+dot.offsetLeft*scale,top=parent.top+dot.offsetTop*scale;return {left,top,right:left+dot.offsetWidth*scale,bottom:top+dot.offsetHeight*scale};};
     const dots=cols[0].querySelectorAll('.mat-stars.mat-stock > i'),first=slot(dots[0]),last=slot(cols[cols.length-1].querySelector('.mat-stars.mat-stock > i'));
     if(!first||!last)return;
-    [5,10].forEach((n,i)=>{const lower=slot(dots[n-1]),upper=slot(dots[n]);if(!lower||!upper)return;
+    MAX_GUIDES.forEach((n,i)=>{const lower=slot(dots[n-1]),upper=slot(dots[n]);if(!lower||!upper||!lines[i])return;
       Object.assign(lines[i].style,{left:`${(first.left-box.left)/scale}px`,width:`${(last.right-first.left)/scale}px`,top:`${((lower.top+upper.bottom)/2-box.top)/scale}px`});});
   }
   // Fonts and the table fit can settle after the first paint. Follow the columns'
@@ -5565,7 +5568,7 @@ function createGalacticReach(options = {}) {
       const was = before[resource] || { have, cap, next };
       const capAt = Math.min(cap, MAT_SLOTS), capFrom = Math.min(was.cap, MAT_SLOTS);
       const classicRow = pips(have, was.have, i => `${i === capAt ? ` cap${capAt !== capFrom ? ' moved' : ''}` : i > cap ? (i === Math.min(have, MAT_SLOTS) ? ' over' : ' shut') : ''}`);
-      const ringRow = Array.from({ length: MAX_RESOURCE_LIMIT }, (_, i) => `<i aria-hidden="true" class="${[4,9].includes(i)?'five ':''}${i < have ? 'full' : ''}${i < have && i >= was.have ? ' new' : ''}${i < next ? ' producing' : ''}${i >= cap ? (i < have ? ' over' : ' shut') : ''}"></i>`).join('')
+      const ringRow = Array.from({ length: MAX_RESOURCE_LIMIT }, (_, i) => `<i aria-hidden="true" class="${MAX_GUIDES.includes(i + 1)?'five ':''}${i < have ? 'full' : ''}${i < have && i >= was.have ? ' new' : ''}${i < next ? ' producing' : ''}${i >= cap ? (i < have ? ' over' : ' shut') : ''}"></i>`).join('')
         + (Math.max(have, cap, next) > MAT_SLOTS + 1 ? `<b class="mat-lap" aria-hidden="true">${have}/${cap} · +${next}</b>` : '');
       const nowRow = `<span class="mat-classic mat-stock" aria-hidden="true">${classicRow}</span><span class="mat-stars mat-stock" aria-hidden="true">${ringRow}</span>`;
       const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
@@ -5579,7 +5582,8 @@ function createGalacticReach(options = {}) {
         <strong class="resource-amount" aria-hidden="true">${have}</strong><span class="resource-limit" aria-hidden="true">/${cap}</span>
       </article>`;
     }).join('');
-    $('#resource-grid').insertAdjacentHTML('beforeend','<span class="max-resource-dividers" aria-hidden="true"><i></i><i></i></span>');
+    $('#resource-grid').insertAdjacentHTML('beforeend',`<span class="max-resource-dividers" aria-hidden="true">${'<i></i>'.repeat(MAX_GUIDES.length)}</span>`);
+    $('#resource-grid').style?.setProperty?.('--max-rows', String(MAX_RESOURCE_LIMIT));
     [$('#resource-grid'),...$('#resource-grid').querySelectorAll('.mat-pips.now')].forEach(el=>maxResourceGuideResize?.observe(el));
     globalThis.requestAnimationFrame?.(positionMaxResourceGuides);
   }
@@ -6185,7 +6189,7 @@ function createGalacticReach(options = {}) {
   // showing the fixed price (1 of each resource). Choosing it buys one.
   function capacityOffer(humanBuy) {
     const me=state.players[ME],def=SUPPLY_CARDS.capacityModule,left=state.capacitySupply||0,cost=storageUpgradeCost(ME),stored=(me.storage||[]).length;
-    const reason=!humanBuy?'Buy during your Buy turn.':!left?'The capacity pile is empty.':capacityPoints(ME,1)===0?'All resource capacities are at 15.':!canAfford(me,cost)?`Needs ${cost.matter} of each resource.`:'';
+    const reason=!humanBuy?'Buy during your Buy turn.':!left?'The capacity pile is empty.':capacityPoints(ME,1)===0?`All resource capacities are at ${MAX_RESOURCE_LIMIT}.`:!canAfford(me,cost)?`Needs ${cost.matter} of each resource.`:'';
     // Willem's UI: the module's printed face, its price marked where you hold too little; how many
     // are left and stored beside it.
     if (!globalThis.document?.body?.classList?.contains('background-stars')) {
@@ -6851,7 +6855,7 @@ function createGalacticReach(options = {}) {
       canAfford: cost => canAfford(me(), cost), purchaseCost: key => purchaseCost(me(), key),
       canConvertCards, canConvertCard, canBuyCapacity: () => canBuyCapacity(ME), capacityCost: () => storageUpgradeCost(ME),
       starterLevel, upgradePrice, canBankTrade: (give, get) => canBankTrade(ME, give, get), overflow: () => overflowPlayer(),
-      limits: () => resourceLimits(ME), prestige: id => calculatePrestige(id), victoryTarget, trashEligible: () => trashEligibleCards(me()),
+      limits: () => resourceLimits(ME), maxLimit: MAX_RESOURCE_LIMIT, prestige: id => calculatePrestige(id), victoryTarget, trashEligible: () => trashEligibleCards(me()),
       relicKnown: cluster => relicKnown(cluster, ME), clusterKnown: cluster => clusterKnown(cluster, ME), canConstructDraw: card => canConstructDraw(ME, card),
       stage: TUTORIAL ? (change, message) => {
         if (state.pendingCombat || state.pendingCombatReport) return false;

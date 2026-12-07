@@ -5,16 +5,25 @@ let serial=0;const card=key=>({id:`refinement-${serial++}`,key});
 const plain=x=>JSON.parse(JSON.stringify(x));
 function game(key){const g=freshEngine(171);g.s=g.state;g.e=g.engine;g.p=g.s.players[0];g.s.phase='operations';g.s.activePlayer=0;g.s.turnStage='prep';g.s.fleets={};for(const p of g.s.players){p.hand=[];p.inPlay=[];p.deck=[];p.discard=[];p.resources={matter:0,energy:0,biomass:0,data:0};p.passed=false;}g.p.hand=[card(key)];return g;}
 {
- const g=game('capacityModule');g.p.resourceLimits={matter:14,energy:15,biomass:15,data:14};
+ // Limits one below and at the most a limit may reach (MAX_RESOURCE_LIMIT, rules #storage-pile).
+ const g=game('capacityModule'),max=g.e.MAX_RESOURCE_LIMIT;g.p.resourceLimits={matter:max-1,energy:max,biomass:max,data:max-1};
  const choices=g.e.capacityAllocations(0,4);assert.equal(choices.length,1);assert.deepEqual(plain(choices[0]),{matter:1,energy:0,biomass:0,data:1});
  assert(!g.e.validCapacityAllocation(0,{matter:2,energy:0,biomass:0,data:2},4));
  assert(g.e.resolveHumanSpecial(g.p.hand[0],g.e.ALL_CARDS.capacityModule,0,choices[0]));
- assert(Object.values(g.p.resourceLimits).every(n=>n===15));assert.equal(g.p.storage.length,1);
+ assert(Object.values(g.p.resourceLimits).every(n=>n===max));assert.equal(g.p.storage.length,1);
  g.s.phase='buy';g.s.activePlayer=0;g.p.resources={matter:1,energy:1,biomass:1,data:1};assert(!g.e.canBuyCapacity(0));
 }
 {
- const g=game('foldedWarehouse');g.p.resourceLimits={matter:15,energy:14,biomass:15,data:4};
- assert(g.e.resolveHumanSpecial(g.p.hand[0],g.e.ALL_CARDS.foldedWarehouse,0));assert.deepEqual(plain(g.p.resourceLimits),{matter:15,energy:15,biomass:15,data:5});
+ // A rival plays a Capacity Module up to the most a limit may reach, and never past it.
+ const g=game('move'),max=g.e.MAX_RESOURCE_LIMIT,rival=g.s.players[1];
+ g.s.activePlayer=1;rival.hand=[card('capacityModule')];rival.resourceLimits={matter:max-2,energy:max,biomass:max-1,data:max-1};
+ g.e.runAiOperation();
+ assert.deepEqual(plain(rival.resourceLimits),{matter:max,energy:max,biomass:max,data:max},'its 4 points fill the room left: 2, 0, 1 and 1');
+ assert.equal(rival.storage.length,1);
+}
+{
+ const g=game('foldedWarehouse'),max=g.e.MAX_RESOURCE_LIMIT;g.p.resourceLimits={matter:max,energy:max-1,biomass:max,data:4};
+ assert(g.e.resolveHumanSpecial(g.p.hand[0],g.e.ALL_CARDS.foldedWarehouse,0));assert.deepEqual(plain(g.p.resourceLimits),{matter:max,energy:max,biomass:max,data:5});
 }
 {
  const g=game('omniscientChorus'),id=g.p.hand[0].id;g.p.deck=[card('move')];

@@ -4240,7 +4240,8 @@ body:not(.background-stars) #hand-row > .game-card.name-tucked:not(.has-symbols)
 /* Playtest refinements: stable controls, five-count guides and optional references. */
 body.hide-statistics .standings-stats { display:none !important; }
 body.hide-symbol-legend #map-legend-corner#map-legend-corner { display:none !important; }
-body.background-stars #resource-grid.resource-grid .mat-rings .mat-pips.now i { --upright-pip:min(20px,calc((100cqh - 42px)/15)); }
+/* Max's star columns hold one circle per point up to the most a limit may reach (app.js sets --max-rows). */
+body.background-stars #resource-grid.resource-grid .mat-rings .mat-pips.now i { --upright-pip:min(20px,calc((100cqh - 42px)/var(--max-rows, 15))); }
 body.background-stars #resource-grid .mat-stars.mat-stock > i.five::before { content:""; position:absolute; left:-50%; right:-50%; bottom:calc(100% + 1px); border-top:1px dashed #a5b4cc99; pointer-events:none; }
 .combat-unit { justify-content:center; }
 .combat-unit :is(.board-icon,figcaption,.combat-hull) { justify-self:center; }
@@ -4466,15 +4467,13 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
 #resource-grid .resource-face-trade { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; cursor: grab; touch-action: none; }
 #resource-grid .resource-face-trade:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 /* The ring: filled hexes are the stock, outlined ones next round's gain (up to the limit), faint ones
-   the room left, and nearly invisible ones lie past the limit. The limit's hex is edged in gold and
-   glows once next round reaches it. Numerals past the limit are dimmed. */
+   the room left, and nearly invisible ones lie past the limit, so the limit is where the room ends;
+   no mark of its own. Numerals past the limit are dimmed. */
 .resource-dial polygon { stroke-linejoin: round; }
 .resource-dial .dial-now { fill: var(--resource); }
 .resource-dial .dial-gain { fill: none; stroke: var(--resource); stroke-width: 1.4; }
 .resource-dial .dial-room { fill: #d9bd8050; }
 .resource-dial .dial-past { fill: #ffffff0f; }
-.resource-dial .dial-limit { stroke: var(--gold); stroke-width: 2; }
-.resource-dial .dial-reached { stroke-width: 2.6; filter: drop-shadow(0 0 3px #d9bd80); }
 .resource-dial .dial-numeral { fill: #ece6d4; font: 800 11.5px/1 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; text-anchor: middle; dominant-baseline: central; }
 .resource-dial .dial-numeral.dial-past { fill: #ffffff3d; }
 /* Choosing and dragging a trade; a face that cannot take one dims, with no red. */
