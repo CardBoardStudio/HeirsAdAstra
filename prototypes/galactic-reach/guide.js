@@ -139,8 +139,9 @@
       text: () => { const r = port.resources.find(x => port.state.players[port.me].resources[x] >= port.limits()[x]); return `Your ${RESOURCE_NAMES[r]} is at its limit: any more is lost.`; },
       anchor: () => { const r = port.resources.find(x => port.state.players[port.me].resources[x] >= port.limits()[x]); return firstShown(`#resource-grid .resource-box[data-resource="${r}"]`); },
       show: () => { const r = port.resources.find(x => port.state.players[port.me].resources[x] >= port.limits()[x]); return { callouts: [{ el: firstShown(`#resource-grid .resource-box[data-resource="${r}"] :is(i.cap, [data-dial~="limit"])`), label: 'Limit', side: 'left' }] }; } },
+    // A table kept on an engine from before the limit of 20 has no maxLimit: its limit was 15.
     { id: 'capacity-module', when: c => c.ops && c.player.hand.some(card => card.key === 'capacityModule'), title: 'Capacity Module card', rule: 'storage-allocation',
-      text: () => 'Play it to split up to 4 points among your limits, for good. Each resource can reach at most 15.',
+      text: () => `Play it to split up to 4 points among your limits, for good. Each resource can reach at most ${port.maxLimit ?? 15}.`,
       anchor: c => handCard(c.player.hand.find(card => card.key === 'capacityModule').id) },
     { id: 'combat', when: c => Boolean(c.state.pendingCombat), inDialog: '#combat-dialog', title: 'Battle', rule: 'combat',
       text: () => 'Each volley, pick one tactic: Fire adds a hit, Screen blocks 2.' },

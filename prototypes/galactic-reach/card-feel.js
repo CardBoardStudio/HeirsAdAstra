@@ -111,6 +111,8 @@
     placeSlots();
   }
   addEventListener('resize', () => requestAnimationFrame(fanHand));
+  // Willem's UI gives the hand less room while the supply or the whole-card market is open (styles.css).
+  addEventListener('gr-market-settled', () => requestAnimationFrame(fanHand));
   // Each card's resting place in the hand, in table units, so a raised card can stay inside the
   // hand's band (styles.css shifts it left when it would run past the hand's right edge).
   function placeSlots() {

@@ -609,8 +609,12 @@ const MEASURE = `(() => {
     if (card && shown(card) && faces.length !== 4) problems.push('the resource card shows ' + faces.length + ' faces, not 4');
     if (faces.length === 4) {
       const hex = document.querySelector('#galaxy-board .hex')?.getBoundingClientRect(), zoomed = document.querySelector('.board-stage.map-zoomed');
-      const rows = [...new Set(faces.map(f => Math.round(f.getBoundingClientRect().top)))];
-      if (!(rows.length === 1 || (rows.length === 2 && faces.filter(f => Math.abs(f.getBoundingClientRect().top - rows[0]) < 1).length === 2))) problems.push('the card’s faces are neither in one line nor in rows of two');
+      const rows = [...new Set(faces.map(f => Math.round(f.getBoundingClientRect().top)))], lefts = [...new Set(faces.map(f => Math.round(f.getBoundingClientRect().left)))];
+      // A landscape table stands the faces in one column at the right (rulebook #player-mat); a phone
+      // keeps them in one line along its top edge or two by two in its Mat drawer, an upright table in one line.
+      const column = rows.length === 4 && lefts.length === 1;
+      if (!phone && innerWidth > innerHeight && !column) problems.push('the card’s faces do not stand in one column on a landscape table');
+      if (!(column || rows.length === 1 || (rows.length === 2 && faces.filter(f => Math.abs(f.getBoundingClientRect().top - rows[0]) < 1).length === 2))) problems.push('the card’s faces are neither in one column, in one line nor in rows of two');
       for (const face of faces) {
         const symbol = face.querySelector(':scope > .resource-symbol'), svg = symbol?.querySelector('svg'), ghost = symbol?.querySelector('.hx-r-ghost');
         if (!svg) { problems.push('a card face has no symbol: ' + face.dataset.resource); continue; }
@@ -971,15 +975,17 @@ async function runCase(browser, origin, testCase, viewport) {
     for (const face of faces) {
       const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate);
       const hexes = [...face.querySelectorAll('.resource-dial polygon')], numerals = [...face.querySelectorAll('.resource-dial text')];
-      if (hexes.length !== 24 || numerals.length !== 8) { problems.push(r + ': ' + hexes.length + ' hexes and ' + numerals.length + ' numerals'); continue; }
-      hexes.forEach((hex, v) => { const want = v && v <= now ? 'now' : v && v <= gain ? 'gain' : v <= cap ? 'room' : 'past'; if (!hex.classList.contains('dial-' + want)) problems.push(r + ': hex ' + v + ' is not ' + want); });
-      const style = hex => getComputedStyle(hex), limit = style(hexes[cap]);
-      if (limit.stroke !== gold) problems.push(r + ': the limit hex is not edged in gold');
-      if ((now + rate >= cap) !== (limit.filter !== 'none')) problems.push(r + ': the limit hex ' + (now + rate >= cap ? 'does not glow though next round reaches it' : 'glows though next round falls short'));
-      if (hexes.some((hex, v) => v && v <= now && style(hex).fill !== colour('var(--' + r + ')'))) problems.push(r + ': a stock hex is not filled in its colour');
-      if (hexes.some((hex, v) => v > now && v <= gain && (style(hex).fill !== 'none' || style(hex).stroke === 'none'))) problems.push(r + ': a gained hex is not outlined');
+      // Twenty hexes, 1 to 20 like a clock's hours (the top hex is 20), numerals at 5, 10 and 15.
+      if (hexes.length !== 20 || numerals.length !== 3) { problems.push(r + ': ' + hexes.length + ' hexes and ' + numerals.length + ' numerals'); continue; }
+      hexes.forEach((hex, i) => { const v = i + 1, want = v <= now ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'past'; if (!hex.classList.contains('dial-' + want)) problems.push(r + ': hex ' + v + ' is not ' + want); });
+      const style = hex => getComputedStyle(hex);
+      // No golden pip: the limit is where the room ends, with no edge or glow of its own.
+      if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');
+      if (hexes[cap - 1]?.dataset.dial?.split(' ').includes('limit') !== true) problems.push(r + ': guidance cannot find the limit hex');
+      if (hexes.some((hex, i) => i + 1 <= now && style(hex).fill !== colour('var(--' + r + ')'))) problems.push(r + ': a stock hex is not filled in its colour');
+      if (hexes.some((hex, i) => i + 1 > now && i + 1 <= gain && (style(hex).fill !== 'none' || style(hex).stroke === 'none'))) problems.push(r + ': a gained hex is not outlined');
       for (const el of [...hexes, ...numerals]) { const c = style(el); if ([c.fill, c.stroke].includes(red)) { problems.push(r + ': something is drawn in red'); break; } }
-      if (numerals.map(n => +n.textContent).join() !== '0,3,6,9,12,15,18,21' || numerals.some(n => n.classList.contains('dial-past') !== +n.textContent > cap)) problems.push(r + ': numerals are not 0-21, dimmed past the limit');
+      if (numerals.map(n => +n.textContent).join() !== '5,10,15' || numerals.some(n => n.classList.contains('dial-past') !== +n.textContent > cap)) problems.push(r + ': numerals are not 5, 10 and 15, dimmed past the limit');
       const fits = { zero: now === 0 && !hexes.some(h => h.classList.contains('dial-now')), mid: now > 0 && gain > now && gain < cap, 'at its limit': now === cap, 'gain cut at the limit': now < cap && now + rate > cap }[expect[r]];
       if (!fits) problems.push(r + ': the fixture is not ' + expect[r] + ' (' + now + ' of ' + cap + ', +' + rate + ')');
       // The face is the trade target: its whole dial, finger-sized on a touch screen.

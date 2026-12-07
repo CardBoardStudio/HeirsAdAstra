@@ -6084,3 +6084,30 @@ fn the_canonical_rulebook_states_the_same_automatic_turns() {
         "After a non-movement action, if only movement action cards remain and movement is available next turn, your turn ends without passing for the round. A convertible Move does not hold it open. You keep that card and may still convert it off turn.",
     );
 }
+
+#[test]
+fn the_canonical_rulebook_states_the_same_resource_limit_everywhere() {
+    // The limit's sentences the other rulebook checks do not already read.
+    let n = Ruleset::standard().numbers;
+    let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    // #resources
+    says(format!(
+        "Every capacity gain stops at {} for that resource,",
+        n.max_limit
+    ));
+    // #storage-allocation, #storage-pile and #capacity-module
+    says(format!("without taking any limit above {}.", n.max_limit));
+    says(format!(
+        "plus any capacity from relics and market cards, up to {} per resource.",
+        n.max_limit
+    ));
+    says(format!(
+        "Once all four limits are {}, you cannot buy more modules.",
+        n.max_limit
+    ));
+    // #alien-relics (Folded Warehouse)
+    says(format!(
+        "raise all four limits by {}, up to {}, then draw two cards.",
+        n.warehouse_limits, n.max_limit
+    ));
+}

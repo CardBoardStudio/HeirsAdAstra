@@ -850,13 +850,13 @@ body.background-stars .resource-symbol.biomass{ color:var(--biomass); }
 body.background-stars .resource-symbol.data{ color:var(--data); }
 body.background-stars #resource-grid .mat-stars.mat-stock > i.five::before{ content:none; }
 body.background-stars #resource-grid{ position:relative; }
-body.background-stars #resource-grid .mat-stars.mat-stock > i:nth-child(6), body.background-stars #resource-grid .mat-stars.mat-stock > i:nth-child(11){ margin-bottom:9px; }
+body.background-stars #resource-grid .mat-stars.mat-stock > i:nth-child(6), body.background-stars #resource-grid .mat-stars.mat-stock > i:nth-child(11), body.background-stars #resource-grid .mat-stars.mat-stock > i:nth-child(16){ margin-bottom:9px; }
 .max-resource-dividers{ position:absolute; inset:0; pointer-events:none; }
 .max-resource-dividers > i{ position:absolute; height:0; border-top:1px dashed #a5b4cc99; }
 body.background-stars #resource-grid > .ring-key{ font-size:9px !important; letter-spacing:.04em; gap:4px !important; }
 body.background-stars #resource-grid > .ring-key .mat-key{ font-size:9px !important; letter-spacing:.06em !important; }
 @media (min-width:600px) and (min-height:600px){body.background-stars #resource-grid.resource-grid{ height:min(430px,calc(100% - 56px)) !important; }
-body.background-stars #resource-grid.resource-grid .mat-rings .mat-pips.now i{ --upright-pip:min(20px,calc((100cqh - 60px)/15)); }}
+body.background-stars #resource-grid.resource-grid .mat-rings .mat-pips.now i{ --upright-pip:min(20px,calc((100cqh - 60px)/var(--max-rows, 15))); }}
 @media (min-width:600px) and (min-height:600px){:root:has(body.background-stars){ height:100%; overflow:hidden; }
 body.background-stars #guide-switch-phone, body.background-stars #guide-switch{ display:none !important; }}
 @media (min-width:600px) and (min-height:600px){body.background-stars{ height:100dvh; min-height:0; overflow:clip; }}
