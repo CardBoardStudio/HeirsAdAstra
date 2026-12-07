@@ -1760,6 +1760,60 @@ fn after_a_constructs_battle_your_turn_goes_on() {
 }
 
 #[test]
+fn a_shipyard_built_beside_enemy_ships_is_attacked_at_once() {
+    says(
+        OrderKind::BuildShipyard,
+        "If enemy ships are on the hex, they attack the new Shipyard at once, and it defends with your units there. If more than one other faction has ships there, only the one in the earliest seat attacks.",
+    );
+    step_says(
+        StepKind::Battle,
+        "or when a Shipyard is built on a hex with enemy ships on it",
+    );
+    step_says(
+        StepKind::Battle,
+        "A Shipyard you build is attacked instead: the faction in the earliest seat with ships there attacks it, and it defends with your units there",
+    );
+    // Three seats. Seat 0 holds the world and has a Fleet on an empty hex of it,
+    // where seats 1 and 2 have a Fleet each. Seat 0 builds a Shipyard there.
+    let mut game = table();
+    game.players.push(game.players[1].clone());
+    let hex = CENTER.neighbours()[0];
+    own(&mut game, CENTER, 0, true, None);
+    for seat in [0, 1, 2] {
+        place(&mut game, hex, seat, FLEET);
+    }
+    play(&mut game, OrderKind::BuildShipyard, hex);
+    assert_eq!(paid(&game), cost(OrderKind::BuildShipyard));
+    let battle = game.battle();
+    assert_eq!(
+        (battle.attacker.seat, battle.defender.seat, battle.origin),
+        (1, 0, hex),
+        "seat 1, the earliest other seat, attacks from the hex"
+    );
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 7)]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 7), (Shipyard, 3)]);
+    assert_eq!(
+        game.round.actions_taken, 0,
+        "the order completes after the battle"
+    );
+    // 3 + 1 hits on your Fleet; 3 + 3 + 1 on the attacking Fleet's 7 hull.
+    for (seat, tactic) in [(1, Fire), (0, Fire)] {
+        assert_eq!(game.battle_actor(), Some(seat));
+        game.choose(seat, &Choice::Commit(tactic)).unwrap();
+    }
+    assert_eq!(outcome(&game), (Outcome::AttackersGone, Some(0)));
+    assert_eq!(game.units(hex, 0), FLEET);
+    assert_eq!(game.units(hex, 1), Units::default());
+    assert_eq!(game.units(hex, 2), FLEET, "seat 2 sits the battle out");
+    let site = game.site(hex).unwrap();
+    assert_eq!(
+        (site.owner, site.building),
+        (Some(0), Some(Building::Shipyard))
+    );
+    assert_eq!((game.round.active, game.round.actions_taken), (0, 1));
+}
+
+#[test]
 fn explorers_may_escape_a_battle_for_energy() {
     let n = Ruleset::standard().numbers;
     decision_says(
@@ -5033,6 +5087,11 @@ fn the_canonical_rulebook_states_the_same_combat() {
     says("Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order.".into());
     assert!(!RULEBOOK.contains("Construct may leave one non-movement action"));
     says("All your units on the hex attack, not only those the Move took.".into());
+    says("when a Shipyard is built on a hex with enemy ships on it,".into());
+    says("A Shipyard you build is attacked instead: the faction in the earliest seat with ships there attacks it, and it defends with your units there".into());
+    // #building
+    says("If enemy ships are on the hex where you build a Shipyard, they attack it at once, after you pay".into());
+    says("If more than one other faction has ships there, only the one in the earliest seat attacks.".into());
     says("an escape follows the <a href=\"#explorer-escape\">combat rules</a>. Each still surveys a world or moon it reaches.".into());
     says("their starting hex if possible. If it is not, they take the first such hex going anticlockwise round the battle hex, starting from the hex to its right.".into());
     says("If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard’s owner. Any other faction’s Shipyard sits the battle out.".into());

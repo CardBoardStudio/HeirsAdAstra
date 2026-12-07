@@ -394,9 +394,12 @@ crate::steps! {
     }
 
     /// A battle. A battle starts when units end a move on a hostile hex, when a Move
-    /// with no movement is played on one, or when a unit is commissioned at a
-    /// Shipyard with enemy ships on it. The faction that arrived attacks; the faction
-    /// there defends. A commissioned unit attacks with your other units there. All
+    /// with no movement is played on one, when a unit is commissioned at a Shipyard
+    /// with enemy ships on it, or when a Shipyard is built on a hex with enemy ships
+    /// on it. The faction that arrived attacks; the faction there defends. A
+    /// commissioned unit attacks with your other units there. A Shipyard you build
+    /// is attacked instead: the faction in the earliest seat with ships there attacks
+    /// it, and it defends with your units there. All
     /// your units on the hex attack, not only those the Move took. If more than one
     /// other faction is on the hex, only one defends: the one in the earliest seat
     /// with units there or, with none, the Shipyard's owner. Any other faction's
@@ -865,7 +868,9 @@ crate::orders! {
     /// a Harvester, except in place of another faction's Harvester, or on a moon
     /// you have surveyed, where you have a ship, that nobody owns, with no building
     /// and no enemy ships or Shipyard; a moon needs no Colony. The hex becomes yours.
-    /// A Shipyard commissions units.
+    /// A Shipyard commissions units. If enemy ships are on the hex, they attack the
+    /// new Shipyard at once, and it defends with your units there. If more than one
+    /// other faction has ships there, only the one in the earliest seat attacks.
     BuildShipyard {
         section: "building",
         card: Card::Construct,
@@ -873,6 +878,7 @@ crate::orders! {
         condition: |g, seat, &Play { hex, .. }| g.may_build_on_world(hex, seat) || g.may_build_on_moon(hex, seat),
         effect: |g, seat, &Play { hex, ref card, .. }| {
             g.build(hex, seat, Building::Shipyard);
+            g.defend_if_hostile(hex, seat);
             g.built(seat, card);
         },
     }

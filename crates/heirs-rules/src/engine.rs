@@ -670,7 +670,8 @@ pub enum Then {
 pub struct Battle {
     pub hex: Hex,
     /// The hex the attackers came from (`origin`): the battle hex itself for a
-    /// commissioned unit or a group that stayed.
+    /// commissioned unit, a group that stayed, or ships attacking a Shipyard built
+    /// on their hex.
     pub origin: Hex,
     pub stage: Stage,
     /// Volleys fought so far.
@@ -1024,12 +1025,30 @@ impl Game {
         let Some(defender) = self.defender_at(hex, seat) else {
             return;
         };
+        self.fight(hex, seat, defender, origin);
+    }
+
+    /// A Shipyard built on a hostile hex is attacked at once (`buildUpgrade`, then
+    /// `resolveCombat`): the earliest seat with units there attacks from the hex, and
+    /// the builder defends it.
+    pub fn defend_if_hostile(&mut self, hex: Hex, seat: Seat) {
+        if self.battle.is_some() || !self.hostile(hex, seat) {
+            return;
+        }
+        let Some(attacker) = self.defender_at(hex, seat) else {
+            return;
+        };
+        self.fight(hex, attacker, seat, hex);
+    }
+
+    /// `resolveCombat`: `attacker` attacks `defender` on `hex`, coming from `origin`.
+    fn fight(&mut self, hex: Hex, attacker: Seat, defender: Seat, origin: Hex) {
         self.battle = Some(Battle {
             hex,
             origin,
             stage: Stage::Opening,
             volleys: 0,
-            attacker: Side::new(seat),
+            attacker: Side::new(attacker),
             defender: Side::new(defender),
             decisive: None,
             then: None,
