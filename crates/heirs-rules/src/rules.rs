@@ -371,6 +371,8 @@ crate::steps! {
     /// If no Operations card or conversion can be played, the table passes you to
     /// Buy, even if unusable cards remain in hand. Relevant resource choices stay
     /// available. Posting a new trade offer alone does not hold the turn open.
+    /// But after an action, if movement is available next turn, your turn ends
+    /// instead, without passing for the round.
     ///
     /// After a non-movement action, if only movement action cards remain and
     /// movement is available next turn, your turn ends without passing for the

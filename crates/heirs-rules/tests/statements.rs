@@ -5809,6 +5809,24 @@ fn turns_with_nothing_to_decide_finish_by_themselves() {
 }
 
 #[test]
+fn after_an_action_movement_next_turn_ends_the_turn_instead_of_passing() {
+    let sentence = "But after an action, if movement is available next turn, your turn ends instead, without passing for the round.";
+    assert!(RULEBOOK.contains(sentence), "rulebook.html: {sentence:?}");
+    step_says(StepKind::AutomaticTurn, sentence);
+    // An unusable Colonize, a Move II and a Fleet, after an action: no card can
+    // be played, and the turn ends rather than passing.
+    let mut game = Game::new(Ruleset::standard(), 2);
+    hold(&mut game, 0, Card::Colonize, "colonize-1");
+    hold(&mut game, 0, Card::MoveTwo, "move-2");
+    place(&mut game, FAR, 0, FLEET);
+    game.round.actions_taken = 1;
+    assert_eq!(automatic(&game, 0), Some(CommandKind::EndTurn));
+    game.run(StepKind::AutomaticTurn);
+    assert_eq!(game.round.active, 1);
+    assert!(!game.players[0].passed);
+}
+
+#[test]
 fn a_buy_turn_with_a_choice_waits() {
     step_says(
         StepKind::AutomaticTurn,
