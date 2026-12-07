@@ -211,7 +211,6 @@ jobs:
           retention-days: 90
   container:
     name: Preview container smoke
-    needs: [check, javascript]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
