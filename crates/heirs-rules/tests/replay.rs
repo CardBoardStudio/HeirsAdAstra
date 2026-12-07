@@ -5,11 +5,12 @@
 //! format arena replays are stored in). Each recorded state is rebuilt from the
 //! trace, and wherever a ported order could be played, both engines must agree:
 //!
-//! - on which orders are legal (the JavaScript engine's `colonize` and `build`
-//!   commands, against this crate's `legal_orders`);
-//! - and, for each ported order played, on the state that follows.
+//! - on which orders are legal (the JavaScript engine's `colonize`, `build` and
+//!   `move` commands, against this crate's `legal_orders`);
+//! - and, for each ported order played, on the state that follows and on whether
+//!   the Operations turn ended.
 //!
-//! This crate ports only seven orders, so it cannot carry a game from one order to
+//! This crate ports only eight orders, so it cannot carry a game from one order to
 //! the next. Each comparison therefore starts again from the JavaScript engine's
 //! recorded state. Arena replays recorded with the browser rivals cannot be used:
 //! their frames record `browser_policy` steps, not the command each step chose. The
@@ -139,13 +140,25 @@ fn choose(game: &GalacticReach, seat: usize, legal: &[Value], dice: &mut Dice) -
     }
 }
 
-/// Plays one recorded game. Returns the trace and, for each frame, the commands
-/// the JavaScript engine listed as legal for the seat that acted.
-fn record(seed: u8, decisions: usize) -> (Value, Vec<Vec<Value>>) {
+/// One recorded game: the trace and, for each frame, what the JavaScript engine
+/// showed the seat that acted. The trace leaves out the Operations turn and the
+/// corner portal, so they come from that seat's observation.
+struct Recording {
+    trace: Value,
+    /// The commands listed as legal.
+    listed: Vec<Vec<Value>>,
+    /// `operationsTurn`: whose turn, its serial, and the actions taken in it.
+    turns: Vec<Value>,
+    /// `portalLinks`, fixed at setup.
+    portals: Value,
+}
+
+/// Plays one recorded game.
+fn record(seed: u8, decisions: usize) -> Recording {
     let mut game = GalacticReach::new([seed; 32]).unwrap();
     game.start_trace().unwrap();
     let mut dice = Dice(0x9E37_79B9_7F4A_7C15 ^ u64::from(seed));
-    let mut listed = vec![];
+    let (mut listed, mut turns, mut portals) = (vec![], vec![], Value::Null);
     for _ in 0..decisions {
         if game.scores().is_some() {
             break;
@@ -157,11 +170,19 @@ fn record(seed: u8, decisions: usize) -> (Value, Vec<Vec<Value>>) {
         if legal.is_empty() {
             break;
         }
+        let view = game.observe(seat).unwrap();
+        portals = view["portalLinks"].clone();
+        turns.push(view["operationsTurn"].clone());
         let index = choose(&game, seat, &legal, &mut dice);
         game.apply_action(seat, legal[index].clone()).unwrap();
         listed.push(legal);
     }
-    (game.take_trace().unwrap().finish(), listed)
+    Recording {
+        trace: game.take_trace().unwrap().finish(),
+        listed,
+        turns,
+        portals,
+    }
 }
 
 /// Applies one frame's recorded changes (`replay.rs`'s `diff` format).
@@ -191,13 +212,15 @@ fn apply_changes(state: &mut Value, changes: &[Value]) {
 }
 
 /// What a JavaScript card is to the ported orders. Construct II and III (an
-/// upgraded or level III starter) are not ported.
+/// upgraded or level III starter) and Move III are not ported.
 fn card(js: &Value) -> Card {
+    let upgraded = js["upgraded"] == json!(true);
     match js["key"].as_str() {
+        _ if js["level"] == json!(3) => Card::Other,
         Some("colonize") => Card::Colonize,
-        Some("construct") if js["upgraded"] != json!(true) && js["level"] != json!(3) => {
-            Card::Construct
-        }
+        Some("construct") if !upgraded => Card::Construct,
+        Some("move") if !upgraded => Card::Move,
+        Some("move") => Card::MoveTwo,
         Some("probe") => Card::ProbeExcavate,
         _ => Card::Other,
     }
@@ -226,10 +249,12 @@ const JS_RESOURCES: [(&str, Resource); 4] = [
     ("data", Resource::Data),
 ];
 
-/// This crate's table from a recorded JavaScript state. `orders_open` says whether
-/// the seat to act may give an order now: turn structure is not ported, so it comes
-/// from the JavaScript engine (its legal list offers `pass` only in an ordinary
-/// Operations turn, not during a battle, a relic draft or a pending build).
+/// This crate's table from a JavaScript state: a live state, or a recorded replay
+/// view with `portalLinks` and `operationsTurn` added from the recording.
+/// `orders_open` says whether the seat to act may give an order now: turn order is
+/// not ported, so it comes from the JavaScript engine (its legal list offers `pass`
+/// only in an ordinary Operations turn, not during a battle, a relic draft or a
+/// pending build).
 fn to_game(view: &Value, orders_open: bool) -> Game {
     let mut game = Game::new(Ruleset::standard(), 4);
     for (seat, js) in view["players"].as_array().unwrap().iter().enumerate() {
@@ -297,6 +322,12 @@ fn to_game(view: &Value, orders_open: bool) -> Game {
             }
         }
     }
+    for (entrance, exit) in view["portalLinks"].as_object().into_iter().flatten() {
+        game.portals.insert(
+            entrance.parse().unwrap(),
+            exit.as_str().unwrap().parse().unwrap(),
+        );
+    }
     let quiet = view["phase"] == "operations"
         && view["winner"].is_null()
         && view["pendingCombat"].is_null()
@@ -308,6 +339,10 @@ fn to_game(view: &Value, orders_open: bool) -> Game {
     } else {
         None
     };
+    let turn = &view["operationsTurn"];
+    if game.turn.is_some() && seat_of(&turn["playerId"]) == game.turn {
+        game.actions_taken = turn["used"].as_u64().unwrap() as u32;
+    }
     game
 }
 
@@ -330,35 +365,54 @@ fn command(order: OrderKind) -> &'static str {
         OrderKind::CommissionSettler => "settler",
         OrderKind::CommissionExplorer => "explorer",
         OrderKind::CommissionFleet => "fleet",
+        OrderKind::Move => "move",
     }
 }
 
+/// An order as (card, hex, what). For a Move, the hex is where the group ends,
+/// and `what` names the hex it leaves and its Settlers, Explorers and Fleets.
 type Listed = (String, String, String);
 
+fn moving(from: &str, settler: u64, explorer: u64, fleet: u64) -> String {
+    format!("move from {from}: {settler}/{explorer}/{fleet}")
+}
+
 /// A JavaScript command as (card, hex, what), if it is a ported order: `colonize`
-/// with the basic Colonize card, or `build` with a level I Construct and no discount.
+/// with the basic Colonize card, `build` with a level I Construct and no discount,
+/// or `move` with a Move I or II starter.
 fn js_order(action: &Value, hand: &[HeldCard]) -> Option<Listed> {
     let id = action["card"].as_str()?;
     let card = hand.iter().find(|h| h.id == id)?.card;
-    let what = match (kind(action), card) {
-        ("colonize", Card::Colonize) => "colonize",
+    let (hex, what) = match (kind(action), card) {
+        ("colonize", Card::Colonize) => (action["coord"].as_str()?, "colonize".into()),
         ("build", Card::Construct) if action["discountResource"].is_null() => {
-            action["kind"].as_str()?
+            (action["coord"].as_str()?, action["kind"].as_str()?.into())
+        }
+        ("move", Card::Move | Card::MoveTwo) => {
+            let units = &action["units"];
+            let count = |unit: &str| units[unit].as_u64().unwrap_or(0);
+            let from = action["source"].as_str()?;
+            let what = moving(from, count("settler"), count("explorer"), count("fleet"));
+            (action["destination"].as_str()?, what)
         }
         _ => return None,
     };
-    Some((id.into(), action["coord"].as_str()?.into(), what.into()))
+    Some((id.into(), hex.into(), what))
 }
 
 fn rust_order(play: &Play) -> Listed {
-    (
-        play.card.clone(),
-        play.hex.to_string(),
-        command(play.order).into(),
-    )
+    let what = match play.group {
+        Some(group) => {
+            let u = group.units;
+            let from = group.from.to_string();
+            moving(&from, u.settler.into(), u.explorer.into(), u.fleet.into())
+        }
+        None => command(play.order).into(),
+    };
+    (play.card.clone(), play.hex.to_string(), what)
 }
 
-/// The part of a table the seven orders read or change.
+/// The part of a table the ported orders read or change.
 fn project(game: &Game) -> Value {
     let players: Vec<Value> = game
         .players
@@ -400,7 +454,25 @@ fn project(game: &Game) -> Value {
             )
         })
         .collect();
-    json!({"players": players, "sites": sites, "units": units})
+    let surveyed: Vec<&[usize]> = game.clusters.iter().map(|c| &c.surveyed_by[..]).collect();
+    json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed})
+}
+
+/// Whether the order ended the Operations turn, and if not, the actions taken in
+/// it: this crate's table after the order, against the JavaScript engine's
+/// `operationsTurn` before it (`was`) and after it (`now`).
+fn turn_after(ours: &Game) -> (bool, u32) {
+    (ours.turn.is_none(), ours.actions_taken)
+}
+
+fn js_turn_after(was: &Value, now: &Value) -> (bool, u32) {
+    let ended = now["serial"] != was["serial"] || now["playerId"] != was["playerId"];
+    let taken = if ended {
+        0
+    } else {
+        now["used"].as_u64().unwrap() as u32
+    };
+    (ended, taken)
 }
 
 /// Each path where two projections differ, with both values.
@@ -430,19 +502,23 @@ fn differences(ours: &Value, theirs: &Value, path: &str, out: &mut Vec<String>) 
 struct Agreement {
     legal_sets: usize,
     orders: BTreeMap<String, usize>,
+    /// Ported orders after which both engines agreed whether the turn ended.
+    turns: usize,
     battles: usize,
     round_ends: usize,
 }
 
 fn compare(seed: u8, decisions: usize) -> Agreement {
-    let (trace, listed) = record(seed, decisions);
-    let frames = trace["frames"].as_array().unwrap();
-    assert_eq!(frames.len(), listed.len());
-    let mut state = trace["initial"].clone();
+    let recording = record(seed, decisions);
+    let frames = recording.trace["frames"].as_array().unwrap();
+    assert_eq!(frames.len(), recording.listed.len());
+    let mut state = recording.trace["initial"].clone();
     let mut agreed = Agreement::default();
-    for (i, (frame, legal)) in frames.iter().zip(&listed).enumerate() {
+    for (i, (frame, legal)) in frames.iter().zip(&recording.listed).enumerate() {
         let seat = frame["seat"].as_u64().unwrap() as usize;
-        let before = state.clone();
+        let mut before = state.clone();
+        before["portalLinks"] = recording.portals.clone();
+        before["operationsTurn"] = recording.turns[i].clone();
         apply_changes(&mut state, frame["changes"].as_array().unwrap());
         let open = legal.iter().any(|a| kind(a) == "pass");
         let game = to_game(&before, open);
@@ -475,24 +551,44 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
         let mut ours = game.clone();
         ours.play(seat, &play).unwrap();
         if !ours.battles.is_empty() {
-            // A commissioned unit attacked: combat is not ported.
+            // A commissioned or moving unit attacked: combat is not ported.
             agreed.battles += 1;
         } else {
             let theirs = project(&to_game(&state, false));
-            let mut ours = project(&ours);
-            if before["round"] != state["round"] || before["phase"] != state["phase"] {
+            let round_ended =
+                before["round"] != state["round"] || before["phase"] != state["phase"];
+            let mut projected = project(&ours);
+            if round_ended {
                 // The order ended the round: production and the cleanup draw (not
                 // ported) then changed resources and hands. The board still agrees.
                 agreed.round_ends += 1;
-                ours["players"] = theirs["players"].clone();
+                projected["players"] = theirs["players"].clone();
             }
             let mut differ = vec![];
-            differences(&ours, &theirs, "", &mut differ);
+            differences(&projected, &theirs, "", &mut differ);
             assert!(
                 differ.is_empty(),
                 "{at}: {play:?} left different tables (this crate, then app.js):\n{}",
                 differ.join("\n")
             );
+
+            // The turn ends after a Move, and stays open after any other order, in
+            // both engines (an ordinary turn has `limit: null` in app.js). Hourglass
+            // of Two Suns' chained turns, of one action each (`limit: 1`), are not
+            // ported, nor is the first turn of the next round.
+            let was = &recording.turns[i];
+            let chained = was["limit"] == json!(1);
+            if let Some(now) = recording.turns.get(i + 1)
+                && !chained
+                && !round_ended
+            {
+                assert_eq!(
+                    turn_after(&ours),
+                    js_turn_after(was, now),
+                    "{at}: {play:?} left the turn differently (left: this crate, right: app.js; ended, actions taken)"
+                );
+                agreed.turns += 1;
+            }
         }
         *agreed
             .orders
@@ -502,16 +598,6 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
     agreed
 }
 
-const SEVEN: [&str; 7] = [
-    "Colonize",
-    "Capture",
-    "BuildHarvester",
-    "BuildShipyard",
-    "CommissionSettler",
-    "CommissionExplorer",
-    "CommissionFleet",
-];
-
 /// One recorded game in which every ported order is played. Seed 6 is the one of
 /// seeds 1-8 whose game includes a Capture; a rules change that alters the game's
 /// course can move it (the heavy test prints each seed's orders).
@@ -520,10 +606,14 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_ported_order() {
     let agreed = compare(6, 2000);
     println!("{agreed:?}");
     assert!(agreed.legal_sets > 0);
-    for order in SEVEN {
+    assert!(agreed.turns > 0);
+    for order in OrderKind::ALL {
         assert!(
-            agreed.orders.get(order).is_some_and(|n| *n > 0),
-            "no {order} was compared: {agreed:?}"
+            agreed
+                .orders
+                .get(&format!("{order:?}"))
+                .is_some_and(|n| *n > 0),
+            "no {order:?} was compared: {agreed:?}"
         );
     }
 }
@@ -538,16 +628,37 @@ fn heavy_recorded_games_agree_with_the_javascript_engine() {
     }
 }
 
+fn seats() -> [(String, bool); 4] {
+    std::array::from_fn(|i| (format!("P{i}"), true))
+}
+
+fn deal(n: usize, _: &str) -> Vec<usize> {
+    (0..n).collect()
+}
+
+/// A table dealt on the current JavaScript rules, as a snapshot to edit, and the
+/// seat to act.
+fn dealt() -> (Value, usize) {
+    let table = GalacticReach::shared(galactic_reach::RULES, &seats(), 30, deal).unwrap();
+    let seat = table.active_seat().unwrap();
+    (
+        serde_json::from_str(&table.snapshot().unwrap()).unwrap(),
+        seat,
+    )
+}
+
+/// The JavaScript engine, resumed from an edited snapshot.
+fn resume(snapshot: &Value) -> GalacticReach {
+    let snapshot = snapshot.to_string();
+    GalacticReach::shared_on(galactic_reach::RULES, &seats(), 30, Some(&snapshot), deal).unwrap()
+}
+
 /// Rules #building: you may build on an empty hex you already own, on any world,
 /// even one whose Colony you do not hold. Checked on the JavaScript engine itself,
 /// resumed from a dealt table with that position set up, against this crate.
 #[test]
 fn an_empty_hex_you_already_own_takes_a_building_in_both_engines() {
-    let seats: [(String, bool); 4] = std::array::from_fn(|i| (format!("P{i}"), true));
-    let deal = |n: usize, _: &str| (0..n).collect::<Vec<usize>>();
-    let table = GalacticReach::shared(galactic_reach::RULES, &seats, 30, deal).unwrap();
-    let seat = table.active_seat().unwrap();
-    let mut snapshot: Value = serde_json::from_str(&table.snapshot().unwrap()).unwrap();
+    let (mut snapshot, seat) = dealt();
     let state = &mut snapshot["state"];
 
     // An empty, unowned hex on a world whose Colony another faction holds.
@@ -578,14 +689,7 @@ fn an_empty_hex_you_already_own_takes_a_building_in_both_engines() {
         json!({"key": "construct", "id": "construct-900", "starter": true, "upgraded": false}),
     );
 
-    let resumed = GalacticReach::shared_on(
-        galactic_reach::RULES,
-        &seats,
-        30,
-        Some(&snapshot.to_string()),
-        deal,
-    )
-    .unwrap();
+    let resumed = resume(&snapshot);
     assert_eq!(resumed.active_seat(), Some(seat));
     let legal = resumed.legal_actions(seat);
     let open = legal.iter().any(|a| kind(a) == "pass");

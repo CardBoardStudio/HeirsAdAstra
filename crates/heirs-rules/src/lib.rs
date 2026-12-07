@@ -16,9 +16,10 @@
 //! - a rule with no doc comment fails to compile;
 //! - a misspelt placeholder fails the rulebook build and names the rule.
 //!
-//! So far this covers seven orders: Colonize, Capture, Build Harvester, Build
-//! Shipyard and Commission Settler, Explorer or Fleet. Movement, combat, production,
-//! the market, rounds and turn order are not ported.
+//! So far this covers eight orders: Colonize, Capture, Build Harvester, Build
+//! Shipyard, Commission Settler, Explorer or Fleet, and Move, with the corner portal
+//! and the Operations turn's rule that a Move is its only action. Combat,
+//! production, the market, rounds and turn order are not ported.
 
 #[cfg(feature = "adapter")]
 mod adapter;
@@ -26,14 +27,14 @@ mod engine;
 mod rulebook;
 pub mod rules;
 
-pub use engine::{Building, Cluster, Game, Play, Player, Site, Unit, Units};
+pub use engine::{Building, Cluster, Game, Group, Play, Player, Site, Unit, Units};
 pub use rulebook::{fill, render};
 pub use rules::{Numbers, OrderKind};
 
 /// The JavaScript rules these values were ported from: `galactic-reach/39.44` plus
 /// the unreleased changes on `main` at aad8281 (the dev revision `+dev.11`), which
-/// include unlimited non-movement actions. Turn structure is not ported, so neither
-/// that change nor the two-action turns before it alter the seven orders.
+/// include unlimited non-movement actions (#223). The Move order follows that turn
+/// rule: a Move is the turn's first and only action.
 pub const PORTED_FROM: &str = "galactic-reach/39.44+dev.11";
 /// The name [`Game`] reports as its rules version.
 pub const RULES_VERSION: &str = "heirs-rules/galactic-reach-39.44+dev.11";
@@ -56,6 +57,14 @@ impl Hex {
     pub fn neighbours(self) -> [Hex; 6] {
         [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)]
             .map(|(dq, dr)| Hex::new(self.q + dq, self.r + dr))
+    }
+    /// Whether the hex lies on a hexagonal board of this radius around (0,0)
+    /// (`boardHas`).
+    pub fn on_board(self, radius: u32) -> bool {
+        let radius = radius as i32;
+        [self.q, self.r, self.q + self.r]
+            .iter()
+            .all(|c| (-radius..=radius).contains(c))
     }
 }
 
@@ -179,6 +188,11 @@ pub enum Card {
     Construct,
     /// The combined Probe / Excavate card a commissioned Explorer brings.
     ProbeExcavate,
+    /// A level I Move starter.
+    Move,
+    /// A Move starter upgraded to level II: a Move with more movement. Move III,
+    /// which also draws a card, is not ported and counts as [`Card::Other`].
+    MoveTwo,
     /// Any card no ported order uses.
     Other,
     /// A card in another player's hand, in an observation.
@@ -191,9 +205,16 @@ impl Card {
             Card::Colonize => "Colonize",
             Card::Construct => "Construct",
             Card::ProbeExcavate => "Probe / Excavate",
+            Card::Move => "Move",
+            Card::MoveTwo => "Move II",
             Card::Other => "another card",
             Card::Hidden => "a hidden card",
         }
+    }
+    /// Whether this card gives orders written for `card`: itself, and Move II gives
+    /// every Move order.
+    pub fn plays(self, card: Card) -> bool {
+        self == card || (self == Card::MoveTwo && card == Card::Move)
     }
 }
 
@@ -205,13 +226,26 @@ pub struct HeldCard {
     pub card: Card,
 }
 
-/// Whether the order's player meets its condition on this hex.
-pub type Condition = fn(&Game, Seat, Hex) -> bool;
+/// Whether the order's player meets its condition for this play: on its hex, and
+/// for a Move, with its group.
+pub type Condition = fn(&Game, Seat, &Play) -> bool;
 /// What the order does once its card is played and its cost paid.
-pub type Effect = fn(&mut Game, Seat, Hex);
+pub type Effect = fn(&mut Game, Seat, &Play);
+/// How far a group may move with this card.
+pub type Range = fn(&Game, Card, Units) -> u32;
 
-/// One rule: an order a player gives by playing a card on a hex. Declared with
-/// [`orders!`]; `K` is the order enum that macro declares beside it.
+/// The plays [`Game::legal_orders`] asks an order's condition about.
+#[derive(Clone, Copy, Debug)]
+pub enum Targets {
+    /// The order's card played on one hex of a world or moon.
+    Sites,
+    /// Each group of the player's units on one hex, to each hex that group can
+    /// reach within the movement [`Range`] gives it ([`Game::reach`]).
+    Groups(Range),
+}
+
+/// One rule: an order a player gives by playing a card. Declared with [`orders!`];
+/// `K` is the order enum that macro declares beside it.
 pub struct Order<K = OrderKind> {
     pub kind: K,
     /// The declaration's name, such as `BuildHarvester`.
@@ -222,6 +256,8 @@ pub struct Order<K = OrderKind> {
     pub section: &'static str,
     pub card: Card,
     pub cost: Cost,
+    /// What the order is given on: a hex unless the declaration says otherwise.
+    pub targets: Targets,
     pub condition: Condition,
     pub effect: Effect,
 }
@@ -235,6 +271,7 @@ impl<K: Clone> Clone for Order<K> {
             section: self.section,
             card: self.card,
             cost: self.cost,
+            targets: self.targets,
             condition: self.condition,
             effect: self.effect,
         }
@@ -359,15 +396,28 @@ macro_rules! numbers {
     };
 }
 
+/// An order's targets: [`Targets::Sites`] unless its declaration names others.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __targets {
+    () => {
+        $crate::Targets::Sites
+    };
+    ($targets:expr) => {
+        $targets
+    };
+}
+
 /// Declares the orders. Each is its doc comment (the rulebook text), its name, and
-/// `section`, `card`, `cost`, `condition` and `effect`. It declares `OrderKind` and
-/// `standard_orders()`.
+/// `section`, `card`, `cost`, optionally `targets` (a hex unless it says otherwise),
+/// `condition` and `effect`. It declares `OrderKind` and `standard_orders()`.
 #[macro_export]
 macro_rules! orders {
     ($( $(#[doc = $doc:literal])* $name:ident {
         section: $section:literal,
         card: $card:expr,
         cost: $cost:expr,
+        $(targets: $targets:expr,)?
         condition: $condition:expr,
         effect: $effect:expr $(,)?
     } )*) => {
@@ -389,6 +439,7 @@ macro_rules! orders {
                     section: $section,
                     card: $card,
                     cost: $cost,
+                    targets: $crate::__targets!($($targets)?),
                     condition: $condition,
                     effect: $effect,
                 }
