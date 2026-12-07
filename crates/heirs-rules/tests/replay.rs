@@ -1486,7 +1486,9 @@ fn follow(
     (drawn.len().min(top), reshuffled)
 }
 
-/// Whose turn it is and where the round stands, as both engines can show it.
+/// Whose turn it is and where the round stands, as both engines can show it. Once
+/// the game has ended nobody acts (`activeSeat` in `adapter.js`), whoever app.js
+/// last handed the turn to.
 fn turn_of(game: &Game) -> Value {
     let phase = match game.round.phase {
         Phase::Production => "production",
@@ -1499,7 +1501,7 @@ fn turn_of(game: &Game) -> Value {
         "round": game.round.number,
         "phase": phase,
         "first": game.round.first_player,
-        "active": game.round.active,
+        "active": (!game.game_over()).then_some(game.round.active),
         "actions": game.round.actions_taken,
         "limit": game.round.limit,
         "passed": passed,
@@ -3128,6 +3130,291 @@ fn an_escape_surveys_a_moon_in_both_engines() {
         kind(a) == "combat_escape" && a["destination"] == moon.to_string()
     });
     assert_eq!(both.ours.clusters[cluster].surveyed_by, [0, 1, 2, 3]);
+}
+
+/// A battle relic of this ability (`combat_relic`).
+fn battle_relic(ability: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "combat_relic" && a["ability"] == ability
+}
+
+/// The first hex of a dealt table in empty space, away from `hex` by `distance`
+/// steps, with no units and no portal.
+fn clear_at(state: &Value, hex: Hex, distance: u32) -> Hex {
+    let radius = Ruleset::standard().numbers.board_radius as i32;
+    (-radius..=radius)
+        .flat_map(|q| (-radius..=radius).map(move |r| Hex::new(q, r)))
+        .find(|&far| far.distance(hex) == distance && clear(state, far))
+        .expect("a dealt table has open space")
+}
+
+/// The units of a JavaScript command, (Settlers, Explorers, Fleets).
+fn units_are(a: &Value, (settler, explorer, fleet): (u32, u32, u32)) -> bool {
+    a["units"] == json!({"settler": settler, "explorer": explorer, "fleet": fleet})
+}
+
+/// Rules #relic-timing, #alien-relics and #relic-targeting where the recorded games
+/// never go: the opening window. Two Fleets attack a Settler and two Fleets. The
+/// attacker takes a Fleet with Crown of the Usurper and a Concentrated Fire with
+/// Eclipse Regalia, and has nothing left to play; the defender summons a Fleet from
+/// three hexes away with Horizon Sail; then the battle is fought out. Checked on the
+/// JavaScript engine itself, resumed from a dealt table, against this crate.
+#[test]
+fn opening_relics_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("crownOfTheUsurper", "crownOfTheUsurper-900"),
+        ("eclipseRegalia", "eclipseRegalia-900"),
+    ]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 2));
+    put(state, hex, enemy, (1, 0, 2));
+    let far = clear_at(state, hex, 3);
+    put(state, far, enemy, (0, 0, 1));
+    let hand = state["players"][enemy]["hand"].as_array_mut().unwrap();
+    hand.push(js_card("horizonSail", "horizonSail-900"));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "two Fleets attack",
+        moving_to("move-900", from, hex, (0, 0, 2)),
+    );
+    assert_eq!(both.ours.battle().stage, Stage::Opening);
+    both.step("Crown of the Usurper", battle_relic("crown"));
+    assert_eq!(both.ours.units(hex, seat).fleet, 3);
+    both.step("Eclipse Regalia", |a| {
+        battle_relic("eclipse")(a) && a["tactic"] == FIRE
+    });
+    assert_eq!(
+        both.ours.battle_actor(),
+        Some(enemy),
+        "the attacker is done"
+    );
+    both.step("Horizon Sail in defense", move |a| {
+        battle_relic("horizon")(a) && a["source"] == far.to_string() && units_are(a, (0, 0, 1))
+    });
+    assert_eq!(both.ours.battle().stage, Stage::Volleys);
+    assert_eq!(
+        both.ours.units(hex, enemy),
+        Units {
+            settler: 1,
+            explorer: 0,
+            fleet: 2
+        }
+    );
+    while both.ours.battle.is_some() {
+        both.step("a tactic", |a| kind(a) == "combat_tactic");
+    }
+    let played = |seat: usize| ids_of(&both.ours.players[seat].in_play);
+    assert!(played(seat).contains(&"crownOfTheUsurper-900".to_string()));
+    assert!(played(enemy).contains(&"horizonSail-900".to_string()));
+}
+
+fn ids_of(cards: &[HeldCard]) -> Vec<String> {
+    cards.iter().map(|h| h.id.clone()).collect()
+}
+
+/// Rules #relic-timing where the recorded games never go: a Fleet taken with Crown of
+/// the Usurper that was the enemy's last unit ends the battle once both opening
+/// windows close, without a volley, and taking it earns no Prestige. The defender,
+/// holding Horizon Sail, carries on instead of playing it, and keeps it.
+#[test]
+fn a_crown_that_takes_the_last_enemy_unit_ends_the_battle_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("crownOfTheUsurper", "crownOfTheUsurper-900"),
+    ]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 1));
+    put(state, hex, enemy, (0, 0, 1));
+    let far = clear_at(state, hex, 2);
+    put(state, far, enemy, (0, 0, 1));
+    let hand = state["players"][enemy]["hand"].as_array_mut().unwrap();
+    hand.push(js_card("horizonSail", "horizonSail-900"));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "a Fleet attacks",
+        moving_to("move-900", from, hex, (0, 0, 1)),
+    );
+    both.step("Crown of the Usurper", battle_relic("crown"));
+    both.step("the defender carries on", command_named("combat_continue"));
+    assert_eq!(ended(&both), (Outcome::AttackerWon, None));
+    assert_eq!(both.ours.units(hex, seat).fleet, 2);
+    assert_eq!(both.ours.players[seat].combat_victories, 0);
+    assert!(ids_of(&both.ours.players[enemy].hand).contains(&"horizonSail-900".to_string()));
+}
+
+/// Rules #relic-timing and #alien-relics where the recorded games never go: the
+/// volley relics. Three Fleets that own Victory Doctrine attack three. The attacker
+/// plays The Silent Hour and Victory Doctrine, so it takes no damage; recovers
+/// Victory Doctrine with War-Song of the Hollow Stars and plays it again; and wins a
+/// decisive victory that scores the Doctrine twice.
+#[test]
+fn volley_relics_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("warSongOfHollowStars", "warSongOfHollowStars-900"),
+        ("theSilentHour", "theSilentHour-900"),
+    ]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    state["players"][seat]["military"] = json!([js_card("victoryDoctrine", "victoryDoctrine-900")]);
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 0, 3));
+    put(state, hex, enemy, (0, 0, 3));
+    // Horizon Sail reinforces only a defender: the attacker's Fleet in reach stays.
+    let near = clear_at(state, hex, 2);
+    put(state, near, seat, (0, 0, 1));
+    let hand = state["players"][seat]["hand"].as_array_mut().unwrap();
+    hand.push(js_card("horizonSail", "horizonSail-900"));
+    let mut both = Both::new(&snapshot);
+    let before = both.ours.prestige(seat);
+    both.step(
+        "three Fleets attack",
+        moving_to("move-900", from, hex, (0, 0, 3)),
+    );
+    const DOCTRINE: &str = "victoryDoctrine";
+    both.step("The Silent Hour", battle_relic("silent"));
+    both.step("the attacker commits", committing(DOCTRINE));
+    both.step("the defender commits", committing(SCREEN));
+    assert_eq!(
+        both.ours
+            .battle()
+            .attacker
+            .pieces
+            .iter()
+            .map(|p| p.damage)
+            .sum::<u32>(),
+        0
+    );
+    both.step("War-Song of the Hollow Stars", |a| {
+        battle_relic("warsong")(a) && a["tactic"] == DOCTRINE
+    });
+    both.step("the attacker commits again", committing(DOCTRINE));
+    both.step("the defender commits", committing(SCREEN));
+    both.step("the attacker commits", committing(FIRE));
+    both.step("the defender commits", committing(FIRE));
+    assert_eq!(ended(&both), (Outcome::AttackerWon, Some(seat)));
+    let n = Ruleset::standard().numbers;
+    let doctrine = Ruleset::standard()
+        .tactic(TacticKind::VictoryDoctrine)
+        .prestige;
+    assert_eq!(
+        both.ours.prestige(seat),
+        before + n.victory_prestige + 2 * doctrine
+    );
+}
+
+/// Rules #relic-timing and #relic-purchases where the recorded games never go: the
+/// after-battle window. Three Fleets attack two defending Fleets and a Settler and
+/// destroy them for one Fleet of their own. The defender, holding Phoenix Crucible,
+/// rebuilds a Fleet and the Settler at its Shipyard on its home world, or skips the
+/// recovery and keeps the card; or the attacker, holding it, rebuilds the one Fleet
+/// it lost, never one that survived.
+#[test]
+fn phoenix_crucible_agrees_in_both_engines() {
+    for (attacker_keeps, rebuilt) in [
+        (false, Some((1, 0, 1))),
+        (false, None),
+        (true, Some((0, 0, 1))),
+    ] {
+        let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+        let enemy = (seat + 1) % 4;
+        let keeper = if attacker_keeps { seat } else { enemy };
+        let state = &mut snapshot["state"];
+        let (hex, from) = open_space(state);
+        put(state, from, seat, (0, 0, 3));
+        put(state, hex, enemy, (1, 0, 2));
+        let (_, hexes) = home_world(state, keeper);
+        let yard = hexes[0];
+        shipyard_at(state, yard, keeper);
+        let hand = state["players"][keeper]["hand"].as_array_mut().unwrap();
+        hand.push(js_card("phoenixCrucible", "phoenixCrucible-900"));
+        let mut both = Both::new(&snapshot);
+        both.step(
+            "three Fleets attack",
+            moving_to("move-900", from, hex, (0, 0, 3)),
+        );
+        while both.ours.battle().stage != Stage::Aftermath {
+            both.step("a tactic", |a| kind(a) == "combat_tactic");
+        }
+        assert_eq!(both.ours.battle_actor(), Some(keeper));
+        let at = both.ours.units(yard, keeper);
+        match rebuilt {
+            None => {
+                both.step("Skip recovery", command_named("combat_continue"));
+                assert_eq!(both.ours.units(yard, keeper), at);
+            }
+            Some(units) => {
+                both.step("Phoenix Crucible", move |a| {
+                    battle_relic("phoenix")(a)
+                        && a["destination"] == yard.to_string()
+                        && units_are(a, units)
+                });
+                let after = both.ours.units(yard, keeper);
+                assert_eq!(
+                    (after.settler, after.fleet),
+                    (at.settler + units.0, at.fleet + units.2)
+                );
+            }
+        }
+        assert!(both.ours.battle.is_none());
+    }
+}
+
+/// Rules #victory and #victory-target where the recorded games rarely go: a round
+/// ends with seats 1 and 3 past the table's own target on the same Prestige, and the
+/// tie goes to the most Colonies, then the most stored resources, then the earliest
+/// seat. Each table plays to a different target. Checked on the JavaScript engine
+/// itself, resumed from a dealt table, against this crate, through every faction's
+/// pass and Buy to the game's end.
+#[test]
+fn ties_at_the_game_end_agree_in_both_engines() {
+    let rivals = [1, 3];
+    for (target, colonies, stored, winner) in [
+        (20, [1, 2], [6, 0], 3),
+        (40, [1, 1], [2, 3], 3),
+        (30, [2, 2], [4, 4], 1),
+    ] {
+        let (mut snapshot, _) = dealt_with(&[]);
+        let state = &mut snapshot["state"];
+        state["victoryTarget"] = json!(target);
+        stock(state, 0, 15);
+        let mut free: Vec<String> = state["clusters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["kind"] == "world")
+            .map(|c| c["center"].as_str().unwrap().to_string())
+            .filter(|center| state["planets"][center]["owner"].is_null())
+            .collect();
+        let colony_prestige = Ruleset::standard().numbers.colony_prestige;
+        for (i, rival) in rivals.into_iter().enumerate() {
+            // Every faction starts with one Colony.
+            for _ in 1..colonies[i] {
+                let planet = &mut state["planets"][free.pop().unwrap()];
+                planet["owner"] = json!(rival);
+                planet["originalFounder"] = json!(rival);
+                planet["hasColony"] = json!(true);
+                planet["conquest"] = json!(false);
+            }
+            let player = &mut state["players"][rival];
+            player["cardPrestige"] = json!(target + 2 - colony_prestige * colonies[i]);
+            player["resources"]["data"] = json!(stored[i]);
+        }
+        let mut both = Both::new(&snapshot);
+        assert_eq!(both.ours.target, target);
+        for _ in 0..4 {
+            assert!(!both.ours.game_over());
+            both.step("Pass & buy", command_named("pass"));
+            both.step("Finish Buy", command_named("finish_buy"));
+        }
+        assert_eq!(both.ours.winner, Some(winner), "target {target}");
+        assert_eq!(both.ours.prestige(1), both.ours.prestige(3));
+        assert_eq!(both.ours.round.number, 1, "no round follows");
+    }
 }
 
 /// A JavaScript card object, as `makeCard` writes one.
