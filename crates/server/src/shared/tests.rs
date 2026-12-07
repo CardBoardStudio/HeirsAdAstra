@@ -2004,22 +2004,14 @@ fn shared_tables_resume_exactly_on_current_rules() {
         order
     })
     .unwrap();
-    assert_eq!(
-        snapshot(&resumed),
-        text,
-        "resumed snapshot is identical"
-    );
+    assert_eq!(snapshot(&resumed), text, "resumed snapshot is identical");
     for _ in 0..150 {
         let action = step(&mut game);
         resumed.extend_deadline(SHARED_STEP);
         let seat = resumed.active_seat().unwrap();
         resumed.apply_action(seat, action).unwrap();
     }
-    assert_eq!(
-        snapshot(&resumed),
-        snapshot(&game),
-        "plays on identically"
-    );
+    assert_eq!(snapshot(&resumed), snapshot(&game), "plays on identically");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
