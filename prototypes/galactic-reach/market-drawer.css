@@ -1,9 +1,11 @@
 /* ==== The market drawer (rules #shared-board). On the table the supply - the relics, the market's
    three rows and the Upgrades - is a drawer on the table's right edge:
-   - closed (the default): no column at all, the map takes the room; only the Market handle shows;
+   - closed (the default): no column at all, the map takes the room; only the Market button shows,
+     inside the play area under the map tools (its sizes and the gallery join it while it is open);
    - side: the supply column as before (compact cards), the map re-fitted beside it;
    - full (your Buy turn): the market and the Upgrades as whole cards on a sheet laid over the map's
-     right-hand side. The column under it keeps its width, so the map does not move for it.
+     right-hand side, ending short of your resources (--sheet-right). The column under it keeps its
+     width, so the map does not move for it.
    An upright table (an iPad held upright) has only closed and open: its supply band under the map.
    app.js (showMarket) sets :root.market-drawer and one of .market-closed, .market-side,
    .market-full (.market-no-column while the column under them is closed); .market-in and
@@ -12,9 +14,16 @@
 .market-handles[hidden], .market-sheet { display: none; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  /* A row under the map tools at the top right of the map's column, inside the play area: the map
+     keeps no strip beside the supply for it. Market stays at the row's right end as the others join. */
   :root.market-drawer .market-handles {
-    grid-column: 3; grid-row: 1 / 9; align-self: start; justify-self: start; z-index: 32;
-    display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: 172px 0 0; transform: translateX(-100%);
+    grid-column: 2; grid-row: 1 / 9; align-self: start; justify-self: end; z-index: 32;
+    display: flex; flex-direction: row-reverse; align-items: center; gap: 6px; margin: var(--handles-top, 52px) 0 0;
+  }
+  :root.market-drawer:not(.market-full) .market-handles :is(.market-handle, .market-size) {
+    writing-mode: horizontal-tb; transform: none; min-width: 0; min-height: 30px; padding: 4px 12px;
+    border: 1.5px solid #a49c6f; border-radius: 8px; font-size: 12.5px; letter-spacing: .02em;
+    box-shadow: 0 2px 0 #0a1513, 0 6px 12px -4px #000a;
   }
   /* The turn prompt (for screen readers on the table) lies in the supply's column: with no column it
      must not run past the table, which would scale the whole table down (see fitTable). */
@@ -22,7 +31,10 @@
   /* Closed, the map is centred in the room it has, or as near the middle as its corners allow (see fitMap). */
   :root.market-drawer.market-no-column .board-map-region { place-items: start !important; }
   :root.market-drawer.market-no-column .board-map-region > .galaxy-board { justify-self: start !important; margin-left: var(--map-left, 0px) !important; }
-  :root.market-drawer.market-full .market-handles { grid-column: 2 / 4; align-self: center; justify-self: end; margin: 0 var(--sheet-w) 0 0; }
+  /* Beside an open supply column the map lies left of your resources (see fitMap). */
+  :root.market-drawer:not(.market-no-column) .board-map-region > .galaxy-board { margin-right: var(--map-right, 0px) !important; }
+  /* The whole-card sheet keeps its tabs on its left edge, over the map. */
+  :root.market-drawer.market-full .market-handles { grid-column: 2 / 4; align-self: center; justify-self: end; flex-direction: column; align-items: flex-end; gap: 8px; margin: 0 calc(var(--sheet-w) + var(--sheet-right, 0px)) 0 0; }
 }
 /* Upright: the handle on the table's right edge in the map's empty upper-right corner, under the map tools. */
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
@@ -67,9 +79,9 @@
      three whole cards and the Upgrades in two columns at its right (Move, Construct, then Capacity
      and Trash). The strip of map it leaves is a guidance note's place (see fitMarketSheet). */
   :root.market-drawer.market-full .market-sheet {
-    display: block; grid-column: 2 / 4; grid-row: 1 / 9; justify-self: end; align-self: start; z-index: 20; box-sizing: border-box; margin: 0;
+    display: block; grid-column: 2 / 4; grid-row: 1 / 9; justify-self: end; align-self: start; z-index: 20; box-sizing: border-box; margin: 0 var(--sheet-right, 0px) 0 0;
     width: var(--sheet-w); height: calc(2 * var(--sheet-pad) + 3 * var(--card-h) + 2 * var(--card-gap));
-    border: 1.5px solid #a49c6f99; border-right: 0; border-radius: 12px 0 0 12px;
+    border: 1.5px solid #a49c6f99; border-radius: 12px;
     background: linear-gradient(160deg, #22352f, #182824); box-shadow: -18px 0 40px -12px #000c, inset 0 0 0 4px #101d1d66;
   }
   :root.market-drawer.market-full #relics-panel { display: none !important; }
@@ -78,11 +90,11 @@
   :root.market-drawer.market-full .app-shell { overflow-x: clip; }
   :root.market-drawer.market-full #market-panel {
     grid-column: 2 / 4 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important; z-index: 21;
-    width: calc(3 * var(--card-w) + 2 * var(--card-gap)); margin: var(--sheet-pad) calc(var(--sheet-pad) + 2 * var(--card-w) + var(--card-gap) + var(--sheet-split)) 0 0 !important;
+    width: calc(3 * var(--card-w) + 2 * var(--card-gap)); margin: var(--sheet-pad) calc(var(--sheet-pad) + 2 * var(--card-w) + var(--card-gap) + var(--sheet-split) + var(--sheet-right, 0px)) 0 0 !important;
   }
   :root.market-drawer.market-full #upgrade-group {
     grid-column: 2 / 4 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important; z-index: 21;
-    width: calc(2 * var(--card-w) + var(--card-gap)); margin: var(--sheet-pad) var(--sheet-pad) 0 0 !important;
+    width: calc(2 * var(--card-w) + var(--card-gap)); margin: var(--sheet-pad) calc(var(--sheet-pad) + var(--sheet-right, 0px)) 0 0 !important;
   }
   :root.market-drawer.market-full .upgrade-group #upgrade-market { grid-template-columns: repeat(2, var(--card-w)) !important; gap: var(--card-gap) !important; }
   :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="2"][data-upgrade-offer="move"] { order: 1; }

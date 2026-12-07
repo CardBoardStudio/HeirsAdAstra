@@ -700,6 +700,9 @@ function createGalacticReach(options = {}) {
     const label = cardEffectLabel(parts);
     return `<span class="card-symbols" role="img" aria-label="${label}" title="${label}" style="--glyphs:${cornerGlyphs(parts)}">${cardSymbolGroups(parts)}</span>`;
   }
+  // A hand card's corner button says what it does under its symbols (rulebook #card-corners), in the
+  // words of the button's own name; screen readers hear that name, so the words are hidden from them.
+  const cornerLabel = words => `<span class="corner-label" aria-hidden="true">${words}</span>`;
   // The top-right corner's resources: one symbol per unit, the amount in the accessible name.
   function cornerDots(amounts, prefix = '', marks = {}) {
     const present = RESOURCES.filter(resource => amounts?.[resource]);
@@ -5887,12 +5890,12 @@ function createGalacticReach(options = {}) {
     // action at all (battle and Buy cards, Probe / Excavate's empty corner, an upgraded starter's
     // missing conversion) has no tab.
     const orderTab=location==='hand'&&parts.length>0&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&card.key!=='probe';
-    const effectCorner=!parts.length?'':iconOrder?`<button type="button" class="card-symbols corner-button${orderPressed?' pressed':''}" style="--glyphs:${cornerGlyphs(parts)}" data-order-card="${card.id}" aria-pressed="${orderPressed}" aria-label="${orderPressed?'Cancel order':'Use order'}: ${effectLabel}" title="${orderPressed?'Cancel order':'Use order'}: ${effectLabel}">${cardSymbolGroups(parts)}</button>`
-      :orderTab?`<button type="button" class="card-symbols corner-button" style="--glyphs:${cornerGlyphs(parts)}" disabled aria-label="Use order: ${effectLabel} (not now)" title="Use order: ${effectLabel} (not now)">${cardSymbolGroups(parts)}</button>`:cardSymbols(definition,card);
+    const effectCorner=!parts.length?'':iconOrder?`<button type="button" class="card-symbols corner-button${orderPressed?' pressed':''}" style="--glyphs:${cornerGlyphs(parts)}" data-order-card="${card.id}" aria-pressed="${orderPressed}" aria-label="${orderPressed?'Cancel order':'Use order'}: ${effectLabel}" title="${orderPressed?'Cancel order':'Use order'}: ${effectLabel}">${cardSymbolGroups(parts)}${cornerLabel(orderPressed?'Cancel order':'Use order')}</button>`
+      :orderTab?`<button type="button" class="card-symbols corner-button" style="--glyphs:${cornerGlyphs(parts)}" disabled aria-label="Use order: ${effectLabel} (not now)" title="Use order: ${effectLabel} (not now)">${cardSymbolGroups(parts)}${cornerLabel('Use order')}</button>`:cardSymbols(definition,card);
     const gain=canConvertCard(card)?conversionGain(card):null, gainText=gain?RESOURCES.filter(r=>gain[r]).map(r=>`${gain[r]} ${RESOURCE_NAMES[r]}`).join(', '):'';
     const gainTab=gain?RESOURCES.filter(r=>gain[r]).map(r=>` tab-${r}`).join(''):'';
-    const convertCorner=!gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}</button>`
-      :location==='hand'?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (not now)" title="Convert to ${gainText} (not now)">${cornerDots(gain,'Converts to')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
+    const convertCorner=!gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`
+      :location==='hand'?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (not now)" title="Convert to ${gainText} (not now)">${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
     const textButtons=location!=='hand'?'':`${canOrder&&!iconOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyExchange?'Use 2:1':card.key==='probe'?'Probe':'Use order'}</button>`:''}${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canOrder&&card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
     // The card itself is its face (rules #card-face). In the hand a resting card shows only its corner
     // buttons (its picture where it has no symbols); raising it shows the face, corners and all.
@@ -7336,6 +7339,13 @@ function createGalacticReach(options = {}) {
     const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
     root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
   }
+  // Your resource card when it stands at the right of the map (Willem's UI on a landscape table,
+  // styles.css): its box on screen, or null where it lies elsewhere (the band, a drawer, Max's UI).
+  function resourceColumn() {
+    if (document.body?.classList?.contains('background-stars') || !window.matchMedia?.('(min-width: 600px) and (min-height: 600px) and (orientation: landscape)').matches) return null;
+    const box = $('#resource-grid.resource-card')?.getBoundingClientRect?.();
+    return box?.width ? box : null;
+  }
   function fitMap() {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, region = $('.board-map-region'), board = $('#galaxy-board');
@@ -7362,8 +7372,9 @@ function createGalacticReach(options = {}) {
     const log = fitMapLog;
     // The bottom band's pieces too: the map reaches down between your hand, piles, buttons and mat.
     // The race line and its goal stick out past the track's box on the right (the counts sit before them).
-    const fixed = [track, rect($('.standings-stats'), [0, 4, 6, 5]), rect($('.prestige-line'), [0, 4, 6, 5]), rect($('.prestige-track-goal'), [0, 4, 6, 5]), log, rect($('.phase-stepper')), rect($('#max-bank-nav')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
+    const fixedBlocks = () => [track, rect($('.standings-stats'), [0, 4, 6, 5]), rect($('.prestige-line'), [0, 4, 6, 5]), rect($('.prestige-track-goal'), [0, 4, 6, 5]), log, rect($('.phase-stepper')), rect($('#max-bank-nav')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
       ...[...document.querySelectorAll('.pile-stats > button[id], .table-menu-button')].map(e => rect(e))].filter(Boolean);
+    let fixed = fixedBlocks();
     const clear = (blocks, width, top, left) => hexes.every(([l, t, r, bottom]) => blocks.every(([bl, bt, br, bb]) => left + r * width <= bl - gap || left + l * width >= br + gap || top + bottom * width <= bt - gap || top + t * width >= bb + gap));
     // The board is centred and symmetric in the middle of the screen, in both interfaces (#220), and
     // grows until either side meets a panel. With the market drawer (see showMarket) its centre is
@@ -7372,9 +7383,13 @@ function createGalacticReach(options = {}) {
     // it. A map shorter than its space may also slide up or down (centred first) so its empty
     // corners take the panels above and below.
     const drawer = root.classList.contains('market-drawer'), closed = drawer && marketColumn === 'closed';
+    // Willem's UI keeps your resources at the right edge of the map's column: an open supply column's
+    // map lies against them instead.
+    const against = () => { const card = drawer && !closed ? resourceColumn() : null; return card ? Math.min(box.right, card.left - gap) : box.right; };
+    let right = against();
     const fits = (blocks, width) => {
       const slack = box.height - width * ratio, tops = [slack / 2, ...Array.from({ length: 33 }, (_, i) => slack * i / 32)];
-      const left = !drawer ? box.left + (box.width - width) / 2 : closed ? (root.clientWidth - width) / 2 : box.right - width;
+      const left = !drawer ? box.left + (box.width - width) / 2 : closed ? (root.clientWidth - width) / 2 : right - width;
       const dy = tops.find(dy => clear(blocks, width, box.top + dy, left));
       return dy === undefined ? undefined : { dy, dx: left - box.left };
     };
@@ -7386,13 +7401,17 @@ function createGalacticReach(options = {}) {
     // those its size places (the hand and the turn's buttons): that map is at least as large as the
     // final one, and the card's own size never feeds back into it (sizeResourceCard).
     if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(Math.max(...hexes.map(([, top, , bottom]) => bottom - top)) * open / zoom); }
+    // A new card size moves the card and resizes the star in the map tools (styles.css): measure them again.
+    fixed = fixedBlocks(); right = against();
     const blocks = [...fixed, ...[...document.querySelectorAll('#hand-row, #resource-grid, #hand-panel .hand-tools > :not([hidden])')].map(e => rect(e)).filter(Boolean)];
     const width = widest(blocks);
-    if (!width) { ['--map-w', '--map-top', '--map-left'].forEach(name => root.style.removeProperty(name)); return; }
+    if (!width) { ['--map-w', '--map-top', '--map-left', '--map-right'].forEach(name => root.style.removeProperty(name)); return; }
     const place = fits(blocks, width);
     root.style.setProperty('--map-w', `${Math.floor(width / zoom)}px`);
     root.style.setProperty('--map-top', `${Math.floor(place.dy / zoom)}px`);
     if (closed) root.style.setProperty('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
+    // Beside an open supply column the map lies at its region's right edge, or left of your resources.
+    if (drawer && !closed && right < box.right) root.style.setProperty('--map-right', `${Math.ceil((box.right - right) / zoom)}px`); else root.style.removeProperty('--map-right');
     fitMapFrom = b.width;
     mapFitFor = fitKey(box);
   }
@@ -7463,7 +7482,10 @@ function createGalacticReach(options = {}) {
     const start = shell.getBoundingClientRect().left + (side + left + gapX) * zoom;
     const reach = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => $(sel)?.getBoundingClientRect?.()).filter(r => r?.width).map(r => r.right));
     const inset = Math.max(0, Math.ceil((reach - start) / zoom) + 10);
-    const room = tableW - 2 * side - left - gapX - inset, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP;
+    // Willem's UI keeps your resources at the table's right (styles.css): the sheet ends left of them.
+    const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((shell.getBoundingClientRect().right - card.left) / zoom) - side + gapX) : 0;
+    root.style.setProperty('--sheet-right', `${reserve}px`);
+    const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP;
     let cardH = Math.floor((height - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
     const withNote = Math.floor((room - SHEET_NOTE_ROOM / zoom - frame) / 5), widest = Math.floor((room - frame) / 5);
     const fitW = Math.min(cardW, widest, Math.max(withNote, SHEET_CARD_MIN));

@@ -609,8 +609,12 @@ const MEASURE = `(() => {
     if (card && shown(card) && faces.length !== 4) problems.push('the resource card shows ' + faces.length + ' faces, not 4');
     if (faces.length === 4) {
       const hex = document.querySelector('#galaxy-board .hex')?.getBoundingClientRect(), zoomed = document.querySelector('.board-stage.map-zoomed');
-      const rows = [...new Set(faces.map(f => Math.round(f.getBoundingClientRect().top)))];
-      if (!(rows.length === 1 || (rows.length === 2 && faces.filter(f => Math.abs(f.getBoundingClientRect().top - rows[0]) < 1).length === 2))) problems.push('the card’s faces are neither in one line nor in rows of two');
+      const rows = [...new Set(faces.map(f => Math.round(f.getBoundingClientRect().top)))], lefts = [...new Set(faces.map(f => Math.round(f.getBoundingClientRect().left)))];
+      // A landscape table stands the faces in one column at the right (rulebook #player-mat); a phone
+      // keeps them in one line along its top edge or two by two in its Mat drawer, an upright table in one line.
+      const column = rows.length === 4 && lefts.length === 1;
+      if (!phone && innerWidth > innerHeight && !column) problems.push('the card’s faces do not stand in one column on a landscape table');
+      if (!(column || rows.length === 1 || (rows.length === 2 && faces.filter(f => Math.abs(f.getBoundingClientRect().top - rows[0]) < 1).length === 2))) problems.push('the card’s faces are neither in one column, in one line nor in rows of two');
       for (const face of faces) {
         const symbol = face.querySelector(':scope > .resource-symbol'), svg = symbol?.querySelector('svg'), ghost = symbol?.querySelector('.hx-r-ghost');
         if (!svg) { problems.push('a card face has no symbol: ' + face.dataset.resource); continue; }
