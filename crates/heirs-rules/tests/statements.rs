@@ -1220,6 +1220,10 @@ fn the_canonical_rulebook_states_the_same_movement() {
 fn the_canonical_rulebook_states_the_same_rounds_and_turns() {
     let n = Ruleset::standard().numbers;
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
+    // #start: your first minute. A turn takes any number of orders, as the End turn
+    // command and the Move order state, not one action.
+    says("<li><strong>Take your turn.</strong> Convert any cards you need, then use any number of orders and trade offers, or one move by itself. When your turn ends, the next faction acts.</li>".into());
+    assert!(!RULEBOOK.contains("Take one action."));
     // #round
     says("Every round runs Produce, Operations, Buy, then Cleanup &amp; draw.".into());
     says("<strong>Buy</strong>Passing starts your own Buy turn at once. Then play resumes with the next faction still in Operations.".into());
