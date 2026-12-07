@@ -3030,6 +3030,202 @@ fn banking(give: &'static str, get: &'static str) -> impl Fn(&Value) -> bool {
     move |a| kind(a) == "bank_trade" && a["giveType"] == give && a["getType"] == get
 }
 
+/// A relic's command, by its JavaScript ability.
+fn relic_named(ability: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "relic" && a["ability"] == ability
+}
+
+/// An upgraded starter, as `upgradeStarter` leaves it.
+fn starter(key: &str, id: &str, level: u32) -> Value {
+    json!({"key": key, "id": id, "starter": true, "upgraded": true, "level": level})
+}
+
+/// Makes a hex of a dealt table the seat's Shipyard.
+fn shipyard_at(state: &mut Value, hex: Hex, seat: usize) {
+    let site = &mut state["planets"][hex.to_string()];
+    site["owner"] = json!(seat);
+    site["upgrade"] = json!("starbase");
+    site["conquest"] = json!(false);
+}
+
+/// Rules #construct-two-builds and #construct-three-draw where the recorded games
+/// never go: Construct II builds twice as one action, with a conversion between;
+/// Construct III draws after its first build, and may finish after it; and played
+/// only to draw, it draws one. Checked on the JavaScript engine itself, resumed from
+/// a dealt table, against this crate.
+#[test]
+fn construct_two_and_three_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("construct", "construct-901")]);
+    let state = &mut snapshot["state"];
+    let hand = state["players"][seat]["hand"].as_array_mut().unwrap();
+    hand.push(starter("construct", "construct-902", 2));
+    hand.push(starter("construct", "construct-903", 3));
+    hand.push(starter("construct", "construct-904", 3));
+    stock(state, 8, 15);
+    let (_, hexes) = home_world(state, seat);
+    let (yard, harvester) = (hexes[0], hexes[1]);
+    shipyard_at(state, yard, seat);
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "Construct II's first build",
+        building("construct-902", "fleet", yard),
+    );
+    assert_eq!(
+        both.ours.pending_build,
+        Some((seat, "construct-902".into()))
+    );
+    both.step("a conversion between builds", |a| {
+        kind(a) == "resource" && a["card"] == "construct-901"
+    });
+    both.step("the second build", |a| {
+        kind(a) == "second_build" && a["kind"] == "harvester" && a["coord"] == harvester.to_string()
+    });
+    assert_eq!(
+        both.ours.round.actions_taken, 1,
+        "both builds are one action"
+    );
+    both.step(
+        "Construct III's first build, then its draw",
+        building("construct-903", "fleet", yard),
+    );
+    both.step("finishing after one", command_named("finish_construct"));
+    both.step("Construct III only to draw", |a| {
+        kind(a) == "construct_draw" && a["card"] == "construct-904"
+    });
+    assert_eq!(both.ours.round.actions_taken, 3);
+}
+
+/// Rules #orders where the recorded games never go: Move III moves as Move II does
+/// and draws a card before the units move. Checked on the JavaScript engine itself,
+/// resumed from a dealt table, against this crate.
+#[test]
+fn move_three_agrees_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[]);
+    let state = &mut snapshot["state"];
+    state["players"][seat]["hand"]
+        .as_array_mut()
+        .unwrap()
+        .push(starter("move", "move-903", 3));
+    let (hex, from) = open_space(state);
+    put(state, from, seat, (0, 1, 0));
+    let mut both = Both::new(&snapshot);
+    let deck = both.ours.players[seat].deck.len();
+    both.step("Move III", moving_to("move-903", from, hex, (0, 1, 0)));
+    assert_eq!(both.ours.players[seat].deck.len(), deck - 1, "it drew");
+}
+
+/// Rules #relic-purchases and #relic-capacity where the recorded games rarely go:
+/// Keepers' Archive buys a face-up card for less, Oracle of the Unmade buys one from
+/// a deck into the hand, and a Prismatic Reservoir draft moves capacity and is
+/// confirmed. Checked on the JavaScript engine itself, resumed from a dealt table,
+/// against this crate.
+#[test]
+fn relic_purchases_and_the_reservoir_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("keepersArchive", "keepersArchive-900"),
+        ("oracleOfTheUnmade", "oracleOfTheUnmade-900"),
+        ("prismaticReservoir", "prismaticReservoir-900"),
+    ]);
+    stock(&mut snapshot["state"], 8, 15);
+    // Room below the most on one limit, so capacity can move into it.
+    snapshot["state"]["players"][seat]["resourceLimits"]["data"] = json!(12);
+    let mut both = Both::new(&snapshot);
+    let total = both.ours.players[seat].limits.total();
+    both.step("Keepers' Archive", relic_named("keepers"));
+    both.step("Oracle of the Unmade", relic_named("oracle"));
+    both.step("Prismatic Reservoir", relic_named("reservoir"));
+    assert!(both.ours.draft.is_some());
+    both.step("a shift", command_named("relic_shift"));
+    both.step("cancelled", command_named("relic_cancel"));
+    assert_eq!(
+        both.ours.round.actions_taken, 2,
+        "cancelling keeps the action"
+    );
+    both.step("Prismatic Reservoir again", relic_named("reservoir"));
+    both.step("a shift", command_named("relic_shift"));
+    both.step("confirmed", command_named("relic_confirm"));
+    assert_eq!(both.ours.round.actions_taken, 3);
+    assert_eq!(
+        both.ours.players[seat].limits.total(),
+        total,
+        "the same total"
+    );
+    assert!(both.ours.players[seat].limits.data > 12, "moved into Data");
+}
+
+/// Rules #relic-targeting where the recorded games never go: Horizon Sail summons a
+/// group to the seat's Colony. Checked on the JavaScript engine itself, resumed from
+/// a dealt table, against this crate.
+#[test]
+fn horizon_sail_agrees_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("horizonSail", "horizonSail-900")]);
+    let state = &mut snapshot["state"];
+    let (center, hexes) = home_world(state, seat);
+    put(state, hexes[2], seat, (1, 0, 2));
+    let mut both = Both::new(&snapshot);
+    both.step("Horizon Sail", move |a| {
+        relic_named("horizon")(a)
+            && a["source"] == hexes[2].to_string()
+            && a["destination"] == center.to_string()
+            && a["units"] == json!({"settler": 1, "explorer": 0, "fleet": 2})
+    });
+    assert_eq!(both.ours.units(center, seat).fleet, 2);
+    assert_eq!(both.ours.round.active, (seat + 1) % 4, "the turn ends");
+}
+
+/// Rules #relic-targeting where the recorded games never go: Gravity Scepter moves an
+/// enemy Fleet onto the seat's Fleet, the moved faction attacks, and once the battle
+/// is over the seat's turn ends. Checked on the JavaScript engine itself, resumed
+/// from a dealt table, against this crate.
+#[test]
+fn gravity_scepter_agrees_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("gravityScepter", "gravityScepter-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, from) = open_space(state);
+    put(state, hex, seat, (0, 0, 1));
+    put(state, from, enemy, (0, 1, 1));
+    let mut both = Both::new(&snapshot);
+    both.step("Gravity Scepter", move |a| {
+        relic_named("gravity")(a)
+            && a["source"] == from.to_string()
+            && a["destination"] == hex.to_string()
+            && a["units"] == json!({"settler": 0, "explorer": 0, "fleet": 1})
+    });
+    let battle = both.ours.battle().clone();
+    assert_eq!((battle.attacker.seat, battle.defender.seat), (enemy, seat));
+    while both.ours.battle.is_some() {
+        both.step("a tactic", |a| kind(a) == "combat_tactic");
+    }
+    assert_eq!(both.ours.round.active, enemy, "the seat's turn ended");
+}
+
+/// Rules #alien-relics and #relic-targeting where the recorded games never go:
+/// Omniscient Chorus locates every relic and is trashed, and Worldseed founds a
+/// Colony without a Settler. Checked on the JavaScript engine itself, resumed from a
+/// dealt table, against this crate.
+#[test]
+fn the_chorus_and_worldseed_agree_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("omniscientChorus", "omniscientChorus-900"),
+        ("worldseed", "worldseed-900"),
+    ]);
+    stock(&mut snapshot["state"], 4, 15);
+    let mut both = Both::new(&snapshot);
+    both.step("Omniscient Chorus", |a| {
+        kind(a) == "special" && a["card"] == "omniscientChorus-900"
+    });
+    let relics = both.ours.remaining_relics();
+    assert!(!relics.is_empty());
+    assert!(
+        relics
+            .iter()
+            .all(|&(cluster, _)| both.ours.located(cluster, seat))
+    );
+    both.step("Worldseed", relic_named("worldseed"));
+    assert_eq!(both.ours.round.actions_taken, 2);
+}
+
 /// Rules #market, #market-tiers and #buy where the recorded games rarely go: a
 /// bought card's slot refills in place from its row's deck, and the new card can be
 /// bought too; a row whose deck is empty keeps its slot empty; a military card joins
