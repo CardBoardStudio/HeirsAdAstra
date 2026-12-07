@@ -806,7 +806,9 @@ crate::decisions! {
         },
     }
 
-    /// Discard resources.
+    /// Discard resources. On your own turn in Operations or Buy, you may discard as
+    /// many of your resources as you like, one resource at a time, except during a
+    /// battle. It costs no action.
     DiscardResources {
         section: "resources",
         chapter: Chapter::Market,

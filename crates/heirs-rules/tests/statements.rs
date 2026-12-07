@@ -2480,6 +2480,45 @@ fn level_one_starters_convert_for_free_any_time_in_operations_or_buy() {
 }
 
 #[test]
+fn you_may_discard_resources_on_your_own_turn() {
+    decision_says(
+        DecisionKind::DiscardResources,
+        "On your own turn in Operations or Buy, you may discard as many of your resources as you like, one resource at a time, except during a battle. It costs no action.",
+    );
+    assert!(RULEBOOK.contains("<p><strong>Discarding.</strong> On your own turn in Operations or Buy, you may discard as many of your resources as you like, one resource at a time, except during a battle. It costs no action.</p>"));
+    let mut game = table();
+    game.players[0].resources = Resources::FREE.matter(2).data(1);
+    game.players[1].resources = Resources::FREE.matter(2);
+    let discard = |resource, amount| Choice::Discard { resource, amount };
+    assert_eq!(
+        deals(&game, 0, DecisionKind::DiscardResources),
+        [
+            discard(Resource::Matter, 1),
+            discard(Resource::Matter, 2),
+            discard(Resource::Data, 1),
+        ]
+    );
+    assert!(
+        deals(&game, 1, DecisionKind::DiscardResources).is_empty(),
+        "only on your own turn"
+    );
+    deal(&mut game, 0, discard(Resource::Matter, 2));
+    assert_eq!(game.players[0].resources, Resources::FREE.data(1));
+    assert_eq!(game.round.actions_taken, 0, "no action");
+    // On the Buy turn too, but not during a battle.
+    give(&mut game, 0, CommandKind::Pass);
+    assert_eq!(
+        deals(&game, 0, DecisionKind::DiscardResources),
+        [discard(Resource::Data, 1)]
+    );
+    let mut game = moving_table();
+    game.players[0].resources = Resources::FREE.energy(1);
+    place(&mut game, SPACE, 1, FLEET);
+    let game = attack(&mut game, FLEET);
+    assert!(deals(&game, 0, DecisionKind::DiscardResources).is_empty());
+}
+
+#[test]
 fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
     let n = Ruleset::standard().numbers;
     deal_says(

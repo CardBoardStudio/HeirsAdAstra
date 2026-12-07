@@ -3030,3 +3030,24 @@ fn withdrawn_and_expired_offers_agree_in_both_engines() {
     assert_eq!(statuses, [Status::Withdrawn, Status::Expired]);
     assert_eq!(both.ours.round.active, seat, "the last to pass");
 }
+
+/// Rules #resources: on your own turn in Operations or Buy, you may discard as many
+/// of your resources as you like, one resource at a time. The recorded games never
+/// do. Checked on the JavaScript engine itself, resumed from a dealt table, against
+/// this crate.
+#[test]
+fn discarding_resources_agrees_in_both_engines() {
+    let (mut snapshot, _) = dealt_with(&[]);
+    stock(&mut snapshot["state"], 4, 10);
+    let mut both = Both::new(&snapshot);
+    let discarding = |resource: &'static str, amount: u32| {
+        move |a: &Value| {
+            kind(a) == "discard_resources" && a["resource"] == resource && a["amount"] == amount
+        }
+    };
+    both.step("two Data in Operations", discarding("data", 2));
+    assert_eq!(both.ours.round.actions_taken, 0, "no action");
+    both.step("Pass & buy", command_named("pass"));
+    both.step("all the Matter on the Buy turn", discarding("matter", 4));
+    both.step("Finish Buy", command_named("finish_buy"));
+}
