@@ -896,6 +896,33 @@ fn turns_go_round_in_seat_order_from_the_first_player() {
 }
 
 #[test]
+fn the_last_faction_in_operations_takes_its_turns_one_after_another() {
+    step_says(
+        StepKind::TurnOrder,
+        "Once every other faction has passed, your turns follow one another until you pass too",
+    );
+    // Seat 1 has passed. Each of seat 0's turns may hold a Move.
+    let mut game = moving_table();
+    game.players[1].passed = true;
+    place(&mut game, SPACE, 0, ESCORTED);
+    let [east, ..] = SPACE.neighbours();
+    make_move(&mut game, "move-1", SPACE, ESCORTED, east);
+    assert_eq!(
+        (game.round.active, game.round.actions_taken),
+        (0, 0),
+        "the next turn is seat 0's"
+    );
+    make_move(&mut game, "move-2", east, ESCORTED, SPACE);
+    assert_eq!(game.round.active, 0);
+    act(&mut game, 0);
+    give(&mut game, 0, CommandKind::EndTurn);
+    assert_eq!((game.round.active, game.round.number), (0, 1));
+    give(&mut game, 0, CommandKind::Pass);
+    give(&mut game, 0, CommandKind::FinishBuy);
+    assert_eq!(game.round.number, 2, "once it passes too, the round ends");
+}
+
+#[test]
 fn passing_starts_your_buy_turn_at_once() {
     command_says(
         CommandKind::Pass,
@@ -1233,7 +1260,7 @@ fn the_canonical_rulebook_states_the_same_rounds_and_turns() {
     ));
     says("Once you pass, you cannot return to Operations that round.".into());
     // #operations-actions
-    says("After any action, keep playing or choose <strong>End turn</strong> to stay in Operations for your next turn. <strong>Pass &amp; buy</strong> instead leaves Operations for the rest of the round.".into());
+    says("After any action, keep playing or choose <strong>End turn</strong> to stay in Operations for your next turn. <strong>Pass &amp; buy</strong> instead leaves Operations for the rest of the round. Once every other faction has passed, your turns follow one another until you pass too.".into());
     // #cleanup-draw
     says(format!(
         "You draw your next {} cards at the end of the round",

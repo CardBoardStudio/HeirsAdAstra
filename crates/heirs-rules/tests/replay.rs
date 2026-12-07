@@ -1322,3 +1322,30 @@ fn passing_gives_up_bonus_turns_in_both_engines() {
     both.step("Finish Buy", command_named("finish_buy"));
     assert_eq!(both.ours.round.active, (seat + 1) % 4);
 }
+
+/// Rules #operations-actions: once every other faction has passed, your turns
+/// follow one another until you pass too. Checked on the JavaScript engine itself,
+/// resumed from a dealt table where the other three have passed, against this
+/// crate.
+#[test]
+fn the_last_faction_in_operations_takes_its_turns_in_a_row_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("construct", "construct-901"),
+        ("construct", "construct-902"),
+    ]);
+    for other in (0..4).filter(|&s| s != seat) {
+        snapshot["state"]["players"][other]["passed"] = json!(true);
+    }
+    let mut both = Both::new(&snapshot);
+    both.step("a Harvester", harvester("construct-901"));
+    both.step("End turn", command_named("end_turn"));
+    assert_eq!(
+        (both.ours.round.active, both.ours.round.actions_taken),
+        (seat, 0),
+        "the next turn is the same faction's"
+    );
+    both.step("a Harvester on the next turn", harvester("construct-902"));
+    both.step("Pass & buy", command_named("pass"));
+    both.step("the round's last Buy", command_named("finish_buy"));
+    assert_eq!(both.ours.round.number, 2);
+}

@@ -76,9 +76,10 @@ crate::steps! {
 
     /// Turn order. From the first player, factions take Operations turns in seat
     /// order. A faction that has passed is skipped: play resumes with the next
-    /// faction still in Operations. Bonus turns from Hourglass of Two Suns come
-    /// first, one after another. When every faction has passed and taken its Buy
-    /// turn, the round ends with Cleanup & draw.
+    /// faction still in Operations. Once every other faction has passed, your turns
+    /// follow one another until you pass too. Bonus turns from Hourglass of Two Suns
+    /// come first, one after another. When every faction has passed and taken its
+    /// Buy turn, the round ends with Cleanup & draw.
     TurnOrder {
         section: "round",
         effect: |g| {
