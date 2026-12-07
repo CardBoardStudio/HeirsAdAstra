@@ -2188,3 +2188,29 @@ fn after_a_constructs_battle_the_turn_goes_on_in_both_engines() {
     );
     assert_eq!(both.ours.round.actions_taken, 2);
 }
+
+/// Rules #combat: all your units on the hex attack, not only those the Move took.
+/// Checked on the JavaScript engine itself, resumed from a dealt table where two of
+/// the seat's Fleets share a hex with an enemy Fleet and one stays with a Move that
+/// has no movement, against this crate.
+#[test]
+fn every_unit_on_the_hex_attacks_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900")]);
+    let enemy = (seat + 1) % 4;
+    let state = &mut snapshot["state"];
+    let (hex, _) = open_space(state);
+    put(state, hex, seat, (0, 0, 2));
+    put(state, hex, enemy, (0, 0, 1));
+    let mut both = Both::new(&snapshot);
+    both.step(
+        "one Fleet stays",
+        moving_to("move-900", hex, hex, (0, 0, 1)),
+    );
+    let fleets = both.ours.battle().attacker.pieces.len();
+    assert_eq!(fleets, 2, "both Fleets attack");
+    for _ in 0..2 {
+        both.step("the attacker commits", committing(FIRE));
+        both.step("the defender commits", committing(SCREEN));
+    }
+    assert_eq!(ended(&both), (Outcome::AttackerWon, Some(seat)));
+}

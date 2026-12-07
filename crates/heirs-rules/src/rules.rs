@@ -202,7 +202,8 @@ crate::steps! {
     /// A battle. A battle starts when units end a move on a hostile hex, when a Move
     /// with no movement is played on one, or when a unit is commissioned at a
     /// Shipyard with enemy ships on it. The faction that arrived attacks; the faction
-    /// there defends. A commissioned unit attacks with your other units there. Play
+    /// there defends. A commissioned unit attacks with your other units there. All
+    /// your units on the hex attack, not only those the Move took. Play
     /// stops, even on another faction's turn, until the battle is over. Finish the
     /// battle before completing the action that started it: a Move ends the turn; a
     /// Construct counts as one action, and your turn goes on as after any other

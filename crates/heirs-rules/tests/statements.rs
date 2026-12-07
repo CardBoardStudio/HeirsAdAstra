@@ -1547,6 +1547,30 @@ fn a_commissioned_unit_attacks_with_your_other_units_and_your_shipyard_sits_out(
 }
 
 #[test]
+fn every_unit_you_have_on_the_hex_attacks() {
+    step_says(
+        StepKind::Battle,
+        "All your units on the hex attack, not only those the Move took",
+    );
+    // Two of your Fleets and a Settler share a hex with an enemy Fleet; one Fleet
+    // stays with a Move that has no movement.
+    let mut game = moving_table();
+    place(&mut game, SPACE, 0, units(1, 0, 2));
+    place(&mut game, SPACE, 1, FLEET);
+    make_move(&mut game, "move-1", SPACE, FLEET, SPACE);
+    assert_eq!(
+        left(&game, Role::Attacker),
+        [(Fleet, 7), (Fleet, 7), (Settler, 2)]
+    );
+    // And a Fleet that joins one already there attacks with it.
+    let mut game = moving_table();
+    place(&mut game, SPACE, 0, FLEET);
+    place(&mut game, SPACE, 1, FLEET);
+    let game = attack(&mut game, FLEET);
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 7), (Fleet, 7)]);
+}
+
+#[test]
 fn after_a_constructs_battle_your_turn_goes_on() {
     step_says(
         StepKind::Battle,
@@ -2020,6 +2044,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
     says("Your Shipyard sits that attack out: only a defending Shipyard can be destroyed.".into());
     says("Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order.".into());
     assert!(!RULEBOOK.contains("Construct may leave one non-movement action"));
+    says("All your units on the hex attack, not only those the Move took.".into());
     // #explorer-escape
     assert_eq!(
         price_after("may move some or all of their Explorers"),
