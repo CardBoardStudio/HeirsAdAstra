@@ -3095,6 +3095,44 @@ fn construct_two_and_three_agree_in_both_engines() {
     assert_eq!(both.ours.round.actions_taken, 3);
 }
 
+/// Rules #relic-capacity: while a Prismatic Reservoir is drafted, play waits, and
+/// nobody converts, trades with the bank or discards. Checked on the JavaScript
+/// engine itself, resumed from a dealt table where every faction could, against
+/// this crate.
+#[test]
+fn a_reservoir_draft_pauses_free_actions_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("move", "move-900"),
+        ("prismaticReservoir", "prismaticReservoir-900"),
+    ]);
+    stock(&mut snapshot["state"], 8, 15);
+    snapshot["state"]["players"][seat]["resourceLimits"]["data"] = json!(12);
+    let mut both = Both::new(&snapshot);
+    let free = |both: &Both, other: usize| {
+        let js = both.js.legal_actions(other);
+        let ours = both.ours.legal_actions(other);
+        (js.is_empty(), ours.is_empty())
+    };
+    let others = (1..4).map(|n| (seat + n) % 4);
+    for other in others.clone() {
+        assert_eq!(
+            free(&both, other),
+            (false, false),
+            "seat {other} may convert or bank"
+        );
+    }
+    both.step("Prismatic Reservoir", relic_named("reservoir"));
+    for other in others.clone() {
+        assert_eq!(free(&both, other), (true, true), "seat {other} waits");
+    }
+    let drafting = both.js.legal_actions(seat);
+    assert!(drafting.iter().all(|a| kind(a).starts_with("relic_")));
+    both.step("cancelled", command_named("relic_cancel"));
+    for other in others {
+        assert_eq!(free(&both, other), (false, false), "seat {other} may again");
+    }
+}
+
 /// Rules #orders where the recorded games never go: Move III moves as Move II does
 /// and draws a card before the units move. Checked on the JavaScript engine itself,
 /// resumed from a dealt table, against this crate.

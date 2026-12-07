@@ -1706,6 +1706,8 @@ crate::decisions! {
     /// what you hold of it, if more, or above {max_limit}; then confirm, or cancel and
     /// keep the card. Confirming plays it, as your action. Stored Capacity Modules
     /// keep their own splits.
+    /// While you draft, play waits: nobody may convert, trade with the bank or discard
+    /// until you confirm or cancel.
     PrismaticReservoir {
         section: "relic-capacity",
         chapter: Chapter::Cards,

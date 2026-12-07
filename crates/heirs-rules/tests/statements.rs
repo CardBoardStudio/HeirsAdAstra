@@ -3887,6 +3887,48 @@ fn oracle_buys_from_a_deck_into_your_hand() {
 }
 
 #[test]
+fn while_a_reservoir_is_drafted_nobody_converts_banks_or_discards() {
+    deal_says(
+        DecisionKind::PrismaticReservoir,
+        "While you draft, play waits: nobody may convert, trade with the bank or discard until you confirm or cancel.",
+    );
+    assert!(RULEBOOK.contains(
+        "While a Prismatic Reservoir is drafted, nobody converts, trades with the bank or discards until it is confirmed or cancelled."
+    ));
+    let mut game = table();
+    game.players[0].limits = Resources::each(4).data(8);
+    game.players[0].resources = Resources::each(4);
+    game.players[1].resources = Resources::each(4);
+    hold(&mut game, 0, Card::Move, "move-1");
+    hold(&mut game, 1, Card::Move, "move-2");
+    game.players[0].hand.push(relic_card(
+        Relic::PrismaticReservoir,
+        "prismaticReservoir-1",
+    ));
+    let free = |game: &Game, seat| {
+        [
+            DecisionKind::Convert,
+            DecisionKind::BankExchange,
+            DecisionKind::DiscardResources,
+        ]
+        .into_iter()
+        .any(|kind| !deals(game, seat, kind).is_empty())
+    };
+    assert!(free(&game, 0) && free(&game, 1));
+    deal(
+        &mut game,
+        0,
+        Choice::Reservoir {
+            card: "prismaticReservoir-1".into(),
+        },
+    );
+    assert!(!free(&game, 0), "not the faction drafting");
+    assert!(!free(&game, 1), "nor any other");
+    deal(&mut game, 0, Choice::Cancel);
+    assert!(free(&game, 0) && free(&game, 1));
+}
+
+#[test]
 fn prismatic_reservoir_moves_capacity_between_limits() {
     let n = Ruleset::standard().numbers;
     deal_says(
