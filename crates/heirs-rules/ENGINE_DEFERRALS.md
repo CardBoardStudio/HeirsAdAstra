@@ -41,3 +41,48 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The rule now:** "Once every other faction has passed, your turns follow one another until you pass too."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/227
 - **Commit:** 7dff770
+
+## 5. After a Construct's battle, your turn goes on
+
+- **Rule:** [Combat](../../prototypes/galactic-reach/rulebook.html#combat), and the crate's Battle step.
+- **The rulebook said:** "Finish the battle before completing that action: Move ends the turn; Construct may leave one non-movement action." That is the two-action turn's wording.
+- **The engine does:** once the battle is over, completes the Construct with `completeAction`, which counts it as one action and leaves the turn open, as after any other order (`performConstructOrder`'s pending build order, `finalizeCombat`).
+- **The rule now:** "Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
+- **Commit:** c353559
+
+## 6. All your units on the battle hex attack
+
+- **Rule:** [Combat](../../prototypes/galactic-reach/rulebook.html#combat), and the crate's Battle step.
+- **The rulebook said:** nothing on who attacks when a Move starts a battle. It said only that a commissioned unit attacks "with your other ships there" ([Building](../../prototypes/galactic-reach/rulebook.html#building)).
+- **The engine does:** builds the attacking side from every unit the faction has on the hex (`combatPieces`, called by `resolveCombat`), not only the units the Move took: a group that stays with a Move that has no movement fights beside the units it left, and a group that joins units already there fights with them.
+- **The rule now:** "All your units on the hex attack, not only those the Move took."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
+- **Commit:** 5ac6134
+
+## 7. Only one faction defends a battle
+
+- **Rule:** [Combat](../../prototypes/galactic-reach/rulebook.html#combat), and the crate's Battle step.
+- **The rulebook said:** nothing on who defends when more than one other faction is on the hex, as when two factions' ships share it, or one faction's ships stand on another's Shipyard.
+- **The engine does:** the earliest seat with units on the hex defends alone, or with none the Shipyard's owner (`findDefender`); a Shipyard fights only for its owner as the defender (`combatPieces`), so any other faction's Shipyard sits the battle out.
+- **The rule now:** "If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard's owner. Any other faction's Shipyard sits the battle out."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
+- **Commit:** 1f2fb40
+
+## 8. A retreat that cannot go back goes anticlockwise
+
+- **Rule:** [Combat](../../prototypes/galactic-reach/rulebook.html#combat), Ending a battle, and the crate's battle end step.
+- **The rulebook said:** attackers retreat to an adjacent hex free of enemies, "their starting hex if possible", and nothing on which hex when it is not: when they came from further away, stayed with a Move, were commissioned on the battle hex, or their starting hex is taken or full.
+- **The engine does:** takes the first open neighbour in `adjacentKeys` order, which starts at the hex to the right of the battle hex and goes anticlockwise (`findRetreat`).
+- **The rule now:** "If it is not, they take the first such hex going anticlockwise round the battle hex, starting from the hex to its right."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
+- **Commit:** b59f001
+
+## 9. A retreat or an escape surveys what it reaches
+
+- **Rule:** [Moving](../../prototypes/galactic-reach/rulebook.html#movement), and the crate's Escape decision and battle end step.
+- **The rulebook said:** that a forced retreat and a paid Explorer escape are not Move orders, and nothing on whether they survey.
+- **The engine does:** surveys the world or moon a retreat or an escape reaches, for everyone (`revealClusterAt`, called by `retreatFleet` and by an escape in `applyCombatAction`).
+- **The rule now:** "Each still surveys a world or moon it reaches."
+- **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
+- **Commit:** 269785b
