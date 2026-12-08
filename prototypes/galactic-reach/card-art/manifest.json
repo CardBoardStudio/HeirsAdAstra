@@ -588,6 +588,60 @@
     0.5
    ]
   },
+  "logisticsBriefing": {
+   "family": "Deckcraft",
+   "image": "card-art/logisticsBriefing.webp",
+   "ngaObjectId": 41657,
+   "title": "Landscape with Merchants",
+   "artist": "Claude Lorrain",
+   "date": "c. 1629",
+   "medium": "oil on canvas",
+   "accession": "1952.5.44",
+   "creditLine": "Samuel H. Kress Collection",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.41657.html",
+   "iiif": "https://api.nga.gov/iiif/e7c96521-c176-435a-a019-3b9f012742ce/0,761,5079,2540/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,761,5079,2540",
+    "imageSize": [
+     5079,
+     3385
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
+  "livingArchives": {
+   "family": "Deckcraft",
+   "image": "card-art/livingArchives.webp",
+   "ngaObjectId": 62295,
+   "title": "Study of Butterfly and Insects",
+   "artist": "Jan van Kessel the Elder",
+   "date": "c. 1655",
+   "medium": "oil on copper",
+   "accession": "1983.19.3",
+   "creditLine": "Gift of John Dimick",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.62295.html",
+   "iiif": "https://api.nga.gov/iiif/598c0e6f-4861-4b86-85bc-da68e258cec7/0,1756,14813,7406/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,1756,14813,7406",
+    "imageSize": [
+     14813,
+     10918
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)",
+   "focus": [
+    0.3,
+    0.5
+   ]
+  },
   "cargoExpansion": {
    "family": "Capacity",
    "image": "card-art/cargoExpansion.webp",
