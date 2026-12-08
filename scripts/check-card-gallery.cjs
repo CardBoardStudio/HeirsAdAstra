@@ -19,9 +19,7 @@ const allKeys = [...Object.keys(market), ...Object.keys(relics)].sort();
 const manifest = JSON.parse(fs.readFileSync(path.join(game, 'card-art/manifest.json'), 'utf8')).cards;
 // New cards must ship their art and credits, rather than silently disappearing
 // from the image count when their manifest entries were forgotten.
-// Cards added since that still await art; they show their emblem like any art-less card.
-const awaitingArt = new Set(['logisticsBriefing', 'livingArchives']);
-const illustratedKeys = [...allKeys, ...Object.keys(catalog.BASIC_CARDS), ...Object.keys(catalog.BASIC_TACTICS)].filter(key => !awaitingArt.has(key));
+const illustratedKeys = [...allKeys, ...Object.keys(catalog.BASIC_CARDS), ...Object.keys(catalog.BASIC_TACTICS)];
 for (const key of illustratedKeys) {
   assert(manifest[key], `Artwork and credits are declared for ${key}`);
   assert(fs.existsSync(path.join(game, manifest[key].image)), `Artwork exists for ${key}`);

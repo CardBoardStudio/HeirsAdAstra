@@ -5580,7 +5580,8 @@ function createGalacticReach(options = {}) {
   // shows an overview of its points and stats. The acting faction's marker glows.
   function renderScoreboard() {
     const target = victoryTarget();
-    const ticks = [1,2,3].map(step => Math.round(target * step / 4)).map(value => `<span class="prestige-tick" style="--at:${value / target * 100}%"><span>${value}</span></span>`).join('');
+    const maxUI = document.body?.classList?.contains('background-stars');
+    const ticks = [1,2,3].map(step => Math.round(target * step / (maxUI ? 4 : 3))).map(value => `<span class="prestige-tick" style="--at:${value / target * 100}%"><span>${value}</span></span>`).join('');
     const tag = (player,id) => id===ME && !replayMode ? 'You' : player.name.split(/\s+/).filter(Boolean).map(word => word[0]).join('').slice(0,3).toUpperCase();
     const lanes = state.players.map((player,id) => {
       const active = state.activePlayer===id && state.winner===null;
@@ -5636,7 +5637,7 @@ function createGalacticReach(options = {}) {
 
   // The resource card (rulebook #player-mat): one clock face per resource. A ring of DIAL_SCALE small
   // hexes, the most any limit may reach, counts clockwise like a clock's hours: 1 just past twelve
-  // o'clock and DIAL_SCALE at the top. Every fourth hex is larger and the numerals 4, 8 and 12 sit
+  // o'clock and DIAL_SCALE at the top. The numerals 4, 8 and 12 sit
   // inside the ring at three, six and nine o'clock, dimmed past the limit. Filled hexes are the
   // stock; outlined ones are next round's production up to the limit; faint ones are the room left,
   // so the limit is where they end. Past the limit there are no hexes, since nothing can be stored
@@ -5646,7 +5647,7 @@ function createGalacticReach(options = {}) {
   const DIAL_SCALE = MAX_RESOURCE_LIMIT;
   const DIAL_STEP = DIAL_SCALE / 4;
   const DIAL_BAND = 32; // CSS px from the symbol's box to the face's edge: the numerals, then the ring
-  const DIAL_HEX = 5.6; // a ring hex's corner radius; every fourth is 1.25 times larger
+  const DIAL_HEX = 5.6; // corner radius, shared by all clock positions
   let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
   const dialSize = () => cardSymbol + 2 * DIAL_BAND;
   function resourceDial(have, cap, rate, size) {
@@ -5654,8 +5655,8 @@ function createGalacticReach(options = {}) {
     const at = (radius, v) => { const a = (2 * v / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
     let hexes = '', numerals = '';
     for (let v = 1; v <= Math.max(have, cap, beyond); v++) {
-      const [x, y] = at(c - 8, v), r = DIAL_HEX * (v % DIAL_STEP ? 1 : 1.25);
-      const points = [0, 1, 2, 3, 4, 5].map(k => { const a = (k / 3 - 0.5) * Math.PI; return `${f(x + r * Math.cos(a))},${f(y + r * Math.sin(a))}`; }).join(' ');
+      const [x, y] = at(c - 8, v);
+      const points = [0, 1, 2, 3, 4, 5].map(k => { const a = (k / 3 - 0.5) * Math.PI; return `${f(x + DIAL_HEX * Math.cos(a))},${f(y + DIAL_HEX * Math.sin(a))}`; }).join(' ');
       const part = v <= have ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond';
       // Named ends, for guidance callouts: the last stock hex, the last gained hex and the limit.
       const names = [v === have && 'now', v > have && v === gain && 'gain', v === cap && 'limit'].filter(Boolean).join(' ');
@@ -6486,7 +6487,12 @@ function createGalacticReach(options = {}) {
   function renderBoardEdges() {
     $('#stepper-round').textContent = `Round ${state.round}`;
     const steps = $('#phase-stepper-steps');
-    steps.innerHTML = STEPPER_PHASES.map(phase => `<li class="${phase===state.phase?'current':''}" ${phase===state.phase?'aria-current="step"':''}>${phaseLabel(phase)}</li>`).join('');
+    const maxUI = document.body?.classList?.contains('background-stars');
+    const phases = maxUI ? STEPPER_PHASES : STEPPER_PHASES.slice(1);
+    // Production and cleanup are the automatic steps between player turns.
+    const current = !maxUI && state.phase === 'production' ? 'cleanup' : state.phase;
+    steps.style?.setProperty('--round-step', String(Math.max(0, phases.indexOf(current))));
+    steps.innerHTML = phases.map(phase => `<li class="${phase===current?'current':''}" ${phase===current?'aria-current="step"':''}>${!maxUI && phase === 'cleanup' ? 'Upkeep' : phaseLabel(phase)}</li>`).join('');
   }
   function renderBoardPrimary() {
     const primary = $('#board-primary');
@@ -7684,7 +7690,7 @@ function createGalacticReach(options = {}) {
         blocks = [...fixedBlocks(), ...handBlocks()];
         const bare = widest(blocks);
         reference = bare ? { width: bare, dy: fits(blocks, bare).dy } : null;
-        for (const layout of SCOREBOARD_LAYOUTS) {
+        for (const layout of SCOREBOARD_LAYOUTS.slice(1)) {
           let width = bare || high, tried = tryLayout(layout, width);
           for (let pass = 0; pass < 3 && tried.free && Math.abs(tried.free - width) >= 1; pass++) { width = Math.max(width, tried.free); tried = tryLayout(layout, width); }
           if (tried.fitted > (scoreboardFit?.fitted || 0) + 0.5 || (tried.kept && !scoreboardFit?.kept)) scoreboardFit = { key, layout, width, fitted: tried.fitted, kept: tried.kept };
