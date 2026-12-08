@@ -7403,7 +7403,8 @@ function createGalacticReach(options = {}) {
     let room = $('.card-room');
     if (!room) { room = document.createElement('div'); room.className = 'card-room'; room.setAttribute('aria-hidden', 'true'); body.append(room); }
     const edge = name => parseFloat(getComputedStyle(body).getPropertyValue(name)) || 0;
-    const line = 4 * (dialSize() + edge('--card-label-w')) + 3 * edge('--card-edge-gap') + 2 * edge('--card-edge-pad') + 2;
+    const scale = edge('--card-scale') || 1;
+    const line = 4 * (dialSize() * scale + edge('--card-label-w')) + 3 * edge('--card-edge-gap') + 2 * edge('--card-edge-pad') + 2 * scale;
     const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
     root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
   }

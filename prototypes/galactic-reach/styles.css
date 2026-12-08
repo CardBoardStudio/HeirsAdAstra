@@ -4487,10 +4487,11 @@ body:not(.background-stars) {
   --table-panel-accent: #afcfff;
   --map-fit-scale: .9;
   --card-label-w: 0px;
+  --card-scale: 1.15;
   --turn-sun-size: clamp(76px, 12vmin, 124px);
 }
 /* Earlier dev revisions can still render their label inside the SVG. */
-body:not(.background-stars):has(#resource-grid.resource-card .resource-face > .dial-name) { --card-label-w: 17px; }
+body:not(.background-stars):has(#resource-grid.resource-card .resource-face > .dial-name) { --card-label-w: 19.55px; }
 body:not(.background-stars) :is(.log-panel, #map-legend-corner, .trade-panel, .phone-card-sheet, .topbar) {
   background: var(--table-panel-fill) !important;
   border-color: var(--table-panel-edge) !important;
@@ -4532,11 +4533,11 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
    enlarges a whole face where there is room. Max's UI keeps its own mat. No red: a gain that
    would pass the limit stops at it. ==== */
 :root body:not(.background-stars) #resource-grid.resource-card {
-  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: 10px; --card-pad: 8px;
+  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: 11.5px; --card-pad: 9.2px;
   display: flex !important; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center !important;
-  gap: var(--card-gap) !important; height: auto !important; min-height: 0; padding: var(--card-pad) !important; border-radius: 10px !important;
+  gap: var(--card-gap) !important; height: auto !important; min-height: 0; padding: var(--card-pad) !important; border-radius: 11.5px !important;
   grid-template-columns: none !important; grid-template-rows: none !important;
-  border: 1px solid var(--table-panel-edge) !important; background: var(--table-panel-fill) !important; box-shadow: 0 10px 28px #0004 !important;
+  border: calc(1px * var(--card-scale)) solid var(--table-panel-edge) !important; background: var(--table-panel-fill) !important; box-shadow: 0 11.5px 32.2px #0004 !important;
 }
 :root body:not(.background-stars) #resource-grid.resource-card > .resource-face {
   position: relative; display: grid !important; place-items: center; flex: none; box-sizing: border-box;
@@ -4567,7 +4568,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 .resource-dial .dial-name { fill: var(--resource); font: 800 9px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }
 #resource-grid .resource-face > .dial-name {
   grid-area: 1 / 1; color: var(--resource); writing-mode: vertical-rl; rotate: 180deg;
-  font-size: 12px; font-weight: 800; line-height: 1; letter-spacing: .08em; text-transform: uppercase;
+  font-size: calc(12px * var(--card-scale)); font-weight: 800; line-height: 1; letter-spacing: .08em; text-transform: uppercase;
 }
 /* Choosing and dragging a trade; a face that cannot take one dims, with no red. */
 :root body:not(.background-stars) #resource-grid.resource-card > .resource-face.mat-picked { box-shadow: inset 0 0 0 2px var(--table-panel-accent) !important; }
