@@ -5409,10 +5409,10 @@ function createGalacticReach(options = {}) {
   // The shared interface's score card shows only where each faction's Prestige comes from (rules
   // #victory), one column per source; Max's UI keeps the public counts above.
   const SCORE_SOURCE_COLUMNS = [
-    ['colonies', 'Prestige from Colonies', 'Prestige from Colonies: 3 for each Colony', () => BOARD_ICONS.colony],
-    ['relics', 'Prestige from relics', 'Prestige from excavated relics: 2 for each relic', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
-    ['combat', 'Prestige from battles', `Prestige from battles: ${COMBAT_VICTORY_PRESTIGE} for each qualifying victory`, () => VOCAB_ICONS.hit],
-    ['cards', 'Prestige from cards', 'Prestige that cards awarded', () => VOCAB_ICONS.draw],
+    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony],
+    ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
+    ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit],
+    ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw],
   ];
   // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
   // fitMap), each a table of its own with a row per faction.
@@ -5434,7 +5434,7 @@ function createGalacticReach(options = {}) {
   function scoreSourcesTable(tag) {
     const rows = state.players.map((player, id) => [player, id, prestigeBreakdown(id)]);
     const band = (columns, clocks) => {
-      const head = columns.map(([key, label, help, icon]) => `<span role="columnheader" class="standings-head" data-col="${key}" title="${esc(help)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
+      const head = columns.map(([key, label, icon]) => `<span role="columnheader" class="standings-head tooltip-anchor" tabindex="0" data-col="${key}" data-tooltip="${esc(label)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
       const body = rows.map(([player, id, points]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => `<span role="cell" class="standings-cell${points[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${points[key]} ${esc(label)}">${points[key]}</span>`).join('')}</div>`).join('');
       return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
     };

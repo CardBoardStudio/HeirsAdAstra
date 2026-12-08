@@ -1001,7 +1001,10 @@ test('Standings table shows public counts and the military deck is a pile of its
   // The shared interface: Prestige by source only, no counts.
   const shared=boot(storage).dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
-  for(const label of ['Prestige from Colonies','Prestige from relics','Prestige from battles','Prestige from cards'])assert(shared.includes(`aria-label="${label}"`),`${label} column`);
+  for(const label of ['Prestige from Colonies','Prestige from relics','Prestige from battles','Prestige from cards']){
+    assert(shared.includes(`aria-label="${label}"`),`${label} column`);
+    assert(shared.includes(`data-tooltip="${label}"`),`${label} tooltip`);
+  }
   for(const label of ['Settlers','Explorers','Fleets','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
   const sharedRow=shared.split('role="row"').find(part=>part.includes(`<span class="sr-only">${state.players[1].name}</span>`));
   for(const [label,value] of [['Prestige from Colonies',3],['Prestige from relics',2],['Prestige from battles',2],['Prestige from cards',1]])
