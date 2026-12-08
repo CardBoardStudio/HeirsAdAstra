@@ -986,15 +986,26 @@ test('Relics tab browses read-only and participates in keyboard tab navigation',
   fire(relics,'keydown',{key:'ArrowRight',cancelable:true});assertTab(game,'market');fire(game.dom.element('market-tab'),'keydown',{key:'End',cancelable:true});assertTab(game,'relics');fire(relics,'keydown',{key:'Home',cancelable:true});assertTab(game,'market');
   game.dom.hex(game.saved().clusters[0].center).click();assertTab(game,'market');assert.equal(game.saved().actionMode,null,'Ordinary map inspection does not start excavation');
 });
-// Rules #shared-board and #military-deck: the standings table carries each faction's public counts
-// (the old Fleet panel's manifest), and the military deck is a pile with its own inspect view.
+// Rules #shared-board and #military-deck: the shared interface's score card shows where each
+// faction's Prestige comes from; Max's standings table carries each faction's public counts (the old
+// Fleet panel's manifest); the military deck is a pile with its own inspect view.
 test('Standings table shows public counts and the military deck is a pile of its own',()=>{
   const storage=createStorage(),state=boot(storage).saved();
   const coord=Object.keys(state.planets).find(k=>state.planets[k].owner===null&&!state.planets[k].hasColony);
   Object.assign(state.planets[coord],{owner:1,upgrade:'harvester'});state.fleets[coord]={1:{settler:1,explorer:2,fleet:3}};
-  state.players[1].cardsPurchased=4;state.players[1].relicsExcavated=1;
+  state.players[1].cardsPurchased=4;state.players[1].relicsExcavated=1;state.players[1].combatVictories=2;state.players[1].cardPrestige=1;
   state.players[0].military=[{key:'aegisOfSilentArchitects',id:'m1'},{key:'aegisOfSilentArchitects',id:'m2'},{key:'cinderDrive',id:'m3'}];
-  writeSave(storage,state);const game=boot(storage);
+  writeSave(storage,state);
+  // The shared interface: Prestige by source only, no counts.
+  const shared=boot(storage).dom.element('prestige-track').innerHTML;
+  assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
+  for(const label of ['Prestige from Colonies','Prestige from relics','Prestige from battles','Prestige from cards'])assert(shared.includes(`aria-label="${label}"`),`${label} column`);
+  for(const label of ['Settlers','Explorers','Fleets','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
+  const sharedRow=shared.split('role="row"').find(part=>part.includes(`<span class="sr-only">${state.players[1].name}</span>`));
+  for(const [label,value] of [['Prestige from Colonies',3],['Prestige from relics',2],['Prestige from battles',2],['Prestige from cards',1]])
+    assert(sharedRow.includes(`: ${value} ${label}"`),`${label} is ${value}`);
+  // Max's UI keeps its public counts.
+  const game=boot(storage,undefined,undefined,{},{backgroundStars:true});
   const track=game.dom.element('prestige-track').innerHTML;
   assert(track.includes('role="table"'),'The standings are a table');
   for(const label of ['Settlers','Explorers','Fleets','Strongest fleet power','Colonies','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
@@ -1037,13 +1048,14 @@ test("Max's UI keeps its mat: production rings, the hidden green track and the s
 });
 // Rules #player-mat: one clock face per resource in Willem's UI. Hex v (1-20) on the ring counts v,
 // like a clock's hours: the top hex is 20, the most a limit may reach. Each hex's part: now (filled),
-// gain (outlined, next round up to the limit), room (faint, up to the limit) or past (beyond it). No
-// red and no gold: nothing marks what would be lost, and the limit is where the room ends.
+// gain (outlined, next round up to the limit), room (faint, up to the limit) or beyond (dimmed:
+// production past the limit, which will not arrive). Past the limit nothing else is drawn. No red and
+// no gold. The resource's name sits inside the ring.
 function dialOf(html,resource){
  const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))?.[0];assert(article,resource);
  const hexes=[...article.matchAll(/<polygon class="([^"]*)"(?: data-dial="([^"]*)")?/g)].map(m=>({classes:m[1].split(/\s+/),names:(m[2]||'').split(/\s+/).filter(Boolean)}));
- const numerals=[...article.matchAll(/<text class="([^"]*)"[^>]*>(\d+)<\/text>/g)].map(m=>({value:Number(m[2]),past:m[1].includes('dial-past')}));
- const part=v=>hexes[v-1].classes.find(c=>/^dial-(now|gain|room|past)$/.test(c)).slice(5);
+ const numerals=[...article.matchAll(/<text class="(dial-numeral[^"]*)"[^>]*>(\d+)<\/text>/g)].map(m=>({value:Number(m[2]),past:m[1].includes('dial-past')}));
+ const part=v=>hexes[v-1]?.classes.find(c=>/^dial-(now|gain|room|beyond)$/.test(c)).slice(5);
  return {article,hexes,numerals,part,parts:hexes.map((_,i)=>part(i+1)),limit:hexes.flatMap((h,i)=>h.names.includes('limit')?[i+1]:[]),label:article.match(/aria-label="([^"]*)"/)[1]};
 }
 // The map legend shows the rules crate's prices and limits (rules-data.js, written from
@@ -1113,12 +1125,12 @@ test('Resource card: a clock face per resource reads stock, next round up to the
  const runs=(dial,from,to,part)=>{for(let v=from;v<=to;v++)assert.equal(dial.part(v),part,`hex ${v} is ${part}`);};
  for(const resource of ['matter','energy','biomass','data']){
   const dial=dialOf(html,resource);
-  assert.equal(dial.hexes.length,20,'20 hexes, 1 to 20: the most a limit may reach');
+  assert.match(dial.article,new RegExp(`<text class="dial-name"[^>]*>${({matter:'Matter',energy:'Energy',biomass:'Life',data:'Data'})[resource]}</text>`),'The dial names its resource');
   assert.deepEqual(dial.numerals.map(n=>n.value),[5,10,15],'Numerals at 5, 10 and 15 and no other number');
   assert.deepEqual(dial.numerals.filter(n=>n.past).map(n=>n.value),[5,10,15],'Numerals past the limit of 4 are dimmed');
   assert.deepEqual(dial.limit,[4],'Guidance finds the limit at hex 4');
   assert(!/dial-limit|dial-reached/.test(dial.article),'No gold mark on the limit: the room ends there');
-  runs(dial,7,20,'past');
+  assert(!/class="dial-past/.test(dial.article),'No hexes past the limit');
   assert.match(dial.article,/<button type="button" class="resource-face-trade" data-mat-trade="/,'The face is the bank trade\'s target');
  }
  const matter=dialOf(html,'matter');
@@ -1126,10 +1138,11 @@ test('Resource card: a clock face per resource reads stock, next round up to the
  assert.equal(matter.part(1),'gain','Next round\'s +1 is outlined');runs(matter,2,4,'room');
  assert.match(matter.label,/^Matter: 0 of 4, \+1 per round$/);
  const energy=dialOf(html,'energy');runs(energy,1,2,'now');runs(energy,3,4,'room');
- const life=dialOf(html,'biomass');runs(life,1,4,'now');assert.equal(life.part(5),'past','A full resource has no room left');assert.match(life.label,/4 of 4, \+0 per round, full$/);
- const data=dialOf(html,'data');runs(data,1,6,'now');assert.deepEqual(data.limit,[4],'Stock above the limit fills past it, with no red');assert.match(data.label,/6 of 4, \+0 per round, above the limit$/);
+ const life=dialOf(html,'biomass');runs(life,1,4,'now');assert.equal(life.hexes.length,4,'A full resource has no hexes past its limit');assert.match(life.label,/4 of 4, \+0 per round, full$/);
+ for(const dial of [matter,energy])assert.equal(dial.hexes.length,4,'Nothing is drawn past the limit');
+ const data=dialOf(html,'data');runs(data,1,6,'now');assert.equal(data.hexes.length,6,'Stock above the limit fills past it, and no further');assert.deepEqual(data.limit,[4],'Stock above the limit fills past it, with no red');assert.match(data.label,/6 of 4, \+0 per round, above the limit$/);
 });
-test('Resource card: a gain that would pass the limit stops at it',()=>{
+test('Resource card: a gain that would pass the limit keeps going round, dimmed',()=>{
  const storage=createStorage(),state=boot(storage).saved();
  const [home]=Object.entries(state.planets).find(([,p])=>p.owner===0&&p.hasColony);
  const site=Object.keys(state.planets).find(k=>state.planets[k].cluster===state.planets[home].cluster&&k!==home&&state.planets[k].type==='matter');
@@ -1138,10 +1151,10 @@ test('Resource card: a gain that would pass the limit stops at it',()=>{
  const game=boot(storage),html=game.dom.element('resource-grid').innerHTML,rate=productionNumbers(game).matter;
  assert(rate>=2,'Matter makes at least 2 a round');
  const matter=dialOf(html,'matter');
- assert.deepEqual(matter.parts.slice(0,5),['now','now','now','gain','past'],'Next round fills only up to the limit');
+ assert.deepEqual(matter.parts,['now','now','now','gain',...Array(3+rate-4).fill('beyond')],'Next round fills up to the limit, and the rest goes round dimmed');
  assert.deepEqual(matter.limit,[4]);
  assert.match(matter.label,new RegExp(`Matter: 3 of 4, \\+${rate} per round, next round would pass the limit$`));
- const energy=dialOf(html,'energy');assert.deepEqual(energy.parts.slice(0,5),['now','now','now','room','past'],'Without production the room is left faint');
+ const energy=dialOf(html,'energy');assert.deepEqual(energy.parts,['now','now','now','room'],'Without production the room is left faint, and nothing lies past the limit');
 });
 test('Production readout includes Harvesters and per-group collection and reacts to control changes',()=>{
  const storage=createStorage(),state=boot(storage).saved();
