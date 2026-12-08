@@ -647,9 +647,8 @@ function createGalacticReach(options = {}) {
   function cornerRepeat(symbol, count) {
     return count <= CORNER_REPEAT_MAX ? symbol.repeat(count) : `${symbol}<b class="corner-count">${count}</b>`;
   }
-  // A price as one cluster of symbols per resource, in resource order: one symbol alone, two side
-  // by side, three as a triangle (one above two), four or more once with their number. The amounts
-  // are the accessible name. Markup only; styles.css shapes each cluster by its data-count.
+  // Print each resource's symbols together in resource order. Four or more print once with their
+  // number. The amounts are the accessible name.
   function costClusters(cost) {
     const present = RESOURCES.filter(resource => cost?.[resource] > 0);
     const label = present.map(resource => `${cost[resource]} ${RESOURCE_NAMES[resource]}`).join(', ');
@@ -5410,10 +5409,10 @@ function createGalacticReach(options = {}) {
   // The shared interface's score card shows only where each faction's Prestige comes from (rules
   // #victory), one column per source; Max's UI keeps the public counts above.
   const SCORE_SOURCE_COLUMNS = [
-    ['colonies', 'Prestige from Colonies', 'Prestige from Colonies: 3 for each Colony', () => BOARD_ICONS.colony],
-    ['relics', 'Prestige from relics', 'Prestige from excavated relics: 2 for each relic', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
-    ['combat', 'Prestige from battles', `Prestige from battles: ${COMBAT_VICTORY_PRESTIGE} for each qualifying victory`, () => VOCAB_ICONS.hit],
-    ['cards', 'Prestige from cards', 'Prestige that cards awarded', () => VOCAB_ICONS.draw],
+    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony],
+    ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
+    ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit],
+    ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw],
   ];
   // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
   // fitMap), each a table of its own with a row per faction.
@@ -5435,7 +5434,7 @@ function createGalacticReach(options = {}) {
   function scoreSourcesTable(tag) {
     const rows = state.players.map((player, id) => [player, id, prestigeBreakdown(id)]);
     const band = (columns, clocks) => {
-      const head = columns.map(([key, label, help, icon]) => `<span role="columnheader" class="standings-head" data-col="${key}" title="${esc(help)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
+      const head = columns.map(([key, label, icon]) => `<span role="columnheader" class="standings-head tooltip-anchor" tabindex="0" data-col="${key}" data-tooltip="${esc(label)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
       const body = rows.map(([player, id, points]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => `<span role="cell" class="standings-cell${points[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${points[key]} ${esc(label)}">${points[key]}</span>`).join('')}</div>`).join('');
       return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
     };
@@ -5510,14 +5509,14 @@ function createGalacticReach(options = {}) {
   // stock; outlined ones are next round's production up to the limit; faint ones are the room left,
   // so the limit is where they end. Past the limit there are no hexes, since nothing can be stored
   // there, except production that would pass it: it keeps going round, dimmed, because that much
-  // will not arrive. The resource's name sits inside the ring at twelve o'clock. No other number is
+  // will not arrive. Each resource's name runs up the left of its dial. No other number is
   // printed; the face's accessible name carries the exact values.
   const DIAL_SCALE = MAX_RESOURCE_LIMIT;
   const DIAL_BAND = 32; // CSS px from the symbol's box to the face's edge: the numerals, then the ring
   const DIAL_HEX = 4.2; // a ring hex's corner radius; every fifth is 1.25 times larger
   let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
   const dialSize = () => cardSymbol + 2 * DIAL_BAND;
-  function resourceDial(have, cap, rate, size, name = '') {
+  function resourceDial(have, cap, rate, size) {
     const c = size / 2, gain = Math.min(cap, have + rate), beyond = Math.min(DIAL_SCALE, have + rate), f = n => +n.toFixed(2);
     const at = (radius, v) => { const a = (2 * v / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
     let hexes = '', numerals = '';
@@ -5533,9 +5532,7 @@ function createGalacticReach(options = {}) {
       const [x, y] = at(c - 22, v);
       numerals += `<text class="dial-numeral${v > cap ? ' dial-past' : ''}" x="${f(x)}" y="${f(y)}">${v}</text>`;
     }
-    // The name lies in the band between the ring's top hexes and the symbol's box (DIAL_BAND from the edge).
-    const label = name ? `<text class="dial-name" x="${f(c)}" y="${f((8 + DIAL_HEX * 1.25 + DIAL_BAND) / 2)}">${name}</text>` : '';
-    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false">${hexes}${numerals}${label}</svg>`;
+    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false">${hexes}${numerals}</svg>`;
   }
   // Each face is a tap and drag target for a bank trade (setupMatTrades) when the seat is yours.
   function resourceCard(player, limits, production, mine) {
@@ -5545,7 +5542,7 @@ function createGalacticReach(options = {}) {
       const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
       const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
       const trade = mine ? `<button type="button" class="resource-face-trade" data-mat-trade="${resource}" aria-label="${label}. Trade ${bankTradeRate(ME,resource)} ${RESOURCE_NAMES[resource]} with the bank: choose this, then the resource to receive, or Discard"></button>` : '';
-      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}">${resourceDial(have, cap, next, size, RESOURCE_NAMES[resource])}${resourceDot(resource, '', true)}${trade}</article>`;
+      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}"><span class="dial-name" aria-hidden="true">${RESOURCE_NAMES[resource]}</span>${resourceDial(have, cap, next, size)}${resourceDot(resource, '', true)}${trade}</article>`;
     }).join('');
   }
   // A face's symbol is at least as tall as a board hex, rounded up to a whole pixel, and the face
@@ -6368,6 +6365,7 @@ function createGalacticReach(options = {}) {
     primary.dataset.target = end ? 'end-turn-button' : pass ? 'pass-button' : 'hand-finish-buy-button';
   }
 
+  let sunTurn = null;
   function renderHeader() {
     $('#round-value').textContent=state.round;
     $('#phase-value').textContent=phaseLabel(state.phase);
@@ -6378,6 +6376,13 @@ function createGalacticReach(options = {}) {
     // On your turn your hand glows and gently pulses instead of a 'Your turn' banner; the turn title
     // stays for screen readers.
     document.body?.classList?.toggle('my-turn', humanTurn && !replayMode);
+    // The serial distinguishes consecutive Operations turns for the same seat.
+    const turn = humanTurn && !network?.initial?.watching && (state.phase === 'operations' || state.phase === 'buy')
+      ? `${state.round}:${state.phase}:${state.operationsTurn?.serial ?? ''}` : null;
+    if (turn !== sunTurn) {
+      sunTurn = turn;
+      document.body?.classList?.toggle('turn-sun-pulse', turn !== null);
+    }
     const otherHuman=state.players[state.activePlayer]?.controller==='human';
     $('#turn-dot').style.background=state.players[state.activePlayer]?.color||'var(--cyan)';
     $('#turn-title').textContent=state.winner!==null?`${state.players[state.winner].name} won`:humanTurn?'Your turn':`${state.players[state.activePlayer].name} is acting`;
@@ -7395,7 +7400,7 @@ function createGalacticReach(options = {}) {
     let room = $('.card-room');
     if (!room) { room = document.createElement('div'); room.className = 'card-room'; room.setAttribute('aria-hidden', 'true'); body.append(room); }
     const edge = name => parseFloat(getComputedStyle(body).getPropertyValue(name)) || 0;
-    const line = 4 * dialSize() + 3 * edge('--card-edge-gap') + 2 * edge('--card-edge-pad') + 2;
+    const line = 4 * (dialSize() + edge('--card-label-w')) + 3 * edge('--card-edge-gap') + 2 * edge('--card-edge-pad') + 2;
     const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
     root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
   }
@@ -7406,9 +7411,8 @@ function createGalacticReach(options = {}) {
     const box = $('#resource-grid.resource-card')?.getBoundingClientRect?.();
     return box?.width ? box : null;
   }
-  // The scoreboard reads at table size (rules #shared-board): each of its symbols, the columns'
-  // (where each faction's Prestige comes from) and the goal's, is at least as tall as a board hex
-  // (--score-symbol, as the resource card's faces are). On the table it lies clear of the board and
+  // The scoreboard's layout follows the board's hex size (--score-symbol, rules #shared-board).
+  // Its icons leave a small gap in their slots. On the table it lies clear of the board and
   // never costs it any size or place (fitMap), in the first layout that does: the sources beside
   // the race, each faction's points level with its lane, where the board's corner leaves room (the
   // left column keeps the most height); else the columns in one row above the race, else two bands
@@ -7459,6 +7463,7 @@ function createGalacticReach(options = {}) {
     // on the first few hexes instead of after hundreds.
     hexes.sort((a, z) => Math.hypot(z[0] + z[2] - 1, (z[1] + z[3]) / 2 - b.height / b.width / 2) - Math.hypot(a[0] + a[2] - 1, (a[1] + a[3]) / 2 - b.height / b.width / 2));
     const ratio = b.height / b.width, gap = 6 * zoom;
+    const hexH = Math.max(...hexes.map(([, top, , bottom]) => bottom - top));
     const rect = (element, [l, t, r, bottom] = [0, 0, 0, 0]) => { const e = element?.getBoundingClientRect?.(); return e && e.width ? [e.left - l * zoom, e.top - t * zoom, e.right + r * zoom, e.bottom + bottom * zoom] : null; };
     // Max's UI fits the map around its scoreboard; the shared interface sizes its scoreboard to lie
     // clear of the map instead (below), so the map is fitted without it.
@@ -7494,8 +7499,8 @@ function createGalacticReach(options = {}) {
     // The resource card's symbols take the hex of the map fitted around every piece but the card and
     // those its size places (the hand and the turn's buttons): that map is at least as large as the
     // final one, and the card's own size never feeds back into it (sizeResourceCard).
-    if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(Math.max(...hexes.map(([, top, , bottom]) => bottom - top)) * open / zoom); }
-    // A new card size moves the card and resizes the star in the map tools (styles.css): measure them again.
+    if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(hexH * open / zoom); }
+    // A new card size can move the card and the map tools (styles.css): measure them again.
     fixed = fixedBlocks();
     let blocks = [...fixed, ...handBlocks()];
     // The scoreboard's symbols take the hex of the map fitted around every other piece (its height
@@ -7505,7 +7510,6 @@ function createGalacticReach(options = {}) {
     // largest map, whose hex is then no larger than the symbols. One search per window and region
     // size.
     if (!maxUI) {
-      const hexH = Math.max(...hexes.map(([, top, , bottom]) => bottom - top));
       let last = null;
       const tryLayout = (layout, width) => {
         last = { layout, width };
@@ -7545,9 +7549,25 @@ function createGalacticReach(options = {}) {
       }
       blocks = [...blocks, ...scoreBlocks().filter(Boolean)];
     }
-    const width = widest(blocks);
-    if (!width) { ['--map-w', '--map-top', '--map-left'].forEach(name => root.style.removeProperty(name)); return; }
-    const place = fits(blocks, width);
+    const fullWidth = widest(blocks);
+    if (!fullWidth) { ['--map-w', '--map-top', '--map-left'].forEach(name => root.style.removeProperty(name)); return; }
+    const scale = Number(getComputedStyle(document.body).getPropertyValue('--map-fit-scale')) || 1;
+    let width = fullWidth * scale;
+    let place = fits(blocks, width);
+    if (!place) {
+      width = widest(blocks, width) || fullWidth;
+      place = fits(blocks, width);
+    }
+    if (!maxUI) {
+      // Leave a hex's height above Willem's map where a lower placement clears the controls.
+      const firstHexTop = Math.min(...hexes.map(([, top]) => top));
+      const preferred = Math.min(box.height - width * ratio, (hexH - firstHexTop) * width - box.top);
+      if (preferred > place.dy) {
+        const lower = Array.from({ length: 16 }, (_, step) => preferred - (preferred - place.dy) * step / 16)
+          .find(dy => clear(blocks, width, box.top + dy, box.left + place.dx));
+        place.dy = lower ?? place.dy;
+      }
+    }
     root.style.setProperty('--map-w', `${Math.floor(width / zoom)}px`);
     root.style.setProperty('--map-top', `${Math.floor(place.dy / zoom)}px`);
     if (drawer) root.style.setProperty('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
@@ -7790,6 +7810,9 @@ function createGalacticReach(options = {}) {
   }
   function wireUi() {
     syncGalleryLinks();
+    document.addEventListener('click', event => {
+      if (event.isTrusted) document.body?.classList?.remove('turn-sun-pulse');
+    }, { capture: true });
     globalThis.addEventListener?.('galactic-reach-themechange',syncGalleryLinks);
     globalThis.addEventListener?.('galactic-reach-themechange',()=>{renderSymbolLegend();render();});
     globalThis.addEventListener?.('resize',()=>requestAnimationFrame(positionMaxResourceGuides));

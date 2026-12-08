@@ -25,9 +25,11 @@
   }
   :root.market-drawer:not(.market-full, .market-relics) .market-handles :is(.market-handle, .market-size) {
     writing-mode: horizontal-tb; transform: none; min-width: 0; min-height: 30px; padding: 4px 12px;
-    border: 1.5px solid #a49c6f; border-radius: 8px; font-size: 12.5px; letter-spacing: .02em;
+    border: 1.5px solid var(--table-panel-edge); border-radius: 8px; font-size: 12.5px; letter-spacing: .02em;
     box-shadow: 0 2px 0 #0a1513, 0 6px 12px -4px #000a;
   }
+  :root.market-drawer:not(.market-full, .market-relics) .market-handles :is(.market-handle, .market-size) > span { rotate: none; }
+  :root.market-drawer.market-closed .market-handles { margin-right: calc(var(--turn-sun-size) / var(--table-zoom, 1)); }
   /* The turn prompt (for screen readers on the table) lies in the supply's column: with no column it
      must not run past the table, which would scale the whole table down (see fitTable). */
   :root.market-drawer.market-no-column .board-toolbar { overflow: clip; }
@@ -57,7 +59,7 @@
 }
 
 @media (min-width: 600px) and (min-height: 600px) {
-  /* A tab on the edge, like Trade's on the left edge, its name read top to bottom as Trade's is. */
+  /* Vertical supply tabs read upward. Rotate the label so the tab's frame stays in place. */
   :root.market-drawer :is(.market-handle, .market-size) {
     position: relative; display: flex; align-items: center; justify-content: center; min-width: 30px; min-height: 104px; margin: 0; padding: 10px 4px;
     box-sizing: border-box;
@@ -66,6 +68,7 @@
     color: var(--text); font: 700 12.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; writing-mode: vertical-rl; white-space: nowrap; cursor: pointer;
   }
   :root.market-drawer .market-size { min-height: 72px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  :root.market-drawer :is(.market-handle, .market-size) > span { rotate: 180deg; }
   :root.market-drawer .market-size[hidden] { display: none; }
   /* A finger-sized target on a touch table, larger than the tab it belongs to. */
   :root.market-drawer :is(.market-handle, .market-size)::before { content: ''; position: absolute; inset: -4px -8px; }
@@ -136,13 +139,13 @@
     :root.market-drawer.market-full .upgrade-group #upgrade-market > .capacity-offer { order: 5; }
     :root.market-drawer.market-full .upgrade-group #upgrade-market > .trash-pile { order: 6; }
     :root.market-drawer.market-full #market-row { gap: var(--card-gap) !important; }
-    /* Each market row's tier is named beside it, read top to bottom as the tabs are, in a column at
+    /* Each market row's tier is named beside it, reading upward like the tabs, in a column at
        the sheet's left (app.js SHEET_TIER), as Max's market names its tiers. */
     :root.market-drawer.market-full .market-cards { position: relative; }
     :root.market-drawer.market-full .market-tier-labels { display: block; position: absolute; top: 0; left: calc(-1 * var(--tier-w, 18px) - 2px); width: var(--tier-w, 18px); height: 0; pointer-events: none; }
     :root.market-drawer.market-full .market-tier-labels > span {
       position: absolute; left: 0; display: flex; align-items: center; justify-content: center; width: var(--tier-w, 18px); height: var(--card-h);
-      color: var(--gold); font: 800 13px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; writing-mode: vertical-rl;
+      color: var(--gold); font: 800 13px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; writing-mode: vertical-rl; rotate: 180deg;
     }
     :root.market-drawer.market-full .market-tier-labels > span:nth-child(1) { top: 0; }
     :root.market-drawer.market-full .market-tier-labels > span:nth-child(2) { top: calc(var(--card-h) + var(--card-gap)); }
@@ -222,4 +225,20 @@ body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]
   body:not(.background-stars) #market-row > .game-card[data-market-tier="medium"]::before { content: 'Moderate'; }
   body:not(.background-stars) #market-row > .game-card[data-market-tier="cheap"]::before { content: 'Cheap'; }
   body:not(.background-stars) #market-row > .game-card[data-market-tier]:is(:hover, :focus, :focus-within)::before { display: none; }
+}
+/* The supply uses the same slate surfaces as the other boxes on Willem's table. */
+@media (min-width: 600px) and (min-height: 600px) {
+  :root.market-drawer body:not(.background-stars) :is(.market-sheet, #relics-panel, .market-handle, .market-size) {
+    background: var(--table-panel-fill);
+    border-color: var(--table-panel-edge);
+  }
+  :root.market-drawer body:not(.background-stars) :is(.market-handle, .market-size) {
+    --gold: var(--table-panel-accent);
+  }
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
+  :root.market-drawer body:not(.background-stars) :is(#market-panel, #upgrade-group) {
+    background: var(--table-panel-fill);
+    border-color: var(--table-panel-edge);
+  }
 }
