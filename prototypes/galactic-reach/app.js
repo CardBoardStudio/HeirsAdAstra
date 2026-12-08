@@ -7463,6 +7463,7 @@ function createGalacticReach(options = {}) {
     // on the first few hexes instead of after hundreds.
     hexes.sort((a, z) => Math.hypot(z[0] + z[2] - 1, (z[1] + z[3]) / 2 - b.height / b.width / 2) - Math.hypot(a[0] + a[2] - 1, (a[1] + a[3]) / 2 - b.height / b.width / 2));
     const ratio = b.height / b.width, gap = 6 * zoom;
+    const hexH = Math.max(...hexes.map(([, top, , bottom]) => bottom - top));
     const rect = (element, [l, t, r, bottom] = [0, 0, 0, 0]) => { const e = element?.getBoundingClientRect?.(); return e && e.width ? [e.left - l * zoom, e.top - t * zoom, e.right + r * zoom, e.bottom + bottom * zoom] : null; };
     // Max's UI fits the map around its scoreboard; the shared interface sizes its scoreboard to lie
     // clear of the map instead (below), so the map is fitted without it.
@@ -7498,7 +7499,7 @@ function createGalacticReach(options = {}) {
     // The resource card's symbols take the hex of the map fitted around every piece but the card and
     // those its size places (the hand and the turn's buttons): that map is at least as large as the
     // final one, and the card's own size never feeds back into it (sizeResourceCard).
-    if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(Math.max(...hexes.map(([, top, , bottom]) => bottom - top)) * open / zoom); }
+    if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(hexH * open / zoom); }
     // A new card size can move the card and the map tools (styles.css): measure them again.
     fixed = fixedBlocks();
     let blocks = [...fixed, ...handBlocks()];
@@ -7509,7 +7510,6 @@ function createGalacticReach(options = {}) {
     // largest map, whose hex is then no larger than the symbols. One search per window and region
     // size.
     if (!maxUI) {
-      const hexH = Math.max(...hexes.map(([, top, , bottom]) => bottom - top));
       let last = null;
       const tryLayout = (layout, width) => {
         last = { layout, width };
@@ -7557,6 +7557,16 @@ function createGalacticReach(options = {}) {
     if (!place) {
       width = widest(blocks, width) || fullWidth;
       place = fits(blocks, width);
+    }
+    if (!maxUI) {
+      // Leave a hex's height above Willem's map where a lower placement clears the controls.
+      const firstHexTop = Math.min(...hexes.map(([, top]) => top));
+      const preferred = Math.min(box.height - width * ratio, (hexH - firstHexTop) * width - box.top);
+      if (preferred > place.dy) {
+        const lower = Array.from({ length: 16 }, (_, step) => preferred - (preferred - place.dy) * step / 16)
+          .find(dy => clear(blocks, width, box.top + dy, box.left + place.dx));
+        place.dy = lower ?? place.dy;
+      }
     }
     root.style.setProperty('--map-w', `${Math.floor(width / zoom)}px`);
     root.style.setProperty('--map-top', `${Math.floor(place.dy / zoom)}px`);
