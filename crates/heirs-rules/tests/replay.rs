@@ -1981,17 +1981,17 @@ fn compare(seed: u8, decisions: usize) -> Agreement {
 /// One recorded game in which every ported order and turn command is played, but
 /// for Worldseed, and cards and Capacity Modules are bought, exchange cards,
 /// modules and every kind of market card played, relics probed and excavated, cards
-/// converted and resources traded with the bank. Since a Shipyard built among enemy
-/// ships is attacked, seed 22 is the first game that does, with a Capture, an
-/// Excavate and battles; it ends after about 2,200 decisions. A rules
+/// converted and resources traded with the bank. Since each faction starts with 2
+/// Life and 2 Data, seed 17 is the first game that does, with a Capture, an
+/// Excavate and battles; it ends within 3,000 decisions. A rules
 /// change that alters the game's course can move it (the heavy test prints each
 /// seed's orders, battles and deals). The driver never upgrades, trashes, discards
 /// or offers a trade, so those are compared as legal choices at every decision, and
 /// played on resumed tables below, with Construct II and III, Move III and the
-/// relics seed 22 never excavates.
+/// relics seed 17 never excavates.
 #[test]
 fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
-    let agreed = compare(22, 3000);
+    let agreed = compare(17, 3000);
     println!("{agreed:?}");
     assert!(agreed.legal_sets > 0);
     assert!(agreed.turns > 0);
@@ -2070,12 +2070,14 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     assert_eq!(agreed.game_ends, 1, "the game did not end: {agreed:?}");
 }
 
-/// More recorded games (the heavy tier: docs/release.md#heavy-tests).
+/// More recorded games (the heavy tier: docs/release.md#heavy-tests): seeds 1 to 8,
+/// and seed 163, the first game since each faction starts with 2 Life and 2 Data
+/// that drafts with a Prismatic Reservoir.
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
     let mut relics: BTreeMap<String, usize> = BTreeMap::new();
     let mut drafts = 0;
-    for seed in 1..=8 {
+    for seed in (1..=8).chain([163]) {
         let agreed = compare(seed, 2000);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
@@ -2085,7 +2087,7 @@ fn heavy_recorded_games_agree_with_the_javascript_engine() {
         }
         drafts += agreed.drafts;
     }
-    // Seed 2 excavates and plays the relics the recorded games reach.
+    // Seeds 8 and 163 excavate and play the relics the recorded games reach.
     for relic in [
         format!("{:?}", DecisionKind::EchoesOfTheFirstDawn),
         format!("{:?}", DecisionKind::StarfarersCompass),
@@ -2408,10 +2410,10 @@ fn whole_match(seed: u8, decisions: usize) -> Match {
 
 /// Rules #setup, #cleanup-draw and #automatic-turns, and every rule a match
 /// reaches: a whole match, dealt in both engines from one seed and played to its
-/// end on each engine's own state, here seed 6.
+/// end on each engine's own state, here seed 3, a match with battles.
 #[test]
 fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
-    let agreed = whole_match(6, 2000);
+    let agreed = whole_match(3, 2000);
     println!("{agreed:?}");
     assert!(agreed.decisions > 0);
     assert!(agreed.reshuffles > 0, "no deck was reshuffled: {agreed:?}");

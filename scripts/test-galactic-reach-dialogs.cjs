@@ -509,9 +509,8 @@ test('Released and archived private tables keep their pages', () => {
 // Plays the fresh game's first round: the human leads Operations and Buy in round 1.
 function playFirstRound() {
   const storage = createStorage();
-  // 32.37 opens with 1 Matter, 1 Biomass, 1 Data (issue #41), so a fresh hand has no Buy
-  // choice and Buy would finish itself; 2 Biomass keeps a starter upgrade on offer.
-  const opening = boot(storage).saved();opening.players[0].resources.biomass = 2;writeSave(storage, opening);
+  // A fresh game opens with 1 Matter, 2 Life and 2 Data (#setup), so a starter upgrade
+  // is on offer and Buy waits for the player.
   const game = boot(storage);
   let state = game.saved();
   assert.equal(state.round, 1);

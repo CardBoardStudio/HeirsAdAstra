@@ -330,8 +330,8 @@ fn a_changed_starting_kit_and_decks_reach_the_printed_setup_and_the_deal_with_no
     let after = render(&changed).unwrap();
     assert!(before.contains("3 Move and 3 Construct starters"));
     assert!(after.contains("4 Move and 3 Construct starters"));
-    assert!(before.contains("1 Life and 1 Data") && before.contains("Each faction draws 5."));
-    assert!(after.contains("1 Life and 3 Data") && after.contains("Each faction draws 6."));
+    assert!(before.contains("2 Life and 2 Data") && before.contains("Each faction draws 5."));
+    assert!(after.contains("2 Life and 3 Data") && after.contains("Each faction draws 6."));
     assert!(before.contains("deck holds 2 copies") && after.contains("deck holds 3 copies"));
     assert!(before.contains("and 3 lie face up") && after.contains("and 2 lie face up"));
     assert!(before.contains("the 4 rim hexes") && after.contains("the 2 rim hexes"));
