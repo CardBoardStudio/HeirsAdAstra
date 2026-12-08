@@ -6365,6 +6365,7 @@ function createGalacticReach(options = {}) {
     primary.dataset.target = end ? 'end-turn-button' : pass ? 'pass-button' : 'hand-finish-buy-button';
   }
 
+  let sunTurn = null;
   function renderHeader() {
     $('#round-value').textContent=state.round;
     $('#phase-value').textContent=phaseLabel(state.phase);
@@ -6375,6 +6376,13 @@ function createGalacticReach(options = {}) {
     // On your turn your hand glows and gently pulses instead of a 'Your turn' banner; the turn title
     // stays for screen readers.
     document.body?.classList?.toggle('my-turn', humanTurn && !replayMode);
+    // The serial distinguishes consecutive Operations turns for the same seat.
+    const turn = humanTurn && !network?.initial?.watching && (state.phase === 'operations' || state.phase === 'buy')
+      ? `${state.round}:${state.phase}:${state.operationsTurn?.serial ?? ''}` : null;
+    if (turn !== sunTurn) {
+      sunTurn = turn;
+      document.body?.classList?.toggle('turn-sun-pulse', turn !== null);
+    }
     const otherHuman=state.players[state.activePlayer]?.controller==='human';
     $('#turn-dot').style.background=state.players[state.activePlayer]?.color||'var(--cyan)';
     $('#turn-title').textContent=state.winner!==null?`${state.players[state.winner].name} won`:humanTurn?'Your turn':`${state.players[state.activePlayer].name} is acting`;
@@ -7792,6 +7800,9 @@ function createGalacticReach(options = {}) {
   }
   function wireUi() {
     syncGalleryLinks();
+    document.addEventListener('click', event => {
+      if (event.isTrusted) document.body?.classList?.remove('turn-sun-pulse');
+    }, { capture: true });
     globalThis.addEventListener?.('galactic-reach-themechange',syncGalleryLinks);
     globalThis.addEventListener?.('galactic-reach-themechange',()=>{renderSymbolLegend();render();});
     globalThis.addEventListener?.('resize',()=>requestAnimationFrame(positionMaxResourceGuides));

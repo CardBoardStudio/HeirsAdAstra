@@ -4617,6 +4617,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 body:not(.background-stars) .turn-star {
   position: fixed; top: 0; right: 0; z-index: 4; display: block;
   width: var(--turn-sun-size); height: var(--turn-sun-size); border-bottom-left-radius: 100%; pointer-events: none;
+  transform-origin: top right;
   background: radial-gradient(circle var(--turn-sun-size) at top right, #fffef8 0%, #fff3c0 26%, #ffcf5c 54%, #ff9126 80%, #c94812 100%);
   box-shadow: 0 0 12px 2px #ffe7a6dd;
   visibility: hidden; opacity: 0; transition: opacity .4s ease, visibility 0s linear .4s;
@@ -4632,15 +4633,15 @@ body:not(.background-stars) .turn-star::before {
   box-shadow: 0 0 24px 6px #ffd98acc, 0 0 56px 14px #ff9d3a66;
 }
 body.my-turn:not(.background-stars) .turn-star { visibility: visible; opacity: 1; transition: opacity .4s ease; }
-/* A phone's open drawer sheet reaches under the map tools' left end: the sun gives way while it is open. */
+/* An open phone drawer takes precedence over the steady sun. Keep the turn alert visible. */
 @media (max-width: 599px), (max-height: 599px) {
   body:not(.background-stars) { --turn-sun-size: clamp(48px, 14vmin, 68px); }
-  body:not(.background-stars):is([data-drawer="mat"], [data-drawer="comms"], [data-drawer="table"], [data-drawer="supply"]) .turn-star { display: none; }
+  body:not(.background-stars, .turn-sun-pulse):is([data-drawer="mat"], [data-drawer="comms"], [data-drawer="table"], [data-drawer="supply"]) .turn-star { display: none; }
 }
-body.my-turn:not(.background-stars) .turn-star::before { animation: turn-star-corona 3.2s ease-in-out infinite alternate; }
-@keyframes turn-star-corona { from { opacity: .55; } to { opacity: 1; } }
+body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: turn-sun-pulse 1.6s ease-in-out infinite; }
+@keyframes turn-sun-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(2); } }
 @media (prefers-reduced-motion: reduce) {
-  body.my-turn:not(.background-stars) .turn-star::before { animation: none; }
+  body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: none; transform: scale(2); }
   body:not(.background-stars) .turn-star { transition: none; }
 }
 
