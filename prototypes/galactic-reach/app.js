@@ -5294,6 +5294,10 @@ function createGalacticReach(options = {}) {
     $$('#sector-popover .scan-piece[aria-expanded="true"]').forEach(button => button.setAttribute('aria-expanded', 'false'));
     if (pinned) source.setAttribute('aria-expanded', 'true');
     piecePinned = pinned ? source : null;
+    // Chosen in the Sector Scan, it lives inside the scan, so a click on it (Close) is a click in the
+    // scan and leaves the scan open; pointed at on the map, it lives on the page.
+    const home = pinned ? source.closest('#sector-popover') || document.body : document.body;
+    if (box.parentElement !== home) { if (box.matches(':popover-open')) box.hidePopover(); home.append(box); }
     if (!box.matches(':popover-open')) box.showPopover();
     // Placed once, beside what it describes and never over it or the key beside the map; it does
     // not move while it is shown.

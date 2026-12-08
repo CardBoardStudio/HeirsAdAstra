@@ -1349,6 +1349,27 @@ test('units remain visible on hidden moons and ordinary space without revealing 
   assert(!game.dom.element('inspect-facts').innerHTML.includes('Relic'));
 });
 
+// Rules #piece-info: each unit and building on the map names its type, owner and count for its
+// information, and in the shared interface the Sector Scan offers each one as a button; Max's UI
+// keeps its scan symbols (and its Map key).
+test('units and buildings carry their information on the map and in the Sector Scan', () => {
+  const storage=createStorage(),state=boot(storage).saved();
+  const [home]=Object.entries(state.planets).find(([,planet])=>planet.owner===0&&planet.hasColony);
+  state.fleets[home]={0:{fleet:2,explorer:1,settler:0}};writeSave(storage,state);
+  const game=boot(storage),hex=game.dom.hex(home);
+  assert.match(hex.querySelector('.hex-fleets').innerHTML,/data-piece="fleet" data-owner="0" data-count="2"/);
+  assert.match(hex.querySelector('.hex-fleets').innerHTML,/data-piece="explorer" data-owner="0" data-count="1"/);
+  assert.match(hex.querySelector('.hex-buildings').innerHTML,/data-piece="colony" data-owner="0"/);
+  hex.click();
+  const facts=game.dom.element('inspect-facts').innerHTML;
+  for(const [piece,label] of [['fleet','2 Fleets'],['explorer','Explorer'],['colony','Colony']])
+    assert.match(facts,new RegExp(`<button type="button" class="[^"]*scan-piece" data-piece="${piece}" data-owner="0"[^>]*aria-label="${label}: price and details"`),`${piece} is a button in the scan`);
+  assert.match(facts,/class="scan-symbol scan-fleet" role="group"/,'a fact holding buttons is a group');
+  const max=boot(storage,undefined,undefined,{},{backgroundStars:true});
+  max.dom.hex(home).click();
+  assert(!max.dom.element('inspect-facts').innerHTML.includes('scan-piece'),'Max\'s UI keeps its scan symbols');
+});
+
 test('development reveal exposes moons and relics then restores normal public-world visibility', () => {
   const storage=createStorage(),state=boot(storage).saved(),moon=state.clusters.find(c=>c.kind==='moon'),coord=moon.center;
   state.fleets[coord]={2:{fleet:1}};state.selected=coord;writeSave(storage,state);
