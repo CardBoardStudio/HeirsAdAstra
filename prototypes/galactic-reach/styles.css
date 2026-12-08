@@ -4806,9 +4806,9 @@ body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { f
 }
 /* Phones: the resting tile keeps the tag, smaller; the opened card's buttons start at its top. */
 @media (max-width: 599px), (max-height: 599px) {
-  body:not(.background-stars) #hand-row > .game-card > .unit-name { top: auto; bottom: 3px; left: 3px; right: auto; gap: 3px; padding: 1px 5px 1px 3px; font-size: 10px; }
+  body:not(.background-stars) #hand-row > .game-card > .unit-name { top: auto; bottom: 3px; left: 3px; right: auto; gap: 2px; max-width: calc(100% - 6px); padding: 1px 3px 1px 2px; font-size: 9px; letter-spacing: -.01em; }
   body:not(.background-stars) #hand-row > .game-card.has-symbols > .unit-name { left: 3px; right: auto; }
-  body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { width: 13px; height: 13px; }
+  body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { width: 11px; height: 11px; }
   .phone-card-sheet .game-card.face-card.unit-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) > .card-buttons { top: 0; bottom: auto !important; }
 }
 .phone-card-sheet .game-card.unit-card > .unit-name { display: none; }
