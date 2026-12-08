@@ -7610,7 +7610,7 @@ function createGalacticReach(options = {}) {
   // use all of it. The strip of map it leaves is wide enough for a guidance note (SHEET_NOTE_ROOM
   // window pixels) unless that would shrink the cards below SHEET_CARD_MIN units; then the note
   // narrows to the strip (--sheet-note-w, at least 200 pixels) rather than lie over the cards.
-  // SHEET_TIER: the strip above each market row for its tier's name (Expensive, Moderate, Cheap).
+  // SHEET_TIER: the column left of the market's rows for each tier's name (Expensive, Moderate, Cheap).
   const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 18, SHEET_NOTE_ROOM = 350, SHEET_CARD_MIN = 128;
   function fitMarketSheet(tableW, height) {
     const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
@@ -7624,8 +7624,8 @@ function createGalacticReach(options = {}) {
     // Willem's UI keeps your resources at the table's right (styles.css): the sheet ends left of them.
     const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((shell.getBoundingClientRect().right - card.left) / zoom) - side + gapX) : 0;
     root.style.setProperty('--sheet-right', `${reserve}px`);
-    const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP;
-    let cardH = Math.floor((height - 2 * SHEET_PAD - 2 * SHEET_GAP - 3 * SHEET_TIER) / 3), cardW = Math.floor(cardH * 63 / 88);
+    const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
+    let cardH = Math.floor((height - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
     const withNote = Math.floor((room - SHEET_NOTE_ROOM / zoom - frame) / 5), widest = Math.floor((room - frame) / 5);
     const fitW = Math.min(cardW, widest, Math.max(withNote, SHEET_CARD_MIN));
     if (fitW < cardW) { cardW = fitW; cardH = Math.floor(cardW * 88 / 63); }
@@ -7635,9 +7635,9 @@ function createGalacticReach(options = {}) {
     root.style.setProperty('--card-w', `${cardW}px`);
     root.style.setProperty('--card-gap', `${SHEET_GAP}px`);
     root.style.setProperty('--sheet-pad', `${SHEET_PAD}px`);
-    root.style.setProperty('--tier-h', `${SHEET_TIER}px`);
+    root.style.setProperty('--tier-w', `${SHEET_TIER}px`);
     root.style.setProperty('--sheet-split', `${SHEET_SPLIT}px`);
-    root.style.setProperty('--sheet-w', `${5 * cardW + 3 * SHEET_GAP + SHEET_SPLIT + 2 * SHEET_PAD}px`);
+    root.style.setProperty('--sheet-w', `${5 * cardW + 3 * SHEET_GAP + SHEET_SPLIT + 2 * SHEET_PAD + SHEET_TIER}px`);
   }
   // On a portrait table the market's three cost rows share the market panel's height (each row's
   // own height follows its cards, so the space is measured down to the panel's bottom).

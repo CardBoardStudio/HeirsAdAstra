@@ -94,7 +94,7 @@
        and Trash). The strip of map it leaves is a guidance note's place (see fitMarketSheet). */
     :root.market-drawer.market-full .market-sheet {
       display: block; grid-column: 2 / 4; grid-row: 1 / 9; justify-self: end; align-self: start; z-index: 20; box-sizing: border-box; margin: 0 var(--sheet-right, 0px) 0 0;
-      width: var(--sheet-w); height: calc(2 * var(--sheet-pad) + 3 * var(--card-h) + 2 * var(--card-gap) + 3 * var(--tier-h, 0px));
+      width: var(--sheet-w); height: calc(2 * var(--sheet-pad) + 3 * var(--card-h) + 2 * var(--card-gap));
       border: 1.5px solid #a49c6f99; border-radius: 12px;
       background: linear-gradient(160deg, #22352f, #182824); box-shadow: -18px 0 40px -12px #000c, inset 0 0 0 4px #101d1d66;
     }
@@ -135,19 +135,18 @@
     :root.market-drawer.market-full .upgrade-group #upgrade-market > [data-upgrade-level="3"][data-upgrade-offer="construct"] { order: 4; }
     :root.market-drawer.market-full .upgrade-group #upgrade-market > .capacity-offer { order: 5; }
     :root.market-drawer.market-full .upgrade-group #upgrade-market > .trash-pile { order: 6; }
-    :root.market-drawer.market-full #market-row { gap: calc(var(--card-gap) + var(--tier-h, 0px)) var(--card-gap) !important; padding-top: var(--tier-h, 0px) !important; }
-    /* Each market row's tier is named in the strip above it (app.js SHEET_TIER); the Upgrades' rows
-       keep the same rhythm, so the sheet's rows line up. */
-    :root.market-drawer.market-full .upgrade-group #upgrade-market { row-gap: calc(var(--card-gap) + var(--tier-h, 0px)) !important; padding-top: var(--tier-h, 0px) !important; }
+    :root.market-drawer.market-full #market-row { gap: var(--card-gap) !important; }
+    /* Each market row's tier is named beside it, read top to bottom as the tabs are, in a column at
+       the sheet's left (app.js SHEET_TIER), as Max's market names its tiers. */
     :root.market-drawer.market-full .market-cards { position: relative; }
-    :root.market-drawer.market-full .market-tier-labels { display: block; position: absolute; inset: 0 0 auto; height: 0; pointer-events: none; }
+    :root.market-drawer.market-full .market-tier-labels { display: block; position: absolute; top: 0; left: calc(-1 * var(--tier-w, 18px) - 2px); width: var(--tier-w, 18px); height: 0; pointer-events: none; }
     :root.market-drawer.market-full .market-tier-labels > span {
-      position: absolute; left: 2px; display: flex; align-items: center; height: var(--tier-h, 18px);
-      color: var(--gold); font: 800 12px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap;
+      position: absolute; left: 0; display: flex; align-items: center; justify-content: center; width: var(--tier-w, 18px); height: var(--card-h);
+      color: var(--gold); font: 800 13px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; writing-mode: vertical-rl;
     }
     :root.market-drawer.market-full .market-tier-labels > span:nth-child(1) { top: 0; }
-    :root.market-drawer.market-full .market-tier-labels > span:nth-child(2) { top: calc(var(--card-h) + var(--card-gap) + var(--tier-h, 0px)); }
-    :root.market-drawer.market-full .market-tier-labels > span:nth-child(3) { top: calc(2 * (var(--card-h) + var(--card-gap) + var(--tier-h, 0px))); }
+    :root.market-drawer.market-full .market-tier-labels > span:nth-child(2) { top: calc(var(--card-h) + var(--card-gap)); }
+    :root.market-drawer.market-full .market-tier-labels > span:nth-child(3) { top: calc(2 * (var(--card-h) + var(--card-gap))); }
 
     /* Whole cards: the same card face as the tiles, in card proportions, read from the corners
        (rules #card-corners) - the symbols upper left, the price upper right and the name between

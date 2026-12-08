@@ -1264,7 +1264,7 @@ async function runCase(browser, origin, testCase, viewport) {
     if (!seen(track)) return ['the scoreboard is not shown'];
     const hex = document.querySelector('#galaxy-board .hex').getBoundingClientRect();
     const symbols = [...track.querySelectorAll('.standings-head > *, .prestige-track-goal > *')].filter(seen);
-    if (symbols.length < 10) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 9 columns and the goal');
+    if (symbols.length < 5) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 4 Prestige sources and the goal');
     for (const symbol of symbols) {
       const r = symbol.getBoundingClientRect();
       if (Math.min(r.width, r.height) < hex.height - 0.5) { problems.push('scoreboard symbol smaller than a board hex: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal') + ' ' + r.height.toFixed(1) + ' px, hex ' + hex.height.toFixed(1) + ' px'); break; }
