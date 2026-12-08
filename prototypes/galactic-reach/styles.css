@@ -4782,3 +4782,43 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
   :root body:not(.background-stars) .prestige-track .standings-faction { padding-right: 8px; }
   :root body:not(.background-stars) .prestige-track .standings-faction b { font-size: 13px; }
 }
+
+/* ==== A unit's card in your hand (app.js UNIT_CARDS; rules #card-corners), shared interface only:
+   Colonize names its Settler, Probe / Excavate and Excavate their Explorer, each with the unit's
+   symbol, on a paper tag at the top of the card, where a resting card shows it (beside the corner
+   tab when the card has one). The card's order buttons (Probe, Excavate) lie on top too, under the
+   tag, so a resting card says what it is and what it does; raised, they lie above the face. ==== */
+body:not(.background-stars) #hand-row > .game-card > .unit-name {
+  position: absolute; z-index: 3; top: 5px; left: 6px; display: flex; align-items: center; gap: 5px; max-width: calc(100% - 12px); box-sizing: border-box;
+  padding: 2px 8px 2px 5px; border-radius: 6px; background: #f3ecdcf2; box-shadow: 0 1px 3px #0005; pointer-events: none;
+  color: var(--ink); font-size: 14px; font-weight: 800; line-height: 1.1; white-space: nowrap;
+}
+body:not(.background-stars) #hand-row > .game-card.has-symbols > .unit-name { left: auto; right: 6px; }
+body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+@media (min-width: 600px) and (min-height: 600px) {
+  body:not(.background-stars) #hand-row > .game-card.unit-card:not(:hover):not(:focus-within) > .card-buttons {
+    position: absolute !important; z-index: 3; top: 36px; left: 6px; right: 6px; width: auto !important; height: auto !important; margin: 0 !important;
+    overflow: visible !important; clip-path: none !important; opacity: 1 !important; display: flex !important; flex-direction: row !important; gap: 4px;
+  }
+  body:not(.background-stars) #hand-row > .game-card.unit-card:not(:hover):not(:focus-within) > .card-buttons .button { flex: 1 1 0; min-width: 0; min-height: 30px; padding: 2px 5px; font-size: 12.5px; line-height: 1.05; white-space: normal; }
+  body:not(.background-stars) #hand-row > .game-card.unit-card:not(.has-symbols):is(:hover, :focus-within) > .card-buttons { order: -1; }
+  body:not(.background-stars) #hand-row > .game-card.unit-card:is(:hover, :focus-within) > .unit-name { display: none; }
+}
+/* Phones: the resting tile keeps the tag, smaller; the opened card's buttons start at its top. */
+@media (max-width: 599px), (max-height: 599px) {
+  body:not(.background-stars) #hand-row > .game-card > .unit-name { top: auto; bottom: 3px; left: 3px; right: auto; gap: 3px; padding: 1px 5px 1px 3px; font-size: 10px; }
+  body:not(.background-stars) #hand-row > .game-card.has-symbols > .unit-name { left: 3px; right: auto; }
+  body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { width: 13px; height: 13px; }
+  .phone-card-sheet .game-card.face-card.unit-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) > .card-buttons { top: 0; bottom: auto !important; }
+}
+.phone-card-sheet .game-card.unit-card > .unit-name { display: none; }
+
+/* ==== Commissioning on a hex card (app.js renderInspector; rules #building), shared interface: the
+   card's actions open with "Commission" and one button per ship, the unit's symbol and name, then
+   its price. ==== */
+#context-actions .commission-group { display: grid; gap: 6px; }
+#context-actions .commission-title { color: #8a6a1f; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+body.background-stars #context-actions .commission-title { color: var(--gold); }
+#context-actions .commission-unit { display: flex; align-items: center; gap: 8px; }
+#context-actions .commission-unit > span:first-of-type { margin-right: auto; font-weight: 800; }
+#context-actions .commission-unit > .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }

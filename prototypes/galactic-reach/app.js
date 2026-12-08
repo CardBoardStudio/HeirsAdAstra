@@ -157,6 +157,8 @@ function createGalacticReach(options = {}) {
   const BOARD_ICON_NAMES = { settler: 'settler', explorer: 'explorer', fleet: 'fleet', colony: 'colony', harvester: 'harvester', starbase: 'shipyard' };
   const boardGlyph = (type, small = true) => icon(BOARD_ICON_NAMES[type], { small, className: 'board-glyph' });
   const BOARD_ICONS = Object.fromEntries(Object.keys(BOARD_ICON_NAMES).map(type => [type, boardGlyph(type)]));
+  // The cards a unit's commission brings (rules #building): each names its unit in your hand.
+  const UNIT_CARDS = { colonize: 'settler', probe: 'explorer', excavate: 'explorer' };
   // A relic site on the map and in the reports: Excavate's diamond.
   const RELIC_ICON = icon('excavate');
   // Prestige beside a number ("30★" in the rules' shorthand): the Prestige symbol, named for screen readers.
@@ -5795,8 +5797,21 @@ function createGalacticReach(options = {}) {
       }
       if (state.actionMode==='construct' && planet) {
         if (canBuildStructureAt(ME,key)) Object.keys(STRUCTURES).filter(kind=>canBuildStructureAt(ME,key,kind)).forEach(kind=>actions.appendChild(buildButton(`Build ${STRUCTURES[kind].name}`,kind)));
-        if (canLaunchExplorer(ME,key)) actions.appendChild(buildButton('Commission Explorer + Probe / Excavate','explorer'));
-        if (planet.upgrade==='starbase') Object.keys(SHIP_STATS).filter(kind=>kind!=='explorer').forEach(kind=>actions.appendChild(buildButton(`Commission ${SHIP_STATS[kind].name}${kind==='settler'?' + Colonize':''}`,kind)));
+        // Commissioning heads the hex card (rules #building): "Commission", then one button per
+        // ship, named for the unit with its symbol and price; the card it brings is in its name.
+        const ships=['settler','explorer','fleet'].filter(kind=>kind==='explorer'?canLaunchExplorer(ME,key):planet.upgrade==='starbase');
+        if (ships.length) {
+          const group=document.createElement('div'); group.className='commission-group'; group.setAttribute('role','group'); group.setAttribute('aria-label','Commission');
+          const title=document.createElement('strong'); title.className='commission-title'; title.textContent='Commission'; title.setAttribute('aria-hidden','true'); group.appendChild(title);
+          for (const kind of ships) {
+            const button=buildButton(SHIP_STATS[kind].name,kind); button.classList.add('commission-unit');
+            const cost=constructionCost(ME,key,kind,discount), price=RESOURCES.filter(r=>cost?.[r]).map(r=>`${cost[r]} ${RESOURCE_NAMES[r]}`).join(', ');
+            button.setAttribute('aria-label',`Commission ${SHIP_STATS[kind].name}${kind==='settler'?' + Colonize':kind==='explorer'?' + Probe / Excavate':''}: ${price||'free'}`);
+            button.insertAdjacentHTML('afterbegin',boardGlyph(kind,false));
+            group.appendChild(button);
+          }
+          if (typeof actions.prepend==='function') actions.prepend(group); else actions.appendChild(group);
+        }
       }
 
       if (state.actionMode==='colonize' && planet) {
@@ -5934,13 +5949,18 @@ function createGalacticReach(options = {}) {
     const gainTab=gain?RESOURCES.filter(r=>gain[r]).map(r=>` tab-${r}`).join(''):'';
     const convertCorner=!gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`
       :location==='hand'?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (not now)" title="Convert to ${gainText} (not now)">${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
-    const textButtons=location!=='hand'?'':`${canOrder&&!iconOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyExchange?'Use 2:1':card.key==='probe'?'Probe':'Use order'}</button>`:''}${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canOrder&&card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
+    const textButtons=location!=='hand'?'':`${canOrder&&!iconOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyExchange?'Use 2:1':card.key==='probe'?'Probe':card.key==='excavate'?'Excavate':'Use order'}</button>`:''}${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canOrder&&card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
     // The card itself is its face (rules #card-face). In the hand a resting card shows only its corner
     // buttons (its picture where it has no symbols); raising it shows the face, corners and all.
     const name=`${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}`;
     const said=`${definition.text}${card.upgraded?` ${starterLevel(card)===3?'III':'II'}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:''}`;
     const inHand=location==='hand';
-    return `<article class="game-card face-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}${parts.length?' has-symbols':''}${gain?' has-corner-dots':''}${textButtons?' has-buttons':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${inHand&&definition.order?` data-order="${definition.order}"`:''}>${inHand?effectCorner+convertCorner:''}<span class="card-name sr-only">${name}</span><span class="card-said sr-only">${esc(said)}</span>${cardFace(definition,card,{hidden:true})}${textButtons?`<div class="card-buttons">${textButtons}</div>`:''}</article>`;
+    // A unit's card (Colonize for a Settler, Probe / Excavate and Excavate for an Explorer) names its
+    // unit in the hand, with the unit's symbol, and keeps its order buttons on top, where a resting
+    // card shows them (rules #card-corners): otherwise such a card shows little or nothing.
+    const unit=inHand?UNIT_CARDS[card.key]:null;
+    const unitName=unit?`<span class="unit-name" aria-hidden="true">${boardGlyph(unit,false)}<b>${SHIP_STATS[unit].name}</b></span>`:'';
+    return `<article class="game-card face-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}${parts.length?' has-symbols':''}${gain?' has-corner-dots':''}${textButtons?' has-buttons':''}${unit?' unit-card':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${inHand&&definition.order?` data-order="${definition.order}"`:''}${unit?` data-unit="${unit}"`:''}>${inHand?effectCorner+convertCorner:''}${unitName}<span class="card-name sr-only">${name}${unit?` (${SHIP_STATS[unit].name})`:''}</span><span class="card-said sr-only">${esc(said)}</span>${cardFace(definition,card,{hidden:true})}${textButtons?`<div class="card-buttons">${textButtons}</div>`:''}</article>`;
 
   }
 
@@ -7590,7 +7610,8 @@ function createGalacticReach(options = {}) {
   // use all of it. The strip of map it leaves is wide enough for a guidance note (SHEET_NOTE_ROOM
   // window pixels) unless that would shrink the cards below SHEET_CARD_MIN units; then the note
   // narrows to the strip (--sheet-note-w, at least 200 pixels) rather than lie over the cards.
-  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_NOTE_ROOM = 350, SHEET_CARD_MIN = 128;
+  // SHEET_TIER: the strip above each market row for its tier's name (Expensive, Moderate, Cheap).
+  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 18, SHEET_NOTE_ROOM = 350, SHEET_CARD_MIN = 128;
   function fitMarketSheet(tableW, height) {
     const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
     const left = parseFloat(style.getPropertyValue('--left-w')) || 250, side = parseFloat(style.paddingRight) || 16, gapX = parseFloat(style.columnGap) || 14;
@@ -7604,7 +7625,7 @@ function createGalacticReach(options = {}) {
     const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((shell.getBoundingClientRect().right - card.left) / zoom) - side + gapX) : 0;
     root.style.setProperty('--sheet-right', `${reserve}px`);
     const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP;
-    let cardH = Math.floor((height - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
+    let cardH = Math.floor((height - 2 * SHEET_PAD - 2 * SHEET_GAP - 3 * SHEET_TIER) / 3), cardW = Math.floor(cardH * 63 / 88);
     const withNote = Math.floor((room - SHEET_NOTE_ROOM / zoom - frame) / 5), widest = Math.floor((room - frame) / 5);
     const fitW = Math.min(cardW, widest, Math.max(withNote, SHEET_CARD_MIN));
     if (fitW < cardW) { cardW = fitW; cardH = Math.floor(cardW * 88 / 63); }
@@ -7614,6 +7635,7 @@ function createGalacticReach(options = {}) {
     root.style.setProperty('--card-w', `${cardW}px`);
     root.style.setProperty('--card-gap', `${SHEET_GAP}px`);
     root.style.setProperty('--sheet-pad', `${SHEET_PAD}px`);
+    root.style.setProperty('--tier-h', `${SHEET_TIER}px`);
     root.style.setProperty('--sheet-split', `${SHEET_SPLIT}px`);
     root.style.setProperty('--sheet-w', `${5 * cardW + 3 * SHEET_GAP + SHEET_SPLIT + 2 * SHEET_PAD}px`);
   }
