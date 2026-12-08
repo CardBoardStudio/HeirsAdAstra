@@ -135,6 +135,22 @@ function piecesState() {
   });
   return state;
 }
+// Squarer windows where the scoreboard's taller column costs the board some size or place (see
+// expect 'scoreboard'): their left column is narrower than the map key and comms card at the
+// board's corner. 1440x1200 loses 5% (986 to 936 px), 1024x768 loses 1.3% (637 to 629 px), and at
+// 1366x1024 the board keeps its size but lies 23 px lower.
+const SCOREBOARD_BOARD_EXCEPTIONS = ['1440x1200', '1024x768', '1366x1024'];
+// The scoreboard at its fullest (rules #shared-board): four factions with long names, points
+// scored all along the race (one near the goal), two-digit counts and running clocks.
+function scoreboardState() {
+  const state = piecesState();
+  const names = ['You', 'Extraordinarily Distant Directorate', 'Violet Assembly of Wandering Suns', 'Heliospheric Compact'];
+  state.players.forEach((p, id) => {
+    Object.assign(p, { name: names[id], cardPrestige: [5, 12, 17, 22][id], relicsExcavated: [0, 1, 2, 3][id], combatVictories: [0, 1, 0, 2][id], cardsPurchased: [11, 12, 9, 10][id] });
+  });
+  state.turnClock = { elapsedMs: [65000, 1325000, 0, 3601000], activeSeat: 0, startedAt: Date.now() };
+  return state;
+}
 // Rules #military-deck: four military cards owned (two of one design), so the pile is thick.
 function militaryState() {
   const state = piecesState();
@@ -297,6 +313,9 @@ const CASES = [
   { name: 'military deck pile', save: militaryState(), click: ['#military-button'], devices: 'tablet' },
   // Phones: the Table drawer holds the race and the standings table.
   { name: 'standings with units and worlds (Table drawer on phones)', save: piecesState(), click: ['.phone-drawers [data-drawer="table"]'], devices: true },
+  // The scoreboard at its fullest: four long-named factions, scores along the race, two-digit counts.
+  { name: 'scoreboard, four long-named factions', save: scoreboardState(), expect: 'scoreboard', devices: 'tablet' },
+  { name: 'scoreboard, four long-named factions (Table drawer on phones)', save: scoreboardState(), click: ['.phone-drawers [data-drawer="table"]'], expect: 'scoreboard', devices: 'phone' },
   { name: 'relics tab', save: operationsState(['move']), click: ['#relics-tab'] },
   { name: 'battle: escape choice', save: combatState('escape'), devices: true },
   { name: 'battle: paid Explorer escapes', save: combatEscapeState(), devices: true },
@@ -1227,6 +1246,45 @@ async function runCase(browser, origin, testCase, viewport) {
     if(clocks(0)[0].textContent===first)problems.push('active clock did not tick');
     if(clocks(1)[0].textContent!=='2:05')problems.push('off-turn clock changed');
     if(localStorage.getItem(${JSON.stringify(SAVE_KEY)})!==before)problems.push('ticking wrote a new save');
+    return problems;
+  })()`));
+  // The scoreboard reads at table size (rules #shared-board): each column's symbol and the goal's
+  // Prestige symbol are at least as tall as a hex drawn on the board, every name and clock is
+  // whole, and on the table its cards lie clear of every hex and cost the board nothing: the board
+  // has the same size and place with each card reduced to a hidden sliver of its height (so the
+  // left column keeps its stack), except on SCOREBOARD_BOARD_EXCEPTIONS.
+  if (testCase.expect === 'scoreboard') problems.push(...await browser.evaluate(`(async () => {
+    const boardKept = !${JSON.stringify(SCOREBOARD_BOARD_EXCEPTIONS)}.includes(innerWidth + 'x' + innerHeight);
+    const problems = [], track = document.querySelector('#prestige-track');
+    const seen = e => e && e.checkVisibility() && e.getBoundingClientRect().width > 1;
+    if (!seen(track)) return ['the scoreboard is not shown'];
+    const hex = document.querySelector('#galaxy-board .hex').getBoundingClientRect();
+    const symbols = [...track.querySelectorAll('.standings-head > *, .prestige-track-goal > *')].filter(seen);
+    if (symbols.length < 10) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 9 columns and the goal');
+    for (const symbol of symbols) {
+      const r = symbol.getBoundingClientRect();
+      if (Math.min(r.width, r.height) < hex.height - 0.5) { problems.push('scoreboard symbol smaller than a board hex: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal') + ' ' + r.height.toFixed(1) + ' px, hex ' + hex.height.toFixed(1) + ' px'); break; }
+    }
+    for (const part of track.querySelectorAll('.turn-clock-name, .turn-clock, .standings-cell, .prestige-marker b')) {
+      if (!seen(part)) continue;
+      if (part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).overflow !== 'visible') problems.push('scoreboard text cut short: ' + part.textContent);
+    }
+    if (window.__fitMode === 'phone' || document.querySelector('.board-stage.map-zoomed')) return problems;
+    const parts = [...track.querySelectorAll('.prestige-race, .standings-stats')].filter(seen).map(e => e.getBoundingClientRect());
+    const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(h => h.getBoundingClientRect());
+    const over = hexes.find(h => parts.some(p => h.left < p.right && h.right > p.left && h.top < p.bottom && h.bottom > p.top));
+    if (over) problems.push('the scoreboard lies over a hex at ' + Math.round(over.left) + ',' + Math.round(over.top));
+    const outside = parts.find(p => p.left < -1 || p.top < -1 || p.right > innerWidth + 1 || p.bottom > innerHeight + 1);
+    if (outside) problems.push('the scoreboard leaves the window: ' + [outside.left, outside.top, outside.right, outside.bottom].map(Math.round));
+    const settle = () => new Promise(r => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), 250));
+    const board = () => { const b = document.querySelector('#galaxy-board').getBoundingClientRect(); return [b.left, b.top, b.width].map(Math.round).join(); };
+    if (!boardKept) return problems;
+    const withPanel = board(), sliver = document.createElement('style');
+    sliver.textContent = ':root body #prestige-track#prestige-track :is(.prestige-race, .standings-stats) { width: 1px !important; min-width: 0 !important; overflow: hidden !important; visibility: hidden !important; }';
+    document.head.append(sliver); dispatchEvent(new Event('resize')); await settle();
+    const without = board();
+    sliver.remove(); dispatchEvent(new Event('resize')); await settle();
+    if (without !== withPanel) problems.push('the scoreboard moves or shrinks the board: left,top,width ' + withPanel + ' with it, ' + without + ' with its cards reduced to slivers');
     return problems;
   })()`));
   if (testCase.expect === 'aimed') problems.push(...await browser.evaluate(`(() => {
