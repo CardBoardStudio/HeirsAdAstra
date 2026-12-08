@@ -383,3 +383,7 @@ body.background-stars .phone-drawers [data-supply="relics"] { display: none !imp
   :root body:not(.background-stars)[data-drawer="supply"] #market-panel:not([hidden]) { width: calc(100vw - var(--rail) - var(--safe-r) - var(--note-gap) - 162px) !important; }
   :root body:not(.background-stars)[data-drawer="supply"] #market-panel .market-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+@media (max-height: 599px) and (orientation: landscape) {
+  body:not(.background-stars) .phone-drawers [data-drawer="comms"] { order: 1; }
+}

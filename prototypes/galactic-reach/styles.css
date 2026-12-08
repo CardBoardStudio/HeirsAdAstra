@@ -4875,3 +4875,19 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 #context-actions .commission-unit { display: flex; align-items: center; gap: 8px; }
 #context-actions .commission-unit > span:first-of-type { margin-right: auto; font-weight: 800; }
 #context-actions .commission-unit > .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* Willem's Comms feed opens from the left edge, beside Trade. */
+#open-comms { display: none; }
+@media (min-width: 600px) and (min-height: 600px) {
+  body.comms-tab-ready:not(.background-stars) #open-comms {
+    display: flex; top: calc(var(--trade-top, 50%) + 82px); left: 0;
+    background: #192b44; border-color: #6682a9; color: #d4e6ff;
+  }
+  body.comms-tab-ready:not(.background-stars) .log-panel:not(.open) { display: none !important; }
+  body.comms-tab-ready:not(.background-stars) .log-panel.open {
+    position: fixed !important; inset: auto auto 12px 30px !important; margin: 0 !important;
+    width: min(340px, calc(100vw - 48px)); height: min(390px, 65dvh);
+    max-height: none !important; z-index: 59 !important;
+  }
+  body.comms-tab-ready:not(.background-stars) #map-legend-corner { margin-left: 10px !important; }
+}
