@@ -5405,11 +5405,21 @@ function createGalacticReach(options = {}) {
       harvester: owned.filter(planet => planet.upgrade === 'harvester').length, starbase: owned.filter(planet => planet.upgrade === 'starbase').length,
       relics: excavatedRelicCount(id), cards: state.players[id].cardsPurchased || 0 };
   }
-  // Where nine columns of symbols do not fit beside the board, the table wraps into two bands of
-  // five and four columns (see fitMap), each a table of its own with a row per faction.
-  let scoreboardLayout = 'nine';
+  // The shared interface's score card shows only where each faction's Prestige comes from (rules
+  // #victory), one column per source; Max's UI keeps the public counts above.
+  const SCORE_SOURCE_COLUMNS = [
+    ['colonies', 'Prestige from Colonies', 'Prestige from Colonies: 3 for each Colony', () => BOARD_ICONS.colony],
+    ['relics', 'Prestige from relics', 'Prestige from excavated relics: 2 for each relic', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
+    ['combat', 'Prestige from battles', `Prestige from battles: ${COMBAT_VICTORY_PRESTIGE} for each qualifying victory`, () => VOCAB_ICONS.hit],
+    ['cards', 'Prestige from cards', 'Prestige that cards awarded', () => VOCAB_ICONS.draw],
+  ];
+  // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
+  // fitMap), each a table of its own with a row per faction.
+  let scoreboardLayout = 'row';
   const STANDINGS_BANDS = [STANDINGS_COLUMNS.slice(0, 5), STANDINGS_COLUMNS.slice(5)];
+  const SCORE_SOURCE_BANDS = [SCORE_SOURCE_COLUMNS.slice(0, 2), SCORE_SOURCE_COLUMNS.slice(2)];
   function standingsTable(tag) {
+    if (!globalThis.document?.body?.classList?.contains('background-stars')) return scoreSourcesTable(tag);
     const rows = state.players.map((player, id) => [player, id, standingsRow(id)]);
     const band = (columns, clocks) => {
       const head = columns.map(([key, label, help, icon]) => `<span role="columnheader" class="standings-head" data-col="${key}" title="${esc(help)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
@@ -5418,6 +5428,18 @@ function createGalacticReach(options = {}) {
     };
     if (scoreboardLayout.endsWith('bands')) return `<div class="standings-stats" data-bands="2">${STANDINGS_BANDS.map((columns, i) => `<div class="standings-band" role="table" aria-label="Standings ${i + 1} of 2: ${esc(columns.map(([, label]) => label.toLowerCase()).join(', '))} per faction" style="--stat-cols:${columns.length}">${band(columns, i === 0)}</div>`).join('')}</div>`;
     return `<div class="standings-stats" role="table" aria-label="Standings: units, worlds, relics and cards bought per faction" style="--stat-cols:${STANDINGS_COLUMNS.length}">${band(STANDINGS_COLUMNS, true)}</div>`;
+  }
+  // The score card's table: a row per faction, its Prestige from each source (prestigeBreakdown).
+  function scoreSourcesTable(tag) {
+    const rows = state.players.map((player, id) => [player, id, prestigeBreakdown(id)]);
+    const band = (columns, clocks) => {
+      const head = columns.map(([key, label, help, icon]) => `<span role="columnheader" class="standings-head" data-col="${key}" title="${esc(help)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
+      const body = rows.map(([player, id, points]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => `<span role="cell" class="standings-cell${points[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${points[key]} ${esc(label)}">${points[key]}</span>`).join('')}</div>`).join('');
+      return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
+    };
+    const name = columns => columns.map(([, label]) => label.replace(/^Prestige from /, '').toLowerCase()).join(', ');
+    if (scoreboardLayout.endsWith('bands')) return `<div class="standings-stats score-sources" data-bands="2">${SCORE_SOURCE_BANDS.map((columns, i) => `<div class="standings-band" role="table" aria-label="Prestige by source ${i + 1} of 2: ${esc(name(columns))} per faction" style="--stat-cols:${columns.length}">${band(columns, i === 0)}</div>`).join('')}</div>`;
+    return `<div class="standings-stats score-sources" role="table" aria-label="Prestige by source: ${esc(name(SCORE_SOURCE_COLUMNS))} per faction" style="--stat-cols:${SCORE_SOURCE_COLUMNS.length}">${band(SCORE_SOURCE_COLUMNS, true)}</div>`;
   }
 
   // The race to the Prestige goal: one lane per faction, in seat order, so every marker sits exactly
@@ -7364,14 +7386,15 @@ function createGalacticReach(options = {}) {
     const box = $('#resource-grid.resource-card')?.getBoundingClientRect?.();
     return box?.width ? box : null;
   }
-  // The scoreboard reads at table size (rules #shared-board): each of its symbols, the count
-  // columns' and the goal's, is at least as tall as a board hex (--score-symbol, as the resource
-  // card's faces are). On the table it lies clear of the board and never costs it any size or
-  // place (fitMap), in the first layout that does: the nine count columns in one row where they
-  // fit beside the board, else two bands of five and four; where neither fits under the race (a
-  // window squarer than 16:10), the counts lie at the foot of the left column, above your piles
-  // ('corner-', see stackLeft). Max's UI keeps its own scoreboard.
-  const SCOREBOARD_LAYOUTS = ['nine', 'bands', 'corner-nine', 'corner-bands'];
+  // The scoreboard reads at table size (rules #shared-board): each of its symbols, the columns'
+  // (where each faction's Prestige comes from) and the goal's, is at least as tall as a board hex
+  // (--score-symbol, as the resource card's faces are). On the table it lies clear of the board and
+  // never costs it any size or place (fitMap), in the first layout that does: the sources beside
+  // the race, each faction's points level with its lane, where the board's corner leaves room (the
+  // left column keeps the most height); else the columns in one row above the race, else two bands
+  // of two; where none fits (a window squarer than 16:10), the table lies at the foot of the left
+  // column, above your piles ('corner-', see stackLeft). Max's UI keeps its own scoreboard.
+  const SCOREBOARD_LAYOUTS = ['side', 'row', 'bands', 'corner-row', 'corner-bands'];
   let scoreboardFit = null;
   function setScoreboard(layout, symbol) {
     // Unchanged values are left alone: each write restyles the whole table.

@@ -4645,14 +4645,15 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
 body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-card) > .corner-button:disabled > .corner-label { opacity: .55; }
 
 /* ==== The scoreboard at reading size (rules #shared-board), the shared interface. Each symbol, the
-   nine count columns' and the goal's, is at least as tall as a board hex (--score-symbol, set by
-   app.js fitMap / fitScoreboardOffTable), and the names, clocks, counts and race scale with it.
-   Two cards: the race (the goal above the names, each name with its clock, then its lane) and the
-   counts. On the table the panel lies clear of the board's corner and never moves or shrinks it:
-   with nine columns in one row the counts card is on top, where the corner is widest; where nine
-   do not fit (data-scoreboard="bands") the race is on top and the counts wrap into two bands of
-   five and four. On a portrait table the two cards lie side by side above the board. Max's UI
-   keeps its own scoreboard. ==== */
+   source columns' and the goal's, is at least as tall as a board hex (--score-symbol, set by
+   app.js fitMap / fitScoreboardOffTable), and the names, clocks, points and race scale with it.
+   Two cards: the race (the goal above the names, each name with its clock, then its lane) and
+   where each faction's Prestige comes from (Colonies, relics, battles, cards). On the table the
+   panel lies clear of the board's corner and never moves or shrinks it: with the sources in one
+   row (data-scoreboard="row") their card is on top, where the corner is widest; where they do not
+   fit (data-scoreboard="bands") the race is on top and the sources wrap into two bands of two. On
+   a portrait table the two cards lie side by side above the board. Max's UI keeps its own
+   scoreboard. ==== */
 .prestige-race { display: contents; }
 @media (min-width: 600px) and (min-height: 600px) {
   :root body:not(.background-stars) #prestige-track {
@@ -4671,7 +4672,9 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
     position: relative !important; inset: auto !important; box-sizing: border-box; padding: 6px 8px !important; border-radius: 8px;
     background: linear-gradient(170deg, #1f3944, #142a35); box-shadow: inset 0 0 0 2px #c2a76b55, 0 1px 0 #2a3f47, 0 2px 0 #142227, 0 10px 16px -4px #000a;
   }
-  :root[data-scoreboard="nine"] body:not(.background-stars) #prestige-track .standings-stats { order: -1; }
+  :root[data-scoreboard="row"] body:not(.background-stars) #prestige-track .standings-stats { order: -1; }
+  /* Beside the race, its rows level with the lanes (the same head and row heights). */
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track { flex-direction: row; align-items: stretch; }
   /* Fitting the map with no scoreboard at all, the reference its layouts must keep (fitMap). */
   :root[data-scoreboard="none"] body:not(.background-stars) #prestige-track { display: none !important; }
   /* At the column's foot (stackLeft places it, --score-corner-top) the counts leave the stack. */
@@ -4709,7 +4712,7 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
   :root body:not(.background-stars) #prestige-track .prestige-marker { font-size: var(--fs) !important; transform: translate(calc(var(--lane-h) * -.45), -50%) !important; }
   :root body:not(.background-stars) #prestige-track .prestige-lane.flip .prestige-marker { transform: translate(calc(100% * -1 + var(--lane-h) * .45), -50%) !important; }
   :root body:not(.background-stars) #prestige-track .prestige-marker b { min-width: calc(var(--lane-h) - 2px) !important; height: calc(var(--lane-h) - 2px) !important; border-radius: var(--lane-h) !important; font-size: calc(var(--fs) * .85) !important; }
-  /* The counts: one column per symbol, a row per faction in the race's order, each led by its
+  /* The sources: one column per symbol, a row per faction in the race's order, each led by its
      colour (its name is the row header for screen readers). */
   :root body:not(.background-stars) #prestige-track .standings-stats { display: flex !important; flex-direction: column; gap: 8px; width: max-content !important; left: auto !important; top: auto !important; }
   :root body:not(.background-stars) #prestige-track :is(.standings-stats:not([data-bands]), .standings-band) {
