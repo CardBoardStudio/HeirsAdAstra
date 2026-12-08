@@ -839,7 +839,20 @@ async fn an_approved_phone_watches_another_seat_read_only() {
     .await;
     assert_eq!(started.0, StatusCode::OK, "{}", started.2);
 
-    let host_view = view(&app, &id, &host_phone).await.2;
+    // Seating is random, so an AI rival may open. Its moves would advance the
+    // table during this test; wait until a person is to move, when no rival can.
+    let mut host_view = view(&app, &id, &host_phone).await.2;
+    for _ in 0..200 {
+        if host_view["seats"][host_view["active"].as_u64().unwrap() as usize]["human"] == true {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        host_view = view(&app, &id, &host_phone).await.2;
+    }
+    assert_eq!(
+        host_view["seats"][host_view["active"].as_u64().unwrap() as usize]["human"],
+        true
+    );
     let ada_view = view(&app, &id, &ada).await.2;
     let (hs, ads) = (
         host_view["seat"].as_u64().unwrap(),
@@ -886,8 +899,12 @@ async fn an_approved_phone_watches_another_seat_read_only() {
     )
     .await;
     assert!(!denied.0.is_success(), "{}", denied.2);
+    // The command carried the current seq, so it was refused for the seat, and
+    // the table is exactly as it was.
+    let after = view(&app, &id, &host_phone).await.2;
+    assert_eq!(after["seq"], host_view["seq"]);
     assert_eq!(
-        view(&app, &id, &host_phone).await.2["seq"],
-        host_view["seq"]
+        without_clock(after)["state"],
+        without_clock(host_view)["state"]
     );
 }
