@@ -46,19 +46,24 @@
 .card-face .cf-convert { flex: none; display: grid; place-items: center; width: calc(6 * var(--mm)); height: calc(6 * var(--mm)); border-radius: calc(1.2 * var(--mm)); color: var(--face-ink); }
 .card-face .cf-convert svg { width: calc(4.8 * var(--mm)); height: calc(4.8 * var(--mm)); }
 .card-face .cf-type { font: 600 calc(2.3 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--face-mute); white-space: nowrap; }
-:is(.card-face, .pile-place) .cf-price { display: flex; flex: none; gap: calc(1 * var(--mm)); padding: 0 calc(.8 * var(--mm)) calc(.8 * var(--mm)) 0; }
+/* A count reads at a glance beside its disc: its numeral is 3.8 mm, as tall as the disc's symbol is
+   wide less a margin, on a 4.6 mm badge over the disc's lower right corner. The discs stand 2.2 mm
+   apart so a badge never covers the next disc. */
+:is(.card-face, .pile-place) .cf-price { display: flex; flex: none; gap: calc(2.2 * var(--mm)); padding: 0 calc(1.5 * var(--mm)) calc(1.5 * var(--mm)) 0; }
 :is(.card-face, .pile-place) .cf-disc { position: relative; display: grid; place-items: center; width: calc(6 * var(--mm)); height: calc(6 * var(--mm)); border-radius: 50%; color: var(--face-ink); }
 .card-face .cf-disc svg { width: calc(4.5 * var(--mm)); height: calc(4.5 * var(--mm)); }
-:is(.card-face, .pile-place) .cf-count { position: absolute; right: calc(-.8 * var(--mm)); bottom: calc(-.8 * var(--mm)); display: grid; place-items: center; width: calc(3 * var(--mm)); height: calc(3 * var(--mm));
-  border-radius: 50%; background: var(--face-light); color: var(--face-ink); font: 700 calc(2.6 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+:is(.card-face, .pile-place) .cf-count { position: absolute; right: calc(-1.5 * var(--mm)); bottom: calc(-1.5 * var(--mm)); display: grid; place-items: center; box-sizing: border-box; min-width: calc(4.6 * var(--mm)); height: calc(4.6 * var(--mm)); padding: 0 calc(.6 * var(--mm));
+  border-radius: calc(2.3 * var(--mm)); background: var(--face-light, #fbf4e2); box-shadow: 0 0 0 calc(.35 * var(--mm)) var(--face-ink, #14202a); color: var(--face-ink, #14202a); font: 800 calc(3.8 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
 .card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).matter { background: var(--matter); }
 .card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).energy { background: var(--energy); }
 .card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).biomass { background: var(--biomass); }
 .card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).data { background: var(--data); }
-/* A market price you cannot pay yet: a faded disc where you hold too little, a padlock where the
-   price is above that resource's limit (the same marks the market drew before). */
-.card-face .cf-disc.short { opacity: .55; }
-.card-face .cf-disc.locked { opacity: .55; outline: calc(.4 * var(--mm)) dashed var(--face-light); outline-offset: calc(.3 * var(--mm)); }
+/* A market price you cannot pay yet: a faded disc where you hold too little, a dashed ring as well
+   where the price is above that resource's limit. The disc's colour and symbol fade (a shade over
+   its colour); its count stays as clear as any other. */
+.card-face .cf-disc:is(.short, .locked) { box-shadow: inset 0 0 0 calc(3 * var(--mm)) #16272b8c; }
+.card-face .cf-disc:is(.short, .locked) > svg { opacity: .55; }
+.card-face .cf-disc.locked { outline: calc(.4 * var(--mm)) dashed color-mix(in srgb, var(--face-light) 60%, transparent); outline-offset: calc(.3 * var(--mm)); }
 /* The frame in the card type's colour. */
 .card-face .cf-frame { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 var(--mm) var(--face-accent); pointer-events: none; }
 

@@ -5415,8 +5415,10 @@ function createGalacticReach(options = {}) {
     ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw],
   ];
   // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
-  // fitMap), each a table of its own with a row per faction.
+  // fitMap), each a table of its own with a row per faction. The layouts that hold the sources in the
+  // race's card (renderScoreboard) are SCORE_ONE_CARD.
   let scoreboardLayout = 'row';
+  const SCORE_ONE_CARD = ['side', 'stack'];
   const STANDINGS_BANDS = [STANDINGS_COLUMNS.slice(0, 5), STANDINGS_COLUMNS.slice(5)];
   const SCORE_SOURCE_BANDS = [SCORE_SOURCE_COLUMNS.slice(0, 2), SCORE_SOURCE_COLUMNS.slice(2)];
   function standingsTable(tag) {
@@ -5464,7 +5466,13 @@ function createGalacticReach(options = {}) {
     // Each lane starts with its faction's name (the first word; the full name on hover and in the
     // standings table's row header for screen readers).
     const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${turnClockMarkup(id)}</button>`).join('');
-    $('#prestige-track').innerHTML = `<div class="prestige-race"><span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span><div class="prestige-names">${names}</div><div class="prestige-line">${ticks}${lanes}</div></div>${standingsTable(tag)}`;
+    // Each faction's row reads its name and clock, where its Prestige comes from, then its total on
+    // the race (rules #shared-board): in the layouts that allow it (SCORE_ONE_CARD) the sources lie
+    // in the race's own card, between the names and the lanes; elsewhere they are a card of their own.
+    const goal = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span>`, line = `<div class="prestige-line">${ticks}${lanes}</div>`, sources = standingsTable(tag);
+    $('#prestige-track').innerHTML = SCORE_ONE_CARD.includes(scoreboardLayout) && !globalThis.document?.body?.classList?.contains('background-stars')
+      ? `<div class="prestige-race">${goal}<div class="prestige-names">${names}</div>${sources}${line}</div>`
+      : `<div class="prestige-race">${goal}<div class="prestige-names">${names}</div>${line}</div>${sources}`;
     $('.app-shell')?.style.setProperty('--lanes', state.players.length);
     $$('[data-score-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.scorePlayer))));
     $$('[data-faction-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.factionPlayer))));
@@ -7418,12 +7426,14 @@ function createGalacticReach(options = {}) {
   }
   // The scoreboard's layout follows the board's hex size (--score-symbol, rules #shared-board).
   // Its icons leave a small gap in their slots. On the table it lies clear of the board and
-  // never costs it any size or place (fitMap), in the first layout that does: the sources beside
-  // the race, each faction's points level with its lane, where the board's corner leaves room (the
-  // left column keeps the most height); else the columns in one row above the race, else two bands
-  // of two; where none fits (a window squarer than 16:10), the table lies at the foot of the left
-  // column, above your piles ('corner-', see stackLeft). Max's UI keeps its own scoreboard.
-  const SCOREBOARD_LAYOUTS = ['side', 'row', 'bands', 'corner-row', 'corner-bands'];
+  // never costs it any size or place (fitMap), in the first layout that does. Each faction's
+  // sources come before its total on the race, level with its lane: in one card, each row its
+  // name and clock, its sources, then its lane, where the board's corner leaves room ('side'); else
+  // each name and clock on a line of its own above its sources and lane ('stack'); else the
+  // sources' card in one row above the race, else two bands of two above it; where none fits (a
+  // window squarer than 16:10), the sources' table lies at the foot of the left column, above your
+  // piles ('corner-', see stackLeft). Max's UI keeps its own scoreboard.
+  const SCOREBOARD_LAYOUTS = ['side', 'stack', 'row', 'bands', 'corner-row', 'corner-bands'];
   let scoreboardFit = null;
   function setScoreboard(layout, symbol) {
     // Unchanged values are left alone: each write restyles the whole table.
@@ -7434,13 +7444,14 @@ function createGalacticReach(options = {}) {
   }
   // Off the landscape table the board does not make room for the scoreboard: on a portrait table it
   // lies in the room above the board, its layout the first that keeps clear of every hex and the map
-  // tools; a phone's Table drawer is narrower than nine symbols, so it always shows two bands.
+  // tools; a phone's Table drawer is narrower than a name, the sources and a lane side by side, so it
+  // always shows each name on a line of its own ('stack').
   function fitScoreboardOffTable() {
     if (typeof document === 'undefined' || document.body?.classList?.contains('background-stars') || $('.board-stage.map-zoomed')) return;
     const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.();
     if (!hex?.height) return;
     const symbol = Math.ceil(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
-    if (!tableLayout()) { setScoreboard('bands', symbol); return; }
+    if (!tableLayout()) { setScoreboard('stack', symbol); return; }
     const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(h => h.getBoundingClientRect());
     const tools = [...document.querySelectorAll('.map-tools > :not([hidden]), #guide-switch')].map(e => e.getBoundingClientRect()).filter(r => r.width);
     const meets = (a, z) => a.left < z.right + 6 && a.right > z.left - 6 && a.top < z.bottom + 6 && a.bottom > z.top - 6;
