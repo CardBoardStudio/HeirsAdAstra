@@ -4699,7 +4699,7 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
    scoreboard. ==== */
 .prestige-race { display: contents; }
 body:not(.background-stars) #prestige-track {
-  --score-icon: calc(var(--sym) * .18);
+  --score-icon: calc(var(--sym) * .72);
   --gold: var(--table-panel-accent);
 }
 body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings-head) > * {

@@ -1262,7 +1262,7 @@ async function runCase(browser, origin, testCase, viewport) {
     if(localStorage.getItem(${JSON.stringify(SAVE_KEY)})!==before)problems.push('ticking wrote a new save');
     return problems;
   })()`));
-  // The scoreboard reads at table size (rules #shared-board): its icons fill 18% of their slots,
+  // The scoreboard reads at table size (rules #shared-board): its icons fill 72% of their slots,
   // every name and clock is
   // whole, and on the table its cards lie clear of every hex and cost the board nothing: the board
   // has the same size and place with each card reduced to a hidden sliver of its height (so the
@@ -1276,7 +1276,7 @@ async function runCase(browser, origin, testCase, viewport) {
     if (symbols.length < 5) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 4 Prestige sources and the goal');
     for (const symbol of symbols) {
       const r = symbol.getBoundingClientRect(), slot = symbol.parentElement.getBoundingClientRect();
-      if (Math.abs(Math.min(r.width, r.height) - .18 * slot.height) > 1) problems.push('scoreboard symbol should fill 18% of the slot height: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal'));
+      if (Math.abs(Math.min(r.width, r.height) - .72 * slot.height) > 1) problems.push('scoreboard symbol should fill 72% of the slot height: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal'));
     }
     for (const part of track.querySelectorAll('.turn-clock-name, .turn-clock, .standings-cell, .prestige-marker b')) {
       if (!seen(part)) continue;
