@@ -415,8 +415,8 @@
             <button class="console-tab" id="relics-tab" type="button" data-tab="relics" role="tab" aria-selected="false" aria-controls="relics-panel" tabindex="-1">Relics</button>
           </div>
         </div>
-        <!-- The market drawer (rules #shared-board): two handles on the table's right edge, Market
-             and Relics, each open and close its own card over the map. -->
+        <!-- The market drawer (rules #shared-board): two buttons under your resource card, Market and
+             Relics, each open and close its own card over the map from where they stand. -->
         <div class="market-sheet" aria-hidden="true"></div>
         <div class="market-handles" id="market-handles" hidden>
           <button class="market-handle" id="market-handle" type="button" aria-expanded="false" aria-controls="market-panel upgrade-group"><span>Market</span></button>
@@ -666,6 +666,19 @@
             </div>
             <div id="inspect-detail" class="scan-notes muted">Choose a planet or space hex to inspect fleets, control, and possible actions.</div>
             <div id="context-actions" class="context-actions"></div>
+          </div>
+          <span class="gr-coach-arrow" aria-hidden="true"></span>
+        </section>
+        <!-- A unit's or building's information (rules #shared-board): the same bubble, beside the piece
+             you point at on the map, or beside the Sector Scan when you choose the piece there (app.js pieceInfo). -->
+        <section class="gr-bubble piece-popover" id="piece-popover" popover="manual" role="dialog" aria-labelledby="piece-title">
+          <div class="scan-body">
+            <div class="panel-heading">
+              <div class="piece-head"><span id="piece-symbol" class="piece-symbol" aria-hidden="true"></span><div><h2 class="gr-coach-title" id="piece-title"></h2><span id="piece-owner" class="piece-owner"></span></div></div>
+              <button class="scan-close" id="close-piece-info" type="button" aria-label="Close" title="Close (Esc)"><span aria-hidden="true">×</span></button>
+            </div>
+            <div id="piece-prices" class="piece-prices"></div>
+            <p id="piece-text" class="piece-text"></p>
           </div>
           <span class="gr-coach-arrow" aria-hidden="true"></span>
         </section>

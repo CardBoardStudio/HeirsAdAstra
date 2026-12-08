@@ -4488,6 +4488,8 @@ body:not(.background-stars) {
   --map-fit-scale: .9;
   --card-label-w: 0px;
   --card-scale: 1.15;
+  --res-card-gap: 11.5px;
+  --res-card-pad: 9.2px;
   --turn-sun-size: clamp(76px, 12vmin, 124px);
 }
 /* Earlier dev revisions can still render their label inside the SVG. */
@@ -4533,7 +4535,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
    enlarges a whole face where there is room. Max's UI keeps its own mat. No red: a gain that
    would pass the limit stops at it. ==== */
 :root body:not(.background-stars) #resource-grid.resource-card {
-  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: 11.5px; --card-pad: 9.2px;
+  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: var(--res-card-gap, 11.5px); --card-pad: var(--res-card-pad, 9.2px);
   display: flex !important; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center !important;
   gap: var(--card-gap) !important; height: auto !important; min-height: 0; padding: var(--card-pad) !important; border-radius: 11.5px !important;
   grid-template-columns: none !important; grid-template-rows: none !important;
@@ -4580,8 +4582,8 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
   /* Your resources stand at the right edge of the map's column, the four faces one above another,
-     below the map tools and the Market button and above the turn's buttons; the card is just as tall
-     as its faces. The band keeps no room for a mat, so your hand is centred in it, as far from the
+     below the turn's star and above Guidance, Relics and Market and the turn's buttons; the card is
+     just as tall as its faces. The band keeps no room for a mat, so your hand is centred in it, as far from the
      piles on its left as from Convert all and the turn's buttons on its right (fitMap keeps every
      hex clear of the card and the hand; a map lying against the supply lies against the card). */
   /* With no mat in it the band need only hold the hand, the piles and the turn's buttons. */
@@ -4589,7 +4591,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
   :root body:not(.background-stars) #resource-grid.resource-card {
     grid-column: 2 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: center !important;
     flex-direction: column; flex-wrap: nowrap !important; width: max-content !important; height: auto !important;
-    margin: var(--card-top) 0 0 0 !important;
+    margin: var(--card-top) 0 calc(var(--tools-gap) + var(--tools-row)) 0 !important;
   }
   :root body:not(.background-stars) #hand-row {
     --hand-side: max(calc(52px + 3 * var(--pile-w) + 32px), calc(var(--tools-w) + var(--side-w) + 46px));
@@ -4602,8 +4604,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
   }
   /* The whole-card sheet takes the table's right side: the hand then lies in the room left of it,
      its fan centred there, so a raised card never covers it. */
-  /* (The sheet's tabs hang 30px off its left edge.) */
-  :root.market-drawer.market-full body:not(.background-stars) #hand-row { margin-right: max(var(--hand-side), calc(var(--sheet-w, 0px) + var(--sheet-right, 0px) + 30px + 14px)) !important; }
+  :root.market-drawer.market-full body:not(.background-stars) #hand-row { margin-right: max(var(--hand-side), calc(var(--sheet-w, 0px) + var(--sheet-right, 0px) + 14px)) !important; }
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   /* An upright table: the four faces in one line at the top of the comms row, across its two
@@ -4646,17 +4647,28 @@ body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: turn-
   body:not(.background-stars) .turn-star { transition: none; }
 }
 
+/* Willem's UI has no Map key or Zoom map: the key beside the map stays, and each unit and building
+   shows its own information (app.js pieceInfo). Max's UI keeps both buttons. */
+body:not(.background-stars) :is(#open-map-key, #map-zoom) { display: none !important; }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  /* The map tools in one row at the table's top right, the star at the corner; the Market button
-     lies under them (market-drawer.css) and your resources under it (--card-top). */
+  /* Your resources stand at the right below the star in the corner (--card-top), with one row of
+     buttons just below them: Guidance, then the supply's buttons (market-drawer.css). The card and
+     the row are centred as one group: the card keeps the row's height below it as margin, and the
+     row keeps the star's and the card's height above it, so both margin boxes are the same height
+     and centre at the same place. --res-card-h is the card's own height (#resource-grid.resource-card). */
   :root body:not(.background-stars) .app-shell {
-    --tools-row: max(32px, var(--card-symbol, 48px));
-    --handles-top: calc(6px + var(--tools-row) + 8px);
-    --card-top: calc(var(--handles-top) + 30px + 12px);
+    --card-top: calc(var(--turn-sun-size) / var(--table-zoom, 1));
+    --res-card-h: calc(4 * var(--card-face, 112px) * var(--card-scale, 1) + 3 * var(--res-card-gap) + 2 * var(--res-card-pad) + 2px * var(--card-scale, 1));
+    --tools-row: 30px; --tools-gap: 8px;
+    --handles-top: calc(var(--card-top) + var(--res-card-h) + var(--tools-gap));
   }
-  :root body:not(.background-stars) .map-tools { flex-direction: row !important; align-items: center !important; gap: 6px !important; margin-top: 6px !important; padding: 0 !important; min-height: var(--tools-row); }
-  :root body:not(.background-stars) .map-tools #guide-switch { position: static; }
-  :root body:not(.background-stars) .map-tools { margin-right: calc(var(--turn-sun-size) / var(--table-zoom, 1)) !important; }
+  :root body:not(.background-stars) .map-tools {
+    flex-direction: row !important; align-items: center !important; gap: 6px !important; padding: 0 !important;
+    grid-column: 2 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: center !important;
+    height: var(--tools-row); min-height: 0; box-sizing: border-box;
+    margin: var(--handles-top) calc(var(--handles-w, 130px) + 6px) 0 0 !important;
+  }
+  :root body:not(.background-stars) .map-tools #guide-switch { position: static; min-height: var(--tools-row); }
 }
 
 /* ==== A hand card's corner buttons say what they do (rulebook #card-corners): "Use order" under

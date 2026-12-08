@@ -2,8 +2,9 @@
    three rows and the Upgrades - is a drawer on the table's right edge, with two handles, Market and
    Relics. It never takes a column: whatever is open lies over the map, and the map never moves or
    resizes for it.
-   - closed (the default): only the two buttons show, in a row inside the play area under the map
-     tools (the gallery joins them while the market is open);
+   - closed (the default): only the two buttons show, in the row of buttons just below your
+     resources (the gallery joins them while the market is open). They stay there while their card
+     is open: the button that opened it closes it, marked with a cross;
    - full (Market, and your Buy turn): the market and the Upgrades as whole cards on a sheet laid
      over the map's right-hand side, ending short of your resources (--sheet-right);
    - relics (Relics, and choosing a relic for Excavate): the face-up relics as whole cards, with
@@ -17,28 +18,26 @@
 .market-handles[hidden], .market-sheet, .market-tier-labels { display: none; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  /* A row under the map tools at the top right of the map's column, inside the play area: the map
-     keeps no strip beside the supply for it. Market stays at the row's right end as the others join. */
+  /* The row just below your resources (styles.css: --handles-top, centred with the card as one
+     group), Market at its right end under the card's right edge, Relics and then the gallery before
+     it, Guidance at its left (the map tools, styles.css). The map keeps no strip beside the supply
+     for it. app.js (setupMarketDrawer) measures the row's width as --handles-w, which places Guidance. */
   :root.market-drawer .market-handles {
-    grid-column: 2; grid-row: 1 / 9; align-self: start; justify-self: end; z-index: 32;
+    grid-column: 2; grid-row: 1 / 9; align-self: center; justify-self: end; z-index: 32; box-sizing: border-box; height: var(--tools-row, 30px);
     display: flex; flex-direction: row-reverse; align-items: center; gap: 6px; margin: var(--handles-top, 52px) 0 0;
   }
-  :root.market-drawer:not(.market-full, .market-relics) .market-handles :is(.market-handle, .market-size) {
-    writing-mode: horizontal-tb; transform: none; min-width: 0; min-height: 30px; padding: 4px 12px;
+  :root.market-drawer .market-handles :is(.market-handle, .market-size) {
+    writing-mode: horizontal-tb; transform: none; min-width: 0; min-height: var(--tools-row, 30px); padding: 4px 12px;
     border: 1.5px solid var(--table-panel-edge); border-radius: 8px; font-size: 12.5px; letter-spacing: .02em;
     box-shadow: 0 2px 0 #0a1513, 0 6px 12px -4px #000a;
   }
-  :root.market-drawer:not(.market-full, .market-relics) .market-handles :is(.market-handle, .market-size) > span { rotate: none; }
-  :root.market-drawer.market-closed .market-handles { margin-right: calc(var(--turn-sun-size) / var(--table-zoom, 1)); }
+  :root.market-drawer .market-handles :is(.market-handle, .market-size) > span { rotate: none; }
   /* The turn prompt (for screen readers on the table) lies in the supply's column: with no column it
      must not run past the table, which would scale the whole table down (see fitTable). */
   :root.market-drawer.market-no-column .board-toolbar { overflow: clip; }
   /* Closed, the map is centred in the room it has, or as near the middle as its corners allow (see fitMap). */
   :root.market-drawer.market-no-column .board-map-region { place-items: start !important; }
   :root.market-drawer.market-no-column .board-map-region > .galaxy-board { justify-self: start !important; margin-left: var(--map-left, 0px) !important; }
-  /* An open card keeps its buttons on its left edge, over the map. */
-  :root.market-drawer.market-full .market-handles { grid-column: 2 / 4; align-self: center; justify-self: end; flex-direction: column; align-items: flex-end; gap: 8px; margin: 0 calc(var(--sheet-w) + var(--sheet-right, 0px)) 0 0; }
-  :root.market-drawer.market-relics .market-handles { grid-column: 2 / 4; align-self: start; justify-self: end; flex-direction: column; align-items: flex-end; gap: 8px; margin: var(--handles-top, 52px) calc(var(--relics-w) + var(--sheet-right, 0px)) 0 0; }
 }
 /* Upright: the handle on the table's right edge in the map's empty upper-right corner, under the map tools. */
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
@@ -75,6 +74,8 @@
   :root.market-drawer :is(.market-handle, .market-size):hover { color: var(--gold); }
   :root.market-drawer :is(.market-handle, .market-size):focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   :root.market-drawer .market-handle[aria-expanded="true"] { color: var(--gold); border-color: var(--gold); }
+  /* The open card's button closes it where it opened it: a cross before its name says so. */
+  :root.market-drawer .market-handle[aria-expanded="true"] > span::before { content: '×'; margin-inline-end: .35em; font-size: 1.3em; line-height: 0; vertical-align: -.08em; }
   /* Your Buy turn: the handle says so until you close the market. */
   :root.market-drawer body.my-turn .market-handle[data-buying="true"][aria-expanded="false"] { border-color: var(--gold); box-shadow: -2px 3px 0 #0a1513, 0 0 12px #f2c94c80; }
 
