@@ -4885,7 +4885,7 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
   }
   body.comms-tab-ready:not(.background-stars) .log-panel:not(.open) { display: none !important; }
   body.comms-tab-ready:not(.background-stars) .log-panel.open {
-    position: fixed !important; inset: auto auto 12px 30px !important; margin: 0 !important;
+    position: fixed !important; inset: 84px auto auto 30px !important; margin: 0 !important;
     width: min(340px, calc(100vw - 48px)); height: min(390px, 65dvh);
     max-height: none !important; z-index: 59 !important;
   }
