@@ -666,6 +666,13 @@ const MEASURE = `(() => {
     const blocked = [0.06, 0.5, 0.94].map(f => [r.left + r.width * f, y]).find(([x]) => { const hit = document.elementFromPoint(x, y); return !hit || !hex.contains(hit) && !hit.closest('.sector-popover, .log-panel.open, .trade-drawer.open, #gr-coach, .gr-coach-pointer, .gr-stage, .market-full :is(.market-sheet, #market-panel, #upgrade-group, .market-handles), .market-relics :is(#relics-panel, .market-handles)'); });
     if (blocked) { const hit = document.elementFromPoint(...blocked); problems.push('hex covered at ' + Math.round(blocked[0]) + ',' + Math.round(y) + ' by ' + (hit ? label(hit) : 'nothing')); break; }
   }
+  if (!phone && !document.body.classList.contains('background-stars')) {
+    const legend = document.querySelector('#map-legend-corner'), round = document.querySelector('.phase-stepper');
+    if (shown(legend) && shown(round)) {
+      const a = legend.getBoundingClientRect(), b = round.getBoundingClientRect();
+      if (Math.abs(a.left - b.left) > 1 || b.top < a.bottom - 1) problems.push('the round tracker should sit below and align with the build legend');
+    }
+  }
   // The map fills the space left to it. On a landscape table it reaches between the left-hand
   // panels, so it must be snug: some hex lies within a few pixels of a panel or of its region's
   // edge (a map that could still grow fails). Elsewhere it fills at least 85% of its region.
