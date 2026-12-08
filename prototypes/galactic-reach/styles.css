@@ -4482,6 +4482,52 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
 }
 .standings-faction .turn-clock { display: inline-block; margin-left: 4px; }
 
+/* Willem's table panels use the slate surfaces and blue accents from Max's UI. */
+body:not(.background-stars) {
+  --table-panel-fill: linear-gradient(145deg, #1b2940f5, #111c2df5);
+  --table-panel-edge: #7994bd50;
+  --table-panel-ink: #e6edf8;
+  --table-panel-accent: #afcfff;
+  --map-fit-scale: .9;
+  --card-label-w: 0px;
+  --turn-sun-size: clamp(76px, 12vmin, 124px);
+}
+/* Earlier dev revisions can still render their label inside the SVG. */
+body:not(.background-stars):has(#resource-grid.resource-card .resource-face > .dial-name) { --card-label-w: 17px; }
+body:not(.background-stars) :is(.log-panel, #map-legend-corner, .trade-panel, .phone-card-sheet, .topbar) {
+  background: var(--table-panel-fill) !important;
+  border-color: var(--table-panel-edge) !important;
+  box-shadow: inset 0 0 0 1px var(--table-panel-edge), 0 8px 24px #0004 !important;
+  color: var(--table-panel-ink);
+}
+body:not(.background-stars) :is(.phase-stepper, .log-panel, #map-legend-corner, .trade-panel, .phone-card-sheet, .topbar) {
+  --muted: #a5b4cc;
+  --text: var(--table-panel-ink);
+}
+body:not(.background-stars) .phase-stepper {
+  --gold: var(--table-panel-accent);
+}
+body:not(.background-stars) .phase-stepper ol {
+  background: #1a2a41 !important;
+  box-shadow: inset 0 0 0 1px var(--table-panel-edge) !important;
+}
+body:not(.background-stars) .phase-stepper li { color: #b9cceb !important; border-color: #6885aa55; }
+body:not(.background-stars) .phase-stepper li.current { color: #eff6ff !important; background: #324c71 !important; }
+body:not(.background-stars) .phase-stepper li.current::before { background: var(--table-panel-accent) !important; box-shadow: 0 0 7px #afcfff66; }
+body:not(.background-stars) :is(.log-toggle, .legend-heading) { color: #b9cceb; }
+body:not(.background-stars) .trade-handle { background: #192b44; border-color: #6682a9; color: #d4e6ff; }
+body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert-all-button) {
+  background: #1b2a40;
+  border-color: #6f8fba70;
+  color: var(--table-panel-ink);
+}
+
+@media (min-width: 600px) and (min-height: 600px) {
+  :root body:not(.background-stars) .board-stage:not(.map-zoomed) .galaxy-board {
+    width: var(--map-w, calc(var(--map-fit-scale) * min(100cqw, 100cqh * 1.0543, var(--board-w)))) !important;
+  }
+}
+
 /* ==== The resource card (rulebook #player-mat), Willem's UI: one clock face per resource (app.js
    resourceCard), each a tap and drag target for a bank trade. A face is the symbol's box (at least
    a board hex, --card-symbol) plus the band holding the numerals and the ring of hexes
@@ -4493,37 +4539,41 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
   display: flex !important; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center !important;
   gap: var(--card-gap) !important; height: auto !important; min-height: 0; padding: var(--card-pad) !important; border-radius: 10px !important;
   grid-template-columns: none !important; grid-template-rows: none !important;
-  border: 1px solid #81948160; background: linear-gradient(160deg, #2f423d, #23332f); box-shadow: inset 0 1px 0 #ffffff14, 0 3px 0 #0a1513, 0 10px 18px #0006;
+  border: 1px solid var(--table-panel-edge) !important; background: var(--table-panel-fill) !important; box-shadow: 0 10px 28px #0004 !important;
 }
 :root body:not(.background-stars) #resource-grid.resource-card > .resource-face {
   position: relative; display: grid !important; place-items: center; flex: none; box-sizing: border-box;
-  width: var(--face); height: var(--face); min-height: 0; margin: 0; padding: 0 !important; border: 0 !important; border-radius: 50% !important;
-  grid-template-columns: none !important; grid-template-rows: none !important; grid-template-areas: none !important; grid-column: auto !important; grid-row: auto !important;
+  width: calc(var(--face) + var(--card-label-w)); height: var(--face); min-height: 0; margin: 0; padding: 0 !important; border: 0 !important; border-radius: 8px !important;
+  grid-template-columns: var(--card-label-w) var(--face) !important; grid-template-rows: 1fr !important; grid-template-areas: none !important; grid-column: auto !important; grid-row: auto !important;
 }
-:root body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-dial { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+:root body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-dial { position: absolute; top: 0; right: 0; width: var(--face); height: 100%; overflow: visible; pointer-events: none; }
 :root body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-symbol {
-  grid-area: auto !important; width: calc(var(--face) * var(--card-symbol-share, .43)) !important; height: calc(var(--face) * var(--card-symbol-share, .43)) !important;
+  grid-area: 1 / 2 !important; width: calc(var(--face) * var(--card-symbol-share, .43)) !important; height: calc(var(--face) * var(--card-symbol-share, .43)) !important;
   margin: 0; padding: 0 !important; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--resource); container: hx-box / size; pointer-events: none;
 }
 /* Under 24 px on screen (a zoomed-out table, a small map) the symbol keeps its small rendering. */
 :root.card-small-symbols body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-symbol { container: none; }
 /* The face's trade button covers the whole dial: press it, or drag from it onto another face. */
-#resource-grid .resource-face-trade { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; cursor: grab; touch-action: none; }
-#resource-grid .resource-face-trade:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#resource-grid .resource-face-trade { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; cursor: grab; touch-action: none; }
+#resource-grid .resource-face-trade:focus-visible { outline: 2px solid var(--table-panel-accent); outline-offset: 2px; }
 /* The ring: filled hexes are the stock, outlined ones next round's gain (up to the limit) and faint
    ones the room left, so the limit is where the room ends; no mark of its own. Past the limit there
    are no hexes, only production that would pass it, outlined but dimmed: it will not arrive.
-   Numerals past the limit are dimmed. The resource's name sits at twelve o'clock. */
+   Numerals past the limit are dimmed. */
 .resource-dial polygon { stroke-linejoin: round; }
 .resource-dial .dial-now { fill: var(--resource); }
 .resource-dial .dial-gain { fill: none; stroke: var(--resource); stroke-width: 1.4; }
-.resource-dial .dial-room { fill: #d9bd8050; }
+.resource-dial .dial-room { fill: #7994bd66; }
 .resource-dial .dial-beyond { fill: none; stroke: var(--resource); stroke-width: 1.4; stroke-dasharray: 2 1.6; opacity: .4; }
 .resource-dial .dial-numeral { fill: #ece6d4; font: 800 11.5px/1 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; text-anchor: middle; dominant-baseline: central; }
 .resource-dial .dial-numeral.dial-past { fill: #ffffff3d; }
-.resource-dial .dial-name { fill: var(--resource); font: 800 9px/1 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: .08em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }
+.resource-dial .dial-name { fill: var(--resource); font: 800 9px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }
+#resource-grid .resource-face > .dial-name {
+  grid-area: 1 / 1; color: var(--resource); writing-mode: vertical-rl; rotate: 180deg;
+  font-size: 12px; font-weight: 800; line-height: 1; letter-spacing: .08em; text-transform: uppercase;
+}
 /* Choosing and dragging a trade; a face that cannot take one dims, with no red. */
-:root body:not(.background-stars) #resource-grid.resource-card > .resource-face.mat-picked { box-shadow: inset 0 0 0 2px #f6e7b0 !important; }
+:root body:not(.background-stars) #resource-grid.resource-card > .resource-face.mat-picked { box-shadow: inset 0 0 0 2px var(--table-panel-accent) !important; }
 :root body:not(.background-stars) #resource-grid.resource-card > .resource-face.mat-target { box-shadow: inset 0 0 0 1.5px #8fd19e !important; }
 :root body:not(.background-stars) #resource-grid.resource-card > .resource-face.mat-hover.mat-target { background: #8fd19e26 !important; box-shadow: inset 0 0 0 2px #8fd19e !important; }
 :root body:not(.background-stars) #resource-grid.resource-card > .resource-face.mat-hover.mat-blocked { box-shadow: inset 0 0 0 2px var(--muted) !important; }
@@ -4564,34 +4614,30 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
   :root body:not(.background-stars) #resource-grid.resource-card { grid-column: 2 / 4 !important; justify-self: end !important; align-self: start !important; width: auto !important; flex-wrap: nowrap; margin: 0 !important; }
 }
 
-/* ==== Your turn's star (rulebook #shared-board), Willem's UI: a small sun at the top right of the
-   table, last in the map tools, shown only while it is your turn. It is at least a board hex across
-   (--card-symbol, which sizeResourceCard keeps at a hex or more): a disc white-hot at its centre and
-   redder at its edge, a fine mottled surface, and a corona that brightens and fades gently. The
-   corona is drawn with shadows, which never widen the table. Off your turn the star keeps its
-   place, unseen, so nothing beside it moves. It is decoration: the turn prompt says the same to
-   screen readers. ==== */
+/* Your turn's star (#shared-board): the lower-left quarter of a sun centred on the window corner.
+   The turn prompt conveys the same information to screen readers. */
 .turn-star { display: none; }
 body:not(.background-stars) .turn-star {
-  --star: max(var(--card-symbol, 48px), 32px);
-  position: relative; display: block; flex: none; width: var(--star); height: var(--star); border-radius: 50%; pointer-events: none !important;
-  background: radial-gradient(circle at 42% 40%, #fffef8 0%, #fff3c0 26%, #ffcf5c 54%, #ff9126 80%, #c94812 100%);
-  box-shadow: 0 0 calc(var(--star) * .12) calc(var(--star) * .03) #ffe7a6dd;
+  position: fixed; top: 0; right: 0; z-index: 4; display: block;
+  width: var(--turn-sun-size); height: var(--turn-sun-size); border-bottom-left-radius: 100%; pointer-events: none;
+  background: radial-gradient(circle var(--turn-sun-size) at top right, #fffef8 0%, #fff3c0 26%, #ffcf5c 54%, #ff9126 80%, #c94812 100%);
+  box-shadow: 0 0 12px 2px #ffe7a6dd;
   visibility: hidden; opacity: 0; transition: opacity .4s ease, visibility 0s linear .4s;
 }
 /* The surface: fine turbulence, darkened into the disc. */
 body:not(.background-stars) .turn-star::after {
-  content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: .5; mix-blend-mode: multiply;
+  content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: .5; mix-blend-mode: multiply;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .62 0 0 0 0 .2 0 0 0 1.1 -.35'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23g)'/%3E%3C/svg%3E") center / cover;
 }
 /* The corona, behind the disc. */
 body:not(.background-stars) .turn-star::before {
-  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 50%;
-  box-shadow: 0 0 calc(var(--star) * .3) calc(var(--star) * .08) #ffd98acc, 0 0 calc(var(--star) * .7) calc(var(--star) * .2) #ff9d3a66, 0 0 calc(var(--star) * 1.2) calc(var(--star) * .3) #ff7a1a24;
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: 0 0 24px 6px #ffd98acc, 0 0 56px 14px #ff9d3a66;
 }
 body.my-turn:not(.background-stars) .turn-star { visibility: visible; opacity: 1; transition: opacity .4s ease; }
 /* A phone's open drawer sheet reaches under the map tools' left end: the sun gives way while it is open. */
 @media (max-width: 599px), (max-height: 599px) {
+  body:not(.background-stars) { --turn-sun-size: clamp(48px, 14vmin, 68px); }
   body:not(.background-stars):is([data-drawer="mat"], [data-drawer="comms"], [data-drawer="table"], [data-drawer="supply"]) .turn-star { display: none; }
 }
 body.my-turn:not(.background-stars) .turn-star::before { animation: turn-star-corona 3.2s ease-in-out infinite alternate; }
@@ -4611,7 +4657,7 @@ body.my-turn:not(.background-stars) .turn-star::before { animation: turn-star-co
   }
   :root body:not(.background-stars) .map-tools { flex-direction: row !important; align-items: center !important; gap: 6px !important; margin-top: 6px !important; padding: 0 !important; min-height: var(--tools-row); }
   :root body:not(.background-stars) .map-tools #guide-switch { position: static; }
-  :root body:not(.background-stars) .map-tools .turn-star { margin-left: 4px; }
+  :root body:not(.background-stars) .map-tools { margin-right: calc(var(--turn-sun-size) / var(--table-zoom, 1)) !important; }
 }
 
 /* ==== A hand card's corner buttons say what they do (rulebook #card-corners): "Use order" under
@@ -4644,9 +4690,8 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
 body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-card) > .card-footer > .corner-label { right: 0; text-align: right; }
 body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-card) > .corner-button:disabled > .corner-label { opacity: .55; }
 
-/* ==== The scoreboard at reading size (rules #shared-board), the shared interface. Each symbol, the
-   source columns' and the goal's, is at least as tall as a board hex (--score-symbol, set by
-   app.js fitMap / fitScoreboardOffTable), and the names, clocks, points and race scale with it.
+/* ==== The scoreboard at reading size (rules #shared-board), the shared interface. Its layout
+   follows --score-symbol (set by app.js fitMap / fitScoreboardOffTable).
    Two cards: the race (the goal above the names, each name with its clock, then its lane) and
    where each faction's Prestige comes from (Colonies, relics, battles, cards). On the table the
    panel lies clear of the board's corner and never moves or shrinks it: with the sources in one
@@ -4655,6 +4700,13 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
    a portrait table the two cards lie side by side above the board. Max's UI keeps its own
    scoreboard. ==== */
 .prestige-race { display: contents; }
+body:not(.background-stars) #prestige-track {
+  --score-icon: calc(var(--sym) * .9);
+  --gold: var(--table-panel-accent);
+}
+body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings-head) > * {
+  width: var(--score-icon) !important; height: var(--score-icon) !important; font-size: var(--score-icon) !important;
+}
 @media (min-width: 600px) and (min-height: 600px) {
   :root body:not(.background-stars) #prestige-track {
     --sym: var(--score-symbol, 36px);
@@ -4670,7 +4722,7 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
   :root body:not(.background-stars) #prestige-track > * { pointer-events: auto; }
   :root body:not(.background-stars) #prestige-track :is(.prestige-race, .standings-stats) {
     position: relative !important; inset: auto !important; box-sizing: border-box; padding: 6px 8px !important; border-radius: 8px;
-    background: linear-gradient(170deg, #1f3944, #142a35); box-shadow: inset 0 0 0 2px #c2a76b55, 0 1px 0 #2a3f47, 0 2px 0 #142227, 0 10px 16px -4px #000a;
+    background: var(--table-panel-fill); box-shadow: inset 0 0 0 1px var(--table-panel-edge), 0 8px 24px #0004;
   }
   :root[data-scoreboard="row"] body:not(.background-stars) #prestige-track .standings-stats { order: -1; }
   /* Beside the race, its rows level with the lanes (the same head and row heights). */
@@ -4690,8 +4742,8 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
     position: static !important; inset: auto !important; transform: none !important; grid-column: 1; grid-row: 1; align-self: start;
     display: inline-flex; align-items: center; gap: 2px; height: var(--sym); padding: 0 !important; color: var(--gold); font-size: var(--fs) !important; font-weight: 800; line-height: 1; white-space: nowrap;
   }
-  :root body:not(.background-stars) #prestige-track .prestige-track-goal::before { content: 'Goal'; margin-right: 4px; color: #c9b98a; font-size: .75em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-  :root body:not(.background-stars) #prestige-track .prestige-track-goal > * { flex: none; width: var(--sym) !important; height: var(--sym) !important; font-size: var(--sym); vertical-align: middle; }
+  :root body:not(.background-stars) #prestige-track .prestige-track-goal::before { content: 'Goal'; margin-right: 4px; color: #b9cceb; font-size: .75em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  :root body:not(.background-stars) #prestige-track .prestige-track-goal > * { flex: none; vertical-align: middle; }
   :root body:not(.background-stars) #prestige-track .prestige-names {
     position: static !important; inset: auto !important; grid-column: 1; grid-row: 2 / span var(--lanes, 4); display: flex !important; flex-direction: column; width: auto !important;
   }
@@ -4720,8 +4772,7 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
     color: #dfe6e0; font-size: var(--fs) !important; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
   }
   :root body:not(.background-stars) #prestige-track .standings-row { display: contents !important; }
-  :root body:not(.background-stars) #prestige-track .standings-head { width: var(--sym); height: var(--sym) !important; color: #c9b98a; }
-  :root body:not(.background-stars) #prestige-track .standings-head > * { width: var(--sym) !important; height: var(--sym) !important; font-size: var(--sym) !important; vertical-align: 0; }
+  :root body:not(.background-stars) #prestige-track .standings-head { display: grid; place-items: center; width: var(--sym); height: var(--sym) !important; color: #b9cceb; }
   :root body:not(.background-stars) #prestige-track .standings-cell { display: grid; place-items: center; height: var(--row-h); }
   :root body:not(.background-stars) #prestige-track .standings-faction {
     position: static !important; width: 6px !important; height: calc(var(--row-h) - 6px) !important; align-self: center; overflow: hidden; clip-path: none !important;
@@ -4739,11 +4790,11 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
     flex-direction: row; gap: 8px; height: calc(var(--track-h) - 4px) !important; overflow: visible !important;
     --lane-h: max(18px, calc(var(--fs) * 1.3)); --row-h: max(18px, calc(var(--fs) * 1.3));
   }
+  :root body:not(.background-stars) #prestige-track :is(.prestige-race, .standings-stats) { align-self: start; }
   :root body:not(.background-stars) #prestige-track .prestige-race { grid-template-columns: max-content calc(var(--fs) * 6); }
 }
 /* Phones: the Table drawer holds the race (each name with its clock, then its lane, as on the table)
-   and then the counts in two bands; every symbol is still at least a board hex, and the drawer
-   scrolls. */
+   and then the counts in two bands. The drawer scrolls. */
 @media (max-width: 599px), (max-height: 599px) {
   :root body:not(.background-stars) .prestige-track { --sym: var(--score-symbol, 48px); --lane-h: 34px; }
   :root body:not(.background-stars)[data-drawer="table"] .prestige-track { padding-right: 18px !important; }
@@ -4753,8 +4804,8 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
   :root body:not(.background-stars) .prestige-track .prestige-track-goal {
     position: static !important; transform: none !important; grid-column: 1; grid-row: 1; align-self: start; display: flex; align-items: center; gap: 2px; height: var(--sym); font-size: 18px; line-height: 1;
   }
-  :root body:not(.background-stars) .prestige-track .prestige-track-goal::before { content: 'Goal'; margin-right: 6px; color: #c9b98a; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
-  :root body:not(.background-stars) .prestige-track .prestige-track-goal > * { flex: none; width: var(--sym) !important; height: var(--sym) !important; }
+  :root body:not(.background-stars) .prestige-track .prestige-track-goal::before { content: 'Goal'; margin-right: 6px; color: #b9cceb; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+  :root body:not(.background-stars) .prestige-track .prestige-track-goal > * { flex: none; }
   :root body:not(.background-stars) .prestige-track .prestige-names { display: flex; flex-direction: column; grid-column: 1; grid-row: 2 / span var(--lanes, 4); }
   :root body:not(.background-stars) .prestige-track .prestige-lane-name {
     display: flex; align-items: center; gap: 6px; height: var(--lane-h); padding: 0; border: 0; background: none; color: #dfe6e0; font-size: 15px; font-weight: 700; line-height: 1; white-space: nowrap;
@@ -4777,8 +4828,7 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
   :root body:not(.background-stars)[data-drawer="table"] :is(.standings-stats:not([data-bands]), .standings-band) {
     display: grid; grid-template-columns: auto repeat(var(--stat-cols), var(--sym)); align-items: center; gap: 6px 0; color: #dfe6e0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
   }
-  :root body:not(.background-stars) .prestige-track .standings-head { height: var(--sym); }
-  :root body:not(.background-stars) .prestige-track .standings-head > * { width: var(--sym) !important; height: var(--sym) !important; font-size: var(--sym) !important; }
+  :root body:not(.background-stars) .prestige-track .standings-head { display: grid; place-items: center; height: var(--sym); color: #b9cceb; }
   :root body:not(.background-stars) .prestige-track .standings-faction { padding-right: 8px; }
   :root body:not(.background-stars) .prestige-track .standings-faction b { font-size: 13px; }
 }

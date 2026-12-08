@@ -1127,7 +1127,7 @@ test('Resource card: a clock face per resource reads stock, next round up to the
  const runs=(dial,from,to,part)=>{for(let v=from;v<=to;v++)assert.equal(dial.part(v),part,`hex ${v} is ${part}`);};
  for(const resource of ['matter','energy','biomass','data']){
   const dial=dialOf(html,resource);
-  assert.match(dial.article,new RegExp(`<text class="dial-name"[^>]*>${({matter:'Matter',energy:'Energy',biomass:'Life',data:'Data'})[resource]}</text>`),'The dial names its resource');
+  assert.match(dial.article,new RegExp(`<span class="dial-name"[^>]*>${({matter:'Matter',energy:'Energy',biomass:'Life',data:'Data'})[resource]}</span>`),'The dial names its resource');
   assert.deepEqual(dial.numerals.map(n=>n.value),[5,10,15],'Numerals at 5, 10 and 15 and no other number');
   assert.deepEqual(dial.numerals.filter(n=>n.past).map(n=>n.value),[5,10,15],'Numerals past the limit of 4 are dimmed');
   assert.deepEqual(dial.limit,[4],'Guidance finds the limit at hex 4');

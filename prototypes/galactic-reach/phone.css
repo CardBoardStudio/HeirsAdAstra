@@ -77,6 +77,9 @@
 
   /* ---- The map tools in the map's top-right corner, finger-sized. ---- */
   :root .map-tools { top: calc(var(--safe-t) + 4px) !important; right: calc(var(--safe-r) + 6px) !important; z-index: 51 !important; gap: 4px; height: 44px; margin: 0 !important; padding: 0 !important; align-items: flex-start !important; }
+  :root body:not(.background-stars):not([data-drawer="mat"], [data-drawer="comms"], [data-drawer="table"], [data-drawer="supply"]) .map-tools {
+    right: max(calc(var(--safe-r) + 6px), var(--turn-sun-size)) !important;
+  }
   :root .map-tools .button { min-height: 44px; padding: 2px 10px; font-size: 12.5px; }
   :root #guide-switch { display: inline-flex !important; position: static !important; align-items: center; justify-content: center; min-width: 44px; padding: 2px 10px; }
   :root #guide-switch .guide-switch-text { display: none; }
@@ -92,6 +95,7 @@
   }
   /* Hexes at least 44 px across, so a finger finds each one. */
   :root .galaxy-board, :root .has-saved-table .galaxy-board, :root .has-replay .galaxy-board { width: 920px !important; min-width: 920px !important; }
+  :root body:not(.background-stars) .board-stage:not(.map-zoomed) .galaxy-board { width: calc(920px * var(--map-fit-scale)) !important; min-width: 0 !important; }
   :root .board-stage.map-zoomed .galaxy-board { width: 1320px !important; min-width: 1320px !important; }
 
   /* ---- The turn's buttons at the right end of your hand's band, the main one last. ---- */
@@ -335,8 +339,8 @@
   }
   :root body:not(.background-stars)[data-drawer="mat"] #resource-grid.resource-card {
     --card-gap: var(--card-edge-gap); --card-pad: var(--card-edge-pad);
-    --face: max(var(--card-face, 116px), min(calc((var(--sheet-w) - 24px - 3px - 8px - 2px) / 2), calc((100dvh - var(--hand) - var(--safe-t) - 80px) / 2)));
-    display: grid !important; grid-template-columns: repeat(2, var(--face)) !important; align-self: center; width: max-content !important; margin: 0 !important;
+    --face: min(calc((var(--sheet-w) - 24px - 3px - 8px - 2px) / 2 - var(--card-label-w)), max(var(--card-face, 116px), calc((100dvh - var(--hand) - var(--safe-t) - 80px) / 2)));
+    display: grid !important; grid-template-columns: repeat(2, calc(var(--face) + var(--card-label-w))) !important; align-self: center; width: max-content !important; margin: 0 !important;
   }
 }
 .card-room { display: none; }

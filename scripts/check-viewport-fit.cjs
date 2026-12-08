@@ -681,10 +681,12 @@ const MEASURE = `(() => {
         const apart = (h, o) => Math.max(o.left - h.right, h.left - o.right, o.top - h.bottom, h.top - o.bottom, 0);
         const gaps = [['region left', Math.min(...hexes.map(h => h.left)) - r.left], ['region top', Math.min(...hexes.map(h => h.top)) - r.top], ['region bottom', r.bottom - Math.max(...hexes.map(h => h.bottom))],
           ...panels.map(e => { const o = e.getBoundingClientRect(); return [label(e).slice(0, 40), Math.min(...hexes.map(h => apart(h, o)))]; })];
-        // The fit keeps a 6-unit gap and searches sizes in 1% steps (and a few heights), so "snug"
-        // allows that gap, two steps and a few pixels.
+        // The fit leaves space around the table's default map after searching for a clear fit.
+        // Allow that margin, the 6-unit gap, two search steps and a few pixels.
         const zoomNow = Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1;
-        const [near, snug] = gaps.reduce((a, g) => g[1] < a[1] ? g : a), slack = 6 * zoomNow + 0.02 * b.width + 6;
+        const mapScale = Number(getComputedStyle(document.body).getPropertyValue('--map-fit-scale')) || 1;
+        const margin = (1 / mapScale - 1) * b.width / 2;
+        const [near, snug] = gaps.reduce((a, g) => g[1] < a[1] ? g : a), slack = margin + 6 * zoomNow + 0.02 * b.width + 6;
         if (!(snug <= slack)) problems.push('map not snug: ' + Math.round(snug) + 'px from the nearest panel or edge, ' + near + ' (allowed ' + Math.round(slack) + 'px)' + ' ' + JSON.stringify(gaps.map(g => [g[0].slice(0, 18), Math.round(g[1])])) + ' region ' + [r.left, r.top, r.width, r.height].map(Math.round) + ' board ' + [b.left, b.top, b.width, b.height].map(Math.round));
       }
     } else if (b.width < 0.85 * limit) problems.push('map too small: ' + Math.round(b.width) + 'px of a ' + Math.round(limit) + 'px space');
@@ -1000,7 +1002,8 @@ async function runCase(browser, origin, testCase, viewport) {
       if (hexes.length !== drawn || numerals.length !== 3) { problems.push(r + ': ' + hexes.length + ' hexes (not ' + drawn + ') and ' + numerals.length + ' numerals'); continue; }
       hexes.forEach((hex, i) => { const v = i + 1, want = v <= now ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond'; if (!hex.classList.contains('dial-' + want)) problems.push(r + ': hex ' + v + ' is not ' + want); });
       if (hexes.some(hex => hex.classList.contains('dial-beyond') && +getComputedStyle(hex).opacity >= 1)) problems.push(r + ': production past the limit is not dimmed');
-      if (!face.querySelector('.resource-dial text.dial-name')?.textContent) problems.push(r + ': the dial does not name its resource');
+      const name = face.querySelector('.dial-name'), dial = face.querySelector('.resource-dial');
+      if (!name?.textContent || getComputedStyle(name).writingMode !== 'vertical-rl' || name.getBoundingClientRect().right > dial.getBoundingClientRect().left + 1) problems.push(r + ': the name must run vertically to the left of the dial');
       const style = hex => getComputedStyle(hex);
       // No golden pip: the limit is where the room ends, with no edge or glow of its own.
       if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');
@@ -1252,8 +1255,8 @@ async function runCase(browser, origin, testCase, viewport) {
     if(localStorage.getItem(${JSON.stringify(SAVE_KEY)})!==before)problems.push('ticking wrote a new save');
     return problems;
   })()`));
-  // The scoreboard reads at table size (rules #shared-board): each column's symbol and the goal's
-  // Prestige symbol are at least as tall as a hex drawn on the board, every name and clock is
+  // The scoreboard reads at table size (rules #shared-board): its icons fill 90% of their slots,
+  // every name and clock is
   // whole, and on the table its cards lie clear of every hex and cost the board nothing: the board
   // has the same size and place with each card reduced to a hidden sliver of its height (so the
   // left column keeps its stack), except on SCOREBOARD_BOARD_EXCEPTIONS.
@@ -1262,12 +1265,11 @@ async function runCase(browser, origin, testCase, viewport) {
     const problems = [], track = document.querySelector('#prestige-track');
     const seen = e => e && e.checkVisibility() && e.getBoundingClientRect().width > 1;
     if (!seen(track)) return ['the scoreboard is not shown'];
-    const hex = document.querySelector('#galaxy-board .hex').getBoundingClientRect();
     const symbols = [...track.querySelectorAll('.standings-head > *, .prestige-track-goal > *')].filter(seen);
     if (symbols.length < 5) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 4 Prestige sources and the goal');
     for (const symbol of symbols) {
-      const r = symbol.getBoundingClientRect();
-      if (Math.min(r.width, r.height) < hex.height - 0.5) { problems.push('scoreboard symbol smaller than a board hex: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal') + ' ' + r.height.toFixed(1) + ' px, hex ' + hex.height.toFixed(1) + ' px'); break; }
+      const r = symbol.getBoundingClientRect(), slot = symbol.parentElement.getBoundingClientRect();
+      if (Math.abs(Math.min(r.width, r.height) - .9 * slot.height) > 1) problems.push('scoreboard symbol should fill 90% of the slot height: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal'));
     }
     for (const part of track.querySelectorAll('.turn-clock-name, .turn-clock, .standings-cell, .prestige-marker b')) {
       if (!seen(part)) continue;

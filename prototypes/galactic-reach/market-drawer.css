@@ -25,9 +25,10 @@
   }
   :root.market-drawer:not(.market-full, .market-relics) .market-handles :is(.market-handle, .market-size) {
     writing-mode: horizontal-tb; transform: none; min-width: 0; min-height: 30px; padding: 4px 12px;
-    border: 1.5px solid #a49c6f; border-radius: 8px; font-size: 12.5px; letter-spacing: .02em;
+    border: 1.5px solid var(--table-panel-edge); border-radius: 8px; font-size: 12.5px; letter-spacing: .02em;
     box-shadow: 0 2px 0 #0a1513, 0 6px 12px -4px #000a;
   }
+  :root.market-drawer.market-closed .market-handles { margin-right: calc(var(--turn-sun-size) / var(--table-zoom, 1)); }
   /* The turn prompt (for screen readers on the table) lies in the supply's column: with no column it
      must not run past the table, which would scale the whole table down (see fitTable). */
   :root.market-drawer.market-no-column .board-toolbar { overflow: clip; }
@@ -222,4 +223,20 @@ body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]
   body:not(.background-stars) #market-row > .game-card[data-market-tier="medium"]::before { content: 'Moderate'; }
   body:not(.background-stars) #market-row > .game-card[data-market-tier="cheap"]::before { content: 'Cheap'; }
   body:not(.background-stars) #market-row > .game-card[data-market-tier]:is(:hover, :focus, :focus-within)::before { display: none; }
+}
+/* The supply uses the same slate surfaces as the other boxes on Willem's table. */
+@media (min-width: 600px) and (min-height: 600px) {
+  :root.market-drawer body:not(.background-stars) :is(.market-sheet, #relics-panel, .market-handle, .market-size) {
+    background: var(--table-panel-fill);
+    border-color: var(--table-panel-edge);
+  }
+  :root.market-drawer body:not(.background-stars) :is(.market-handle, .market-size) {
+    --gold: var(--table-panel-accent);
+  }
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
+  :root.market-drawer body:not(.background-stars) :is(#market-panel, #upgrade-group) {
+    background: var(--table-panel-fill);
+    border-color: var(--table-panel-edge);
+  }
 }
