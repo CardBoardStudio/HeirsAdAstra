@@ -156,7 +156,7 @@ crate::numbers! {
     /// Capacity points a played Capacity Module adds to the limits.
     module_points = 4;
     /// The most any resource's limit may reach.
-    max_limit = 20;
+    max_limit = 16;
     /// Of any one resource, the price of upgrading a level I starter to level II.
     upgrade_price = 2;
     /// Of any one resource, the price of upgrading a level II starter to level III.

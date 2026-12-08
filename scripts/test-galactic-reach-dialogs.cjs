@@ -1041,18 +1041,18 @@ test("Max's UI keeps its mat: production rings, the hidden green track and the s
  assert(!html.includes('resource-dial'),'No clock faces in Max\'s UI');
  assert(html.includes('mat-pips rate mat-classic'),'The hidden green track keeps its production squares');
  assert(html.includes('mat-key cap'),'The hidden green track keeps its capacity marker');
- assert(html.includes('max-resource-dividers" aria-hidden="true"><i></i><i></i><i></i></span>'),'The star columns keep their five-count dividers, three for 20');
+ assert(html.includes('max-resource-dividers" aria-hidden="true"><i></i><i></i><i></i></span>'),'The star columns keep their five-count dividers, three for 16');
  for(const resource of ['matter','energy','biomass','data']){
   const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))[0];
   const pips=[...article.matchAll(/<i aria-hidden="true" class="([^"]*)"><\/i>/g)].map(m=>m[1].trim().split(/\s+/));
-  assert.equal(pips.length,20,'One circle per point up to the most a limit may reach');assert.equal(pips.filter(p=>p.includes('shut')).length,16,'Only four slots available');
+  assert.equal(pips.length,16,'One circle per point up to the most a limit may reach');assert.equal(pips.filter(p=>p.includes('shut')).length,12,'Only four slots available');
   assert.deepEqual(pips.flatMap((p,i)=>p.includes('five')?[i+1]:[]),[5,10,15],'A guide after every fifth circle');
   assert.equal(pips.filter(p=>p.includes('producing')).length,resource==='matter'?1:0);
   assert.equal(pips.filter(p=>p.includes('full')).length,{matter:1,energy:0,biomass:2,data:2}[resource]);
  }
 });
-// Rules #player-mat: one clock face per resource in Willem's UI. Hex v (1-20) on the ring counts v,
-// like a clock's hours: the top hex is 20, the most a limit may reach. Each hex's part: now (filled),
+// Rules #player-mat: one clock face per resource in Willem's UI. Hex v (1-16) on the ring counts v,
+// like a clock's hours: the top hex is 16, the most a limit may reach. Each hex's part: now (filled),
 // gain (outlined, next round up to the limit), room (faint, up to the limit) or beyond (dimmed:
 // production past the limit, which will not arrive). Past the limit nothing else is drawn. No red and
 // no gold. The resource's name sits inside the ring.
@@ -1131,8 +1131,8 @@ test('Resource card: a clock face per resource reads stock, next round up to the
  for(const resource of ['matter','energy','biomass','data']){
   const dial=dialOf(html,resource);
   assert.match(dial.article,new RegExp(`<span class="dial-name"[^>]*>${({matter:'Matter',energy:'Energy',biomass:'Life',data:'Data'})[resource]}</span>`),'The dial names its resource');
-  assert.deepEqual(dial.numerals.map(n=>n.value),[5,10,15],'Numerals at 5, 10 and 15 and no other number');
-  assert.deepEqual(dial.numerals.filter(n=>n.past).map(n=>n.value),[5,10,15],'Numerals past the limit of 4 are dimmed');
+  assert.deepEqual(dial.numerals.map(n=>n.value),[4,8,12],'Numerals at 4, 8 and 12 and no other number');
+  assert.deepEqual(dial.numerals.filter(n=>n.past).map(n=>n.value),[8,12],'Numerals past the limit of 4 are dimmed');
   assert.deepEqual(dial.limit,[4],'Guidance finds the limit at hex 4');
   assert(!/dial-limit|dial-reached/.test(dial.article),'No gold mark on the limit: the room ends there');
   assert(!/class="dial-past/.test(dial.article),'No hexes past the limit');
@@ -1766,16 +1766,16 @@ test('storage allocations cancel atomically, survive commitment and undo with th
  const reload=boot(storage);assert.deepEqual(reload.saved(),game.saved());reload.click('undo-turn-button');assert.deepEqual(reload.saved().players[0].resourceLimits,before.players[0].resourceLimits);
 });
 
-// Rules #storage-allocation: a module's points stop at the most a limit may reach, 20.
-test('storage allocation fills limits up to 20 and no further',()=>{
- const storage=moduleSave(),state=JSON.parse(storage.getItem(SAVE_KEY));state.players[0].resourceLimits={matter:18,energy:20,biomass:19,data:4};writeSave(storage,state);
+// Rules #storage-allocation: a module's points stop at the most a limit may reach, 16.
+test('storage allocation fills limits up to 16 and no further',()=>{
+ const storage=moduleSave(),state=JSON.parse(storage.getItem(SAVE_KEY));state.players[0].resourceLimits={matter:14,energy:16,biomass:15,data:4};writeSave(storage,state);
  const game=boot(storage),set=values=>{for(const [r,v] of Object.entries(values))game.dom.element('storage-points-'+r).value=String(v);fire(game.dom.element('storage-points-data'),'input');};
  playModule(game);game.settle();assert(game.dialog('storage-allocation').open);
- set({matter:3,energy:0,biomass:0,data:1});assert(game.dom.element('storage-allocation-confirm').disabled,'Matter cannot pass 20');
- set({matter:1,energy:1,biomass:1,data:1});assert(game.dom.element('storage-allocation-confirm').disabled,'Energy is already at 20');
+ set({matter:3,energy:0,biomass:0,data:1});assert(game.dom.element('storage-allocation-confirm').disabled,'Matter cannot pass 16');
+ set({matter:1,energy:1,biomass:1,data:1});assert(game.dom.element('storage-allocation-confirm').disabled,'Energy is already at 16');
  set({matter:2,energy:0,biomass:1,data:1});assert(!game.dom.element('storage-allocation-confirm').disabled);
  fire(game.dom.element('storage-allocation-form'),'submit',{cancelable:true});game.settle();
- assert.deepEqual(game.saved().players[0].resourceLimits,{matter:20,energy:20,biomass:20,data:5});
+ assert.deepEqual(game.saved().players[0].resourceLimits,{matter:16,energy:16,biomass:16,data:5});
 });
 
 function constructTwoSave(){const storage=createStorage(),state=boot(storage).saved(),coord=state.clusters[0].coords[1];Object.assign(state,{activePlayer:0,phase:'operations',turnStage:'prep',selected:coord});state.players[0].resources={matter:4,energy:4,biomass:3,data:2};state.players[0].hand=[{id:'two-builds',key:'construct',starter:true,upgraded:true},{id:'fund-more',key:'construct'}];writeSave(storage,state);return{storage,coord};}
