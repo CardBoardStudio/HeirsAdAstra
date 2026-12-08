@@ -7697,7 +7697,7 @@ function createGalacticReach(options = {}) {
     const maxUI = globalThis.document?.body?.classList?.contains('background-stars');
     // Kept engines that predate this layout retain their original reference rails.
     document.body.classList.toggle('max-reference-rails', maxUI);
-    const stack = maxUI ? [...LEFT_STACK, '#map-legend-corner'] : LEFT_STACK.slice(0, -1);
+    const stack = maxUI ? [...LEFT_STACK, '#map-legend-corner'] : ['#prestige-track'];
     for (const sel of stack) {
       const el = $(sel);
       if (!el?.style || !el.getBoundingClientRect || !el.matches) continue;
@@ -7732,7 +7732,8 @@ function createGalacticReach(options = {}) {
       const box = scores.getBoundingClientRect(), h = counts.getBoundingClientRect().height;
       scores.style.setProperty('--score-corner-top', `${Math.floor((piles - 8 * zoom - h - box.top) / zoom)}px`);
     } else scores?.style?.removeProperty?.('--score-corner-top');
-    // The map key follows the phase stepper.
+    // Willem’s build legend follows the standings, with the round tracker beneath it.
+    const phase = $('.phase-stepper');
     const end = last?.getBoundingClientRect?.(), track = $('#prestige-track')?.getBoundingClientRect?.(), keyBox = legend?.getBoundingClientRect?.();
     const corner = atFoot ? counts?.getBoundingClientRect?.() : null;
     const floor = corner?.height ? Math.min(piles, corner.top) : piles;
@@ -7743,11 +7744,15 @@ function createGalacticReach(options = {}) {
     const step = ['left-tight', 'left-tighter'].find(name => !root.classList.contains(name));
     const stackEnd = last?.getBoundingClientRect?.(), keyNow = legend?.getBoundingClientRect?.();
     if (depth < 2 && landscape && step && stackEnd?.height && keyNow?.height && Number.isFinite(floor)
-      && stackEnd.bottom + 8 * zoom + keyNow.height > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
+      && stackEnd.bottom + 16 * zoom + keyNow.height + (phase?.getBoundingClientRect?.().height || 0) > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
     if (landscape && end?.height && track?.height && keyBox?.height && Number.isFinite(floor)) {
       const areaTop = track.top - 4 * zoom, top = end.bottom + 8 * zoom;
       setRootPlace('--legend-top', `${Math.round((top - areaTop) / zoom)}px`);
-    } else root.style.removeProperty('--legend-top');
+      phase?.style.setProperty('--stack-top', `${Math.round((top + keyBox.height + 8 * zoom - areaTop) / zoom)}px`);
+    } else {
+      root.style.removeProperty('--legend-top');
+      phase?.style.removeProperty('--stack-top');
+    }
     // Notices lie over the top of the map key (reference text the map keeps clear of), at the
     // table's scale so they never run past it.
     const key = landscape ? legend?.getBoundingClientRect?.() : null;

@@ -4892,3 +4892,7 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
   }
   body.comms-tab-ready:not(.background-stars) #map-legend-corner { margin-left: 10px !important; }
 }
+
+@media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  body:not(.background-stars) .phase-stepper { margin-left: 10px !important; }
+}
