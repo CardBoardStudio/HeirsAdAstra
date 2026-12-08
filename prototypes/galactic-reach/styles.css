@@ -4896,3 +4896,43 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
   body:not(.background-stars) .phase-stepper { margin-left: 10px !important; }
 }
+
+/* Willem's score bars use the same weight at every labelled mark. */
+:root body:not(.background-stars) #prestige-track .prestige-line::after { content: none; }
+:root body:not(.background-stars) #prestige-track .prestige-track-goal {
+  grid-column: 1 / -1; justify-self: center; align-self: start;
+}
+:root body:not(.background-stars) #prestige-track .prestige-race {
+  grid-template-rows: calc(var(--sym) + 14px) repeat(var(--lanes, 4), var(--lane-h));
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  :root body:not(.background-stars) #prestige-track { margin-left: 10px !important; }
+  :root body:not(.background-stars) #prestige-track :is(.prestige-race, .standings-stats) {
+    min-width: 100%;
+  }
+}
+@media (min-width: 600px) and (min-height: 600px) {
+  :root body:not(.background-stars) .phase-stepper {
+    display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+    padding: 7px 9px !important; border: 1px solid var(--table-panel-edge);
+    border-radius: 8px !important; background: var(--table-panel-fill) !important;
+  }
+  :root body:not(.background-stars) #stepper-round { font-size: 17px !important; line-height: 1.15; text-align: center; }
+  :root body:not(.background-stars) #phase-stepper-steps {
+    position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important;
+    text-align: center;
+  }
+  :root body:not(.background-stars) #phase-stepper-steps::before {
+    content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: calc(100% / 3);
+    border-radius: 4px; background: #324c71;
+    transform: translateX(calc(var(--round-step, 0) * 100%)); transition: transform .2s ease;
+  }
+  :root body:not(.background-stars) #phase-stepper-steps > li {
+    padding: 3px 6px !important; border: 0; background: none !important; font-size: 10px !important;
+  }
+  :root body:not(.background-stars) #phase-stepper-steps > li::before { content: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root body:not(.background-stars) #phase-stepper-steps::before { transition: none; }
+}
