@@ -992,11 +992,15 @@ async function runCase(browser, origin, testCase, viewport) {
     const red = colour('var(--red)'), gold = colour('var(--gold)');
     const expect = { energy: 'zero', data: 'mid', biomass: 'at its limit', matter: 'gain cut at the limit' };
     for (const face of faces) {
-      const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate);
-      const hexes = [...face.querySelectorAll('.resource-dial polygon')], numerals = [...face.querySelectorAll('.resource-dial text')];
-      // Twenty hexes, 1 to 20 like a clock's hours (the top hex is 20), numerals at 5, 10 and 15.
-      if (hexes.length !== 20 || numerals.length !== 3) { problems.push(r + ': ' + hexes.length + ' hexes and ' + numerals.length + ' numerals'); continue; }
-      hexes.forEach((hex, i) => { const v = i + 1, want = v <= now ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'past'; if (!hex.classList.contains('dial-' + want)) problems.push(r + ': hex ' + v + ' is not ' + want); });
+      const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate), beyond = Math.min(20, now + rate);
+      const hexes = [...face.querySelectorAll('.resource-dial polygon')], numerals = [...face.querySelectorAll('.resource-dial text.dial-numeral')];
+      // Hexes 1 to 20 like a clock's hours (the top hex is 20), numerals at 5, 10 and 15. Past the
+      // limit no hex is drawn, except production that would pass it, dimmed.
+      const drawn = Math.max(now, cap, beyond);
+      if (hexes.length !== drawn || numerals.length !== 3) { problems.push(r + ': ' + hexes.length + ' hexes (not ' + drawn + ') and ' + numerals.length + ' numerals'); continue; }
+      hexes.forEach((hex, i) => { const v = i + 1, want = v <= now ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond'; if (!hex.classList.contains('dial-' + want)) problems.push(r + ': hex ' + v + ' is not ' + want); });
+      if (hexes.some(hex => hex.classList.contains('dial-beyond') && +getComputedStyle(hex).opacity >= 1)) problems.push(r + ': production past the limit is not dimmed');
+      if (!face.querySelector('.resource-dial text.dial-name')?.textContent) problems.push(r + ': the dial does not name its resource');
       const style = hex => getComputedStyle(hex);
       // No golden pip: the limit is where the room ends, with no edge or glow of its own.
       if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');
@@ -1260,7 +1264,7 @@ async function runCase(browser, origin, testCase, viewport) {
     if (!seen(track)) return ['the scoreboard is not shown'];
     const hex = document.querySelector('#galaxy-board .hex').getBoundingClientRect();
     const symbols = [...track.querySelectorAll('.standings-head > *, .prestige-track-goal > *')].filter(seen);
-    if (symbols.length < 10) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 9 columns and the goal');
+    if (symbols.length < 5) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 4 Prestige sources and the goal');
     for (const symbol of symbols) {
       const r = symbol.getBoundingClientRect();
       if (Math.min(r.width, r.height) < hex.height - 0.5) { problems.push('scoreboard symbol smaller than a board hex: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal') + ' ' + r.height.toFixed(1) + ' px, hex ' + hex.height.toFixed(1) + ' px'); break; }

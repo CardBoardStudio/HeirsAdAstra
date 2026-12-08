@@ -14,7 +14,7 @@
    .market-full, .market-relics; .market-in and .market-out run the one movement in or out,
    .market-moving lasts until it has settled. Without .market-drawer (Max's table, retained
    engines) nothing here applies. ==== */
-.market-handles[hidden], .market-sheet { display: none; }
+.market-handles[hidden], .market-sheet, .market-tier-labels { display: none; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
   /* A row under the map tools at the top right of the map's column, inside the play area: the map
@@ -57,13 +57,13 @@
 }
 
 @media (min-width: 600px) and (min-height: 600px) {
-  /* A tab on the edge, like Trade's on the left edge. */
+  /* A tab on the edge, like Trade's on the left edge, its name read top to bottom as Trade's is. */
   :root.market-drawer :is(.market-handle, .market-size) {
     position: relative; display: flex; align-items: center; justify-content: center; min-width: 30px; min-height: 104px; margin: 0; padding: 10px 4px;
     box-sizing: border-box;
     border: 1.5px solid #a49c6f; border-right: 0; border-radius: 10px 0 0 10px;
     background: linear-gradient(270deg, #22322f, #2d403b); box-shadow: -2px 3px 0 #0a1513, -4px 8px 14px -4px #000a;
-    color: var(--text); font: 700 12.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; cursor: pointer;
+    color: var(--text); font: 700 12.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; writing-mode: vertical-rl; white-space: nowrap; cursor: pointer;
   }
   :root.market-drawer .market-size { min-height: 72px; font-size: 11px; font-weight: 600; color: var(--muted); }
   :root.market-drawer .market-size[hidden] { display: none; }
@@ -114,6 +114,8 @@
     :root.market-drawer.market-relics #relic-row-help { display: block !important; position: static; width: auto; height: auto; overflow: visible; clip-path: none; margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted); white-space: normal; }
     :root.market-drawer.market-relics #relics-panel:has(#cancel-excavate:not([hidden])) .relic-payment { display: flex !important; align-items: center; gap: 6px; margin: 0; }
     :root.market-drawer.market-relics .relic-row { flex: none; gap: var(--card-gap) !important; }
+    /* A raised relic shows whole, over the card's edges, as a raised market card does. */
+    :root.market-drawer.market-relics #relics-panel { overflow: visible !important; }
 
     /* The sheet is sized to the table (see fitMarketSheet); while the table re-fits it must not push
        the table past the window for a moment. */
@@ -134,6 +136,17 @@
     :root.market-drawer.market-full .upgrade-group #upgrade-market > .capacity-offer { order: 5; }
     :root.market-drawer.market-full .upgrade-group #upgrade-market > .trash-pile { order: 6; }
     :root.market-drawer.market-full #market-row { gap: var(--card-gap) !important; }
+    /* Each market row's tier is named beside it, read top to bottom as the tabs are, in a column at
+       the sheet's left (app.js SHEET_TIER), as Max's market names its tiers. */
+    :root.market-drawer.market-full .market-cards { position: relative; }
+    :root.market-drawer.market-full .market-tier-labels { display: block; position: absolute; top: 0; left: calc(-1 * var(--tier-w, 18px) - 2px); width: var(--tier-w, 18px); height: 0; pointer-events: none; }
+    :root.market-drawer.market-full .market-tier-labels > span {
+      position: absolute; left: 0; display: flex; align-items: center; justify-content: center; width: var(--tier-w, 18px); height: var(--card-h);
+      color: var(--gold); font: 800 13px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; writing-mode: vertical-rl;
+    }
+    :root.market-drawer.market-full .market-tier-labels > span:nth-child(1) { top: 0; }
+    :root.market-drawer.market-full .market-tier-labels > span:nth-child(2) { top: calc(var(--card-h) + var(--card-gap)); }
+    :root.market-drawer.market-full .market-tier-labels > span:nth-child(3) { top: calc(2 * (var(--card-h) + var(--card-gap))); }
 
     /* Whole cards: the same card face as the tiles, in card proportions, read from the corners
        (rules #card-corners) - the symbols upper left, the price upper right and the name between
@@ -196,4 +209,17 @@ body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]
 /* Phones keep their Supply drawer (the drawer buttons); the handles are for the table. */
 @media (max-width: 599px), (max-height: 599px) {
   .market-handles, .market-sheet { display: none !important; }
+}
+
+/* Where the market's rows are not its tiers' rows (a phone's Supply drawer, an upright table's band),
+   each card names its tier on a tag at its top instead. Shared interface only. */
+@media (max-width: 599px), (max-height: 599px), (orientation: portrait) {
+  body:not(.background-stars) #market-row > .game-card[data-market-tier]::before {
+    position: absolute; z-index: 3; top: 4px; left: 50%; translate: -50% 0; padding: 2px 6px; border-radius: 4px; background: #14202ae6; pointer-events: none;
+    color: var(--gold); font: 800 9.5px/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
+  }
+  body:not(.background-stars) #market-row > .game-card[data-market-tier="expensive"]::before { content: 'Expensive'; }
+  body:not(.background-stars) #market-row > .game-card[data-market-tier="medium"]::before { content: 'Moderate'; }
+  body:not(.background-stars) #market-row > .game-card[data-market-tier="cheap"]::before { content: 'Cheap'; }
+  body:not(.background-stars) #market-row > .game-card[data-market-tier]:is(:hover, :focus, :focus-within)::before { display: none; }
 }

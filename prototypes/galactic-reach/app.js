@@ -157,6 +157,8 @@ function createGalacticReach(options = {}) {
   const BOARD_ICON_NAMES = { settler: 'settler', explorer: 'explorer', fleet: 'fleet', colony: 'colony', harvester: 'harvester', starbase: 'shipyard' };
   const boardGlyph = (type, small = true) => icon(BOARD_ICON_NAMES[type], { small, className: 'board-glyph' });
   const BOARD_ICONS = Object.fromEntries(Object.keys(BOARD_ICON_NAMES).map(type => [type, boardGlyph(type)]));
+  // The cards a unit's commission brings (rules #building): each names its unit in your hand.
+  const UNIT_CARDS = { colonize: 'settler', probe: 'explorer', excavate: 'explorer' };
   // A relic site on the map and in the reports: Excavate's diamond.
   const RELIC_ICON = icon('excavate');
   // Prestige beside a number ("30★" in the rules' shorthand): the Prestige symbol, named for screen readers.
@@ -5249,16 +5251,22 @@ function createGalacticReach(options = {}) {
     $('#resource-legend').innerHTML = `<strong class="legend-heading">Map key</strong>${RESOURCES.map(resource=>`<span>${resourceDot(resource)}${RESOURCE_NAMES[resource]}</span>`).join('')}<span>${TERRITORY_SWATCH}Owner’s colour rings each held planet and marks its buildings</span><span>${RELIC_ICON}Located relic</span><span>● Gray moon · no production</span><span>Worlds are public · Moons and relics start hidden</span>`;
     const pieces = legendPieces();
     if(globalThis.document?.body?.classList?.contains('background-stars'))return renderMaxSymbolLegend(pieces);
-    // A short key beside the map, with each piece's price and the Excavate cost, so the board
-    // teaches itself without opening the Map key. The Map key dialog opens with the same list (an
-    // upright tablet has no corner key), then the full descriptions.
+    // A short key beside the map, so the board teaches itself without opening the Map key: the four
+    // resources, each symbol in its colour with its name, then each piece's price in three sections,
+    // Units, Buildings and Excavate, then the card icons. The Map key dialog opens with the same
+    // costs (an upright tablet has no corner key), then the full descriptions.
     const corner = $('#map-legend-corner');
     // One printed resource symbol per unit paid, by the card corners' rule (rules #card-corners).
     const costRow = (kind, icon, label, cost) => `<div class="legend-cost-row" data-cost-kind="${kind}"><dt class="legend-cost-name">${icon}<b>${label}</b></dt><dd>${costClusters(cost)}</dd></div>`;
-    const costList = `<dl class="legend-cost-list" aria-label="Resource costs">`
-      + pieces.map(({ type, label, cost }) => costRow(type, BOARD_ICONS[type], label, cost)).join('')
-      + costRow('excavate', icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST) + '</dl>';
-    if (corner) corner.innerHTML = costList + `<span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
+    const piece = Object.fromEntries(pieces.map(entry => [entry.type, entry]));
+    const section = (key, title, rows) => `<div class="legend-section" data-legend-section="${key}">${title ? `<strong class="legend-section-title">${title}</strong>` : ''}<dl class="legend-cost-list" aria-label="${title || 'Excavate'}: costs">${rows}</dl></div>`;
+    const rows = types => types.map(type => costRow(type, BOARD_ICONS[type], piece[type].label, piece[type].cost)).join('');
+    // Excavate is one price: its row is its section's heading.
+    const costList = section('units', 'Units', rows(['settler', 'explorer', 'fleet']))
+      + section('buildings', 'Buildings', rows(['colony', 'harvester', 'starbase']))
+      + section('excavate', '', costRow('excavate', icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST));
+    const resourceKey = `<div class="legend-section legend-resource-key" data-legend-section="resources" role="list" aria-label="Resources">${RESOURCES.map(resource => `<span class="legend-resource ${resource}" role="listitem" style="--resource:var(--${resource})">${resourceDot(resource, '', true)}<span>${RESOURCE_NAMES[resource]}</span></span>`).join('')}</div>`;
+    if (corner) corner.innerHTML = resourceKey + costList + `<span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
     $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Units &amp; buildings</strong>${pieces.map(({ type, label, tip }) =>
       `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
@@ -5399,11 +5407,21 @@ function createGalacticReach(options = {}) {
       harvester: owned.filter(planet => planet.upgrade === 'harvester').length, starbase: owned.filter(planet => planet.upgrade === 'starbase').length,
       relics: excavatedRelicCount(id), cards: state.players[id].cardsPurchased || 0 };
   }
-  // Where nine columns of symbols do not fit beside the board, the table wraps into two bands of
-  // five and four columns (see fitMap), each a table of its own with a row per faction.
-  let scoreboardLayout = 'nine';
+  // The shared interface's score card shows only where each faction's Prestige comes from (rules
+  // #victory), one column per source; Max's UI keeps the public counts above.
+  const SCORE_SOURCE_COLUMNS = [
+    ['colonies', 'Prestige from Colonies', 'Prestige from Colonies: 3 for each Colony', () => BOARD_ICONS.colony],
+    ['relics', 'Prestige from relics', 'Prestige from excavated relics: 2 for each relic', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
+    ['combat', 'Prestige from battles', `Prestige from battles: ${COMBAT_VICTORY_PRESTIGE} for each qualifying victory`, () => VOCAB_ICONS.hit],
+    ['cards', 'Prestige from cards', 'Prestige that cards awarded', () => VOCAB_ICONS.draw],
+  ];
+  // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
+  // fitMap), each a table of its own with a row per faction.
+  let scoreboardLayout = 'row';
   const STANDINGS_BANDS = [STANDINGS_COLUMNS.slice(0, 5), STANDINGS_COLUMNS.slice(5)];
+  const SCORE_SOURCE_BANDS = [SCORE_SOURCE_COLUMNS.slice(0, 2), SCORE_SOURCE_COLUMNS.slice(2)];
   function standingsTable(tag) {
+    if (!globalThis.document?.body?.classList?.contains('background-stars')) return scoreSourcesTable(tag);
     const rows = state.players.map((player, id) => [player, id, standingsRow(id)]);
     const band = (columns, clocks) => {
       const head = columns.map(([key, label, help, icon]) => `<span role="columnheader" class="standings-head" data-col="${key}" title="${esc(help)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
@@ -5412,6 +5430,18 @@ function createGalacticReach(options = {}) {
     };
     if (scoreboardLayout.endsWith('bands')) return `<div class="standings-stats" data-bands="2">${STANDINGS_BANDS.map((columns, i) => `<div class="standings-band" role="table" aria-label="Standings ${i + 1} of 2: ${esc(columns.map(([, label]) => label.toLowerCase()).join(', '))} per faction" style="--stat-cols:${columns.length}">${band(columns, i === 0)}</div>`).join('')}</div>`;
     return `<div class="standings-stats" role="table" aria-label="Standings: units, worlds, relics and cards bought per faction" style="--stat-cols:${STANDINGS_COLUMNS.length}">${band(STANDINGS_COLUMNS, true)}</div>`;
+  }
+  // The score card's table: a row per faction, its Prestige from each source (prestigeBreakdown).
+  function scoreSourcesTable(tag) {
+    const rows = state.players.map((player, id) => [player, id, prestigeBreakdown(id)]);
+    const band = (columns, clocks) => {
+      const head = columns.map(([key, label, help, icon]) => `<span role="columnheader" class="standings-head" data-col="${key}" title="${esc(help)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
+      const body = rows.map(([player, id, points]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => `<span role="cell" class="standings-cell${points[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${points[key]} ${esc(label)}">${points[key]}</span>`).join('')}</div>`).join('');
+      return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
+    };
+    const name = columns => columns.map(([, label]) => label.replace(/^Prestige from /, '').toLowerCase()).join(', ');
+    if (scoreboardLayout.endsWith('bands')) return `<div class="standings-stats score-sources" data-bands="2">${SCORE_SOURCE_BANDS.map((columns, i) => `<div class="standings-band" role="table" aria-label="Prestige by source ${i + 1} of 2: ${esc(name(columns))} per faction" style="--stat-cols:${columns.length}">${band(columns, i === 0)}</div>`).join('')}</div>`;
+    return `<div class="standings-stats score-sources" role="table" aria-label="Prestige by source: ${esc(name(SCORE_SOURCE_COLUMNS))} per faction" style="--stat-cols:${SCORE_SOURCE_COLUMNS.length}">${band(SCORE_SOURCE_COLUMNS, true)}</div>`;
   }
 
   // The race to the Prestige goal: one lane per faction, in seat order, so every marker sits exactly
@@ -5477,22 +5507,24 @@ function createGalacticReach(options = {}) {
   // hexes, the most any limit may reach, counts clockwise like a clock's hours: 1 just past twelve
   // o'clock and DIAL_SCALE at the top. Every fifth hex is larger and the numerals 5, 10 and 15 sit
   // inside the ring at three, six and nine o'clock, dimmed past the limit. Filled hexes are the
-  // stock; outlined ones are next round's production, stopping at the limit; faint ones are the
-  // room left, so the limit is where they end, and past it the ring is nearly invisible. No other
-  // number is printed; the face's accessible name carries the exact values.
+  // stock; outlined ones are next round's production up to the limit; faint ones are the room left,
+  // so the limit is where they end. Past the limit there are no hexes, since nothing can be stored
+  // there, except production that would pass it: it keeps going round, dimmed, because that much
+  // will not arrive. The resource's name sits inside the ring at twelve o'clock. No other number is
+  // printed; the face's accessible name carries the exact values.
   const DIAL_SCALE = MAX_RESOURCE_LIMIT;
   const DIAL_BAND = 32; // CSS px from the symbol's box to the face's edge: the numerals, then the ring
   const DIAL_HEX = 4.2; // a ring hex's corner radius; every fifth is 1.25 times larger
   let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
   const dialSize = () => cardSymbol + 2 * DIAL_BAND;
-  function resourceDial(have, cap, rate, size) {
-    const c = size / 2, gain = Math.min(cap, have + rate), f = n => +n.toFixed(2);
+  function resourceDial(have, cap, rate, size, name = '') {
+    const c = size / 2, gain = Math.min(cap, have + rate), beyond = Math.min(DIAL_SCALE, have + rate), f = n => +n.toFixed(2);
     const at = (radius, v) => { const a = (2 * v / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
     let hexes = '', numerals = '';
-    for (let v = 1; v <= DIAL_SCALE; v++) {
+    for (let v = 1; v <= Math.max(have, cap, beyond); v++) {
       const [x, y] = at(c - 8, v), r = DIAL_HEX * (v % 5 ? 1 : 1.25);
       const points = [0, 1, 2, 3, 4, 5].map(k => { const a = (k / 3 - 0.5) * Math.PI; return `${f(x + r * Math.cos(a))},${f(y + r * Math.sin(a))}`; }).join(' ');
-      const part = v <= have ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'past';
+      const part = v <= have ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond';
       // Named ends, for guidance callouts: the last stock hex, the last gained hex and the limit.
       const names = [v === have && 'now', v > have && v === gain && 'gain', v === cap && 'limit'].filter(Boolean).join(' ');
       hexes += `<polygon class="dial-${part}"${names ? ` data-dial="${names}"` : ''} points="${points}"/>`;
@@ -5501,7 +5533,9 @@ function createGalacticReach(options = {}) {
       const [x, y] = at(c - 22, v);
       numerals += `<text class="dial-numeral${v > cap ? ' dial-past' : ''}" x="${f(x)}" y="${f(y)}">${v}</text>`;
     }
-    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false">${hexes}${numerals}</svg>`;
+    // The name lies in the band between the ring's top hexes and the symbol's box (DIAL_BAND from the edge).
+    const label = name ? `<text class="dial-name" x="${f(c)}" y="${f((8 + DIAL_HEX * 1.25 + DIAL_BAND) / 2)}">${name}</text>` : '';
+    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false">${hexes}${numerals}${label}</svg>`;
   }
   // Each face is a tap and drag target for a bank trade (setupMatTrades) when the seat is yours.
   function resourceCard(player, limits, production, mine) {
@@ -5511,7 +5545,7 @@ function createGalacticReach(options = {}) {
       const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
       const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
       const trade = mine ? `<button type="button" class="resource-face-trade" data-mat-trade="${resource}" aria-label="${label}. Trade ${bankTradeRate(ME,resource)} ${RESOURCE_NAMES[resource]} with the bank: choose this, then the resource to receive, or Discard"></button>` : '';
-      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}">${resourceDial(have, cap, next, size)}${resourceDot(resource, '', true)}${trade}</article>`;
+      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}">${resourceDial(have, cap, next, size, RESOURCE_NAMES[resource])}${resourceDot(resource, '', true)}${trade}</article>`;
     }).join('');
   }
   // A face's symbol is at least as tall as a board hex, rounded up to a whole pixel, and the face
@@ -5763,8 +5797,21 @@ function createGalacticReach(options = {}) {
       }
       if (state.actionMode==='construct' && planet) {
         if (canBuildStructureAt(ME,key)) Object.keys(STRUCTURES).filter(kind=>canBuildStructureAt(ME,key,kind)).forEach(kind=>actions.appendChild(buildButton(`Build ${STRUCTURES[kind].name}`,kind)));
-        if (canLaunchExplorer(ME,key)) actions.appendChild(buildButton('Commission Explorer + Probe / Excavate','explorer'));
-        if (planet.upgrade==='starbase') Object.keys(SHIP_STATS).filter(kind=>kind!=='explorer').forEach(kind=>actions.appendChild(buildButton(`Commission ${SHIP_STATS[kind].name}${kind==='settler'?' + Colonize':''}`,kind)));
+        // Commissioning heads the hex card (rules #building): "Commission", then one button per
+        // ship, named for the unit with its symbol and price; the card it brings is in its name.
+        const ships=['settler','explorer','fleet'].filter(kind=>kind==='explorer'?canLaunchExplorer(ME,key):planet.upgrade==='starbase');
+        if (ships.length) {
+          const group=document.createElement('div'); group.className='commission-group'; group.setAttribute('role','group'); group.setAttribute('aria-label','Commission');
+          const title=document.createElement('strong'); title.className='commission-title'; title.textContent='Commission'; title.setAttribute('aria-hidden','true'); group.appendChild(title);
+          for (const kind of ships) {
+            const button=buildButton(SHIP_STATS[kind].name,kind); button.classList.add('commission-unit');
+            const cost=constructionCost(ME,key,kind,discount), price=RESOURCES.filter(r=>cost?.[r]).map(r=>`${cost[r]} ${RESOURCE_NAMES[r]}`).join(', ');
+            button.setAttribute('aria-label',`Commission ${SHIP_STATS[kind].name}${kind==='settler'?' + Colonize':kind==='explorer'?' + Probe / Excavate':''}: ${price||'free'}`);
+            button.insertAdjacentHTML('afterbegin',boardGlyph(kind,false));
+            group.appendChild(button);
+          }
+          if (typeof actions.prepend==='function') actions.prepend(group); else actions.appendChild(group);
+        }
       }
 
       if (state.actionMode==='colonize' && planet) {
@@ -5902,13 +5949,18 @@ function createGalacticReach(options = {}) {
     const gainTab=gain?RESOURCES.filter(r=>gain[r]).map(r=>` tab-${r}`).join(''):'';
     const convertCorner=!gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`
       :location==='hand'?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (not now)" title="Convert to ${gainText} (not now)">${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
-    const textButtons=location!=='hand'?'':`${canOrder&&!iconOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyExchange?'Use 2:1':card.key==='probe'?'Probe':'Use order'}</button>`:''}${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canOrder&&card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
+    const textButtons=location!=='hand'?'':`${canOrder&&!iconOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyExchange?'Use 2:1':card.key==='probe'?'Probe':card.key==='excavate'?'Excavate':'Use order'}</button>`:''}${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canOrder&&card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
     // The card itself is its face (rules #card-face). In the hand a resting card shows only its corner
     // buttons (its picture where it has no symbols); raising it shows the face, corners and all.
     const name=`${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}`;
     const said=`${definition.text}${card.upgraded?` ${starterLevel(card)===3?'III':'II'}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:''}`;
     const inHand=location==='hand';
-    return `<article class="game-card face-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}${parts.length?' has-symbols':''}${gain?' has-corner-dots':''}${textButtons?' has-buttons':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${inHand&&definition.order?` data-order="${definition.order}"`:''}>${inHand?effectCorner+convertCorner:''}<span class="card-name sr-only">${name}</span><span class="card-said sr-only">${esc(said)}</span>${cardFace(definition,card,{hidden:true})}${textButtons?`<div class="card-buttons">${textButtons}</div>`:''}</article>`;
+    // A unit's card (Colonize for a Settler, Probe / Excavate and Excavate for an Explorer) names its
+    // unit in the hand, with the unit's symbol, and keeps its order buttons on top, where a resting
+    // card shows them (rules #card-corners): otherwise such a card shows little or nothing.
+    const unit=inHand?UNIT_CARDS[card.key]:null;
+    const unitName=unit?`<span class="unit-name" aria-hidden="true">${boardGlyph(unit,false)}<b>${SHIP_STATS[unit].name}</b></span>`:'';
+    return `<article class="game-card face-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}${parts.length?' has-symbols':''}${gain?' has-corner-dots':''}${textButtons?' has-buttons':''}${unit?' unit-card':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${inHand&&definition.order?` data-order="${definition.order}"`:''}${unit?` data-unit="${unit}"`:''}>${inHand?effectCorner+convertCorner:''}${unitName}<span class="card-name sr-only">${name}${unit?` (${SHIP_STATS[unit].name})`:''}</span><span class="card-said sr-only">${esc(said)}</span>${cardFace(definition,card,{hidden:true})}${textButtons?`<div class="card-buttons">${textButtons}</div>`:''}</article>`;
 
   }
 
@@ -7354,14 +7406,15 @@ function createGalacticReach(options = {}) {
     const box = $('#resource-grid.resource-card')?.getBoundingClientRect?.();
     return box?.width ? box : null;
   }
-  // The scoreboard reads at table size (rules #shared-board): each of its symbols, the count
-  // columns' and the goal's, is at least as tall as a board hex (--score-symbol, as the resource
-  // card's faces are). On the table it lies clear of the board and never costs it any size or
-  // place (fitMap), in the first layout that does: the nine count columns in one row where they
-  // fit beside the board, else two bands of five and four; where neither fits under the race (a
-  // window squarer than 16:10), the counts lie at the foot of the left column, above your piles
-  // ('corner-', see stackLeft). Max's UI keeps its own scoreboard.
-  const SCOREBOARD_LAYOUTS = ['nine', 'bands', 'corner-nine', 'corner-bands'];
+  // The scoreboard reads at table size (rules #shared-board): each of its symbols, the columns'
+  // (where each faction's Prestige comes from) and the goal's, is at least as tall as a board hex
+  // (--score-symbol, as the resource card's faces are). On the table it lies clear of the board and
+  // never costs it any size or place (fitMap), in the first layout that does: the sources beside
+  // the race, each faction's points level with its lane, where the board's corner leaves room (the
+  // left column keeps the most height); else the columns in one row above the race, else two bands
+  // of two; where none fits (a window squarer than 16:10), the table lies at the foot of the left
+  // column, above your piles ('corner-', see stackLeft). Max's UI keeps its own scoreboard.
+  const SCOREBOARD_LAYOUTS = ['side', 'row', 'bands', 'corner-row', 'corner-bands'];
   let scoreboardFit = null;
   function setScoreboard(layout, symbol) {
     // Unchanged values are left alone: each write restyles the whole table.
@@ -7557,7 +7610,8 @@ function createGalacticReach(options = {}) {
   // use all of it. The strip of map it leaves is wide enough for a guidance note (SHEET_NOTE_ROOM
   // window pixels) unless that would shrink the cards below SHEET_CARD_MIN units; then the note
   // narrows to the strip (--sheet-note-w, at least 200 pixels) rather than lie over the cards.
-  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_NOTE_ROOM = 350, SHEET_CARD_MIN = 128;
+  // SHEET_TIER: the column left of the market's rows for each tier's name (Expensive, Moderate, Cheap).
+  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 18, SHEET_NOTE_ROOM = 350, SHEET_CARD_MIN = 128;
   function fitMarketSheet(tableW, height) {
     const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
     const left = parseFloat(style.getPropertyValue('--left-w')) || 250, side = parseFloat(style.paddingRight) || 16, gapX = parseFloat(style.columnGap) || 14;
@@ -7570,7 +7624,7 @@ function createGalacticReach(options = {}) {
     // Willem's UI keeps your resources at the table's right (styles.css): the sheet ends left of them.
     const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((shell.getBoundingClientRect().right - card.left) / zoom) - side + gapX) : 0;
     root.style.setProperty('--sheet-right', `${reserve}px`);
-    const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP;
+    const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
     let cardH = Math.floor((height - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
     const withNote = Math.floor((room - SHEET_NOTE_ROOM / zoom - frame) / 5), widest = Math.floor((room - frame) / 5);
     const fitW = Math.min(cardW, widest, Math.max(withNote, SHEET_CARD_MIN));
@@ -7581,8 +7635,9 @@ function createGalacticReach(options = {}) {
     root.style.setProperty('--card-w', `${cardW}px`);
     root.style.setProperty('--card-gap', `${SHEET_GAP}px`);
     root.style.setProperty('--sheet-pad', `${SHEET_PAD}px`);
+    root.style.setProperty('--tier-w', `${SHEET_TIER}px`);
     root.style.setProperty('--sheet-split', `${SHEET_SPLIT}px`);
-    root.style.setProperty('--sheet-w', `${5 * cardW + 3 * SHEET_GAP + SHEET_SPLIT + 2 * SHEET_PAD}px`);
+    root.style.setProperty('--sheet-w', `${5 * cardW + 3 * SHEET_GAP + SHEET_SPLIT + 2 * SHEET_PAD + SHEET_TIER}px`);
   }
   // On a portrait table the market's three cost rows share the market panel's height (each row's
   // own height follows its cards, so the space is measured down to the panel's bottom).
