@@ -5249,16 +5249,22 @@ function createGalacticReach(options = {}) {
     $('#resource-legend').innerHTML = `<strong class="legend-heading">Map key</strong>${RESOURCES.map(resource=>`<span>${resourceDot(resource)}${RESOURCE_NAMES[resource]}</span>`).join('')}<span>${TERRITORY_SWATCH}Owner’s colour rings each held planet and marks its buildings</span><span>${RELIC_ICON}Located relic</span><span>● Gray moon · no production</span><span>Worlds are public · Moons and relics start hidden</span>`;
     const pieces = legendPieces();
     if(globalThis.document?.body?.classList?.contains('background-stars'))return renderMaxSymbolLegend(pieces);
-    // A short key beside the map, with each piece's price and the Excavate cost, so the board
-    // teaches itself without opening the Map key. The Map key dialog opens with the same list (an
-    // upright tablet has no corner key), then the full descriptions.
+    // A short key beside the map, so the board teaches itself without opening the Map key: the four
+    // resources, each symbol in its colour with its name, then each piece's price in three sections,
+    // Units, Buildings and Excavate, then the card icons. The Map key dialog opens with the same
+    // costs (an upright tablet has no corner key), then the full descriptions.
     const corner = $('#map-legend-corner');
     // One printed resource symbol per unit paid, by the card corners' rule (rules #card-corners).
     const costRow = (kind, icon, label, cost) => `<div class="legend-cost-row" data-cost-kind="${kind}"><dt class="legend-cost-name">${icon}<b>${label}</b></dt><dd>${costClusters(cost)}</dd></div>`;
-    const costList = `<dl class="legend-cost-list" aria-label="Resource costs">`
-      + pieces.map(({ type, label, cost }) => costRow(type, BOARD_ICONS[type], label, cost)).join('')
-      + costRow('excavate', icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST) + '</dl>';
-    if (corner) corner.innerHTML = costList + `<span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
+    const piece = Object.fromEntries(pieces.map(entry => [entry.type, entry]));
+    const section = (key, title, rows) => `<div class="legend-section" data-legend-section="${key}">${title ? `<strong class="legend-section-title">${title}</strong>` : ''}<dl class="legend-cost-list" aria-label="${title || 'Excavate'}: costs">${rows}</dl></div>`;
+    const rows = types => types.map(type => costRow(type, BOARD_ICONS[type], piece[type].label, piece[type].cost)).join('');
+    // Excavate is one price: its row is its section's heading.
+    const costList = section('units', 'Units', rows(['settler', 'explorer', 'fleet']))
+      + section('buildings', 'Buildings', rows(['colony', 'harvester', 'starbase']))
+      + section('excavate', '', costRow('excavate', icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST));
+    const resourceKey = `<div class="legend-section legend-resource-key" data-legend-section="resources" role="list" aria-label="Resources">${RESOURCES.map(resource => `<span class="legend-resource ${resource}" role="listitem" style="--resource:var(--${resource})">${resourceDot(resource, '', true)}<span>${RESOURCE_NAMES[resource]}</span></span>`).join('')}</div>`;
+    if (corner) corner.innerHTML = resourceKey + costList + `<span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
     $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Units &amp; buildings</strong>${pieces.map(({ type, label, tip }) =>
       `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
@@ -5471,22 +5477,24 @@ function createGalacticReach(options = {}) {
   // hexes, the most any limit may reach, counts clockwise like a clock's hours: 1 just past twelve
   // o'clock and DIAL_SCALE at the top. Every fifth hex is larger and the numerals 5, 10 and 15 sit
   // inside the ring at three, six and nine o'clock, dimmed past the limit. Filled hexes are the
-  // stock; outlined ones are next round's production, stopping at the limit; faint ones are the
-  // room left, so the limit is where they end, and past it the ring is nearly invisible. No other
-  // number is printed; the face's accessible name carries the exact values.
+  // stock; outlined ones are next round's production up to the limit; faint ones are the room left,
+  // so the limit is where they end. Past the limit there are no hexes, since nothing can be stored
+  // there, except production that would pass it: it keeps going round, dimmed, because that much
+  // will not arrive. The resource's name sits inside the ring at twelve o'clock. No other number is
+  // printed; the face's accessible name carries the exact values.
   const DIAL_SCALE = MAX_RESOURCE_LIMIT;
   const DIAL_BAND = 32; // CSS px from the symbol's box to the face's edge: the numerals, then the ring
   const DIAL_HEX = 4.2; // a ring hex's corner radius; every fifth is 1.25 times larger
   let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
   const dialSize = () => cardSymbol + 2 * DIAL_BAND;
-  function resourceDial(have, cap, rate, size) {
-    const c = size / 2, gain = Math.min(cap, have + rate), f = n => +n.toFixed(2);
+  function resourceDial(have, cap, rate, size, name = '') {
+    const c = size / 2, gain = Math.min(cap, have + rate), beyond = Math.min(DIAL_SCALE, have + rate), f = n => +n.toFixed(2);
     const at = (radius, v) => { const a = (2 * v / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
     let hexes = '', numerals = '';
-    for (let v = 1; v <= DIAL_SCALE; v++) {
+    for (let v = 1; v <= Math.max(have, cap, beyond); v++) {
       const [x, y] = at(c - 8, v), r = DIAL_HEX * (v % 5 ? 1 : 1.25);
       const points = [0, 1, 2, 3, 4, 5].map(k => { const a = (k / 3 - 0.5) * Math.PI; return `${f(x + r * Math.cos(a))},${f(y + r * Math.sin(a))}`; }).join(' ');
-      const part = v <= have ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'past';
+      const part = v <= have ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond';
       // Named ends, for guidance callouts: the last stock hex, the last gained hex and the limit.
       const names = [v === have && 'now', v > have && v === gain && 'gain', v === cap && 'limit'].filter(Boolean).join(' ');
       hexes += `<polygon class="dial-${part}"${names ? ` data-dial="${names}"` : ''} points="${points}"/>`;
@@ -5495,7 +5503,9 @@ function createGalacticReach(options = {}) {
       const [x, y] = at(c - 22, v);
       numerals += `<text class="dial-numeral${v > cap ? ' dial-past' : ''}" x="${f(x)}" y="${f(y)}">${v}</text>`;
     }
-    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false">${hexes}${numerals}</svg>`;
+    // The name lies in the band between the ring's top hexes and the symbol's box (DIAL_BAND from the edge).
+    const label = name ? `<text class="dial-name" x="${f(c)}" y="${f((8 + DIAL_HEX * 1.25 + DIAL_BAND) / 2)}">${name}</text>` : '';
+    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false">${hexes}${numerals}${label}</svg>`;
   }
   // Each face is a tap and drag target for a bank trade (setupMatTrades) when the seat is yours.
   function resourceCard(player, limits, production, mine) {
@@ -5505,7 +5515,7 @@ function createGalacticReach(options = {}) {
       const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
       const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
       const trade = mine ? `<button type="button" class="resource-face-trade" data-mat-trade="${resource}" aria-label="${label}. Trade ${bankTradeRate(ME,resource)} ${RESOURCE_NAMES[resource]} with the bank: choose this, then the resource to receive, or Discard"></button>` : '';
-      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}">${resourceDial(have, cap, next, size)}${resourceDot(resource, '', true)}${trade}</article>`;
+      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}">${resourceDial(have, cap, next, size, RESOURCE_NAMES[resource])}${resourceDot(resource, '', true)}${trade}</article>`;
     }).join('');
   }
   // A face's symbol is at least as tall as a board hex, rounded up to a whole pixel, and the face
