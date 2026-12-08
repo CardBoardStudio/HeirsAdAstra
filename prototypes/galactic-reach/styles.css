@@ -2965,7 +2965,6 @@ body.background-stars #resource-grid > .ring-key .unavailable i { background: #4
   .left-tight #map-legend-corner .legend-piece { column-gap: 3px !important; font-size: 9.5px; }
   /* A big hand narrows each card so every strip keeps room for its badge. */
   #hand-row:has(> :nth-child(7)) { --top-w: 168px !important; }
-  .left-tight .app-shell { --pile-w: 84px !important; }
   /* Squarer tables (1300 units wide): a narrower mat and buttons, and smaller hand cards, so the
      hand keeps its room in the bottom band. */
   /* Squarer tables (1300 units wide) have no room for a column left of the mat: Convert stacks
@@ -4648,8 +4647,6 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
   /* At the column's foot (stackLeft places it, --score-corner-top) the counts leave the stack. */
   :root[data-scoreboard^="corner"] body:not(.background-stars) #prestige-track { position: relative !important; }
   :root[data-scoreboard^="corner"] body:not(.background-stars) #prestige-track .standings-stats { position: absolute !important; left: 0 !important; top: var(--score-corner-top, 0px) !important; }
-  /* The taller column may show less comms and key (stackLeft); your piles and hand keep their size and place. */
-  :root.left-tight body:not(.background-stars) .app-shell { --pile-w: max(52px, calc((var(--front-h) - 26px) * .716)) !important; }
   /* The race: the goal heads the names; each lane ends at the goal's gold line, with hairlines and
      numbers at each quarter of the goal below the head. */
   :root body:not(.background-stars) #prestige-track .prestige-race {

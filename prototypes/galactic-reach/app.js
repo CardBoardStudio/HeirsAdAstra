@@ -7364,9 +7364,10 @@ function createGalacticReach(options = {}) {
   const SCOREBOARD_LAYOUTS = ['nine', 'bands', 'corner-nine', 'corner-bands'];
   let scoreboardFit = null;
   function setScoreboard(layout, symbol) {
+    // Unchanged values are left alone: each write restyles the whole table.
     const root = document.documentElement;
-    root.style.setProperty('--score-symbol', `${symbol}px`);
-    root.dataset.scoreboard = layout;
+    if (root.style.getPropertyValue('--score-symbol') !== `${symbol}px`) root.style.setProperty('--score-symbol', `${symbol}px`);
+    if (root.dataset.scoreboard !== layout) root.dataset.scoreboard = layout;
     if (layout !== scoreboardLayout) { scoreboardLayout = layout; renderScoreboard(); }
   }
   // Off the landscape table the board does not make room for the scoreboard: on a portrait table it
@@ -7436,7 +7437,7 @@ function createGalacticReach(options = {}) {
     // Hexes are discrete, so a corner piece can clear a larger map and touch a smaller one: scan
     // down from the largest size in 1% steps and take the first that fits.
     const high = Math.min(box.width, box.height / ratio);
-    const widest = blocks => Array.from({ length: 61 }, (_, step) => high * (1 - step / 100)).find(w => fits(blocks, w) !== undefined);
+    const widest = (blocks, cap = high) => Array.from({ length: 61 }, (_, step) => high * (1 - step / 100)).find(w => w <= cap + 0.5 && fits(blocks, w) !== undefined);
     // The resource card's symbols take the hex of the map fitted around every piece but the card and
     // those its size places (the hand and the turn's buttons): that map is at least as large as the
     // final one, and the card's own size never feeds back into it (sizeResourceCard).
@@ -7452,19 +7453,26 @@ function createGalacticReach(options = {}) {
     // size.
     if (!maxUI) {
       const hexH = Math.max(...hexes.map(([, top, , bottom]) => bottom - top));
+      let last = null;
       const tryLayout = (layout, width) => {
+        last = { layout, width };
         setScoreboard(layout, Math.ceil(hexH * width / zoom));
         root.classList.remove('left-tight', 'left-tighter');
         stackLeft();
         blocks = [...fixedBlocks(), ...handBlocks()];
-        const all = [...blocks, ...scoreBlocks().filter(Boolean)], free = widest(blocks) || 0, fitted = widest(all) || 0;
+        // No map is wider than the one with no scoreboard at all, so the scans start there.
+        const cap = reference?.width || high, all = [...blocks, ...scoreBlocks().filter(Boolean)], free = widest(blocks, cap) || 0, fitted = widest(all, cap) || 0;
         const kept = Boolean(reference) && fitted >= reference.width - 0.5 && Math.abs(fits(all, fitted).dy - reference.dy) < 0.5;
         // A map wider than the try would have a hex larger than the symbols: that try does not hold.
         return { free, fitted: fitted <= width + 0.5 ? fitted : 0, kept: kept && fitted <= width + 0.5 };
       };
       let reference = null;
-      const key = [fitKey(box), zoom, state.players.length, sheet, document.body.classList.contains('hide-statistics'), root.classList.contains('table-loading-on'), document.fonts?.status].join();
-      if (scoreboardFit?.key === key) tryLayout(scoreboardFit.layout, scoreboardFit.width);
+      const key = [fitKey(box), zoom, state.players.length, sheet, document.body.classList.contains('hide-statistics')].join();
+      // A later fit in the same window keeps the layout found (the column was stacked around it).
+      // While the table or its fonts are still loading, the panels have no settled size: the
+      // scoreboard takes the current map's hex and waits for the search until they do.
+      if (scoreboardFit?.key === key) setScoreboard(scoreboardFit.layout, Math.ceil(hexH * scoreboardFit.width / zoom));
+      else if (root.classList.contains('table-loading-on') || document.fonts?.status === 'loading') setScoreboard(scoreboardLayout, Math.ceil(hexH * (widest(blocks) || high) / zoom));
       else {
         scoreboardFit = null;
         root.dataset.scoreboard = 'none';
@@ -7479,7 +7487,8 @@ function createGalacticReach(options = {}) {
           if (tried.fitted > (scoreboardFit?.fitted || 0) + 0.5 || (tried.kept && !scoreboardFit?.kept)) scoreboardFit = { key, layout, width, fitted: tried.fitted, kept: tried.kept };
           if (tried.kept) break;
         }
-        tryLayout(scoreboardFit?.layout || SCOREBOARD_LAYOUTS.at(-1), scoreboardFit?.width || bare || high);
+        const chosen = { layout: scoreboardFit?.layout || SCOREBOARD_LAYOUTS.at(-1), width: scoreboardFit?.width || bare || high };
+        if (last?.layout !== chosen.layout || last?.width !== chosen.width) tryLayout(chosen.layout, chosen.width);
       }
       blocks = [...blocks, ...scoreBlocks().filter(Boolean)];
     }
@@ -7599,6 +7608,8 @@ function createGalacticReach(options = {}) {
   }
   // The left column: each piece lies under the one before it, in order (standings, round, comms).
   const LEFT_STACK = ['#prestige-track', '.phase-stepper', '.log-panel'];
+  // A place on the root is inherited by the whole table, so an unchanged one is not written again.
+  const setRootPlace = (name, value) => { const root = document.documentElement; if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value); };
   function stackLeft(depth = 0) {
     if (typeof window === 'undefined' || typeof getComputedStyle !== 'function' || !document.documentElement?.style) return;
     const landscape = tableLayout() && (window.matchMedia?.('(orientation: landscape)').matches || globalThis.document?.body?.classList?.contains('background-stars'));
@@ -7647,30 +7658,31 @@ function createGalacticReach(options = {}) {
     const end = last?.getBoundingClientRect?.(), track = $('#prestige-track')?.getBoundingClientRect?.(), keyBox = legend?.getBoundingClientRect?.();
     const corner = atFoot ? counts?.getBoundingClientRect?.() : null;
     const floor = corner?.height ? Math.min(piles, corner.top) : piles;
+    // When the stack and the map key cannot both fit above your piles and hand, tighten the column
+    // once (the latest comms entry only) and stack again; a second step drops the icon list from
+    // the key (the Map key button lists them). At most two steps, whatever the class list reports.
+    // This is decided before the places below are written: each write restyles the whole table.
+    const step = ['left-tight', 'left-tighter'].find(name => !root.classList.contains(name));
+    const stackEnd = last?.getBoundingClientRect?.(), keyNow = legend?.getBoundingClientRect?.();
+    if (depth < 2 && landscape && step && stackEnd?.height && keyNow?.height && Number.isFinite(floor)
+      && stackEnd.bottom + 8 * zoom + keyNow.height > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
     if (landscape && end?.height && track?.height && keyBox?.height && Number.isFinite(floor)) {
       const areaTop = track.top - 4 * zoom, from = end.bottom + 8 * zoom, free = floor - 8 * zoom - from;
       // A little below the middle: the hexagon's lower-left edge leaves the wider gap below.
       const top = from + Math.max(0, (free - keyBox.height) * 0.56);
-      root.style.setProperty('--legend-top', `${Math.round((top - areaTop) / zoom)}px`);
+      setRootPlace('--legend-top', `${Math.round((top - areaTop) / zoom)}px`);
     } else root.style.removeProperty('--legend-top');
     // Notices lie over the top of the map key (reference text the map keeps clear of), at the
     // table's scale so they never run past it.
     const key = landscape ? legend?.getBoundingClientRect?.() : null;
-    if (key?.height) root.style.setProperty('--notice-top', `${Math.round(key.top)}px`);
+    if (key?.height) setRootPlace('--notice-top', `${Math.round(key.top)}px`);
     else root.style.removeProperty('--notice-top');
     // Trade's handle lies on the table's left edge in the gap between the comms card and the map key,
     // ending above the key where notices appear (in a tight column it may overlap the comms card).
     const stackBottom = landscape ? last?.getBoundingClientRect?.() : null, handleH = $('#open-trade')?.getBoundingClientRect?.().height || 0;
     // It ends at least 12 units above the notices' place, which a notice entering from above can reach.
-    if (key?.height && stackBottom?.height) root.style.setProperty('--trade-top', `${Math.round(Math.min((stackBottom.bottom + key.top) / 2, key.top - 12 * zoom - handleH / 2))}px`);
+    if (key?.height && stackBottom?.height) setRootPlace('--trade-top', `${Math.round(Math.min((stackBottom.bottom + key.top) / 2, key.top - 12 * zoom - handleH / 2))}px`);
     else root.style.removeProperty('--trade-top');
-    // When the stack and the map key cannot both fit above your piles and hand, tighten the column
-    // once (the latest comms entry only) and stack again; a second step drops the icon list from
-    // the key (the Map key button lists them). At most two steps, whatever the class list reports.
-    const step = ['left-tight', 'left-tighter'].find(name => !root.classList.contains(name));
-    const stackEnd = last?.getBoundingClientRect?.(), keyNow = legend?.getBoundingClientRect?.();
-    if (depth < 2 && landscape && step && stackEnd?.height && keyNow?.height && Number.isFinite(floor)
-      && stackEnd.bottom + 8 * zoom + keyNow.height > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); }
   }
 
   // On a desktop window the market and relics lie on the table together.
