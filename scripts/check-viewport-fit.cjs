@@ -994,9 +994,9 @@ async function runCase(browser, origin, testCase, viewport) {
     const red = colour('var(--red)'), gold = colour('var(--gold)');
     const expect = { energy: 'zero', data: 'mid', biomass: 'at its limit', matter: 'gain cut at the limit' };
     for (const face of faces) {
-      const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate), beyond = Math.min(20, now + rate);
+      const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate), beyond = Math.min(16, now + rate);
       const hexes = [...face.querySelectorAll('.resource-dial polygon')], numerals = [...face.querySelectorAll('.resource-dial text.dial-numeral')];
-      // Hexes 1 to 20 like a clock's hours (the top hex is 20), numerals at 5, 10 and 15. Past the
+      // Hexes 1 to 16 like a clock's hours (the top hex is 16), numerals at 4, 8 and 12. Past the
       // limit no hex is drawn, except production that would pass it, dimmed.
       const drawn = Math.max(now, cap, beyond);
       if (hexes.length !== drawn || numerals.length !== 3) { problems.push(r + ': ' + hexes.length + ' hexes (not ' + drawn + ') and ' + numerals.length + ' numerals'); continue; }
@@ -1011,7 +1011,7 @@ async function runCase(browser, origin, testCase, viewport) {
       if (hexes.some((hex, i) => i + 1 <= now && style(hex).fill !== colour('var(--' + r + ')'))) problems.push(r + ': a stock hex is not filled in its colour');
       if (hexes.some((hex, i) => i + 1 > now && i + 1 <= gain && (style(hex).fill !== 'none' || style(hex).stroke === 'none'))) problems.push(r + ': a gained hex is not outlined');
       for (const el of [...hexes, ...numerals]) { const c = style(el); if ([c.fill, c.stroke].includes(red)) { problems.push(r + ': something is drawn in red'); break; } }
-      if (numerals.map(n => +n.textContent).join() !== '5,10,15' || numerals.some(n => n.classList.contains('dial-past') !== +n.textContent > cap)) problems.push(r + ': numerals are not 5, 10 and 15, dimmed past the limit');
+      if (numerals.map(n => +n.textContent).join() !== '4,8,12' || numerals.some(n => n.classList.contains('dial-past') !== +n.textContent > cap)) problems.push(r + ': numerals are not 4, 8 and 12, dimmed past the limit');
       const fits = { zero: now === 0 && !hexes.some(h => h.classList.contains('dial-now')), mid: now > 0 && gain > now && gain < cap, 'at its limit': now === cap, 'gain cut at the limit': now < cap && now + rate > cap }[expect[r]];
       if (!fits) problems.push(r + ': the fixture is not ' + expect[r] + ' (' + now + ' of ' + cap + ', +' + rate + ')');
       // The face is the trade target: its whole dial, finger-sized on a touch screen.
