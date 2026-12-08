@@ -24,7 +24,7 @@ function special(g) {const action=g.a.legalActions(0).find(a=>a.type==='special'
   for(const p of s.players) {
     const cards=[...p.deck,...p.hand,...p.discard];assert.equal(cards.length,6);
     assert.equal(cards.filter(c=>c.key==='move').length,3);assert.equal(cards.filter(c=>c.key==='construct').length,3);
-    assert(cards.every(c=>c.starter));assert.deepEqual(plain(p.resources),{matter:1,energy:0,biomass:2,data:2},'#setup: start with 2 Life and 2 Data');
+    assert(cards.every(c=>c.starter));assert.deepEqual(plain(p.resources),{matter:1,energy:0,biomass:1,data:1},'32.37 #setup (issue #41): start with 1 Biomass and 1 Data');
     assert(!('relics' in p)&&!('relicRecoveries' in p));
   }
   assert.equal(s.relicDeck.length,9);assert.equal(new Set([...s.relicDeck,...s.relicRow].map(c=>c.key)).size,12);

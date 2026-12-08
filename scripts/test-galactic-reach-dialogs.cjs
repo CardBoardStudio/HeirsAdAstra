@@ -258,6 +258,9 @@ function continueCombat(game) {
   assert(action,'Must offer the human a legal continuation');action.click();game.settle();
 }
 
+// A stock that leaves Buy no choice (no starter upgrade is affordable), so a turn that
+// passes into Buy finishes it at once. Tests of what follows a turn pin it.
+const NO_BUY_CHOICE = { matter: 1, energy: 0, biomass: 1, data: 1 };
 const tests = [];
 function test(name, body) {
  if(name.startsWith('Seed Ark ')||name.startsWith('Shared-table Seed Ark')){
@@ -1042,7 +1045,7 @@ test("Max's UI keeps its mat: production rings, the hidden green track and the s
   assert.equal(pips.length,20,'One circle per point up to the most a limit may reach');assert.equal(pips.filter(p=>p.includes('shut')).length,16,'Only four slots available');
   assert.deepEqual(pips.flatMap((p,i)=>p.includes('five')?[i+1]:[]),[5,10,15],'A guide after every fifth circle');
   assert.equal(pips.filter(p=>p.includes('producing')).length,resource==='matter'?1:0);
-  assert.equal(pips.filter(p=>p.includes('full')).length,resource==='energy'?0:1);
+  assert.equal(pips.filter(p=>p.includes('full')).length,{matter:1,energy:0,biomass:2,data:2}[resource]);
  }
 });
 // Rules #player-mat: one clock face per resource in Willem's UI. Hex v (1-20) on the ring counts v,
@@ -1179,7 +1182,7 @@ test('Production readout includes Harvesters and per-group collection and reacts
 test('Probe resolves from empty space without selecting or reaching a world',()=>{
  const storage=createStorage(),state=boot(storage).saved();
  state.phase='operations';state.activePlayer=0;state.turnStage='prep';state.selected=null;
- state.fleets={'2,2':{0:{explorer:1,settler:0,fleet:0}}};state.players[0].hand=[{id:'remote-probe',key:'probe'}];
+ state.fleets={'2,2':{0:{explorer:1,settler:0,fleet:0}}};state.players[0].hand=[{id:'remote-probe',key:'probe'}];state.players[0].resources={...NO_BUY_CHOICE};
  writeSave(storage,state);const game=boot(storage),before=game.saved(),calls=game.randomCalls();
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='remote-probe').click();
  const after=game.saved();assert(![...after.players[0].hand,...after.players[0].deck,...after.players[0].discard].some(c=>c.id==='remote-probe'));assert.equal(after.activePlayer,1);
@@ -1190,7 +1193,7 @@ test('Probe resolves from empty space without selecting or reaching a world',()=
 });
 test('Multiple Explorers let the player choose the Probe origin',()=>{
  const storage=createStorage(),state=boot(storage).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',selected:null});
- state.fleets={'2,2':{0:{explorer:1}},'-2,2':{0:{explorer:1}}};state.players[0].hand=[{id:'choose-probe',key:'probe'}];writeSave(storage,state);
+ state.fleets={'2,2':{0:{explorer:1}},'-2,2':{0:{explorer:1}}};state.players[0].hand=[{id:'choose-probe',key:'probe'}];state.players[0].resources={...NO_BUY_CHOICE};writeSave(storage,state);
  const game=boot(storage);game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='choose-probe').click();assert.equal(game.saved().activePlayer,0);assert(game.saved().players[0].hand.some(c=>c.id==='choose-probe'));
  game.dom.hex('-2,2').click();assert(![...game.saved().players[0].hand,...game.saved().players[0].deck,...game.saved().players[0].discard].some(c=>c.id==='choose-probe'));assert.equal(game.saved().activePlayer,1);
 });
@@ -1200,7 +1203,7 @@ test('Probe warns that all remaining sites are known, for one or multiple Explor
   Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',selected:null});
   state.clusters.forEach(c=>{c.scannedBy=[0];});
   state.fleets={'2,2':{0:{explorer:1}}};if(multiple)state.fleets['-2,2']={0:{explorer:1}};
-  state.players[0].hand=[{id:'known-probe',key:'probe'}];writeSave(storage,state);
+  state.players[0].hand=[{id:'known-probe',key:'probe'}];state.players[0].resources={...NO_BUY_CHOICE};writeSave(storage,state);
   const game=boot(storage),before=game.saved(),calls=game.randomCalls();
   game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='known-probe'&&b.dataset.orderMode==='probe').click();
   assert.equal(game.dom.toasts().at(-1),'You have already discovered all remaining relics. Your card and action are kept.');
@@ -1214,7 +1217,7 @@ test('Probe distinguishes all excavated sites from all discovered sites and anno
  for(const noneRemaining of [false,true]) {
   const storage=createStorage(),state=boot(storage).saved();
   Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',selected:null});
-  state.fleets={'2,2':{0:{explorer:1}}};state.players[0].hand=[{id:'last-probe',key:'probe'}];
+  state.fleets={'2,2':{0:{explorer:1}}};state.players[0].hand=[{id:'last-probe',key:'probe'}];state.players[0].resources={...NO_BUY_CHOICE};
   const moon=state.clusters.find(c=>c.kind==='moon');
   state.clusters.forEach(c=>{c.scannedBy=c===moon?[]:[0];});
   if(noneRemaining)Object.values(state.planets).filter(p=>p.special==='relic').forEach(p=>{p.relicClaimed=true;});
@@ -1875,7 +1878,7 @@ test('the last conversion passes into Buy without waiting for a click',()=>{
  const after=game.saved();assert.equal(after.phase,'buy');assert.equal(after.activePlayer,0);assert.equal(after.players[0].hand.length,0);assert(after.players[0].inPlay.some(c=>c.id==='last'));
 });
 test('the combined card selects Excavate and keeps the choice through reload',()=>{
- const storage=createStorage(),state=boot(storage).saved();state.players[0].hand=[{id:'combined',key:'probe'}];writeSave(storage,state);
+ const storage=createStorage(),state=boot(storage).saved();state.players[0].hand=[{id:'combined',key:'probe'}];state.players[0].resources={...NO_BUY_CHOICE};writeSave(storage,state);
  let game=boot(storage);const buttons=game.dom.lastQuery('[data-order-card]');
  assert.equal(buttons.filter(b=>b.dataset.orderCard==='combined').length,2);
  buttons.find(b=>b.dataset.orderMode==='excavate').click();assert.equal(game.saved().actionMode,'excavate');
