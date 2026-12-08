@@ -24,11 +24,12 @@
      for it. app.js (setupMarketDrawer) measures the row's width as --handles-w, which places Guidance. */
   :root.market-drawer .market-handles {
     grid-column: 2; grid-row: 1 / 9; align-self: center; justify-self: end; z-index: 32; box-sizing: border-box; height: var(--tools-row, 30px);
-    display: flex; flex-direction: row-reverse; align-items: center; gap: 6px; margin: var(--handles-top, 52px) 0 0;
+    display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; margin: var(--handles-top, 52px) 0 0;
   }
+  /* Narrow enough that the row keeps clear of your hand (a raised card never lies over it). */
   :root.market-drawer .market-handles :is(.market-handle, .market-size) {
-    writing-mode: horizontal-tb; transform: none; min-width: 0; min-height: var(--tools-row, 30px); padding: 4px 12px;
-    border: 1.5px solid var(--table-panel-edge); border-radius: 8px; font-size: 12.5px; letter-spacing: .02em;
+    writing-mode: horizontal-tb; transform: none; min-width: 0; min-height: var(--tools-row, 30px); padding: 4px 7px;
+    border: 1.5px solid var(--table-panel-edge); border-radius: 8px; font-size: 12px; letter-spacing: 0;
     box-shadow: 0 2px 0 #0a1513, 0 6px 12px -4px #000a;
   }
   :root.market-drawer .market-handles :is(.market-handle, .market-size) > span { rotate: none; }
@@ -75,7 +76,9 @@
   :root.market-drawer :is(.market-handle, .market-size):focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   :root.market-drawer .market-handle[aria-expanded="true"] { color: var(--gold); border-color: var(--gold); }
   /* The open card's button closes it where it opened it: a cross before its name says so. */
-  :root.market-drawer .market-handle[aria-expanded="true"] > span::before { content: '×'; margin-inline-end: .35em; font-size: 1.3em; line-height: 0; vertical-align: -.08em; }
+  :root.market-drawer .market-handle[aria-expanded="true"] > span::before { content: '×'; margin-inline-end: .25em; font-size: 1.2em; line-height: 0; vertical-align: -.08em; }
+  /* (On the table's row the cross takes most of its room from the button's padding.) */
+  @media (orientation: landscape) { :root.market-drawer .market-handles .market-handle[aria-expanded="true"] { padding-inline-start: 3px; } }
   /* Your Buy turn: the handle says so until you close the market. */
   :root.market-drawer body.my-turn .market-handle[data-buying="true"][aria-expanded="false"] { border-color: var(--gold); box-shadow: -2px 3px 0 #0a1513, 0 0 12px #f2c94c80; }
 

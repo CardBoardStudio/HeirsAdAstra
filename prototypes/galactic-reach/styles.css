@@ -4666,9 +4666,9 @@ body:not(.background-stars) :is(#open-map-key, #map-zoom) { display: none !impor
     flex-direction: row !important; align-items: center !important; gap: 6px !important; padding: 0 !important;
     grid-column: 2 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: center !important;
     height: var(--tools-row); min-height: 0; box-sizing: border-box;
-    margin: var(--handles-top) calc(var(--handles-w, 130px) + 6px) 0 0 !important;
+    margin: var(--handles-top) calc(var(--handles-w, 120px) + 4px) 0 0 !important;
   }
-  :root body:not(.background-stars) .map-tools #guide-switch { position: static; min-height: var(--tools-row); }
+  :root body:not(.background-stars) .map-tools #guide-switch { position: static; min-height: var(--tools-row); padding: 2px 6px; gap: 4px; }
 }
 
 /* ==== A hand card's corner buttons say what they do (rulebook #card-corners): "Use order" under
