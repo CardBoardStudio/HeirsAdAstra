@@ -647,9 +647,8 @@ function createGalacticReach(options = {}) {
   function cornerRepeat(symbol, count) {
     return count <= CORNER_REPEAT_MAX ? symbol.repeat(count) : `${symbol}<b class="corner-count">${count}</b>`;
   }
-  // A price as one cluster of symbols per resource, in resource order: one symbol alone, two side
-  // by side, three as a triangle (one above two), four or more once with their number. The amounts
-  // are the accessible name. Markup only; styles.css shapes each cluster by its data-count.
+  // Print each resource's symbols together in resource order. Four or more print once with their
+  // number. The amounts are the accessible name.
   function costClusters(cost) {
     const present = RESOURCES.filter(resource => cost?.[resource] > 0);
     const label = present.map(resource => `${cost[resource]} ${RESOURCE_NAMES[resource]}`).join(', ');

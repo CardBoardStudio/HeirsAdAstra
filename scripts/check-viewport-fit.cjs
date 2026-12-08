@@ -1062,6 +1062,13 @@ async function runCase(browser, origin, testCase, viewport) {
     const got = await browser.evaluate(`(() => { const c = document.documentElement.classList; if (c.contains('market-drawer')) return ['closed', 'full', 'relics'].find(v => c.contains('market-' + v)); if (matchMedia('(max-width: 599px), (max-height: 599px)').matches) return document.body.dataset.drawer === 'supply' ? 'open' : 'closed'; return 'band'; })()`);
     const want = isPhone([width, height]) ? (testCase.marketView === 'closed' ? 'closed' : 'open') : testCase.marketView;
     if (got !== want) problems.push(`market drawer: ${got}, expected ${want}`);
+    problems.push(...await browser.evaluate(`[...document.querySelectorAll('.market-handles > * > span, .market-tier-labels > span')]
+      .filter(label => label.checkVisibility())
+      .filter(label => {
+        const { writingMode, rotate } = getComputedStyle(label);
+        return rotate !== (writingMode === 'vertical-rl' ? '180deg' : 'none');
+      })
+      .map(label => 'wrong reading direction: ' + label.textContent)`));
   }
   if (testCase.buyVisible) {
     const seen = await browser.evaluate(`(() => { const shown = e => e && e.checkVisibility() && e.getBoundingClientRect().height > 8;

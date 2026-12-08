@@ -3221,14 +3221,11 @@ body:not(.background-stars) { --map-start: centre; }
   #hand-row > .game-card:is(:hover, :focus-within) .card-buttons .button { font-size: max(12px, calc(10.5px / var(--table-zoom, 1))) !important; }
 }
 
-/* Each resource symbol is one unit of the printed price, each resource's symbols one cluster (see
-   costClusters): one alone, two side by side, three as a triangle (one above two), four or more once
-   with their number. Clusters sit in a row in resource order. Symbols are sized by --cost-symbol. */
+/* Each resource's symbols sit side by side (costClusters). Four or more print once with their
+   number. Groups are in resource order and symbols are sized by --cost-symbol. */
 span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px calc(var(--cost-symbol) * .7); }
 .cost-clusters > .cost-cluster { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 1px; }
 .cost-cluster > .resource-symbol { width: var(--cost-symbol); height: var(--cost-symbol); }
-.cost-clusters > .cost-cluster[data-count="3"] { display: inline-grid; grid-template-columns: repeat(2, var(--cost-symbol)); justify-items: center; gap: 0 1px; }
-.cost-cluster[data-count="3"] > :first-child { grid-column: 1 / -1; margin-bottom: calc(var(--cost-symbol) * -.12); }
 .map-key-dialog .symbol-vocab { display: grid; }
 /* The costs, beside the map and atop the Map key dialog: each name with its price beside it in a
    second column, rows parted by a faint rule in the key's line colour. */
