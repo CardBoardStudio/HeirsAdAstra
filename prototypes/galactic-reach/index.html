@@ -333,7 +333,7 @@
           </dl>
           <p>Reach <strong id="victory-target-text">30 Prestige</strong>, set when this game was created. Victory is checked at round end.</p>
         </section>
-        <section class="panel log-panel">
+        <section class="panel log-panel" id="comms-panel" aria-label="Comms">
           <div class="panel-heading">
             <div><div class="eyebrow">COMMS FEED</div><h2>Game log</h2></div>
           </div>
@@ -593,7 +593,8 @@
 
   <!-- Trade (rules #trade): a panel that pulls out from the table's left edge by its handle. It
        stays open beside the map (non-modal) until the handle, Close or Escape tucks it back. -->
-  <aside class="trade-drawer" id="trade-drawer" aria-label="Trade">
+  <aside class="trade-drawer" id="trade-drawer" aria-label="Trade and Comms">
+    <button class="trade-handle comms-handle" id="open-comms" type="button" aria-expanded="false" aria-controls="comms-panel">Comms</button>
     <button class="trade-handle" id="open-trade" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="trade-dialog">Trade</button>
     <section id="trade-panel" class="trade-panel" aria-labelledby="trade-dialog-title"></section>
   </aside>

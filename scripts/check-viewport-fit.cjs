@@ -253,7 +253,7 @@ const CASES = [
   { name: 'operations, mid-game piles and comms', save: midGameState(), devices: true },
   { name: 'standings overview (keyboard focus)', save: midGameState(), focus: '#prestige-track [data-score-player="1"]' },
   // The comms log is a small card until it is opened; open, it shows the whole log in place.
-  { name: 'comms log opened', save: midGameState(), click: ['#log-toggle'], devices: 'tablet' },
+  { name: 'comms log opened', save: midGameState(), click: ['#open-comms'], expect: 'comms', devices: 'tablet' },
   // Phones: the Table drawer is the Prestige track (elsewhere the drawer button does nothing).
   { name: 'standings track (Table drawer on phones)', save: midGameState(), click: ['.phone-drawers [data-drawer="table"]'], devices: true },
   // The bank lies open at the table; choosing both sides fills its preview line.
@@ -1070,6 +1070,7 @@ async function runCase(browser, origin, testCase, viewport) {
       })
       .map(label => 'wrong reading direction: ' + label.textContent)`));
   }
+  if (testCase.expect === 'comms' && !await browser.evaluate(`document.querySelector('#comms-panel').checkVisibility() && document.querySelector('#open-comms').getAttribute('aria-expanded') === 'true'`)) problems.push('Comms tab did not open the feed');
   if (testCase.buyVisible) {
     const seen = await browser.evaluate(`(() => { const shown = e => e && e.checkVisibility() && e.getBoundingClientRect().height > 8;
       return { market: [...document.querySelectorAll('#market-row .game-card')].filter(shown).length, finish: shown([...document.querySelectorAll('#board-primary, #hand-finish-buy-button, #finish-buy-button')].find(shown)) }; })()`);
@@ -1262,7 +1263,7 @@ async function runCase(browser, origin, testCase, viewport) {
     if(localStorage.getItem(${JSON.stringify(SAVE_KEY)})!==before)problems.push('ticking wrote a new save');
     return problems;
   })()`));
-  // The scoreboard reads at table size (rules #shared-board): its icons fill 18% of their slots,
+  // The scoreboard reads at table size (rules #shared-board): its icons fill 72% of their slots,
   // every name and clock is
   // whole, and on the table its cards lie clear of every hex and cost the board nothing: the board
   // has the same size and place with each card reduced to a hidden sliver of its height (so the
@@ -1276,7 +1277,7 @@ async function runCase(browser, origin, testCase, viewport) {
     if (symbols.length < 5) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 4 Prestige sources and the goal');
     for (const symbol of symbols) {
       const r = symbol.getBoundingClientRect(), slot = symbol.parentElement.getBoundingClientRect();
-      if (Math.abs(Math.min(r.width, r.height) - .18 * slot.height) > 1) problems.push('scoreboard symbol should fill 18% of the slot height: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal'));
+      if (Math.abs(Math.min(r.width, r.height) - .72 * slot.height) > 1) problems.push('scoreboard symbol should fill 72% of the slot height: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal'));
     }
     for (const part of track.querySelectorAll('.turn-clock-name, .turn-clock, .standings-cell, .prestige-marker b')) {
       if (!seen(part)) continue;

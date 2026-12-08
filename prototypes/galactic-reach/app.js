@@ -7047,17 +7047,20 @@ function createGalacticReach(options = {}) {
     pressDrawers();
   }
   function setupLogCard() {
-    const panel = $('.log-panel'), toggle = $('#log-toggle');
+    const panel = $('.log-panel'), toggle = $('#log-toggle'), handle = $('#open-comms');
     if (!panel?.addEventListener || !toggle?.addEventListener || typeof document === 'undefined') return;
+    document.body.classList.add('comms-tab-ready');
     const show = open => {
       panel.classList.toggle('open', open);
+      handle?.setAttribute('aria-expanded', String(open));
       toggle.setAttribute('aria-expanded', String(open));
       toggle.querySelector('small').textContent = open ? 'Show less' : 'Show all';
     };
     toggle.addEventListener('click', event => { event.stopPropagation(); show(!panel.classList.contains('open')); });
+    handle?.addEventListener('click', event => { event.stopPropagation(); show(!panel.classList.contains('open')); });
     panel.addEventListener('click', () => { if (!panel.classList.contains('open')) show(true); });
     document.addEventListener('click', event => { if (panel.classList.contains('open') && !panel.contains(event.target)) show(false); });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape' && panel.classList.contains('open')) { show(false); toggle.focus(); } });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && panel.classList.contains('open')) { show(false); (handle?.getClientRects?.().length ? handle : toggle).focus(); } });
   }
   // Trade pulls out from the table's left edge: its handle opens and tucks it back, as do Close
   // and Escape. It is not modal, so the map stays in play beside it.
@@ -7472,7 +7475,7 @@ function createGalacticReach(options = {}) {
     const scoreBlocks = () => maxUI ? [rect($('#prestige-track'), [6, 4, 6, 5]), rect($('.standings-stats'), [0, 4, 6, 5]), rect($('.prestige-line'), [0, 4, 6, 5]), rect($('.prestige-track-goal'), [0, 4, 6, 5])]
       : [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(e => rect(e));
     // An open comms log lies over the map on purpose; the map keeps clear of the closed card.
-    const log = () => { if (!$('.log-panel.open')) fitMapLog = rect($('.log-panel')); return fitMapLog; };
+    const log = () => { if (!maxUI && document.body.classList.contains('comms-tab-ready')) return null; if (!$('.log-panel.open')) fitMapLog = rect($('.log-panel')); return fitMapLog; };
     // The bottom band's pieces too: the map reaches down between your hand, piles, buttons and mat.
     const fixedBlocks = () => [...(maxUI ? scoreBlocks() : []), log(), rect($('.phase-stepper')), rect($('#max-bank-nav')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
       ...[...document.querySelectorAll('.pile-stats > button[id], .table-menu-button')].map(e => rect(e))].filter(Boolean);
@@ -7693,7 +7696,7 @@ function createGalacticReach(options = {}) {
     const maxUI = globalThis.document?.body?.classList?.contains('background-stars');
     // Kept engines that predate this layout retain their original reference rails.
     document.body.classList.toggle('max-reference-rails', maxUI);
-    const stack = [...LEFT_STACK, ...(maxUI ? ['#map-legend-corner'] : [])];
+    const stack = maxUI ? [...LEFT_STACK, '#map-legend-corner'] : LEFT_STACK.slice(0, -1);
     for (const sel of stack) {
       const el = $(sel);
       if (!el?.style || !el.getBoundingClientRect || !el.matches) continue;
@@ -7728,8 +7731,7 @@ function createGalacticReach(options = {}) {
       const box = scores.getBoundingClientRect(), h = counts.getBoundingClientRect().height;
       scores.style.setProperty('--score-corner-top', `${Math.floor((piles - 8 * zoom - h - box.top) / zoom)}px`);
     } else scores?.style?.removeProperty?.('--score-corner-top');
-    // The map key lies in the middle of the column's free height (between the stack and your piles
-    // and hand), so the column has no long bare stretch.
+    // The map key follows the phase stepper.
     const end = last?.getBoundingClientRect?.(), track = $('#prestige-track')?.getBoundingClientRect?.(), keyBox = legend?.getBoundingClientRect?.();
     const corner = atFoot ? counts?.getBoundingClientRect?.() : null;
     const floor = corner?.height ? Math.min(piles, corner.top) : piles;
@@ -7742,9 +7744,7 @@ function createGalacticReach(options = {}) {
     if (depth < 2 && landscape && step && stackEnd?.height && keyNow?.height && Number.isFinite(floor)
       && stackEnd.bottom + 8 * zoom + keyNow.height > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
     if (landscape && end?.height && track?.height && keyBox?.height && Number.isFinite(floor)) {
-      const areaTop = track.top - 4 * zoom, from = end.bottom + 8 * zoom, free = floor - 8 * zoom - from;
-      // A little below the middle: the hexagon's lower-left edge leaves the wider gap below.
-      const top = from + Math.max(0, (free - keyBox.height) * 0.56);
+      const areaTop = track.top - 4 * zoom, top = end.bottom + 8 * zoom;
       setRootPlace('--legend-top', `${Math.round((top - areaTop) / zoom)}px`);
     } else root.style.removeProperty('--legend-top');
     // Notices lie over the top of the map key (reference text the map keeps clear of), at the
@@ -7752,12 +7752,7 @@ function createGalacticReach(options = {}) {
     const key = landscape ? legend?.getBoundingClientRect?.() : null;
     if (key?.height) setRootPlace('--notice-top', `${Math.round(key.top)}px`);
     else root.style.removeProperty('--notice-top');
-    // Trade's handle lies on the table's left edge in the gap between the comms card and the map key,
-    // ending above the key where notices appear (in a tight column it may overlap the comms card).
-    const stackBottom = landscape ? last?.getBoundingClientRect?.() : null, handleH = $('#open-trade')?.getBoundingClientRect?.().height || 0;
-    // It ends at least 12 units above the notices' place, which a notice entering from above can reach.
-    if (key?.height && stackBottom?.height) setRootPlace('--trade-top', `${Math.round(Math.min((stackBottom.bottom + key.top) / 2, key.top - 12 * zoom - handleH / 2))}px`);
-    else root.style.removeProperty('--trade-top');
+    root.style.removeProperty('--trade-top');
   }
 
   // On a desktop window the market and relics lie on the table together.
