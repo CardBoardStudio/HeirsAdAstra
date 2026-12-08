@@ -71,9 +71,9 @@ crate::numbers! {
     /// Cards each faction draws at setup: its opening hand.
     opening_hand = 5;
     /// Life each faction begins with.
-    starting_life = 1;
+    starting_life = 2;
     /// Data each faction begins with. A faction begins with no Matter or Energy.
-    starting_data = 1;
+    starting_data = 2;
     /// Copies of each market card's design in its row's deck.
     market_copies = 2;
     /// Relics dealt face up to the relic row at setup.
