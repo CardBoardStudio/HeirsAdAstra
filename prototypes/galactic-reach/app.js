@@ -5417,7 +5417,7 @@ function createGalacticReach(options = {}) {
   // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
   // fitMap), each a table of its own with a row per faction. The layouts that hold the sources in the
   // race's card (renderScoreboard) are SCORE_ONE_CARD.
-  let scoreboardLayout = 'row';
+  let scoreboardLayout = 'side';
   const SCORE_ONE_CARD = ['side', 'stack'];
   const STANDINGS_BANDS = [STANDINGS_COLUMNS.slice(0, 5), STANDINGS_COLUMNS.slice(5)];
   const SCORE_SOURCE_BANDS = [SCORE_SOURCE_COLUMNS.slice(0, 2), SCORE_SOURCE_COLUMNS.slice(2)];
@@ -5467,12 +5467,10 @@ function createGalacticReach(options = {}) {
     // Each lane starts with its faction's name (the first word; the full name on hover and in the
     // standings table's row header for screen readers).
     const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${turnClockMarkup(id)}</button>`).join('');
-    // Each faction's row reads its name and clock, where its Prestige comes from, then its total on
-    // the race (rules #shared-board): in the layouts that allow it (SCORE_ONE_CARD) the sources lie
-    // in the race's own card, between the names and the lanes; elsewhere they are a card of their own.
+    // In Willem’s UI the source counts follow the race lanes in the same panel.
     const goal = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span>`, line = `<div class="prestige-line">${ticks}${lanes}</div>`, sources = standingsTable(tag);
     $('#prestige-track').innerHTML = SCORE_ONE_CARD.includes(scoreboardLayout) && !maxUI
-      ? `<div class="prestige-race">${goal}<div class="prestige-names">${names}</div>${sources}${line}</div>`
+      ? `<div class="prestige-race">${goal}<div class="prestige-names">${names}</div>${line}${sources}</div>`
       : `<div class="prestige-race">${goal}<div class="prestige-names">${names}</div>${line}</div>${sources}`;
     $('.app-shell')?.style.setProperty('--lanes', state.players.length);
     $$('[data-score-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.scorePlayer))));
@@ -5523,7 +5521,7 @@ function createGalacticReach(options = {}) {
   const DIAL_SCALE = MAX_RESOURCE_LIMIT;
   const DIAL_STEP = DIAL_SCALE / 4;
   const DIAL_BAND = 32; // CSS px from the symbol's box to the face's edge: the numerals, then the ring
-  const DIAL_HEX = 5.6; // corner radius, shared by all clock positions
+  const DIAL_HEX = 6.72; // corner radius, shared by all clock positions
   let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
   const dialSize = () => cardSymbol + 2 * DIAL_BAND;
   function resourceDial(have, cap, rate, size) {
@@ -7432,14 +7430,9 @@ function createGalacticReach(options = {}) {
   }
   // The scoreboard's layout follows the board's hex size (--score-symbol, rules #shared-board).
   // Its icons leave a small gap in their slots. On the table it lies clear of the board and
-  // never costs it any size or place (fitMap), in the first layout that does. Each faction's
-  // sources come before its total on the race, level with its lane: in one card, each row its
-  // name and clock, its sources, then its lane, where the board's corner leaves room ('side'); else
-  // each name and clock on a line of its own above its sources and lane ('stack'); else the
-  // sources' card in one row above the race, else two bands of two above it; where none fits (a
-  // window squarer than 16:10), the sources' table lies at the foot of the left column, above your
-  // piles ('corner-', see stackLeft). Max's UI keeps its own scoreboard.
-  const SCOREBOARD_LAYOUTS = ['side', 'stack', 'row', 'bands', 'corner-row', 'corner-bands'];
+  // fits around the map’s corner. The count columns follow the race lanes.
+  // On a narrower display, each faction’s name sits above its lane and counts.
+  const SCOREBOARD_LAYOUTS = SCORE_ONE_CARD;
   let scoreboardFit = null;
   function setScoreboard(layout, symbol) {
     // Unchanged values are left alone: each write restyles the whole table.
@@ -7461,7 +7454,7 @@ function createGalacticReach(options = {}) {
     const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(h => h.getBoundingClientRect());
     const tools = [...document.querySelectorAll('.map-tools > :not([hidden]), #guide-switch')].map(e => e.getBoundingClientRect()).filter(r => r.width);
     const meets = (a, z) => a.left < z.right + 6 && a.right > z.left - 6 && a.top < z.bottom + 6 && a.bottom > z.top - 6;
-    for (const layout of SCOREBOARD_LAYOUTS.filter(name => !name.startsWith('corner'))) {
+    for (const layout of SCOREBOARD_LAYOUTS) {
       setScoreboard(layout, symbol);
       const cards = [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(e => e.getBoundingClientRect()).filter(r => r.width);
       if (!cards.some(card => card.right > window.innerWidth || hexes.some(h => meets(card, h)) || tools.some(t => meets(card, t)))) return;
@@ -7767,10 +7760,12 @@ function createGalacticReach(options = {}) {
     if (landscape && end?.height && track?.height && keyBox?.height && Number.isFinite(floor)) {
       const areaTop = track.top - 4 * zoom, top = end.bottom + 8 * zoom;
       setRootPlace('--legend-top', `${Math.round((top - areaTop) / zoom)}px`);
+      phase?.style.setProperty('--round-panel-width', `${keyBox.width / zoom}px`);
       phase?.style.setProperty('--stack-top', `${Math.round((top + keyBox.height + 8 * zoom - areaTop) / zoom)}px`);
     } else {
       root.style.removeProperty('--legend-top');
       phase?.style.removeProperty('--stack-top');
+      phase?.style.removeProperty('--round-panel-width');
     }
     // Notices lie over the top of the map key (reference text the map keeps clear of), at the
     // table's scale so they never run past it.

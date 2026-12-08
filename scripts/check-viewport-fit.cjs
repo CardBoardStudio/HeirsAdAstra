@@ -670,7 +670,7 @@ const MEASURE = `(() => {
     const legend = document.querySelector('#map-legend-corner'), round = document.querySelector('.phase-stepper');
     if (shown(legend) && shown(round)) {
       const a = legend.getBoundingClientRect(), b = round.getBoundingClientRect();
-      if (Math.abs(a.left - b.left) > 1 || b.top < a.bottom - 1) problems.push('the round tracker should sit below and align with the build legend');
+      if (Math.abs(a.left - b.left) > 1 || Math.abs(a.width - b.width) > 1 || b.top < a.bottom - 1) problems.push('the round tracker should sit below and align with the build legend');
     }
   }
   // The map fills the space left to it. On a landscape table it reaches between the left-hand
@@ -1302,14 +1302,14 @@ async function runCase(browser, origin, testCase, viewport) {
       if (!seen(part)) continue;
       if (part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).overflow !== 'visible') problems.push('scoreboard text cut short: ' + part.textContent);
     }
-    // Where the race's card holds the sources, each faction's row reads its name, then its sources,
-    // then its lane: every count lies before the lane, level with it, and not before the name.
+    // The breakdown is to the right of the race, inside the same panel.
+    if (!race.contains(sources)) problems.push('the source breakdown must share the race panel');
     if (race.querySelector('.standings-stats')) {
       const names = [...race.querySelectorAll('.prestige-lane-name')], lanes = [...race.querySelectorAll('.prestige-lane')];
       [...race.querySelectorAll('.standings-row:not(.standings-header)')].forEach((row, i) => {
         const cells = [...row.querySelectorAll('.standings-cell')].filter(seen).map(c => c.getBoundingClientRect()), lane = lanes[i]?.getBoundingClientRect(), name = names[i]?.getBoundingClientRect();
         if (!cells.length || !lane || !name) { problems.push('faction ' + i + ' has no sources, name or lane on the score card'); return; }
-        if (cells.some(c => c.right > lane.left + 1)) problems.push('faction ' + i + ': a source lies past the start of its lane');
+        if (cells.some(c => c.left < lane.right + 4)) problems.push('faction ' + i + ': the source breakdown needs a gap after the lane');
         if (cells.some(c => Math.abs((c.top + c.bottom) / 2 - (lane.top + lane.bottom) / 2) > 1)) problems.push('faction ' + i + ': its sources are not level with its lane');
         if (cells.some(c => c.left < name.left - 1 || (c.top + c.bottom) / 2 < name.top)) problems.push('faction ' + i + ': a source lies before its name');
       });

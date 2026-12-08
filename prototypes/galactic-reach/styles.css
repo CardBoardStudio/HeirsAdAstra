@@ -4692,10 +4692,10 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
 /* ==== The scoreboard at reading size (rules #shared-board), the shared interface. Its layout
    follows --score-symbol (set by app.js fitMap / fitScoreboardOffTable).
    The race (the goal above the names, each name with its clock, then its lane) and where each
-   faction's Prestige comes from (Colonies, relics, battles, cards). Each faction's sources come
-   before its total on the race. On the table the panel lies clear of the board's corner and never
+   faction's Prestige comes from (Colonies, relics, battles, cards). Each faction’s sources come
+   after its total on the race. On the table the panel lies clear of the board's corner and never
    moves or shrinks it. Where the corner leaves room (data-scoreboard="side") it is one card, each
-   row a faction's name and clock, its sources, then its lane; where it is narrower ("stack") each
+   row a faction's name and clock, its lane, then its sources; where it is narrower ("stack") each
    name and clock lies on a line of its own above that faction's sources and lane, which a phone's
    Table drawer always shows. Elsewhere the sources are a card of their own above the race: in one
    row ("row"), or wrapped into two bands of two ("bands"). Where none fits, the sources' card lies
@@ -4786,8 +4786,7 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
   :root body:not(.background-stars) #prestige-track .standings-faction :is(b, .turn-clock) { display: none !important; }
   :root body:not(.background-stars) #prestige-track .standings-header .standings-faction { background: none; }
 }
-/* One card (data-scoreboard "side" and "stack"): the sources lie in the race's grid, between the
-   names and the lanes, their head and rows the same heights as the race's, so each count is level
+/* One card (data-scoreboard "side" and "stack"): the sources follow the lanes in the race’s grid, their head and rows the same heights as the race's, so each count is level
    with its lane. The sources' table draws no card of its own. */
 :root:is([data-scoreboard="side"], [data-scoreboard="stack"]) body:not(.background-stars) #prestige-track .prestige-race > .standings-stats {
   position: static !important; inset: auto !important; min-width: 0; padding: 0 !important; margin: 0 !important; border-radius: 0; background: none; box-shadow: none;
@@ -4796,17 +4795,17 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
   /* The goal, centred over the card, then the sources' symbols over the race's marks, then a row
      per faction. */
   :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race {
-    grid-template-columns: max-content max-content var(--race-line, calc(var(--fs) * 7.5)); grid-template-rows: var(--sym) var(--sym) repeat(var(--lanes, 4), var(--lane-h));
+    grid-template-columns: max-content var(--race-line, calc(var(--fs) * 7.5)) max-content; grid-template-rows: var(--sym) var(--sym) repeat(var(--lanes, 4), var(--lane-h));
   }
   :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-track-goal { grid-column: 1 / -1; grid-row: 1; }
   :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-names { grid-row: 3 / span var(--lanes, 4); }
-  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats { grid-column: 2; grid-row: 2 / -1; }
-  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 3; grid-row: 3 / span var(--lanes, 4); }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats { grid-column: 3; grid-row: 2 / -1; }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 2; grid-row: 3 / span var(--lanes, 4); }
 }
 /* "stack": the goal, then the sources' symbols over the race's quarter marks, then each faction's
    name and clock across the card with its sources and lane on the line below. */
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race {
-  display: grid !important; grid-template-columns: max-content var(--race-line, calc(var(--fs) * 7.5));
+  display: grid !important; grid-template-columns: var(--race-line, calc(var(--fs) * 7.5)) max-content;
   grid-template-rows: var(--sym) var(--sym) repeat(var(--lanes, 4), var(--name-h, var(--lane-h)) var(--lane-h)); column-gap: 12px;
 }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-track-goal { grid-column: 1 / -1; grid-row: 1; }
@@ -4815,7 +4814,7 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
 }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-names > * { height: var(--name-h, var(--lane-h)) !important; pointer-events: auto; }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats {
-  grid-column: 1; grid-row: 2 / -1; width: max-content !important; display: grid !important; grid-template-columns: 6px repeat(var(--stat-cols), var(--sym)); grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--lane-h)); gap: var(--name-h, var(--lane-h)) 0;
+  grid-column: 2; grid-row: 2 / -1; width: max-content !important; display: grid !important; grid-template-columns: 6px repeat(var(--stat-cols), var(--sym)); grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--lane-h)); gap: var(--name-h, var(--lane-h)) 0;
   align-items: center; color: #dfe6e0; font-size: var(--fs) !important; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
 }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats .standings-row { display: contents !important; }
@@ -4827,7 +4826,7 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
 }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats .standings-faction :is(b, .turn-clock) { display: none !important; }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats .standings-header .standings-faction { background: none; }
-:root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 2; grid-row: 3 / -1; }
+:root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 1; grid-row: 3 / -1; }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-lane { margin-top: var(--name-h, var(--lane-h)); }
 /* On the table the scoreboard lies in the left column's stack (stackLeft); on a portrait table it
    lies above the board, as one card where it fits, else the sources' card left of the race. */
@@ -4980,4 +4979,17 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 }
 @media (prefers-reduced-motion: reduce) {
   :root body:not(.background-stars) #phase-stepper-steps::before { transition: none; }
+}
+
+/* Keep enough space after the final tick before the breakdown begins. */
+:root:is([data-scoreboard="side"], [data-scoreboard="stack"]) body:not(.background-stars) #prestige-track .prestige-race {
+  column-gap: 16px;
+}
+body:not(.background-stars) :is(#prestige-track .prestige-race, #map-legend-corner, #phase-stepper, #resource-grid.resource-card) {
+  border-radius: 8px !important;
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  :root body:not(.background-stars) #phase-stepper {
+    box-sizing: border-box; width: var(--round-panel-width, max-content);
+  }
 }
