@@ -4,7 +4,12 @@ Porting a rule into this crate compares the canonical rulebook (`prototypes/gala
 
 Each case is one commit, so it can be reverted alone. This is the list of those commits, one entry per case, newest last.
 
-**To revert a case**, undo its commit. Its pull request was squash-merged, so the commit is not on `main`; GitHub keeps it with the pull request. From a clone with that commit fetched, run `git show <commit> | git apply -R`; the commit's statement tests go with it. Then remove the case's sentence from the pull request's `changes/` entry if that entry has not been released yet. Reverting restores the old rulebook text only: the engine, and this crate with it, keep the behaviour, and the replay still passes. To change how the game plays, change `app.js` and this crate's rule together.
+**To revert a case**, undo its commit; the commit's statement tests go with it. How depends on how its pull request merged:
+
+- **Merged with a merge commit** (#229 to #233): the case's own commit is on `main`, and its entry says so. Run `git revert <commit>`.
+- **Squash-merged** (#219, #222 and #227): the case's own commit is not on `main`. Its entry names it and the squash commit on `main` that holds it with the rest of its pull request, so reverting the squash commit would undo the whole pull request. GitHub keeps the case's own commit with the pull request: from a clone with that commit fetched, run `git show <commit> | git apply -R`.
+
+After either, remove the case's sentence from the pull request's `changes/` entry if that entry has not been released yet. Reverting restores the old rulebook text only: the engine, and this crate with it, keep the behaviour, and the replay still passes. To change how the game plays, change `app.js` and this crate's rule together.
 
 ## 1. Build on an empty hex you already own
 
@@ -13,7 +18,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** lets a faction build on an empty hex it already owns, on any world, even one whose Colony it does not hold (`canBuildStructureAt`).
 - **The rule now:** "On an empty hex you already own, you may build too, on any world, even one whose Colony you do not hold."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/219
-- **Commit:** 0795f06 (squash-merged as 8872827)
+- **Commit:** 0795f06, squash-merged into 8872827 on `main`
 
 ## 2. Leave a hostile hex you start on
 
@@ -22,7 +27,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** lets a group leave a hostile hex it starts its move on (`movementRoutes` expands the starting hex even when it is hostile).
 - **The rule now:** "A group that starts its move on a hostile hex may leave it."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/222
-- **Commit:** 36b2424 (squash-merged as a69abc5)
+- **Commit:** 36b2424, squash-merged into a69abc5 on `main`
 
 ## 3. A turn takes any number of actions, not one
 
@@ -31,7 +36,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** keeps an Operations turn open after each non-movement action, with no limit (`completeAction`), until End turn (`endOperationsTurn`), Pass & buy (`passOperations`) or a Move, which must be the turn's only action.
 - **The rule now:** "Take your turn. Convert any cards you need, then use any number of non-movement orders and trade offers. A move must be your turn’s first and only action." This is the turn rule of #223. The step no longer says the next faction acts, because once every other faction has passed, the last faction keeps taking Operations turns until it passes too (entry 4). The crate's Move order and End turn command already said so.
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/227
-- **Commit:** e08b591, then "Rulebook: the first-minute turn states the turn rule of #223", which set the wording above. To revert this case, undo that later commit first.
+- **Commit:** e08b591, then e442fe0 ("Rulebook: the first-minute turn states the turn rule of #223"), which set the wording above; both squash-merged into 9425006 on `main`. To revert this case, undo e442fe0 first.
 
 ## 4. The last faction in Operations takes its turns in a row
 
@@ -40,7 +45,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** when a turn ends, the next turn goes to the next faction that has not passed, so once every other faction has passed, play comes back to the same faction (`startOperationsTurn`). Each of those turns may hold a Move.
 - **The rule now:** "Once every other faction has passed, your turns follow one another until you pass too."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/227
-- **Commit:** 7dff770
+- **Commit:** 7dff770, squash-merged into 9425006 on `main`
 
 ## 5. After a Construct's battle, your turn goes on
 
@@ -49,7 +54,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** once the battle is over, completes the Construct with `completeAction`, which counts it as one action and leaves the turn open, as after any other order (`performConstructOrder`'s pending build order, `finalizeCombat`).
 - **The rule now:** "Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
-- **Commit:** c353559
+- **Commit:** fdbb9ce, on `main`
 
 ## 6. All your units on the battle hex attack
 
@@ -58,7 +63,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** builds the attacking side from every unit the faction has on the hex (`combatPieces`, called by `resolveCombat`), not only the units the Move took: a group that stays with a Move that has no movement fights beside the units it left, and a group that joins units already there fights with them.
 - **The rule now:** "All your units on the hex attack, not only those the Move took."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
-- **Commit:** 5ac6134
+- **Commit:** 6807297, on `main`
 
 ## 7. Only one faction defends a battle
 
@@ -67,7 +72,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** the earliest seat with units on the hex defends alone, or with none the Shipyard's owner (`findDefender`); a Shipyard fights only for its owner as the defender (`combatPieces`), so any other faction's Shipyard sits the battle out.
 - **The rule now:** "If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard's owner. Any other faction's Shipyard sits the battle out."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
-- **Commit:** 1f2fb40
+- **Commit:** 56c99d3, on `main`
 
 ## 8. A retreat that cannot go back goes anticlockwise
 
@@ -76,7 +81,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** takes the first open neighbour in `adjacentKeys` order, which starts at the hex to the right of the battle hex and goes anticlockwise (`findRetreat`).
 - **The rule now:** "If it is not, they take the first such hex going anticlockwise round the battle hex, starting from the hex to its right."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
-- **Commit:** b59f001
+- **Commit:** fb4e49b, on `main`
 
 ## 9. A retreat or an escape surveys what it reaches
 
@@ -85,7 +90,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** surveys the world or moon a retreat or an escape reaches, for everyone (`revealClusterAt`, called by `retreatFleet` and by an escape in `applyCombatAction`).
 - **The rule now:** "Each still surveys a world or moon it reaches."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/229
-- **Commit:** 269785b
+- **Commit:** ac71f20, on `main`
 
 ## 10. Every other card is in the Cheap row
 
@@ -94,7 +99,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** puts every card below 6 in all, with less than 5 of each resource, in the Cheap row (`marketTier`).
 - **The rule now:** the market rows table's Cheap cell reads "Below 6, with less than 5 of each resource (each of its designs costs 3)".
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/230
-- **Commit:** 0a32d73
+- **Commit:** 3971dfb, on `main`
 
 ## 11. You may discard resources on your own turn
 
@@ -103,7 +108,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** lets the faction whose turn it is, in Operations or Buy and outside a battle, discard any amount of one resource at a time, as no action (`discardResources`, listed as `discard_resources` in `adapter.js`).
 - **The rule now:** "Discarding. On your own turn in Operations or Buy, you may discard as many of your resources as you like, one resource at a time, except during a battle. It costs no action." The implementation notes no longer call discards a proposal.
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/230
-- **Commit:** 7f67448
+- **Commit:** bb6eff5, on `main`
 
 ## 12. An offer every rival rejects closes
 
@@ -112,7 +117,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** closes an offer as rejected once no answer is pending (`respondTrade`). Rivals that had passed when it was made never answer it, and one that passes later without answering keeps it open until it expires. A closed offer cannot be withdrawn.
 - **The rule now:** "Once every rival still in Operations when you made it has rejected it, the offer closes."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/230
-- **Commit:** 8369544
+- **Commit:** 5d9dd72, on `main`
 
 ## 13. Echoes of the First Dawn reaches cards in play
 
@@ -121,7 +126,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** moves the chosen cards from In play to the hand (`applyRelicAction`), a converted level I starter included, which may then be converted again (`canConvertCard`).
 - **The rule now:** "No draw can reach them, and only Echoes of the First Dawn returns them to your hand".
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
-- **Commit:** 33e2036
+- **Commit:** f1e0fac, on `main`
 
 ## 14. Worldseed surveys the world it founds a Colony on
 
@@ -130,7 +135,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** surveys the world for everyone (`revealClusterAt`, called by `applyRelicAction`).
 - **The rule now:** "Founding it surveys that world for everyone."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
-- **Commit:** 3d6fa9a
+- **Commit:** 30d6dab, on `main`
 
 ## 15. Horizon Sail and Gravity Scepter survey what they reach
 
@@ -139,7 +144,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** moves them with `executeMove`, which surveys the world or moon they reach for everyone (`revealClusterAt`), for the moved faction.
 - **The rule now:** "Units that Horizon Sail or Gravity Scepter moves survey a world or moon they reach in the same way."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
-- **Commit:** 0d9a2cd
+- **Commit:** ce8afb7, on `main`
 
 ## 16. Horizon Sail summons only to a world or moon hex
 
@@ -148,7 +153,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** takes destinations only from world and moon hexes (`relicOperations` lists them from `state.planets`), so your ships in open space never receive the summons.
 - **The rule now:** "to your ships, Colony or Shipyard on an enemy-free world or moon hex during Operations, never to ships in open space".
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
-- **Commit:** b8980a5
+- **Commit:** 5e1ea21, on `main`
 
 ## 17. A Prismatic Reservoir needs a limit above its floor
 
@@ -157,7 +162,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** lists the Reservoir only when at least one limit is above both the starting limit and what the faction holds of it (`relicOperations`).
 - **The rule now:** "You can play it only when at least one limit is above both 4 and what you hold of it."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
-- **Commit:** fa44ce7
+- **Commit:** 7499440, on `main`
 
 ## 18. While a Reservoir is drafted, nobody converts, banks or discards
 
@@ -166,7 +171,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** refuses every faction's conversions, bank exchanges and discards while a draft is pending (`canManageResources`), and lists the drafting faction only the draft's own choices (`relicDraftActions`).
 - **The rule now:** "While a Prismatic Reservoir is drafted, nobody converts, trades with the bank or discards until it is confirmed or cancelled."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/231
-- **Commit:** 25e35c1
+- **Commit:** ae9501a, on `main`
 
 ## 19. Genesis Charter scores for a Colony it captures too
 
@@ -175,7 +180,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** awards the card's Prestige whether its order founds or captures the Colony (`colonizePlanet`, with `colonyTerms`).
 - **The rule now:** "Genesis Charter 2 per Colony it founds or captures".
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/232
-- **Commit:** 4fe820b
+- **Commit:** 312d360, on `main`
 
 ## 20. After a Crown, a decisive victory needs a Fleet that remains
 
@@ -184,7 +189,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** judges a decisive victory on the losing side's pieces at the battle's end, which no longer hold the Fleet taken, and scores it only if one of them is a Fleet (`finishCombat`).
 - **The rule now:** "A Fleet you take no longer counts as the enemy's: destroying every enemy unit that remains earns a decisive victory only if one of them is a Fleet."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/232
-- **Commit:** 5663232
+- **Commit:** f0790b1, on `main`
 
 ## 21. Phoenix Crucible rebuilds the ships destroyed on your side
 
@@ -193,7 +198,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** counts the pieces destroyed on the side's own list at the battle's end, which holds a Fleet it took and not one taken from it (`battleRelicActions`).
 - **The rule now:** "The ships you lost are those destroyed fighting on your side: a Fleet you took with Crown of the Usurper counts, and one taken from you does not."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/232
-- **Commit:** 4b1cc1d
+- **Commit:** 830bf15, on `main`
 
 ## 22. After an action, movement next turn ends the turn rather than passing
 
@@ -202,7 +207,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** with nothing to play now, ends the turn rather than passing whenever the faction has taken an action and movement is available next turn, unusable cards in hand or not (`automaticTurnAction` in `adapter.js`).
 - **The rule now:** "But after an action, if movement is available next turn, your turn ends instead, without passing for the round."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/233
-- **Commit:** aff3577
+- **Commit:** db03bc5, on `main`
 
 ## 23. Only a bank exchange that pays for an order holds an Operations turn open
 
@@ -211,7 +216,7 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** waits only when a bank exchange could pay for an order or relic the faction could then play; withdrawing an offer, discarding and any other bank exchange do not hold the turn (`automaticTurnAction` and `bankFundsOperation` in `adapter.js`, `bankPlanForCost` in `app.js`).
 - **The rule now:** "On an Operations turn the table also waits when a bank exchange could pay for an order or relic you could then play. Posting or withdrawing a trade offer, discarding, and a bank exchange that pays for none of them never hold the turn open."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/233
-- **Commit:** b38e2e5
+- **Commit:** a51fcb8, on `main`
 
 ## 24. An exchange card you could play holds a Buy turn open
 
@@ -220,4 +225,4 @@ Each case is one commit, so it can be reverted alone. This is the list of those 
 - **The engine does:** holds the Buy turn open while an exchange card in hand can be played (`humanBuyHasChoice`, with `canPlayExchange`).
 - **The rule now:** "An exchange card you could play holds your Buy turn open: the table does not finish it for you."
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/233
-- **Commit:** 8e94172
+- **Commit:** 30bf608, on `main`
