@@ -5514,7 +5514,7 @@ function createGalacticReach(options = {}) {
   const DIAL_SCALE = MAX_RESOURCE_LIMIT;
   const DIAL_STEP = DIAL_SCALE / 4;
   const DIAL_BAND = 32; // CSS px from the symbol's box to the face's edge: the numerals, then the ring
-  const DIAL_HEX = 4.2; // a ring hex's corner radius; every fifth is 1.25 times larger
+  const DIAL_HEX = 5.6; // a ring hex's corner radius; every fourth is 1.25 times larger
   let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
   const dialSize = () => cardSymbol + 2 * DIAL_BAND;
   function resourceDial(have, cap, rate, size) {
