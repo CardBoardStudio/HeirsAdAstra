@@ -4790,12 +4790,18 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
    names and the lanes, their head and rows the same heights as the race's, so each count is level
    with its lane. The sources' table draws no card of its own. */
 :root:is([data-scoreboard="side"], [data-scoreboard="stack"]) body:not(.background-stars) #prestige-track .prestige-race > .standings-stats {
-  position: static !important; inset: auto !important; padding: 0 !important; margin: 0 !important; border-radius: 0; background: none; box-shadow: none;
+  position: static !important; inset: auto !important; min-width: 0; padding: 0 !important; margin: 0 !important; border-radius: 0; background: none; box-shadow: none;
 }
 @media (min-width: 600px) and (min-height: 600px) {
-  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race { grid-template-columns: max-content max-content var(--race-line, calc(var(--fs) * 7.5)); }
-  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats { grid-column: 2; grid-row: 1 / -1; }
-  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 3; }
+  /* The goal, centred over the card, then the sources' symbols over the race's marks, then a row
+     per faction. */
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race {
+    grid-template-columns: max-content max-content var(--race-line, calc(var(--fs) * 7.5)); grid-template-rows: var(--sym) var(--sym) repeat(var(--lanes, 4), var(--lane-h));
+  }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-track-goal { grid-column: 1 / -1; grid-row: 1; }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-names { grid-row: 3 / span var(--lanes, 4); }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats { grid-column: 2; grid-row: 2 / -1; }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 3; grid-row: 3 / span var(--lanes, 4); }
 }
 /* "stack": the goal, then the sources' symbols over the race's quarter marks, then each faction's
    name and clock across the card with its sources and lane on the line below. */
@@ -4839,7 +4845,7 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
 /* Phones: the Table drawer holds the scoreboard as one "stack" card: each name with its clock, then
    that faction's sources and lane on the line below. The drawer scrolls. */
 @media (max-width: 599px), (max-height: 599px) {
-  :root body:not(.background-stars) .prestige-track { --sym: var(--score-symbol, 48px); --lane-h: 34px; --name-h: 24px; --fs: 15px; --race-line: minmax(120px, 1fr); }
+  :root body:not(.background-stars) .prestige-track { --sym: var(--score-symbol, 48px); --lane-h: 34px; --name-h: 24px; --fs: 15px; --race-line: minmax(80px, 1fr); }
   :root body:not(.background-stars)[data-drawer="table"] .prestige-track { padding-right: 18px !important; }
   :root body:not(.background-stars) .prestige-race {
     display: grid; grid-template-columns: max-content minmax(120px, 1fr); grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--lane-h)); column-gap: 12px;
@@ -4934,4 +4940,44 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
   body:not(.background-stars) .phase-stepper { margin-left: 10px !important; }
+}
+
+/* Willem's score bars use the same weight at every labelled mark. */
+:root body:not(.background-stars) #prestige-track .prestige-line::after { content: none; }
+:root body:not(.background-stars) #prestige-track .prestige-track-goal {
+  grid-column: 1 / -1; justify-self: center; align-self: start;
+}
+:root body:not(.background-stars) #prestige-track .prestige-race {
+  grid-template-rows: calc(var(--sym) + 14px) repeat(var(--lanes, 4), var(--lane-h));
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  :root body:not(.background-stars) #prestige-track { margin-left: 10px !important; }
+  :root body:not(.background-stars) #prestige-track :is(.prestige-race, .standings-stats) {
+    min-width: 100%;
+  }
+}
+@media (min-width: 600px) and (min-height: 600px) {
+  :root body:not(.background-stars) .phase-stepper {
+    display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+    padding: 7px 9px !important; border: 1px solid var(--table-panel-edge);
+    border-radius: 8px !important; background: var(--table-panel-fill) !important;
+  }
+  :root body:not(.background-stars) #stepper-round { font-size: 17px !important; line-height: 1.15; text-align: center; }
+  :root body:not(.background-stars) #phase-stepper-steps {
+    position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important;
+    text-align: center;
+  }
+  :root body:not(.background-stars) #phase-stepper-steps::before {
+    content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: calc(100% / 3);
+    border-radius: 4px; background: #324c71;
+    transform: translateX(calc(var(--round-step, 0) * 100%)); transition: transform .2s ease;
+  }
+  :root body:not(.background-stars) #phase-stepper-steps > li {
+    padding: 3px 6px !important; border: 0; background: none !important; font-size: 10px !important;
+  }
+  :root body:not(.background-stars) #phase-stepper-steps > li::before { content: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root body:not(.background-stars) #phase-stepper-steps::before { transition: none; }
 }

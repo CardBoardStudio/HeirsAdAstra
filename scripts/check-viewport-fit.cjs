@@ -1280,6 +1280,18 @@ async function runCase(browser, origin, testCase, viewport) {
     const problems = [], track = document.querySelector('#prestige-track');
     const seen = e => e && e.checkVisibility() && e.getBoundingClientRect().width > 1;
     if (!seen(track)) return ['the scoreboard is not shown'];
+    const race = track.querySelector('.prestige-race'), line = race.querySelector('.prestige-line');
+    const goal = race.querySelector('.prestige-track-goal');
+    const target = parseInt(goal.textContent, 10);
+    const labels = [...line.querySelectorAll('.prestige-tick')].map(tick => Number(tick.textContent));
+    if (labels.join() !== [Math.round(target / 3), Math.round(2 * target / 3), target].join()) problems.push('the race needs three labelled score marks');
+    if (getComputedStyle(line, '::after').content !== 'none') problems.push('the final score mark uses a separate bar');
+    const {left: raceLeft, right: raceRight} = race.getBoundingClientRect(), goalBox = goal.getBoundingClientRect();
+    if (Math.abs((raceLeft + raceRight) / 2 - (goalBox.left + goalBox.right) / 2) > 2) problems.push('the goal is not centred over the race');
+    const legend = document.querySelector('#map-legend-corner'), sources = track.querySelector('.score-sources');
+    // A sources' table inside the race's card (one-card layouts) is not a panel of its own.
+    const panels = [race, ...(sources && !race.contains(sources) ? [sources] : [])];
+    if (seen(legend) && panels.some(panel => Math.abs(panel.getBoundingClientRect().left - legend.getBoundingClientRect().left) > 1)) problems.push('the scoreboard panels are not aligned with the build legend');
     const symbols = [...track.querySelectorAll('.standings-head > *, .prestige-track-goal > *')].filter(seen);
     if (symbols.length < 5) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 4 Prestige sources and the goal');
     for (const symbol of symbols) {
@@ -1292,8 +1304,7 @@ async function runCase(browser, origin, testCase, viewport) {
     }
     // Where the race's card holds the sources, each faction's row reads its name, then its sources,
     // then its lane: every count lies before the lane, level with it, and not before the name.
-    const race = track.querySelector('.prestige-race');
-    if (race?.querySelector('.standings-stats')) {
+    if (race.querySelector('.standings-stats')) {
       const names = [...race.querySelectorAll('.prestige-lane-name')], lanes = [...race.querySelectorAll('.prestige-lane')];
       [...race.querySelectorAll('.standings-row:not(.standings-header)')].forEach((row, i) => {
         const cells = [...row.querySelectorAll('.standings-cell')].filter(seen).map(c => c.getBoundingClientRect()), lane = lanes[i]?.getBoundingClientRect(), name = names[i]?.getBoundingClientRect();

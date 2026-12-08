@@ -29,6 +29,8 @@ CARDS = {
   # Deckcraft: survey, signal and command.
   'strategyCore': ('Deckcraft', 166428, .5, .4, 1), 'archivePurge': ('Deckcraft', 195574, .5, .45, 1), 'commandNexus': ('Deckcraft', 129865, .5, .4, 1),
   'signalRelay': ('Deckcraft', 42389, .5, .5, 1), 'surveyNetwork': ('Deckcraft', 82648, .5, .5, 1), 'tacticalBriefing': ('Deckcraft', 46602, .5, .45, 1),
+  # The draw-two cards: merchants conferring over cargo on a quay, and a naturalist's record of living things.
+  'logisticsBriefing': ('Deckcraft', 41657, .5, .6, 1), 'livingArchives': ('Deckcraft', 62295, .5, .5, 1),
   # Capacity, Buy, Wonder and Prestige: harbours, vaults and monuments.
   'cargoExpansion': ('Capacity', 154215, .5, .55, 1), 'hyperspaceVaults': ('Capacity', 50884, .5, .35, 1),
   'procurementHub': ('Buy', 71554, .5, .5, 1), 'tradeSyndicate': ('Buy', 1224, .5, .5, 1),
