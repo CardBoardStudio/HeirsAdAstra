@@ -98,6 +98,9 @@
 .relic-row .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet, #market-row > .game-card.face-card:nth-child(-n + 3):is(:hover, :focus, :focus-within) .cf-sheet { top: 0; translate: var(--tx, -50%) 0; }
 #market-row > .game-card.face-card:nth-last-child(-n + 3):is(:hover, :focus, :focus-within) .cf-sheet { top: auto; bottom: 0; translate: var(--tx, -50%) 0; }
 #market-row > .game-card.face-card:is(:nth-child(3n + 1), :nth-child(3n)), .relic-row > :is(:nth-child(3n + 1), :nth-child(3n)) { --tx: 0; }
+/* The shared interface's relics (browsing them, or choosing one for Excavate) grow like the
+   market's middle row: about their middle, from their own column's edge, never only downward. */
+body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { top: 50%; translate: var(--tx, -50%) -50%; }
 /* Dialog rows (deck, discard, in play, military deck, relic catalog): whole cards in a grid. */
 :is(#deck-row, #discard-row, #in-play-row, #military-row, #relic-catalog-grid) .game-card.face-card { width: 100%; }
 

@@ -201,10 +201,11 @@ async function main() {
         await click('#table-menu-button'); await click('#background-toggle');
         assert.equal(await evaluate('document.querySelector("#market-panel").closest("#max-bank-dialog")'), null);
         assert.equal(await evaluate('document.querySelectorAll(".max-market-tier-label").length'),0,'green market keeps its original layout');
-        assert.equal(await evaluate('getComputedStyle(document.body).getPropertyValue("--matter").trim()'),'#e9a23b','Willem keeps the P5 palette');
+        assert.equal(await evaluate('getComputedStyle(document.body).getPropertyValue("--matter").trim()'),'#f7ab13','Willem\'s UI takes its colour-blind-distinct resource colours');
         assert(!(await evaluate('document.querySelector("#max-bank-nav").checkVisibility()')));
         await click('#table-menu-button'); await click('#background-toggle');
         assert(await evaluate('!!document.querySelector("#market-panel").closest("#max-bank-dialog")'));
+        assert.equal(await evaluate('getComputedStyle(document.body).getPropertyValue("--matter").trim()'),'#a8b7c8','Max keeps its own resource colours');
         assert.equal(await snapshot(), before, 'changing UI preserves the save');
       }
       const market = freshEngine().state.market.map(c=>c.key);
