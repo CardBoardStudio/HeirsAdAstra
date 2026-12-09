@@ -1130,11 +1130,22 @@ async function runCase(browser, origin, testCase, viewport) {
     document.querySelector('.turn-star').checkVisibility({opacityProperty:true, visibilityProperty:true}) &&
     getComputedStyle(document.querySelector('.turn-star')).animationName === 'none'`)) problems.push('the sun should stay visible and steady on another player’s turn');
   if (testCase.expect === 'turnSun') {
-    const alert = await browser.evaluate(`[document.body.classList.contains('turn-sun-blink'), getComputedStyle(document.querySelector('.turn-star')).animationName]`);
-    if (!alert[0] || alert[1] !== (testCase.motion === 'reduce' ? 'none' : 'turn-sun-blink')) problems.push('the turn sun alert uses the wrong motion');
+    const alert = await browser.evaluate(`[document.body.classList.contains('turn-sun-pulse'), getComputedStyle(document.querySelector('.turn-star')).animationName]`);
+    if (!alert[0] || alert[1] !== (testCase.motion === 'reduce' ? 'none' : 'turn-sun-pulse')) problems.push('the turn sun alert uses the wrong motion');
+    if (testCase.motion !== 'reduce' && !await browser.evaluate(`(() => {
+      const sun = document.querySelector('.turn-star');
+      const pulse = sun.getAnimations().find(animation => animation.animationName === 'turn-sun-pulse');
+      if (!pulse) return false;
+      pulse.pause();
+      const widths = [0, pulse.effect.getTiming().duration / 2, pulse.effect.getTiming().duration].map(time => {
+        pulse.currentTime = time;
+        return sun.getBoundingClientRect().width;
+      });
+      return widths[0] > 0 && Math.abs(widths[1] - 2 * widths[0]) < 1 && Math.abs(widths[2] - widths[0]) < 1;
+    })()`)) problems.push('the turn sun should double in size and shrink back');
     await mouse('mousePressed', width - 2, 2);
     await mouse('mouseReleased', width - 2, 2);
-    if (!await browser.evaluate(`!document.body.classList.contains('turn-sun-blink') && document.querySelector('.turn-star').checkVisibility({opacityProperty:true, visibilityProperty:true})`)) problems.push('clicking must stop the blink and leave the sun visible');
+    if (!await browser.evaluate(`!document.body.classList.contains('turn-sun-pulse') && document.querySelector('.turn-star').checkVisibility({opacityProperty:true, visibilityProperty:true})`)) problems.push('clicking must stop the pulse and leave the sun visible');
   }
   if (testCase.expect === 'comms' && !await browser.evaluate(`document.querySelector('#comms-panel').checkVisibility() && document.querySelector('#open-comms').getAttribute('aria-expanded') === 'true'`)) problems.push('Comms tab did not open the feed');
   if (testCase.buyVisible) {

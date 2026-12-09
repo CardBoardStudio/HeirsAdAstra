@@ -4647,6 +4647,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 body:not(.background-stars) .turn-star {
   position: fixed; top: 0; right: 0; z-index: 4; display: block;
   width: var(--turn-sun-size); height: var(--turn-sun-size); border-bottom-left-radius: 100%; pointer-events: none;
+  transform-origin: top right;
   background: radial-gradient(circle var(--turn-sun-size) at top right, #fffef8 0%, #fff3c0 26%, #ffcf5c 54%, #ff9126 80%, #c94812 100%);
   box-shadow: 0 0 12px 2px #ffe7a6dd;
 }
@@ -4663,10 +4664,10 @@ body:not(.background-stars) .turn-star::before {
 @media (max-width: 599px), (max-height: 599px) {
   body:not(.background-stars) { --turn-sun-size: clamp(48px, 14vmin, 68px); }
 }
-body.my-turn.turn-sun-blink:not(.background-stars) .turn-star { animation: turn-sun-blink 1.2s step-end infinite; }
-@keyframes turn-sun-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: turn-sun-pulse 1.6s ease-in-out infinite; }
+@keyframes turn-sun-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(2); } }
 @media (prefers-reduced-motion: reduce) {
-  body.my-turn.turn-sun-blink:not(.background-stars) .turn-star {
+  body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star {
     animation: none; box-shadow: 0 0 20px 6px #ffe7a6;
   }
 }
