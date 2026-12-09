@@ -19,7 +19,7 @@ const allKeys = [...Object.keys(market), ...Object.keys(relics)].sort();
 const manifest = JSON.parse(fs.readFileSync(path.join(game, 'card-art/manifest.json'), 'utf8')).cards;
 // New cards must ship their art and credits, rather than silently disappearing
 // from the image count when their manifest entries were forgotten.
-const illustratedKeys = [...allKeys, ...Object.keys(catalog.BASIC_CARDS), ...Object.keys(catalog.BASIC_TACTICS)];
+const illustratedKeys = [...allKeys, ...Object.keys(catalog.BASIC_CARDS), ...Object.keys(catalog.BASIC_TACTICS), ...Object.keys(catalog.SUPPLY_CARDS)];
 for (const key of illustratedKeys) {
   assert(manifest[key], `Artwork and credits are declared for ${key}`);
   assert(fs.existsSync(path.join(game, manifest[key].image)), `Artwork exists for ${key}`);
@@ -273,7 +273,7 @@ async function main() {
     // The actual game must recover a transient image failure, not merely list a
     // file in the gallery. Fail the first HTTP request, then serve the real asset.
     const format = fs.readFileSync(path.join(game, 'app.js'), 'utf8').match(/const SAVE_FORMAT_VERSION = (\d+);/)[1];
-    const artState = buyState(['foldSpaceGate', 'exchangeProtocol', 'barterNetwork', 'clearingHouse'], { matter: 8, energy: 8, biomass: 8, data: 8 });
+    const artState = buyState(['foldSpaceGate', 'exchangeProtocol', 'barterNetwork', 'clearingHouse', 'logisticsBriefing'], { matter: 8, energy: 8, biomass: 8, data: 8 });
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await browser.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await evaluate(`localStorage.clear(); localStorage.setItem('galactic-reach-save-v${format}', ${JSON.stringify(JSON.stringify(artState))}); localStorage.setItem('galactic-reach-guide-v1', JSON.stringify({enabled:false,seen:{}}));`);
@@ -281,7 +281,8 @@ async function main() {
     await browser.send('Network.setCacheDisabled', { cacheDisabled: true });
     await browser.navigate(`${origin}/galactic-reach/index.html`);
     await wait('document.querySelector("#market-row img[src*=foldSpaceGate]")?.naturalWidth > 0');
-    const marketArt = await evaluate(`Promise.all([...document.querySelectorAll('#market-row img.cf-art')].map(async picture => {
+    await wait('document.querySelector("#market-row [data-art=logisticsBriefing] img")?.naturalWidth > 0 && document.querySelector("#upgrade-market [data-art=capacityModule] img")?.naturalWidth > 0');
+    const marketArt = await evaluate(`Promise.all([...document.querySelectorAll('#market-row img.cf-art, #upgrade-market img.cf-art')].map(async picture => {
       try { await picture.decode(); return null; } catch { return picture.getAttribute('src'); }
     })).then(results => results.filter(Boolean))`);
     assert.deepEqual(marketArt, [], 'The repaired cards load in the full game market');

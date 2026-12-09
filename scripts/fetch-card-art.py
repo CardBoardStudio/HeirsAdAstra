@@ -32,6 +32,7 @@ CARDS = {
   # The draw-two cards: merchants conferring over cargo on a quay, and a naturalist's record of living things.
   'logisticsBriefing': ('Deckcraft', 41657, .5, .6, 1), 'livingArchives': ('Deckcraft', 62295, .5, .5, 1),
   # Capacity, Buy, Wonder and Prestige: harbours, vaults and monuments.
+  'capacityModule': ('Capacity', 1166, .65, .72, .72),
   'cargoExpansion': ('Capacity', 154215, .5, .55, 1), 'hyperspaceVaults': ('Capacity', 50884, .5, .35, 1),
   'procurementHub': ('Buy', 71554, .5, .5, 1), 'tradeSyndicate': ('Buy', 1224, .5, .5, 1),
   'monumentOfAccord': ('Wonder', 165, .5, .3, 1), 'dysonLattice': ('Wonder', 46089, .5, .45, 1),

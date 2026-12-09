@@ -642,6 +642,31 @@
     0.5
    ]
   },
+  "capacityModule": {
+   "family": "Capacity",
+   "image": "card-art/capacityModule.webp",
+   "ngaObjectId": 1166,
+   "title": "Grand Canal with the Rialto Bridge, Venice",
+   "artist": "Francesco Guardi",
+   "date": "probably c. 1780",
+   "medium": "oil on canvas",
+   "accession": "1942.9.27",
+   "creditLine": "Widener Collection",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.1166.html",
+   "iiif": "https://api.nga.gov/iiif/d9e7fbf2-accf-4fcd-9996-ffc204a8875b/1388,1725,3570,1785/600,300/0/default.jpg",
+   "crop": {
+    "region": "1388,1725,3570,1785",
+    "imageSize": [
+     4958,
+     3635
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
   "cargoExpansion": {
    "family": "Capacity",
    "image": "card-art/cargoExpansion.webp",

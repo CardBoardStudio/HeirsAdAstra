@@ -121,6 +121,8 @@
     :root.market-drawer.market-relics #relic-row-help { display: block !important; position: static; width: auto; height: auto; overflow: visible; clip-path: none; margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted); white-space: normal; }
     :root.market-drawer.market-relics #relics-panel:has(#cancel-excavate:not([hidden])) .relic-payment { display: flex !important; align-items: center; gap: 6px; margin: 0; }
     :root.market-drawer.market-relics .relic-row { flex: none; gap: var(--card-gap) !important; }
+    :root.market-drawer.market-relics .relic-row > div { height: var(--card-h) !important; }
+
     /* A raised relic shows whole, over the card's edges, as a raised market card does. */
     :root.market-drawer.market-relics #relics-panel { overflow: visible !important; }
 

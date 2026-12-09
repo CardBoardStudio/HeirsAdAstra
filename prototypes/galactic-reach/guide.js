@@ -561,26 +561,37 @@
     currentShow.callouts.forEach((c, i) => {
       const r = pad(c.el.getBoundingClientRect(), 3), active = currentShow.together || i === activeCallout % currentShow.callouts.length;
       rings.push(`<rect class="gr-stage-ring${active ? ' active' : ''}" x="${r.left}" y="${r.top}" width="${r.width}" height="${r.height}" rx="8"></rect>`);
-      if (active) labels.push({ r, side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
+      if (active) labels.push({ r, market: !document.body.classList.contains('background-stars') && c.el.closest('#market-row, #upgrade-market, .relic-row'), side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
     });
     stage.querySelector('.gr-stage-rings').innerHTML = rings.join('');
     const layer = stage.querySelector('.gr-stage-labels');
+    const willem = !document.body.classList.contains('background-stars');
+    const handCards = willem ? $$('#hand-row > .game-card').filter(shown).map(card => card.getBoundingClientRect()) : [];
     layer.innerHTML = labels.map(l => `<span class="gr-stage-label active" style="${labelStyle(l.r, l.side, W)}">${rich(l.label)}</span>`).join('');
-    // Labels shown together: one that would lie over an earlier label, the note or its arrow takes
-    // another side of its part, or failing that rises above it until it is clear. The same parts
-    // always give the same places.
-    if (currentShow.together) {
-      const taken = [coach, pointer?.hidden ? null : pointer].filter(Boolean).map(el => el.getBoundingClientRect());
-      const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      [...layer.children].forEach((span, i) => {
-        const { r, side } = labels[i];
-        const fits = ([place, lift]) => { span.style.cssText = labelStyle(r, place, W, lift); const b = span.getBoundingClientRect(); return b.left >= 0 && b.right <= W && b.top >= 0 && b.bottom <= H && !taken.some(t => over(b, t)); };
-        const tall = span.offsetHeight + 4;
-        const places = [side, ...['top', 'bottom', 'right', 'left'].filter(x => x !== side)].map(x => [x, 0]).concat([1, 2, 3, 4].map(k => ['top', k * tall]));
-        if (!places.some(fits)) span.style.cssText = labelStyle(r, side, W);
-        taken.push(span.getBoundingClientRect());
-      });
-    }
+    // Keep a label out of the note and the card faces it points to. If adjacent
+    // cards fill the space near the target, look around the whole market row.
+    const taken = [coach, pointer?.hidden ? null : pointer].filter(Boolean).map(el => el.getBoundingClientRect());
+    const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    [...layer.children].forEach((span, i) => {
+      const { r, side, market } = labels[i];
+      const row = market?.getBoundingClientRect();
+      const protectedPanels = market ? $$('#prestige-track, #resource-grid, #phase-stepper, #map-legend-corner').filter(shown) : [];
+      const blocked = [...taken, ...handCards];
+      if (market) blocked.push(...[...market.querySelectorAll('.game-card'), ...protectedPanels]
+        .filter(shown).map(element => element.getBoundingClientRect()));
+      const fits = ([anchor, place, lift = 0]) => {
+        span.style.cssText = labelStyle(anchor, place, W, lift);
+        const b = span.getBoundingClientRect();
+        return b.left >= 0 && b.right <= W && b.top >= 0 && b.bottom <= H && !blocked.some(t => over(b, t));
+      };
+      const sides = [side, ...['top', 'bottom', 'right', 'left'].filter(other => other !== side)];
+      const tall = span.offsetHeight + 4;
+      const places = sides.map(place => [r, place]);
+      if (row) places.push(...sides.map(place => [row, place]));
+      if (currentShow.together || willem) places.push(...[1, 2, 3, 4].map(k => [r, 'top', k * tall]));
+      if ((willem || currentShow.together) && !places.some(fits)) span.style.cssText = labelStyle(r, side, W);
+      taken.push(span.getBoundingClientRect());
+    });
     // Ghost drag: a dashed arrow from the card to where it goes, and a card gliding along it.
     const path = stage.querySelector('.gr-stage-path'), ghostEl = stage.querySelector('.gr-stage-ghost');
     const g = currentShow.ghost;
@@ -698,6 +709,16 @@
         options.push({ side: 'none', left, top, fits: true, slide: 2 + Math.hypot(left + width / 2 - ax, top + height / 2 - (a.top + a.height / 2)) / 150 });
       }
     }
+    // The wider Market can meet the standings near the top while still leaving
+    // a clear strip to the left of its lower rows.
+    const market = !besideOnly && $('.market-full .market-sheet');
+    if (shown(market)) {
+      const sheet = market.getBoundingClientRect(), left = sheet.left - width - gap;
+      const standings = $('#prestige-track')?.getBoundingClientRect();
+      for (const top of [clampY(levelY - height / 2), clampY((standings?.bottom || 0) + gap)]) {
+        options.push({ side: 'none', left, top, fits: left >= margin, slide: 2 });
+      }
+    }
     // Of the sides that fit, prefer the one that hides least of what you may need next: the lit
     // hexes of an aimed order and an open Sector Scan.
     const avoid = [around, ...$$('.hex.cf-drop-target, .hex.target'), ...$$('#sector-popover:popover-open'), ...extraAvoid, ...$$('#hand-row .game-card, .pile-stats > button, #board-primary:not([hidden]), #resource-grid, #open-trade, #market-handle, #relics-handle, #market-gallery:not([hidden]), #convert-all-button:not([hidden]), #prestige-track, [data-guide-switch]')].filter((el, i) => el && el !== box && (i === 0 || (el !== around && !around.contains(el)))).map(el => el.getBoundingClientRect());
@@ -711,8 +732,14 @@
     options.sort((x, y) => (x.cost + x.slide * 3) - (y.cost + y.slide * 3) || sides.indexOf(x.side) - sides.indexOf(y.side));
     // The note keeps its place while that place is about as good as the best: an invited card breathes
     // (it scales a little), and weighing each tick afresh would hop the note between two near-equal places.
-    const best = options.find(o => o.fits), score = o => o.cost + o.slide * 3;
-    const held = box.style.left && options.find(o => o.fits && o.side === box.dataset.side && Math.abs(o.left - parseFloat(box.style.left)) <= 8 && Math.abs(o.top - parseFloat(box.style.top)) <= 8);
+    // Discard sits beside the wider hand in Willem’s layout. Keep its note above
+    // the hand’s inspection area, so focusing a card leaves room to read it.
+    const besideHand = anchor.id === 'discard-button' && !document.body.classList.contains('background-stars') &&
+      matchMedia('(min-width: 600px) and (min-height: 600px) and (orientation: landscape)').matches;
+    const upper = besideHand && options.some(o => o.fits && o.top + height <= vh / 2);
+    const fits = o => o.fits && (!upper || o.top + height <= vh / 2);
+    const best = options.find(fits), score = o => o.cost + o.slide * 3;
+    const held = box.style.left && options.find(o => fits(o) && o.side === box.dataset.side && Math.abs(o.left - parseFloat(box.style.left)) <= 8 && Math.abs(o.top - parseFloat(box.style.top)) <= 8);
     const choice = (held && best && score(held) <= score(best) + 200 ? held : best) || { side: 'none', left: clampX(a.left), top: clampY(a.top - height - gap) };
     box.style.left = `${Math.round(choice.left)}px`;
     box.style.top = `${Math.round(choice.top)}px`;
@@ -744,9 +771,9 @@
     }
   }
 
-  // How to use a hand card's order: its upper-left symbols where it has them (rules #card-corners).
+  // Point to the order controls on the active hand presentation (rules #player-mat).
   function orderHow(id) {
-    return document.querySelector(`#hand-row .game-card[data-card-id="${CSS.escape(String(id))}"] .card-symbols.corner-button`) ? 'press the symbols in its upper-left corner' : 'choose Use order';
+    return document.querySelector(`#hand-row .game-card[data-card-id="${CSS.escape(String(id))}"] .card-symbols.corner-button`) ? 'press the symbols in its order tab' : 'choose Use order';
   }
   function hide() { if (coach) { if (coach.matches(':popover-open')) coach.hidePopover(); coach.hidden = true; } clearTargets(); lastKey = ''; raisedOver = null; currentAnchor = null; placePointer(null); currentShow = null; hideStage(); }
 

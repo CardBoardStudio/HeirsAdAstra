@@ -94,6 +94,16 @@ function withFleet(state) {
   state.fleets[home] = { ...(state.fleets[home] || {}), 0: { fleet: 2, explorer: 1, settler: 0 } };
   return state;
 }
+function openTradeState() {
+  const state = operationsState(['move']);
+  state.tradeOffers = [{
+    id: 1, from: 1, round: state.round, status: 'open',
+    giveType: 'matter', giveAmount: 1, getType: 'energy', getAmount: 1,
+    responses: state.players.map(player => player.id === 1 ? 'author' : 'pending')
+  }];
+  state.nextTradeOfferId = 2;
+  return state;
+}
 function buyState(marketKeys, resources = { matter: 4, energy: 4, biomass: 2, data: 1 }) {
   const state = operationsState([]);
   const me = state.players[0];
@@ -231,6 +241,7 @@ const CASES = [
   { name: 'operations, cumulative player clocks', save: {...operationsState(['move','construct','move','construct']),turnClock:{elapsedMs:[65000,125000,0,3601000],activeSeat:0,startedAt:Date.now()}}, expect:'turnClocks', devices:true },
   { name: 'operations, later action controls', save: {...operationsState(['move', 'construct', 'probe']),operationsTurn:{playerId:0,used:1,limit:null,serial:1}}, devices:true },
   { name: 'operations, 5-card hand', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), devices: true },
+  { name: 'operations, hand effect cues and Capacity Module art', save: operationsState(['capacityModule', 'procurementHub', 'exchangeProtocol', 'gravityScepter', 'probe', 'logisticsBriefing']), guidanceOff: true, expect: 'handCues', sizes: ['1280x720'] },
   { name: 'operations, 8-card hand', save: operationsState(longHand) },
   // The hand is a fan (rules #card-corners): every card shows both upper corners, for the smallest,
   // a typical and the largest hands, on desktop, tablet and phone.
@@ -276,7 +287,7 @@ const CASES = [
   // Use order aims the card exactly as starting a drag does; clicking a lit hex plays it there.
   // The reverse: pointing at a hex raises the hand card that can start an order there.
   { name: 'operations, pointing at a hex raises its playable card', save: operationsState(['construct', 'move']), playsHere: 'construct', devices: 'tablet' },
-  { name: 'operations, Use order aims like a drag', save: operationsState(['construct', 'move']), click: ['#hand-row .game-card[data-order="construct"] [data-order-card]'], expect: 'aimed', devices: 'tablet' },
+  { name: 'operations, Use order aims like a drag', save: operationsState(['construct', 'move']), click: ['#hand-row .game-card[data-order="construct"] [data-order-card]'], expect: 'aimed', motion: 'no-preference', devices: 'tablet' },
   // A corner tab acts only on a raised card (rules #card-corners): a pointer raises the card as it
   // arrives; on a touch screen the first tap on a resting card's tab raises it, the next press acts.
   { name: 'operations, a resting card\'s tab raises it first', save: operationsState(['move', 'construct', 'move']), tabRule: '#hand-row .game-card[data-order="construct"] .card-symbols[data-order-card]', devices: 'tablet' },
@@ -307,9 +318,19 @@ const CASES = [
   { name: 'buy, upgrade chooser', save: buyState(chunks[0]), click: ['#market-tab', '[data-upgrade-offer="move"]'] },
   // A pointed-at upgrade rises over the market beside it, its pay chips still in reach.
   { name: 'buy, pointed-at upgrade', save: buyState(chunks[0]), hover: '#upgrade-market > [data-upgrade-offer="move"][data-upgrade-level="2"]' },
+  { name: 'buy, wrapped affordability tooltip', save: buyState(['clearingHouse'], { matter: 4, energy: 0, biomass: 4, data: 0 }), hover: '#market-row button:has([data-art=clearingHouse])', expect: 'wrappedCardTooltip', guidanceOff: true, sizes: ['1280x720'] },
+  { name: 'buy, raised Trash pile', save: buyState(chunks[0]), hover: '[data-trash-pile]', expect: 'raisedTrash', guidanceOff: true, sizes: ['1280x720'] },
   { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'] },
   { name: 'buy, raised market card (bottom row)', save: buyState(chunks[2], { matter: 8, energy: 8, biomass: 8, data: 8 }), focus: '#market-row .game-card:not(:disabled)', focusLast: true },
   // Trade pulls out from the left edge; open, it may lie over the map's edge, like an opened comms card.
+  { name: 'open trade offer leaves Comms accessible', save: openTradeState(), click: ['#open-comms'], expect: 'tradeComms', devices: 'tablet' },
+  ...['no-preference', 'reduce'].map(motion => ({ name: 'turn sun, ' + motion, save: operationsState(['move']), motion, expect: 'turnSun', sizes: ['1280x720'] })),
+  { name: 'turn sun, waiting for another player', save: (() => {
+    const state = operationsState(['move']);
+    state.activePlayer = 1;
+    state.players[1].controller = 'human';
+    return state;
+  })(), expect: 'steadySun', sizes: ['1280x720'] },
   { name: 'trade panel', save: operationsState(['move']), click: ['#open-trade'], devices: true },
   { name: 'game menu', save: operationsState(['move']), click: ['#table-menu-button'], devices: true },
   { name: 'game menu, playtest changes', save: operationsState(['move']), click: ['#table-menu-button', '#playtest-changes summary'] },
@@ -433,6 +454,32 @@ const MEASURE = `(() => {
   if (((!phone || sideways) && doc.scrollHeight > H + 1) || doc.scrollWidth > W + 1) problems.push('page scrolls: ' + doc.scrollWidth + 'x' + doc.scrollHeight);
   // Only a phone held upright shows the prompt to turn it (phone.js): never a tablet or a desktop window.
   if (document.querySelector('#rotate-prompt')?.checkVisibility()) problems.push('the turn-sideways prompt shows');
+  if (!phone && matchMedia('(orientation: landscape)').matches && !document.body.classList.contains('background-stars') && !document.documentElement.classList.contains('market-full')) {
+    const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+    const deck = bounds('#deck-button'), played = bounds('#in-play-button'), military = bounds('#military-button');
+    const hand = bounds('#hand-row'), discard = bounds('#discard-button');
+    const actions = [...document.querySelectorAll('#hand-panel .hand-tools .button:not([hidden])')].filter(shown);
+    if (hand.width && deck.width && !(deck.right <= played.left && played.right <= military.left &&
+        military.right < hand.left && hand.right < discard.left &&
+        actions.every(button => discard.right < button.getBoundingClientRect().left))) {
+      problems.push('card piles and turn buttons do not leave a clear middle for the hand');
+    }
+  }
+  if (!phone && matchMedia('(orientation: landscape)').matches && !document.body.classList.contains('background-stars')) {
+    const primary = document.querySelector('#board-primary'), convert = document.querySelector('#convert-all-button');
+    const mat = document.querySelector('#resource-grid.resource-card'), discard = document.querySelector('#discard-button');
+    const tools = primary.parentElement;
+    if ([mat, discard, primary, convert].every(shown) && [...tools.querySelectorAll('.button')].filter(shown).length === 2) {
+      const m = mat.getBoundingClientRect(), d = discard.getBoundingClientRect();
+      const top = primary.getBoundingClientRect(), bottom = convert.getBoundingClientRect();
+      if (Math.abs(m.left - d.left) > 1 || Math.abs(m.right - top.right) > 1 || Math.abs(top.right - bottom.right) > 1 ||
+        Math.abs(d.top - top.top) > 1 || Math.abs(d.bottom - bottom.bottom) > 1 || top.bottom >= bottom.top) {
+        problems.push('Discard and the turn buttons are not flush under the resource tracker');
+      }
+      const words = convert.firstElementChild.getBoundingClientRect(), symbols = convert.querySelector('.conversion-symbols').getBoundingClientRect();
+      if (!symbols.height || symbols.top < words.bottom - 1) problems.push('Convert all needs its resource symbols below the label');
+    }
+  }
   // Containers allowed to scroll their own reference content. Phone combat mats are a
   // scrollable drawer; check-combat-mats.cjs checks its bounds and taps offscreen controls.
   const scrollers = '#game-log, .playtest-changes, .combat-history, .discard-scroll, .pile-dialog, #rules-dialog, #map-key-dialog, #relic-catalog-dialog, .sector-popover, .chain-details, .board-stage.map-zoomed .board-map-region'
@@ -551,7 +598,7 @@ const MEASURE = `(() => {
     if (e.matches('.game-card:not(.face-card), .score-card, .resource-box')) for (const child of e.children) {
       const c = child.getBoundingClientRect();
       if (child.textContent.trim() && shown(child) && child.getAttribute('aria-hidden') !== 'true' && !getComputedStyle(child).clipPath.includes('inset(50%)') && c.height < 4) { problems.push('card line squeezed: ' + label(e) + ' (' + label(child) + ')'); break; }
-      if (c.height && !child.matches('.score-overview') && (c.top < r.top - 1 || c.bottom > r.bottom + 1)) { problems.push('card content escapes: ' + label(e) + ' (' + label(child) + ')'); break; }
+      if (c.height && !child.matches('.score-overview, .pile-place:is(:hover, :focus-visible) > .po-face') && (c.top < r.top - 1 || c.bottom > r.bottom + 1)) { problems.push('card content escapes: ' + label(e) + ' (' + label(child) + ')'); break; }
     }
   }
   // Every face shown keeps its parts in place, whole (rules #card-face), and a raised face stays in the window.
@@ -687,7 +734,7 @@ const MEASURE = `(() => {
     const legend = document.querySelector('#map-legend-corner'), round = document.querySelector('.phase-stepper');
     if (shown(legend) && shown(round)) {
       const a = legend.getBoundingClientRect(), b = round.getBoundingClientRect();
-      if (Math.abs(a.left - b.left) > 1 || b.top < a.bottom - 1) problems.push('the round tracker should sit below and align with the build legend');
+      if (Math.abs(a.left - b.left) > 1 || Math.abs(a.width - b.width) > 1 || b.top < a.bottom - 1) problems.push('the round tracker should sit below and align with the build legend');
     }
   }
   // The map fills the space left to it. On a landscape table it reaches between the left-hand
@@ -799,6 +846,9 @@ async function runCase(browser, origin, testCase, viewport) {
   await browser.evaluate(`new Promise(r => setTimeout(r, ${testCase.shared || testCase.table ? 900 : testCase.tutorial ? 1500 : 400}))`);
   // Web fonts change the panels' sizes, and the table re-fits when they are ready: measure it after.
   await browser.evaluate('(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
+  const landscapeMarket = width === 1280 && height === 720 && testCase.name === 'market whole cards (operations)';
+  const handBounds = `(() => { const r = document.querySelector('#hand-row').getBoundingClientRect(); return [r.left, r.top, r.width]; })()`;
+  const closedHand = landscapeMarket ? await browser.evaluate(handBounds) : null;
   for (const selector of testCase.click || []) {
     const ok = await browser.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e || e.disabled) return false; e.click(); return true; })()`);
     if (!ok) { lastSlack = { px: 99 }; return [`could not click ${selector}`]; }
@@ -1019,23 +1069,28 @@ async function runCase(browser, origin, testCase, viewport) {
     const expect = { energy: 'zero', data: 'mid', biomass: 'at its limit', matter: 'gain cut at the limit' };
     for (const face of faces) {
       const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate), beyond = Math.min(16, now + rate);
-      const hexes = [...face.querySelectorAll('.resource-dial polygon')], numerals = [...face.querySelectorAll('.resource-dial text.dial-numeral')];
-      // Hexes 1 to 16 like a clock's hours (the top hex is 16), numerals at 4, 8 and 12. Past the
+      const hexes = [...face.querySelectorAll('.resource-dial polygon')], track = face.querySelector('.dial-track');
+      // Hexes 1 to 16 follow an unnumbered circle. The top hex is 1. Past the
       // limit no hex is drawn, except production that would pass it, dimmed.
       const drawn = Math.max(now, cap, beyond);
-      if (hexes.length !== drawn || numerals.length !== 3) { problems.push(r + ': ' + hexes.length + ' hexes (not ' + drawn + ') and ' + numerals.length + ' numerals'); continue; }
+      if (hexes.length !== drawn || !track || face.querySelector('.resource-dial text')) { problems.push(r + ': expected ' + drawn + ' hexes and an unnumbered circle'); continue; }
+      const first = hexes[0].getBBox(), crosshair = face.querySelector('.dial-crosshair');
+      if (Math.abs(first.x + first.width / 2 - track.cx.baseVal.value) > .1 || first.y >= track.cy.baseVal.value) problems.push(r + ': the first hex is not centered at the top');
+      if (!crosshair || getComputedStyle(crosshair).strokeDasharray === 'none' || crosshair.parentNode !== track.parentNode || !track.parentNode.hasAttribute('mask')) problems.push(r + ': the dashed crosshair and circle must share the hex mask');
       hexes.forEach((hex, i) => { const v = i + 1, want = v <= now ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond'; if (!hex.classList.contains('dial-' + want)) problems.push(r + ': hex ' + v + ' is not ' + want); });
       if (hexes.some(hex => hex.classList.contains('dial-beyond') && +getComputedStyle(hex).opacity >= 1)) problems.push(r + ': production past the limit is not dimmed');
       const name = face.querySelector('.dial-name'), dial = face.querySelector('.resource-dial');
       if (!name?.textContent || getComputedStyle(name).writingMode !== 'vertical-rl' || name.getBoundingClientRect().right > dial.getBoundingClientRect().left + 1) problems.push(r + ': the name must run vertically to the left of the dial');
+      const dialRect = dial.getBoundingClientRect(), glyphRect = face.querySelector('.resource-symbol svg').getBoundingClientRect();
+      if (Math.hypot(dialRect.left + dialRect.width / 2 - glyphRect.left - glyphRect.width / 2,
+        dialRect.top + dialRect.height / 2 - glyphRect.top - glyphRect.height / 2) > .5) problems.push(r + ': the constellation is off the crosshair center');
       const style = hex => getComputedStyle(hex);
       // No golden pip: the limit is where the room ends, with no edge or glow of its own.
       if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');
       if (hexes[cap - 1]?.dataset.dial?.split(' ').includes('limit') !== true) problems.push(r + ': guidance cannot find the limit hex');
       if (hexes.some((hex, i) => i + 1 <= now && style(hex).fill !== colour('var(--' + r + ')'))) problems.push(r + ': a stock hex is not filled in its colour');
-      if (hexes.some((hex, i) => i + 1 > now && i + 1 <= gain && (style(hex).fill !== 'none' || style(hex).stroke === 'none'))) problems.push(r + ': a gained hex is not outlined');
-      for (const el of [...hexes, ...numerals]) { const c = style(el); if ([c.fill, c.stroke].includes(red)) { problems.push(r + ': something is drawn in red'); break; } }
-      if (numerals.map(n => +n.textContent).join() !== '4,8,12' || numerals.some(n => n.classList.contains('dial-past') !== +n.textContent > cap)) problems.push(r + ': numerals are not 4, 8 and 12, dimmed past the limit');
+      if (hexes.some((hex, i) => i + 1 > now && i + 1 <= gain && (style(hex).fill !== 'rgba(121, 148, 189, 0.4)' || style(hex).stroke === 'none'))) problems.push(r + ': a gained hex lacks grey fill or a coloured border');
+      for (const el of [...hexes, track]) { const c = style(el); if ([c.fill, c.stroke].includes(red)) { problems.push(r + ': something is drawn in red'); break; } }
       const fits = { zero: now === 0 && !hexes.some(h => h.classList.contains('dial-now')), mid: now > 0 && gain > now && gain < cap, 'at its limit': now === cap, 'gain cut at the limit': now < cap && now + rate > cap }[expect[r]];
       if (!fits) problems.push(r + ': the fixture is not ' + expect[r] + ' (' + now + ' of ' + cap + ', +' + rate + ')');
       // The face is the trade target: its whole dial, finger-sized on a touch screen.
@@ -1093,6 +1148,54 @@ async function runCase(browser, origin, testCase, viewport) {
         return rotate !== (writingMode === 'vertical-rl' ? '180deg' : 'none');
       })
       .map(label => 'wrong reading direction: ' + label.textContent)`));
+  }
+  if (landscapeMarket) {
+    const openHand = await browser.evaluate(handBounds);
+    if (openHand.some((value, i) => Math.abs(value - closedHand[i]) > 1)) problems.push('opening the market shifted the hand');
+    if (!await browser.evaluate(`document.querySelector('#market-row .cf-sheet').getBoundingClientRect().width >= 120`)) problems.push('the open market cards did not get larger');
+  }
+  if (testCase.expect === 'wrappedCardTooltip') problems.push(...await browser.evaluate(`(() => {
+    const card = document.querySelector('#market-row button:has([data-art=clearingHouse])');
+    const face = card.querySelector('.cf-sheet').getBoundingClientRect(), note = card.querySelector('.card-limit-note');
+    const text = note.getBoundingClientRect(), style = getComputedStyle(note);
+    const short = [...card.querySelectorAll('.cf-disc.short')];
+    if (!short.length || short.some(chip => getComputedStyle(chip).outlineStyle !== 'solid' || getComputedStyle(chip.querySelector('svg')).opacity !== '1')) return ['short resources need a solid outline and full-colour symbols'];
+    return text.width && text.left >= face.left && text.right <= face.right &&
+      style.whiteSpace === 'normal' && note.clientHeight >= 2 * parseFloat(style.lineHeight) &&
+      note.scrollWidth <= note.clientWidth && !card.title ? [] : ['the affordability tooltip overflows the face'];
+  })()`));
+  if (testCase.expect === 'raisedTrash' && !await browser.evaluate(`(() => {
+    const slot = document.querySelector('[data-trash-pile]');
+    const face = slot.querySelector('.po-face'), rect = face.getBoundingClientRect();
+    return rect.width > slot.getBoundingClientRect().width * 1.2 &&
+      rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight &&
+      face.scrollHeight <= face.clientHeight + 1;
+  })()`)) problems.push('the Trash pile does not enlarge on hover');
+  if (testCase.expect === 'tradeComms') problems.push(...await browser.evaluate(`(() => {
+    const trade = document.querySelector('#open-trade'), comms = document.querySelector('#open-comms');
+    return trade.textContent.includes('1 open') && comms.getBoundingClientRect().top > trade.getBoundingClientRect().bottom &&
+      comms.getAttribute('aria-expanded') === 'true' ? [] : ['the open Trade offer covers Comms'];
+  })()`));
+  if (testCase.expect === 'steadySun' && !await browser.evaluate(`!document.body.classList.contains('my-turn') &&
+    document.querySelector('.turn-star').checkVisibility({opacityProperty:true, visibilityProperty:true}) &&
+    getComputedStyle(document.querySelector('.turn-star')).animationName === 'none'`)) problems.push('the sun should stay visible and steady on another player’s turn');
+  if (testCase.expect === 'turnSun') {
+    const alert = await browser.evaluate(`[document.body.classList.contains('turn-sun-pulse'), getComputedStyle(document.querySelector('.turn-star')).animationName]`);
+    if (!alert[0] || alert[1] !== (testCase.motion === 'reduce' ? 'none' : 'turn-sun-pulse')) problems.push('the turn sun alert uses the wrong motion');
+    if (testCase.motion !== 'reduce' && !await browser.evaluate(`(() => {
+      const sun = document.querySelector('.turn-star');
+      const pulse = sun.getAnimations().find(animation => animation.animationName === 'turn-sun-pulse');
+      if (!pulse) return false;
+      pulse.pause();
+      const widths = [0, pulse.effect.getTiming().duration / 2, pulse.effect.getTiming().duration].map(time => {
+        pulse.currentTime = time;
+        return sun.getBoundingClientRect().width;
+      });
+      return widths[0] > 0 && Math.abs(widths[1] - 2 * widths[0]) < 1 && Math.abs(widths[2] - widths[0]) < 1;
+    })()`)) problems.push('the turn sun should double in size and shrink back');
+    await mouse('mousePressed', width - 2, 2);
+    await mouse('mouseReleased', width - 2, 2);
+    if (!await browser.evaluate(`!document.body.classList.contains('turn-sun-pulse') && document.querySelector('.turn-star').checkVisibility({opacityProperty:true, visibilityProperty:true})`)) problems.push('clicking must stop the pulse and leave the sun visible');
   }
   if (testCase.expect === 'comms' && !await browser.evaluate(`document.querySelector('#comms-panel').checkVisibility() && document.querySelector('#open-comms').getAttribute('aria-expanded') === 'true'`)) problems.push('Comms tab did not open the feed');
   if (testCase.buyVisible) {
@@ -1287,7 +1390,7 @@ async function runCase(browser, origin, testCase, viewport) {
     if(localStorage.getItem(${JSON.stringify(SAVE_KEY)})!==before)problems.push('ticking wrote a new save');
     return problems;
   })()`));
-  // The scoreboard reads at table size (rules #shared-board): its icons fill 72% of their slots,
+  // The scoreboard reads at table size (rules #shared-board): the goal and source icons have distinct sizes,
   // every name and clock is
   // whole, and on the table its cards lie clear of every hex and cost the board nothing: the board
   // has the same size and place with each card reduced to a hidden sliver of its height (so the
@@ -1298,14 +1401,27 @@ async function runCase(browser, origin, testCase, viewport) {
     const seen = e => e && e.checkVisibility() && e.getBoundingClientRect().width > 1;
     if (!seen(track)) return ['the scoreboard is not shown'];
     const race = track.querySelector('.prestige-race'), line = race.querySelector('.prestige-line');
+    const clocks = [...track.querySelectorAll('.prestige-lane-name .turn-clock')];
+    const arrows = clocks.map(clock => getComputedStyle(clock, '::before'));
+    if (arrows.filter(arrow => arrow.visibility === 'visible').length !== 1 ||
+        arrows.some(arrow => arrow.content !== '"▶"' || arrow.flexBasis !== arrows[0].flexBasis)) problems.push('each row needs the same slot for the right-pointing turn arrow');
+    if (window.__fitMode === 'phone') {
+      const rows = [...track.querySelectorAll('.prestige-lane, .standings-cell')].map(row => row.getBoundingClientRect());
+      const bottom = document.querySelector('#hand-row').getBoundingClientRect().top;
+      if (rows.some(row => row.bottom > Math.min(bottom, track.getBoundingClientRect().bottom) - 1)) problems.push('the hand obscures a scoreboard row');
+    }
     const goal = race.querySelector('.prestige-track-goal');
-    const target = parseInt(goal.textContent, 10);
-    const labels = [...line.querySelectorAll('.prestige-tick')].map(tick => Number(tick.textContent));
-    if (labels.join() !== [Math.round(target / 3), Math.round(2 * target / 3), target].join()) problems.push('the race needs three labelled score marks');
+    if (line.querySelector('.prestige-tick')) problems.push('the race shows score ticks');
+    if ([...track.querySelectorAll('.score-sources .standings-faction')].some(header => getComputedStyle(header).clipPath === 'none')) problems.push('the source breakdown shows redundant faction markers');
     if (getComputedStyle(line, '::after').content !== 'none') problems.push('the final score mark uses a separate bar');
-    const {left: raceLeft, right: raceRight} = race.getBoundingClientRect(), goalBox = goal.getBoundingClientRect();
-    if (Math.abs((raceLeft + raceRight) / 2 - (goalBox.left + goalBox.right) / 2) > 2) problems.push('the goal is not centred over the race');
     const legend = document.querySelector('#map-legend-corner'), sources = track.querySelector('.score-sources');
+    if (race.contains(sources)) {
+      const goalBox = goal.getBoundingClientRect(), firstHead = sources.querySelector('.standings-head').getBoundingClientRect();
+      const left = Math.min(line.getBoundingClientRect().left, race.querySelector('.prestige-names').getBoundingClientRect().left);
+      const right = line.getBoundingClientRect().right;
+      if (Math.abs((left + right) / 2 - (goalBox.left + goalBox.right) / 2) > 2) problems.push('the goal is not centred over the left side of the tracker');
+      if (Math.abs((goalBox.top + goalBox.bottom) / 2 - (firstHead.top + firstHead.bottom) / 2) > 2) problems.push('the goal and source symbols should share a header row');
+    }
     // A sources' table inside the race's card (one-card layouts) is not a panel of its own.
     const panels = [race, ...(sources && !race.contains(sources) ? [sources] : [])];
     if (seen(legend) && panels.some(panel => Math.abs(panel.getBoundingClientRect().left - legend.getBoundingClientRect().left) > 1)) problems.push('the scoreboard panels are not aligned with the build legend');
@@ -1313,20 +1429,21 @@ async function runCase(browser, origin, testCase, viewport) {
     if (symbols.length < 5) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 4 Prestige sources and the goal');
     for (const symbol of symbols) {
       const r = symbol.getBoundingClientRect(), slot = symbol.parentElement.getBoundingClientRect();
-      if (Math.abs(Math.min(r.width, r.height) - .72 * slot.height) > 1) problems.push('scoreboard symbol should fill 72% of the slot height: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal'));
+      const fraction = symbol.closest('.standings-head') ? .72 * .7 : .72;
+      if (Math.abs(Math.min(r.width, r.height) - fraction * slot.height) > 1) problems.push('incorrect scoreboard symbol size: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal'));
     }
     for (const part of track.querySelectorAll('.turn-clock-name, .turn-clock, .standings-cell, .prestige-marker b')) {
       if (!seen(part)) continue;
       if (part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).overflow !== 'visible') problems.push('scoreboard text cut short: ' + part.textContent);
     }
-    // Where the race's card holds the sources, each faction's row reads its name, then its sources,
-    // then its lane: every count lies before the lane, level with it, and not before the name.
+    // The breakdown is to the right of the race, inside the same panel.
+    if (!race.contains(sources)) problems.push('the source breakdown must share the race panel');
     if (race.querySelector('.standings-stats')) {
       const names = [...race.querySelectorAll('.prestige-lane-name')], lanes = [...race.querySelectorAll('.prestige-lane')];
       [...race.querySelectorAll('.standings-row:not(.standings-header)')].forEach((row, i) => {
         const cells = [...row.querySelectorAll('.standings-cell')].filter(seen).map(c => c.getBoundingClientRect()), lane = lanes[i]?.getBoundingClientRect(), name = names[i]?.getBoundingClientRect();
         if (!cells.length || !lane || !name) { problems.push('faction ' + i + ' has no sources, name or lane on the score card'); return; }
-        if (cells.some(c => c.right > lane.left + 1)) problems.push('faction ' + i + ': a source lies past the start of its lane');
+        if (cells.some(c => c.left < lane.right + 4)) problems.push('faction ' + i + ': the source breakdown needs a gap after the lane');
         if (cells.some(c => Math.abs((c.top + c.bottom) / 2 - (lane.top + lane.bottom) / 2) > 1)) problems.push('faction ' + i + ': its sources are not level with its lane');
         if (cells.some(c => c.left < name.left - 1 || (c.top + c.bottom) / 2 < name.top)) problems.push('faction ' + i + ': a source lies before its name');
       });
@@ -1389,13 +1506,28 @@ async function runCase(browser, origin, testCase, viewport) {
       if (!(await browser.evaluate('document.querySelector("#sector-popover").matches(":popover-open")'))) problems.push('closing the information closed the Sector Scan too');
     }
   }
+  if (testCase.expect === 'handCues') problems.push(...await browser.evaluate(`(async () => {
+    const cards = [...document.querySelectorAll('#hand-row > .game-card')], issues = [];
+    if (cards.some(card => !card.querySelector('.card-symbols')?.getBoundingClientRect().width)) issues.push('a resting card has no effect cue');
+    const centreX = element => { const r = element.getBoundingClientRect(); return r.left + r.width / 2; };
+    const probe = document.querySelector('#hand-row .probe-card');
+    const left = probe?.querySelector('.card-footer.order-corner'), right = probe?.querySelector('.card-symbols.order-corner');
+    if (!left?.offsetWidth || !right?.offsetWidth || !(centreX(left) < centreX(probe.querySelector('.unit-name')) && centreX(probe.querySelector('.unit-name')) < centreX(right))) issues.push('Probe, Explorer and Excavate must appear from left to right');
+    const module = document.querySelector('#hand-row [data-art=capacityModule] img');
+    try { await module.decode(); } catch { issues.push('Capacity Module art is missing from the hand'); }
+    if (!module?.getBoundingClientRect().width) issues.push('Capacity Module art is hidden in the hand');
+    return issues;
+  })()`));
   if (testCase.expect === 'aimed') problems.push(...await browser.evaluate(`(() => {
     const problems = [], lit = document.querySelectorAll('.hex.cf-drop-target');
     if (!lit.length) problems.push('Use order lit no hexes');
+    const borders = [...document.querySelectorAll('.hex.cf-build-world .territory-line.outer')];
+    if (!borders.length || borders.some(edge => getComputedStyle(edge).animationName !== 'build-perimeter')) problems.push('Construct did not pulse the outer world borders');
+    if ([...lit].some(hex => getComputedStyle(hex).animationName !== 'none' || getComputedStyle(hex, '::before').animationName !== 'none')) problems.push('Construct pulsed a hex instead of its world border');
     if (!document.querySelector('#hand-row .game-card.cf-aiming.order-selected')) problems.push('the chosen card is not marked as in play');
     lit[0]?.click();
     if (!document.querySelector('#sector-popover')?.matches(':popover-open')) problems.push('clicking a lit hex did not open its build choices');
-    if (document.querySelector('.hex.cf-drop-target, .cf-aiming')) problems.push('the aim stayed after choosing a hex');
+    if (document.querySelector('.hex.cf-drop-target, .hex.cf-build-world, .cf-aiming')) problems.push('the aim stayed after choosing a hex');
     return problems;
   })()`));
   if (testCase.expect === 'built') {
@@ -1430,6 +1562,17 @@ async function runCase(browser, origin, testCase, viewport) {
     fs.mkdirSync(SHOTS, { recursive: true });
     const shot = await browser.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(SHOTS, `${viewportName(viewport).replace('%', 'pct')}-${testCase.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`), Buffer.from(shot.data, 'base64'));
+  }
+  if (landscapeMarket) {
+    // The Market button stays in its row while the market is open, and closes it from there.
+    const close = await centre('#market-handle');
+    if (!close || !await browser.evaluate(`document.elementFromPoint(${close.x}, ${close.y})?.closest('#market-handle') !== null`)) {
+      problems.push('the Market toggle is covered while the market is open');
+    } else {
+      await mouse('mousePressed', close.x, close.y);
+      await mouse('mouseReleased', close.x, close.y);
+      if (!await browser.evaluate("document.documentElement.classList.contains('market-closed')")) problems.push('the Market toggle did not close the market');
+    }
   }
   return problems;
 }

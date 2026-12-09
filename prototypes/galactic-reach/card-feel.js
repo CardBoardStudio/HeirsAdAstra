@@ -104,9 +104,13 @@
     });
     // Beyond the fan's room (neighbours overlap, or a card's corners are wider than the card), each
     // card stacks its symbols in the strip that shows.
-    const cramped = card => { const sym = card.querySelector(':scope > .card-symbols'), foot = card.querySelector(':scope > .card-footer');
-      return (Boolean(sym) && sym.offsetLeft + sym.offsetWidth > (foot?.offsetWidth ? foot.offsetLeft : card.clientWidth) + 1)
-        || (Boolean(foot?.offsetWidth) && foot.offsetLeft + foot.offsetWidth > card.clientWidth + 1); };
+    const cramped = card => {
+      const rightOrder = card.classList.contains('right-order');
+      const left = card.querySelector(rightOrder ? ':scope > .card-footer' : ':scope > .card-symbols');
+      const right = card.querySelector(rightOrder ? ':scope > .card-symbols' : ':scope > .card-footer');
+      return (Boolean(left?.offsetWidth) && left.offsetLeft + left.offsetWidth > (right?.offsetWidth ? right.offsetLeft : card.clientWidth) + 1)
+        || (Boolean(right?.offsetWidth) && right.offsetLeft + right.offsetWidth > card.clientWidth + 1);
+    };
     row.classList.toggle('fan-tight', step < 0 || cards.some(card => !raisedNow(card) && cramped(card)));
     placeSlots();
   }
@@ -467,6 +471,14 @@
     return held;
   }
 
+  function highlightBuildWorlds(card, hexes) {
+    if (card.dataset.order !== 'construct' || document.body.classList.contains('background-stars')) return [];
+    const worlds = new Set(hexes.map(hex => hex.dataset.world).filter(Boolean));
+    const outlined = $$('.hex[data-world]').filter(hex => worlds.has(hex.dataset.world));
+    outlined.forEach(hex => hex.classList.add('cf-build-world'));
+    return outlined;
+  }
+
   function startDrag(event) {
     const { card, id } = pressed;
     pressed = null;
@@ -502,7 +514,7 @@
     card.classList.add('cf-dragging');
     document.body.classList.add('cf-drag-active');
     const name = card.querySelector('.card-name')?.textContent.trim() || 'order';
-    drag = { card, id, name, hexes, reserves, yields, board, stuck, special: Boolean(special), convert: Boolean(convert), overlay, label, held: holdCard(card), over: null };
+    drag = { card, id, name, hexes, outlined: highlightBuildWorlds(card, hexes), reserves, yields, board, stuck, special: Boolean(special), convert: Boolean(convert), overlay, label, held: holdCard(card), over: null };
     moveDrag(event);
   }
   function dropUnder(x, y) {
@@ -536,6 +548,7 @@
   }
   function cleanupDrag() {
     for (const hex of drag.hexes) hex.classList.remove('cf-drop-target', 'cf-drop-hover');
+    for (const hex of drag.outlined) hex.classList.remove('cf-build-world');
     for (const zone of [drag.reserves, drag.board]) zone?.classList.remove('cf-drop-zone', 'cf-drop-hover');
     for (const box of drag.yields) { box.classList.remove('cf-drop-yield'); box.removeAttribute('data-cf-gain'); }
     drag.card.classList.remove('cf-dragging');
@@ -565,6 +578,7 @@
   function clearAim() {
     if (!aim) return;
     for (const hex of aim.hexes) hex.classList.remove('cf-drop-target', 'cf-drop-hover');
+    for (const hex of aim.outlined) hex.classList.remove('cf-build-world');
     aim.card?.classList.remove('cf-aiming');
     aim.label.remove();
     document.body.classList.remove('cf-aim-active');
@@ -586,7 +600,7 @@
     label.setAttribute('aria-hidden', 'true');
     label.hidden = true;
     document.body.append(label);
-    aim = { id, card, hexes, label, name: card.querySelector('.card-name')?.textContent.trim() || 'order', over: null };
+    aim = { id, card, hexes, outlined: highlightBuildWorlds(card, hexes), label, name: card.querySelector('.card-name')?.textContent.trim() || 'order', over: null };
   }
   document.addEventListener('pointermove', event => {
     if (!aim || drag) return;

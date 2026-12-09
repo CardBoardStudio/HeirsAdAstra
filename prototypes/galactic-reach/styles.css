@@ -1439,6 +1439,16 @@ body.background-stars .board-stage.map-zoomed .max-resource-legend {
 .territory-edge line.outer { display:inline; }
 .territory-edge .territory-casing { stroke:#07101a; stroke-width:24; }
 .territory-edge .territory-line { stroke:var(--territory); stroke-width:15; filter:drop-shadow(0 0 3px var(--territory)); }
+/* Build selection pulses the perimeter of each eligible world. Legal individual
+   hexes still receive the same clicks and drops as in other orders. */
+body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-edge { display: block; }
+body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-line {
+  stroke: var(--gold); filter: none; animation: build-perimeter 1.2s ease-in-out infinite;
+}
+@keyframes build-perimeter { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-line { animation: none; }
+}
 /* Buildings are bare glyphs in their owner's colour (no disc, no ring), so the hex's resource
    colour shows around and under them; a thin dark outline keeps them readable on every terrain. */
 .hex .hex-pieces .hex-buildings.owned .board-icon { aspect-ratio:1; width:auto; max-height:100%; background:none; box-shadow:none; color:var(--building-owner); filter:none; }
@@ -3130,7 +3140,7 @@ body:not(.background-stars) { --map-start: centre; }
   /* The Capacity Module's "1 + N stored" lies at the card's foot. */
   .upgrade-group #upgrade-market > .capacity-offer .card-footer > small { display: block !important; position: absolute; left: 7px; bottom: 4px; font-size: 9.5px; color: var(--ink); opacity: .8; }
   /* Hand cards: the conversion value in the top-left box; upgraded starters show none. */
-  #hand-row .card-footer:not(:has(.resource-dots)) { display: none !important; }
+  #hand-row .card-footer:not(.order-corner, :has(.resource-dots)) { display: none !important; }
   #hand-row .card-footer small { display: none !important; }
   #hand-row .game-card .card-footer {
     justify-self: start !important; align-self: start !important; margin: -6px 0 0 -8px !important; padding: 3px 6px 3px 7px !important;
@@ -4321,26 +4331,26 @@ body.background-stars .combat-many-ships .combat-unit figcaption { gap:0; }
 }
 
 /* Willem's combat mats (#combat-table). Max's renderer and table styles stay separate. */
-body:not(.background-stars) .combat-dialog.combat-mats { width: min(1180px, calc(100vw - 24px)); padding: 12px 16px; background: radial-gradient(ellipse at top, color-mix(in srgb, var(--felt) 85%, #000), var(--felt-deep)); border: 1px solid var(--gold); border-radius: 16px; overflow: visible; }
+body:not(.background-stars) .combat-dialog.combat-mats { width: min(1180px, calc(100vw - 24px)); padding: 12px 16px; background: var(--table-panel-opaque); border: 1px solid var(--table-panel-edge); border-radius: 12px; overflow: visible; }
 body:not(.background-stars) .combat-mats .dialog-heading { margin-bottom: 8px; }
 body:not(.background-stars) .combat-mats .dialog-heading h2 { font-size: 20px; }
 body:not(.background-stars) .combat-mats .combat-forces { gap: 7px; }
-body:not(.background-stars) .battle-mat { min-width: 0; padding: 8px 12px; border: 1px solid #a6b59d66; border-left: 3px solid var(--combat-owner); border-radius: 10px; background: #102e26b3; }
+body:not(.background-stars) .battle-mat { min-width: 0; padding: 8px 12px; border: 1px solid var(--table-panel-edge); border-left: 3px solid var(--combat-owner); border-radius: 10px; background: #132035; }
 body:not(.background-stars) .battle-mat-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
 body:not(.background-stars) .battle-mat-heading h3 { display: flex; gap: 7px; align-items: center; margin: 0; font-size: 13px; }
 body:not(.background-stars) .battle-mat-heading > span { color: var(--muted); font-size: 11px; }
 body:not(.background-stars) .battle-force { display: grid; grid-template-columns: 172px minmax(0, 1fr); align-items: center; gap: 16px; }
 body:not(.background-stars) .battle-instruments { display: flex; justify-content: space-between; gap: 8px; }
 body:not(.background-stars) .battle-dial { display: grid; justify-items: center; align-content: start; width: 80px; gap: 3px; }
-body:not(.background-stars) .battle-dial > span { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 58px; height: 58px; border-radius: 50%; border: 1px solid #d9bd8080; background: radial-gradient(circle, #142d27 61%, transparent 63%), conic-gradient(var(--gold) var(--dial-fill), #62756d55 0); box-shadow: 0 2px 5px #0005; }
+body:not(.background-stars) .battle-dial > span { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 58px; height: 58px; border-radius: 50%; border: 1px solid #d9bd8080; background: radial-gradient(circle, #15233a 61%, transparent 63%), conic-gradient(var(--gold) var(--dial-fill), #6885aa55 0); box-shadow: 0 2px 5px #0005; }
 body:not(.background-stars) .battle-dial b { font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text); }
 body:not(.background-stars) .battle-dial small { margin-top: 2px; font-size: 9px; text-transform: uppercase; letter-spacing: .08em; color: var(--gold); }
 body:not(.background-stars) .battle-dial em { font-size: 10px; font-style: normal; color: var(--muted); white-space: nowrap; }
 body:not(.background-stars) .battle-caption { color: var(--muted); font-size: 10px; line-height: 1.3; }
 body:not(.background-stars) .battle-unit-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 3px; }
-body:not(.background-stars) .battle-unit { position: relative; display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 2px 5px; min-height: 56px; min-width: 0; padding: 5px 7px; border: 1px solid #a6b59d44; border-radius: 5px; background: #17392f; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
-body:not(.background-stars) .battle-unit.next-hit { border-color: var(--gold); background: #38513d; }
-body:not(.background-stars) .battle-unit.empty { background: #142e28; }
+body:not(.background-stars) .battle-unit { position: relative; display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 2px 5px; min-height: 56px; min-width: 0; padding: 5px 7px; border: 1px solid var(--table-panel-edge); border-radius: 5px; background: #1c2d45; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+body:not(.background-stars) .battle-unit.next-hit { border-color: var(--gold); background: #2a3a4b; }
+body:not(.background-stars) .battle-unit.empty { background: #162438; }
 body:not(.background-stars) .battle-unit .board-icon { grid-row: 1 / 3; width: 27px; height: 27px; color: var(--combat-owner); }
 body:not(.background-stars) .battle-unit strong { font-size: 11px; }
 body:not(.background-stars) .battle-unit > span:not(.battle-unit-index) { color: var(--muted); font-size: 10px; }
@@ -4356,8 +4366,8 @@ body:not(.background-stars) .battle-card > span { font-size: 10px; line-height: 
 body:not(.background-stars) .battle-card.selected { outline: 2px solid var(--cyan); outline-offset: 1px; background: #def3e9; }
 body:not(.background-stars) .battle-copies { position: absolute; right: 5px; bottom: 6px; font-size: 10px; }
 body:not(.background-stars) .battle-spent .battle-card { background: #c6ccb8; border-top-color: #728578; box-shadow: 2px 2px 0 #71806b; }
-body:not(.background-stars) .battle-card-zones > .battle-pocket { border-left: 1px dashed #a6b59d66; padding-left: 12px; }
-body:not(.background-stars) .battle-card-back { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 54px; padding: 5px; border: 1px dashed #d9bd8080; border-radius: 5px; background: repeating-linear-gradient(45deg, #27473b, #27473b 4px, #294b3f 4px, #294b3f 8px); color: var(--gold); }
+body:not(.background-stars) .battle-card-zones > .battle-pocket { border-left: 1px dashed var(--table-panel-edge); padding-left: 12px; }
+body:not(.background-stars) .battle-card-back { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 54px; padding: 5px; border: 1px dashed #d9bd8080; border-radius: 5px; background: repeating-linear-gradient(45deg, #1c2d45, #1c2d45 4px, #20334e 4px, #20334e 8px); color: var(--gold); }
 body:not(.background-stars) .battle-card-back > span { font-size: 24px; }
 body:not(.background-stars) .battle-card-back small { font-size: 10px; }
 body:not(.background-stars) .battle-empty { display: flex; min-height: 54px; align-items: center; color: var(--muted); font-size: 11px; line-height: 1.4; }
@@ -4365,7 +4375,7 @@ body:not(.background-stars) .battle-shared { padding: 0 10px; border: 0; border-
 body:not(.background-stars) .battle-shared > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 body:not(.background-stars) .battle-shared > header > strong { font-size: 12px; color: var(--gold); }
 body:not(.background-stars) .battle-volley-track { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0; }
-body:not(.background-stars) .battle-volley-track li { display: grid; place-items: center; width: 25px; height: 25px; border: 1px solid #a6b59d66; border-radius: 50%; color: var(--muted); font-size: 12px; }
+body:not(.background-stars) .battle-volley-track li { display: grid; place-items: center; width: 25px; height: 25px; border: 1px solid var(--table-panel-edge); border-radius: 50%; color: var(--muted); font-size: 12px; }
 body:not(.background-stars) .battle-volley-track .current { border: 2px solid var(--gold); color: var(--gold); }
 body:not(.background-stars) .battle-volley-track .resolved { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
 body:not(.background-stars) .battle-link { min-width: 44px; min-height: 44px; padding: 4px 0 4px 10px; border: 0; background: transparent; color: var(--text); text-decoration: underline; text-underline-offset: 3px; font: inherit; font-size: 11px; cursor: pointer; }
@@ -4449,7 +4459,7 @@ body:not(.background-stars) .battle-page-button:hover { background: #38513d; }
 }
 @media (max-height: 599px), (max-width: 599px) {
   body:not(.background-stars) .combat-dialog.combat-mats { scroll-padding: 12px 0 90px; }
-  body:not(.background-stars) .combat-mats .combat-options { position: sticky; bottom: -12px; z-index: 2; padding: 8px 0 12px; background: var(--felt-deep); }
+  body:not(.background-stars) .combat-mats .combat-options { position: sticky; bottom: -12px; z-index: 2; padding: 8px 0 12px; background: #111c2d; }
 }
 
 body:not(.background-stars) .battle-card strong { overflow-wrap: anywhere; }
@@ -4482,6 +4492,7 @@ body:not(.background-stars) .battle-card:has(.battle-copies) > span { padding-ri
 /* Willem's table panels use the slate surfaces and blue accents from Max's UI. */
 body:not(.background-stars) {
   --table-panel-fill: linear-gradient(145deg, #1b2940f5, #111c2df5);
+  --table-panel-opaque: linear-gradient(145deg, #1b2940, #111c2d);
   --table-panel-edge: #7994bd50;
   --table-panel-ink: #e6edf8;
   --table-panel-accent: #afcfff;
@@ -4489,7 +4500,8 @@ body:not(.background-stars) {
   --card-label-w: 0px;
   --card-scale: 1.15;
   --res-card-gap: 11.5px;
-  --res-card-pad: 9.2px;
+  --resource-card-pad: 9.2px;
+  --resource-tracker-width: calc(var(--card-face, 112px) * var(--card-scale) + var(--card-label-w) + 2 * (var(--resource-card-pad) + 1px));
   --turn-sun-size: clamp(76px, 12vmin, 124px);
 }
 /* Earlier dev revisions can still render their label inside the SVG. */
@@ -4504,6 +4516,22 @@ body:not(.background-stars) :is(.phase-stepper, .log-panel, #map-legend-corner, 
   --muted: #a5b4cc;
   --text: var(--table-panel-ink);
 }
+body:not(.background-stars) :is(#trade-panel, #comms-panel.open) { background: var(--table-panel-opaque) !important; }
+body:not(.background-stars) .trade-panel :is(input, select, .trade-ledger > div, .trade-offer) {
+  color: var(--table-panel-ink); background: #1c2d45; border-color: var(--table-panel-edge); border-radius: 6px;
+}
+body:not(.background-stars) .trade-panel .trade-ledger strong { color: var(--table-panel-accent); }
+body:not(.background-stars) .trade-panel .trade-form > .button {
+  color: var(--table-panel-ink); background: #324c71; border-color: var(--table-panel-edge); border-radius: 8px;
+}
+body:not(.background-stars) #prestige-track .prestige-lane-name.acting::after { content: none; }
+body:not(.background-stars) #prestige-track .prestige-lane-name .turn-clock {
+  display: inline-flex; align-items: center; gap: 4px;
+}
+body:not(.background-stars) #prestige-track .prestige-lane-name .turn-clock::before {
+  content: '▶'; flex: 0 0 1em; color: var(--table-panel-accent); font-size: .85em; visibility: hidden;
+}
+body:not(.background-stars) #prestige-track .prestige-lane-name.acting .turn-clock::before { visibility: visible; }
 body:not(.background-stars) .phase-stepper {
   --gold: var(--table-panel-accent);
 }
@@ -4535,9 +4563,9 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
    enlarges a whole face where there is room. Max's UI keeps its own mat. No red: a gain that
    would pass the limit stops at it. ==== */
 :root body:not(.background-stars) #resource-grid.resource-card {
-  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: var(--res-card-gap, 11.5px); --card-pad: var(--res-card-pad, 9.2px);
+  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: var(--res-card-gap, 11.5px);
   display: flex !important; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center !important;
-  gap: var(--card-gap) !important; height: auto !important; min-height: 0; padding: var(--card-pad) !important; border-radius: 11.5px !important;
+  gap: var(--card-gap) !important; height: auto !important; min-height: 0; padding: var(--resource-card-pad) !important; border-radius: 11.5px !important;
   grid-template-columns: none !important; grid-template-rows: none !important;
   border: calc(1px * var(--card-scale)) solid var(--table-panel-edge) !important; background: var(--table-panel-fill) !important; box-shadow: 0 11.5px 32.2px #0004 !important;
 }
@@ -4548,7 +4576,8 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 }
 :root body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-dial { position: absolute; top: 0; right: 0; width: var(--face); height: 100%; overflow: visible; pointer-events: none; }
 :root body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-symbol {
-  grid-area: 1 / 2 !important; width: calc(var(--face) * var(--card-symbol-share, .43)) !important; height: calc(var(--face) * var(--card-symbol-share, .43)) !important;
+  position: absolute; top: 50%; right: calc(var(--face) / 2); translate: 50% -50%;
+  width: calc(var(--face) * var(--card-symbol-share, .43)) !important; height: calc(var(--face) * var(--card-symbol-share, .43)) !important;
   margin: 0; padding: 0 !important; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--resource); container: hx-box / size; pointer-events: none;
 }
 /* Under 24 px on screen (a zoomed-out table, a small map) the symbol keeps its small rendering. */
@@ -4562,11 +4591,11 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
    Numerals past the limit are dimmed. */
 .resource-dial polygon { stroke-linejoin: round; }
 .resource-dial .dial-now { fill: var(--resource); }
-.resource-dial .dial-gain { fill: none; stroke: var(--resource); stroke-width: 1.4; }
+.resource-dial .dial-gain { fill: #7994bd66; stroke: var(--resource); stroke-width: 1.4; }
 .resource-dial .dial-room { fill: #7994bd66; }
-.resource-dial .dial-beyond { fill: none; stroke: var(--resource); stroke-width: 1.4; stroke-dasharray: 2 1.6; opacity: .4; }
-.resource-dial .dial-numeral { fill: #ece6d4; font: 800 11.5px/1 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; text-anchor: middle; dominant-baseline: central; }
-.resource-dial .dial-numeral.dial-past { fill: #ffffff3d; }
+.resource-dial .dial-beyond { fill: #7994bd66; stroke: var(--resource); stroke-width: 1.4; stroke-dasharray: 2 1.6; opacity: .4; }
+.resource-dial :is(.dial-track, .dial-crosshair) { fill: none; stroke: #8da8c16e; stroke-width: .8; }
+.resource-dial .dial-crosshair { stroke-dasharray: 2 3; }
 .resource-dial .dial-name { fill: var(--resource); font: 800 9px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }
 #resource-grid .resource-face > .dial-name {
   grid-area: 1 / 1; color: var(--resource); writing-mode: vertical-rl; rotate: 180deg;
@@ -4581,30 +4610,55 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 :root body:not(.background-stars) #resource-grid.resource-card > .resource-face.cf-drop-yield { box-shadow: inset 0 0 0 2px var(--resource), 0 0 14px color-mix(in srgb, var(--resource) 55%, transparent) !important; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  /* Your resources stand at the right edge of the map's column, the four faces one above another,
-     below the turn's star and above Guidance, Relics and Market and the turn's buttons; the card is
-     just as tall as its faces. The band keeps no room for a mat, so your hand is centred in it, as far from the
-     piles on its left as from Convert all and the turn's buttons on its right (fitMap keeps every
-     hex clear of the card and the hand; a map lying against the supply lies against the card). */
-  /* With no mat in it the band need only hold the hand, the piles and the turn's buttons. */
-  :root body:not(.background-stars) .app-shell { --mat-w: 0px !important; --band-h: 150px !important; }
+  /* Keep the piles at the ends of the band and leave its centre open for the hand. */
+  :root body:not(.background-stars) .app-shell {
+    --mat-w: 0px !important; --band-h: 150px !important;
+    --pile-w: 62px; --seat-controls-h: 100px; --seat-controls-bottom: 8px;
+    --tools-w: calc(var(--resource-tracker-width) - var(--pile-w) - var(--pile-gap)) !important;
+    --pile-start: 44px; --pile-gap: 7px; --hand-gap: 14px;
+  }
   :root body:not(.background-stars) #resource-grid.resource-card {
     grid-column: 2 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: center !important;
-    flex-direction: column; flex-wrap: nowrap !important; width: max-content !important; height: auto !important;
+    flex-direction: column; flex-wrap: nowrap !important; box-sizing: border-box; width: var(--resource-tracker-width) !important; height: auto !important;
     margin: var(--card-top) 0 0 0 !important;
   }
+  :root body:not(.background-stars) #deck-button { margin-left: var(--pile-start) !important; }
+  :root body:not(.background-stars) #in-play-button { margin-left: calc(var(--pile-start) + var(--pile-w) + var(--pile-gap)) !important; }
+  :root body:not(.background-stars) #military-button { margin-left: calc(var(--pile-start) + 2 * (var(--pile-w) + var(--pile-gap))) !important; }
+  :root body:not(.background-stars) #discard-button {
+    grid-column: 1 / 3; height: var(--seat-controls-h) !important;
+    margin: 0 calc(var(--tools-w) + var(--pile-gap)) var(--seat-controls-bottom) 0 !important;
+  }
+  :root body:not(.background-stars) .pile-stats .pile-card {
+    height: calc((var(--pile-w) - 6px) * 88 / 63 - var(--depth, 0px));
+  }
+  :root body:not(.background-stars) #discard-button .pile-card {
+    flex-grow: 1; width: calc(var(--pile-w) - 6px);
+  }
+  :root body:not(.background-stars) #hand-panel .hand-tools {
+    grid-column: 1 / 3 !important; height: var(--seat-controls-h);
+    align-self: end !important; margin: 0 0 var(--seat-controls-bottom) !important;
+    align-items: stretch; justify-content: end; gap: 6px;
+  }
+  :root body:not(.background-stars) #hand-panel .hand-tools .button:not([hidden]) {
+    flex: 1 1 0; min-height: 0 !important; max-height: 58px; padding: 3px 4px !important;
+    border: 1.5px solid var(--table-panel-edge); border-radius: 8px !important;
+    background: var(--table-panel-fill); color: var(--table-panel-ink);
+    font-size: 12.5px !important; letter-spacing: .02em; white-space: normal;
+    box-shadow: 0 2px 0 #0a1513, 0 6px 12px -4px #000a;
+  }
+  :root body:not(.background-stars) #hand-panel .hand-tools #convert-all-button {
+    position: static !important; width: 100% !important; min-height: 0 !important; flex-direction: column; gap: 2px;
+  }
+  :root body:not(.background-stars) #hand-panel #convert-all-button .conversion-symbols {
+    display: inline-flex !important;
+  }
   :root body:not(.background-stars) #hand-row {
-    --hand-side: max(calc(52px + 3 * var(--pile-w) + 32px), calc(var(--tools-w) + var(--side-w) + 46px));
+    --hand-side: max(calc(var(--pile-start) + 3 * var(--pile-w) + 2 * var(--pile-gap) + var(--hand-gap)),
+      calc(var(--resource-tracker-width) + var(--hand-gap) + 14px));
     margin: 0 var(--hand-side) !important;
   }
-  /* A squarer table's raised card is wider than its resting slot: the hand leaves room for it on
-     both sides, so it stays centred. */
-  :root:not(.table-wide) body:not(.background-stars) #hand-row {
-    --hand-side: max(calc(52px + 3 * var(--pile-w) + 32px), calc(var(--tools-w) + var(--side-w) + 46px + max(0px, 200px - var(--top-w))));
-  }
-  /* The whole-card sheet takes the table's right side: the hand then lies in the room left of it,
-     its fan centred there, so a raised card never covers it. */
-  :root.market-drawer.market-full body:not(.background-stars) #hand-row { margin-right: max(var(--hand-side), calc(var(--sheet-w, 0px) + var(--sheet-right, 0px) + 14px)) !important; }
+
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   /* An upright table: the four faces in one line at the top of the comms row, across its two
@@ -4622,7 +4676,6 @@ body:not(.background-stars) .turn-star {
   transform-origin: top right;
   background: radial-gradient(circle var(--turn-sun-size) at top right, #fffef8 0%, #fff3c0 26%, #ffcf5c 54%, #ff9126 80%, #c94812 100%);
   box-shadow: 0 0 12px 2px #ffe7a6dd;
-  visibility: hidden; opacity: 0; transition: opacity .4s ease, visibility 0s linear .4s;
 }
 /* The surface: fine turbulence, darkened into the disc. */
 body:not(.background-stars) .turn-star::after {
@@ -4634,17 +4687,15 @@ body:not(.background-stars) .turn-star::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit;
   box-shadow: 0 0 24px 6px #ffd98acc, 0 0 56px 14px #ff9d3a66;
 }
-body.my-turn:not(.background-stars) .turn-star { visibility: visible; opacity: 1; transition: opacity .4s ease; }
-/* An open phone drawer takes precedence over the steady sun. Keep the turn alert visible. */
 @media (max-width: 599px), (max-height: 599px) {
   body:not(.background-stars) { --turn-sun-size: clamp(48px, 14vmin, 68px); }
-  body:not(.background-stars, .turn-sun-pulse):is([data-drawer="mat"], [data-drawer="comms"], [data-drawer="table"], [data-drawer="supply"]) .turn-star { display: none; }
 }
 body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: turn-sun-pulse 1.6s ease-in-out infinite; }
 @keyframes turn-sun-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(2); } }
 @media (prefers-reduced-motion: reduce) {
-  body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: none; transform: scale(2); }
-  body:not(.background-stars) .turn-star { transition: none; }
+  body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star {
+    animation: none; box-shadow: 0 0 20px 6px #ffe7a6;
+  }
 }
 
 /* Willem's UI has no Map key or Zoom map: the key beside the map stays, and each unit and building
@@ -4658,7 +4709,7 @@ body:not(.background-stars) :is(#open-map-key, #map-zoom) { display: none !impor
      and its own height plus two gaps, which puts its top one gap below the card's foot. */
   :root body:not(.background-stars) .app-shell {
     --card-top: calc(var(--turn-sun-size) / var(--table-zoom, 1));
-    --res-card-h: calc(4 * var(--card-face, 112px) * var(--card-scale, 1) + 3 * var(--res-card-gap) + 2 * var(--res-card-pad) + 2px * var(--card-scale, 1));
+    --res-card-h: calc(4 * var(--card-face, 112px) * var(--card-scale, 1) + 3 * var(--res-card-gap) + 2 * var(--resource-card-pad) + 2px * var(--card-scale, 1));
     --tools-row: 26px; --tools-gap: 4px;
     --handles-top: calc(var(--card-top) + var(--res-card-h) + 2 * var(--tools-gap) + var(--tools-row));
   }
@@ -4704,10 +4755,10 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
 /* ==== The scoreboard at reading size (rules #shared-board), the shared interface. Its layout
    follows --score-symbol (set by app.js fitMap / fitScoreboardOffTable).
    The race (the goal above the names, each name with its clock, then its lane) and where each
-   faction's Prestige comes from (Colonies, relics, battles, cards). Each faction's sources come
-   before its total on the race. On the table the panel lies clear of the board's corner and never
+   faction's Prestige comes from (Colonies, relics, battles, cards). Each faction’s sources come
+   after its total on the race. On the table the panel lies clear of the board's corner and never
    moves or shrinks it. Where the corner leaves room (data-scoreboard="side") it is one card, each
-   row a faction's name and clock, its sources, then its lane; where it is narrower ("stack") each
+   row a faction's name and clock, its lane, then its sources; where it is narrower ("stack") each
    name and clock lies on a line of its own above that faction's sources and lane, which a phone's
    Table drawer always shows. Elsewhere the sources are a card of their own above the race: in one
    row ("row"), or wrapped into two bands of two ("bands"). Where none fits, the sources' card lies
@@ -4716,10 +4767,17 @@ body:not(.background-stars) :is(#hand-row > .game-card, .phone-card-sheet .game-
 .prestige-race { display: contents; }
 body:not(.background-stars) #prestige-track {
   --score-icon: calc(var(--sym) * .72);
+  --score-source-icon: calc(var(--score-icon) * .7);
   --gold: var(--table-panel-accent);
 }
 body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings-head) > * {
-  width: var(--score-icon) !important; height: var(--score-icon) !important; font-size: var(--score-icon) !important;
+  width: var(--icon-size) !important; height: var(--icon-size) !important; font-size: var(--icon-size) !important;
+}
+body:not(.background-stars) #prestige-track .prestige-track-goal { --icon-size: var(--score-icon); }
+body:not(.background-stars) #prestige-track .standings-head { --icon-size: var(--score-source-icon); }
+:root body:not(.background-stars) #prestige-track .score-sources .standings-faction {
+  position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important;
+  overflow: hidden; clip-path: inset(50%) !important; white-space: nowrap;
 }
 /* The source icons can sit at the very top of the window. Show their tooltips below. */
 #prestige-track .score-sources .standings-head.tooltip-anchor::after {
@@ -4749,8 +4807,7 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
   /* At the column's foot (stackLeft places it, --score-corner-top) the counts leave the stack. */
   :root[data-scoreboard^="corner"] body:not(.background-stars) #prestige-track { position: relative !important; }
   :root[data-scoreboard^="corner"] body:not(.background-stars) #prestige-track .standings-stats { position: absolute !important; left: 0 !important; top: var(--score-corner-top, 0px) !important; }
-  /* The race: the goal heads the names; each lane ends at the goal's gold line, with hairlines and
-     numbers at each quarter of the goal below the head. */
+  /* The goal heads the race. Each lane shows one faction’s total. */
   :root body:not(.background-stars) #prestige-track .prestige-race {
     display: grid !important; grid-template-columns: max-content calc(var(--fs) * 7.5);
     grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--lane-h)); column-gap: 12px; width: max-content !important;
@@ -4774,72 +4831,56 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
     position: relative !important; inset: auto !important; grid-column: 2; grid-row: 2 / span var(--lanes, 4); width: auto !important;
   }
   :root body:not(.background-stars) #prestige-track .prestige-line::after { content: ''; position: absolute; right: -1px; top: calc(-.3 * var(--lane-h)); bottom: calc(-.3 * var(--lane-h)); width: 3px; border-radius: 2px; background: var(--gold); }
-  :root body:not(.background-stars) #prestige-track .prestige-tick { top: calc(-1 * (var(--fs) + 4px)) !important; bottom: 0; }
-  :root body:not(.background-stars) #prestige-track .prestige-tick > span { font-size: calc(var(--fs) * .8) !important; }
   :root body:not(.background-stars) #prestige-track .prestige-lane { height: var(--lane-h) !important; }
   :root body:not(.background-stars) #prestige-track .prestige-lane::before, :root body:not(.background-stars) #prestige-track .prestige-lane::after { height: 4px; }
   :root body:not(.background-stars) #prestige-track .prestige-marker { font-size: var(--fs) !important; transform: translate(calc(var(--lane-h) * -.45), -50%) !important; }
   :root body:not(.background-stars) #prestige-track .prestige-lane.flip .prestige-marker { transform: translate(calc(100% * -1 + var(--lane-h) * .45), -50%) !important; }
   :root body:not(.background-stars) #prestige-track .prestige-marker b { min-width: calc(var(--lane-h) - 2px) !important; height: calc(var(--lane-h) - 2px) !important; border-radius: var(--lane-h) !important; font-size: calc(var(--fs) * .85) !important; }
-  /* The sources: one column per symbol, a row per faction in the race's order, each led by its
-     colour (its name is the row header for screen readers). */
+  /* One column per source and one row per faction, in race order. */
   :root body:not(.background-stars) #prestige-track .standings-stats { display: flex !important; flex-direction: column; gap: 8px; width: max-content !important; left: auto !important; top: auto !important; }
   :root body:not(.background-stars) #prestige-track :is(.standings-stats:not([data-bands]), .standings-band) {
-    display: grid !important; grid-template-columns: 6px repeat(var(--stat-cols), var(--sym)); grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--row-h)); gap: 0;
+    display: grid !important; grid-template-columns: repeat(var(--stat-cols), var(--sym)); grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--row-h)); gap: 0;
     color: #dfe6e0; font-size: var(--fs) !important; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
   }
   :root body:not(.background-stars) #prestige-track .standings-row { display: contents !important; }
   :root body:not(.background-stars) #prestige-track .standings-head { display: grid; place-items: center; width: var(--sym); height: var(--sym) !important; color: #b9cceb; }
   :root body:not(.background-stars) #prestige-track .standings-cell { display: grid; place-items: center; height: var(--row-h); }
-  :root body:not(.background-stars) #prestige-track .standings-faction {
-    position: static !important; width: 6px !important; height: calc(var(--row-h) - 6px) !important; align-self: center; overflow: hidden; clip-path: none !important;
-    border-radius: 3px; background: var(--player, transparent); font-size: 0;
-  }
-  :root body:not(.background-stars) #prestige-track .standings-faction :is(b, .turn-clock) { display: none !important; }
-  :root body:not(.background-stars) #prestige-track .standings-header .standings-faction { background: none; }
+
 }
-/* One card (data-scoreboard "side" and "stack"): the sources lie in the race's grid, between the
-   names and the lanes, their head and rows the same heights as the race's, so each count is level
+/* One card (data-scoreboard "side" and "stack"): the sources follow the lanes in the race’s grid, their head and rows the same heights as the race's, so each count is level
    with its lane. The sources' table draws no card of its own. */
 :root:is([data-scoreboard="side"], [data-scoreboard="stack"]) body:not(.background-stars) #prestige-track .prestige-race > .standings-stats {
   position: static !important; inset: auto !important; min-width: 0; padding: 0 !important; margin: 0 !important; border-radius: 0; background: none; box-shadow: none;
 }
 @media (min-width: 600px) and (min-height: 600px) {
-  /* The goal, centred over the card, then the sources' symbols over the race's marks, then a row
-     per faction. */
+  /* The goal heads the race on the same row as the source symbols. */
   :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race {
-    grid-template-columns: max-content max-content var(--race-line, calc(var(--fs) * 7.5)); grid-template-rows: var(--sym) var(--sym) repeat(var(--lanes, 4), var(--lane-h));
+    grid-template-columns: max-content var(--race-line, calc(var(--fs) * 7.5)) max-content; grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--lane-h));
   }
-  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-track-goal { grid-column: 1 / -1; grid-row: 1; }
-  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-names { grid-row: 3 / span var(--lanes, 4); }
-  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats { grid-column: 2; grid-row: 2 / -1; }
-  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 3; grid-row: 3 / span var(--lanes, 4); }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-track-goal { grid-column: 1 / 3; grid-row: 1; }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-names { grid-row: 2 / span var(--lanes, 4); }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats { grid-column: 3; grid-row: 1 / -1; }
+  :root[data-scoreboard="side"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 2; grid-row: 2 / span var(--lanes, 4); }
 }
-/* "stack": the goal, then the sources' symbols over the race's quarter marks, then each faction's
-   name and clock across the card with its sources and lane on the line below. */
+/* "stack": the goal and source symbols, followed by each faction’s name and clock
+   with its lane and sources on the line below. */
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race {
-  display: grid !important; grid-template-columns: max-content var(--race-line, calc(var(--fs) * 7.5));
-  grid-template-rows: var(--sym) var(--sym) repeat(var(--lanes, 4), var(--name-h, var(--lane-h)) var(--lane-h)); column-gap: 12px;
+  display: grid !important; grid-template-columns: var(--race-line, calc(var(--fs) * 7.5)) max-content;
+  grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--name-h, var(--lane-h)) var(--lane-h)); column-gap: 12px;
 }
-:root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-track-goal { grid-column: 1 / -1; grid-row: 1; }
+:root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-track-goal { grid-column: 1; grid-row: 1; }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-names {
-  grid-column: 1 / -1; grid-row: 3 / -1; gap: var(--lane-h); padding-right: 10px; z-index: 2; pointer-events: none;
+  grid-column: 1 / -1; grid-row: 2 / -1; gap: var(--lane-h); padding-right: 10px; z-index: 2; pointer-events: none;
 }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-names > * { height: var(--name-h, var(--lane-h)) !important; pointer-events: auto; }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats {
-  grid-column: 1; grid-row: 2 / -1; width: max-content !important; display: grid !important; grid-template-columns: 6px repeat(var(--stat-cols), var(--sym)); grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--lane-h)); gap: var(--name-h, var(--lane-h)) 0;
+  grid-column: 2; grid-row: 1 / -1; width: max-content !important; display: grid !important; grid-template-columns: repeat(var(--stat-cols), var(--sym)); grid-template-rows: var(--sym) repeat(var(--lanes, 4), var(--lane-h)); gap: var(--name-h, var(--lane-h)) 0;
   align-items: center; color: #dfe6e0; font-size: var(--fs) !important; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
 }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats .standings-row { display: contents !important; }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats .standings-head { display: grid; place-items: center; width: var(--sym); height: var(--sym) !important; color: #b9cceb; }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats .standings-cell { display: grid; place-items: center; height: var(--lane-h); }
-:root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats .standings-faction {
-  position: static !important; width: 6px !important; height: calc(var(--lane-h) - 6px) !important; padding: 0 !important; align-self: center; overflow: hidden; clip-path: none !important;
-  border-radius: 3px; background: var(--player, transparent); font-size: 0;
-}
-:root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats .standings-faction :is(b, .turn-clock) { display: none !important; }
-:root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-race > .standings-stats .standings-header .standings-faction { background: none; }
-:root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 2; grid-row: 3 / -1; }
+:root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-line { grid-column: 1; grid-row: 2 / -1; }
 :root[data-scoreboard="stack"] body:not(.background-stars) #prestige-track .prestige-lane { margin-top: var(--name-h, var(--lane-h)); }
 /* On the table the scoreboard lies in the left column's stack (stackLeft); on a portrait table it
    lies above the board, as one card where it fits, else the sources' card left of the race. */
@@ -4873,7 +4914,6 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
   }
   :root body:not(.background-stars) .prestige-track .prestige-lane-name::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--player); }
   :root body:not(.background-stars) .prestige-track .prestige-lane-name.acting { color: #fff; }
-  :root body:not(.background-stars) .prestige-track .prestige-lane-name.acting::after { content: '◀'; color: var(--gold); font-size: .85em; }
   :root body:not(.background-stars) .prestige-track .prestige-lane-name .turn-clock { margin-left: auto; padding-left: 10px; font-size: .88em; }
   :root body:not(.background-stars) .prestige-track .prestige-line { grid-column: 2; grid-row: 2 / span var(--lanes, 4); }
   :root body:not(.background-stars) .prestige-track .prestige-line::after { content: ''; position: absolute; right: -1px; top: -6px; bottom: -6px; width: 3px; border-radius: 2px; background: var(--gold); }
@@ -4882,12 +4922,11 @@ body:not(.background-stars) #prestige-track :is(.prestige-track-goal, .standings
   :root body:not(.background-stars) .prestige-track .prestige-marker { font-size: 15px; transform: translate(-14px, -50%); }
   :root body:not(.background-stars) .prestige-track .prestige-lane.flip .prestige-marker { transform: translate(calc(-100% + 14px), -50%); }
   :root body:not(.background-stars) .prestige-track .prestige-marker b { min-width: 28px; height: 28px; border-radius: 14px; font-size: 14px; }
-  /* The name and clock head each lane, so the marker shows the score alone and the counts' rows their colour tag. */
+  /* The name and clock head each lane, so its marker shows just the score. */
   :root body:not(.background-stars) .prestige-track .prestige-marker .prestige-name, :root body:not(.background-stars) .prestige-track .standings-faction .turn-clock { display: none; }
-  :root body:not(.background-stars) .prestige-track .prestige-tick > span { font-size: 12px; }
   :root body:not(.background-stars)[data-drawer="table"] .standings-stats[data-bands] { display: flex !important; flex-direction: column; gap: 14px; margin-top: 18px; }
   :root body:not(.background-stars)[data-drawer="table"] :is(.standings-stats:not([data-bands]), .standings-band) {
-    display: grid; grid-template-columns: auto repeat(var(--stat-cols), var(--sym)); align-items: center; gap: 6px 0; color: #dfe6e0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
+    display: grid; grid-template-columns: repeat(var(--stat-cols), var(--sym)); align-items: center; gap: 6px 0; color: #dfe6e0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
   }
   :root body:not(.background-stars) .prestige-track .standings-head { display: grid; place-items: center; height: var(--sym); color: #b9cceb; }
   :root body:not(.background-stars) .prestige-track .standings-faction { padding-right: 8px; }
@@ -4904,7 +4943,7 @@ body:not(.background-stars) #hand-row > .game-card > .unit-name {
   padding: 2px 8px 2px 5px; border-radius: 6px; background: #f3ecdcf2; box-shadow: 0 1px 3px #0005; pointer-events: none;
   color: var(--ink); font-size: 14px; font-weight: 800; line-height: 1.1; white-space: nowrap;
 }
-body:not(.background-stars) #hand-row > .game-card.has-symbols > .unit-name { left: auto; right: 6px; }
+body:not(.background-stars) #hand-row > .game-card.has-symbols:not(.right-order) > .unit-name { left: auto; right: 6px; }
 body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 @media (min-width: 600px) and (min-height: 600px) {
   body:not(.background-stars) #hand-row > .game-card.unit-card:not(:hover):not(:focus-within) > .card-buttons {
@@ -4912,8 +4951,8 @@ body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { f
     overflow: visible !important; clip-path: none !important; opacity: 1 !important; display: flex !important; flex-direction: row !important; gap: 4px;
   }
   body:not(.background-stars) #hand-row > .game-card.unit-card:not(:hover):not(:focus-within) > .card-buttons .button { flex: 1 1 0; min-width: 0; min-height: 30px; padding: 2px 5px; font-size: 12.5px; line-height: 1.05; white-space: normal; }
-  body:not(.background-stars) #hand-row > .game-card.unit-card:not(.has-symbols):is(:hover, :focus-within) > .card-buttons { order: -1; }
-  body:not(.background-stars) #hand-row > .game-card.unit-card:is(:hover, :focus-within) > .unit-name { display: none; }
+  body:not(.background-stars) #hand-row > .game-card.unit-card.unit-text-order:is(:hover, :focus-within) > .card-buttons { order: -1; }
+  body:not(.background-stars) #hand-row > .game-card.unit-card:not(.probe-card):is(:hover, :focus-within) > .unit-name { display: none; }
 }
 /* Phones: the resting tile keeps the tag, smaller; the opened card's buttons start at its top. */
 @media (max-width: 599px), (max-height: 599px) {
@@ -4922,7 +4961,7 @@ body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { f
   body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { width: 11px; height: 11px; }
   .phone-card-sheet .game-card.face-card.unit-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) > .card-buttons { top: 0; bottom: auto !important; }
 }
-.phone-card-sheet .game-card.unit-card > .unit-name { display: none; }
+.phone-card-sheet .game-card.unit-card:not(.probe-card) > .unit-name { display: none; }
 
 /* ==== Commissioning on a hex card (app.js renderInspector; rules #building), shared interface: the
    card's actions open with "Commission" and one button per ship, the unit's symbol and name, then
@@ -4934,11 +4973,17 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 #context-actions .commission-unit > span:first-of-type { margin-right: auto; font-weight: 800; }
 #context-actions .commission-unit > .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 
+/* A non-interactive cue needs contrast over both light and dark card art. */
+body:not(.background-stars) #hand-row > .face-card > .card-symbols:not(.corner-button) {
+  background: #f0e4c8; color: #243245; border-radius: 4px;
+}
+
 /* Willem's Comms feed opens from the left edge, beside Trade. */
 #open-comms { display: none; }
 @media (min-width: 600px) and (min-height: 600px) {
   body.comms-tab-ready:not(.background-stars) #open-comms {
-    display: flex; top: calc(var(--trade-top, 50%) + 82px); left: 0;
+    display: flex; top: calc(var(--trade-top, 50%) + var(--trade-h, 76px) / 2 + 44px); left: 0;
+    transition-property: top;
     background: #192b44; border-color: #6682a9; color: #d4e6ff;
   }
   body.comms-tab-ready:not(.background-stars) .log-panel:not(.open) { display: none !important; }
@@ -4954,13 +4999,9 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
   body:not(.background-stars) .phase-stepper { margin-left: 10px !important; }
 }
 
-/* Willem's score bars use the same weight at every labelled mark. */
 :root body:not(.background-stars) #prestige-track .prestige-line::after { content: none; }
 :root body:not(.background-stars) #prestige-track .prestige-track-goal {
-  grid-column: 1 / -1; justify-self: center; align-self: start;
-}
-:root body:not(.background-stars) #prestige-track .prestige-race {
-  grid-template-rows: calc(var(--sym) + 14px) repeat(var(--lanes, 4), var(--lane-h));
+  justify-self: center; align-self: center;
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
   :root body:not(.background-stars) #prestige-track { margin-left: 10px !important; }
@@ -4970,7 +5011,7 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 }
 @media (min-width: 600px) and (min-height: 600px) {
   :root body:not(.background-stars) .phase-stepper {
-    display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+    display: flex; flex-direction: column; align-items: stretch; gap: 8px;
     padding: 7px 9px !important; border: 1px solid var(--table-panel-edge);
     border-radius: 8px !important; background: var(--table-panel-fill) !important;
   }
@@ -4992,4 +5033,17 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 }
 @media (prefers-reduced-motion: reduce) {
   :root body:not(.background-stars) #phase-stepper-steps::before { transition: none; }
+}
+
+/* Keep a gap between the race lanes and the source breakdown. */
+:root:is([data-scoreboard="side"], [data-scoreboard="stack"]) body:not(.background-stars) #prestige-track .prestige-race {
+  column-gap: 16px;
+}
+body:not(.background-stars) :is(#prestige-track .prestige-race, #map-legend-corner, #phase-stepper, #resource-grid.resource-card) {
+  border-radius: 8px !important;
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  :root body:not(.background-stars) #phase-stepper {
+    box-sizing: border-box; width: var(--round-panel-width, max-content);
+  }
 }

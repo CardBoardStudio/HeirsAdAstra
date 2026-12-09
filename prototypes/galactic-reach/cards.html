@@ -289,7 +289,7 @@
     });
     // Credits for every card design, in the families the cards belong to.
     function renderCredits() {
-      const names = Object.fromEntries([catalog.BASIC_CARDS, catalog.BASIC_TACTICS, catalog.ADVANCED_CARDS, catalog.MARKET_MILITARY, catalog.RELIC_CARDS]
+      const names = Object.fromEntries([catalog.BASIC_CARDS, catalog.BASIC_TACTICS, catalog.ADVANCED_CARDS, catalog.MARKET_MILITARY, catalog.SUPPLY_CARDS, catalog.RELIC_CARDS]
         .flatMap(set => Object.entries(set)).map(([key, def]) => [key, `${def.code ? `${def.code} · ` : ''}${def.name}`]));
       for(const [key,code] of Object.entries(relicIds))if(!names[key]&&retiredFeedbackNames[code])names[key]=`${code} · ${retiredFeedbackNames[code]}`;
       const families = {};

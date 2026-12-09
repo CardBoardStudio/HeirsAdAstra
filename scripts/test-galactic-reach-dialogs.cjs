@@ -1056,13 +1056,12 @@ test("Max's UI keeps its mat: production rings, the hidden green track and the s
 // like a clock's hours: the top hex is 16, the most a limit may reach. Each hex's part: now (filled),
 // gain (outlined, next round up to the limit), room (faint, up to the limit) or beyond (dimmed:
 // production past the limit, which will not arrive). Past the limit nothing else is drawn. No red and
-// no gold. The resource's name sits inside the ring.
+// no gold. A thin circle marks the path and the resource's name runs beside it.
 function dialOf(html,resource){
  const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))?.[0];assert(article,resource);
  const hexes=[...article.matchAll(/<polygon class="([^"]*)"(?: data-dial="([^"]*)")?/g)].map(m=>({classes:m[1].split(/\s+/),names:(m[2]||'').split(/\s+/).filter(Boolean)}));
- const numerals=[...article.matchAll(/<text class="(dial-numeral[^"]*)"[^>]*>(\d+)<\/text>/g)].map(m=>({value:Number(m[2]),past:m[1].includes('dial-past')}));
  const part=v=>hexes[v-1]?.classes.find(c=>/^dial-(now|gain|room|beyond)$/.test(c)).slice(5);
- return {article,hexes,numerals,part,parts:hexes.map((_,i)=>part(i+1)),limit:hexes.flatMap((h,i)=>h.names.includes('limit')?[i+1]:[]),label:article.match(/aria-label="([^"]*)"/)[1]};
+ return {article,hexes,part,parts:hexes.map((_,i)=>part(i+1)),limit:hexes.flatMap((h,i)=>h.names.includes('limit')?[i+1]:[]),label:article.match(/aria-label="([^"]*)"/)[1]};
 }
 // The map legend shows the rules crate's prices and limits (rules-data.js, written from
 // crates/heirs-rules/src/rules.rs; #220), and the engine plays with the same ones.
@@ -1132,8 +1131,8 @@ test('Resource card: a clock face per resource reads stock, next round up to the
  for(const resource of ['matter','energy','biomass','data']){
   const dial=dialOf(html,resource);
   assert.match(dial.article,new RegExp(`<span class="dial-name"[^>]*>${({matter:'Matter',energy:'Energy',biomass:'Life',data:'Data'})[resource]}</span>`),'The dial names its resource');
-  assert.deepEqual(dial.numerals.map(n=>n.value),[4,8,12],'Numerals at 4, 8 and 12 and no other number');
-  assert.deepEqual(dial.numerals.filter(n=>n.past).map(n=>n.value),[8,12],'Numerals past the limit of 4 are dimmed');
+  assert.match(dial.article, /<circle class="dial-track" cx="([\d.]+)" cy="\1" r="[\d.]+"/, 'One centered circle guides the hexes');
+  assert.doesNotMatch(dial.article, /<text\b/, 'The dial has no printed numerals');
   assert.deepEqual(dial.limit,[4],'Guidance finds the limit at hex 4');
   assert(!/dial-limit|dial-reached/.test(dial.article),'No gold mark on the limit: the room ends there');
   assert(!/class="dial-past/.test(dial.article),'No hexes past the limit');
