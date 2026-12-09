@@ -275,6 +275,10 @@ const CASES = [
   { name: 'operations, first hand card raised (bank open)', save: midGameState(), focus: '#hand-row .game-card:first-child button' },
   { name: 'operations, last hand card raised', save: midGameState(), focus: '#hand-row .game-card:last-child button' },
   { name: 'operations, pointed-at hand card opens whole', save: operationsState(['move', 'construct', 'probe', 'construct', 'move']), hover: '#hand-row .game-card:nth-child(3)', expect: 'inspect' },
+  // Rules #piece-info: pointing at a unit on the map shows its information beside its hex; choosing
+  // it in its hex's Sector Scan (a tap on touch) keeps it beside the scan until it is closed.
+  { name: 'a pointed-at Fleet shows its information beside its hex', save: withFleet(operationsState(['move', 'construct', 'probe', 'construct', 'move'])), hover: '.hex-pieces [data-piece="fleet"][data-owner="0"]', expect: 'pieceHover', guidanceOff: true },
+  { name: 'an Explorer chosen in the Sector Scan shows its information until closed', save: withFleet(operationsState(['move', 'construct', 'probe', 'construct', 'move'])), expect: 'piecePinned', guidanceOff: true, devices: true },
   { name: 'operations, pointed-at last of 8 cards opens whole', save: operationsState(longHand), hover: '#hand-row .game-card:last-child', expect: 'inspect' },
   { name: 'operations, drag Move onto your units', save: withFleet(operationsState(['move', 'construct', 'move'])), drag: '#hand-row .game-card[data-order="move"]', expect: 'dragged', devices: 'tablet' },
   { name: 'operations, drag Construct onto a hex', save: operationsState(['construct', 'move']), drag: '#hand-row .game-card[data-order="construct"]', expect: 'built' },
@@ -700,6 +704,19 @@ const MEASURE = `(() => {
       if (under && !covered) problems.push('the resource card lies over ' + label(under));
       const region = document.querySelector('.board-map-region')?.getBoundingClientRect();
       if (sideways && !inDrawer && region && overlaps(region)) problems.push('the resource card lies over the map’s region');
+      // Willem's landscape table: Guidance, Relics and Market in one row just below the card (the
+      // gallery joins them while the market is open), Market ending under the card's right edge;
+      // they stay there while the market or the relics are open (rulebook #shared-board).
+      if (!phone && !document.body.classList.contains('background-stars') && matchMedia('(orientation: landscape)').matches) {
+        const row = ['#guide-switch', '#relics-handle', '#market-handle'].map(s => document.querySelector(s));
+        if (row.some(e => !shown(e))) problems.push('Guidance, Relics and Market should all show below the resource card');
+        else {
+          const [g, r, m] = row.map(e => e.getBoundingClientRect());
+          if ([g, r, m].some(b => b.top < c.bottom || b.top > c.bottom + 16)) problems.push('Guidance, Relics and Market should lie just below the resource card: ' + [g, r, m].map(b => Math.round(b.top - c.bottom)).join(','));
+          if (Math.abs(m.right - c.right) > 2) problems.push('Market should end under the resource card’s right edge');
+          if (!(g.right <= r.left && r.right <= m.left)) problems.push('Guidance, Relics and Market should read left to right in one row');
+        }
+      }
     }
   }
   // A toast may lie over reference text, never over a card, a control or the map.
@@ -712,7 +729,7 @@ const MEASURE = `(() => {
   if (!phone && !modal && !document.querySelector(':is(#hand-row, .market-cards, .relic-row) .game-card:is(:hover, :focus, :focus-within)')) for (const hex of document.querySelectorAll('.hex')) {
     // The centre and both side edges of every hex must be clickable.
     const r = hex.getBoundingClientRect(), y = r.top + r.height / 2;
-    const blocked = [0.06, 0.5, 0.94].map(f => [r.left + r.width * f, y]).find(([x]) => { const hit = document.elementFromPoint(x, y); return !hit || !hex.contains(hit) && !hit.closest('.sector-popover, .log-panel.open, .trade-drawer.open, #gr-coach, .gr-coach-pointer, .gr-stage, .market-full :is(.market-sheet, #market-panel, #upgrade-group, .market-handles), .market-relics :is(#relics-panel, .market-handles)'); });
+    const blocked = [0.06, 0.5, 0.94].map(f => [r.left + r.width * f, y]).find(([x]) => { const hit = document.elementFromPoint(x, y); return !hit || !hex.contains(hit) && !hit.closest('.sector-popover, .piece-popover.pinned, .log-panel.open, .trade-drawer.open, #gr-coach, .gr-coach-pointer, .gr-stage, .market-full :is(.market-sheet, #market-panel, #upgrade-group), .market-relics #relics-panel'); });
     if (blocked) { const hit = document.elementFromPoint(...blocked); problems.push('hex covered at ' + Math.round(blocked[0]) + ',' + Math.round(y) + ' by ' + (hit ? label(hit) : 'nothing')); break; }
   }
   if (!phone && !document.body.classList.contains('background-stars')) {
@@ -1502,6 +1519,46 @@ async function runCase(browser, origin, testCase, viewport) {
     if (without !== withPanel) problems.push('the scoreboard moves or shrinks the board: left,top,width ' + withPanel + ' with it, ' + without + ' with its cards reduced to slivers');
     return problems;
   })()`));
+  // A piece's information: beside what it describes, never over it, the key beside the map or your
+  // resources; its symbol and its price's symbols at least as large as a board hex.
+  const pieceProblems = (anchor, pinned) => browser.evaluate(`(() => {
+    const problems = [], box = document.querySelector('#piece-popover'), anchor = document.querySelector(${JSON.stringify(anchor)});
+    if (!box?.matches(':popover-open')) return ['no information shows for the piece'];
+    if (box.classList.contains('pinned') !== ${pinned}) problems.push(${pinned} ? 'the information is not kept until closed' : 'pointing at a piece kept its information');
+    const b = box.getBoundingClientRect(), meets = r => r.width > 1 && b.left < r.right - 1 && b.right > r.left + 1 && b.top < r.bottom - 1 && b.bottom > r.top + 1;
+    if (b.left < 0 || b.top < 0 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1) problems.push('the information runs out of the window');
+    // Only a window too small for it beside what it describes may lay it over that (a phone's Sector
+    // Scan), or over your resources when the room beside it runs into them (a 150% zoomed window).
+    const a = anchor?.getBoundingClientRect(), card = document.querySelector('#resource-grid')?.getBoundingClientRect();
+    const roomBeside = a && innerWidth >= a.width + b.width + 40;
+    const roomClear = a && (a.left >= b.width + 24 || (card?.width ? card.left : innerWidth) - a.right >= b.width + 24 || a.top >= b.height + 24 || innerHeight - a.bottom >= b.height + 24);
+    for (const e of [roomBeside ? anchor : null, document.querySelector('#map-legend-corner'), roomClear ? document.querySelector('#resource-grid') : null, document.querySelector('#market-handles')]) if (e?.checkVisibility() && meets(e.getBoundingClientRect())) problems.push('the information lies over ' + (e.id || e.className));
+    const hex = document.querySelector('#galaxy-board .hex').getBoundingClientRect().height;
+    for (const s of box.querySelectorAll('#piece-symbol svg, .piece-price .resource-symbol')) { const r = s.getBoundingClientRect(); if (Math.min(r.width, r.height) < hex - 0.5) problems.push('a symbol in the information is smaller than a board hex: ' + r.height.toFixed(1) + ' < ' + hex.toFixed(1)); }
+    if (!box.querySelector('.piece-price .cost-clusters')) problems.push('the information shows no price');
+    return problems;
+  })()`);
+  if (testCase.expect === 'pieceHover') {
+    // The table may still settle just after it loads: point again once if nothing shows.
+    if (!(await browser.evaluate('document.querySelector("#piece-popover").matches(":popover-open")'))) {
+      const at = await centre(testCase.hover);
+      if (at) { await mouse('mouseMoved', at.x + 1, at.y); await browser.evaluate('new Promise(r => setTimeout(r, 450))'); }
+    }
+    problems.push(...await pieceProblems(`.hex:has(${testCase.hover})`, false));
+  }
+  if (testCase.expect === 'piecePinned') {
+    const home = await browser.evaluate(`(() => { const hex = document.querySelector('.hex:has(.hex-pieces [data-piece="explorer"][data-owner="0"])'); hex?.scrollIntoView({ block: 'center', inline: 'center' }); return hex?.dataset.coord; })()`);
+    const tap = async selector => { const at = await centre(selector); if (!at) return false; await mouse('mouseMoved', at.x, at.y); await mouse('mousePressed', at.x, at.y); await mouse('mouseReleased', at.x, at.y); await browser.evaluate('new Promise(r => setTimeout(r, 350))'); return true; };
+    if (!home || !await tap(`.hex[data-coord="${home}"]`)) problems.push('no hex with your Explorer to choose');
+    else if (!await tap('#sector-popover .scan-piece[data-piece="explorer"]')) problems.push('the Sector Scan offers no Explorer to choose');
+    else {
+      problems.push(...await pieceProblems('#sector-popover', true));
+      if (!(await browser.evaluate('!!document.querySelector("#piece-popover [data-price=excavate] .cost-clusters")'))) problems.push('the Explorer’s information does not give Excavate’s price');
+      await tap('#close-piece-info');
+      if (await browser.evaluate('document.querySelector("#piece-popover").matches(":popover-open")')) problems.push('Close did not close the information');
+      if (!(await browser.evaluate('document.querySelector("#sector-popover").matches(":popover-open")'))) problems.push('closing the information closed the Sector Scan too');
+    }
+  }
   if (testCase.expect === 'handCues') problems.push(...await browser.evaluate(`(async () => {
     const cards = [...document.querySelectorAll('#hand-row > .game-card')], issues = [];
     if (cards.some(card => !card.querySelector('.card-symbols')?.getBoundingClientRect().width)) issues.push('a resting card has no effect cue');
@@ -1560,8 +1617,9 @@ async function runCase(browser, origin, testCase, viewport) {
     fs.writeFileSync(path.join(SHOTS, `${viewportName(viewport).replace('%', 'pct')}-${testCase.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`), Buffer.from(shot.data, 'base64'));
   }
   if (landscapeMarket) {
-    const close = await centre('#market-quick-close');
-    if (!close || !await browser.evaluate(`document.elementFromPoint(${close.x}, ${close.y})?.closest('#market-quick-close') !== null`)) {
+    // The Market button stays in its row while the market is open, and closes it from there.
+    const close = await centre('#market-handle');
+    if (!close || !await browser.evaluate(`document.elementFromPoint(${close.x}, ${close.y})?.closest('#market-handle') !== null`)) {
       problems.push('the Market toggle is covered while the market is open');
     } else {
       await mouse('mousePressed', close.x, close.y);

@@ -123,7 +123,9 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
      assert.equal(await board(),still,`Closing ${menu} leaves the board as it was ${width}×${height}`);
      menus++;
     }
-    assert(menus>=5,`Every menu was tried (${menus}) ${width}×${height}`);
+    // Willem's UI has no Map key (Max's UI keeps it): the market, the relics, the menu, Trade and
+    // the comms log on a table, more drawers on a phone.
+    assert(menus>=4,`Every menu was tried (${menus}) ${width}×${height}`);
     if(await shown('#relics-handle')){
      await pointer('#relics-handle',touch);await settle();
      assert.equal(await shown('#relic-row .game-card'),true,'The Relics card shows the relics');

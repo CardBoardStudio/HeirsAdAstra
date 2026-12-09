@@ -502,7 +502,7 @@
   const reducedMotion = () => Boolean(matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const SVG = 'http://www.w3.org/2000/svg';
   // Parts of the table that carry text: a note avoids lying over them, preferring empty felt or the map.
-  const TEXTY = '.game-card, .panel, #fleet-glance, .log-panel, .relic-row, .resource-box, #prestige-track, .phase-stepper, .pile-stats > button, #map-legend-corner, .map-tools, .board-heading, .console-tab, #board-primary, #open-trade, #market-handle, #relics-handle, #convert-all-button';
+  const TEXTY = '.game-card, .panel, #fleet-glance, .log-panel, .relic-row, .resource-box, #prestige-track, .phase-stepper, .pile-stats > button, #map-legend-corner, .map-tools, .board-heading, .console-tab, #board-primary, #open-trade, #market-handle, #relics-handle, #market-gallery:not([hidden]), #convert-all-button';
   function ensureStage() {
     if (stage) return stage;
     stage = document.createElement('div');
@@ -629,14 +629,15 @@
     } else positionBox(box, anchor);
     placePointer(anchor); drawStage();
   }
-  // The map's open stretch: with the market's whole cards up (app.js showMarket), the strip of map
-  // between the left-hand panels and the sheet.
-  function openMap() {
+  // The map's open stretches: with the market's whole cards up (app.js showMarket), the strip of map
+  // between the left-hand panels and the sheet, and on a tall table the band of map under the sheet.
+  function openMaps() {
     const r = $('.board-map-region')?.getBoundingClientRect(), sheet = $('.market-sheet');
-    if (!r || !shown(sheet)) return r;
+    if (!r || !shown(sheet)) return r ? [r] : [];
     const panels = ['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => $(sel)?.getBoundingClientRect()).filter(p => p?.width);
-    const left = Math.max(r.left, ...panels.map(p => p.right)) + 10;
-    return new DOMRect(left, r.top, Math.max(0, sheet.getBoundingClientRect().left - 8 - left), r.height);
+    const left = Math.max(r.left, ...panels.map(p => p.right)) + 10, s = sheet.getBoundingClientRect();
+    return [new DOMRect(left, r.top, Math.max(0, s.left - 8 - left), r.height),
+      new DOMRect(Math.max(left, s.left), s.bottom + 8, Math.max(0, s.right - Math.max(left, s.left)), Math.max(0, r.bottom - s.bottom - 8))];
   }
   function positionBox(box, anchor, extraAvoid = currentAvoid, { besideOnly = false } = {}) {
     const margin = 10, gap = 14, vw = innerWidth, vh = innerHeight;
@@ -700,8 +701,7 @@
     // A crowded corner (the discard pile, the turn button): the nearest open stretch of the map,
     // with the separate arrow on the target. Chosen only when every side would cover text.
     // A bubble with no separate arrow (the Sector Scan) stays beside its target so its own arrow can aim.
-    const map = besideOnly ? null : openMap();
-    if (map?.width > width && map.height > height) {
+    for (const map of besideOnly ? [] : openMaps()) if (map.width > width && map.height > height) {
       options.push({ side: 'none', left: Math.max(map.left, Math.min(map.right - width, ax - width / 2)), top: Math.max(map.top, Math.min(map.bottom - height, a.top - gap - height)), fits: true, slide: 1.5 });
       // While a raised card fills part of the map, any open stretch of it (nearer is better).
       for (const fx of [0, 0.5, 1]) for (const fy of [0, 0.5, 1]) {
@@ -721,7 +721,7 @@
     }
     // Of the sides that fit, prefer the one that hides least of what you may need next: the lit
     // hexes of an aimed order and an open Sector Scan.
-    const avoid = [around, ...$$('.hex.cf-drop-target, .hex.target'), ...$$('#sector-popover:popover-open'), ...extraAvoid, ...$$('#hand-row .game-card, .pile-stats > button, #board-primary:not([hidden]), #resource-grid, #open-trade, #market-handle, #relics-handle, #convert-all-button:not([hidden]), #prestige-track, [data-guide-switch]')].filter((el, i) => el && el !== box && (i === 0 || (el !== around && !around.contains(el)))).map(el => el.getBoundingClientRect());
+    const avoid = [around, ...$$('.hex.cf-drop-target, .hex.target'), ...$$('#sector-popover:popover-open'), ...extraAvoid, ...$$('#hand-row .game-card, .pile-stats > button, #board-primary:not([hidden]), #resource-grid, #open-trade, #market-handle, #relics-handle, #market-gallery:not([hidden]), #convert-all-button:not([hidden]), #prestige-track, [data-guide-switch]')].filter((el, i) => el && el !== box && (i === 0 || (el !== around && !around.contains(el)))).map(el => el.getBoundingClientRect());
     const covered = o => avoid.reduce((sum, r) => sum + Math.max(0, Math.min(o.left + width, r.right) - Math.max(o.left, r.left)) * Math.max(0, Math.min(o.top + height, r.bottom) - Math.max(o.top, r.top)), 0);
     const raised = $$(':is(#hand-row, .market-cards, .relic-row) .game-card:is(:hover, :focus-within), .toast').map(el => el.getBoundingClientRect());
     const texty = $$(TEXTY).filter(el => el !== around && !el.contains(around) && !around.contains(el) && shown(el)).map(el => el.getBoundingClientRect());

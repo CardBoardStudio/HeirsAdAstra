@@ -196,6 +196,27 @@ body:not(.background-stars) .gr-stage-label.active {
 .gr-bubble .button { min-height: 32px; padding: 4px 9px; font-size: 12px; color: var(--coach-ink); border-color: #a89d83; background: #fffaf0; }
 .gr-bubble .button:hover:not(:disabled) { color: var(--coach-ink); border-color: #8a6a1f; background: #fff3cf; }
 .gr-bubble .move-picker { border-color: #c9b98f; }
+/* A unit's or building's information (app.js pieceInfo) wears the same bubble. Its symbol and its
+   price's resource symbols are as large as a board hex (--piece-symbol). Shown by pointing at a
+   piece, it is a label the pointer passes through; chosen in the Sector Scan it stays, with Close. */
+.gr-bubble.piece-popover { width: max-content; min-width: min(220px, calc(100vw - 20px)); max-width: min(340px, calc(100vw - 20px)); }
+.piece-popover:not(.pinned) { pointer-events: none; }
+.piece-popover:not(.pinned) .scan-close { display: none; }
+.piece-popover .piece-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.piece-popover .piece-head h2 { margin: 0; }
+.piece-popover .piece-symbol { flex: none; display: grid; place-items: center; padding: 4px; border-radius: 8px; background: #253436; color: var(--piece-owner, #f7f0dd); }
+.piece-popover .piece-symbol .board-glyph { display: block; width: var(--piece-symbol, 32px); height: var(--piece-symbol, 32px); }
+.piece-popover .piece-owner { display: block; color: var(--coach-muted); font-size: 12px; font-weight: 600; }
+.piece-popover .piece-owner:empty { display: none; }
+.piece-popover .piece-prices { display: grid; gap: 6px; margin: 6px 0 8px; }
+.piece-popover .piece-price { display: grid; gap: 2px; }
+.piece-popover .piece-price-word { color: #6b4f12; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.piece-popover .piece-price .cost-clusters { --cost-symbol: var(--piece-symbol, 32px); }
+.piece-popover .piece-text { margin: 0; color: var(--coach-ink); font-size: 12px; line-height: 1.4; }
+/* In the Sector Scan each piece is a button for its information. */
+.scan-symbol .scan-piece { display: inline-flex; align-items: center; gap: 1px; min-height: 20px; margin: -1px 0; padding: 0 2px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.scan-symbol .scan-piece:hover, .scan-symbol .scan-piece[aria-expanded="true"] { background: #ffffff26; }
+.scan-symbol .scan-piece:focus-visible { outline: 2px solid #ffc95e; outline-offset: 1px; }
 .gr-bubble .move-picker legend { color: #6b4f12; }
 .gr-bubble .move-picker-row select { background: #fffaf0; color: var(--coach-ink); border-color: #a89d83; }
 /* Orders from your hand: one row per card, its picture beside what it does here. */
@@ -230,8 +251,9 @@ body:not(.background-stars) .gr-stage-label.active {
 .guide-switch[aria-pressed="true"] :is(.guide-switch-off, .guide-switch-slash),
 .guide-switch[aria-pressed="false"] :is(.guide-switch-on, .guide-switch-lines) { visibility: hidden; }
 .guide-switch:focus-visible { outline: 2px solid var(--gold, #ffc95e); outline-offset: 2px; }
-/* On the table it stands just above Map key, in the map's empty top-right corner, without moving the
-   map tools; the map's fit (app.js) keeps every hex clear of it. */
+/* On an upright table it stands at the map tools in the map's empty top-right corner; a landscape
+   table puts it in the row just below your resources (styles.css). The map's fit (app.js) keeps
+   every hex clear of it. */
 @media (min-width: 600px) and (min-height: 600px) {
   .map-tools { position: relative; }
   #guide-switch { position: absolute; right: 12px; bottom: calc(100% + 4px); }

@@ -153,6 +153,9 @@ function createGalacticReach(options = {}) {
     harvester: 'Produces {harvester_yield} of its hex’s resource per round. Buildings have no upgrades.',
     starbase: 'Commissions ships and defends its hex with 3 attack and 3 hull. Cannot be upgraded.',
   };
+  // Each piece's name, one and many (a Shipyard is a starbase in saved state).
+  const LEGEND_NAMES = { settler: 'Settler', explorer: 'Explorer', fleet: 'Fleet', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
+  const PIECE_PLURALS = { settler: 'Settlers', explorer: 'Explorers', fleet: 'Fleets', colony: 'Colonies', harvester: 'Harvesters', starbase: 'Shipyards' };
   // Units and buildings by their game keys (a Shipyard is a starbase in saved state).
   const BOARD_ICON_NAMES = { settler: 'settler', explorer: 'explorer', fleet: 'fleet', colony: 'colony', harvester: 'harvester', starbase: 'shipyard' };
   const boardGlyph = (type, small = true) => icon(BOARD_ICON_NAMES[type], { small, className: 'board-glyph' });
@@ -5166,15 +5169,17 @@ function createGalacticReach(options = {}) {
   }
 
   // Pieces on the map are small; a battle draws them at 28-42 px, with ghost lines (small = false).
-  function boardIcon(type, count = 1, small = true) {
+  // A piece on the map names its type, owner and count for its information (pieceInfo).
+  function boardIcon(type, count = 1, small = true, owner = null) {
     // Hex labels already announce each unit's type and quantity. Keep the
     // separate visual badges from concatenating into a false label like "22".
-    return `<span class="board-icon" aria-hidden="true">${boardGlyph(type, small)}${count > 1 ? `<b class="board-icon-count" data-count="${count}"></b>` : ''}</span>`;
+    const piece = owner === null ? '' : ` data-piece="${type}" data-owner="${owner}" data-count="${count}"`;
+    return `<span class="board-icon"${piece} aria-hidden="true">${boardGlyph(type, small)}${count > 1 ? `<b class="board-icon-count" data-count="${count}"></b>` : ''}</span>`;
   }
 
   function fleetSymbolsAt(key) {
     return Object.entries(state.fleets[key] || {}).filter(([,fleet]) => fleetCount(fleet)).map(([owner,fleet]) => {
-      const symbols = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => boardIcon(type,fleet[type])).join('');
+      const symbols = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => boardIcon(type,fleet[type],true,Number(owner))).join('');
       return `<span class="hex-fleet-group" style="--fleet-owner:${playerColor(Number(owner))}">${symbols}</span>`;
     }).join('');
   }
@@ -5188,8 +5193,8 @@ function createGalacticReach(options = {}) {
 
   function buildingSymbols(planet) {
     if (!planet) return '';
-    if (planet.hasColony) return boardIcon('colony');
-    if (planet.upgrade) return boardIcon(planet.upgrade);
+    if (planet.hasColony) return boardIcon('colony', 1, true, planet.owner);
+    if (planet.upgrade) return boardIcon(planet.upgrade, 1, true, planet.owner);
     return '';
   }
 
@@ -5200,21 +5205,34 @@ function createGalacticReach(options = {}) {
   // The Sector Scan names what a hex holds with the map's own glyphs and owner colours, one
   // symbol per fact that matters; each carries its words as a tooltip and accessible name.
   const PORTAL_GLYPH = '<svg class="board-glyph" viewBox="0 0 100 116" aria-hidden="true" focusable="false"><polygon points="50,3 97,30 97,86 50,113 3,86 3,30" stroke-width="10"></polygon></svg>';
-  function scanSymbol(label, html, className, owner = null) {
+  // A fact whose pieces are buttons (their information, pieceInfo) is a group rather than a picture.
+  function scanSymbol(label, html, className, owner = null, role = 'img') {
     const color = owner === null ? '' : ` style="--scan-owner:${playerColor(owner)}"`;
-    return `<span class="scan-symbol ${className}" role="img" aria-label="${esc(label)}" title="${esc(label)}"${color}>${html}</span>`;
+    return `<span class="scan-symbol ${className}" role="${role}" aria-label="${esc(label)}" title="${esc(label)}"${color}>${html}</span>`;
+  }
+  // In the shared interface each unit and building in the scan is a button that shows its
+  // information (rules #shared-board); Max's UI keeps its symbols.
+  const piecesAreButtons = () => !globalThis.document?.body?.classList?.contains('background-stars');
+  function scanPiece(type, owner, count, inner, className) {
+    if (!piecesAreButtons()) return `<span class="${className}">${inner}</span>`;
+    const name = count > 1 ? `${count} ${PIECE_PLURALS[type] || LEGEND_NAMES[type]}` : LEGEND_NAMES[type];
+    return `<button type="button" class="${className} scan-piece" data-piece="${type}" data-owner="${owner}" data-count="${count}" aria-label="${esc(`${name}: price and details`)}" title="${esc(`${name}: price and details`)}" aria-controls="piece-popover" aria-expanded="false">${inner}</button>`;
   }
   function scanFleetSymbols(key) {
     return Object.entries(state.fleets[key] || {}).filter(([,fleet]) => fleetCount(fleet)).map(([owner,fleet]) => {
-      const ships = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => `<span class="scan-ship">${BOARD_ICONS[type]}${fleet[type] > 1 ? `<b>${fleet[type]}</b>` : ''}</span>`).join('');
-      return scanSymbol(`${state.players[owner].name}: ${formatFleet(fleet)}`, ships, 'scan-fleet', Number(owner));
+      const ships = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => scanPiece(type, Number(owner), fleet[type], `${BOARD_ICONS[type]}${fleet[type] > 1 ? `<b>${fleet[type]}</b>` : ''}`, 'scan-ship')).join('');
+      return scanSymbol(`${state.players[owner].name}: ${formatFleet(fleet)}`, ships, 'scan-fleet', Number(owner), piecesAreButtons() ? 'group' : 'img');
     }).join('');
   }
   // Facts for a charted planet: its owner, then its building, or else that a Colony may be founded here.
   function scanPlanetSymbols(key, planet) {
     const parts = [];
     if (planet.owner !== null) parts.push(scanSymbol(`Owner: ${state.players[planet.owner].name}`, '<i></i>', 'scan-owner', planet.owner));
-    if (hasBuilding(planet)) parts.push(scanSymbol(buildingLabel(planet), buildingSymbols(planet), 'scan-building', planet.owner));
+    if (hasBuilding(planet)) {
+      const type = planet.hasColony ? 'colony' : planet.upgrade;
+      const buttons = piecesAreButtons();
+      parts.push(scanSymbol(buildingLabel(planet), buttons ? scanPiece(type, planet.owner, 1, BOARD_ICONS[type], 'scan-building-piece') : buildingSymbols(planet), 'scan-building', planet.owner, buttons ? 'group' : 'img'));
+    }
     else if (isColonySite(key)) parts.push(scanSymbol('Colony site: a Settler can found a Colony here', VOCAB_ICONS.colonize, 'scan-site'));
     return parts.join('');
   }
@@ -5249,8 +5267,8 @@ function createGalacticReach(options = {}) {
   // An engine run without the page's rules data (a test harness, the card gallery) shows its own
   // values instead; test-galactic-reach-dialogs.cjs checks that the two agree.
   const LEGEND_PIECES = [
-    ['settler','Settler','CommissionSettler'],['explorer','Explorer','CommissionExplorer'],['fleet','Fleet','CommissionFleet'],
-    ['colony','Colony','Colonize'],['harvester','Harvester','BuildHarvester'],['starbase','Shipyard','BuildShipyard']
+    ['settler',LEGEND_NAMES.settler,'CommissionSettler'],['explorer',LEGEND_NAMES.explorer,'CommissionExplorer'],['fleet',LEGEND_NAMES.fleet,'CommissionFleet'],
+    ['colony',LEGEND_NAMES.colony,'Colonize'],['harvester',LEGEND_NAMES.harvester,'BuildHarvester'],['starbase',LEGEND_NAMES.starbase,'BuildShipyard']
   ];
   function legendRules() {
     const data = globalThis.heirsRules;
@@ -5263,6 +5281,124 @@ function createGalacticReach(options = {}) {
     const rules = legendRules();
     return LEGEND_PIECES.map(([type, label, order]) => ({ type, label, cost: rules.orders[order].cost,
       tip: LEGEND_TOOLTIPS[type].replace(/\{(\w+)\}/g, (_, name) => rules.numbers[name]) }));
+  }
+
+  // A unit's or building's information (rules #shared-board), in place of a map key: its symbol,
+  // name and owner, its price as the legend prints it, and what it does. An Explorer's adds
+  // Excavate's price, which it pays at a relic site (rules #excavation). Every symbol in it is as
+  // large as a board hex (--piece-symbol). Prices and numbers come from the rules crate, like the
+  // legend's (legendPieces).
+  const PIECE_VERBS = { settler: 'Commission', explorer: 'Commission', fleet: 'Commission', colony: 'Colonize', harvester: 'Build', starbase: 'Build' };
+  function pieceInfo(type, owner = null, count = 1) {
+    const piece = legendPieces().find(entry => entry.type === type);
+    if (!piece) return null;
+    const prices = [[PIECE_VERBS[type], piece.cost], ...(type === 'explorer' ? [['Excavate', EXCAVATION_COST]] : [])];
+    return {
+      title: count > 1 ? `${count} ${PIECE_PLURALS[type]}` : piece.label,
+      symbol: boardGlyph(type, false),
+      owner: owner === null || !state.players[owner] ? '' : state.players[owner].name,
+      color: owner === null || !state.players[owner] ? '' : playerColor(owner),
+      prices: prices.map(([word, cost]) => `<div class="piece-price" data-price="${word.toLowerCase()}"><span class="piece-price-word">${word}</span>${costClusters(cost)}</div>`).join(''),
+      text: piece.tip,
+    };
+  }
+  // Pointing at a piece on the map shows its information beside the hex; it goes when the pointer
+  // leaves the piece, and the pointer passes through it. Choosing a piece in the Sector Scan (a
+  // click or a tap, on every device) shows it beside the scan until Close, Escape, a click elsewhere
+  // or the scan closing. The board's own clicks are untouched: a hex still selects, moves, builds
+  // and commissions. Max's UI keeps its Map key instead.
+  let pieceHoverTimer = 0, piecePinned = null;
+  function showPieceInfo(source, anchor, pinned) {
+    const box = $('#piece-popover');
+    if (!box?.showPopover || !source?.dataset) return;
+    const owner = source.dataset.owner === undefined || source.dataset.owner === '' || source.dataset.owner === 'null' ? null : Number(source.dataset.owner);
+    const info = pieceInfo(source.dataset.piece, owner, Number(source.dataset.count) || 1);
+    if (!info) return;
+    $('#piece-symbol').innerHTML = info.symbol;
+    $('#piece-title').textContent = info.title;
+    $('#piece-owner').textContent = info.owner;
+    $('#piece-prices').innerHTML = info.prices;
+    $('#piece-text').textContent = info.text;
+    box.style.setProperty('--piece-owner', info.color || '#f7f0dd');
+    // As large as a hex as the map draws it now, whole pixels up.
+    const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.().height || 32;
+    box.style.setProperty('--piece-symbol', `${Math.ceil(hex)}px`);
+    box.classList.toggle('pinned', Boolean(pinned));
+    box.dataset.piece = source.dataset.piece;
+    box.dataset.owner = source.dataset.owner ?? '';
+    $$('#sector-popover .scan-piece[aria-expanded="true"]').forEach(button => button.setAttribute('aria-expanded', 'false'));
+    if (pinned) source.setAttribute('aria-expanded', 'true');
+    piecePinned = pinned ? source : null;
+    // Chosen in the Sector Scan, it lives inside the scan, so a click on it (Close) is a click in the
+    // scan and leaves the scan open; pointed at on the map, it lives on the page.
+    const home = pinned ? source.closest('#sector-popover') || document.body : document.body;
+    if (box.parentElement !== home) { if (box.matches(':popover-open')) box.hidePopover(); home.append(box); }
+    if (!box.matches(':popover-open')) box.showPopover();
+    // Placed once, beside what it describes and never over it or the key beside the map; it does
+    // not move while it is shown.
+    globalThis.galacticReachGuide?.anchorBubble?.(box, anchor, $$('#map-legend-corner, #hand-row > .game-card.cf-plays-here, #board-primary:not([hidden]), #gr-coach:not([hidden]), .toast'));
+  }
+  function hidePieceInfo() {
+    clearTimeout(pieceHoverTimer);
+    piecePinned?.setAttribute?.('aria-expanded', 'false');
+    piecePinned = null;
+    const box = $('#piece-popover');
+    if (box?.matches?.(':popover-open')) box.hidePopover();
+  }
+  function setupPieceInfo() {
+    const board = $('#galaxy-board'), box = $('#piece-popover'), scan = $('#sector-popover');
+    if (!board?.addEventListener || !box || !scan) return;
+    const hovering = event => event.pointerType === 'mouse' && !event.buttons && piecesAreButtons() && !piecePinned;
+    // The pieces let the pointer through to their hex (the hex takes every click), and a crowded
+    // hex draws them small, so the piece pointed at is the one whose symbol is nearest the pointer.
+    const pieceAt = event => {
+      let best = null, near = Infinity;
+      for (const piece of event.target?.closest?.('.hex')?.querySelectorAll?.('.hex-pieces [data-piece]') || []) {
+        const r = piece.getBoundingClientRect(), d = Math.hypot(event.clientX - (r.left + r.right) / 2, event.clientY - (r.top + r.bottom) / 2);
+        if (d < near) { near = d; best = piece; }
+      }
+      return best;
+    };
+    let pointed = null;
+    board.addEventListener('pointermove', event => {
+      if (!hovering(event)) return;
+      const piece = pieceAt(event) || null;
+      if (piece === pointed) return;
+      pointed = piece;
+      clearTimeout(pieceHoverTimer);
+      if (!piece) { hidePieceInfo(); return; }
+      if (box.matches(':popover-open') && box.dataset.anchor === piece.closest('.hex')?.dataset.coord && box.dataset.piece === piece.dataset.piece && box.dataset.owner === piece.dataset.owner) return;
+      pieceHoverTimer = setTimeout(() => {
+        if (!piece.isConnected) return;
+        box.dataset.anchor = piece.closest('.hex')?.dataset.coord || '';
+        showPieceInfo(piece, piece.closest('.hex') || piece, false);
+      }, 150);
+    });
+    board.addEventListener('pointerleave', () => { pointed = null; if (!piecePinned) hidePieceInfo(); });
+    // A press on the board is a move, a build or a hex's scan: the label steps aside for it.
+    board.addEventListener('pointerdown', () => { if (!piecePinned) hidePieceInfo(); });
+    scan.addEventListener('click', event => {
+      const button = event.target?.closest?.('.scan-piece[data-piece]');
+      if (!button) return;
+      if (piecePinned && piecePinned.dataset.piece === button.dataset.piece && piecePinned.dataset.owner === button.dataset.owner && box.matches(':popover-open')) { hidePieceInfo(); return; }
+      box.dataset.anchor = '';
+      showPieceInfo(button, button, true);
+      if (event.detail === 0) $('#close-piece-info')?.focus?.();
+    });
+    $('#close-piece-info')?.addEventListener('click', () => { const from = piecePinned; hidePieceInfo(); if (from?.isConnected) from.focus?.(); });
+    // Escape closes it first, before the scan beside it.
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !box.matches(':popover-open')) return;
+      const from = piecePinned; hidePieceInfo();
+      if (from) { event.stopPropagation(); event.preventDefault(); if (from.isConnected) from.focus?.(); }
+    }, true);
+    document.addEventListener('pointerdown', event => {
+      if (!piecePinned || box.contains(event.target) || event.target?.closest?.('.scan-piece[data-piece]')) return;
+      hidePieceInfo();
+    }, true);
+    scan.addEventListener('toggle', () => { if (!scan.matches(':popover-open')) hidePieceInfo(); });
+    globalThis.addEventListener?.('galactic-reach-themechange', hidePieceInfo);
+    window.addEventListener('resize', hidePieceInfo);
   }
 
   // Max's legend: the same pieces and prices as a table beside the map, and each piece's price in
@@ -7332,12 +7468,20 @@ function createGalacticReach(options = {}) {
     const handle = $('#market-handle'), relics = $('#relics-handle');
     if (!handle?.addEventListener || !relics?.addEventListener || typeof document === 'undefined') return;
     handle.addEventListener('click', () => chooseMarketView(marketShown === 'full' ? 'closed' : 'full'));
-    $('#market-quick-close')?.addEventListener('click', () => { chooseMarketView('closed'); handle.focus?.(); });
     relics.addEventListener('click', () => chooseMarketView(marketShown === 'relics' ? 'closed' : 'relics'));
+    // The row of buttons under your resources: Guidance stands just left of these (styles.css
+    // --handles-w), whatever their labels' widths, and the gallery joining them.
+    const handles = $('#market-handles');
+    // Written on the next frame (never inside the observer's delivery), then the map fits again.
+    if (typeof ResizeObserver === 'function' && handles) new ResizeObserver(() => requestAnimationFrame(() => {
+      const width = handles.getBoundingClientRect().width / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1);
+      const value = `${Math.ceil(width)}px`;
+      if (width > 0 && document.documentElement.style.getPropertyValue('--handles-w') !== value) { setRootPlace('--handles-w', value); settleFit(); }
+    })).observe(handles);
     // Escape from inside the open market (or on its handles) closes it and returns to the handle.
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !marketShown || marketShown === 'closed' || document.querySelector?.('dialog[open]')) return;
-      if (!event.target?.closest?.('#relics-panel, #market-panel, #upgrade-group, #market-handles, #market-quick-close')) return;
+      if (!event.target?.closest?.('#relics-panel, #market-panel, #upgrade-group, #market-handles')) return;
       const opener = marketShown === 'relics' ? relics : handle;
       chooseMarketView('closed'); opener.focus?.();
     });
@@ -7992,7 +8136,14 @@ function createGalacticReach(options = {}) {
         viewport.scrollLeft+=b.left-a.left-viewport.clientWidth/2; viewport.scrollTop+=b.top-a.top-viewport.clientHeight/2;
       }
     });
+    // Willem's UI has no Zoom map (Max's UI keeps it): a map zoomed there fits again here.
+    globalThis.addEventListener?.('galactic-reach-themechange',()=>{
+      if(!document.body.classList.contains('background-stars')&&$('.board-stage.map-zoomed')){
+        $('.board-stage').classList.remove('map-zoomed');$('#map-zoom').textContent='Zoom map';$('#map-zoom').setAttribute('aria-pressed','false');mapFitFor=null;fitMap();
+      }
+    });
     renderSymbolLegend();
+    setupPieceInfo();
     $('#export-game-report').hidden=replayMode;
     $('#export-game-report').addEventListener('click',downloadGameReport);
     $('#close-prestige').addEventListener('click',()=>$('#prestige-dialog').close());

@@ -4499,6 +4499,7 @@ body:not(.background-stars) {
   --map-fit-scale: .9;
   --card-label-w: 0px;
   --card-scale: 1.15;
+  --res-card-gap: 11.5px;
   --resource-card-pad: 9.2px;
   --resource-tracker-width: calc(var(--card-face, 112px) * var(--card-scale) + var(--card-label-w) + 2 * (var(--resource-card-pad) + 1px));
   --turn-sun-size: clamp(76px, 12vmin, 124px);
@@ -4562,7 +4563,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
    enlarges a whole face where there is room. Max's UI keeps its own mat. No red: a gain that
    would pass the limit stops at it. ==== */
 :root body:not(.background-stars) #resource-grid.resource-card {
-  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: 11.5px;
+  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: var(--res-card-gap, 11.5px);
   display: flex !important; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center !important;
   gap: var(--card-gap) !important; height: auto !important; min-height: 0; padding: var(--resource-card-pad) !important; border-radius: 11.5px !important;
   grid-template-columns: none !important; grid-template-rows: none !important;
@@ -4724,17 +4725,28 @@ body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: turn-
   }
 }
 
+/* Willem's UI has no Map key or Zoom map: the key beside the map stays, and each unit and building
+   shows its own information (app.js pieceInfo). Max's UI keeps both buttons. */
+body:not(.background-stars) :is(#open-map-key, #map-zoom) { display: none !important; }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  /* The map tools in one row at the table's top right, the star at the corner; the Market button
-     lies under them (market-drawer.css) and your resources under it (--card-top). */
+  /* Your resources stand at the right below the star in the corner (--card-top), centred in the
+     column's height as before, with one row of buttons just below them in the room it leaves:
+     Guidance, then the supply's buttons (market-drawer.css). The row is centred in the same area
+     with a top margin of the star's room, the card's height (--res-card-h, #resource-grid.resource-card)
+     and its own height plus two gaps, which puts its top one gap below the card's foot. */
   :root body:not(.background-stars) .app-shell {
-    --tools-row: max(32px, var(--card-symbol, 48px));
-    --handles-top: calc(6px + var(--tools-row) + 8px);
-    --card-top: calc(var(--handles-top) + 30px + 12px);
+    --card-top: calc(var(--turn-sun-size) / var(--table-zoom, 1));
+    --res-card-h: calc(4 * var(--card-face, 112px) * var(--card-scale, 1) + 3 * var(--res-card-gap) + 2 * var(--resource-card-pad) + 2px * var(--card-scale, 1));
+    --tools-row: 26px; --tools-gap: 4px;
+    --handles-top: calc(var(--card-top) + var(--res-card-h) + 2 * var(--tools-gap) + var(--tools-row));
   }
-  :root body:not(.background-stars) .map-tools { flex-direction: row !important; align-items: center !important; gap: 6px !important; margin-top: 6px !important; padding: 0 !important; min-height: var(--tools-row); }
-  :root body:not(.background-stars) .map-tools #guide-switch { position: static; }
-  :root body:not(.background-stars) .map-tools { margin-right: calc(var(--turn-sun-size) / var(--table-zoom, 1)) !important; }
+  :root body:not(.background-stars) .map-tools {
+    flex-direction: row !important; align-items: center !important; gap: 6px !important; padding: 0 !important;
+    grid-column: 2 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: center !important;
+    height: var(--tools-row); min-height: 0; box-sizing: border-box;
+    margin: var(--handles-top) calc(var(--handles-w, 120px) + 4px) 0 0 !important;
+  }
+  :root body:not(.background-stars) .map-tools #guide-switch { position: static; min-height: var(--tools-row); padding: 2px 6px; gap: 4px; }
 }
 
 /* ==== A hand card's corner buttons say what they do (rulebook #card-corners): "Use order" under

@@ -82,12 +82,13 @@ async function main() {
   const fitsWindow = async () => {
     const problems = await evaluate(`(() => {
       const out = [];
-      // The Market and Relics handles keep clear of the map's tools (the Guidance switch, Map key,
-      // Zoom map): at least 12px apart.
+      // The Market and Relics buttons share a row with the Guidance switch (rulebook #shared-board):
+      // never on it, at least 4px apart. Willem's UI has no Map key or Zoom map.
       const box = s => { const e = document.querySelector(s); return e?.checkVisibility() ? e.getBoundingClientRect() : null; };
-      for (const a of ['#market-handle', '#relics-handle'].map(box).filter(Boolean)) for (const [name, c] of [['Guidance switch', box('#guide-switch')], ['Map key', box('#open-map-key')], ['Zoom map', box('#map-zoom')]]) {
-        if (c && Math.max(c.left - a.right, a.left - c.right, c.top - a.bottom, a.top - c.bottom) < 12) out.push('the market handle crowds the ' + name);
+      for (const a of ['#market-handle', '#relics-handle'].map(box).filter(Boolean)) for (const [name, c] of [['Guidance switch', box('#guide-switch')]]) {
+        if (c && Math.max(c.left - a.right, a.left - c.right, c.top - a.bottom, a.top - c.bottom) < 4) out.push('the market handle crowds the ' + name);
       }
+      if (box('#open-map-key') || box('#map-zoom')) out.push('Willem’s UI shows Map key or Zoom map');
       if (document.documentElement.scrollWidth > innerWidth + 1 || document.documentElement.scrollHeight > innerHeight + 1) out.push('page scrolls');
       for (const e of document.querySelectorAll('.market-handles button, #market-row .game-card, #upgrade-market .game-card')) {
         if (!e.checkVisibility()) continue;
