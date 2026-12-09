@@ -3003,7 +3003,7 @@ body.background-stars #resource-grid > .ring-key .unavailable i { background: #4
   :root:not(.table-wide) #hand-row:has(> :nth-child(7)) { --top-w: 116px !important; }
   :root:not(.table-wide) #resource-grid .mat-pips { grid-template-columns: repeat(var(--mat-slot-count, 21), minmax(0, 13px)) !important; gap: 2px !important; }
   /* A tighter column drops the icon list from the corner key (the Map key button lists them). */
-  .left-tighter #map-legend-corner .legend-vocab { display: none !important; }
+  .left-tighter #map-legend-corner > .legend-vocab { display: none !important; }
   /* The hand keeps its low height (--front-h) at the foot of the taller band, so pointing at a card
      lifts it. */
   #hand-row { align-self: end !important; }
@@ -5061,4 +5061,22 @@ body:not(.background-stars) :is(#prestige-track .prestige-race, #map-legend-corn
   :root body:not(.background-stars) #phase-stepper {
     box-sizing: border-box; width: var(--round-panel-width, max-content);
   }
+}
+
+#map-legend-corner .legend-disclosure {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
+#map-legend-corner .legend-disclosure > summary {
+  padding: 5px 8px;
+  border: 1px solid var(--table-panel-edge);
+  border-radius: 6px;
+  background: var(--table-panel-fill);
+  color: var(--table-panel-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#map-legend-corner .legend-disclosure > summary:is(:hover, :focus-visible) {
+  border-color: var(--table-panel-accent);
 }

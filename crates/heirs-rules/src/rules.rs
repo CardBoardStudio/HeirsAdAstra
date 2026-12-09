@@ -680,11 +680,22 @@ crate::commands! {
     /// Pass & buy. At any point in your Operations turn you may pass instead of
     /// another action. You leave Operations for the rest of the round, give up any
     /// bonus turns you have left, and take your Buy turn at once. When the last
-    /// faction passes, every open trade offer expires before its Buy turn.
+    /// faction passes, every open trade offer expires before its Buy turn. Each remaining
+    /// level I starter converts before Buy, with excess resources lost at the limit.
     Pass {
         section: "round",
         condition: |g, seat| g.taking_turn(seat) && g.pending_build.is_none(),
         effect: |g, seat| {
+            if g.convert_on_buy_pass {
+                let starters: Vec<_> = g.players[seat]
+                    .hand
+                    .iter()
+                    .filter_map(|held| Some((held.id.clone(), held.card.converts_to()?)))
+                    .collect();
+                for (card, resource) in starters {
+                    g.convert_card(seat, &card, resource);
+                }
+            }
             g.players[seat].passed = true;
             g.give_up_bonus_turns(seat);
             if g.players.iter().all(|p| p.passed) {
@@ -1305,10 +1316,7 @@ crate::decisions! {
                 let held = g.players[seat].hand.iter().find(|h| h.id == *card);
                 let resource = held.and_then(|h| h.card.converts_to());
                 let resource = resource.expect("a convertible card");
-                g.into_play(seat, card);
-                let mut gain = Resources::FREE;
-                *gain.get_mut(resource) = g.n().conversion_yield;
-                g.collect(seat, gain);
+                g.convert_card(seat, card, resource);
             }
         },
     }
