@@ -1380,7 +1380,7 @@ async fn exercise_human_undo(dev: bool) {
     };
     let service = Service::start_on(
         log.clone(),
-        Arc::new(TrustedAuthority),
+        Arc::new(super::authority::SeededAuthority([2; 32])),
         Duration::from_secs(3600),
         Arc::new(channel),
     );
@@ -1428,14 +1428,16 @@ async fn exercise_human_undo(dev: bool) {
         .unwrap()["seq"]
         .as_u64()
         .unwrap();
+    // Ada already converted her starters on passing. Her bank trade is a later
+    // human decision even though the rival still has the active turn.
     let ada = service.view("human-undo", "a").await.unwrap();
-    let card = ada["state"]["players"][0]["hand"][0]["id"].clone();
+    assert_eq!(ada["state"]["players"][0]["resources"]["matter"], 4);
     seq = service
         .act(
             "human-undo",
             "a",
             seq,
-            vec![json!({"type":"resource","card":card})],
+            vec![json!({"type":"bank_trade","giveType":"matter","getType":"data"})],
         )
         .await
         .unwrap()["seq"]

@@ -353,6 +353,35 @@ test('A private table dealt on an earlier dev revision opens on its kept engine'
   assert.equal(reopened.saved().round, save.state.round);
 });
 
+test('The regular dev page keeps a guest game across UI updates and starts fresh across rules revisions', () => {
+  const {engineKeys} = tablePageCode();
+  const dealt = devChannel(5), cosmetic = {...dealt, commit:'new-ui'}, breaking = devChannel(6);
+  const originalKey = engineKeys(null, dealt, formatVersion).save;
+  const save = dealPrivateTable(dealt).state;
+  save.round = 7;
+  const original = JSON.stringify(save);
+  const storage = createStorage({[originalKey]: original});
+  const location = {hostname:'localhost', search:'', pathname:'/galactic-reach/'};
+
+  function reload(channel) {
+    const context = vm.createContext({
+      location, URLSearchParams, localStorage:storage, galacticReachChannel:channel,
+      fetch: () => assert.fail('the regular URL does not request a retained engine')
+    });
+    vm.runInContext(tableSource, context);
+    assert.equal(context.drawingBoardTableBoot, undefined, 'the current game boots normally');
+    boot(storage, 20261118, location, {}, {galacticReachChannel:channel});
+    return JSON.parse(storage.getItem(engineKeys(null, channel, formatVersion).save));
+  }
+
+  assert.equal(reload(cosmetic).round, 7, 'a new build on the same rules keeps its progress');
+  const oldSave = storage.getItem(originalKey);
+  const fresh = reload(breaking);
+  assert.equal(fresh.devRules, breaking.rules);
+  assert.equal(fresh.round, 1, 'a new rules revision starts a new game');
+  assert.equal(storage.getItem(originalKey), oldSave, 'starting the new revision preserves the old save');
+});
+
 test('A dev table whose engine is no longer kept says its save is preserved', () => {
   const {tablePage} = tablePageCode(), save = dealPrivateTable(devChannel(2));
   assert.throws(() => tablePage({rules_version:RELEASED_RULES(),save,dev_rules:save.state.devRules,dev_client:null}, devChannel(6)),
@@ -682,6 +711,31 @@ test('pass opens Buy before any rival acts, and a Buy reload can finish', () => 
   reloaded.click('finish-buy-button');
   assert.equal(reloaded.saved().phase, 'operations');
   assert.equal(reloaded.saved().round, 2);
+});
+
+test('Pass & buy converts only level I starters before Buy, and preserves old games', () => {
+  for (const autoConvert of [true, false]) {
+    const storage = createStorage(), state = boot(storage).saved();
+    const player = state.players[0];
+    if (!autoConvert) delete state.convertOnBuyPass;
+    player.hand = [
+      {id:'pass-convert',key:'move',starter:true},
+      {id:'keep-upgraded',key:'construct',starter:true,upgraded:true},
+      {id:'keep-buy-card',key:'procurementHub'},
+    ];
+    Object.assign(player.resources, {matter:3, energy:1, biomass:1, data:1});
+    writeSave(storage,state);
+    const game = boot(storage);
+    game.click('pass-button');
+    const saved = game.saved(), after = saved.players[0];
+    assert.equal(saved.phase,'buy');
+    assert.equal(after.resources.energy,autoConvert ? 2 : 1);
+    assert.equal(after.hand.some(card => card.id === 'pass-convert'),!autoConvert);
+    assert.equal(after.inPlay.some(card => card.id === 'pass-convert'),autoConvert);
+    assert(after.hand.some(card => card.id === 'keep-upgraded'));
+    assert(after.hand.some(card => card.id === 'keep-buy-card'));
+    assert.equal(JSON.stringify(boot(storage).saved()),JSON.stringify(saved),'Buy reload does not convert again');
+  }
 });
 
 test('a completed first round advances directly into round two', () => {
@@ -1652,7 +1706,7 @@ test('legacy browser history markers load without loss and array order remains s
  const reload=boot(storage);reload.click('export-game-report');assert(reload.downloads.at(-1).coverage.complete);
  assert.equal(reload.downloads.at(-1).save.gameHistory.signatureVersion,2,'Export copy uses the canonical marker');
  reload.click('pass-button');assert.equal(JSON.parse(storage.getItem(HISTORY_KEY)).signatureVersion,2,'Next save upgrades the marker');
- const state=reload.saved();state.players[0].hand.reverse();writeSave(storage,state);
+ const state=reload.saved();assert(state.market.length > 1);state.market.reverse();writeSave(storage,state);
  const changed=boot(storage);changed.click('export-game-report');assert(!changed.downloads.at(-1).coverage.complete,'Canonicalization never hides changes to ordered arrays');
 });
 
