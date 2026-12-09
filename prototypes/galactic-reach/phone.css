@@ -352,7 +352,7 @@
     padding-top: 8px !important; scroll-padding-top: 8px;
   }
   :root:not(.card-in-drawer) body:not(.background-stars):has(#resource-grid > .dial-legend) .board-map-region {
-    margin-top: 18px;
+    margin-top: var(--resource-key-height);
   }
   :root body:not(.background-stars)[data-drawer="mat"] #resource-grid.resource-card {
     --card-gap: var(--card-edge-gap); --card-pad: var(--card-edge-pad);

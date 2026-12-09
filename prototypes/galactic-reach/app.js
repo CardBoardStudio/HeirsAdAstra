@@ -5707,7 +5707,7 @@ function createGalacticReach(options = {}) {
   // hexes, the most any limit may reach, counts clockwise from 1 at twelve o'clock. A fine circle runs through their centres. Filled hexes are the
   // stock; outlined ones are next round's production up to the limit; faint ones are the room left,
   // so the limit is where they end. Past the limit there are no hexes, since nothing can be stored
-  // there, except production that would pass it: it keeps going round, dimmed, because that much
+  // there, except production that would pass it: crossed-out hexes show how much
   // will not arrive. Each resource's name runs up the left of its dial. No other number is
   // printed; the face's accessible name carries the exact values.
   const DIAL_SCALE = MAX_RESOURCE_LIMIT;
@@ -5715,6 +5715,9 @@ function createGalacticReach(options = {}) {
   const DIAL_HEX = 6.72; // corner radius, shared by all clock positions
   let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
   const dialSize = () => cardSymbol + 2 * DIAL_BAND;
+  function dialOverflowCross(x, y, radius) {
+    return `<path class="dial-overflow-cross" d="M${x - radius} ${y - radius}L${x + radius} ${y + radius}M${x + radius} ${y - radius}L${x - radius} ${y + radius}"/>`;
+  }
   function resourceDial(resource, have, cap, rate, size) {
     const c = size / 2, gain = Math.min(cap, have + rate), beyond = Math.min(DIAL_SCALE, have + rate), f = n => +n.toFixed(2);
     const at = (radius, v) => { const a = (2 * (v - 1) / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
@@ -5728,6 +5731,7 @@ function createGalacticReach(options = {}) {
       const names = [v === have && 'now', v > have && v === gain && 'gain', v === cap && 'limit'].filter(Boolean).join(' ');
       if (part !== 'beyond') holes += `M${points}Z`;
       hexes += `<polygon class="dial-${part}"${names ? ` data-dial="${names}"` : ''} points="${points}"/>`;
+      if (part === 'beyond') hexes += dialOverflowCross(f(x), f(y), 3);
     }
     return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false"><defs><mask id="dial-guide-${resource}"><rect width="${size}" height="${size}" fill="#fff"/><path d="${holes}" fill="#000"/></mask></defs><g mask="url(#dial-guide-${resource})"><circle class="dial-track" cx="${c}" cy="${c}" r="${radius}"/><path class="dial-crosshair" d="M8 ${c}H${size - 8}M${c} 8V${size - 8}"/></g>${hexes}</svg>`;
   }
@@ -5735,7 +5739,7 @@ function createGalacticReach(options = {}) {
   function resourceCard(player, limits, production, mine) {
     const size = dialSize();
     const legend = [['now', 'Stored'], ['room', 'Room left'], ['gain', 'Next gain'], ['beyond', 'Overflow']];
-    const key = `<div class="dial-legend" role="group" aria-label="Resource clock key">${legend.map(([kind, label]) => `<span><svg class="dial-swatch" viewBox="0 0 24 24" aria-hidden="true"><polygon class="dial-${kind}" points="12,2 21,7 21,17 12,22 3,17 3,7"/></svg>${label}</span>`).join('')}</div>`;
+    const key = `<div class="dial-legend" role="group" aria-label="Resource clock key">${legend.map(([kind, label]) => `<span><svg class="dial-swatch" viewBox="0 0 24 24" aria-hidden="true"><polygon class="dial-${kind}" points="12,2 21,7 21,17 12,22 3,17 3,7"/>${kind === 'beyond' ? dialOverflowCross(12, 12, 4) : ''}</svg>${label}</span>`).join('')}</div>`;
     return key + RESOURCES.map(resource => {
       const have = player.resources[resource], cap = limits[resource], next = production[resource];
       const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
