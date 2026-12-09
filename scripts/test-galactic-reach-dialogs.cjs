@@ -360,6 +360,13 @@ test('A guest dev save resumes on its own revision after a deployment', () => {
   const entries = {[engineKeys(null, dealt, formatVersion).save]: JSON.stringify(save)};
   const storage = {get length() { return Object.keys(entries).length; }, key: i => Object.keys(entries)[i], getItem: key => entries[key] ?? null};
   assert.equal(savedDevGuestPath(storage, current), '/galactic-reach/dev/' + dealt.rules.split('/')[1] + '/');
+  const older = {channel: 'dev', rules: 'galactic-reach/38.43+dev.15'};
+  const olderKey = engineKeys(null, older, 38).save;
+  // The previous release can have a higher dev counter and appear first in storage.
+  delete entries[engineKeys(null, dealt, formatVersion).save];
+  entries[olderKey] = JSON.stringify({devRules: older.rules});
+  entries[engineKeys(null, dealt, formatVersion).save] = JSON.stringify(save);
+  assert.equal(savedDevGuestPath(storage, current), '/galactic-reach/dev/' + dealt.rules.split('/')[1] + '/', 'the newer release takes precedence over the higher dev counter');
   assert.equal(savedDevGuestPath(storage, dealt), null, 'already on the correct revision');
   assert.equal(savedDevGuestPath(storage, {channel:'stable'}), null, 'stable does not look for dev games');
   entries[engineKeys(null, current, formatVersion).save] = JSON.stringify(dealPrivateTable(current).state);
