@@ -7514,7 +7514,11 @@ function createGalacticReach(options = {}) {
     // The resource card's symbols take the hex of the map fitted around every piece but the card and
     // those its size places (the hand and the turn's buttons): that map is at least as large as the
     // final one, and the card's own size never feeds back into it (sizeResourceCard).
-    if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(hexH * open / zoom); }
+    if ($('#resource-grid.resource-card')) {
+      const open = widest(fixed);
+      if (open) sizeResourceCard(hexH * open / zoom);
+      if (!maxUI) stackLeft();
+    }
     // A new card size can move the card and the map tools (styles.css): measure them again.
     fixed = fixedBlocks();
     let blocks = [...fixed, ...handBlocks()];
