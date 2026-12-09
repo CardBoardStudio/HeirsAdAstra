@@ -239,6 +239,7 @@ const longNames = byTier.flatMap(row => [...row].sort((a, b) => b.name.length - 
 // Each case: a save to load, then optional page actions before measuring.
 const CASES = [
   { name: 'operations, cumulative player clocks', save: {...operationsState(['move','construct','move','construct']),turnClock:{elapsedMs:[65000,125000,0,3601000],activeSeat:0,startedAt:Date.now()}}, expect:'turnClocks', devices:true },
+  { name: 'operations, Pass and Buy converts starters', save: operationsState(['move', 'construct', 'procurementHub']), click: ['#pass-button'], expect: 'passConvert', sizes: ['1280x720'] },
   { name: 'operations, later action controls', save: {...operationsState(['move', 'construct', 'probe']),operationsTurn:{playerId:0,used:1,limit:null,serial:1}}, devices:true },
   { name: 'operations, 5-card hand', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), devices: true },
   { name: 'operations, hand effect cues and Capacity Module art', save: operationsState(['capacityModule', 'procurementHub', 'exchangeProtocol', 'gravityScepter', 'probe', 'logisticsBriefing']), guidanceOff: true, expect: 'handCues', sizes: ['1280x720'] },
@@ -1147,6 +1148,14 @@ async function runCase(browser, origin, testCase, viewport) {
     if (openHand.some((value, i) => Math.abs(value - closedHand[i]) > 1)) problems.push('opening the market shifted the hand');
     if (!await browser.evaluate(`document.querySelector('#market-row .cf-sheet').getBoundingClientRect().width >= 120`)) problems.push('the open market cards did not get larger');
   }
+  if (testCase.expect === 'passConvert') problems.push(...await browser.evaluate(`(() => {
+    const state = JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)}));
+    const player = state?.players[0];
+    return state?.phase === 'buy' && player.resources.energy === 3 && player.resources.matter === 4 &&
+      player.hand.map(card => card.key).join() === 'procurementHub' &&
+      ['move', 'construct'].every(key => player.inPlay.some(card => card.key === key))
+      ? [] : ['Pass & buy did not convert both starters before opening Buy'];
+  })()`));
   if (testCase.expect === 'wrappedCardTooltip') problems.push(...await browser.evaluate(`(() => {
     const card = document.querySelector('#market-row button:has([data-art=clearingHouse])');
     const face = card.querySelector('.cf-sheet').getBoundingClientRect(), note = card.querySelector('.card-limit-note');

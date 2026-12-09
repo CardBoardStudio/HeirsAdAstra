@@ -1669,7 +1669,7 @@ test('legacy browser history markers load without loss and array order remains s
  const reload=boot(storage);reload.click('export-game-report');assert(reload.downloads.at(-1).coverage.complete);
  assert.equal(reload.downloads.at(-1).save.gameHistory.signatureVersion,2,'Export copy uses the canonical marker');
  reload.click('pass-button');assert.equal(JSON.parse(storage.getItem(HISTORY_KEY)).signatureVersion,2,'Next save upgrades the marker');
- const state=reload.saved();assert(state.players[0].deck.length > 1);state.players[0].deck.reverse();writeSave(storage,state);
+ const state=reload.saved();assert(state.market.length > 1);state.market.reverse();writeSave(storage,state);
  const changed=boot(storage);changed.click('export-game-report');assert(!changed.downloads.at(-1).coverage.complete,'Canonicalization never hides changes to ordered arrays');
 });
 
