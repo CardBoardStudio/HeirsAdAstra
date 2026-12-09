@@ -353,24 +353,33 @@ test('A private table dealt on an earlier dev revision opens on its kept engine'
   assert.equal(reopened.saved().round, save.state.round);
 });
 
-test('A guest dev save resumes on its own revision after a deployment', () => {
-  const {engineKeys, savedDevGuestPath} = tablePageCode();
-  const dealt = devChannel(5), current = devChannel(6);
+test('The regular dev page keeps a guest game across UI updates and starts fresh across rules revisions', () => {
+  const {engineKeys} = tablePageCode();
+  const dealt = devChannel(5), cosmetic = {...dealt, commit:'new-ui'}, breaking = devChannel(6);
+  const originalKey = engineKeys(null, dealt, formatVersion).save;
   const save = dealPrivateTable(dealt).state;
-  const entries = {[engineKeys(null, dealt, formatVersion).save]: JSON.stringify(save)};
-  const storage = {get length() { return Object.keys(entries).length; }, key: i => Object.keys(entries)[i], getItem: key => entries[key] ?? null};
-  assert.equal(savedDevGuestPath(storage, current), '/galactic-reach/dev/' + dealt.rules.split('/')[1] + '/');
-  const older = {channel: 'dev', rules: 'galactic-reach/38.43+dev.15'};
-  const olderKey = engineKeys(null, older, 38).save;
-  // The previous release can have a higher dev counter and appear first in storage.
-  delete entries[engineKeys(null, dealt, formatVersion).save];
-  entries[olderKey] = JSON.stringify({devRules: older.rules});
-  entries[engineKeys(null, dealt, formatVersion).save] = JSON.stringify(save);
-  assert.equal(savedDevGuestPath(storage, current), '/galactic-reach/dev/' + dealt.rules.split('/')[1] + '/', 'the newer release takes precedence over the higher dev counter');
-  assert.equal(savedDevGuestPath(storage, dealt), null, 'already on the correct revision');
-  assert.equal(savedDevGuestPath(storage, {channel:'stable'}), null, 'stable does not look for dev games');
-  entries[engineKeys(null, current, formatVersion).save] = JSON.stringify(dealPrivateTable(current).state);
-  assert.equal(savedDevGuestPath(storage, current), null, 'an explicitly started current game takes precedence');
+  save.round = 7;
+  const original = JSON.stringify(save);
+  const storage = createStorage({[originalKey]: original});
+  const location = {hostname:'localhost', search:'', pathname:'/galactic-reach/'};
+
+  function reload(channel) {
+    const context = vm.createContext({
+      location, URLSearchParams, localStorage:storage, galacticReachChannel:channel,
+      fetch: () => assert.fail('the regular URL does not request a retained engine')
+    });
+    vm.runInContext(tableSource, context);
+    assert.equal(context.drawingBoardTableBoot, undefined, 'the current game boots normally');
+    boot(storage, 20261118, location, {}, {galacticReachChannel:channel});
+    return JSON.parse(storage.getItem(engineKeys(null, channel, formatVersion).save));
+  }
+
+  assert.equal(reload(cosmetic).round, 7, 'a new build on the same rules keeps its progress');
+  const oldSave = storage.getItem(originalKey);
+  const fresh = reload(breaking);
+  assert.equal(fresh.devRules, breaking.rules);
+  assert.equal(fresh.round, 1, 'a new rules revision starts a new game');
+  assert.equal(storage.getItem(originalKey), oldSave, 'starting the new revision preserves the old save');
 });
 
 test('A dev table whose engine is no longer kept says its save is preserved', () => {
