@@ -741,7 +741,7 @@ function createGalacticReach(options = {}) {
       picture.remove();
     }, true);
   }
-  const FACE_ART_KEYS = new Map(Object.entries({ ...ALL_CARDS, ...BASIC_TACTICS }).filter(([, def]) => !def.supply).map(([key, def]) => [def, key]));
+  const FACE_ART_KEYS = new Map(Object.entries({ ...ALL_CARDS, ...BASIC_TACTICS }).map(([key, def]) => [def, key]));
   // The headline: the card's effect values (the corners' symbols) as one line, each with its number.
   function faceHeadline(parts) {
     const sym = key => `<span class="cf-sym">${VOCAB_ICONS[key]}</span>`;
@@ -788,7 +788,7 @@ function createGalacticReach(options = {}) {
   // convert: the resource it converts to (default: a level I starter's).
   // art: false where the art manifest says the card has no picture yet (the gallery knows).
   // anyPrice: instead of a price, that many of any one resource (an upgrade offer).
-  function cardFace(definition, card = {}, { price, priceMarks = {}, anyPrice = 0, convert, hidden = false, art = true } = {}) {
+  function cardFace(definition, card = {}, { price, priceMarks = {}, anyPrice = 0, convert, hidden = false, art = true, note = '' } = {}) {
     // The gallery passes a copy of the design carrying its key.
     const key = !art ? '' : FACE_ART_KEYS.get(definition) || (FACE_ART_KEYS.has(ALL_CARDS[definition.key] || BASIC_TACTICS[definition.key]) ? definition.key : '');
     const level = starterLevel(card);
@@ -809,7 +809,7 @@ function createGalacticReach(options = {}) {
       + `<span class="cf-text" aria-hidden="true">${parts.length ? `<span class="cf-headline">${faceHeadline(parts)}</span>` : ''}${parts.length && small ? '<span class="cf-rule"></span>' : ''}${small}</span>`
       + `<span class="sr-only cf-said">${faceEsc(text)}</span>`
       + `<span class="cf-foot"><span class="cf-left"><span class="cf-convert${gainResource ? ` ${gainResource}` : ''}"${gainResource ? ` role="img" aria-label="Converts to ${gain[gainResource]} ${RESOURCE_NAMES[gainResource]}" title="Converts to ${gain[gainResource]} ${RESOURCE_NAMES[gainResource]}"` : ''}>${gainResource ? CORNER_RESOURCE_ICONS[gainResource] : ''}</span><span class="cf-type">${faceEsc(type)}</span></span>${anyPrice ? faceAnyPrice(anyPrice) : facePrice(shownPrice, priceMarks)}</span>`
-      + `</span><span class="cf-frame" aria-hidden="true"></span></span></span>`;
+      + `</span><span class="cf-frame" aria-hidden="true"></span>${note ? `<span class="card-limit-note">${faceEsc(note)}</span>` : ''}</span></span>`;
   }
 
   // Each picture's focal point (card-art/manifest.json "focus": [x, y], fractions of the picture;
@@ -5902,13 +5902,11 @@ function createGalacticReach(options = {}) {
   // Each card design shows one public-domain artwork from the National Gallery of Art
   // (card-art/<card key>.webp; card-art/manifest.json and the card gallery credit them).
   // Like the emblem, the picture never changes what a card does (rulebook #card-art).
-  // Supply cards (the Capacity Module) have no artwork yet and keep their emblem.
-  const CARD_ART_KEYS = new Map(Object.entries({ ...ALL_CARDS, ...BASIC_TACTICS }).filter(([key, def]) => !SUPPLY_CARDS[key]).map(([key, def]) => [def, key]));
   function cardIllustration(definition) {
     const motif = definition.kind === 'Military' || definition.affinity === 'Military' ? 'fleet'
       : {move:'fleet',construct:'starbase',colonize:'colony',probe:'explorer',excavate:'harvester'}[definition.order]
       || (definition.kind === 'Expansion' || definition.affinity === 'Settlement' ? 'colony' : 'starbase');
-    const art = CARD_ART_KEYS.get(definition);
+    const art = FACE_ART_KEYS.get(definition);
     if (art) return `<span class="card-art has-picture" aria-hidden="true"><img class="card-picture" src="card-art/${art}.webp" alt="" loading="lazy" decoding="async" draggable="false"><span class="card-emblem">${BOARD_ICONS[motif]}</span></span>`;
     return `<span class="card-art" aria-hidden="true"><span class="card-orbit"></span>${boardGlyph(motif, false)}<span class="card-registration">HEIRS AD ASTRA</span></span>`;
   }
@@ -6071,13 +6069,12 @@ function createGalacticReach(options = {}) {
     if(globalThis.document?.body?.classList?.contains('background-stars'))return maxMarketCardMarkup(card,tier,cost,enabled,why,attributes);
     const def=ALL_CARDS[card.key],player=state.players[ME],disabled=!enabled;
     const level=card.starter&&starterLevel(card)>1?` ${starterLevel(card)===3?'III':'II'}`:'';
-    const text=def.text+(level?` ${level.trim()}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:'');
-    const note=cost?marketBlockReason(player,cost,true).note:'';
+    const note=disabled ? why : '';
     // The market shows each card's face (rules #card-face), its price marked where you cannot pay it yet.
     const limits=cost?resourceLimits(ME):{};
     const priceMarks=Object.fromEntries(RESOURCES.filter(resource=>cost?.[resource]).map(resource=>{const mark=cost[resource]>limits[resource]?'locked':cost[resource]>player.resources[resource]?'short':'';
       return [resource,{mark,label:mark==='locked'?`, above your limit of ${limits[resource]}`:'',title:`${cost[resource]} ${RESOURCE_NAMES[resource]}${mark==='locked'?` · your limit is ${limits[resource]}`:mark==='short'?` · you hold ${player.resources[resource]}`:''}`}];}));
-    return `<button type="button" class="game-card face-card ${def.military?'military-market-card':''} ${disabled?'unavailable':''}${cardEffectParts(def,card).length?' has-symbols':''}" style="--card-accent:${def.accent}" ${attributes} ${disabled?`disabled title="${esc(why)}"`:''} aria-label="${esc(tier.name)}: ${esc(def.code||'')} ${esc(def.name+level)}${def.military?', military deck':''}${cost?`, price ${RESOURCES.filter(r=>cost[r]).map(r=>`${cost[r]} ${RESOURCE_NAMES[r]}${priceMarks[r].label}`).join(', ')}`:''}${disabled?`. Unavailable: ${esc(why)}`:''}"><span class="card-name sr-only">${def.name}${level}</span>${cardFace(def,card,{price:cost||null,priceMarks,hidden:true})}${note?`<span class="card-limit-note">${esc(note)}</span>`:''}</button>`;
+    return `<button type="button" class="game-card face-card ${def.military?'military-market-card':''} ${disabled?'unavailable':''}${cardEffectParts(def,card).length?' has-symbols':''}" style="--card-accent:${def.accent}" ${attributes} ${disabled?'disabled':''} aria-label="${esc(tier.name)}: ${esc(def.code||'')} ${esc(def.name+level)}${def.military?', military deck':''}${cost?`, price ${RESOURCES.filter(r=>cost[r]).map(r=>`${cost[r]} ${RESOURCE_NAMES[r]}${priceMarks[r].label}`).join(', ')}`:''}${disabled?`. Unavailable: ${esc(why)}`:''}"><span class="card-name sr-only">${def.name}${level}</span>${cardFace(def,card,{price:cost||null,priceMarks,hidden:true,note})}</button>`;
   }
 
   function renderMarket() {
@@ -6248,7 +6245,7 @@ function createGalacticReach(options = {}) {
   // faces, with its price in the faces' form (3 of any one, per card).
   function trashPile(humanBuy) {
     const label=($('#open-trash')?.textContent||'Trash a card').replace('Trash a card','').trim();
-    if (!globalThis.document?.body?.classList?.contains('background-stars')) return `<button class="game-card upgrade-offer trash-pile pile-place ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${label?` ${label}`:''}${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="po-name">Trash pile</span><span class="po-text">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span><span class="po-foot" aria-hidden="true">${faceAnyPrice(3,'per card')}</span></button>`;
+    if (!globalThis.document?.body?.classList?.contains('background-stars')) return `<button class="game-card upgrade-offer trash-pile pile-place ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${label?` ${label}`:''}${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="po-face"><span class="po-name">Trash pile</span><span class="po-text">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span><span class="po-foot" aria-hidden="true">${faceAnyPrice(3,'per card')}</span></span></button>`;
     return `<button class="game-card upgrade-offer trash-pile ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="card-name">Trash pile</span><span class="card-effect">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span></button>`;
   }
   // Rules #capacity-module: the shared Capacity Module pile lies with the starter upgrades,

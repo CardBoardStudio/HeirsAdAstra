@@ -561,26 +561,34 @@
     currentShow.callouts.forEach((c, i) => {
       const r = pad(c.el.getBoundingClientRect(), 3), active = currentShow.together || i === activeCallout % currentShow.callouts.length;
       rings.push(`<rect class="gr-stage-ring${active ? ' active' : ''}" x="${r.left}" y="${r.top}" width="${r.width}" height="${r.height}" rx="8"></rect>`);
-      if (active) labels.push({ r, side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
+      if (active) labels.push({ r, market: !document.body.classList.contains('background-stars') && c.el.closest('#market-row, #upgrade-market, .relic-row'), side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
     });
     stage.querySelector('.gr-stage-rings').innerHTML = rings.join('');
     const layer = stage.querySelector('.gr-stage-labels');
     layer.innerHTML = labels.map(l => `<span class="gr-stage-label active" style="${labelStyle(l.r, l.side, W)}">${rich(l.label)}</span>`).join('');
-    // Labels shown together: one that would lie over an earlier label, the note or its arrow takes
-    // another side of its part, or failing that rises above it until it is clear. The same parts
-    // always give the same places.
-    if (currentShow.together) {
-      const taken = [coach, pointer?.hidden ? null : pointer].filter(Boolean).map(el => el.getBoundingClientRect());
-      const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      [...layer.children].forEach((span, i) => {
-        const { r, side } = labels[i];
-        const fits = ([place, lift]) => { span.style.cssText = labelStyle(r, place, W, lift); const b = span.getBoundingClientRect(); return b.left >= 0 && b.right <= W && b.top >= 0 && b.bottom <= H && !taken.some(t => over(b, t)); };
-        const tall = span.offsetHeight + 4;
-        const places = [side, ...['top', 'bottom', 'right', 'left'].filter(x => x !== side)].map(x => [x, 0]).concat([1, 2, 3, 4].map(k => ['top', k * tall]));
-        if (!places.some(fits)) span.style.cssText = labelStyle(r, side, W);
-        taken.push(span.getBoundingClientRect());
-      });
-    }
+    // Keep a label out of the note and the card faces it points to. If adjacent
+    // cards fill the space near the target, look around the whole market row.
+    const taken = [coach, pointer?.hidden ? null : pointer].filter(Boolean).map(el => el.getBoundingClientRect());
+    const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    [...layer.children].forEach((span, i) => {
+      const { r, side, market } = labels[i];
+      const row = market?.getBoundingClientRect();
+      const protectedPanels = market ? $$('#prestige-track, #resource-grid, #phase-stepper, #map-legend-corner').filter(shown) : [];
+      const blocked = market ? [...taken, ...[...market.querySelectorAll('.game-card'), ...protectedPanels]
+        .filter(shown).map(element => element.getBoundingClientRect())] : taken;
+      const fits = ([anchor, place, lift = 0]) => {
+        span.style.cssText = labelStyle(anchor, place, W, lift);
+        const b = span.getBoundingClientRect();
+        return b.left >= 0 && b.right <= W && b.top >= 0 && b.bottom <= H && !blocked.some(t => over(b, t));
+      };
+      const sides = [side, ...['top', 'bottom', 'right', 'left'].filter(other => other !== side)];
+      const tall = span.offsetHeight + 4;
+      const places = sides.map(place => [r, place]);
+      if (row) places.push(...sides.map(place => [row, place]));
+      else if (currentShow.together) places.push(...[1, 2, 3, 4].map(k => [r, 'top', k * tall]));
+      if ((row || currentShow.together) && !places.some(fits)) span.style.cssText = labelStyle(r, side, W);
+      taken.push(span.getBoundingClientRect());
+    });
     // Ghost drag: a dashed arrow from the card to where it goes, and a card gliding along it.
     const path = stage.querySelector('.gr-stage-path'), ghostEl = stage.querySelector('.gr-stage-ghost');
     const g = currentShow.ghost;

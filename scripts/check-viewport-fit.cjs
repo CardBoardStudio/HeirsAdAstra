@@ -313,6 +313,8 @@ const CASES = [
   { name: 'buy, upgrade chooser', save: buyState(chunks[0]), click: ['#market-tab', '[data-upgrade-offer="move"]'] },
   // A pointed-at upgrade rises over the market beside it, its pay chips still in reach.
   { name: 'buy, pointed-at upgrade', save: buyState(chunks[0]), hover: '#upgrade-market > [data-upgrade-offer="move"][data-upgrade-level="2"]' },
+  { name: 'buy, wrapped affordability tooltip', save: buyState(['clearingHouse'], { matter: 4, energy: 0, biomass: 4, data: 0 }), hover: '#market-row [data-buy-market]', expect: 'wrappedCardTooltip', guidanceOff: true, sizes: ['1280x720'] },
+  { name: 'buy, raised Trash pile', save: buyState(chunks[0]), hover: '[data-trash-pile]', expect: 'raisedTrash', guidanceOff: true, sizes: ['1280x720'] },
   { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'] },
   { name: 'buy, raised market card (bottom row)', save: buyState(chunks[2], { matter: 8, energy: 8, biomass: 8, data: 8 }), focus: '#market-row .game-card:not(:disabled)', focusLast: true },
   // Trade pulls out from the left edge; open, it may lie over the map's edge, like an opened comms card.
@@ -591,7 +593,7 @@ const MEASURE = `(() => {
     if (e.matches('.game-card:not(.face-card), .score-card, .resource-box')) for (const child of e.children) {
       const c = child.getBoundingClientRect();
       if (child.textContent.trim() && shown(child) && child.getAttribute('aria-hidden') !== 'true' && !getComputedStyle(child).clipPath.includes('inset(50%)') && c.height < 4) { problems.push('card line squeezed: ' + label(e) + ' (' + label(child) + ')'); break; }
-      if (c.height && !child.matches('.score-overview') && (c.top < r.top - 1 || c.bottom > r.bottom + 1)) { problems.push('card content escapes: ' + label(e) + ' (' + label(child) + ')'); break; }
+      if (c.height && !child.matches('.score-overview, .pile-place:is(:hover, :focus-visible) > .po-face') && (c.top < r.top - 1 || c.bottom > r.bottom + 1)) { problems.push('card content escapes: ' + label(e) + ' (' + label(child) + ')'); break; }
     }
   }
   // Every face shown keeps its parts in place, whole (rules #card-face), and a raised face stays in the window.
@@ -1121,6 +1123,21 @@ async function runCase(browser, origin, testCase, viewport) {
       })
       .map(label => 'wrong reading direction: ' + label.textContent)`));
   }
+  if (testCase.expect === 'wrappedCardTooltip') problems.push(...await browser.evaluate(`(() => {
+    const card = document.querySelector('#market-row [data-buy-market]');
+    const face = card.querySelector('.cf-sheet').getBoundingClientRect(), note = card.querySelector('.card-limit-note');
+    const text = note.getBoundingClientRect(), style = getComputedStyle(note);
+    return text.width && text.left >= face.left && text.right <= face.right &&
+      style.whiteSpace === 'normal' && note.clientHeight >= 2 * parseFloat(style.lineHeight) &&
+      note.scrollWidth <= note.clientWidth && !card.title ? [] : ['the affordability tooltip overflows the face'];
+  })()`));
+  if (testCase.expect === 'raisedTrash' && !await browser.evaluate(`(() => {
+    const slot = document.querySelector('[data-trash-pile]');
+    const face = slot.querySelector('.po-face'), rect = face.getBoundingClientRect();
+    return rect.width > slot.getBoundingClientRect().width * 1.2 &&
+      rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight &&
+      face.scrollHeight <= face.clientHeight + 1;
+  })()`)) problems.push('the Trash pile does not enlarge on hover');
   if (testCase.expect === 'tradeComms') problems.push(...await browser.evaluate(`(() => {
     const trade = document.querySelector('#open-trade'), comms = document.querySelector('#open-comms');
     return trade.textContent.includes('1 open') && comms.getBoundingClientRect().top > trade.getBoundingClientRect().bottom &&
@@ -1351,6 +1368,15 @@ async function runCase(browser, origin, testCase, viewport) {
     const seen = e => e && e.checkVisibility() && e.getBoundingClientRect().width > 1;
     if (!seen(track)) return ['the scoreboard is not shown'];
     const race = track.querySelector('.prestige-race'), line = race.querySelector('.prestige-line');
+    const clocks = [...track.querySelectorAll('.prestige-lane-name .turn-clock')];
+    const arrows = clocks.map(clock => getComputedStyle(clock, '::before'));
+    if (arrows.filter(arrow => arrow.visibility === 'visible').length !== 1 ||
+        arrows.some(arrow => arrow.content !== '"▶"' || arrow.flexBasis !== arrows[0].flexBasis)) problems.push('each row needs the same slot for the right-pointing turn arrow');
+    if (window.__fitMode === 'phone') {
+      const rows = [...track.querySelectorAll('.prestige-lane, .standings-cell')].map(row => row.getBoundingClientRect());
+      const bottom = document.querySelector('#hand-row').getBoundingClientRect().top;
+      if (rows.some(row => row.bottom > Math.min(bottom, track.getBoundingClientRect().bottom) - 1)) problems.push('the hand obscures a scoreboard row');
+    }
     const goal = race.querySelector('.prestige-track-goal');
     if (line.querySelector('.prestige-tick')) problems.push('the race shows score ticks');
     if ([...track.querySelectorAll('.score-sources .standings-faction')].some(header => getComputedStyle(header).clipPath === 'none')) problems.push('the source breakdown shows redundant faction markers');
