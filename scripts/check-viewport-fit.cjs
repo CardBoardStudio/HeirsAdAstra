@@ -1296,9 +1296,14 @@ async function runCase(browser, origin, testCase, viewport) {
     if (line.querySelector('.prestige-tick')) problems.push('the race shows score ticks');
     if ([...track.querySelectorAll('.score-sources .standings-faction')].some(header => getComputedStyle(header).clipPath === 'none')) problems.push('the source breakdown shows redundant faction markers');
     if (getComputedStyle(line, '::after').content !== 'none') problems.push('the final score mark uses a separate bar');
-    const {left: raceLeft, right: raceRight} = race.getBoundingClientRect(), goalBox = goal.getBoundingClientRect();
-    if (Math.abs((raceLeft + raceRight) / 2 - (goalBox.left + goalBox.right) / 2) > 2) problems.push('the goal is not centred over the race');
     const legend = document.querySelector('#map-legend-corner'), sources = track.querySelector('.score-sources');
+    if (race.contains(sources)) {
+      const goalBox = goal.getBoundingClientRect(), firstHead = sources.querySelector('.standings-head').getBoundingClientRect();
+      const left = Math.min(line.getBoundingClientRect().left, race.querySelector('.prestige-names').getBoundingClientRect().left);
+      const right = line.getBoundingClientRect().right;
+      if (Math.abs((left + right) / 2 - (goalBox.left + goalBox.right) / 2) > 2) problems.push('the goal is not centred over the left side of the tracker');
+      if (Math.abs((goalBox.top + goalBox.bottom) / 2 - (firstHead.top + firstHead.bottom) / 2) > 2) problems.push('the goal and source symbols should share a header row');
+    }
     // A sources' table inside the race's card (one-card layouts) is not a panel of its own.
     const panels = [race, ...(sources && !race.contains(sources) ? [sources] : [])];
     if (seen(legend) && panels.some(panel => Math.abs(panel.getBoundingClientRect().left - legend.getBoundingClientRect().left) > 1)) problems.push('the scoreboard panels are not aligned with the build legend');

@@ -711,8 +711,14 @@
     options.sort((x, y) => (x.cost + x.slide * 3) - (y.cost + y.slide * 3) || sides.indexOf(x.side) - sides.indexOf(y.side));
     // The note keeps its place while that place is about as good as the best: an invited card breathes
     // (it scales a little), and weighing each tick afresh would hop the note between two near-equal places.
-    const best = options.find(o => o.fits), score = o => o.cost + o.slide * 3;
-    const held = box.style.left && options.find(o => o.fits && o.side === box.dataset.side && Math.abs(o.left - parseFloat(box.style.left)) <= 8 && Math.abs(o.top - parseFloat(box.style.top)) <= 8);
+    // Discard sits beside the wider hand in Willem’s layout. Keep its note above
+    // the hand’s inspection area, so focusing a card leaves room to read it.
+    const besideHand = anchor.id === 'discard-button' && !document.body.classList.contains('background-stars') &&
+      matchMedia('(min-width: 600px) and (min-height: 600px) and (orientation: landscape)').matches;
+    const upper = besideHand && options.some(o => o.fits && o.top + height <= vh / 2);
+    const fits = o => o.fits && (!upper || o.top + height <= vh / 2);
+    const best = options.find(fits), score = o => o.cost + o.slide * 3;
+    const held = box.style.left && options.find(o => fits(o) && o.side === box.dataset.side && Math.abs(o.left - parseFloat(box.style.left)) <= 8 && Math.abs(o.top - parseFloat(box.style.top)) <= 8);
     const choice = (held && best && score(held) <= score(best) + 200 ? held : best) || { side: 'none', left: clampX(a.left), top: clampY(a.top - height - gap) };
     box.style.left = `${Math.round(choice.left)}px`;
     box.style.top = `${Math.round(choice.top)}px`;
