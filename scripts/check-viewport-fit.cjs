@@ -239,6 +239,8 @@ const longNames = byTier.flatMap(row => [...row].sort((a, b) => b.name.length - 
 // Each case: a save to load, then optional page actions before measuring.
 const CASES = [
   { name: 'operations, cumulative player clocks', save: {...operationsState(['move','construct','move','construct']),turnClock:{elapsedMs:[65000,125000,0,3601000],activeSeat:0,startedAt:Date.now()}}, expect:'turnClocks', devices:true },
+  { name: 'operations, expandable Symbol legend', save: operationsState(['move']), guidanceOff: true, expect: 'symbolDisclosure', sizes: ['1280x720'] },
+  { name: 'operations, Pass and Buy converts starters', save: operationsState(['move', 'construct', 'procurementHub']), click: ['#pass-button'], expect: 'passConvert', sizes: ['1280x720'] },
   { name: 'operations, later action controls', save: {...operationsState(['move', 'construct', 'probe']),operationsTurn:{playerId:0,used:1,limit:null,serial:1}}, devices:true },
   { name: 'operations, 5-card hand', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), devices: true },
   { name: 'operations, hand effect cues and Capacity Module art', save: operationsState(['capacityModule', 'procurementHub', 'exchangeProtocol', 'gravityScepter', 'probe', 'logisticsBriefing']), guidanceOff: true, expect: 'handCues', sizes: ['1280x720'] },
@@ -1049,6 +1051,8 @@ async function runCase(browser, origin, testCase, viewport) {
     if (faces.length !== 4) return ['the resource card is not shown: ' + faces.length + ' faces'];
     const colour = value => { const i = document.createElement('i'); i.style.color = value; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
     const red = colour('var(--red)'), gold = colour('var(--gold)');
+    const key = document.querySelector('#resource-grid > .dial-legend');
+    if (key?.querySelectorAll('.dial-swatch polygon').length !== 4 || key.getBoundingClientRect().bottom > Math.min(...faces.map(face => face.getBoundingClientRect().top)) + .5) problems.push('the four-item clock key must sit above the dials in the resource card');
     const expect = { energy: 'zero', data: 'mid', biomass: 'at its limit', matter: 'gain cut at the limit' };
     for (const face of faces) {
       const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate), beyond = Math.min(16, now + rate);
@@ -1074,7 +1078,7 @@ async function runCase(browser, origin, testCase, viewport) {
         const overflow = hex.classList.contains('dial-beyond');
         if (maskedHexes.includes('M' + hex.getAttribute('points') + 'Z') === overflow) problems.push(r + ': the guides must show through overflow only');
         if (overflow && (style(hex).fill !== 'none' || style(hex).strokeDasharray === 'none' ||
-          (gainHex && style(hex).strokeWidth !== style(gainHex).strokeWidth))) problems.push(r + ': the overflow hex needs a transparent fill and the same outline width as production');
+          (gainHex && Math.abs(parseFloat(style(hex).strokeWidth) / parseFloat(style(gainHex).strokeWidth) - 1.5) > .01))) problems.push(r + ': the overflow hex needs a transparent fill and a 50% wider outline than production');
       }
       // No golden pip: the limit is where the room ends, with no edge or glow of its own.
       if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');
@@ -1145,6 +1149,28 @@ async function runCase(browser, origin, testCase, viewport) {
     if (openHand.some((value, i) => Math.abs(value - closedHand[i]) > 1)) problems.push('opening the market shifted the hand');
     if (!await browser.evaluate(`document.querySelector('#market-row .cf-sheet').getBoundingClientRect().width >= 120`)) problems.push('the open market cards did not get larger');
   }
+  if (testCase.expect === 'symbolDisclosure') problems.push(...await browser.evaluate(`(async () => {
+    const key = document.querySelector('#map-legend-corner');
+    const disclosure = key?.querySelector('.legend-disclosure');
+    const button = disclosure?.querySelector('summary');
+    if (!button || button.textContent !== 'Symbol legend' || disclosure.open) return ['the Symbol legend button must start collapsed inside the building legend'];
+    const height = key.getBoundingClientRect().height;
+    const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    button.click();
+    await settle();
+    if (!disclosure.open || key.getBoundingClientRect().height < height + 10) return ['opening the Symbol legend did not expand the building legend'];
+    button.click();
+    await settle();
+    return !disclosure.open && Math.abs(key.getBoundingClientRect().height - height) < 1 ? [] : ['closing the Symbol legend did not restore the compact building legend'];
+  })()`));
+  if (testCase.expect === 'passConvert') problems.push(...await browser.evaluate(`(() => {
+    const state = JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)}));
+    const player = state?.players[0];
+    return state?.phase === 'buy' && player.resources.energy === 3 && player.resources.matter === 4 &&
+      player.hand.map(card => card.key).join() === 'procurementHub' &&
+      ['move', 'construct'].every(key => player.inPlay.some(card => card.key === key))
+      ? [] : ['Pass & buy did not convert both starters before opening Buy'];
+  })()`));
   if (testCase.expect === 'wrappedCardTooltip') problems.push(...await browser.evaluate(`(() => {
     const card = document.querySelector('#market-row button:has([data-art=clearingHouse])');
     const face = card.querySelector('.cf-sheet').getBoundingClientRect(), note = card.querySelector('.card-limit-note');

@@ -1111,7 +1111,7 @@ function createGalacticReach(options = {}) {
       turnStage: 'waiting', operationsTurn: null, log: [], winner: null,
       lastCombat: null, pendingCombat: null, pendingMove: null, pendingCombatReport: null, relicDeck, relicRow,
       tradeOffers: [], nextTradeOfferId: 1, pendingColonyBuild: null, pendingConstruct: null, pendingConsortium: null,
-      visibilityRevision: 4, rulesRevision: RULES_REVISION, ...(CHANNEL ? {devRules: RULES_ID} : {}),
+      visibilityRevision: 4, rulesRevision: RULES_REVISION, convertOnBuyPass: true, ...(CHANNEL ? {devRules: RULES_ID} : {}),
       victoryTarget: VICTORY_TARGET_CHOICES.includes(target) ? target : DEFAULT_VICTORY_TARGET
     };
     if (!headless) {
@@ -2233,6 +2233,9 @@ function createGalacticReach(options = {}) {
     if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== playerId || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium) return false;
     const player = state.players[playerId];
     if (!player || player.passed) return false;
+    if (state.convertOnBuyPass) {
+      for (const card of [...player.hand]) convertCard(playerId, card.id);
+    }
     if (playerId === ME) completeHumanTurn();
     if(state.chainedActions?.playerId===playerId)state.chainedActions=null;
     player.passed = true;
@@ -5297,7 +5300,14 @@ function createGalacticReach(options = {}) {
       + section('buildings', 'Buildings', rows(['colony', 'harvester', 'starbase']))
       + section('excavate', '', costRow('excavate', icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST));
     const resourceKey = `<div class="legend-section legend-resource-key" data-legend-section="resources" role="list" aria-label="Resources">${RESOURCES.map(resource => `<span class="legend-resource ${resource}" role="listitem" style="--resource:var(--${resource})">${resourceDot(resource, '', true)}<span>${RESOURCE_NAMES[resource]}</span></span>`).join('')}</div>`;
-    if (corner) corner.innerHTML = resourceKey + costList + `<span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
+    if (corner) {
+      const opened = corner.querySelector?.('.legend-disclosure')?.open;
+      corner.innerHTML = resourceKey + costList + `<details class="legend-disclosure"${opened ? ' open' : ''}><summary>Symbol legend</summary><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span></details>`;
+      corner.querySelector?.('.legend-disclosure')?.addEventListener('toggle', () => {
+        stackLeft();
+        fitMap();
+      });
+    }
     $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Units &amp; buildings</strong>${pieces.map(({ type, label, tip }) =>
       `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
@@ -5588,7 +5598,9 @@ function createGalacticReach(options = {}) {
   // Each face is a tap and drag target for a bank trade (setupMatTrades) when the seat is yours.
   function resourceCard(player, limits, production, mine) {
     const size = dialSize();
-    return RESOURCES.map(resource => {
+    const legend = [['now', 'Stored'], ['room', 'Room left'], ['gain', 'Next gain'], ['beyond', 'Overflow']];
+    const key = `<div class="dial-legend" role="group" aria-label="Resource clock key">${legend.map(([kind, label]) => `<span><svg class="dial-swatch" viewBox="0 0 24 24" aria-hidden="true"><polygon class="dial-${kind}" points="12,2 21,7 21,17 12,22 3,17 3,7"/></svg>${label}</span>`).join('')}</div>`;
+    return key + RESOURCES.map(resource => {
       const have = player.resources[resource], cap = limits[resource], next = production[resource];
       const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
       const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
@@ -6670,7 +6682,7 @@ function createGalacticReach(options = {}) {
   function openExchangeResource(cardId) {
     const card=state.players[ME].hand.find(c=>c.id===cardId);
     if(!canPlayExchange(ME,cardId))return false;
-    $('#exchange-resource-options').innerHTML=RESOURCES.map(r=>`<button type="button" class="button" data-exchange-resource="${r}">Give 2 ${RESOURCE_NAMES[r]} for 1 other</button>`).join('');
+    $('#exchange-resource-options').innerHTML=RESOURCES.map(r=>`<button type="button" class="button" data-exchange-resource="${r}"><span>Give 2 ${RESOURCE_NAMES[r]} for 1 other</span><span class="exchange-resource-icons" aria-hidden="true">${resourceDot(r)}${resourceDot(r)} <b>→ ?</b></span></button>`).join('');
     $$('[data-exchange-resource]').forEach(button=>button.addEventListener('click',()=>{const resource=button.dataset.exchangeResource;$('#exchange-resource-dialog').close();resolveHumanSpecial(card,ALL_CARDS[card.key],ME,resource);}));
     $('#exchange-resource-dialog').showModal();return true;
   }
@@ -7771,7 +7783,7 @@ function createGalacticReach(options = {}) {
       if (h) top += h + (globalThis.document?.body?.classList?.contains('background-stars') ? (sel === '#prestige-track' ? 36 : 16) : 8);
     }
     const root = document.documentElement, legend = $('#map-legend-corner'), last = $(stack.at(-1));
-    legend?.setAttribute('aria-hidden', String(!maxUI));
+    legend?.setAttribute('aria-hidden', String(!landscape));
     const bankButtons = maxUI && landscape ? $('#max-bank-nav')?.getBoundingClientRect?.() : null;
     if (bankButtons?.height) root.style.setProperty('--max-bank-stack-h', `${Math.ceil(bankButtons.height / zoom) + 18}px`);
     else root.style.removeProperty('--max-bank-stack-h');
@@ -7800,8 +7812,7 @@ function createGalacticReach(options = {}) {
     const corner = atFoot ? counts?.getBoundingClientRect?.() : null;
     const floor = corner?.height ? Math.min(piles, corner.top) : piles;
     // When the stack and the map key cannot both fit above your piles and hand, tighten the column
-    // once (the latest comms entry only) and stack again; a second step drops the icon list from
-    // the key (the Map key button lists them). At most two steps, whatever the class list reports.
+    // and stack again. At most two steps, whatever the class list reports.
     // This is decided before the places below are written: each write restyles the whole table.
     const step = ['left-tight', 'left-tighter'].find(name => !root.classList.contains(name));
     const stackEnd = last?.getBoundingClientRect?.(), keyNow = legend?.getBoundingClientRect?.();

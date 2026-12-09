@@ -739,6 +739,8 @@ pub struct Report {
 #[derive(Clone, Debug)]
 pub struct Game {
     pub rules: Ruleset,
+    /// Whether passing into Buy converts remaining starters. Earlier saves keep their rule.
+    pub convert_on_buy_pass: bool,
     pub players: Vec<Player>,
     pub sites: BTreeMap<Hex, Site>,
     pub clusters: Vec<Cluster>,
@@ -797,6 +799,7 @@ impl Game {
         let target = rules.numbers.victory_target;
         Self {
             rules,
+            convert_on_buy_pass: true,
             players: vec![player; players],
             sites: BTreeMap::new(),
             clusters: vec![],
@@ -2045,6 +2048,14 @@ impl Game {
         let player = &mut self.players[seat];
         let card = take_card(player, id);
         player.in_play.push(card);
+    }
+
+    /// Moves a level I starter into play and collects its conversion yield.
+    pub fn convert_card(&mut self, seat: Seat, id: &str, resource: Resource) {
+        self.into_play(seat, id);
+        let mut gain = Resources::FREE;
+        *gain.get_mut(resource) = self.n().conversion_yield;
+        self.collect(seat, gain);
     }
 
     /// The seat pays `price`.

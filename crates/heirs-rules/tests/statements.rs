@@ -1210,6 +1210,9 @@ fn each_round_begins_with_production_from_hexes_harvesters_and_ships() {
     place(&mut game, FAR, 0, FLEET);
     place(&mut game, CENTER, 1, FLEET);
 
+    for player in &mut game.players {
+        player.hand.clear();
+    }
     end_round(&mut game);
     assert_eq!(game.round.phase, Phase::Operations);
     let matter = n.harvester_yield + n.hex_yield + n.ship_yield;
@@ -2676,6 +2679,7 @@ fn ties_go_to_the_most_colonies_then_stored_resources_then_the_earliest_seat() {
                 n.victory_target + 2 * n.colony_prestige - colonies[seat] * n.colony_prestige;
             player.limits = Resources::each(15);
             player.resources = Resources::FREE.data(stored[seat]);
+            player.hand.clear();
         }
         finish_round(&mut game);
         assert_eq!(game.prestige(0), game.prestige(1));
@@ -2738,7 +2742,7 @@ fn buying_table(decks: [(Row, &[(DesignKind, &str)]); 3]) -> Game {
         game.market.decks.insert(row, deck);
     }
     game.run(StepKind::Market);
-    give(&mut game, 0, CommandKind::Pass);
+    game.start_buy(0);
     game
 }
 
@@ -3075,13 +3079,13 @@ fn starters_are_upgraded_on_the_buy_turn_for_any_one_resource() {
     assert_eq!(
         offered,
         [
+            upgrade("move-2", Resource::Data),
             upgrade("construct-1", Resource::Energy),
             upgrade("construct-1", Resource::Data),
             upgrade("move-1", Resource::Energy),
             upgrade("move-1", Resource::Data),
-            upgrade("move-2", Resource::Data),
         ],
-        "level I in hand for either, level II in the discard for Data only, level III never"
+        "level I converted into play for either, level II in the discard for Data only, level III never"
     );
     deal(&mut game, 0, upgrade("move-1", Resource::Energy));
     assert_eq!(game.players[0].resources.energy, 0);
@@ -3090,6 +3094,7 @@ fn starters_are_upgraded_on_the_buy_turn_for_any_one_resource() {
             .hand
             .iter()
             .chain(&game.players[0].discard)
+            .chain(&game.players[0].in_play)
             .find(|h| h.id == id)
             .unwrap()
             .card
@@ -3137,14 +3142,7 @@ fn trashing_takes_only_cards_held_when_the_buy_turn_began() {
     give(&mut game, 0, CommandKind::Pass);
     game.players[0].resources = Resources::FREE.matter(10).data(10);
     game.players[0].limits = Resources::each(n.max_limit);
-    // Converting during Buy puts a card into play, and buying gains one.
-    deal(
-        &mut game,
-        0,
-        Choice::Convert {
-            card: "construct-1".into(),
-        },
-    );
+    // The starter converted before Buy is in play when Buy begins.
     deal(
         &mut game,
         0,
@@ -3164,7 +3162,16 @@ fn trashing_takes_only_cards_held_when_the_buy_turn_began() {
         .collect();
     assert_eq!(
         trashable,
-        BTreeSet::from(["colonize-1", "move-1", "monument-1", "move-2"].map(String::from)),
+        BTreeSet::from(
+            [
+                "colonize-1",
+                "construct-1",
+                "move-1",
+                "monument-1",
+                "move-2"
+            ]
+            .map(String::from)
+        ),
         "the hand, discard and play at the start of Buy, still there"
     );
     let matter = game.players[0].resources.matter;
@@ -3255,7 +3262,7 @@ fn you_may_discard_resources_on_your_own_turn() {
     give(&mut game, 0, CommandKind::Pass);
     assert_eq!(
         deals(&game, 0, DecisionKind::DiscardResources),
-        [discard(Resource::Data, 1)]
+        [discard(Resource::Matter, 1), discard(Resource::Data, 1)]
     );
     let mut game = moving_table();
     game.players[0].resources = Resources::FREE.energy(1);

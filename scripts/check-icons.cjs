@@ -132,6 +132,7 @@ const SYMBOL_BUTTONS = [
   [/corner-button/, 'a card corner: the card\'s order or conversion (rules #card-corners)'],
   [/class="game-card\b/, 'a card: its corners, price and text'],
   [/data-consortium-gain=/, 'a choice of resource to gain'],
+  [/data-exchange-resource=/, 'the two matching resources offered at the card’s 2:1 bank rate'],
   [/bank-resource-button/, 'a resource to give or take at the bank'],
   [/data-card-bank="relics"/, 'the Relics card bank (relics are excavated: Excavate)'],
   [/data-mat-units=/, 'combat pieces: inspect that ship type or Shipyard and its exact hull (rules #combat-table)'],

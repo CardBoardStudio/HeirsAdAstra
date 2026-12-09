@@ -88,7 +88,7 @@
   background: radial-gradient(circle at var(--cf-mx, 28%) var(--cf-my, 0%), #ffffff40, #ffffff00 48%); mix-blend-mode: soft-light; opacity: .55; }
 .game-card.face-card.cf-tilting .cf-sheet::after { opacity: 1; }
 body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-card.unavailable { filter: none !important; }
-body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-card.unavailable .cf-art { filter: saturate(.6) brightness(.85); }
+body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-card.unavailable :is(.cf-art, .cf-backdrop, .cf-frame) { filter: saturate(.3) brightness(.85); }
 .game-card.face-card:focus-visible { outline: none; }
 .game-card.face-card:focus-visible .cf-sheet { outline: 3px solid var(--cyan); outline-offset: 2px; }
 .game-card.face-card .cf-sheet > .card-limit-note {
@@ -205,7 +205,10 @@ body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :
 /* Choosing a relic (Excavate): each relic's face over its Choose button, never under it. */
 .relic-row > div:has(> .game-card.face-card) { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 .relic-row > div:has(> .button) > .game-card.face-card { flex: 1 1 0; height: auto !important; min-height: 0; }
-.relic-row > div > .game-card.face-card + .button { flex: none; position: static !important; margin: 0 !important; }
+.relic-row > div > .game-card.face-card + .button {
+  flex: none; position: static !important; margin: 0 !important;
+  width: 100%; min-height: 32px !important; padding: 4px 6px !important;
+}
 
 /* ==== The Upgrades column (rules #buy), in the market like its other cards: the upgrades and the
    Capacity Module are faces. An upgrade's price is N of any one resource: one disc of all four
