@@ -283,7 +283,7 @@ body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :
 /* On new Willem hands, the order is on the right and Convert or Probe is on
    the left. A tight resting fan keeps the two tabs stacked until raised. */
 body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > :is(.card-symbols, .card-footer) {
-  position: absolute !important; top: 0; z-index: 2; margin: 0 !important;
+  position: absolute !important; grid-area: auto !important; top: 0; z-index: 2; margin: 0 !important;
 }
 body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > .card-symbols {
   left: auto !important; right: 0 !important;

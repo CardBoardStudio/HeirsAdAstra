@@ -3140,7 +3140,7 @@ body:not(.background-stars) { --map-start: centre; }
   /* The Capacity Module's "1 + N stored" lies at the card's foot. */
   .upgrade-group #upgrade-market > .capacity-offer .card-footer > small { display: block !important; position: absolute; left: 7px; bottom: 4px; font-size: 9.5px; color: var(--ink); opacity: .8; }
   /* Hand cards: the conversion value in the top-left box; upgraded starters show none. */
-  #hand-row .card-footer:not(:has(.resource-dots)) { display: none !important; }
+  #hand-row .card-footer:not(.order-corner, :has(.resource-dots)) { display: none !important; }
   #hand-row .card-footer small { display: none !important; }
   #hand-row .game-card .card-footer {
     justify-self: start !important; align-self: start !important; margin: -6px 0 0 -8px !important; padding: 3px 6px 3px 7px !important;
