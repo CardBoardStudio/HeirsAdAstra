@@ -1439,6 +1439,16 @@ body.background-stars .board-stage.map-zoomed .max-resource-legend {
 .territory-edge line.outer { display:inline; }
 .territory-edge .territory-casing { stroke:#07101a; stroke-width:24; }
 .territory-edge .territory-line { stroke:var(--territory); stroke-width:15; filter:drop-shadow(0 0 3px var(--territory)); }
+/* Build selection pulses the perimeter of each eligible world. Legal individual
+   hexes still receive the same clicks and drops as in other orders. */
+body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-edge { display: block; }
+body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-line {
+  stroke: var(--gold); filter: none; animation: build-perimeter 1.2s ease-in-out infinite;
+}
+@keyframes build-perimeter { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-line { animation: none; }
+}
 /* Buildings are bare glyphs in their owner's colour (no disc, no ring), so the hex's resource
    colour shows around and under them; a thin dark outline keeps them readable on every terrain. */
 .hex .hex-pieces .hex-buildings.owned .board-icon { aspect-ratio:1; width:auto; max-height:100%; background:none; box-shadow:none; color:var(--building-owner); filter:none; }
@@ -4582,8 +4592,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 .resource-dial .dial-gain { fill: none; stroke: var(--resource); stroke-width: 1.4; }
 .resource-dial .dial-room { fill: #7994bd66; }
 .resource-dial .dial-beyond { fill: none; stroke: var(--resource); stroke-width: 1.4; stroke-dasharray: 2 1.6; opacity: .4; }
-.resource-dial .dial-numeral { fill: #ece6d4; font: 800 11.5px/1 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; text-anchor: middle; dominant-baseline: central; }
-.resource-dial .dial-numeral.dial-past { fill: #ffffff3d; }
+.resource-dial .dial-track { fill: none; stroke: #8da8c16e; stroke-width: .8; }
 .resource-dial .dial-name { fill: var(--resource); font: 800 9px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }
 #resource-grid .resource-face > .dial-name {
   grid-area: 1 / 1; color: var(--resource); writing-mode: vertical-rl; rotate: 180deg;
@@ -4646,10 +4655,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
       calc(var(--resource-tracker-width) + var(--hand-gap) + 14px));
     margin: 0 var(--hand-side) !important;
   }
-  /* The whole-card sheet takes the table's right side: the hand then lies in the room left of it,
-     its fan centred there, so a raised card never covers it. */
-  /* (The sheet's tabs hang 30px off its left edge.) */
-  :root.market-drawer.market-full body:not(.background-stars) #hand-row { margin-right: max(var(--hand-side), calc(var(--sheet-w, 0px) + var(--sheet-right, 0px) + 30px + 14px)) !important; }
+
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   /* An upright table: the four faces in one line at the top of the comms row, across its two
@@ -4931,7 +4937,7 @@ body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { f
     overflow: visible !important; clip-path: none !important; opacity: 1 !important; display: flex !important; flex-direction: row !important; gap: 4px;
   }
   body:not(.background-stars) #hand-row > .game-card.unit-card:not(:hover):not(:focus-within) > .card-buttons .button { flex: 1 1 0; min-width: 0; min-height: 30px; padding: 2px 5px; font-size: 12.5px; line-height: 1.05; white-space: normal; }
-  body:not(.background-stars) #hand-row > .game-card.unit-card:not(.has-symbols):is(:hover, :focus-within) > .card-buttons { order: -1; }
+  body:not(.background-stars) #hand-row > .game-card.unit-card.unit-text-order:is(:hover, :focus-within) > .card-buttons { order: -1; }
   body:not(.background-stars) #hand-row > .game-card.unit-card:is(:hover, :focus-within) > .unit-name { display: none; }
 }
 /* Phones: the resting tile keeps the tag, smaller; the opened card's buttons start at its top. */
@@ -4952,6 +4958,11 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 #context-actions .commission-unit { display: flex; align-items: center; gap: 8px; }
 #context-actions .commission-unit > span:first-of-type { margin-right: auto; font-weight: 800; }
 #context-actions .commission-unit > .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* A non-interactive cue needs contrast over both light and dark card art. */
+body:not(.background-stars) #hand-row > .face-card > .card-symbols:not(.corner-button) {
+  background: #f0e4c8; color: #243245; border-radius: 4px;
+}
 
 /* Willem's Comms feed opens from the left edge, beside Trade. */
 #open-comms { display: none; }

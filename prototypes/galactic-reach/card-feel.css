@@ -139,3 +139,12 @@
    syncPlaysHere). */
 #hand-row > .game-card:is(.cf-aiming, .cf-plays-here) {--cf-lift: -14px; --cf-ring: 0 0 0 2.5px #f2d488, 0 0 18px #f2d488aa; }
 .cf-aim-active .hex:not(.cf-drop-target)::before { filter: brightness(.55) saturate(.6); }
+
+/* Willem’s Construct targets keep their terrain colour during aim and drag. */
+body:has(.cf-build-world):is(.cf-aim-active, .cf-drag-active) .hex:not(.cf-drop-target)::before { filter: none; }
+body:not(.background-stars) .hex.cf-build-world.cf-drop-target {
+  background: var(--owner); animation: none; filter: none;
+}
+body:not(.background-stars) .hex.cf-build-world.cf-drop-target::before {
+  background: var(--hex-fill); animation: none;
+}
