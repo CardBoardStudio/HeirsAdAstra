@@ -104,9 +104,13 @@
     });
     // Beyond the fan's room (neighbours overlap, or a card's corners are wider than the card), each
     // card stacks its symbols in the strip that shows.
-    const cramped = card => { const sym = card.querySelector(':scope > .card-symbols'), foot = card.querySelector(':scope > .card-footer');
-      return (Boolean(sym) && sym.offsetLeft + sym.offsetWidth > (foot?.offsetWidth ? foot.offsetLeft : card.clientWidth) + 1)
-        || (Boolean(foot?.offsetWidth) && foot.offsetLeft + foot.offsetWidth > card.clientWidth + 1); };
+    const cramped = card => {
+      const rightOrder = card.classList.contains('right-order');
+      const left = card.querySelector(rightOrder ? ':scope > .card-footer' : ':scope > .card-symbols');
+      const right = card.querySelector(rightOrder ? ':scope > .card-symbols' : ':scope > .card-footer');
+      return (Boolean(left?.offsetWidth) && left.offsetLeft + left.offsetWidth > (right?.offsetWidth ? right.offsetLeft : card.clientWidth) + 1)
+        || (Boolean(right?.offsetWidth) && right.offsetLeft + right.offsetWidth > card.clientWidth + 1);
+    };
     row.classList.toggle('fan-tight', step < 0 || cards.some(card => !raisedNow(card) && cramped(card)));
     placeSlots();
   }

@@ -638,6 +638,7 @@ function createGalacticReach(options = {}) {
     limit: vocabIcon('limit', 'limit'),
     trade: vocabIcon('trade'),
     excavate: vocabIcon('excavate'),
+    probe: vocabIcon('explorer'),
   };
   const VOCAB_LABELS = [['prestige','Prestige'],['draw','Draw a card'],['move','Move'],['hit','Hit'],['miss','Miss'],['limit','Limit'],['colonize','Colonize'],['build','Build']];
   const COUNT_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5 };
@@ -5557,8 +5558,7 @@ function createGalacticReach(options = {}) {
   let matPick = null;
 
   // The resource card (rulebook #player-mat): one clock face per resource. A ring of DIAL_SCALE small
-  // hexes, the most any limit may reach, counts clockwise like a clock's hours: 1 just past twelve
-  // o'clock and DIAL_SCALE at the top. A fine circle runs through their centres. Filled hexes are the
+  // hexes, the most any limit may reach, counts clockwise from 1 at twelve o'clock. A fine circle runs through their centres. Filled hexes are the
   // stock; outlined ones are next round's production up to the limit; faint ones are the room left,
   // so the limit is where they end. Past the limit there are no hexes, since nothing can be stored
   // there, except production that would pass it: it keeps going round, dimmed, because that much
@@ -5569,20 +5569,21 @@ function createGalacticReach(options = {}) {
   const DIAL_HEX = 6.72; // corner radius, shared by all clock positions
   let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
   const dialSize = () => cardSymbol + 2 * DIAL_BAND;
-  function resourceDial(have, cap, rate, size) {
+  function resourceDial(resource, have, cap, rate, size) {
     const c = size / 2, gain = Math.min(cap, have + rate), beyond = Math.min(DIAL_SCALE, have + rate), f = n => +n.toFixed(2);
-    const at = (radius, v) => { const a = (2 * v / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
+    const at = (radius, v) => { const a = (2 * (v - 1) / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
     const radius = c - 8;
-    let hexes = '';
+    let hexes = '', holes = '';
     for (let v = 1; v <= Math.max(have, cap, beyond); v++) {
       const [x, y] = at(radius, v);
       const points = [0, 1, 2, 3, 4, 5].map(k => { const a = (k / 3 - 0.5) * Math.PI; return `${f(x + DIAL_HEX * Math.cos(a))},${f(y + DIAL_HEX * Math.sin(a))}`; }).join(' ');
       const part = v <= have ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond';
       // Named ends, for guidance callouts: the last stock hex, the last gained hex and the limit.
       const names = [v === have && 'now', v > have && v === gain && 'gain', v === cap && 'limit'].filter(Boolean).join(' ');
+      holes += `M${points}Z`;
       hexes += `<polygon class="dial-${part}"${names ? ` data-dial="${names}"` : ''} points="${points}"/>`;
     }
-    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false"><circle class="dial-track" cx="${c}" cy="${c}" r="${radius}"/>${hexes}</svg>`;
+    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false"><defs><mask id="dial-guide-${resource}"><rect width="${size}" height="${size}" fill="#fff"/><path d="${holes}" fill="#000"/></mask></defs><g mask="url(#dial-guide-${resource})"><circle class="dial-track" cx="${c}" cy="${c}" r="${radius}"/><path class="dial-crosshair" d="M8 ${c}H${size - 8}M${c} 8V${size - 8}"/></g>${hexes}</svg>`;
   }
   // Each face is a tap and drag target for a bank trade (setupMatTrades) when the seat is yours.
   function resourceCard(player, limits, production, mine) {
@@ -5592,7 +5593,7 @@ function createGalacticReach(options = {}) {
       const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
       const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
       const trade = mine ? `<button type="button" class="resource-face-trade" data-mat-trade="${resource}" aria-label="${label}. Trade ${bankTradeRate(ME,resource)} ${RESOURCE_NAMES[resource]} with the bank: choose this, then the resource to receive, or Discard"></button>` : '';
-      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}"><span class="dial-name" aria-hidden="true">${RESOURCE_NAMES[resource]}</span>${resourceDial(have, cap, next, size)}${resourceDot(resource, '', true)}${trade}</article>`;
+      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}"><span class="dial-name" aria-hidden="true">${RESOURCE_NAMES[resource]}</span>${resourceDial(resource, have, cap, next, size)}${resourceDot(resource, '', true)}${trade}</article>`;
     }).join('');
   }
   // A face's symbol is at least as tall as a board hex, rounded up to a whole pixel, and the face
@@ -5978,35 +5979,37 @@ function createGalacticReach(options = {}) {
     const isSelectedOrder=canOrder&&state.actionCardId===card.id&&Boolean(state.actionMode);
     const canBuyEffect=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&definition.buyEffect;
     const canTrash=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&card.id&&trashEligible(state.players[ME],card,'hand');
-    // The corners are the card's two actions (rules #card-corners): its effect symbols use the
-    // order, its conversion symbol converts. Text-only actions keep their original buttons.
-    const printedParts=cardEffectParts(definition,card);
-    const parts=location==='hand' ? handEffectParts(definition,card) : printedParts;
-    const effectLabel=esc(cardEffectLabel(parts));
-    const iconOrder=canOrder&&printedParts.length>0&&!buyExchange&&card.key!=='probe';
-    const orderPressed=isSelectedOrder&&state.actionMode!=='excavate';
-    // A hand card's corner whose action is not open right now (a rival's turn, another phase or
-    // stage) is the same tab, disabled, so the card still shows what it does. A corner with no
-    // action at all (battle and Buy cards, Probe / Excavate's empty corner, an upgraded starter's
-    // missing conversion) has no tab.
-    const orderTab=location==='hand'&&printedParts.length>0&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&card.key!=='probe';
-    const effectCorner=!parts.length?'':iconOrder?`<button type="button" class="card-symbols corner-button${orderPressed?' pressed':''}" style="--glyphs:${cornerGlyphs(parts)}" data-order-card="${card.id}" aria-pressed="${orderPressed}" aria-label="${orderPressed?'Cancel order':'Use order'}: ${effectLabel}" title="${orderPressed?'Cancel order':'Use order'}: ${effectLabel}">${cardSymbolGroups(parts)}${cornerLabel(orderPressed?'Cancel order':'Use order')}</button>`
-      :orderTab?`<button type="button" class="card-symbols corner-button" style="--glyphs:${cornerGlyphs(parts)}" disabled aria-label="Use order: ${effectLabel} (not now)" title="Use order: ${effectLabel} (not now)">${cardSymbolGroups(parts)}${cornerLabel('Use order')}</button>`:cardSymbols(definition,card,parts);
+    // The order uses the right tab. Probe / Excavate has a separate left Probe
+    // tab where other cards normally show their conversion.
+    const inHand=location==='hand', probe=card.key==='probe';
+    const parts=inHand ? handEffectParts(definition,card) : cardEffectParts(definition,card);
+    const effectLabel=cardEffectLabel(parts);
+    const orderTab=inHand && !definition.battleRelic && !definition.reaction && (definition.order || definition.buyEffect);
+    const orderCorner=(side, words, label, symbols, enabled, mode='')=>{
+      const pressed=isSelectedOrder && (!mode || mode===state.actionMode);
+      const action=definition.buyEffect ? `data-buy-effect="${card.id}"` : `data-order-card="${card.id}"${mode ? ` data-order-mode="${mode}"` : ''}`;
+      const caption=pressed ? (mode ? `Cancel ${words}` : 'Cancel order') : words;
+      const hint=esc(`${caption}: ${label}${enabled ? '' : ' (not now)'}`);
+      return `<button type="button" class="${side==='right'?'card-symbols':'card-footer'} corner-button order-corner${pressed?' pressed':''}" style="--glyphs:${cornerGlyphs(symbols)}" ${enabled?action:'disabled'} aria-pressed="${pressed}" aria-label="${hint}" title="${hint}">${cardSymbolGroups(symbols)}${cornerLabel(caption)}</button>`;
+    };
+    const effectCorner=!orderTab ? cardSymbols(definition,card,parts) : probe
+      ? orderCorner('right','Excavate','Excavate a relic',parts,canOrder,'excavate')
+      : orderCorner('right',definition.buyEffect?'Use in Buy':buyExchange?'Use 2:1':card.key==='excavate'?'Excavate':'Use order',effectLabel,parts,canOrder||canBuyEffect);
     const gain=canConvertCard(card)?conversionGain(card):null, gainText=gain?RESOURCES.filter(r=>gain[r]).map(r=>`${gain[r]} ${RESOURCE_NAMES[r]}`).join(', '):'';
     const gainTab=gain?RESOURCES.filter(r=>gain[r]).map(r=>` tab-${r}`).join(''):'';
-    const convertCorner=!gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`
-      :location==='hand'?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (not now)" title="Convert to ${gainText} (not now)">${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
-    const textButtons=location!=='hand'?'':`${canOrder&&!iconOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyExchange?'Use 2:1':card.key==='probe'?'Probe':card.key==='excavate'?'Excavate':'Use order'}</button>`:''}${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canOrder&&card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
+    const convertCorner=probe&&inHand ? orderCorner('left','Probe','Locate a relic',[{key:'probe',count:1}],canOrder,'probe')
+      : !gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`
+      :inHand?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (not now)" title="Convert to ${gainText} (not now)">${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
+    const textButtons=!inHand?'':`${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
     // A resting card shows its art and effect cue. Raising it reveals its full face.
     const name=`${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}`;
     const said=`${definition.text}${card.upgraded?` ${starterLevel(card)===3?'III':'II'}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:''}`;
-    const inHand=location==='hand';
     // A unit's card (Colonize for a Settler, Probe / Excavate and Excavate for an Explorer) names its
     // unit in the hand, with the unit's symbol, and keeps its order buttons on top, where a resting
     // card shows them (rules #card-corners): otherwise such a card shows little or nothing.
     const unit=inHand?UNIT_CARDS[card.key]:null;
     const unitName=unit?`<span class="unit-name" aria-hidden="true">${boardGlyph(unit,false)}<b>${SHIP_STATS[unit].name}</b></span>`:'';
-    return `<article class="game-card face-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}${parts.length?' has-symbols':''}${gain?' has-corner-dots':''}${textButtons?' has-buttons':''}${unit?' unit-card':''}${unit&&!printedParts.length?' unit-text-order':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${inHand&&definition.order?` data-order="${definition.order}"`:''}${unit?` data-unit="${unit}"`:''}>${inHand?effectCorner+convertCorner:''}${unitName}<span class="card-name sr-only">${name}${unit?` (${SHIP_STATS[unit].name})`:''}</span><span class="card-said sr-only">${esc(said)}</span>${cardFace(definition,card,{hidden:true})}${textButtons?`<div class="card-buttons">${textButtons}</div>`:''}</article>`;
+    return `<article class="game-card face-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}${parts.length?' has-symbols':''}${gain?' has-corner-dots':''}${textButtons?' has-buttons':''}${unit?' unit-card':''}${inHand?' right-order':''}${probe&&inHand?' probe-card':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${inHand&&definition.order?` data-order="${definition.order}"`:''}${unit?` data-unit="${unit}"`:''}>${inHand?convertCorner+effectCorner:''}${unitName}<span class="card-name sr-only">${name}${unit?` (${SHIP_STATS[unit].name})`:''}</span><span class="card-said sr-only">${esc(said)}</span>${cardFace(definition,card,{hidden:true})}${textButtons?`<div class="card-buttons">${textButtons}</div>`:''}</article>`;
 
   }
 
@@ -7317,11 +7320,12 @@ function createGalacticReach(options = {}) {
     const handle = $('#market-handle'), relics = $('#relics-handle');
     if (!handle?.addEventListener || !relics?.addEventListener || typeof document === 'undefined') return;
     handle.addEventListener('click', () => chooseMarketView(marketShown === 'full' ? 'closed' : 'full'));
+    $('#market-quick-close')?.addEventListener('click', () => { chooseMarketView('closed'); handle.focus?.(); });
     relics.addEventListener('click', () => chooseMarketView(marketShown === 'relics' ? 'closed' : 'relics'));
     // Escape from inside the open market (or on its handles) closes it and returns to the handle.
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !marketShown || marketShown === 'closed' || document.querySelector?.('dialog[open]')) return;
-      if (!event.target?.closest?.('#relics-panel, #market-panel, #upgrade-group, #market-handles')) return;
+      if (!event.target?.closest?.('#relics-panel, #market-panel, #upgrade-group, #market-handles, #market-quick-close')) return;
       const opener = marketShown === 'relics' ? relics : handle;
       chooseMarketView('closed'); opener.focus?.();
     });
@@ -7686,16 +7690,15 @@ function createGalacticReach(options = {}) {
     root.style.setProperty('--card-h', `${cardH}px`);
     root.style.setProperty('--card-w', `${cardW}px`);
     root.style.setProperty('--supply-w', drawer ? '0px' : `${cardW * 3 + CARD_GAP * 2}px`);
-    if (sheet) fitMarketSheet(box.width / zoom, root.classList.contains('market-full') ? height + front : height);
+    if (sheet) fitMarketSheet(box.width / zoom, height + front);
   }
   // The whole-card sheet: the market's three rows of three cards in real card proportions (63:88)
   // as tall as the column allows, the Upgrades in two columns beside them; on a narrower table the
   // cards shrink so the sheet leaves the left-hand column and a strip of the map uncovered.
   // The sheet is just as wide as its cards (--sheet-w), at the table's right edge, so the cards
-  // use all of it. The strip of map it leaves is wide enough for a guidance note unless that would shrink the cards below SHEET_CARD_MIN units; then the note
-  // can use the clear strip beside the lower left column.
+  // use all of it. Notes can use the clear strip beside the lower left column.
   // SHEET_TIER: the column left of the market's rows for each tier's name (Expensive, Moderate, Cheap).
-  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 18, SHEET_CARD_MIN = 128;
+  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 18;
   function fitMarketSheet(tableW, height) {
     const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
     const left = parseFloat(style.getPropertyValue('--left-w')) || 250, side = parseFloat(style.paddingRight) || 16, gapX = parseFloat(style.columnGap) || 14;
@@ -7710,9 +7713,7 @@ function createGalacticReach(options = {}) {
     root.style.setProperty('--sheet-right', `${reserve}px`);
     const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
     let cardH = Math.floor((height - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
-    const noteRoom = root.classList.contains('market-full') ? 0 : 350;
-    const withNote = Math.floor((room - noteRoom / zoom - frame) / 5), widest = Math.floor((room - frame) / 5);
-    const fitW = Math.min(cardW, widest, Math.max(withNote, SHEET_CARD_MIN));
+    const fitW = Math.min(cardW, Math.floor((room - frame) / 5));
     if (fitW < cardW) { cardW = fitW; cardH = Math.floor(cardW * 88 / 63); }
     const strip = (room - 5 * cardW - frame) * zoom;
     root.style.setProperty('--sheet-note-w', `${Math.max(174, Math.min(320, Math.floor(strip - 24)))}px`);

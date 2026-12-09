@@ -14,7 +14,7 @@
    .market-full, .market-relics; .market-in and .market-out run the one movement in or out,
    .market-moving lasts until it has settled. Without .market-drawer (Max's table, retained
    engines) nothing here applies. ==== */
-.market-handles[hidden], .market-sheet, .market-tier-labels { display: none; }
+.market-handles[hidden], .market-sheet, .market-tier-labels, #market-quick-close { display: none; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
   /* A row under the map tools at the top right of the map's column, inside the play area: the map
@@ -30,6 +30,13 @@
   }
   :root.market-drawer:not(.market-full, .market-relics) .market-handles :is(.market-handle, .market-size) > span { rotate: none; }
   :root.market-drawer.market-closed .market-handles { margin-right: calc(var(--turn-sun-size) / var(--table-zoom, 1)); }
+  :root.market-drawer.market-full #market-quick-close {
+    display: flex; grid-column: 2; grid-row: 1 / 9; align-self: start; justify-self: end; z-index: 33;
+    margin: var(--handles-top, 52px) calc(var(--turn-sun-size) / var(--table-zoom, 1)) 0 0;
+    writing-mode: horizontal-tb; min-width: 0; min-height: 30px; padding: 4px 12px;
+    border: 1.5px solid var(--table-panel-edge); border-radius: 8px; font-size: 12.5px; letter-spacing: .02em;
+    background: var(--table-panel-fill); box-shadow: 0 2px 0 #0a1513, 0 6px 12px -4px #000a;
+  }
   /* The turn prompt (for screen readers on the table) lies in the supply's column: with no column it
      must not run past the table, which would scale the whole table down (see fitTable). */
   :root.market-drawer.market-no-column .board-toolbar { overflow: clip; }
@@ -117,6 +124,8 @@
     :root.market-drawer.market-relics #relic-row-help { display: block !important; position: static; width: auto; height: auto; overflow: visible; clip-path: none; margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted); white-space: normal; }
     :root.market-drawer.market-relics #relics-panel:has(#cancel-excavate:not([hidden])) .relic-payment { display: flex !important; align-items: center; gap: 6px; margin: 0; }
     :root.market-drawer.market-relics .relic-row { flex: none; gap: var(--card-gap) !important; }
+    :root.market-drawer.market-relics .relic-row > div { height: var(--card-h) !important; }
+
     /* A raised relic shows whole, over the card's edges, as a raised market card does. */
     :root.market-drawer.market-relics #relics-panel { overflow: visible !important; }
 

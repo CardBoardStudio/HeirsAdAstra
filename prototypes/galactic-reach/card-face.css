@@ -64,12 +64,10 @@
 .card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).energy { background: var(--energy); }
 .card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).biomass { background: var(--biomass); }
 .card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).data { background: var(--data); }
-/* A market price you cannot pay yet: a faded disc where you hold too little, a dashed ring as well
-   where the price is above that resource's limit. The disc's colour and symbol fade (a shade over
-   its colour); its count stays as clear as any other. */
-.card-face .cf-disc:is(.short, .locked) { box-shadow: inset 0 0 0 calc(3 * var(--mm)) #16272b8c; }
-.card-face .cf-disc:is(.short, .locked) > svg { opacity: .55; }
-.card-face .cf-disc.locked { outline: calc(.4 * var(--mm)) dashed color-mix(in srgb, var(--face-light) 60%, transparent); outline-offset: calc(.3 * var(--mm)); }
+/* Keep the resource colors legible. A solid rim means a stock shortage;
+   a dashed rim and lock indicate a capacity limit. */
+.card-face .cf-disc:is(.short, .locked) { outline: max(1px, calc(.45 * var(--mm))) solid #ff787c; outline-offset: 1px; }
+.card-face .cf-disc.locked { outline-style: dashed; }
 /* The frame in the card type's colour. */
 .card-face .cf-frame { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 var(--mm) var(--face-accent); pointer-events: none; }
 
@@ -89,7 +87,8 @@
 .game-card.face-card .cf-sheet::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: radial-gradient(circle at var(--cf-mx, 28%) var(--cf-my, 0%), #ffffff40, #ffffff00 48%); mix-blend-mode: soft-light; opacity: .55; }
 .game-card.face-card.cf-tilting .cf-sheet::after { opacity: 1; }
-.game-card.face-card:disabled .cf-sheet, .game-card.face-card.unavailable .cf-sheet { filter: saturate(.55) brightness(.82); }
+body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-card.unavailable { filter: none !important; }
+body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-card.unavailable .cf-art { filter: saturate(.6) brightness(.85); }
 .game-card.face-card:focus-visible { outline: none; }
 .game-card.face-card:focus-visible .cf-sheet { outline: 3px solid var(--cyan); outline-offset: 2px; }
 .game-card.face-card .cf-sheet > .card-limit-note {
@@ -280,3 +279,33 @@ body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :
   #upgrade-market > .face-offer .pay-chip { width: 28px; height: 28px; }
   #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 70px), calc(100cqh * 63 / 88)); }
 }
+
+/* On new Willem hands, the order is on the right and Convert or Probe is on
+   the left. A tight resting fan keeps the two tabs stacked until raised. */
+body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > :is(.card-symbols, .card-footer) {
+  position: absolute !important; top: 0; z-index: 2; margin: 0 !important;
+}
+body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > .card-symbols {
+  left: auto !important; right: 0 !important;
+  border-width: 0 0 1.5px 1.5px !important; border-radius: 0 7px 0 9px !important;
+}
+body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > .card-footer {
+  right: auto !important; left: 0 !important;
+  border-width: 0 1.5px 1.5px 0 !important; border-radius: 7px 0 9px 0 !important;
+}
+body:not(.background-stars) :is(#hand-row .right-order, .phone-card-sheet .right-order) > .card-symbols > .corner-label {
+  left: auto; right: 0; text-align: right;
+}
+body:not(.background-stars) :is(#hand-row .right-order, .phone-card-sheet .right-order) > .card-footer > .corner-label {
+  right: auto; left: 0; text-align: left;
+}
+body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .corner-button {
+  --icon: min(24px, calc(var(--card-w, 136px) * .22));
+}
+body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name {
+  display: block !important; position: absolute; z-index: 3; left: 50%; right: auto; top: 6px; bottom: auto;
+  translate: -50% 0; padding: 2px 4px; max-width: 42%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; pointer-events: none; font-size: clamp(8px, calc(var(--card-w, 136px) * .075), 12px);
+  color: var(--ink); background: #f3ecdc; border-radius: 4px;
+}
+body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name > svg { display: none; }

@@ -1053,10 +1053,13 @@ async function runCase(browser, origin, testCase, viewport) {
     for (const face of faces) {
       const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate), beyond = Math.min(16, now + rate);
       const hexes = [...face.querySelectorAll('.resource-dial polygon')], track = face.querySelector('.dial-track');
-      // Hexes 1 to 16 follow an unnumbered circle. The top hex is 16. Past the
+      // Hexes 1 to 16 follow an unnumbered circle. The top hex is 1. Past the
       // limit no hex is drawn, except production that would pass it, dimmed.
       const drawn = Math.max(now, cap, beyond);
       if (hexes.length !== drawn || !track || face.querySelector('.resource-dial text')) { problems.push(r + ': expected ' + drawn + ' hexes and an unnumbered circle'); continue; }
+      const first = hexes[0].getBBox(), crosshair = face.querySelector('.dial-crosshair');
+      if (Math.abs(first.x + first.width / 2 - track.cx.baseVal.value) > .1 || first.y >= track.cy.baseVal.value) problems.push(r + ': the first hex is not centered at the top');
+      if (!crosshair || getComputedStyle(crosshair).strokeDasharray === 'none' || crosshair.parentNode !== track.parentNode || !track.parentNode.hasAttribute('mask')) problems.push(r + ': the dashed crosshair and circle must share the hex mask');
       hexes.forEach((hex, i) => { const v = i + 1, want = v <= now ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond'; if (!hex.classList.contains('dial-' + want)) problems.push(r + ': hex ' + v + ' is not ' + want); });
       if (hexes.some(hex => hex.classList.contains('dial-beyond') && +getComputedStyle(hex).opacity >= 1)) problems.push(r + ': production past the limit is not dimmed');
       const name = face.querySelector('.dial-name'), dial = face.querySelector('.resource-dial');
@@ -1066,7 +1069,7 @@ async function runCase(browser, origin, testCase, viewport) {
       if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');
       if (hexes[cap - 1]?.dataset.dial?.split(' ').includes('limit') !== true) problems.push(r + ': guidance cannot find the limit hex');
       if (hexes.some((hex, i) => i + 1 <= now && style(hex).fill !== colour('var(--' + r + ')'))) problems.push(r + ': a stock hex is not filled in its colour');
-      if (hexes.some((hex, i) => i + 1 > now && i + 1 <= gain && (style(hex).fill !== 'none' || style(hex).stroke === 'none'))) problems.push(r + ': a gained hex is not outlined');
+      if (hexes.some((hex, i) => i + 1 > now && i + 1 <= gain && (style(hex).fill !== 'rgba(121, 148, 189, 0.4)' || style(hex).stroke === 'none'))) problems.push(r + ': a gained hex lacks grey fill or a coloured border');
       for (const el of [...hexes, track]) { const c = style(el); if ([c.fill, c.stroke].includes(red)) { problems.push(r + ': something is drawn in red'); break; } }
       const fits = { zero: now === 0 && !hexes.some(h => h.classList.contains('dial-now')), mid: now > 0 && gain > now && gain < cap, 'at its limit': now === cap, 'gain cut at the limit': now < cap && now + rate > cap }[expect[r]];
       if (!fits) problems.push(r + ': the fixture is not ' + expect[r] + ' (' + now + ' of ' + cap + ', +' + rate + ')');
@@ -1135,6 +1138,8 @@ async function runCase(browser, origin, testCase, viewport) {
     const card = document.querySelector('#market-row button:has([data-art=clearingHouse])');
     const face = card.querySelector('.cf-sheet').getBoundingClientRect(), note = card.querySelector('.card-limit-note');
     const text = note.getBoundingClientRect(), style = getComputedStyle(note);
+    const short = [...card.querySelectorAll('.cf-disc.short')];
+    if (!short.length || short.some(chip => getComputedStyle(chip).outlineStyle !== 'solid' || getComputedStyle(chip.querySelector('svg')).opacity !== '1')) return ['short resources need a solid outline and full-colour symbols'];
     return text.width && text.left >= face.left && text.right <= face.right &&
       style.whiteSpace === 'normal' && note.clientHeight >= 2 * parseFloat(style.lineHeight) &&
       note.scrollWidth <= note.clientWidth && !card.title ? [] : ['the affordability tooltip overflows the face'];
@@ -1493,6 +1498,16 @@ async function runCase(browser, origin, testCase, viewport) {
     fs.mkdirSync(SHOTS, { recursive: true });
     const shot = await browser.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(SHOTS, `${viewportName(viewport).replace('%', 'pct')}-${testCase.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`), Buffer.from(shot.data, 'base64'));
+  }
+  if (landscapeMarket) {
+    const close = await centre('#market-quick-close');
+    if (!close || !await browser.evaluate(`document.elementFromPoint(${close.x}, ${close.y})?.closest('#market-quick-close') !== null`)) {
+      problems.push('the Market toggle is covered while the market is open');
+    } else {
+      await mouse('mousePressed', close.x, close.y);
+      await mouse('mouseReleased', close.x, close.y);
+      if (!await browser.evaluate("document.documentElement.classList.contains('market-closed')")) problems.push('the Market toggle did not close the market');
+    }
   }
   return problems;
 }

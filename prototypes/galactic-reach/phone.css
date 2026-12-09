@@ -395,7 +395,8 @@ body.background-stars .phone-drawers [data-supply="relics"] { display: none !imp
   :root body:not(.background-stars) .trade-handle, :root body:not(.background-stars) .trade-drawer.open .trade-handle { top: calc(var(--safe-t) + 52px + 5 * 44px) !important; }
   :root body:not(.background-stars)[data-drawer="supply"] :is(#market-panel, #relics-panel):not([hidden]) { padding-top: calc(var(--safe-t) + 10px) !important; }
   :root body:not(.background-stars)[data-drawer="supply"] #market-panel:not([hidden]) { width: calc(100vw - var(--rail) - var(--safe-r) - var(--note-gap) - 64px) !important; }
-  :root body:not(.background-stars)[data-drawer="supply"] #market-panel .market-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :root body:not(.background-stars)[data-drawer="supply"] #relics-panel:not([hidden]) { width: calc(100vw - var(--rail) - var(--safe-r) - var(--note-gap) - 64px) !important; }
+  :root body:not(.background-stars)[data-drawer="supply"] :is(#market-panel .market-cards, #relics-panel .relic-row) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-height: 599px) and (orientation: landscape) {
