@@ -1064,6 +1064,9 @@ async function runCase(browser, origin, testCase, viewport) {
       if (hexes.some(hex => hex.classList.contains('dial-beyond') && +getComputedStyle(hex).opacity >= 1)) problems.push(r + ': production past the limit is not dimmed');
       const name = face.querySelector('.dial-name'), dial = face.querySelector('.resource-dial');
       if (!name?.textContent || getComputedStyle(name).writingMode !== 'vertical-rl' || name.getBoundingClientRect().right > dial.getBoundingClientRect().left + 1) problems.push(r + ': the name must run vertically to the left of the dial');
+      const dialRect = dial.getBoundingClientRect(), glyphRect = face.querySelector('.resource-symbol svg').getBoundingClientRect();
+      if (Math.hypot(dialRect.left + dialRect.width / 2 - glyphRect.left - glyphRect.width / 2,
+        dialRect.top + dialRect.height / 2 - glyphRect.top - glyphRect.height / 2) > .5) problems.push(r + ': the constellation is off the crosshair center');
       const style = hex => getComputedStyle(hex);
       // No golden pip: the limit is where the room ends, with no edge or glow of its own.
       if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');

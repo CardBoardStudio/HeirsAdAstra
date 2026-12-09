@@ -4575,7 +4575,8 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 }
 :root body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-dial { position: absolute; top: 0; right: 0; width: var(--face); height: 100%; overflow: visible; pointer-events: none; }
 :root body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-symbol {
-  grid-area: 1 / 2 !important; width: calc(var(--face) * var(--card-symbol-share, .43)) !important; height: calc(var(--face) * var(--card-symbol-share, .43)) !important;
+  position: absolute; top: 50%; right: calc(var(--face) / 2); translate: 50% -50%;
+  width: calc(var(--face) * var(--card-symbol-share, .43)) !important; height: calc(var(--face) * var(--card-symbol-share, .43)) !important;
   margin: 0; padding: 0 !important; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--resource); container: hx-box / size; pointer-events: none;
 }
 /* Under 24 px on screen (a zoomed-out table, a small map) the symbol keeps its small rendering. */
