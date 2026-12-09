@@ -239,7 +239,7 @@ const longNames = byTier.flatMap(row => [...row].sort((a, b) => b.name.length - 
 // Each case: a save to load, then optional page actions before measuring.
 const CASES = [
   { name: 'operations, cumulative player clocks', save: {...operationsState(['move','construct','move','construct']),turnClock:{elapsedMs:[65000,125000,0,3601000],activeSeat:0,startedAt:Date.now()}}, expect:'turnClocks', devices:true },
-  { name: 'operations, expandable Symbol legend', save: operationsState(['move']), guidanceOff: true, expect: 'symbolDisclosure', sizes: ['1280x720'] },
+  { name: 'operations, expandable Symbol legend', save: operationsState(['move']), guidanceOff: true, expect: 'symbolDisclosure', sizes: ['1280x720', '1440x900', '1920x1080'] },
   { name: 'operations, Pass and Buy converts starters', save: operationsState(['move', 'construct', 'procurementHub']), click: ['#pass-button'], expect: 'passConvert', sizes: ['1280x720'] },
   { name: 'operations, later action controls', save: {...operationsState(['move', 'construct', 'probe']),operationsTurn:{playerId:0,used:1,limit:null,serial:1}}, devices:true },
   { name: 'operations, 5-card hand', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), devices: true },
@@ -1149,20 +1149,39 @@ async function runCase(browser, origin, testCase, viewport) {
     if (openHand.some((value, i) => Math.abs(value - closedHand[i]) > 1)) problems.push('opening the market shifted the hand');
     if (!await browser.evaluate(`document.querySelector('#market-row .cf-sheet').getBoundingClientRect().width >= 120`)) problems.push('the open market cards did not get larger');
   }
-  if (testCase.expect === 'symbolDisclosure') problems.push(...await browser.evaluate(`(async () => {
-    const key = document.querySelector('#map-legend-corner');
-    const disclosure = key?.querySelector('.legend-disclosure');
-    const button = disclosure?.querySelector('summary');
-    if (!button || button.textContent !== 'Symbol legend' || disclosure.open) return ['the Symbol legend button must start collapsed inside the building legend'];
-    const height = key.getBoundingClientRect().height;
-    const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    button.click();
-    await settle();
-    if (!disclosure.open || key.getBoundingClientRect().height < height + 10) return ['opening the Symbol legend did not expand the building legend'];
-    button.click();
-    await settle();
-    return !disclosure.open && Math.abs(key.getBoundingClientRect().height - height) < 1 ? [] : ['closing the Symbol legend did not restore the compact building legend'];
-  })()`));
+  if (testCase.expect === 'symbolDisclosure') {
+    const selector = '#map-legend-corner .legend-disclosure > summary';
+    const readDisclosure = () => browser.evaluate(`(() => {
+      const button = document.querySelector(${JSON.stringify(selector)});
+      if (!button) return null;
+      return {
+        label: button.textContent,
+        open: button.parentElement.open,
+        height: button.closest('#map-legend-corner').getBoundingClientRect().height
+      };
+    })()`);
+    const clickDisclosure = async () => {
+      const { x, y } = await centre(selector);
+      await mouse('mousePressed', x, y);
+      await mouse('mouseReleased', x, y);
+      await browser.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      return readDisclosure();
+    };
+    const collapsed = await readDisclosure();
+    if (!collapsed || collapsed.label !== 'Symbol legend' || collapsed.open) {
+      problems.push('the Symbol legend button must start collapsed inside the building legend');
+    } else {
+      const expanded = await clickDisclosure();
+      if (!expanded.open || expanded.height < collapsed.height + 10) {
+        problems.push('clicking the Symbol legend did not expand the building legend');
+      } else {
+        const closed = await clickDisclosure();
+        if (closed.open || Math.abs(closed.height - collapsed.height) >= 1) {
+          problems.push('clicking the open Symbol legend did not restore the compact building legend');
+        }
+      }
+    }
+  }
   if (testCase.expect === 'passConvert') problems.push(...await browser.evaluate(`(() => {
     const state = JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)}));
     const player = state?.players[0];
