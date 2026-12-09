@@ -16,6 +16,12 @@
    unless the art manifest gives the picture a focal point (card-art/manifest.json "focus"). */
 .card-face .cf-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus-x, 50%) var(--focus-y, 50%); display: block; }
 .card-face .cf-art[hidden] { display: none; }
+/* The Capacity Module pile from a retained game may use its earlier unillustrated face. */
+[data-capacity-offer] .card-face:not([data-art]) .cf-backdrop {
+  background: url("card-art/capacityModule.webp") center / cover;
+}
+[data-capacity-offer] .card-face:not([data-art]) .cf-backdrop > svg { visibility: hidden; }
+
 /* Under the picture (and instead of one, for a card with no art yet): the card's emblem. */
 .card-face .cf-backdrop { position: absolute; inset: 0; display: grid; justify-items: center; align-content: start; padding-top: calc(14 * var(--mm));
   background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--face-accent) 34%, #1d3438), #10201f 70%); color: color-mix(in srgb, var(--face-accent) 55%, #f1ead6); }

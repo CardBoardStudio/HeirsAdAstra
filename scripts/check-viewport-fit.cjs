@@ -241,6 +241,7 @@ const CASES = [
   { name: 'operations, cumulative player clocks', save: {...operationsState(['move','construct','move','construct']),turnClock:{elapsedMs:[65000,125000,0,3601000],activeSeat:0,startedAt:Date.now()}}, expect:'turnClocks', devices:true },
   { name: 'operations, later action controls', save: {...operationsState(['move', 'construct', 'probe']),operationsTurn:{playerId:0,used:1,limit:null,serial:1}}, devices:true },
   { name: 'operations, 5-card hand', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), devices: true },
+  { name: 'operations, hand effect cues and Capacity Module art', save: operationsState(['capacityModule', 'procurementHub', 'exchangeProtocol', 'gravityScepter', 'probe', 'logisticsBriefing']), guidanceOff: true, expect: 'handCues', sizes: ['1280x720'] },
   { name: 'operations, 8-card hand', save: operationsState(longHand) },
   // The hand is a fan (rules #card-corners): every card shows both upper corners, for the smallest,
   // a typical and the largest hands, on desktop, tablet and phone.
@@ -282,7 +283,7 @@ const CASES = [
   // Use order aims the card exactly as starting a drag does; clicking a lit hex plays it there.
   // The reverse: pointing at a hex raises the hand card that can start an order there.
   { name: 'operations, pointing at a hex raises its playable card', save: operationsState(['construct', 'move']), playsHere: 'construct', devices: 'tablet' },
-  { name: 'operations, Use order aims like a drag', save: operationsState(['construct', 'move']), click: ['#hand-row .game-card[data-order="construct"] [data-order-card]'], expect: 'aimed', devices: 'tablet' },
+  { name: 'operations, Use order aims like a drag', save: operationsState(['construct', 'move']), click: ['#hand-row .game-card[data-order="construct"] [data-order-card]'], expect: 'aimed', motion: 'no-preference', devices: 'tablet' },
   // A corner tab acts only on a raised card (rules #card-corners): a pointer raises the card as it
   // arrives; on a touch screen the first tap on a resting card's tab raises it, the next press acts.
   { name: 'operations, a resting card\'s tab raises it first', save: operationsState(['move', 'construct', 'move']), tabRule: '#hand-row .game-card[data-order="construct"] .card-symbols[data-order-card]', devices: 'tablet' },
@@ -828,6 +829,9 @@ async function runCase(browser, origin, testCase, viewport) {
   await browser.evaluate(`new Promise(r => setTimeout(r, ${testCase.shared || testCase.table ? 900 : testCase.tutorial ? 1500 : 400}))`);
   // Web fonts change the panels' sizes, and the table re-fits when they are ready: measure it after.
   await browser.evaluate('(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
+  const landscapeMarket = width === 1280 && height === 720 && testCase.name === 'market whole cards (operations)';
+  const handBounds = `(() => { const r = document.querySelector('#hand-row').getBoundingClientRect(); return [r.left, r.top, r.width]; })()`;
+  const closedHand = landscapeMarket ? await browser.evaluate(handBounds) : null;
   for (const selector of testCase.click || []) {
     const ok = await browser.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e || e.disabled) return false; e.click(); return true; })()`);
     if (!ok) { lastSlack = { px: 99 }; return [`could not click ${selector}`]; }
@@ -1048,11 +1052,11 @@ async function runCase(browser, origin, testCase, viewport) {
     const expect = { energy: 'zero', data: 'mid', biomass: 'at its limit', matter: 'gain cut at the limit' };
     for (const face of faces) {
       const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate), beyond = Math.min(16, now + rate);
-      const hexes = [...face.querySelectorAll('.resource-dial polygon')], numerals = [...face.querySelectorAll('.resource-dial text.dial-numeral')];
-      // Hexes 1 to 16 like a clock's hours (the top hex is 16), numerals at 4, 8 and 12. Past the
+      const hexes = [...face.querySelectorAll('.resource-dial polygon')], track = face.querySelector('.dial-track');
+      // Hexes 1 to 16 follow an unnumbered circle. The top hex is 16. Past the
       // limit no hex is drawn, except production that would pass it, dimmed.
       const drawn = Math.max(now, cap, beyond);
-      if (hexes.length !== drawn || numerals.length !== 3) { problems.push(r + ': ' + hexes.length + ' hexes (not ' + drawn + ') and ' + numerals.length + ' numerals'); continue; }
+      if (hexes.length !== drawn || !track || face.querySelector('.resource-dial text')) { problems.push(r + ': expected ' + drawn + ' hexes and an unnumbered circle'); continue; }
       hexes.forEach((hex, i) => { const v = i + 1, want = v <= now ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond'; if (!hex.classList.contains('dial-' + want)) problems.push(r + ': hex ' + v + ' is not ' + want); });
       if (hexes.some(hex => hex.classList.contains('dial-beyond') && +getComputedStyle(hex).opacity >= 1)) problems.push(r + ': production past the limit is not dimmed');
       const name = face.querySelector('.dial-name'), dial = face.querySelector('.resource-dial');
@@ -1063,8 +1067,7 @@ async function runCase(browser, origin, testCase, viewport) {
       if (hexes[cap - 1]?.dataset.dial?.split(' ').includes('limit') !== true) problems.push(r + ': guidance cannot find the limit hex');
       if (hexes.some((hex, i) => i + 1 <= now && style(hex).fill !== colour('var(--' + r + ')'))) problems.push(r + ': a stock hex is not filled in its colour');
       if (hexes.some((hex, i) => i + 1 > now && i + 1 <= gain && (style(hex).fill !== 'none' || style(hex).stroke === 'none'))) problems.push(r + ': a gained hex is not outlined');
-      for (const el of [...hexes, ...numerals]) { const c = style(el); if ([c.fill, c.stroke].includes(red)) { problems.push(r + ': something is drawn in red'); break; } }
-      if (numerals.map(n => +n.textContent).join() !== '4,8,12' || numerals.some(n => n.classList.contains('dial-past') !== +n.textContent > cap)) problems.push(r + ': numerals are not 4, 8 and 12, dimmed past the limit');
+      for (const el of [...hexes, track]) { const c = style(el); if ([c.fill, c.stroke].includes(red)) { problems.push(r + ': something is drawn in red'); break; } }
       const fits = { zero: now === 0 && !hexes.some(h => h.classList.contains('dial-now')), mid: now > 0 && gain > now && gain < cap, 'at its limit': now === cap, 'gain cut at the limit': now < cap && now + rate > cap }[expect[r]];
       if (!fits) problems.push(r + ': the fixture is not ' + expect[r] + ' (' + now + ' of ' + cap + ', +' + rate + ')');
       // The face is the trade target: its whole dial, finger-sized on a touch screen.
@@ -1122,6 +1125,11 @@ async function runCase(browser, origin, testCase, viewport) {
         return rotate !== (writingMode === 'vertical-rl' ? '180deg' : 'none');
       })
       .map(label => 'wrong reading direction: ' + label.textContent)`));
+  }
+  if (landscapeMarket) {
+    const openHand = await browser.evaluate(handBounds);
+    if (openHand.some((value, i) => Math.abs(value - closedHand[i]) > 1)) problems.push('opening the market shifted the hand');
+    if (!await browser.evaluate(`document.querySelector('#market-row .cf-sheet').getBoundingClientRect().width >= 120`)) problems.push('the open market cards did not get larger');
   }
   if (testCase.expect === 'wrappedCardTooltip') problems.push(...await browser.evaluate(`(() => {
     const card = document.querySelector('#market-row button:has([data-art=clearingHouse])');
@@ -1433,13 +1441,24 @@ async function runCase(browser, origin, testCase, viewport) {
     if (without !== withPanel) problems.push('the scoreboard moves or shrinks the board: left,top,width ' + withPanel + ' with it, ' + without + ' with its cards reduced to slivers');
     return problems;
   })()`));
+  if (testCase.expect === 'handCues') problems.push(...await browser.evaluate(`(async () => {
+    const cards = [...document.querySelectorAll('#hand-row > .game-card')], issues = [];
+    if (cards.some(card => !card.querySelector('.card-symbols')?.getBoundingClientRect().width)) issues.push('a resting card has no effect cue');
+    const module = document.querySelector('#hand-row [data-art=capacityModule] img');
+    try { await module.decode(); } catch { issues.push('Capacity Module art is missing from the hand'); }
+    if (!module?.getBoundingClientRect().width) issues.push('Capacity Module art is hidden in the hand');
+    return issues;
+  })()`));
   if (testCase.expect === 'aimed') problems.push(...await browser.evaluate(`(() => {
     const problems = [], lit = document.querySelectorAll('.hex.cf-drop-target');
     if (!lit.length) problems.push('Use order lit no hexes');
+    const borders = [...document.querySelectorAll('.hex.cf-build-world .territory-line.outer')];
+    if (!borders.length || borders.some(edge => getComputedStyle(edge).animationName !== 'build-perimeter')) problems.push('Construct did not pulse the outer world borders');
+    if ([...lit].some(hex => getComputedStyle(hex).animationName !== 'none' || getComputedStyle(hex, '::before').animationName !== 'none')) problems.push('Construct pulsed a hex instead of its world border');
     if (!document.querySelector('#hand-row .game-card.cf-aiming.order-selected')) problems.push('the chosen card is not marked as in play');
     lit[0]?.click();
     if (!document.querySelector('#sector-popover')?.matches(':popover-open')) problems.push('clicking a lit hex did not open its build choices');
-    if (document.querySelector('.hex.cf-drop-target, .cf-aiming')) problems.push('the aim stayed after choosing a hex');
+    if (document.querySelector('.hex.cf-drop-target, .hex.cf-build-world, .cf-aiming')) problems.push('the aim stayed after choosing a hex');
     return problems;
   })()`));
   if (testCase.expect === 'built') {
