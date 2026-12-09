@@ -618,14 +618,15 @@
     } else positionBox(box, anchor);
     placePointer(anchor); drawStage();
   }
-  // The map's open stretch: with the market's whole cards up (app.js showMarket), the strip of map
-  // between the left-hand panels and the sheet.
-  function openMap() {
+  // The map's open stretches: with the market's whole cards up (app.js showMarket), the strip of map
+  // between the left-hand panels and the sheet, and on a tall table the band of map under the sheet.
+  function openMaps() {
     const r = $('.board-map-region')?.getBoundingClientRect(), sheet = $('.market-sheet');
-    if (!r || !shown(sheet)) return r;
+    if (!r || !shown(sheet)) return r ? [r] : [];
     const panels = ['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => $(sel)?.getBoundingClientRect()).filter(p => p?.width);
-    const left = Math.max(r.left, ...panels.map(p => p.right)) + 10;
-    return new DOMRect(left, r.top, Math.max(0, sheet.getBoundingClientRect().left - 8 - left), r.height);
+    const left = Math.max(r.left, ...panels.map(p => p.right)) + 10, s = sheet.getBoundingClientRect();
+    return [new DOMRect(left, r.top, Math.max(0, s.left - 8 - left), r.height),
+      new DOMRect(Math.max(left, s.left), s.bottom + 8, Math.max(0, s.right - Math.max(left, s.left)), Math.max(0, r.bottom - s.bottom - 8))];
   }
   function positionBox(box, anchor, extraAvoid = currentAvoid, { besideOnly = false } = {}) {
     const margin = 10, gap = 14, vw = innerWidth, vh = innerHeight;
@@ -689,8 +690,7 @@
     // A crowded corner (the discard pile, the turn button): the nearest open stretch of the map,
     // with the separate arrow on the target. Chosen only when every side would cover text.
     // A bubble with no separate arrow (the Sector Scan) stays beside its target so its own arrow can aim.
-    const map = besideOnly ? null : openMap();
-    if (map?.width > width && map.height > height) {
+    for (const map of besideOnly ? [] : openMaps()) if (map.width > width && map.height > height) {
       options.push({ side: 'none', left: Math.max(map.left, Math.min(map.right - width, ax - width / 2)), top: Math.max(map.top, Math.min(map.bottom - height, a.top - gap - height)), fits: true, slide: 1.5 });
       // While a raised card fills part of the map, any open stretch of it (nearer is better).
       for (const fx of [0, 0.5, 1]) for (const fy of [0, 0.5, 1]) {

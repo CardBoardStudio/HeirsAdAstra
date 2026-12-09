@@ -1357,9 +1357,12 @@ async function runCase(browser, origin, testCase, viewport) {
     if (box.classList.contains('pinned') !== ${pinned}) problems.push(${pinned} ? 'the information is not kept until closed' : 'pointing at a piece kept its information');
     const b = box.getBoundingClientRect(), meets = r => r.width > 1 && b.left < r.right - 1 && b.right > r.left + 1 && b.top < r.bottom - 1 && b.bottom > r.top + 1;
     if (b.left < 0 || b.top < 0 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1) problems.push('the information runs out of the window');
-    // Only a window too narrow for both may lay it over what it describes (a phone's Sector Scan).
-    const roomBeside = anchor && innerWidth >= anchor.getBoundingClientRect().width + b.width + 40;
-    for (const e of [roomBeside ? anchor : null, document.querySelector('#map-legend-corner'), document.querySelector('#resource-grid'), document.querySelector('#market-handles')]) if (e?.checkVisibility() && meets(e.getBoundingClientRect())) problems.push('the information lies over ' + (e.id || e.className));
+    // Only a window too small for it beside what it describes may lay it over that (a phone's Sector
+    // Scan), or over your resources when the room beside it runs into them (a 150% zoomed window).
+    const a = anchor?.getBoundingClientRect(), card = document.querySelector('#resource-grid')?.getBoundingClientRect();
+    const roomBeside = a && innerWidth >= a.width + b.width + 40;
+    const roomClear = a && (a.left >= b.width + 24 || (card?.width ? card.left : innerWidth) - a.right >= b.width + 24 || a.top >= b.height + 24 || innerHeight - a.bottom >= b.height + 24);
+    for (const e of [roomBeside ? anchor : null, document.querySelector('#map-legend-corner'), roomClear ? document.querySelector('#resource-grid') : null, document.querySelector('#market-handles')]) if (e?.checkVisibility() && meets(e.getBoundingClientRect())) problems.push('the information lies over ' + (e.id || e.className));
     const hex = document.querySelector('#galaxy-board .hex').getBoundingClientRect().height;
     for (const s of box.querySelectorAll('#piece-symbol svg, .piece-price .resource-symbol')) { const r = s.getBoundingClientRect(); if (Math.min(r.width, r.height) < hex - 0.5) problems.push('a symbol in the information is smaller than a board hex: ' + r.height.toFixed(1) + ' < ' + hex.toFixed(1)); }
     if (!box.querySelector('.piece-price .cost-clusters')) problems.push('the information shows no price');
