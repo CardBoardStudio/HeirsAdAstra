@@ -5451,7 +5451,7 @@ function createGalacticReach(options = {}) {
   function renderScoreboard() {
     const target = victoryTarget();
     const maxUI = document.body?.classList?.contains('background-stars');
-    const ticks = [1,2,3].map(step => Math.round(target * step / (maxUI ? 4 : 3))).map(value => `<span class="prestige-tick" style="--at:${value / target * 100}%"><span>${value}</span></span>`).join('');
+    const ticks = maxUI ? [1,2,3].map(step => Math.round(target * step / 4)).map(value => `<span class="prestige-tick" style="--at:${value / target * 100}%"><span>${value}</span></span>`).join('') : '';
     const tag = (player,id) => id===ME && !replayMode ? 'You' : player.name.split(/\s+/).filter(Boolean).map(word => word[0]).join('').slice(0,3).toUpperCase();
     const lanes = state.players.map((player,id) => {
       const active = state.activePlayer===id && state.winner===null;
@@ -7514,7 +7514,11 @@ function createGalacticReach(options = {}) {
     // The resource card's symbols take the hex of the map fitted around every piece but the card and
     // those its size places (the hand and the turn's buttons): that map is at least as large as the
     // final one, and the card's own size never feeds back into it (sizeResourceCard).
-    if ($('#resource-grid.resource-card')) { const open = widest(fixed); if (open) sizeResourceCard(hexH * open / zoom); }
+    if ($('#resource-grid.resource-card')) {
+      const open = widest(fixed);
+      if (open) sizeResourceCard(hexH * open / zoom);
+      if (!maxUI) stackLeft();
+    }
     // A new card size can move the card and the map tools (styles.css): measure them again.
     fixed = fixedBlocks();
     let blocks = [...fixed, ...handBlocks()];
