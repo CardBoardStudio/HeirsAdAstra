@@ -429,7 +429,7 @@ const MEASURE = `(() => {
   if (((!phone || sideways) && doc.scrollHeight > H + 1) || doc.scrollWidth > W + 1) problems.push('page scrolls: ' + doc.scrollWidth + 'x' + doc.scrollHeight);
   // Only a phone held upright shows the prompt to turn it (phone.js): never a tablet or a desktop window.
   if (document.querySelector('#rotate-prompt')?.checkVisibility()) problems.push('the turn-sideways prompt shows');
-  if (!phone && W >= H && !document.body.classList.contains('background-stars') && !document.documentElement.classList.contains('market-full')) {
+  if (!phone && matchMedia('(orientation: landscape)').matches && !document.body.classList.contains('background-stars') && !document.documentElement.classList.contains('market-full')) {
     const bounds = selector => document.querySelector(selector).getBoundingClientRect();
     const deck = bounds('#deck-button'), played = bounds('#in-play-button'), military = bounds('#military-button');
     const hand = bounds('#hand-row'), discard = bounds('#discard-button');
