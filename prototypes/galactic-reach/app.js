@@ -7469,7 +7469,7 @@ function createGalacticReach(options = {}) {
     // Escape from inside the open market (or on its handles) closes it and returns to the handle.
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !marketShown || marketShown === 'closed' || document.querySelector?.('dialog[open]')) return;
-      if (!event.target?.closest?.('#relics-panel, #market-panel, #upgrade-group, #market-handles, #market-quick-close')) return;
+      if (!event.target?.closest?.('#relics-panel, #market-panel, #upgrade-group, #market-handles')) return;
       const opener = marketShown === 'relics' ? relics : handle;
       chooseMarketView('closed'); opener.focus?.();
     });
