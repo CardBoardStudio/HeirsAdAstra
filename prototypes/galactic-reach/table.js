@@ -144,8 +144,12 @@
       fetch(path, {method:'HEAD'}).then(response => {
         if (response.ok) {
           location.replace(path + location.hash);
+        } else if (response.status === 404) {
+          globalThis.galacticReachLoading?.fail('This browser’s dev game is preserved, but its rules are no longer kept here.');
+          const actions = document.querySelector('.table-loading-actions');
+          if (actions) actions.append(Object.assign(document.createElement('a'), {href:'/galactic-reach/?new=1', textContent:'Start a new game'}));
         } else {
-          globalThis.galacticReachLoading?.fail('This browser’s dev game is preserved, but its rules are no longer kept here. Open /galactic-reach/?new=1 to start a new game.');
+          globalThis.galacticReachLoading?.fail('The saved dev game could not be opened. Check the connection and retry.');
         }
       }).catch(() => globalThis.galacticReachLoading?.fail('The saved dev game could not be opened. Check the connection and retry.'));
     }

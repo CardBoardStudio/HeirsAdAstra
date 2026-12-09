@@ -4690,7 +4690,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   :root:not(.table-wide) body:not(.background-stars):has(.dial-legend) #hand-panel .hand-tools {
-    margin-top: 20px !important;
+    translate: 0 18px;
   }
 }
 /* Your turn's star (#shared-board): the lower-left quarter of a sun centred on the window corner.

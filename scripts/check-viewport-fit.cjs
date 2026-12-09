@@ -1049,6 +1049,8 @@ async function runCase(browser, origin, testCase, viewport) {
     if (faces.length !== 4) return ['the resource card is not shown: ' + faces.length + ' faces'];
     const colour = value => { const i = document.createElement('i'); i.style.color = value; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
     const red = colour('var(--red)'), gold = colour('var(--gold)');
+    const key = document.querySelector('#resource-grid > .dial-legend');
+    if (key?.querySelectorAll('.dial-swatch polygon').length !== 4 || key.getBoundingClientRect().bottom > Math.min(...faces.map(face => face.getBoundingClientRect().top)) + .5) problems.push('the four-item clock key must sit above the dials in the resource card');
     const expect = { energy: 'zero', data: 'mid', biomass: 'at its limit', matter: 'gain cut at the limit' };
     for (const face of faces) {
       const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate), beyond = Math.min(16, now + rate);
