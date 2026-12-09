@@ -353,6 +353,19 @@ test('A private table dealt on an earlier dev revision opens on its kept engine'
   assert.equal(reopened.saved().round, save.state.round);
 });
 
+test('A guest dev save resumes on its own revision after a deployment', () => {
+  const {engineKeys, savedDevGuestPath} = tablePageCode();
+  const dealt = devChannel(5), current = devChannel(6);
+  const save = dealPrivateTable(dealt).state;
+  const entries = {[engineKeys(null, dealt, formatVersion).save]: JSON.stringify(save)};
+  const storage = {get length() { return Object.keys(entries).length; }, key: i => Object.keys(entries)[i], getItem: key => entries[key] ?? null};
+  assert.equal(savedDevGuestPath(storage, current), '/galactic-reach/dev/' + dealt.rules.split('/')[1] + '/');
+  assert.equal(savedDevGuestPath(storage, dealt), null, 'already on the correct revision');
+  assert.equal(savedDevGuestPath(storage, {channel:'stable'}), null, 'stable does not look for dev games');
+  entries[engineKeys(null, current, formatVersion).save] = JSON.stringify(dealPrivateTable(current).state);
+  assert.equal(savedDevGuestPath(storage, current), null, 'an explicitly started current game takes precedence');
+});
+
 test('A dev table whose engine is no longer kept says its save is preserved', () => {
   const {tablePage} = tablePageCode(), save = dealPrivateTable(devChannel(2));
   assert.throws(() => tablePage({rules_version:RELEASED_RULES(),save,dev_rules:save.state.devRules,dev_client:null}, devChannel(6)),
@@ -682,6 +695,31 @@ test('pass opens Buy before any rival acts, and a Buy reload can finish', () => 
   reloaded.click('finish-buy-button');
   assert.equal(reloaded.saved().phase, 'operations');
   assert.equal(reloaded.saved().round, 2);
+});
+
+test('Pass & buy converts only level I starters before Buy, and preserves old games', () => {
+  for (const autoConvert of [true, false]) {
+    const storage = createStorage(), state = boot(storage).saved();
+    const player = state.players[0];
+    if (!autoConvert) delete state.convertOnBuyPass;
+    player.hand = [
+      {id:'pass-convert',key:'move',starter:true},
+      {id:'keep-upgraded',key:'construct',starter:true,upgraded:true},
+      {id:'keep-buy-card',key:'procurementHub'},
+    ];
+    Object.assign(player.resources, {matter:3, energy:1, biomass:1, data:1});
+    writeSave(storage,state);
+    const game = boot(storage);
+    game.click('pass-button');
+    const saved = game.saved(), after = saved.players[0];
+    assert.equal(saved.phase,'buy');
+    assert.equal(after.resources.energy,autoConvert ? 2 : 1);
+    assert.equal(after.hand.some(card => card.id === 'pass-convert'),!autoConvert);
+    assert.equal(after.inPlay.some(card => card.id === 'pass-convert'),autoConvert);
+    assert(after.hand.some(card => card.id === 'keep-upgraded'));
+    assert(after.hand.some(card => card.id === 'keep-buy-card'));
+    assert.equal(JSON.stringify(boot(storage).saved()),JSON.stringify(saved),'Buy reload does not convert again');
+  }
 });
 
 test('a completed first round advances directly into round two', () => {

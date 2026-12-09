@@ -1111,7 +1111,7 @@ function createGalacticReach(options = {}) {
       turnStage: 'waiting', operationsTurn: null, log: [], winner: null,
       lastCombat: null, pendingCombat: null, pendingMove: null, pendingCombatReport: null, relicDeck, relicRow,
       tradeOffers: [], nextTradeOfferId: 1, pendingColonyBuild: null, pendingConstruct: null, pendingConsortium: null,
-      visibilityRevision: 4, rulesRevision: RULES_REVISION, ...(CHANNEL ? {devRules: RULES_ID} : {}),
+      visibilityRevision: 4, rulesRevision: RULES_REVISION, convertOnBuyPass: true, ...(CHANNEL ? {devRules: RULES_ID} : {}),
       victoryTarget: VICTORY_TARGET_CHOICES.includes(target) ? target : DEFAULT_VICTORY_TARGET
     };
     if (!headless) {
@@ -2233,6 +2233,9 @@ function createGalacticReach(options = {}) {
     if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== playerId || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium) return false;
     const player = state.players[playerId];
     if (!player || player.passed) return false;
+    if (state.convertOnBuyPass) {
+      for (const card of [...player.hand]) convertCard(playerId, card.id);
+    }
     if (playerId === ME) completeHumanTurn();
     if(state.chainedActions?.playerId===playerId)state.chainedActions=null;
     player.passed = true;
@@ -5588,7 +5591,9 @@ function createGalacticReach(options = {}) {
   // Each face is a tap and drag target for a bank trade (setupMatTrades) when the seat is yours.
   function resourceCard(player, limits, production, mine) {
     const size = dialSize();
-    return RESOURCES.map(resource => {
+    const legend = [['now', 'Stored'], ['room', 'Room left'], ['gain', 'Next gain'], ['beyond', 'Overflow']];
+    const key = `<div class="dial-legend" role="group" aria-label="Resource clock key">${legend.map(([kind, label]) => `<span><svg class="dial-swatch" viewBox="0 0 24 24" aria-hidden="true"><polygon class="dial-${kind}" points="12,2 21,7 21,17 12,22 3,17 3,7"/></svg>${label}</span>`).join('')}</div>`;
+    return key + RESOURCES.map(resource => {
       const have = player.resources[resource], cap = limits[resource], next = production[resource];
       const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
       const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
@@ -6670,7 +6675,7 @@ function createGalacticReach(options = {}) {
   function openExchangeResource(cardId) {
     const card=state.players[ME].hand.find(c=>c.id===cardId);
     if(!canPlayExchange(ME,cardId))return false;
-    $('#exchange-resource-options').innerHTML=RESOURCES.map(r=>`<button type="button" class="button" data-exchange-resource="${r}">Give 2 ${RESOURCE_NAMES[r]} for 1 other</button>`).join('');
+    $('#exchange-resource-options').innerHTML=RESOURCES.map(r=>`<button type="button" class="button" data-exchange-resource="${r}"><span>Give 2 ${RESOURCE_NAMES[r]} for 1 other</span><span class="exchange-resource-icons" aria-hidden="true">${resourceDot(r)}${resourceDot(r)} <b>→ ?</b></span></button>`).join('');
     $$('[data-exchange-resource]').forEach(button=>button.addEventListener('click',()=>{const resource=button.dataset.exchangeResource;$('#exchange-resource-dialog').close();resolveHumanSpecial(card,ALL_CARDS[card.key],ME,resource);}));
     $('#exchange-resource-dialog').showModal();return true;
   }

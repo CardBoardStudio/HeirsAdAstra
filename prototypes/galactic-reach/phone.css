@@ -351,6 +351,9 @@
     top: calc(var(--safe-t) + 4px + var(--card-face, 116px) * var(--card-scale, 1) + 2 * var(--card-edge-pad) + 2px * var(--card-scale, 1) + 4px) !important;
     padding-top: 8px !important; scroll-padding-top: 8px;
   }
+  :root:not(.card-in-drawer) body:not(.background-stars):has(#resource-grid > .dial-legend) .board-map-region {
+    margin-top: 18px;
+  }
   :root body:not(.background-stars)[data-drawer="mat"] #resource-grid.resource-card {
     --card-gap: var(--card-edge-gap); --card-pad: var(--card-edge-pad);
     --mat-dial-room: calc((100dvh - var(--hand) - var(--safe-t) - 66px - 2 * var(--card-pad) - var(--card-gap) - 2px * var(--card-scale, 1)) / 2);

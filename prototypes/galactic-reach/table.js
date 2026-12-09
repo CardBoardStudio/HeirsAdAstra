@@ -108,12 +108,48 @@
       ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])) : value;
     return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
   }
-  globalThis.galacticReachTable = {engineKeys,seededStorage,tablePage,accountSaves,sameSave};
+  // The plain dev URL resumes a browser-only save on its dealt revision.
+  // The archived page uses current styles and the exact old engine and save keys.
+  function savedDevGuestPath(storage, channel) {
+    if (channel?.channel !== 'dev') return null;
+    const current = channel.rules.split('/').pop();
+    const currentFormat = current.split('.')[0];
+    if (storage.getItem(engineKeys(null, channel, currentFormat).save)) return null;
+    const candidates = [];
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      const match = /^galactic-reach-save-v(\d+)-(\d+\.\d+\+dev\.(\d+))$/.exec(key);
+      if (match && match[2].startsWith(match[1] + '.')) candidates.push({key, revision: match[2], order: Number(match[3])});
+    }
+    candidates.sort((a, b) => b.order - a.order);
+    for (const {key, revision} of candidates) {
+      try {
+        const save = JSON.parse(storage.getItem(key));
+        if (save?.devRules === 'galactic-reach/' + revision) return '/galactic-reach/dev/' + revision + '/';
+      } catch { /* Skip a malformed guest save without editing it. */ }
+    }
+    return null;
+  }
+  globalThis.galacticReachTable = {engineKeys,seededStorage,tablePage,accountSaves,sameSave,savedDevGuestPath};
   // Play alone without an account (home page, ?new=1): once the game in this browser
   // has loaded, offer the engine's own New game choices (Prestige target, rivals).
   const query = new URLSearchParams(location.search);
   if (query.has('new') && !query.has('table') && !query.has('shared') && !query.has('tabletop') && !query.has('tutorial'))
     addEventListener('load', () => { history.replaceState(null, '', location.pathname); document.querySelector('#new-game-button')?.click(); });
+  if (!location.search && location.pathname === '/galactic-reach/') {
+    let path;
+    try { path = savedDevGuestPath(localStorage, globalThis.galacticReachChannel); } catch { /* Storage is unavailable. */ }
+    if (path) {
+      globalThis.drawingBoardTableBoot = true;
+      fetch(path, {method:'HEAD'}).then(response => {
+        if (response.ok) {
+          location.replace(path + location.hash);
+        } else {
+          globalThis.galacticReachLoading?.fail('This browser’s dev game is preserved, but its rules are no longer kept here. Open /galactic-reach/?new=1 to start a new game.');
+        }
+      }).catch(() => globalThis.galacticReachLoading?.fail('The saved dev game could not be opened. Check the connection and retry.'));
+    }
+  }
   const id = new URLSearchParams(location.search).get('table');
   if (id === null) return;
   globalThis.drawingBoardTableBoot = true;

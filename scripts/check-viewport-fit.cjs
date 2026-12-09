@@ -1074,7 +1074,7 @@ async function runCase(browser, origin, testCase, viewport) {
         const overflow = hex.classList.contains('dial-beyond');
         if (maskedHexes.includes('M' + hex.getAttribute('points') + 'Z') === overflow) problems.push(r + ': the guides must show through overflow only');
         if (overflow && (style(hex).fill !== 'none' || style(hex).strokeDasharray === 'none' ||
-          (gainHex && style(hex).strokeWidth !== style(gainHex).strokeWidth))) problems.push(r + ': the overflow hex needs a transparent fill and the same outline width as production');
+          (gainHex && Math.abs(parseFloat(style(hex).strokeWidth) / parseFloat(style(gainHex).strokeWidth) - 1.5) > .01))) problems.push(r + ': the overflow hex needs a transparent fill and a 50% wider outline than production');
       }
       // No golden pip: the limit is where the room ends, with no edge or glow of its own.
       if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');
