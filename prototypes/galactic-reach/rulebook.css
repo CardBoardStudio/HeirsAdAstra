@@ -307,7 +307,8 @@ ul.rb-ex li { margin: 4px 0; }
 .rb-svg .dial-now { fill: var(--resource); }
 .rb-svg :is(.dial-gain, .dial-beyond) { stroke: var(--resource); stroke-width: 1.4; }
 .rb-svg :is(.dial-room, .dial-gain) { fill: #7994bd66; }
-.rb-svg .dial-beyond { fill: none; stroke-width: 2.1; stroke-dasharray: 2 1.6; opacity: .4; }
+.rb-overflow-key { width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; --resource: var(--matter); }
+:is(.rb-svg, .rb-overflow-key) :is(.dial-beyond, .dial-overflow-cross) { fill: none; stroke: var(--resource); stroke-width: 1.4; stroke-linecap: round; opacity: .85; }
 .rb-svg .dial-name { fill: var(--resource); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }
 .rb-svg :is(.dial-track, .dial-crosshair) { fill: none; stroke: #8da8c1; stroke-width: .8; }
 .rb-svg .ov-dials circle { fill: none; stroke: var(--line-bright); stroke-width: 2.4; stroke-dasharray: 1.5 2.3; }

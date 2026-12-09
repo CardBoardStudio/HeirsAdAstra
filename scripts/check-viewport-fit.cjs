@@ -187,6 +187,18 @@ function cardState() {
   me.resourceLimits = { matter: 4, energy: 4, biomass: 4, data: 8 };
   return state;
 }
+function relicChoiceState() {
+  const state = operationsState(['excavate', 'construct']);
+  const [site, planet] = Object.entries(state.planets).find(([, p]) => p.special === 'relic');
+  state.clusters[planet.cluster].revealedBy = [0, 1, 2, 3];
+  state.clusters[planet.cluster].scannedBy = [0];
+  state.actionMode = 'excavate';
+  state.actionCardId = state.players[0].hand[0].id;
+  state.selected = site;
+  state.fleets[site] = { 0: { explorer: 1 } };
+  state.players[0].resources = { matter: 0, energy: 1, biomass: 0, data: 3 };
+  return state;
+}
 function combatState(stage, military = false) {
   const { adapter, engine, state } = freshEngine();
   state.activePlayer = 0; state.phase = 'operations'; state.turnStage = 'action';
@@ -307,6 +319,7 @@ const CASES = [
   { name: 'market closed (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), marketView: 'closed', extraSizes: true, devices: true },
   { name: 'market whole cards (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), click: ['#market-handle', '.phone-drawers [data-supply="market"]'], marketView: 'full', extraSizes: true, devices: true },
   { name: 'relics card (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), click: ['#relics-handle', '.phone-drawers [data-supply="relics"]'], marketView: 'relics', extraSizes: true, devices: true },
+  { name: 'excavate, choose buttons match card width', save: relicChoiceState(), expect: 'relicChooseWidth', guidanceOff: true, devices: true },
   { name: 'buy, whole-card market', save: buyState(chunks[0], { matter: 8, energy: 8, biomass: 8, data: 8 }), marketView: 'full', buyVisible: true, wholeCards: true, extraSizes: true, devices: true },
   { name: 'buy, whole-card market, long names and a long hand', save: (() => { const s = buyState(longNames, { matter: 8, energy: 8, biomass: 8, data: 8 }); s.players[0].hand = fanHand(10).map(key => card(key, { starter: key === 'move' || key === 'construct' })); return s; })(), marketView: 'full', buyVisible: true, wholeCards: true, extraSizes: true, devices: true },
   { name: 'operations, market panel (shaded)', save: operationsState(['move', 'construct']), click: ['#market-tab', '#market-handle'] },
@@ -1070,6 +1083,8 @@ async function runCase(browser, origin, testCase, viewport) {
     const red = colour('var(--red)'), gold = colour('var(--gold)');
     const key = document.querySelector('#resource-grid > .dial-legend');
     if (key?.querySelectorAll('.dial-swatch polygon').length !== 4 || key.getBoundingClientRect().bottom > Math.min(...faces.map(face => face.getBoundingClientRect().top)) + .5) problems.push('the four-item clock key must sit above the dials in the resource card');
+    if (!key?.querySelector('.dial-swatch .dial-overflow-cross')) problems.push('the clock key is missing the crossed-out overflow hex');
+    if (key && [...key.children].some(item => item.getBoundingClientRect().right > key.getBoundingClientRect().right + 1)) problems.push('the larger clock key must fit inside the card');
     const expect = { energy: 'zero', data: 'mid', biomass: 'at its limit', matter: 'gain cut at the limit' };
     for (const face of faces) {
       const r = face.dataset.resource, now = +face.dataset.now, cap = +face.dataset.limit, rate = +face.dataset.rate, gain = Math.min(cap, now + rate), beyond = Math.min(16, now + rate);
@@ -1090,12 +1105,11 @@ async function runCase(browser, origin, testCase, viewport) {
         dialRect.top + dialRect.height / 2 - glyphRect.top - glyphRect.height / 2) > .5) problems.push(r + ': the constellation is off the crosshair center');
       const style = hex => getComputedStyle(hex);
       const maskedHexes = face.querySelector('mask path')?.getAttribute('d') || '';
-      const gainHex = hexes.find(hex => hex.classList.contains('dial-gain'));
       for (const hex of hexes) {
         const overflow = hex.classList.contains('dial-beyond');
         if (maskedHexes.includes('M' + hex.getAttribute('points') + 'Z') === overflow) problems.push(r + ': the guides must show through overflow only');
-        if (overflow && (style(hex).fill !== 'none' || style(hex).strokeDasharray === 'none' ||
-          (gainHex && Math.abs(parseFloat(style(hex).strokeWidth) / parseFloat(style(gainHex).strokeWidth) - 1.5) > .01))) problems.push(r + ': the overflow hex needs a transparent fill and a 50% wider outline than production');
+        if (overflow && (style(hex).fill !== 'none' || style(hex).strokeDasharray !== 'none' ||
+          !hex.nextElementSibling?.classList.contains('dial-overflow-cross'))) problems.push(r + ': each overflow hex needs a visible X and a solid outline');
       }
       // No golden pip: the limit is where the room ends, with no edge or glow of its own.
       if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');
@@ -1166,6 +1180,16 @@ async function runCase(browser, origin, testCase, viewport) {
     if (openHand.some((value, i) => Math.abs(value - closedHand[i]) > 1)) problems.push('opening the market shifted the hand');
     if (!await browser.evaluate(`document.querySelector('#market-row .cf-sheet').getBoundingClientRect().width >= 120`)) problems.push('the open market cards did not get larger');
   }
+  if (testCase.expect === 'relicChooseWidth') problems.push(...await browser.evaluate(`(() => {
+    const choices = [...document.querySelectorAll('#relic-row [data-excavate-relic]')];
+    if (choices.length !== 3) return ['expected three Excavate choices'];
+    return choices.flatMap(button => {
+      const art = button.parentElement.querySelector('.cf-sheet').getBoundingClientRect();
+      const choice = button.getBoundingClientRect();
+      return art.width > 0 && Math.abs(art.width - choice.width) < 1 && Math.abs(art.left - choice.left) < 1
+        ? [] : ['the Choose button must match the visible card: ' + choice.width + ' vs ' + art.width];
+    });
+  })()`));
   if (testCase.expect === 'symbolDisclosure') {
     const selector = '#map-legend-corner .legend-disclosure > summary';
     const readDisclosure = () => browser.evaluate(`(() => {
@@ -1213,6 +1237,14 @@ async function runCase(browser, origin, testCase, viewport) {
     const text = note.getBoundingClientRect(), style = getComputedStyle(note);
     const short = [...card.querySelectorAll('.cf-disc.short')];
     if (!short.length || short.some(chip => getComputedStyle(chip).outlineStyle !== 'solid' || getComputedStyle(chip.querySelector('svg')).opacity !== '1')) return ['short resources need a solid outline and full-colour symbols'];
+    const print = card.querySelector('.cf-name');
+    const nameBefore = getComputedStyle(print).color;
+    const priceBefore = short.map(chip => getComputedStyle(chip).backgroundColor);
+    card.classList.remove('unavailable');
+    const nameAfter = getComputedStyle(print).color;
+    const priceAfter = short.map(chip => getComputedStyle(chip).backgroundColor);
+    card.classList.add('unavailable');
+    if (nameBefore === nameAfter || priceBefore.join() !== priceAfter.join()) return ['unavailable cards need muted text and unchanged price colors'];
     return text.width && text.left >= face.left && text.right <= face.right &&
       style.whiteSpace === 'normal' && note.clientHeight >= 2 * parseFloat(style.lineHeight) &&
       note.scrollWidth <= note.clientWidth && !card.title ? [] : ['the affordability tooltip overflows the face'];

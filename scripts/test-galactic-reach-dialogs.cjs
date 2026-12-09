@@ -1180,7 +1180,6 @@ test('Resource card: a clock face per resource reads stock, next round up to the
  const game=boot(storage),html=game.dom.element('resource-grid').innerHTML;
  assert.deepEqual(productionNumbers(game),{matter:1,energy:0,biomass:0,data:0});
  assert(!/mat-pips|mat-head|resource-amount|resource-production/.test(html),'No track, legend or printed count');
- assert(!/class="[^"]*(red|spill|over|lose|loss)/.test(html),'Nothing is drawn in red or as a loss');
  const runs=(dial,from,to,part)=>{for(let v=from;v<=to;v++)assert.equal(dial.part(v),part,`hex ${v} is ${part}`);};
  for(const resource of ['matter','energy','biomass','data']){
   const dial=dialOf(html,resource);
@@ -1189,7 +1188,7 @@ test('Resource card: a clock face per resource reads stock, next round up to the
   assert.doesNotMatch(dial.article, /<text\b/, 'The dial has no printed numerals');
   assert.deepEqual(dial.limit,[4],'Guidance finds the limit at hex 4');
   assert(!/dial-limit|dial-reached/.test(dial.article),'No gold mark on the limit: the room ends there');
-  assert(!/class="dial-past/.test(dial.article),'No hexes past the limit');
+  assert.doesNotMatch(dial.article, /dial-beyond|dial-overflow-cross/, 'No overflow is shown without excess production');
   assert.match(dial.article,/<button type="button" class="resource-face-trade" data-mat-trade="/,'The face is the bank trade\'s target');
  }
  const matter=dialOf(html,'matter');
@@ -1201,7 +1200,7 @@ test('Resource card: a clock face per resource reads stock, next round up to the
  for(const dial of [matter,energy])assert.equal(dial.hexes.length,4,'Nothing is drawn past the limit');
  const data=dialOf(html,'data');runs(data,1,6,'now');assert.equal(data.hexes.length,6,'Stock above the limit fills past it, and no further');assert.deepEqual(data.limit,[4],'Stock above the limit fills past it, with no red');assert.match(data.label,/6 of 4, \+0 per round, above the limit$/);
 });
-test('Resource card: a gain that would pass the limit keeps going round, dimmed',()=>{
+test('Resource card: overflow production uses crossed-out hexes',()=>{
  const storage=createStorage(),state=boot(storage).saved();
  const [home]=Object.entries(state.planets).find(([,p])=>p.owner===0&&p.hasColony);
  const site=Object.keys(state.planets).find(k=>state.planets[k].cluster===state.planets[home].cluster&&k!==home&&state.planets[k].type==='matter');
@@ -1210,7 +1209,8 @@ test('Resource card: a gain that would pass the limit keeps going round, dimmed'
  const game=boot(storage),html=game.dom.element('resource-grid').innerHTML,rate=productionNumbers(game).matter;
  assert(rate>=2,'Matter makes at least 2 a round');
  const matter=dialOf(html,'matter');
- assert.deepEqual(matter.parts,['now','now','now','gain',...Array(3+rate-4).fill('beyond')],'Next round fills up to the limit, and the rest goes round dimmed');
+ assert.deepEqual(matter.parts,['now','now','now','gain',...Array(3+rate-4).fill('beyond')],'Next round fills up to the limit and shows overflow beyond it');
+ assert.equal([...matter.article.matchAll(/class="dial-overflow-cross"/g)].length, 3+rate-4, 'Every overflow hex has one X');
  assert.deepEqual(matter.limit,[4]);
  assert.match(matter.label,new RegExp(`Matter: 3 of 4, \\+${rate} per round, next round would pass the limit$`));
  const energy=dialOf(html,'energy');assert.deepEqual(energy.parts,['now','now','now','room'],'Without production the room is left faint, and nothing lies past the limit');

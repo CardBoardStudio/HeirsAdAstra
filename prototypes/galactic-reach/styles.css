@@ -4501,6 +4501,9 @@ body:not(.background-stars) {
   --card-scale: 1.15;
   --res-card-gap: 11.5px;
   --resource-card-pad: 9.2px;
+  --resource-key-height: 46px;
+  --dial-legend-line: 20px;
+  --dial-legend-font: clamp(10.5px, 7.5cqi, 17px);
   --resource-tracker-width: calc(var(--card-face, 112px) * var(--card-scale) + var(--card-label-w) + 2 * (var(--resource-card-pad) + 1px));
   --turn-sun-size: clamp(76px, 12vmin, 124px);
 }
@@ -4572,7 +4575,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 
 #resource-grid.resource-card:has(> .dial-legend) {
   position: relative;
-  --dial-legend-space: 32px;
+  --dial-legend-space: var(--resource-key-height);
 }
 :root body:not(.background-stars) #resource-grid.resource-card:has(> .dial-legend) {
   padding-top: calc(var(--resource-card-pad) + var(--dial-legend-space)) !important;
@@ -4581,10 +4584,10 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
   position: absolute; inset: var(--resource-card-pad) var(--resource-card-pad) auto;
   display: grid; grid-template-columns: repeat(2, max-content); justify-content: space-between;
   gap: 2px 5px; padding-bottom: 3px; border-bottom: 1px solid var(--table-panel-edge);
-  color: var(--table-panel-ink); font-size: 10px; line-height: 12px; --resource: var(--table-panel-accent);
+  container-type: inline-size; color: var(--table-panel-ink); --resource: var(--table-panel-accent);
 }
-.dial-legend > span { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
-.dial-swatch { width: 10px; height: 10px; }
+.dial-legend > span { display: flex; align-items: center; gap: 3px; font-size: var(--dial-legend-font); line-height: var(--dial-legend-line); white-space: nowrap; }
+.dial-swatch { flex: none; width: 1em; height: 1em; }
 .exchange-resource-icons { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; white-space: nowrap; }
 .exchange-resource-icons .resource-symbol { width: 18px; height: 18px; }
 :root body:not(.background-stars) #resource-grid.resource-card > .resource-face {
@@ -4605,13 +4608,12 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 #resource-grid .resource-face-trade:focus-visible { outline: 2px solid var(--table-panel-accent); outline-offset: 2px; }
 /* The ring: filled hexes are the stock, outlined ones next round's gain (up to the limit) and faint
    ones the room left, so the limit is where the room ends; no mark of its own. Past the limit there
-   are no hexes, only production that would pass it, outlined but dimmed: it will not arrive.
-   Numerals past the limit are dimmed. */
+   are only crossed-out hexes for production that would overflow. */
 .resource-dial polygon { stroke-linejoin: round; }
 :is(.resource-dial, .dial-swatch) .dial-now { fill: var(--resource); }
-:is(.resource-dial, .dial-swatch) :is(.dial-gain, .dial-beyond) { stroke: var(--resource); stroke-width: 1.4; }
+:is(.resource-dial, .dial-swatch) :is(.dial-gain, .dial-beyond, .dial-overflow-cross) { stroke: var(--resource); stroke-width: 1.4; }
 :is(.resource-dial, .dial-swatch) :is(.dial-room, .dial-gain) { fill: #7994bd66; }
-:is(.resource-dial, .dial-swatch) .dial-beyond { fill: none; stroke-width: 2.1; stroke-dasharray: 2 1.6; opacity: .4; }
+:is(.resource-dial, .dial-swatch) :is(.dial-beyond, .dial-overflow-cross) { fill: none; stroke-linecap: round; opacity: .85; }
 .resource-dial :is(.dial-track, .dial-crosshair) { fill: none; stroke: #8da8c16e; stroke-width: .8; }
 .resource-dial .dial-crosshair { stroke-dasharray: 2 3; }
 .resource-dial .dial-name { fill: var(--resource); font: 800 9px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }
@@ -4686,13 +4688,20 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait), (max-height: 599px) and (orientation: landscape) {
-  #resource-grid.resource-card:has(> .dial-legend) { --dial-legend-space: 18px; }
+  body:not(.background-stars) { --resource-key-height: 24px; --dial-legend-font: clamp(10px, 4.2cqi, 17px); }
   .dial-legend { grid-template-columns: repeat(4, max-content); }
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
-  :root:not(.table-wide) body:not(.background-stars):has(.dial-legend) #hand-panel .hand-tools {
-    translate: 0 18px;
+  :root body:not(.background-stars):has(.dial-legend) #hand-panel .hand-tools {
+    translate: 0 calc(var(--resource-key-height) - 18px);
   }
+  :root:not(.table-wide) body:not(.background-stars):has(.dial-legend) #hand-panel .hand-tools {
+    translate: 0 calc(var(--resource-key-height) + var(--portrait-key-clearance, 0px));
+  }
+}
+@media (min-width: 600px) and (min-height: 1450px) and (orientation: portrait) {
+  /* The wider resource band can extend over the action column on tall windows. */
+  body:not(.background-stars) { --portrait-key-clearance: 34px; }
 }
 /* Your turn's star (#shared-board): the lower-left quarter of a sun centred on the window corner.
    The turn prompt conveys the same information to screen readers. */
@@ -4739,6 +4748,9 @@ body:not(.background-stars) :is(#open-map-key, #map-zoom) { display: none !impor
     --res-card-h: calc(4 * var(--card-face, 112px) * var(--card-scale, 1) + 3 * var(--res-card-gap) + 2 * var(--resource-card-pad) + 2px * var(--card-scale, 1));
     --tools-row: 26px; --tools-gap: 4px;
     --handles-top: calc(var(--card-top) + var(--res-card-h) + 2 * var(--tools-gap) + var(--tools-row));
+  }
+  :root body:not(.background-stars) .app-shell:has(.dial-legend) {
+    --handles-top: calc(var(--card-top) + var(--res-card-h) + 2 * var(--resource-key-height) + 2 * var(--tools-gap) + var(--tools-row));
   }
   :root body:not(.background-stars) .map-tools {
     flex-direction: row !important; align-items: center !important; gap: 6px !important; padding: 0 !important;
