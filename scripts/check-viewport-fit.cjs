@@ -94,6 +94,16 @@ function withFleet(state) {
   state.fleets[home] = { ...(state.fleets[home] || {}), 0: { fleet: 2, explorer: 1, settler: 0 } };
   return state;
 }
+function openTradeState() {
+  const state = operationsState(['move']);
+  state.tradeOffers = [{
+    id: 1, from: 1, round: state.round, status: 'open',
+    giveType: 'matter', giveAmount: 1, getType: 'energy', getAmount: 1,
+    responses: state.players.map(player => player.id === 1 ? 'author' : 'pending')
+  }];
+  state.nextTradeOfferId = 2;
+  return state;
+}
 function buyState(marketKeys, resources = { matter: 4, energy: 4, biomass: 2, data: 1 }) {
   const state = operationsState([]);
   const me = state.players[0];
@@ -306,6 +316,14 @@ const CASES = [
   { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'] },
   { name: 'buy, raised market card (bottom row)', save: buyState(chunks[2], { matter: 8, energy: 8, biomass: 8, data: 8 }), focus: '#market-row .game-card:not(:disabled)', focusLast: true },
   // Trade pulls out from the left edge; open, it may lie over the map's edge, like an opened comms card.
+  { name: 'open trade offer leaves Comms accessible', save: openTradeState(), click: ['#open-comms'], expect: 'tradeComms', devices: 'tablet' },
+  ...['no-preference', 'reduce'].map(motion => ({ name: 'turn sun, ' + motion, save: operationsState(['move']), motion, expect: 'turnSun', sizes: ['1280x720'] })),
+  { name: 'turn sun, waiting for another player', save: (() => {
+    const state = operationsState(['move']);
+    state.activePlayer = 1;
+    state.players[1].controller = 'human';
+    return state;
+  })(), expect: 'steadySun', sizes: ['1280x720'] },
   { name: 'trade panel', save: operationsState(['move']), click: ['#open-trade'], devices: true },
   { name: 'game menu', save: operationsState(['move']), click: ['#table-menu-button'], devices: true },
   { name: 'game menu, playtest changes', save: operationsState(['move']), click: ['#table-menu-button', '#playtest-changes summary'] },
@@ -438,6 +456,21 @@ const MEASURE = `(() => {
         military.right < hand.left && hand.right < discard.left &&
         actions.every(button => discard.right < button.getBoundingClientRect().left))) {
       problems.push('card piles and turn buttons do not leave a clear middle for the hand');
+    }
+  }
+  if (!phone && matchMedia('(orientation: landscape)').matches && !document.body.classList.contains('background-stars')) {
+    const primary = document.querySelector('#board-primary'), convert = document.querySelector('#convert-all-button');
+    const mat = document.querySelector('#resource-grid.resource-card'), discard = document.querySelector('#discard-button');
+    const tools = primary.parentElement;
+    if ([mat, discard, primary, convert].every(shown) && [...tools.querySelectorAll('.button')].filter(shown).length === 2) {
+      const m = mat.getBoundingClientRect(), d = discard.getBoundingClientRect();
+      const top = primary.getBoundingClientRect(), bottom = convert.getBoundingClientRect();
+      if (Math.abs(m.left - d.left) > 1 || Math.abs(m.right - top.right) > 1 || Math.abs(top.right - bottom.right) > 1 ||
+        Math.abs(d.top - top.top) > 1 || Math.abs(d.bottom - bottom.bottom) > 1 || top.bottom >= bottom.top) {
+        problems.push('Discard and the turn buttons are not flush under the resource tracker');
+      }
+      const words = convert.firstElementChild.getBoundingClientRect(), symbols = convert.querySelector('.conversion-symbols').getBoundingClientRect();
+      if (!symbols.height || symbols.top < words.bottom - 1) problems.push('Convert all needs its resource symbols below the label');
     }
   }
   // Containers allowed to scroll their own reference content. Phone combat mats are a
@@ -1087,6 +1120,21 @@ async function runCase(browser, origin, testCase, viewport) {
         return rotate !== (writingMode === 'vertical-rl' ? '180deg' : 'none');
       })
       .map(label => 'wrong reading direction: ' + label.textContent)`));
+  }
+  if (testCase.expect === 'tradeComms') problems.push(...await browser.evaluate(`(() => {
+    const trade = document.querySelector('#open-trade'), comms = document.querySelector('#open-comms');
+    return trade.textContent.includes('1 open') && comms.getBoundingClientRect().top > trade.getBoundingClientRect().bottom &&
+      comms.getAttribute('aria-expanded') === 'true' ? [] : ['the open Trade offer covers Comms'];
+  })()`));
+  if (testCase.expect === 'steadySun' && !await browser.evaluate(`!document.body.classList.contains('my-turn') &&
+    document.querySelector('.turn-star').checkVisibility({opacityProperty:true, visibilityProperty:true}) &&
+    getComputedStyle(document.querySelector('.turn-star')).animationName === 'none'`)) problems.push('the sun should stay visible and steady on another player’s turn');
+  if (testCase.expect === 'turnSun') {
+    const alert = await browser.evaluate(`[document.body.classList.contains('turn-sun-blink'), getComputedStyle(document.querySelector('.turn-star')).animationName]`);
+    if (!alert[0] || alert[1] !== (testCase.motion === 'reduce' ? 'none' : 'turn-sun-blink')) problems.push('the turn sun alert uses the wrong motion');
+    await mouse('mousePressed', width - 2, 2);
+    await mouse('mouseReleased', width - 2, 2);
+    if (!await browser.evaluate(`!document.body.classList.contains('turn-sun-blink') && document.querySelector('.turn-star').checkVisibility({opacityProperty:true, visibilityProperty:true})`)) problems.push('clicking must stop the blink and leave the sun visible');
   }
   if (testCase.expect === 'comms' && !await browser.evaluate(`document.querySelector('#comms-panel').checkVisibility() && document.querySelector('#open-comms').getAttribute('aria-expanded') === 'true'`)) problems.push('Comms tab did not open the feed');
   if (testCase.buyVisible) {

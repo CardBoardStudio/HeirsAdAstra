@@ -4488,6 +4488,8 @@ body:not(.background-stars) {
   --map-fit-scale: .9;
   --card-label-w: 0px;
   --card-scale: 1.15;
+  --resource-card-pad: 9.2px;
+  --resource-tracker-width: calc(var(--card-face, 112px) * var(--card-scale) + var(--card-label-w) + 2 * (var(--resource-card-pad) + 1px));
   --turn-sun-size: clamp(76px, 12vmin, 124px);
 }
 /* Earlier dev revisions can still render their label inside the SVG. */
@@ -4533,9 +4535,9 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
    enlarges a whole face where there is room. Max's UI keeps its own mat. No red: a gain that
    would pass the limit stops at it. ==== */
 :root body:not(.background-stars) #resource-grid.resource-card {
-  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: 11.5px; --card-pad: 9.2px;
+  --face: calc(var(--card-face, 112px) * var(--card-scale, 1)); --card-gap: 11.5px;
   display: flex !important; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center !important;
-  gap: var(--card-gap) !important; height: auto !important; min-height: 0; padding: var(--card-pad) !important; border-radius: 11.5px !important;
+  gap: var(--card-gap) !important; height: auto !important; min-height: 0; padding: var(--resource-card-pad) !important; border-radius: 11.5px !important;
   grid-template-columns: none !important; grid-template-rows: none !important;
   border: calc(1px * var(--card-scale)) solid var(--table-panel-edge) !important; background: var(--table-panel-fill) !important; box-shadow: 0 11.5px 32.2px #0004 !important;
 }
@@ -4582,32 +4584,49 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
   /* Keep the piles at the ends of the band and leave its centre open for the hand. */
   :root body:not(.background-stars) .app-shell {
     --mat-w: 0px !important; --band-h: 150px !important;
-    --pile-w: 62px; --tools-w: 128px !important;
+    --pile-w: 62px; --seat-controls-h: 100px; --seat-controls-bottom: 8px;
+    --tools-w: calc(var(--resource-tracker-width) - var(--pile-w) - var(--pile-gap)) !important;
     --pile-start: 44px; --pile-gap: 7px; --hand-gap: 14px;
   }
   :root body:not(.background-stars) #resource-grid.resource-card {
     grid-column: 2 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: center !important;
-    flex-direction: column; flex-wrap: nowrap !important; width: max-content !important; height: auto !important;
+    flex-direction: column; flex-wrap: nowrap !important; box-sizing: border-box; width: var(--resource-tracker-width) !important; height: auto !important;
     margin: var(--card-top) 0 0 0 !important;
   }
   :root body:not(.background-stars) #deck-button { margin-left: var(--pile-start) !important; }
   :root body:not(.background-stars) #in-play-button { margin-left: calc(var(--pile-start) + var(--pile-w) + var(--pile-gap)) !important; }
   :root body:not(.background-stars) #military-button { margin-left: calc(var(--pile-start) + 2 * (var(--pile-w) + var(--pile-gap))) !important; }
-  :root body:not(.background-stars) #discard-button { margin-right: calc(var(--tools-w) + var(--pile-gap)) !important; }
+  :root body:not(.background-stars) #discard-button {
+    grid-column: 1 / 3; height: var(--seat-controls-h) !important;
+    margin: 0 calc(var(--tools-w) + var(--pile-gap)) var(--seat-controls-bottom) 0 !important;
+  }
   :root body:not(.background-stars) .pile-stats .pile-card {
     height: calc((var(--pile-w) - 6px) * 88 / 63 - var(--depth, 0px));
   }
+  :root body:not(.background-stars) #discard-button .pile-card {
+    flex-grow: 1; width: calc(var(--pile-w) - 6px);
+  }
   :root body:not(.background-stars) #hand-panel .hand-tools {
-    align-self: end !important; margin: 0 0 8px !important; align-items: stretch; gap: 6px;
+    grid-column: 1 / 3 !important; height: var(--seat-controls-h);
+    align-self: end !important; margin: 0 0 var(--seat-controls-bottom) !important;
+    align-items: stretch; justify-content: end; gap: 6px;
   }
   :root body:not(.background-stars) #hand-panel .hand-tools .button:not([hidden]) {
-    min-height: 30px !important; padding: 4px 8px !important; font-size: 13px !important; white-space: normal;
+    flex: 1 1 0; min-height: 0 !important; max-height: 58px; padding: 3px 4px !important;
+    border: 1.5px solid var(--table-panel-edge); border-radius: 8px !important;
+    background: var(--table-panel-fill); color: var(--table-panel-ink);
+    font-size: 12.5px !important; letter-spacing: .02em; white-space: normal;
+    box-shadow: 0 2px 0 #0a1513, 0 6px 12px -4px #000a;
   }
   :root body:not(.background-stars) #hand-panel .hand-tools #convert-all-button {
-    position: static !important; width: 100% !important; border-radius: 999px !important;
+    position: static !important; width: 100% !important; min-height: 0 !important; flex-direction: column; gap: 2px;
+  }
+  :root body:not(.background-stars) #hand-panel #convert-all-button .conversion-symbols {
+    display: inline-flex !important;
   }
   :root body:not(.background-stars) #hand-row {
-    --hand-side: calc(var(--pile-start) + 3 * var(--pile-w) + 2 * var(--pile-gap) + var(--hand-gap));
+    --hand-side: max(calc(var(--pile-start) + 3 * var(--pile-w) + 2 * var(--pile-gap) + var(--hand-gap)),
+      calc(var(--resource-tracker-width) + var(--hand-gap) + 14px));
     margin: 0 var(--hand-side) !important;
   }
   /* The whole-card sheet takes the table's right side: the hand then lies in the room left of it,
@@ -4628,10 +4647,8 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 body:not(.background-stars) .turn-star {
   position: fixed; top: 0; right: 0; z-index: 4; display: block;
   width: var(--turn-sun-size); height: var(--turn-sun-size); border-bottom-left-radius: 100%; pointer-events: none;
-  transform-origin: top right;
   background: radial-gradient(circle var(--turn-sun-size) at top right, #fffef8 0%, #fff3c0 26%, #ffcf5c 54%, #ff9126 80%, #c94812 100%);
   box-shadow: 0 0 12px 2px #ffe7a6dd;
-  visibility: hidden; opacity: 0; transition: opacity .4s ease, visibility 0s linear .4s;
 }
 /* The surface: fine turbulence, darkened into the disc. */
 body:not(.background-stars) .turn-star::after {
@@ -4643,17 +4660,15 @@ body:not(.background-stars) .turn-star::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit;
   box-shadow: 0 0 24px 6px #ffd98acc, 0 0 56px 14px #ff9d3a66;
 }
-body.my-turn:not(.background-stars) .turn-star { visibility: visible; opacity: 1; transition: opacity .4s ease; }
-/* An open phone drawer takes precedence over the steady sun. Keep the turn alert visible. */
 @media (max-width: 599px), (max-height: 599px) {
   body:not(.background-stars) { --turn-sun-size: clamp(48px, 14vmin, 68px); }
-  body:not(.background-stars, .turn-sun-pulse):is([data-drawer="mat"], [data-drawer="comms"], [data-drawer="table"], [data-drawer="supply"]) .turn-star { display: none; }
 }
-body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: turn-sun-pulse 1.6s ease-in-out infinite; }
-@keyframes turn-sun-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(2); } }
+body.my-turn.turn-sun-blink:not(.background-stars) .turn-star { animation: turn-sun-blink 1.2s step-end infinite; }
+@keyframes turn-sun-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) {
-  body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: none; transform: scale(2); }
-  body:not(.background-stars) .turn-star { transition: none; }
+  body.my-turn.turn-sun-blink:not(.background-stars) .turn-star {
+    animation: none; box-shadow: 0 0 20px 6px #ffe7a6;
+  }
 }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
@@ -4925,7 +4940,8 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 #open-comms { display: none; }
 @media (min-width: 600px) and (min-height: 600px) {
   body.comms-tab-ready:not(.background-stars) #open-comms {
-    display: flex; top: calc(var(--trade-top, 50%) + 82px); left: 0;
+    display: flex; top: calc(var(--trade-top, 50%) + var(--trade-h, 76px) / 2 + 44px); left: 0;
+    transition-property: top;
     background: #192b44; border-color: #6682a9; color: #d4e6ff;
   }
   body.comms-tab-ready:not(.background-stars) .log-panel:not(.open) { display: none !important; }

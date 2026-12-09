@@ -6394,7 +6394,7 @@ function createGalacticReach(options = {}) {
       ? `${state.round}:${state.phase}:${state.operationsTurn?.serial ?? ''}` : null;
     if (turn !== sunTurn) {
       sunTurn = turn;
-      document.body?.classList?.toggle('turn-sun-pulse', turn !== null);
+      document.body?.classList?.toggle('turn-sun-blink', turn !== null);
     }
     const otherHuman=state.players[state.activePlayer]?.controller==='human';
     $('#turn-dot').style.background=state.players[state.activePlayer]?.color||'var(--cyan)';
@@ -7087,6 +7087,11 @@ function createGalacticReach(options = {}) {
     drawer.classList.add('ready');
     handle.setAttribute('aria-controls', 'trade-panel');
     handle.removeAttribute?.('aria-haspopup');
+    // The open-offer count can make the vertical Trade tab taller.
+    if (typeof ResizeObserver === 'function') {
+      const sizeCommsGap = () => drawer.style.setProperty('--trade-h', `${handle.getBoundingClientRect().height}px`);
+      new ResizeObserver(sizeCommsGap).observe(handle);
+    }
     const show = open => {
       if (open) renderTrade();
       drawer.classList.toggle('open', open);
@@ -7830,7 +7835,7 @@ function createGalacticReach(options = {}) {
   function wireUi() {
     syncGalleryLinks();
     document.addEventListener('click', event => {
-      if (event.isTrusted) document.body?.classList?.remove('turn-sun-pulse');
+      if (event.isTrusted) document.body?.classList?.remove('turn-sun-blink');
     }, { capture: true });
     globalThis.addEventListener?.('galactic-reach-themechange',syncGalleryLinks);
     globalThis.addEventListener?.('galactic-reach-themechange',()=>{renderSymbolLegend();render();});
