@@ -4505,7 +4505,7 @@ body:not(.background-stars) :is(.phase-stepper, .log-panel, #map-legend-corner, 
   --muted: #a5b4cc;
   --text: var(--table-panel-ink);
 }
-body:not(.background-stars) :is(.trade-panel, .log-panel.open) { background: var(--table-panel-opaque) !important; }
+body:not(.background-stars) :is(#trade-panel, #comms-panel.open) { background: var(--table-panel-opaque) !important; }
 body:not(.background-stars) .trade-panel :is(input, select, .trade-ledger > div, .trade-offer) {
   color: var(--table-panel-ink); background: #1c2d45; border-color: var(--table-panel-edge); border-radius: 6px;
 }

@@ -236,6 +236,7 @@
   :root body[data-drawer="mat"] #resource-grid > .resource-box { min-height: 44px; align-content: center !important; }
   :root body[data-drawer="mat"] #resource-grid .mat-pips.now::after { content: ''; position: absolute; inset: -22px -6px -12px calc(-14px - var(--mat-symbol, 20px)); }
   /* Comms: the whole log. */
+  :root body:not(.background-stars)[data-drawer="comms"] .board-shared { background: var(--table-panel-opaque) !important; }
   :root body[data-drawer="comms"] .board-shared > :not(.board-reference), :root body[data-drawer="comms"] .board-reference > :not(.log-panel) { display: none !important; }
   /* Table: the score track and standings. */
   :root body[data-drawer="table"] .prestige-track { padding: calc(var(--safe-t) + 60px) 56px 14px 18px !important; }

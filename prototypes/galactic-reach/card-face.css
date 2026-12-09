@@ -227,6 +227,7 @@ body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :
   background: none !important; box-shadow: none !important; filter: none !important;
   color: #fbf4e2 !important; text-align: left; overflow: visible !important; transform: none !important;
 }
+#upgrade-market > .pile-place::after { content: none; }
 #upgrade-market > .pile-place .po-face {
   position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
   box-sizing: border-box; padding: 8px; border: 1.5px dashed #e9dfc9a6; border-radius: 8px;
