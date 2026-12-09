@@ -430,6 +430,7 @@ fn a_changed_harvester_yield_reaches_the_printed_rules_and_production_with_nothi
     for player in &mut game.players {
         player.resources = Resources::FREE;
         player.limits = Resources::each(15);
+        player.hand.clear();
     }
     for seat in [0, 1] {
         game.command(seat, CommandKind::Pass, None).unwrap();
