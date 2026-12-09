@@ -1068,6 +1068,14 @@ async function runCase(browser, origin, testCase, viewport) {
       if (Math.hypot(dialRect.left + dialRect.width / 2 - glyphRect.left - glyphRect.width / 2,
         dialRect.top + dialRect.height / 2 - glyphRect.top - glyphRect.height / 2) > .5) problems.push(r + ': the constellation is off the crosshair center');
       const style = hex => getComputedStyle(hex);
+      const maskedHexes = face.querySelector('mask path')?.getAttribute('d') || '';
+      const gainHex = hexes.find(hex => hex.classList.contains('dial-gain'));
+      for (const hex of hexes) {
+        const overflow = hex.classList.contains('dial-beyond');
+        if (maskedHexes.includes('M' + hex.getAttribute('points') + 'Z') === overflow) problems.push(r + ': the guides must show through overflow only');
+        if (overflow && (style(hex).fill !== 'none' || style(hex).strokeDasharray === 'none' ||
+          (gainHex && style(hex).strokeWidth !== style(gainHex).strokeWidth))) problems.push(r + ': the overflow hex needs a transparent fill and the same outline width as production');
+      }
       // No golden pip: the limit is where the room ends, with no edge or glow of its own.
       if (hexes.some(hex => [style(hex).fill, style(hex).stroke].includes(gold) || style(hex).filter !== 'none')) problems.push(r + ': a hex is marked in gold');
       if (hexes[cap - 1]?.dataset.dial?.split(' ').includes('limit') !== true) problems.push(r + ': guidance cannot find the limit hex');
