@@ -709,6 +709,16 @@
         options.push({ side: 'none', left, top, fits: true, slide: 2 + Math.hypot(left + width / 2 - ax, top + height / 2 - (a.top + a.height / 2)) / 150 });
       }
     }
+    // The wider Market can meet the standings near the top while still leaving
+    // a clear strip to the left of its lower rows.
+    const market = !besideOnly && $('.market-full .market-sheet');
+    if (shown(market)) {
+      const sheet = market.getBoundingClientRect(), left = sheet.left - width - gap;
+      const standings = $('#prestige-track')?.getBoundingClientRect();
+      for (const top of [clampY(levelY - height / 2), clampY((standings?.bottom || 0) + gap)]) {
+        options.push({ side: 'none', left, top, fits: left >= margin, slide: 2 });
+      }
+    }
     // Of the sides that fit, prefer the one that hides least of what you may need next: the lit
     // hexes of an aimed order and an open Sector Scan.
     const avoid = [around, ...$$('.hex.cf-drop-target, .hex.target'), ...$$('#sector-popover:popover-open'), ...extraAvoid, ...$$('#hand-row .game-card, .pile-stats > button, #board-primary:not([hidden]), #resource-grid, #open-trade, #market-handle, #relics-handle, #convert-all-button:not([hidden]), #prestige-track, [data-guide-switch]')].filter((el, i) => el && el !== box && (i === 0 || (el !== around && !around.contains(el)))).map(el => el.getBoundingClientRect());

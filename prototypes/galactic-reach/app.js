@@ -727,7 +727,7 @@ function createGalacticReach(options = {}) {
     );
     return [{ key: cue[0], count: 1, label: cue[1] }];
   }
-  function cardSymbols(parts) {
+  function cardSymbols(definition, card = {}, parts = cardEffectParts(definition, card)) {
     if (!parts.length) return '';
     const label = esc(cardEffectLabel(parts));
     return `<span class="card-symbols" role="img" aria-label="${label}" title="${label}" style="--glyphs:${cornerGlyphs(parts)}">${cardSymbolGroups(parts)}</span>`;
@@ -5991,7 +5991,7 @@ function createGalacticReach(options = {}) {
     // missing conversion) has no tab.
     const orderTab=location==='hand'&&printedParts.length>0&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&card.key!=='probe';
     const effectCorner=!parts.length?'':iconOrder?`<button type="button" class="card-symbols corner-button${orderPressed?' pressed':''}" style="--glyphs:${cornerGlyphs(parts)}" data-order-card="${card.id}" aria-pressed="${orderPressed}" aria-label="${orderPressed?'Cancel order':'Use order'}: ${effectLabel}" title="${orderPressed?'Cancel order':'Use order'}: ${effectLabel}">${cardSymbolGroups(parts)}${cornerLabel(orderPressed?'Cancel order':'Use order')}</button>`
-      :orderTab?`<button type="button" class="card-symbols corner-button" style="--glyphs:${cornerGlyphs(parts)}" disabled aria-label="Use order: ${effectLabel} (not now)" title="Use order: ${effectLabel} (not now)">${cardSymbolGroups(parts)}${cornerLabel('Use order')}</button>`:cardSymbols(parts);
+      :orderTab?`<button type="button" class="card-symbols corner-button" style="--glyphs:${cornerGlyphs(parts)}" disabled aria-label="Use order: ${effectLabel} (not now)" title="Use order: ${effectLabel} (not now)">${cardSymbolGroups(parts)}${cornerLabel('Use order')}</button>`:cardSymbols(definition,card,parts);
     const gain=canConvertCard(card)?conversionGain(card):null, gainText=gain?RESOURCES.filter(r=>gain[r]).map(r=>`${gain[r]} ${RESOURCE_NAMES[r]}`).join(', '):'';
     const gainTab=gain?RESOURCES.filter(r=>gain[r]).map(r=>` tab-${r}`).join(''):'';
     const convertCorner=!gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`
@@ -7693,7 +7693,7 @@ function createGalacticReach(options = {}) {
   // cards shrink so the sheet leaves the left-hand column and a strip of the map uncovered.
   // The sheet is just as wide as its cards (--sheet-w), at the table's right edge, so the cards
   // use all of it. The strip of map it leaves is wide enough for a guidance note unless that would shrink the cards below SHEET_CARD_MIN units; then the note
-  // narrows to the strip (--sheet-note-w, at least 200 pixels) rather than lie over the cards.
+  // can use the clear strip beside the lower left column.
   // SHEET_TIER: the column left of the market's rows for each tier's name (Expensive, Moderate, Cheap).
   const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 18, SHEET_CARD_MIN = 128;
   function fitMarketSheet(tableW, height) {
@@ -7715,7 +7715,7 @@ function createGalacticReach(options = {}) {
     const fitW = Math.min(cardW, widest, Math.max(withNote, SHEET_CARD_MIN));
     if (fitW < cardW) { cardW = fitW; cardH = Math.floor(cardW * 88 / 63); }
     const strip = (room - 5 * cardW - frame) * zoom;
-    root.style.setProperty('--sheet-note-w', `${Math.max(200, Math.min(320, Math.floor(strip - 24)))}px`);
+    root.style.setProperty('--sheet-note-w', `${Math.max(174, Math.min(320, Math.floor(strip - 24)))}px`);
     root.style.setProperty('--card-h', `${cardH}px`);
     root.style.setProperty('--card-w', `${cardW}px`);
     root.style.setProperty('--card-gap', `${SHEET_GAP}px`);
