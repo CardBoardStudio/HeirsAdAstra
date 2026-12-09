@@ -429,6 +429,17 @@ const MEASURE = `(() => {
   if (((!phone || sideways) && doc.scrollHeight > H + 1) || doc.scrollWidth > W + 1) problems.push('page scrolls: ' + doc.scrollWidth + 'x' + doc.scrollHeight);
   // Only a phone held upright shows the prompt to turn it (phone.js): never a tablet or a desktop window.
   if (document.querySelector('#rotate-prompt')?.checkVisibility()) problems.push('the turn-sideways prompt shows');
+  if (!phone && W >= H && !document.body.classList.contains('background-stars') && !document.documentElement.classList.contains('market-full')) {
+    const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+    const deck = bounds('#deck-button'), played = bounds('#in-play-button'), military = bounds('#military-button');
+    const hand = bounds('#hand-row'), discard = bounds('#discard-button');
+    const actions = [...document.querySelectorAll('#hand-panel .hand-tools .button:not([hidden])')].filter(shown);
+    if (hand.width && deck.width && !(deck.right <= played.left && played.right <= military.left &&
+        military.right < hand.left && hand.right < discard.left &&
+        actions.every(button => discard.right < button.getBoundingClientRect().left))) {
+      problems.push('card piles and turn buttons do not leave a clear middle for the hand');
+    }
+  }
   // Containers allowed to scroll their own reference content. Phone combat mats are a
   // scrollable drawer; check-combat-mats.cjs checks its bounds and taps offscreen controls.
   const scrollers = '#game-log, .playtest-changes, .combat-history, .discard-scroll, .pile-dialog, #rules-dialog, #map-key-dialog, #relic-catalog-dialog, .sector-popover, .chain-details, .board-stage.map-zoomed .board-map-region'
@@ -1270,7 +1281,7 @@ async function runCase(browser, origin, testCase, viewport) {
     if(localStorage.getItem(${JSON.stringify(SAVE_KEY)})!==before)problems.push('ticking wrote a new save');
     return problems;
   })()`));
-  // The scoreboard reads at table size (rules #shared-board): its icons fill 72% of their slots,
+  // The scoreboard reads at table size (rules #shared-board): the goal and source icons have distinct sizes,
   // every name and clock is
   // whole, and on the table its cards lie clear of every hex and cost the board nothing: the board
   // has the same size and place with each card reduced to a hidden sliver of its height (so the
@@ -1282,9 +1293,8 @@ async function runCase(browser, origin, testCase, viewport) {
     if (!seen(track)) return ['the scoreboard is not shown'];
     const race = track.querySelector('.prestige-race'), line = race.querySelector('.prestige-line');
     const goal = race.querySelector('.prestige-track-goal');
-    const target = parseInt(goal.textContent, 10);
-    const labels = [...line.querySelectorAll('.prestige-tick')].map(tick => Number(tick.textContent));
-    if (labels.join() !== [Math.round(target / 3), Math.round(2 * target / 3), target].join()) problems.push('the race needs three labelled score marks');
+    if (line.querySelector('.prestige-tick')) problems.push('the race shows score ticks');
+    if ([...track.querySelectorAll('.score-sources .standings-faction')].some(header => getComputedStyle(header).clipPath === 'none')) problems.push('the source breakdown shows redundant faction markers');
     if (getComputedStyle(line, '::after').content !== 'none') problems.push('the final score mark uses a separate bar');
     const {left: raceLeft, right: raceRight} = race.getBoundingClientRect(), goalBox = goal.getBoundingClientRect();
     if (Math.abs((raceLeft + raceRight) / 2 - (goalBox.left + goalBox.right) / 2) > 2) problems.push('the goal is not centred over the race');
@@ -1296,7 +1306,8 @@ async function runCase(browser, origin, testCase, viewport) {
     if (symbols.length < 5) problems.push('the scoreboard shows ' + symbols.length + ' symbols, not its 4 Prestige sources and the goal');
     for (const symbol of symbols) {
       const r = symbol.getBoundingClientRect(), slot = symbol.parentElement.getBoundingClientRect();
-      if (Math.abs(Math.min(r.width, r.height) - .72 * slot.height) > 1) problems.push('scoreboard symbol should fill 72% of the slot height: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal'));
+      const fraction = symbol.closest('.standings-head') ? .72 * .7 : .72;
+      if (Math.abs(Math.min(r.width, r.height) - fraction * slot.height) > 1) problems.push('incorrect scoreboard symbol size: ' + (symbol.closest('[data-col]')?.dataset.col || 'goal'));
     }
     for (const part of track.querySelectorAll('.turn-clock-name, .turn-clock, .standings-cell, .prestige-marker b')) {
       if (!seen(part)) continue;

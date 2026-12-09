@@ -5451,7 +5451,7 @@ function createGalacticReach(options = {}) {
   function renderScoreboard() {
     const target = victoryTarget();
     const maxUI = document.body?.classList?.contains('background-stars');
-    const ticks = [1,2,3].map(step => Math.round(target * step / (maxUI ? 4 : 3))).map(value => `<span class="prestige-tick" style="--at:${value / target * 100}%"><span>${value}</span></span>`).join('');
+    const ticks = maxUI ? [1,2,3].map(step => Math.round(target * step / 4)).map(value => `<span class="prestige-tick" style="--at:${value / target * 100}%"><span>${value}</span></span>`).join('') : '';
     const tag = (player,id) => id===ME && !replayMode ? 'You' : player.name.split(/\s+/).filter(Boolean).map(word => word[0]).join('').slice(0,3).toUpperCase();
     const lanes = state.players.map((player,id) => {
       const active = state.activePlayer===id && state.winner===null;
