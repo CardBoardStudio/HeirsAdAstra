@@ -3140,7 +3140,7 @@ body:not(.background-stars) { --map-start: centre; }
   /* The Capacity Module's "1 + N stored" lies at the card's foot. */
   .upgrade-group #upgrade-market > .capacity-offer .card-footer > small { display: block !important; position: absolute; left: 7px; bottom: 4px; font-size: 9.5px; color: var(--ink); opacity: .8; }
   /* Hand cards: the conversion value in the top-left box; upgraded starters show none. */
-  #hand-row .card-footer:not(:has(.resource-dots)) { display: none !important; }
+  #hand-row .card-footer:not(.order-corner, :has(.resource-dots)) { display: none !important; }
   #hand-row .card-footer small { display: none !important; }
   #hand-row .game-card .card-footer {
     justify-self: start !important; align-self: start !important; margin: -6px 0 0 -8px !important; padding: 3px 6px 3px 7px !important;
@@ -4575,7 +4575,8 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 }
 :root body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-dial { position: absolute; top: 0; right: 0; width: var(--face); height: 100%; overflow: visible; pointer-events: none; }
 :root body:not(.background-stars) #resource-grid.resource-card .resource-face > .resource-symbol {
-  grid-area: 1 / 2 !important; width: calc(var(--face) * var(--card-symbol-share, .43)) !important; height: calc(var(--face) * var(--card-symbol-share, .43)) !important;
+  position: absolute; top: 50%; right: calc(var(--face) / 2); translate: 50% -50%;
+  width: calc(var(--face) * var(--card-symbol-share, .43)) !important; height: calc(var(--face) * var(--card-symbol-share, .43)) !important;
   margin: 0; padding: 0 !important; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--resource); container: hx-box / size; pointer-events: none;
 }
 /* Under 24 px on screen (a zoomed-out table, a small map) the symbol keeps its small rendering. */
@@ -4589,10 +4590,11 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
    Numerals past the limit are dimmed. */
 .resource-dial polygon { stroke-linejoin: round; }
 .resource-dial .dial-now { fill: var(--resource); }
-.resource-dial .dial-gain { fill: none; stroke: var(--resource); stroke-width: 1.4; }
+.resource-dial .dial-gain { fill: #7994bd66; stroke: var(--resource); stroke-width: 1.4; }
 .resource-dial .dial-room { fill: #7994bd66; }
-.resource-dial .dial-beyond { fill: none; stroke: var(--resource); stroke-width: 1.4; stroke-dasharray: 2 1.6; opacity: .4; }
-.resource-dial .dial-track { fill: none; stroke: #8da8c16e; stroke-width: .8; }
+.resource-dial .dial-beyond { fill: #7994bd66; stroke: var(--resource); stroke-width: 1.4; stroke-dasharray: 2 1.6; opacity: .4; }
+.resource-dial :is(.dial-track, .dial-crosshair) { fill: none; stroke: #8da8c16e; stroke-width: .8; }
+.resource-dial .dial-crosshair { stroke-dasharray: 2 3; }
 .resource-dial .dial-name { fill: var(--resource); font: 800 9px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }
 #resource-grid .resource-face > .dial-name {
   grid-area: 1 / 1; color: var(--resource); writing-mode: vertical-rl; rotate: 180deg;
@@ -4929,7 +4931,7 @@ body:not(.background-stars) #hand-row > .game-card > .unit-name {
   padding: 2px 8px 2px 5px; border-radius: 6px; background: #f3ecdcf2; box-shadow: 0 1px 3px #0005; pointer-events: none;
   color: var(--ink); font-size: 14px; font-weight: 800; line-height: 1.1; white-space: nowrap;
 }
-body:not(.background-stars) #hand-row > .game-card.has-symbols > .unit-name { left: auto; right: 6px; }
+body:not(.background-stars) #hand-row > .game-card.has-symbols:not(.right-order) > .unit-name { left: auto; right: 6px; }
 body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 @media (min-width: 600px) and (min-height: 600px) {
   body:not(.background-stars) #hand-row > .game-card.unit-card:not(:hover):not(:focus-within) > .card-buttons {
@@ -4938,7 +4940,7 @@ body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { f
   }
   body:not(.background-stars) #hand-row > .game-card.unit-card:not(:hover):not(:focus-within) > .card-buttons .button { flex: 1 1 0; min-width: 0; min-height: 30px; padding: 2px 5px; font-size: 12.5px; line-height: 1.05; white-space: normal; }
   body:not(.background-stars) #hand-row > .game-card.unit-card.unit-text-order:is(:hover, :focus-within) > .card-buttons { order: -1; }
-  body:not(.background-stars) #hand-row > .game-card.unit-card:is(:hover, :focus-within) > .unit-name { display: none; }
+  body:not(.background-stars) #hand-row > .game-card.unit-card:not(.probe-card):is(:hover, :focus-within) > .unit-name { display: none; }
 }
 /* Phones: the resting tile keeps the tag, smaller; the opened card's buttons start at its top. */
 @media (max-width: 599px), (max-height: 599px) {
@@ -4947,7 +4949,7 @@ body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { f
   body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { width: 11px; height: 11px; }
   .phone-card-sheet .game-card.face-card.unit-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) > .card-buttons { top: 0; bottom: auto !important; }
 }
-.phone-card-sheet .game-card.unit-card > .unit-name { display: none; }
+.phone-card-sheet .game-card.unit-card:not(.probe-card) > .unit-name { display: none; }
 
 /* ==== Commissioning on a hex card (app.js renderInspector; rules #building), shared interface: the
    card's actions open with "Commission" and one button per ship, the unit's symbol and name, then

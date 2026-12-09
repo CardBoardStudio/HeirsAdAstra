@@ -305,11 +305,11 @@ ul.rb-ex li { margin: 4px 0; }
 .rb-dial.matter { --resource: var(--matter); } .rb-dial.energy { --resource: var(--energy); } .rb-dial.biomass { --resource: var(--biomass); } .rb-dial.data { --resource: var(--data); }
 .rb-svg .rb-dial polygon { stroke-linejoin: round; }
 .rb-svg .dial-now { fill: var(--resource); }
-.rb-svg .dial-gain { fill: none; stroke: var(--resource); stroke-width: 1.4; }
+.rb-svg .dial-gain { fill: #7994bd66; stroke: var(--resource); stroke-width: 1.4; }
 .rb-svg .dial-room { fill: #7994bd66; }
-.rb-svg .dial-beyond { fill: none; stroke: var(--resource); stroke-width: 1.4; stroke-dasharray: 2 1.6; opacity: .4; }
+.rb-svg .dial-beyond { fill: #7994bd66; stroke: var(--resource); stroke-width: 1.4; stroke-dasharray: 2 1.6; opacity: .4; }
 .rb-svg .dial-name { fill: var(--resource); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }
-.rb-svg .dial-track { fill: none; stroke: #8da8c1; stroke-width: .8; }
+.rb-svg :is(.dial-track, .dial-crosshair) { fill: none; stroke: #8da8c1; stroke-width: .8; }
 .rb-svg .ov-dials circle { fill: none; stroke: var(--line-bright); stroke-width: 2.4; stroke-dasharray: 1.5 2.3; }
 .rb-mat-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 10px; font-size: .72rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .rb-mat-key i { display: inline-block; width: 10px; height: 11.5px; margin-right: 5px; vertical-align: -1px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: var(--matter); }
@@ -329,3 +329,5 @@ ul.rb-ex li { margin: 4px 0; }
 .rb-market .legend-cost-symbols { font-size: .9em; }
 .rb-reskey { padding-top: 12px; border-top: 1px solid var(--line); font-size: .94rem; color: var(--muted); }
 .rb-reskey strong:first-child { color: var(--text); }
+
+.rb-svg .dial-crosshair { stroke-dasharray: 2 3; }

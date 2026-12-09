@@ -771,9 +771,9 @@
     }
   }
 
-  // How to use a hand card's order: its upper-left symbols where it has them (rules #card-corners).
+  // Point to the order controls on the active hand presentation (rules #player-mat).
   function orderHow(id) {
-    return document.querySelector(`#hand-row .game-card[data-card-id="${CSS.escape(String(id))}"] .card-symbols.corner-button`) ? 'press the symbols in its upper-left corner' : 'choose Use order';
+    return document.querySelector(`#hand-row .game-card[data-card-id="${CSS.escape(String(id))}"] .card-symbols.corner-button`) ? 'press the symbols in its order tab' : 'choose Use order';
   }
   function hide() { if (coach) { if (coach.matches(':popover-open')) coach.hidePopover(); coach.hidden = true; } clearTargets(); lastKey = ''; raisedOver = null; currentAnchor = null; placePointer(null); currentShow = null; hideStage(); }
 
