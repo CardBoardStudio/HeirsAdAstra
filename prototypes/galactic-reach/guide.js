@@ -565,6 +565,8 @@
     });
     stage.querySelector('.gr-stage-rings').innerHTML = rings.join('');
     const layer = stage.querySelector('.gr-stage-labels');
+    const willem = !document.body.classList.contains('background-stars');
+    const handCards = willem ? $$('#hand-row > .game-card').filter(shown).map(card => card.getBoundingClientRect()) : [];
     layer.innerHTML = labels.map(l => `<span class="gr-stage-label active" style="${labelStyle(l.r, l.side, W)}">${rich(l.label)}</span>`).join('');
     // Keep a label out of the note and the card faces it points to. If adjacent
     // cards fill the space near the target, look around the whole market row.
@@ -574,8 +576,9 @@
       const { r, side, market } = labels[i];
       const row = market?.getBoundingClientRect();
       const protectedPanels = market ? $$('#prestige-track, #resource-grid, #phase-stepper, #map-legend-corner').filter(shown) : [];
-      const blocked = market ? [...taken, ...[...market.querySelectorAll('.game-card'), ...protectedPanels]
-        .filter(shown).map(element => element.getBoundingClientRect())] : taken;
+      const blocked = [...taken, ...handCards];
+      if (market) blocked.push(...[...market.querySelectorAll('.game-card'), ...protectedPanels]
+        .filter(shown).map(element => element.getBoundingClientRect()));
       const fits = ([anchor, place, lift = 0]) => {
         span.style.cssText = labelStyle(anchor, place, W, lift);
         const b = span.getBoundingClientRect();
@@ -585,8 +588,8 @@
       const tall = span.offsetHeight + 4;
       const places = sides.map(place => [r, place]);
       if (row) places.push(...sides.map(place => [row, place]));
-      else if (currentShow.together) places.push(...[1, 2, 3, 4].map(k => [r, 'top', k * tall]));
-      if ((row || currentShow.together) && !places.some(fits)) span.style.cssText = labelStyle(r, side, W);
+      if (currentShow.together || willem) places.push(...[1, 2, 3, 4].map(k => [r, 'top', k * tall]));
+      if ((willem || currentShow.together) && !places.some(fits)) span.style.cssText = labelStyle(r, side, W);
       taken.push(span.getBoundingClientRect());
     });
     // Ghost drag: a dashed arrow from the card to where it goes, and a card gliding along it.
