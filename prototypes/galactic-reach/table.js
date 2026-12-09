@@ -118,10 +118,14 @@
     const candidates = [];
     for (let index = 0; index < storage.length; index++) {
       const key = storage.key(index);
-      const match = /^galactic-reach-save-v(\d+)-(\d+\.\d+\+dev\.(\d+))$/.exec(key);
-      if (match && match[2].startsWith(match[1] + '.')) candidates.push({key, revision: match[2], order: Number(match[3])});
+      const match = /^galactic-reach-save-v(\d+)-((\d+)\.(\d+)\+dev\.(\d+))$/.exec(key);
+      if (match && match[1] === match[3]) {
+        const [, , revision, format, rules, series] = match;
+        candidates.push({key, revision, format: Number(format), rules: Number(rules), series: Number(series)});
+      }
     }
-    candidates.sort((a, b) => b.order - a.order);
+    // The dev counter restarts at a release, so compare the full revision first.
+    candidates.sort((a, b) => b.format - a.format || b.rules - a.rules || b.series - a.series);
     for (const {key, revision} of candidates) {
       try {
         const save = JSON.parse(storage.getItem(key));
@@ -145,7 +149,7 @@
         if (response.ok) {
           location.replace(path + location.hash);
         } else if (response.status === 404) {
-          globalThis.galacticReachLoading?.fail('This browser’s dev game is preserved, but its rules are no longer kept here.');
+          globalThis.galacticReachLoading?.fail(`This browser’s dev game is preserved, but the host no longer serves its rules (${path.split('/').at(-2)}).`);
           const actions = document.querySelector('.table-loading-actions');
           if (actions) actions.append(Object.assign(document.createElement('a'), {href:'/galactic-reach/?new=1', textContent:'Start a new game'}));
         } else {
