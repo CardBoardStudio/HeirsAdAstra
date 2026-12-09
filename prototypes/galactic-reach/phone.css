@@ -112,6 +112,11 @@
   :root #hand-panel .hand-tools #convert-all-button { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: center; justify-content: center; row-gap: 3px; width: max-content; padding: 4px 10px !important; }
   :root #hand-panel .hand-tools #convert-all-button > span:first-child { white-space: nowrap; }
   :root #hand-panel .hand-tools #convert-all-button .conversion-symbols { display: inline-flex; gap: 2px; }
+  :root body:not(.background-stars) #hand-panel .hand-tools > #board-primary { order: -1; }
+  :root body:not(.background-stars) #hand-panel .hand-tools > :is(#board-primary, #convert-all-button) {
+    background: var(--table-panel-fill); border-color: var(--table-panel-edge); border-radius: 8px;
+    color: var(--table-panel-ink);
+  }
 
   /* ---- Your hand: a low fan of card tops along the bottom edge (card-feel.js lays it out). ---- */
   /* (The console is a grid item with a z-index, which would hold the fixed sheets inside it below the turn line.) */
@@ -231,9 +236,16 @@
   :root body[data-drawer="mat"] #resource-grid > .resource-box { min-height: 44px; align-content: center !important; }
   :root body[data-drawer="mat"] #resource-grid .mat-pips.now::after { content: ''; position: absolute; inset: -22px -6px -12px calc(-14px - var(--mat-symbol, 20px)); }
   /* Comms: the whole log. */
+  :root body:not(.background-stars)[data-drawer="comms"] .board-shared { background: var(--table-panel-opaque) !important; }
   :root body[data-drawer="comms"] .board-shared > :not(.board-reference), :root body[data-drawer="comms"] .board-reference > :not(.log-panel) { display: none !important; }
   /* Table: the score track and standings. */
   :root body[data-drawer="table"] .prestige-track { padding: calc(var(--safe-t) + 60px) 56px 14px 18px !important; }
+  :root body:not(.background-stars)[data-drawer="table"] #prestige-track {
+    --lane-h: 29px; --name-h: 20px;
+    bottom: calc(var(--hand) + 5px) !important;
+    padding: calc(var(--safe-t) + 42px) 18px 8px !important;
+    background: var(--table-panel-opaque) !important;
+  }
 
   /* ---- Trade pulls out from the rail. ---- */
   :root .trade-drawer { --trade-w: min(360px, calc(100vw - var(--rail) - var(--safe-r) - 64px)); }

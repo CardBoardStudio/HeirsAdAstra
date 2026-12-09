@@ -86,7 +86,12 @@
 .game-card.face-card:disabled .cf-sheet, .game-card.face-card.unavailable .cf-sheet { filter: saturate(.55) brightness(.82); }
 .game-card.face-card:focus-visible { outline: none; }
 .game-card.face-card:focus-visible .cf-sheet { outline: 3px solid var(--cyan); outline-offset: 2px; }
-.game-card.face-card > .card-limit-note { position: absolute; z-index: 2; left: 50%; top: 6px; translate: -50% 0; display: none; max-width: 92%; margin: 0; padding: 2px 6px; border-radius: 6px; background: #14202ae6; color: #fbf4e2; font-size: 11px; line-height: 1.3; text-align: center; white-space: nowrap; }
+.game-card.face-card .cf-sheet > .card-limit-note {
+  position: absolute; z-index: 2; inset: 7px auto auto 50%; translate: -50% 0; display: none;
+  box-sizing: border-box; width: max-content; max-width: min(180px, calc(100% - 16px)); margin: 0; padding: 3px 6px;
+  border-radius: 6px; background: #14202a; color: #fbf4e2;
+  font-size: 11px; line-height: 1.3; text-align: center; white-space: normal; overflow-wrap: anywhere;
+}
 /* A slot of the market or the relic row has its own size: the face fills it and the sheet fits inside. */
 :is(#market-row, .relic-row) > .game-card.face-card > .card-face, .relic-row > div > .game-card.face-card > .card-face { height: 100%; aspect-ratio: auto; }
 :is(#market-row, .relic-row) > .game-card.face-card, .relic-row > div > .game-card.face-card { height: 100% !important; }
@@ -94,7 +99,7 @@
    corner of its slot that keeps it on screen. */
 :is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) { z-index: 40 !important; transform: none !important; }
 :is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { --sheet-w: max(min(100cqw, 100cqh * 63 / 88), var(--face-raise, 250px)); --face-drop: 0 14px 40px #000a; }
-:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) > .card-limit-note { display: block; }
+:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet > .card-limit-note { display: block; }
 /* The market and relic rows are three to a row: the left column grows rightward, the right column
    leftward; the top row grows down, the bottom tier up, the rest about their middle. */
 #market-row > .game-card.face-card:nth-child(3n + 1):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n + 1):is(:hover, :focus, :focus-within) .cf-sheet { left: 0; translate: 0 -50%; }
@@ -109,19 +114,15 @@ body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :
 /* Dialog rows (deck, discard, in play, military deck, relic catalog): whole cards in a grid. */
 :is(#deck-row, #discard-row, #in-play-row, #military-row, #relic-catalog-grid) .game-card.face-card { width: 100%; }
 
-/* ==== Your hand. A resting card shows only its corner buttons (and its picture when it has no
-   symbols): no name, no text. Raising it (pointing, focusing, a first tap) shows its face, the
+/* ==== Your hand. A resting card shows its picture behind its corner buttons. Raising it (pointing, focusing, a first tap) shows its face, the
    corner buttons on the face's top corners and any other buttons under it. ==== */
-/* A card with no symbols is known by its picture: the top of its face, without the shade. On a
-   phone the hand never rises (a tap opens the card in its own sheet), so its cards always rest. */
-#hand-row > .game-card.face-card:not(:hover):not(:focus-within) > .card-face { display: none !important; }
-#hand-row > .game-card.face-card:not(.has-symbols):not(:hover):not(:focus-within) > .card-face { display: block !important; position: absolute; inset: 0 0 auto; z-index: 0; width: 100%; pointer-events: none; }
-#hand-row > .game-card.face-card:not(.has-symbols) > .card-face :is(.cf-shade, .cf-frame) { display: none; }
-#hand-row > .game-card.face-card:not(.has-symbols) > .card-face .cf-sheet { border-radius: 0; }
+/* Show the art behind the corners without the text shade. On a phone the hand stays at rest. */
+#hand-row > .game-card.face-card:not(:hover):not(:focus-within) > .card-face { display: block !important; position: absolute; inset: 0 0 auto; z-index: 0; width: 100%; pointer-events: none; }
+#hand-row > .game-card.face-card > .card-face :is(.cf-shade, .cf-frame) { display: none; }
+#hand-row > .game-card.face-card > .card-face .cf-sheet { border-radius: 0; }
 #hand-row > .game-card.face-card > :is(.card-symbols, .card-footer) { position: relative; z-index: 1; }
 @media (max-width: 599px), (max-height: 599px) {
-  #hand-row > .game-card.face-card > .card-face { display: none !important; }
-  #hand-row > .game-card.face-card:not(.has-symbols) > .card-face { display: block !important; position: absolute; inset: 0 0 auto; z-index: 0; width: 100%; pointer-events: none; }
+  #hand-row > .game-card.face-card > .card-face { display: block !important; position: absolute; inset: 0 0 auto; z-index: 0; width: 100%; pointer-events: none; }
 }
 @media (min-width: 600px) and (min-height: 600px) {
   #hand-row > .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card):is(:hover, :focus-within) {
@@ -221,20 +222,31 @@ body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :
 #upgrade-market > .face-offer .pay-chip { width: 22px; height: 22px; }
 #upgrade-market > .face-offer .offer-note { color: #e9dfc9; font-size: 10.5px; line-height: 1.25; text-shadow: 0 1px 2px #0009; }
 #upgrade-market > .pile-place:is(#_, .pile-place):is(#_, .pile-place):is(#_, .pile-place) {
-  --mm: 3.4px; display: flex !important; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; height: 100% !important; min-height: 0 !important; margin: 0 !important;
-  padding: 8px !important; border: 1.5px dashed #e9dfc9a6 !important; border-radius: 8px !important; background: #0e181e66 !important; box-shadow: none !important; filter: none !important;
-  color: #fbf4e2 !important; text-align: left; overflow: hidden !important; transform: none !important; }
+  --mm: 3.4px; position: relative; display: block !important; height: 100% !important; min-height: 0 !important;
+  padding: 0 !important; margin: 0 !important; border: 0 !important;
+  background: none !important; box-shadow: none !important; filter: none !important;
+  color: #fbf4e2 !important; text-align: left; overflow: visible !important; transform: none !important;
+}
+#upgrade-market > .pile-place::after { content: none; }
+#upgrade-market > .pile-place .po-face {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+  box-sizing: border-box; padding: 8px; border: 1.5px dashed #e9dfc9a6; border-radius: 8px;
+  background: #14202a; transform-origin: bottom right;
+}
 #upgrade-market > .pile-place .po-name { font: 600 14px / 1.1 Georgia, "Times New Roman", serif; }
 #upgrade-market > .pile-place .po-text { font-size: 11px; line-height: 1.3; color: #e9dfc9; }
 #upgrade-market > .pile-place .po-foot { display: flex; justify-content: flex-end; }
 #upgrade-market > .pile-place.unavailable { opacity: .65; }
-#upgrade-market > .pile-place:not(:disabled):hover { border-color: var(--gold) !important; background: #0e181e8c !important; }
+#upgrade-market > .pile-place:is(:hover, :focus-visible) .po-face { border-color: var(--gold); }
 #upgrade-market > .pile-place:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 @media (min-width: 600px) and (min-height: 600px) {
-  #upgrade-market > .face-offer:is(:hover, :focus-visible) { z-index: 40 !important; }
+  #upgrade-market > :is(.face-offer, .pile-place):is(:hover, :focus-visible) { z-index: 40 !important; }
+  #upgrade-market > .pile-place:is(:hover, :focus-visible) .po-face {
+    transform: scale(1.3); box-shadow: 0 14px 40px #000a;
+  }
   /* The Upgrades group and the market panel are each a layer (z-index 21); a raised upgrade lifts its
      group over the market it grows across. */
-  .upgrade-group:has(> #upgrade-market > .face-offer:is(:hover, :focus-visible)) { z-index: 22 !important; }
+  .upgrade-group:has(> #upgrade-market > :is(.face-offer, .pile-place):is(:hover, :focus-visible)) { z-index: 22 !important; }
   /* Raised, the face grows leftward from its right edge, so its pay chips stay in reach; app.js
      (placeRaisedOffer) sets --raise-dy to keep it on screen. */
   #upgrade-market > .face-offer:is(:hover, :focus-visible) .cf-sheet { --sheet-w: max(min(100cqw, 100cqh * 63 / 88), var(--face-raise, 250px)); --face-drop: 0 14px 40px #000a;
