@@ -4696,14 +4696,12 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
     translate: 0 calc(var(--resource-key-height) - 18px);
   }
   :root:not(.table-wide) body:not(.background-stars):has(.dial-legend) #hand-panel .hand-tools {
-    translate: 0 var(--resource-key-height);
+    translate: 0 calc(var(--resource-key-height) + var(--portrait-key-clearance, 0px));
   }
 }
 @media (min-width: 600px) and (min-height: 1450px) and (orientation: portrait) {
   /* The wider resource band can extend over the action column on tall windows. */
-  :root body:not(.background-stars):has(.dial-legend) #hand-panel .hand-tools {
-    translate: 0 calc(var(--resource-key-height) + 34px);
-  }
+  body:not(.background-stars) { --portrait-key-clearance: 34px; }
 }
 /* Your turn's star (#shared-board): the lower-left quarter of a sun centred on the window corner.
    The turn prompt conveys the same information to screen readers. */
