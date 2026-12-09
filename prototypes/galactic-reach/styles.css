@@ -5068,6 +5068,7 @@ body:not(.background-stars) :is(#prestige-track .prestige-race, #map-legend-corn
   margin-top: 4px;
 }
 #map-legend-corner .legend-disclosure > summary {
+  pointer-events: auto;
   padding: 5px 8px;
   border: 1px solid var(--table-panel-edge);
   border-radius: 6px;
