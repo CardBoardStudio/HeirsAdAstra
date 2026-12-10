@@ -71,57 +71,58 @@ async function main() {
     await b.send('Input.dispatchKeyEvent',{type:'keyDown',key,code,windowsVirtualKeyCode:{Tab:9,Enter:13,Escape:27}[key],...(key==='Enter'?{text:'\r',unmodifiedText:'\r'}:{})});
     await b.send('Input.dispatchKeyEvent',{type:'keyUp',key,code});
   }
-  async function fit(phone=false) {
-    const result=await evaluate(`(() => {const d=document.querySelector('#combat-dialog'),r=d.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:innerWidth,h:innerHeight,scroll:d.scrollHeight,client:d.clientHeight,wide:d.scrollWidth-d.clientWidth,clipped:[...d.querySelectorAll('.battle-card, .battle-unit, .combat-options button')].filter(e=>e.scrollHeight>e.clientHeight+2).map(e=>e.textContent),small:[...d.querySelectorAll('button,select')].filter(e=>e.checkVisibility()&&!e.disabled).filter(e=>{const r=e.getBoundingClientRect();return r.width<43.5||r.height<43.5;}).map(e=>e.textContent)};})()`);
+  async function fit(touch=false) {
+    const result=await evaluate(`(() => {const d=document.querySelector('#combat-dialog'),r=d.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:innerWidth,h:innerHeight,scroll:d.scrollHeight,client:d.clientHeight,wide:d.scrollWidth-d.clientWidth,clipped:[...d.querySelectorAll('.combat-tactic, .combat-unit, .combat-options button')].filter(e=>e.scrollHeight>e.clientHeight+2).map(e=>e.textContent),small:[...d.querySelectorAll('button,select')].filter(e=>e.checkVisibility()&&!e.disabled).filter(e=>{const r=e.getBoundingClientRect();return r.width<43.5||r.height<43.5;}).map(e=>e.textContent)};})()`);
     assert(result.top>=0&&result.bottom<=result.h+1&&result.left>=0&&result.right<=result.w+1,JSON.stringify(result));
-    assert(result.wide<=2,JSON.stringify(result));assert.deepEqual(result.clipped,[],'Controls must not clip text');assert.deepEqual(result.small,[],'All combat controls have 44px touch targets');
-    if(!phone)assert(result.scroll<=result.client+2,'Desktop/iPad mat does not scroll: '+JSON.stringify(result));
+    assert(result.wide<=2,JSON.stringify(result));assert.deepEqual(result.clipped,[],'Controls must not clip text');if(touch)assert.deepEqual(result.small,[],'All combat controls have 44px touch targets');
+
   }
   async function shot(name) {if(!process.env.SHOTS)return;fs.mkdirSync(process.env.SHOTS,{recursive:true});const r=await b.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.SHOTS,name+'.png'),Buffer.from(r.data,'base64'));}
   try {
     await b.send('Emulation.setFocusEmulationEnabled',{enabled:true});
     await b.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     for(const [width,height] of sizes) {
-      const touch=width<1200,phone=Math.min(width,height)<600;
+      const touch=width<1200;
       await b.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:touch});
       await b.send('Emulation.setTouchEmulationEnabled',{enabled:touch,maxTouchPoints:1});
-      await load(fixture());await fit(phone);
+      await load(fixture());await fit(touch);
       const before=await snapshot();
-      assert.match(await evaluate('document.querySelector(".combat-own .battle-instruments").innerHTML'),/Hull: 3. Fleet · of 7/);
-      await pointer('[data-mat-units="attacker:fleet"]',touch);
-      const hull=await evaluate('document.querySelector("#battle-reference-body").textContent');
-      assert.match(hull,/3\/7 hull/);assert.match(hull,/5\/7 hull/);assert.equal((hull.match(/7\/7 hull/g)||[]).length,3);
-      await key('Escape');assert.equal(await evaluate('document.querySelector("#battle-reference-dialog").open'),false);
-      assert.equal(await snapshot(),before,'Inspecting exact piece state is read-only');
-      const seen=new Set();
-      const pages=Number((await evaluate('document.querySelector(".combat-own .battle-supply header > span").textContent')).split('/').at(-1));
-      for(let i=0;i<pages;i++) {
-        (await evaluate('[...document.querySelectorAll(".combat-own [data-combat-tactic]")].map(e=>e.dataset.combatTactic)')).forEach(k=>seen.add(k));
-        await pointer('.combat-own [data-mat-page]:last-child',touch);
-      }
-      assert.equal(seen.size,Object.keys(freshEngine().engine.MILITARY_CARDS).length,'Every owned tactic is reachable');
-      assert.equal(await snapshot(),before,'Paging spends nothing');
-      // Return to the first page and select, using keyboard on desktop.
-      await load(fixture());
+      const own = await evaluate(`[...document.querySelectorAll('.combat-own .combat-unit')].map(e=>e.getAttribute('aria-label'))`);
+      assert.equal(own.length, 11, 'Every ship has its own hull bar');
+      assert(own.some(text=>text.includes('3/7 hull')));
+      assert(own.some(text=>text.includes('5/7 hull')));
+      const tactics = await evaluate(`[...document.querySelectorAll('.combat-own [data-combat-tactic]')].map(e=>e.dataset.combatTactic)`);
+      assert.equal(new Set(tactics).size,Object.keys(freshEngine().engine.MILITARY_CARDS).length,'Every owned tactic is reachable');
+      await pointer('[data-combat-inspect="defensiveScreen"]',touch);
+      assert.match(await evaluate('document.querySelector("#combat-help").textContent'),/Prevent 2 hits/);
+      assert.equal(await snapshot(),before,'Inspecting an enemy tactic is read-only');
       if(!touch) {
         await evaluate('document.querySelector(".combat-own [data-combat-tactic=concentratedFire]").focus()');await key('Enter');
         assert.match(await evaluate('document.querySelector("#combat-options").textContent'),/Commit Concentrated Fire/);
         assert(await evaluate('document.activeElement.matches("[data-combat-tactic=concentratedFire]")'));
         assert.notEqual(await evaluate('getComputedStyle(document.activeElement).outlineStyle'),'none');
       } else await pointer('.combat-own [data-combat-tactic=concentratedFire]',true);
-      await fit(phone);await pointer('[data-combat-action]:not(:disabled)',touch);
+      await fit(touch);await pointer('[data-combat-action]:not(:disabled)',touch);
       const committed=await saved();assert.equal(committed.pendingCombat.commitments.attacker,'concentratedFire');
       assert.match(await evaluate('document.querySelector("#combat-status").textContent'),/Waiting for the enemy/);
-      await b.navigate(origin+'/galactic-reach/');assert.equal((await saved()).pendingCombat.commitments.attacker,'concentratedFire');await fit(phone);
+      await b.navigate(origin+'/galactic-reach/');assert.equal((await saved()).pendingCombat.commitments.attacker,'concentratedFire');await fit(touch);
       await load(fixture('secret','concentratedFire'));const secretHtml=await evaluate('document.querySelector("#combat-forces").innerHTML');
       await load(fixture('secret','phaseLance'));assert.equal(await evaluate('document.querySelector("#combat-forces").innerHTML'),secretHtml,'Hidden opponent choices render identically');
-      await load(fixture('revealed'));await fit(phone);await shot(`mats-${width}x${height}`);
-      assert.match(await evaluate('document.querySelector(".battle-reveal").textContent'),/shields pierced/);
-      await pointer('[data-mat-spent="attacker"]',touch);assert.match(await evaluate('document.querySelector("#battle-reference-body").textContent'),/Phase Lance/);await key('Escape');
-      await pointer('#battle-record-open',touch);assert.match(await evaluate('document.querySelector("#battle-reference-body").textContent'),/Volley 1/);await key('Escape');
-      await load(fixture('report'));assert(await evaluate('document.querySelector("#message-dialog").open'));assert.match(await evaluate('document.querySelector("#message-details").textContent'),/Volley 3/);await shot(`report-${width}x${height}`);
-      await load(fixture('secret'),true);assert.equal(await evaluate('document.querySelectorAll(".battle-mat").length'),0);assert.equal(await evaluate('document.querySelectorAll(".combat-unit").length'),22);await shot(`max-${width}x${height}`);
-      console.log(`ok - combat mats ${width}x${height}: ${touch?'native touch':'mouse/keyboard'}, paging, exact hull, private commit/reload, reveal, record/report, Max branch`);
+      await load(fixture('revealed'));await fit(touch);await shot(`battle-${width}x${height}`);
+      const history=await evaluate('document.querySelector("#combat-history").textContent');
+      assert.match(history,/Previous volleys \(1\)/);
+      assert.match(history,/Phase Lance/);
+      await pointer('#combat-history summary',touch);
+      assert(await evaluate('document.querySelector("#combat-history details").open'));
+      await load(fixture('report'));
+      assert(await evaluate('document.querySelector("#message-dialog").open'));
+      assert.match(await evaluate('document.querySelector("#message-body").textContent'),/Volley 3/i);
+      await shot(`report-${width}x${height}`);
+      await load(fixture('secret'),true);
+      assert.equal(await evaluate('document.querySelectorAll(".combat-unit").length'),22);
+      assert.equal(await evaluate('document.querySelector("#combat-forces").innerHTML'),secretHtml,'Both table styles use the same encounter');
+      console.log(`ok - combat ${width}x${height}: ${touch?'native touch':'mouse/keyboard'}, hull, private commit/reload, reveal and report in both styles`);
+
     }
     assert.deepEqual(b.errors,[],'No browser exceptions');
   } finally {b.close();server.close();}

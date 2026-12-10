@@ -2724,9 +2724,31 @@ function createGalacticReach(options = {}) {
     if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
   }
   function relicCardMode(cardId) {
-    if(replayMode||!globalThis.document?.body?.classList?.contains('background-stars')||state.phase!=='operations'||state.activePlayer!==ME||!canManageResources(ME))return null;
+    if(replayMode||state.phase!=='operations'||state.activePlayer!==ME||!canManageResources(ME))return null;
     const card=state.players[ME].hand.find(c=>c.id===cardId),ability=card&&ALL_CARDS[card.key].relicAbility;
     return ['oracle','keepers','echoes'].includes(ability)?ability:null;
+  }
+  function keeperMarketActive() {
+    return relicCardMode(relicChoiceCard)==='keepers' && !document.body?.classList?.contains('background-stars');
+  }
+  function finishKeeperPurchase(action) {
+    relicChoiceCard=null;
+    relicChoiceBattle=false;
+    if($('#keeper-payment-dialog').open)$('#keeper-payment-dialog').close();
+    needMarket('keeper-archive',null);
+    if(!applyRelicAction(ME,action)||network)renderMarket();
+  }
+  const keeperDiscountKey = action => RESOURCES.map(resource=>action.discount[resource]).join(',');
+  function chooseKeeperOffer(id) {
+    const plans=availableRelicChoices().filter(action=>action.purchase===id);
+    if(plans.length===1){finishKeeperPurchase(plans[0]);return;}
+    if(!plans.length)return;
+    const dialog=$('#keeper-payment-dialog'), options=$('#keeper-payment-options');
+    dialog.dataset.offer=id;
+    $('#keeper-payment-card').textContent=ALL_CARDS[plans[0].key].name;
+    options.innerHTML=plans.map(plan=>`<option value="${keeperDiscountKey(plan)}">${esc(relicActionLabel(plan).split(' · ').slice(1).join(' · '))}</option>`).join('');
+    options.value=keeperDiscountKey(plans[0]);
+    if(!dialog.open)dialog.showModal();
   }
   function closeRelicCards() {
     const dialog=$('#relic-card-dialog');
@@ -2823,6 +2845,7 @@ function createGalacticReach(options = {}) {
     }
     if(relicMapDraft?.ability==='phoenix'){relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;}
     if(state.pendingRelic?.playerId===ME){relicChoiceCard=state.pendingRelic.card;relicChoiceBattle=false;}
+    if(!keeperMarketActive())needMarket('keeper-archive',null);
     if(!relicChoiceBattle&&!relicChoiceCard){relicMapDraft=null;renderRelicMap();if(dialog.open)dialog.close();closeRelicCards();return;}
     const actions=availableRelicChoices();
     const mapCard=state.players[ME].hand.find(c=>c.id===relicChoiceCard),mapAbility=mapCard&&ALL_CARDS[mapCard.key].relicAbility;
@@ -2832,12 +2855,20 @@ function createGalacticReach(options = {}) {
       renderRelicMap();renderBoard();return;
     }
     relicMapDraft=null;renderRelicMap();
+    if(keeperMarketActive()){
+      if(dialog.open)dialog.close();
+      closeRelicCards();
+      switchTab('market');
+      needMarket('keeper-archive','market');
+      renderMarket();
+      return;
+    }
     const cardMode=!relicChoiceBattle&&relicCardMode(relicChoiceCard);
     if(cardMode){if(dialog.open)dialog.close();renderRelicCards(cardMode,actions);return;}
     closeRelicCards();
     if(!actions.length){relicChoiceCard=null;relicChoiceBattle=false;if(dialog.open)dialog.close();if(storageAllocationDraft?.redistribute)$('#storage-allocation-dialog').close();return;}
     const card=state.players[ME].hand.find(c=>c.id===relicChoiceCard),def=card&&ALL_CARDS[card.key];
-    if(!relicChoiceBattle&&def?.relicAbility==='reservoir'&&globalThis.document?.body?.classList?.contains('background-stars')) {
+    if(!relicChoiceBattle&&def?.relicAbility==='reservoir') {
       if(dialog.open)dialog.close();
       if(!reservoirCommitting) {
         if(storageAllocationDraft?.cardId===card.id&&storageAllocationDraft.redistribute)updateStorageAllocation();
@@ -2868,8 +2899,12 @@ function createGalacticReach(options = {}) {
     else detail.textContent='';
   }
   function cancelRelicChoice() {
-    const draft=state.pendingRelic?.playerId===ME;
+    const draft=state.pendingRelic?.playerId===ME, keeper=keeperMarketActive();
     relicChoiceCard=null;relicChoiceBattle=false;$('#relic-action-dialog').close();closeRelicCards();
+    if(keeper){
+      if($('#keeper-payment-dialog').open)$('#keeper-payment-dialog').close();
+      needMarket('keeper-archive',null);renderMarket();
+    }
     if(draft)applyRelicAction(ME,{type:'relic_cancel'});
   }
 
@@ -6277,7 +6312,9 @@ function createGalacticReach(options = {}) {
 
   function renderMarket() {
     const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME;
-    const me0=state.players[ME];
+    const me0=state.players[ME], keeper=keeperMarketActive();
+    const keeperOffers=new Set(keeper?availableRelicChoices().map(action=>action.purchase):[]);
+    $('#keeper-market-help').hidden=!keeper;
     $('#market-help').textContent=replayMode?`${state.players[viewSeat].name} purchased ${state.players[viewSeat].cardsPurchased||0} cards.`:`Buy as many cards as you can afford in your Buy turn${purchaseDiscount(me0)?` (${[me0.buyDiscountEach?'Buy card':'',me0.buyHubDiscounts?'Procurement Hub':''].filter(Boolean).join(' + ')}: ${purchaseDiscount(me0)} less of each resource on your next purchase)`:''}; military cards join your military deck. Rows: Expensive, Moderate, Cheap. Starter upgrades are paid separately.`;
     $('#basic-market').innerHTML='';
     // Rules #market: three slots per tier, Expensive then Moderate then Cheap; a slot whose deck ran out shows empty.
@@ -6288,12 +6325,15 @@ function createGalacticReach(options = {}) {
     $('#market-row').innerHTML=replayMode?'<p class="muted">Replays record purchases in the game log, not the market row.</p>':slots.map(({card,index,tier})=>{
       if(!card)return `<div class="game-card unavailable market-empty" data-market-tier="${tier.id}" role="note" aria-label="${tier.name} deck empty: this slot stays empty"><span class="card-type">${tier.name}</span><span class="card-name">Deck empty</span></div>`;
       const cost=purchaseCost(me0,card.key);
-      const disabled=!humanBuy||!canAfford(me0,cost);
+      const enabled=keeper?keeperOffers.has(card.id):humanBuy&&canAfford(me0,cost);
       const reason=marketBlockReason(me0,cost,humanBuy);
-      const why=disabled?[reason.turn,reason.card].filter(Boolean).join(' ')||'You cannot buy this card now.':'';
-      return marketCardMarkup(card,{...tier,name:tier.name+' market'},cost,!disabled,why,`data-buy-market="${index}" data-market-tier="${tier.id}" data-card-id="${card.id}"`);
+      const why=enabled?'':keeper?'No affordable purchase with Keepers’ Archive.':[reason.turn,reason.card].filter(Boolean).join(' ')||'You cannot buy this card now.';
+      return marketCardMarkup(card,{...tier,name:tier.name+' market'},cost,enabled,why,`data-buy-market="${index}" data-market-tier="${tier.id}" data-card-id="${card.id}"`);
     }).join('');
-    $$('[data-buy-market]').forEach(button=>button.addEventListener('click',()=>{if(buyCard(ME,'market',Number(button.dataset.buyMarket))){render();saveGame();}}));
+    $$('[data-buy-market]').forEach(button=>button.addEventListener('click',()=>{
+      if(keeper){chooseKeeperOffer(button.dataset.cardId);return;}
+      if(buyCard(ME,'market',Number(button.dataset.buyMarket))){render();saveGame();}
+    }));
     $('#finish-buy-button').hidden=!humanBuy;
     $('#hand-finish-buy-button').hidden=!humanBuy;
     for (const id of ['turn-notice','market-notice']) { const notice=$(`#${id}`); notice.hidden=replayMode||!autoNotice; notice.textContent=replayMode?'':autoNotice; }
@@ -6485,10 +6525,7 @@ function createGalacticReach(options = {}) {
       if (upgradeStarter(ME,button.dataset.upgradeCard,$('#upgrade-resource').value)) { $('#upgrade-dialog').close(); render(); saveGame(); }
     }));
   }
-  // Rules #military-deck: military cards you bought, a pile of their own beside Deck and In play.
-  // It is never drawn, shuffled or discarded; every battle each card is one extra tactic, used once
-  // and back for the next battle. During your battle the pile counts the military tactics still
-  // unused in it, and its inspect view marks the used ones.
+  // Every battle starts with the basic tactics and any military cards the faction bought.
   function battleSideOf(playerId) {
     const battle = state.pendingCombat;
     if (!battle) return null;
@@ -6497,27 +6534,24 @@ function createGalacticReach(options = {}) {
   function renderMilitaryPile() {
     const button = $('#military-button');
     if (!button) return;
-    const player = state.players[viewSeat], owned = player.military || [];
+    const player = state.players[viewSeat];
     const side = battleSideOf(viewSeat), left = side ? state.pendingCombat.hands?.[side] : null;
-    const counts = {};
-    for (const card of owned) counts[card.key] = (counts[card.key] || 0) + 1;
-    const unused = left ? Object.keys(counts).reduce((n, key) => n + Math.min(counts[key], left[key] ?? counts[key]), 0) : owned.length;
-    const total = Object.values(BASIC_TACTIC_HAND).reduce((n, c) => n + c, 0) + owned.length;
+    const counts = { ...BASIC_TACTIC_HAND };
+    for (const card of player.military || []) counts[card.key] = (counts[card.key] || 0) + 1;
+    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const unused = left ? Object.values(left).reduce((sum, count) => sum + count, 0) : total;
     $('#military-count').textContent = unused;
     renderPile('military', unused, null);
     button.classList.toggle('in-battle', !!left);
     const who = replayMode ? `${player.name}’s` : 'Your';
-    button.setAttribute('aria-label', `${who} military deck: ${owned.length} military card${owned.length === 1 ? '' : 's'}${left ? `, ${unused} unused in this battle` : ''}. Inspect`);
-    $('#military-dialog-count').textContent = owned.length;
-    $('#military-dialog-help').textContent = `${left ? `In this battle: ${Object.values(left).reduce((n, c) => n + c, 0)} of ${total} tactics left. ` : ''}Military cards you bought. They never enter your hand, draw pile or discard. Each battle you hold 2 Concentrated Fire, 2 Defensive Screen and every card here (${total} tactics), each usable once; used tactics return for the next battle.`;
-    const usedOf = key => left ? Math.max(0, (key in BASIC_TACTIC_HAND ? BASIC_TACTIC_HAND[key] : counts[key] || 0) - (left[key] || 0)) : 0;
-    const usedNote = key => usedOf(key) ? `<small class="military-used">${usedOf(key)} used this battle</small>` : '';
-    $('#military-row').innerHTML = Object.entries(counts).map(([key, count]) => `<div class="deck-card-group${left && !left[key] ? ' spent' : ''}"><strong class="deck-card-count">${count}×</strong>${cardMarkup({ key }, 'military')}${usedNote(key)}</div>`).join('')
-      || `<p class="muted discard-empty">${replayMode ? `${esc(player.name)} owns` : 'You own'} no military cards yet. Military cards bought from the market join this deck.</p>`;
-    $('#military-basic-row').innerHTML = Object.entries(BASIC_TACTIC_HAND).map(([key, count]) => {
-      const card = MILITARY_CARDS[key];
-      const stats = [card.attack ? `Attack +${card.attack}` : '', card.shield ? `Shield ${card.shield}` : ''].filter(Boolean).join(' · ');
-      return `<article class="military-card${left && !left[key] ? ' spent' : ''}"><strong>${count}× ${card.name}</strong><span>${resourceText(card.text)}</span><small>Basic tactic · ${stats}</small>${usedNote(key)}</article>`;
+    button.setAttribute('aria-label', `${who} military deck: ${total} tactics${left ? `, ${unused} unused in this battle` : ''}. Inspect`);
+    $('#military-dialog-count').textContent = total;
+    $('#military-dialog-help').textContent = `${left ? `In this battle: ${unused} of ${total} tactics left. ` : ''}The four starting tactics and any bought military cards. Each can be used once per battle and returns for the next one.`;
+    $('#military-row').innerHTML = Object.entries(counts).map(([key, count]) => {
+      const used = left ? Math.max(0, count - (left[key] || 0)) : 0;
+      const basic = BASIC_TACTICS[key];
+      const face = basic ? `<article class="game-card face-card">${cardFace(basic, {}, { price: null })}</article>` : cardMarkup({ key }, 'military');
+      return `<div class="deck-card-group${used === count ? ' spent' : ''}"><strong class="deck-card-count">${count}×</strong>${face}${used ? `<small class="military-used">${used} used this battle</small>` : ''}</div>`;
     }).join('');
   }
 
@@ -6779,7 +6813,7 @@ function createGalacticReach(options = {}) {
     const card=cardId?state.players[ME].hand.find(c=>c.id===cardId):null;
     // Rules #storage-allocation: a played Capacity Module or Cradle of Lost Suns chooses a split.
     const definition=card&&ALL_CARDS[card.key],cradle=definition?.tag==='alienCradle';
-    const redistribute=definition?.relicAbility==='reservoir'&&globalThis.document?.body?.classList?.contains('background-stars');
+    const redistribute=definition?.relicAbility==='reservoir';
     if(!canManageResources(ME)&&!(redistribute&&state.pendingRelic?.playerId===ME&&state.pendingRelic.card===cardId))return false;
     if (state.phase!=='operations'||!card||!(cradle||definition.effect?.allocate||redistribute)) return false;
     if(redistribute) {
@@ -6852,12 +6886,6 @@ function createGalacticReach(options = {}) {
     const report=state.pendingCombatReport;
     displayingCombatReport=true;
     showMessage('COMBAT REPORT',nameForCoord(report.coord),[...report.summary,report.outcome].join('\n\n'));
-    if(!globalThis.document?.body?.classList?.contains('background-stars')) {
-      if($('#battle-reference-dialog').open)$('#battle-reference-dialog').close();
-      $('#message-dialog').classList.add('battle-report');
-      $('#message-body').textContent=report.outcome;
-      $('#message-details').innerHTML=combatMatRecord(report);
-    }
   }
 
   function acknowledgeCombatReport() {
@@ -6885,17 +6913,10 @@ function createGalacticReach(options = {}) {
   }
 
   function combatTableUnits(force) {
-    const groups = new Map();
-    for (const piece of force.pieces) {
-      const key = [piece.type, piece.hull, piece.damage, piece.power].join(':');
-      if (groups.has(key)) groups.get(key).count += 1;
-      else groups.set(key, { ...piece, count: 1 });
-    }
-    const shown=globalThis.document?.body?.classList?.contains('background-stars')?force.pieces.map(piece=>({...piece,count:1})):[...groups.values()];
-    return `<div class="combat-units">${shown.map(piece => {
+    return `<div class="combat-units">${force.pieces.map(piece => {
       const name = SHIP_STATS[piece.type]?.name || 'Shipyard', hull = Math.max(0, piece.hull - piece.damage), destroyed = hull === 0;
-      const label = `${piece.count > 1 ? `${piece.count} × ` : ''}${name}: ${destroyed ? 'destroyed' : `${piece.power} attack, ${hull}/${piece.hull} hull${piece.count > 1 ? ' each' : ''}`}`;
-      return `<figure class="combat-unit${destroyed ? ' destroyed' : ''}" aria-label="${esc(label)}">${boardIcon(piece.type, 1, false)}<figcaption><strong>${esc(name)}${piece.count > 1 ? ` ×${piece.count}` : ''}</strong><span>${destroyed ? 'Destroyed' : `<b>${piece.power}</b> attack · <b>${hull}/${piece.hull}</b> hull${piece.count > 1 ? ' each' : ''}`}</span></figcaption><span class="combat-hull" aria-hidden="true"><span style="width:${100 * hull / piece.hull}%"></span></span></figure>`;
+      const label = `${name}: ${destroyed ? 'destroyed' : `${piece.power} attack, ${hull}/${piece.hull} hull`}`;
+      return `<figure class="combat-unit${destroyed ? ' destroyed' : ''}" aria-label="${esc(label)}">${boardIcon(piece.type, 1, false)}<figcaption><strong>${esc(name)}</strong><span>${destroyed ? 'Destroyed' : `<b>${piece.power}</b> attack · <b>${hull}/${piece.hull}</b> hull`}</span></figcaption><span class="combat-hull" aria-hidden="true"><span style="width:${100 * hull / piece.hull}%"></span></span></figure>`;
     }).join('') || '<p class="muted">No units remain.</p>'}</div>`;
   }
 
@@ -6918,122 +6939,17 @@ function createGalacticReach(options = {}) {
     return `<section class="combat-side ${own ? 'combat-own' : 'combat-enemy'}" style="--combat-owner:${playerColor(force.playerId)}" aria-label="${own ? 'Your' : 'Enemy'} forces and tactics">${own ? units + cards : cards + units}</section>`;
   }
 
-  // Willem's physical combat mats. Read only the sanitized combat view; these
-  // controls select existing authoritative commands and never edit piece state.
-  const COMBAT_MAT_ORDER = ['fleet','settler','explorer','starbase'];
-  function combatMatPieces(force) {
-    return aliveCombatPieces(force.pieces).slice().sort((a,b)=>COMBAT_MAT_ORDER.indexOf(a.type)-COMBAT_MAT_ORDER.indexOf(b.type)||(a.hull-a.damage)-(b.hull-b.damage));
-  }
-  function combatMatName(type) { return SHIP_STATS[type]?.name || 'Shipyard'; }
-  function combatMatDial(value, label, caption, fraction = 1) {
-    return `<div class="battle-dial" role="img" aria-label="${esc(`${label}: ${value}. ${caption}`)}" style="--dial-fill:${Math.max(0,Math.min(1,fraction))*100}%"><span aria-hidden="true"><b>${value}</b><small>${esc(label)}</small></span><em aria-hidden="true">${esc(caption)}</em></div>`;
-  }
-  function combatMatUnits(force, side) {
-    const live=combatMatPieces(force), next=live[0];
-    return `<div class="battle-instruments">${combatMatDial(combatPower(force.pieces),'Attack','Surviving pieces')}${combatMatDial(next?next.hull-next.damage:0,'Hull',next?`${combatMatName(next.type)} · of ${next.hull}`:'No pieces left',next?(next.hull-next.damage)/Math.max(7,next.hull):0)}</div><div class="battle-formation"><div class="battle-caption">Hits land left to right · hull dial follows the first survivor</div><div class="battle-unit-row">${COMBAT_MAT_ORDER.map((type,index)=>{
-      const pieces=force.pieces.filter(p=>p.type===type), alive=live.filter(p=>p.type===type), damaged=alive.filter(p=>p.damage>0), lost=pieces.length-alive.length;
-      const detail=damaged.length===1?`${damaged[0].hull-damaged[0].damage}/${damaged[0].hull} hull`:damaged.length?`${damaged.length} damaged`:'Full hull';
-      return `<button type="button" class="battle-unit${next?.type===type?' next-hit':''}${!alive.length?' empty':''}" data-mat-units="${side}:${type}" aria-label="${esc(`${combatMatName(type)}: ${alive.length} surviving, ${lost} destroyed, ${damaged.length} damaged. Inspect exact hull.`)}"><span class="battle-unit-index">${index+1}</span>${boardIcon(type,1,false)}<strong>${esc(combatMatName(type))} ×${alive.length}</strong><span>${alive.length?detail:'None surviving'}${lost?` · ${lost} lost`:''}</span></button>`;
-    }).join('')}</div></div>`;
-  }
-  function combatMatCard(key, count, attributes='', selected=false) {
-    const card=MILITARY_CARDS[key];
-    const stats=[card.attack?`+${card.attack} hit${card.attack===1?'':'s'}`:'',card.shield?`Block ${card.shield}`:'',card.pierce?'Pierce':'',card.victoryPrestige?`+${card.victoryPrestige} Prestige on win`:'',card.loot?'Loot after battle':''].filter(Boolean).join(' · ');
-    return `<button type="button" class="battle-card${selected?' selected':''}" ${attributes} aria-label="${esc(`${card.name}${count>1?`, ${count} copies`:''}. ${card.text}`)}"><strong>${esc(card.name)}</strong><span>${esc(stats)}</span>${count>1?`<b class="battle-copies" aria-hidden="true">×${count}</b>`:''}</button>`;
-  }
-  function combatMatCards(view,side,own,actions) {
-    const force=view.sides[side],inventory=combatTableInventory(force);
-    // Only your own committed card can leave the visible supply before reveal.
-    const available=inventory.map(c=>({...c,left:c.left-(own&&force.committed&&force.choice===c.key?1:0)})).filter(c=>c.left>0);
-    const pageSize=globalThis.innerWidth<1000?2:3, pages=Math.max(1,Math.ceil(available.length/pageSize));
-    combatTableUi.pages ||= {};
-    const page=combatTableUi.pages[side]=Math.min(combatTableUi.pages[side]||0,pages-1);
-    const pending=own?(force.committed?force.choice:combatTableUi.tactic):null;
-    const spent=force.used.length, latest=force.used[spent-1];
-    const pocket=view.stage==='tactic'?(force.committed?(own?'Committed · private':'Committed · hidden'):(own&&pending?'Selected · not committed':'Commit face down')):'Commitment space';
-    return `<div class="battle-card-zones"><section class="battle-supply" aria-label="${own?'Your':'Enemy'} available tactics"><header><b>${own?'Available tactics':'Public tactic supply'}</b><span>${pages>1?`${page+1} / ${pages}`:'Select to read'}</span></header><div class="battle-supply-strip${pages>1?' paged':''}">${pages>1?`<button type="button" class="battle-page-button" data-mat-page="${side}:${(page+pages-1)%pages}" aria-label="Previous ${own?'own':'enemy'} tactics">‹</button>`:''}<div class="battle-card-row" style="--mat-page-size:${pageSize}">${available.slice(page*pageSize,(page+1)*pageSize).map(c=>{
-      const legal=own&&actions.some(a=>a.type==='combat_tactic'&&a.tactic===c.key);
-      return combatMatCard(c.key,c.left,legal?`data-combat-tactic="${c.key}" aria-pressed="${combatTableUi.tactic===c.key}"`:`data-combat-inspect="${c.key}"`,own&&pending===c.key);
-    }).join('')||'<span class="battle-empty">No available tactics</span>'}</div>${pages>1?`<button type="button" class="battle-page-button" data-mat-page="${side}:${(page+1)%pages}" aria-label="Next ${own?'own':'enemy'} tactics">›</button>`:''}</div></section><section class="battle-pocket" aria-label="${own?'Your':'Enemy'} commitment"><header>${esc(pocket)}</header>${own&&pending?combatMatCard(pending,1,`data-combat-inspect="${pending}"`,true):`<div class="battle-card-back"><span aria-hidden="true">${force.committed&&view.stage==='tactic'?'◆':'◇'}</span><small>${force.committed&&view.stage==='tactic'?'Face down':'Awaiting tactic'}</small></div>`}</section><section class="battle-spent" aria-label="${own?'Your':'Enemy'} spent tactics"><header>Spent · ${spent}</header>${latest?combatMatCard(latest,1,`data-mat-spent="${side}"`):'<div class="battle-empty">Revealed cards<br>rest here</div>'}</section></div>`;
-  }
-  function combatMatSide(view,side,own,actions) {
-    const force=view.sides[side],player=state.players[force.playerId],last=view.volleys.at(-1)?.[side];
-    return `<section class="battle-mat ${own?'combat-own':'combat-enemy'}" style="--combat-owner:${playerColor(force.playerId)}" aria-label="${own?'Your':'Enemy'} combat mat"><header class="battle-mat-heading"><h3><span class="combat-faction-dot" aria-hidden="true"></span>${esc(player.name)}</h3><span>${own?'You':'Enemy'} · ${side==='attacker'?'Attacking':'Defending'}${last?` · Attack ${last.base} at reveal → ${combatPower(force.pieces)} now`:''}</span></header><div class="battle-force">${combatMatUnits(force,side)}</div>${combatMatCards(view,side,own,actions)}</section>`;
-  }
-  function combatMatVolley(volley,report) {
-    return `<div class="battle-reveal" aria-label="Volley ${volley.number}, simultaneous revealed results">${['attacker','defender'].map(side=>{
-      const result=volley[side],other=volley[side==='attacker'?'defender':'attacker'],player=state.players[report[`${side}Id`]];
-      return `<div><strong>${esc(player.name)} · ${esc(MILITARY_CARDS[result.tactic]?.name||result.tactic)}</strong><span><b>${result.base}</b> attack + <b>${result.bonus}</b> bonus − <b>${result.pierce?0:other.shields}</b> shields${result.preventedByRelic?` − ${result.preventedByRelic} Silent Hour`:''} → <b>${result.damage} hits</b>${result.pierce?' · shields pierced':''}</span></div>`;
-    }).join('')}</div>`;
-  }
-  function combatMatRecord(report) {
-    return `<div class="battle-record"><p>Both sides fire using their attack at the start of each volley. The mats then show the surviving pieces. Damage carries between volleys; survivors repair after battle.</p>${(report.volleys||[]).map(v=>`<section><h3>Volley ${v.number}</h3>${combatMatVolley(v,report)}</section>`).join('')}${report.summary?.length?`<h3>Battle events</h3>${report.summary.map(line=>`<p>${esc(line)}</p>`).join('')}`:'<p>No volleys have been revealed.</p>'}</div>`;
-  }
-  function combatMatReference(title,html) {
-    $('#battle-reference-title').textContent=title;
-    $('#battle-reference-body').innerHTML=html;
-    const dialog=$('#battle-reference-dialog');
-    if(!dialog.open)dialog.showModal();
-  }
-  function renderCombatMats(view,actions) {
-    const dialog=$('#combat-dialog'),own=view.side,other=own==='attacker'?'defender':'attacker',mine=view.sides[own],actor=view.actor;
-    const key=[state.round,view.coord,view.origin,view.attackerId,view.defenderId,view.volley,view.stage].join(':');
-    if(combatTableUi.key!==key) {
-      if($('#battle-reference-dialog').open)$('#battle-reference-dialog').close();
-      combatTableUi={key,tactic:null,inspect:null,escape:0,pages:{},relic:0};
-    }
-    if(combatTableUi.tactic&&!actions.some(a=>a.type==='combat_tactic'&&a.tactic===combatTableUi.tactic))combatTableUi.tactic=null;
-    dialog.classList.add('card-table-battle','combat-mats');
-    const previousFocus=globalThis.document?.activeElement;
-    const restoreFocus=dialog.open&&dialog.contains(previousFocus);
-    const stage={opening:'Opening relics',escape:'Explorer escapes',tactic:`Volley ${view.volley} of 3`,aftermath:'After battle'}[view.stage];
-    $('#combat-title').textContent=`Battle at ${nameForCoord(view.coord)}`;
-    $('#combat-volley').hidden=true;
-    $('#combat-status').textContent=actor===ME?view.stage==='tactic'?'Select a tactic, then commit. Both sides reveal together.':view.stage==='escape'?'Choose Explorers to escape, or stay and fight.':'Choose a relic action, then confirm; or continue.':mine.committed&&view.stage==='tactic'?'Your tactic is committed. Waiting for the enemy.':`Waiting for the enemy · ${stage.toLowerCase()}.`;
-    const last=view.volleys.at(-1);
-    $('#combat-forces').innerHTML=combatMatSide(view,other,false,actions)+`<section class="battle-shared" aria-label="Shared volley tracker"><header><strong>${esc(stage)}</strong><ol class="battle-volley-track" aria-label="Three volleys">${[1,2,3].map(n=>`<li class="${n<=view.volleys.length?'resolved':view.stage==='tactic'&&n===view.volley?'current':''}" ${view.stage==='tactic'&&n===view.volley?'aria-current="step"':''} aria-label="Volley ${n}: ${n<=view.volleys.length?'resolved':view.stage==='tactic'&&n===view.volley?'commit tactics':'not yet played'}">${n}</li>`).join('')}</ol><button type="button" class="battle-link" id="battle-record-open">Battle record</button></header>${last?`<div class="battle-caption">Volley ${last.number} revealed together · attack below was measured before casualties</div>${combatMatVolley(last,view)}`:`<p>${view.stage==='opening'?'Opening relics prepare the forces and tactics before escapes.':view.stage==='escape'?'Pay 1 Energy per escaping Explorer. Ships left behind fight.':'Commit in private → reveal together → apply hits in order.'}</p>`}</section>`+combatMatSide(view,own,true,actions);
-    const inspected=MILITARY_CARDS[combatTableUi.inspect||combatTableUi.tactic];
-    $('#combat-help').textContent=inspected?`${inspected.name}: ${inspected.text}`:view.stage==='tactic'?'Attack is the surviving force for this volley. Enemy commitments stay hidden until both reveal.':view.stage==='aftermath'?'Resolve recovery relics before the final report. Prestige is recorded on the main score track.':view.stage==='opening'?'Opening relics resolve attacker first, then defender. Confirming continues the battle.':'Only the chosen Explorers escape. Other units stay. Pay 1 Energy for each escaping Explorer.';
-    if(['opening','aftermath'].includes(view.stage)&&actions.length) {
-      const selected=Math.min(combatTableUi.relic||0,actions.length-1);
-      $('#combat-options').innerHTML=`<label class="combat-escape-picker" for="battle-relic-option">Relic action<select id="battle-relic-option">${actions.map((a,i)=>`<option value="${i}" ${i===selected?'selected':''}>${esc(a.type==='combat_continue'?view.stage==='opening'?'Continue to escapes':'Finish recovery':relicActionLabel(a))}</option>`).join('')}</select></label><button class="button button-primary" id="battle-relic-confirm" type="button">Confirm choice</button>`;
-      $('#battle-relic-option').addEventListener('change',e=>{combatTableUi.relic=Number(e.target.value);});
-      $('#battle-relic-confirm').addEventListener('click',()=>{const a=actions[Number($('#battle-relic-option').value)];if(a)applyCombatAction(ME,a);});
-    } else if(view.stage==='escape'&&actions.length) {
-      if(!actions[combatTableUi.escape])combatTableUi.escape=0;
-      $('#combat-options').innerHTML=`<label class="combat-escape-picker" for="combat-escape-option">Explorers<select id="combat-escape-option">${actions.map((a,i)=>`<option value="${i}" ${i===combatTableUi.escape?'selected':''}>${esc(a.type==='combat_stay'?'Stay and fight':`Escape ${a.amount} → ${nameForCoord(a.destination)} (${a.destination}) · ${a.amount} Energy`)}</option>`).join('')}</select></label><button class="button button-primary" type="button" data-combat-action="${combatTableUi.escape}">${actions[combatTableUi.escape].type==='combat_stay'?'Stay and fight':'Confirm escape'}</button>`;
-      $('#combat-escape-option').addEventListener('change',e=>{combatTableUi.escape=Number(e.target.value);renderCombat();$('#combat-escape-option').focus();});
-    } else if(view.stage==='tactic'&&actions.length) {
-      const index=actions.findIndex(a=>a.type==='combat_tactic'&&a.tactic===combatTableUi.tactic),relics=actions.map((a,i)=>({a,i})).filter(({a})=>a.type==='combat_relic');
-      $('#combat-options').innerHTML=`${relics.length?`<label class="combat-escape-picker" for="battle-volley-relic">Relic<select id="battle-volley-relic">${relics.map(({a,i})=>`<option value="${i}" ${i===combatTableUi.volleyRelic?'selected':''}>${esc(relicActionLabel(a))}</option>`).join('')}</select></label><button type="button" class="button" id="battle-volley-relic-confirm">Play relic</button>`:'<span class="combat-action-note">Select → commit → reveal together</span>'}<button class="button button-primary" type="button" data-combat-action="${index}" ${index<0?'disabled':''}>${index<0?'Select a tactic':`Commit ${esc(MILITARY_CARDS[combatTableUi.tactic].name)}`}</button>`;
-      if(relics.length)$('#battle-volley-relic').addEventListener('change',e=>{combatTableUi.volleyRelic=Number(e.target.value);});
-      if(relics.length)$('#battle-volley-relic-confirm').addEventListener('click',()=>{const a=actions[Number($('#battle-volley-relic').value)];if(a)applyCombatAction(ME,a);});
-    } else $('#combat-options').innerHTML='<span class="combat-action-note">Waiting for the other faction. Your committed choices are saved.</span>';
-    $('#combat-history').innerHTML='';
-    $$('[data-combat-tactic]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.tactic=button.dataset.combatTactic;combatTableUi.inspect=null;renderCombat();$(`[data-combat-tactic="${combatTableUi.tactic}"]`)?.focus();}));
-    $$('[data-combat-inspect]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.inspect=button.dataset.combatInspect;renderCombat();$(`[data-combat-inspect="${combatTableUi.inspect}"]`)?.focus();}));
-    $$('[data-combat-action]').forEach(button=>button.addEventListener('click',()=>{const a=actions[Number(button.dataset.combatAction)];if(a){button.disabled=true;applyCombatAction(ME,a);}}));
-    $$('[data-mat-page]').forEach(button=>button.addEventListener('click',()=>{const [side,page]=button.dataset.matPage.split(':');const direction=button.getAttribute('aria-label');combatTableUi.pages[side]=Number(page);renderCombat();$$('[data-mat-page]').find(b=>b.getAttribute('aria-label')===direction)?.focus();}));
-    $$('[data-mat-units]').forEach(button=>button.addEventListener('click',()=>{const [side,type]=button.dataset.matUnits.split(':'),pieces=view.sides[side].pieces.filter(p=>p.type===type);combatMatReference(`${state.players[view.sides[side].playerId].name} · ${combatMatName(type)}`,`<p>Least remaining hull takes hits first within this type.</p><ol class="battle-piece-record">${pieces.slice().sort((a,b)=>(a.hull-a.damage)-(b.hull-b.damage)).map(p=>`<li>${p.damage>=p.hull?'Destroyed':`${p.power} attack · ${p.hull-p.damage}/${p.hull} hull`}</li>`).join('')||'<li>No pieces of this type.</li>'}</ol>`);}));
-    $$('[data-mat-spent]').forEach(button=>button.addEventListener('click',()=>{const force=view.sides[button.dataset.matSpent];combatMatReference(`${state.players[force.playerId].name} · spent tactics`,`<ul>${force.used.map(key=>`<li><strong>${esc(MILITARY_CARDS[key].name)}</strong> — ${esc(MILITARY_CARDS[key].text)}</li>`).join('')}</ul>`);}));
-    $('#battle-record-open').addEventListener('click',()=>combatMatReference(`Battle at ${nameForCoord(view.coord)}`,combatMatRecord(view)));
-    if(restoreFocus&&!previousFocus?.isConnected){$('#combat-status').setAttribute('tabindex','-1');$('#combat-status').focus();}
-    if(!dialog.open){if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();dialog.showModal();}
-  }
-
   function renderCombat() {
     if (headless || replayMode) return;
     const dialog=$('#combat-dialog'),b=state.pendingCombat;
     if (!b || (b.attackerId!==ME && b.defenderId!==ME)) {combatTableUi.key=null;if(dialog.open)dialog.close();return;}
     if(b.stage==='aftermath'){combatTableUi.key=null;if(dialog.open)dialog.close();return;}
-    if(!globalThis.document?.body?.classList?.contains('background-stars')) { renderCombatMats(combatView(ME),combatActions(ME)); return; }
-    dialog.classList.remove('combat-mats');
     const view=combatView(ME),actor=combatActor(),actions=combatActions(ME),mine=view.sides[view.side],enemy=view.sides[view.side==='attacker'?'defender':'attacker'];
     const key = [state.round, b.coord, b.origin, b.attackerId, b.defenderId, b.volley, b.stage].join(':');
     if (combatTableUi.key !== key) combatTableUi = { key, tactic: null, inspect: null, escape: 0 };
     if (combatTableUi.tactic && !actions.some(action => action.type==='combat_tactic' && action.tactic===combatTableUi.tactic)) combatTableUi.tactic=null;
     dialog.classList.add('card-table-battle');
-    dialog.classList.toggle('combat-many-ships',globalThis.document?.body?.classList?.contains('background-stars')&&Math.max(mine.pieces.length,enemy.pieces.length)>8);
+    dialog.classList.toggle('combat-many-ships',Math.max(mine.pieces.length,enemy.pieces.length)>8);
     dialog.classList.toggle('combat-dense', Math.max(combatTableInventory(mine).length, combatTableInventory(enemy).length)>6);
     $('#combat-volley').hidden=false;
     $('#combat-volley').textContent=view.stage==='opening'?'Opening relics':view.stage==='aftermath'?'After battle':view.stage==='escape'?'Before combat':`Volley ${view.volley} of 3`;
@@ -7371,6 +7287,7 @@ function createGalacticReach(options = {}) {
   }
   // The player's own choice: it outranks any task's need until that task is over.
   function chooseMarketView(view) {
+    if(view!=='full'&&keeperMarketActive())cancelRelicChoice();
     for (const reason of marketNeeds.keys()) marketDeclined.add(reason);
     marketNeeds.clear();
     if (marketBuyKey) marketBuyView = view;
@@ -7473,15 +7390,7 @@ function createGalacticReach(options = {}) {
     if (!handle?.addEventListener || !relics?.addEventListener || typeof document === 'undefined') return;
     handle.addEventListener('click', () => chooseMarketView(marketShown === 'full' ? 'closed' : 'full'));
     relics.addEventListener('click', () => chooseMarketView(marketShown === 'relics' ? 'closed' : 'relics'));
-    // The row of buttons under your resources: Guidance stands just left of these (styles.css
-    // --handles-w), whatever their labels' widths, and the gallery joining them.
-    const handles = $('#market-handles');
-    // Written on the next frame (never inside the observer's delivery), then the map fits again.
-    if (typeof ResizeObserver === 'function' && handles) new ResizeObserver(() => requestAnimationFrame(() => {
-      const width = handles.getBoundingClientRect().width / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1);
-      const value = `${Math.ceil(width)}px`;
-      if (width > 0 && document.documentElement.style.getPropertyValue('--handles-w') !== value) { setRootPlace('--handles-w', value); settleFit(); }
-    })).observe(handles);
+
     // Escape from inside the open market (or on its handles) closes it and returns to the handle.
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !marketShown || marketShown === 'closed' || document.querySelector?.('dialog[open]')) return;
@@ -8261,6 +8170,14 @@ function createGalacticReach(options = {}) {
     $('#relic-choice-filter').addEventListener('input',renderRelicChoice);
     $('#relic-choice-options').addEventListener('change',()=>{relicChoiceChosen=true;renderRelicChoiceDetail();});
     $('#relic-choice-cancel').addEventListener('click',cancelRelicChoice);
+    $('#keeper-market-cancel').addEventListener('click',cancelRelicChoice);
+    $('#keeper-payment-back').addEventListener('click',()=>$('#keeper-payment-dialog').close());
+    $('#keeper-payment-confirm').addEventListener('click',()=>{
+      if(!keeperMarketActive())return;
+      const plans=availableRelicChoices().filter(action=>action.purchase===$('#keeper-payment-dialog').dataset.offer);
+      const action=plans.find(plan=>keeperDiscountKey(plan)===$('#keeper-payment-options').value);
+      if(action)finishKeeperPurchase(action);
+    });
     $('#relic-card-close').addEventListener('click',cancelRelicChoice);
     $('#relic-card-dialog').addEventListener('close',()=>{
       if(relicChoiceCard===$('#relic-card-dialog').dataset.card){relicChoiceCard=null;relicChoiceBattle=false;}

@@ -3398,7 +3398,7 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
 
 /* Battle card table (#combat-table). The class is added by the current renderer;
    retained engines keep their original dialog against this additive markup. */
-.combat-dialog.card-table-battle { --battle-glyph: 42px; width: min(1120px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 14px 18px; overflow: visible; background: radial-gradient(ellipse at center, #2d4540, #172b2c 80%); }
+.combat-dialog.card-table-battle { --battle-glyph: 42px; width: min(1120px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 14px 18px; overflow-y: auto; background: radial-gradient(ellipse at center, #2d4540, #172b2c 80%); }
 .combat-dialog.combat-dense { --battle-glyph: 28px; }
 .card-table-battle .dialog-heading { align-items: center; gap: 16px; margin-bottom: 10px; }
 .card-table-battle .dialog-heading h2 { margin: 2px 0 0; font-size: 21px; line-height: 1.15; }
@@ -3445,10 +3445,10 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
 .combat-table-divider > :nth-child(2) { color: var(--gold); font-size: 10px; text-transform: uppercase; letter-spacing: .1em; }
 .card-table-battle #combat-help { min-height: 16px; margin: 10px 0 7px; color: var(--muted); font-size: 12px; line-height: 1.3; }
 .card-table-battle .combat-options { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; padding-top: 9px; border-top: 1px solid #a6b59d44; }
-.card-table-battle .combat-options .button { flex: 0 0 auto; min-height: 40px; padding: 7px 14px; font-size: 12px; text-align: center; }
+.card-table-battle .combat-options .button { flex: 0 0 auto; min-height: 44px; padding: 7px 14px; font-size: 12px; text-align: center; }
 .combat-action-note { color: var(--muted); font-size: 12px; }
 .combat-escape-picker { display: flex; flex: 1; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
-.combat-escape-picker select { width: 100%; min-width: 0; min-height: 40px; padding: 7px; border: 1px solid #a49c6f88; border-radius: 5px; background: #152725; color: var(--text); font: inherit; }
+.combat-escape-picker select { width: 100%; min-width: 0; min-height: 44px; padding: 7px; border: 1px solid #a49c6f88; border-radius: 5px; background: #152725; color: var(--text); font: inherit; }
 .card-table-battle .combat-history { margin-top: 8px; border-top: 0; max-height: 18dvh; overflow: auto; font-size: 11px; line-height: 1.4; }
 .card-table-battle .combat-history summary { color: var(--muted); cursor: pointer; }
 .card-table-battle .combat-history p { margin: 5px 0; }
@@ -3943,25 +3943,25 @@ body.background-stars #hand-row { --n: var(--max-hand-count, 5) !important; }
 #relic-card-dialog[data-mode="echoes"] { height:min(620px,calc(100dvh - 40px)); }
 #relic-card-dialog[data-mode="echoes"] #relic-card-options { grid-template-rows:minmax(0,330px); align-content:center; }
 @media (max-width:900px) { #relic-card-dialog { --choice-visible:2; } }
-body.background-stars .combat-units { gap:8px 12px; }
-body.background-stars .combat-unit { width:90px; min-width:0; }
-body.background-stars .combat-hull { max-width:100%; }
-body.background-stars .combat-many-ships { --battle-glyph:24px; }
-body.background-stars .combat-many-ships .combat-unit { width:70px; gap:1px; }
-body.background-stars .combat-many-ships .combat-units { gap:6px; }
-body.background-stars .combat-many-ships .combat-hull { width:62px; }
-body.background-stars .combat-many-ships .combat-unit figcaption :is(strong,span) { font-size:10px; }
-body.background-stars .combat-many-ships .combat-side { gap:5px; }
-body.background-stars .combat-many-ships .combat-forces { gap:6px; }
-body.background-stars .combat-many-ships .combat-table-divider { padding-block:5px; }
-body.background-stars .combat-many-ships #combat-help { margin:4px 0; }
+body .combat-units { gap:8px 12px; }
+body .combat-unit { width:90px; min-width:0; }
+body .combat-hull { max-width:100%; }
+body .combat-many-ships { --battle-glyph:24px; }
+body .combat-many-ships .combat-unit { width:70px; gap:1px; }
+body .combat-many-ships .combat-units { gap:6px; }
+body .combat-many-ships .combat-hull { width:62px; }
+body .combat-many-ships .combat-unit figcaption :is(strong,span) { font-size:10px; }
+body .combat-many-ships .combat-side { gap:5px; }
+body .combat-many-ships .combat-forces { gap:6px; }
+body .combat-many-ships .combat-table-divider { padding-block:5px; }
+body .combat-many-ships #combat-help { margin:4px 0; }
 @media (min-width:600px) and (min-height:600px) {
-  body.background-stars .combat-many-ships { width:min(1240px,calc(100vw - 24px)); }
-  body.background-stars .combat-many-ships .combat-fleet { grid-template-columns:120px minmax(0,1fr); gap:8px; }
+  body .combat-many-ships { width:min(1240px,calc(100vw - 24px)); }
+  body .combat-many-ships .combat-fleet { grid-template-columns:120px minmax(0,1fr); gap:8px; }
 }
 @media (min-width:600px) and (max-width:1100px) and (min-height:600px) {
-  body.background-stars .combat-many-ships .combat-fleet { grid-template-columns:minmax(0,1fr); gap:4px; }
-  body.background-stars .combat-many-ships .combat-fleet > header { grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px; }
+  body .combat-many-ships .combat-fleet { grid-template-columns:minmax(0,1fr); gap:4px; }
+  body .combat-many-ships .combat-fleet > header { grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px; }
 }
 @media (max-width:599px), (max-height:599px) {
   #relic-card-dialog { --choice-visible:1; }
@@ -4298,7 +4298,7 @@ body.background-stars #resource-grid .mat-stars.mat-stock > i.five::before { con
 .combat-unit :is(.board-icon,figcaption,.combat-hull) { justify-self:center; }
 .combat-fleet { grid-template-columns:minmax(0,1fr); }
 .combat-fleet > header { grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:10px; }
-body.background-stars .combat-many-ships .combat-fleet { grid-template-columns:minmax(0,1fr); }
+body .combat-many-ships .combat-fleet { grid-template-columns:minmax(0,1fr); }
 .card-table-battle .combat-options { flex-wrap:wrap; }
 .combat-relic-action { max-width:100%; white-space:normal; }
 .prestige-card-source dt { padding-left:18px; font-size:.9em; }
@@ -4319,11 +4319,11 @@ body.background-stars .combat-many-ships .combat-fleet { grid-template-columns:m
   .relic-map-controls { position:fixed; top:8px; bottom:auto; left:calc(var(--rail,0px) + 8px); transform:none; z-index:65; width:min(320px,calc(100vw - var(--rail,0px) - 16px)); max-height:45dvh; overflow:auto; font-size:12px; padding:8px; }
 }
 /* Keep full armies centered and inside short desktop windows across font metrics. */
-body.background-stars .combat-many-ships .combat-units { gap:4px 6px; }
-body.background-stars .combat-many-ships .combat-unit { gap:0; }
-body.background-stars .combat-many-ships .combat-unit figcaption { gap:0; }
+body .combat-many-ships .combat-units { gap:4px 6px; }
+body .combat-many-ships .combat-unit { gap:0; }
+body .combat-many-ships .combat-unit figcaption { gap:0; }
 @media (min-width:600px) and (min-height:600px) {
-  body.background-stars .combat-dialog.combat-many-ships { max-width:min(1240px,calc(100vw - 24px)); }
+  body .combat-dialog.combat-many-ships { max-width:min(1240px,calc(100vw - 24px)); }
 }
 @media (min-width:600px) and (min-height:600px) {
   /* Fifteen rows need a shorter rail than the former twenty-one-circle track. */
@@ -4738,25 +4738,16 @@ body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: turn-
    shows its own information (app.js pieceInfo). Max's UI keeps both buttons. */
 body:not(.background-stars) :is(#open-map-key, #map-zoom) { display: none !important; }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  /* Your resources stand at the right below the star in the corner (--card-top), centred in the
-     column's height as before, with one row of buttons just below them in the room it leaves:
-     Guidance, then the supply's buttons (market-drawer.css). The row is centred in the same area
-     with a top margin of the star's room, the card's height (--res-card-h, #resource-grid.resource-card)
-     and its own height plus two gaps, which puts its top one gap below the card's foot. */
   :root body:not(.background-stars) .app-shell {
     --card-top: calc(var(--turn-sun-size) / var(--table-zoom, 1));
-    --res-card-h: calc(4 * var(--card-face, 112px) * var(--card-scale, 1) + 3 * var(--res-card-gap) + 2 * var(--resource-card-pad) + 2px * var(--card-scale, 1));
-    --tools-row: 26px; --tools-gap: 4px;
-    --handles-top: calc(var(--card-top) + var(--res-card-h) + 2 * var(--tools-gap) + var(--tools-row));
-  }
-  :root body:not(.background-stars) .app-shell:has(.dial-legend) {
-    --handles-top: calc(var(--card-top) + var(--res-card-h) + 2 * var(--resource-key-height) + 2 * var(--tools-gap) + var(--tools-row));
+    --tools-row: 26px;
+    --handles-top: 52px;
   }
   :root body:not(.background-stars) .map-tools {
     flex-direction: row !important; align-items: center !important; gap: 6px !important; padding: 0 !important;
-    grid-column: 2 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: center !important;
+    grid-column: 2 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important;
     height: var(--tools-row); min-height: 0; box-sizing: border-box;
-    margin: var(--handles-top) calc(var(--handles-w, 120px) + 4px) 0 0 !important;
+    margin: 6px calc(var(--turn-sun-size) / var(--table-zoom, 1)) 0 0 !important;
   }
   :root body:not(.background-stars) .map-tools #guide-switch { position: static; min-height: var(--tools-row); padding: 2px 6px; gap: 4px; }
 }

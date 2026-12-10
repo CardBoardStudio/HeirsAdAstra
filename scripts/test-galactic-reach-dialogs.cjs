@@ -574,7 +574,7 @@ for(const attacker of [0,1]) for(const stage of ['escape','tactic','committed','
   assert(reload.saved().lastCombat.volleys.length>0);
   assert(reload.dialog('message').open,'Final report opens automatically');
   const final=reload.saved().lastCombat;
-  assert(reload.dom.element('message-details').innerHTML.includes(final.summary.at(-1)));
+  assert(reload.dom.element('message-body').textContent.includes(final.summary.at(-1)));
   assert(reload.dom.element('message-body').textContent.includes(final.outcome));
   assert.doesNotMatch(final.outcome,/You has/);
   const beforeReport=JSON.stringify(reload.saved());
@@ -606,9 +606,7 @@ test('battle table shows public purchased tactics and usage without leaking the 
   state.pendingCombat.used.attacker=['railBattery'];
   writeSave(storage,state);const first=boot(storage),html=first.dom.element('combat-forces').innerHTML;
   assert(html.indexOf('combat-enemy')<html.indexOf('combat-own'),'Enemy is above you even when you defend');
-  assert.match(html,/Rail Battery/);assert.match(html,/Spent · 1/);
-  first.dom.lastQuery('[data-mat-page]').find(b=>b.dataset.matPage==='attacker:1').click();
-  assert.match(first.dom.element('combat-forces').innerHTML,/Phase Lance/);
+  assert.match(html,/Rail Battery: 1 available, 1 used/);assert.match(html,/Phase Lance/);
   assert.doesNotMatch(html,/War-Song|private-reaction/);
   const other=JSON.parse(JSON.stringify(state));other.pendingCombat.commitments.attacker='phaseLance';
   const otherStorage=createStorage();writeSave(otherStorage,other);
@@ -616,29 +614,19 @@ test('battle table shows public purchased tactics and usage without leaking the 
   assert.match(second.dom.element('combat-options').innerHTML,/Select a tactic/,'Human defender may choose after a committed opponent');
 });
 
-test('battle table keeps damaged units separate and counts identical healthy ships',()=>{
-  const storage=combatStorage(0,'later'),state=JSON.parse(storage.getItem(SAVE_KEY));
-  state.pendingCombat.attackerPieces.push({type:'fleet',hull:7,power:3,damage:0},{type:'fleet',hull:7,power:3,damage:0});
-  state.fleets['9,-10'][0].fleet=3;writeSave(storage,state);
-  const game=boot(storage),html=game.dom.element('combat-forces').innerHTML;
-  assert.match(html,/Attack: 9/);assert.match(html,/Hull: 6. Fleet · of 7/);
-  assert.match(html,/Fleet: 3 surviving, 0 destroyed, 1 damaged/);
-  game.dom.lastQuery('[data-mat-units]').find(b=>b.dataset.matUnits==='attacker:fleet').click();
-  const manifest=game.dom.element('battle-reference-body').innerHTML;
-  assert.match(manifest,/3 attack · 6\/7 hull/);
-  assert.equal((manifest.match(/3 attack · 7\/7 hull/g)||[]).length,2);
-  assert.match(html,/Concentrated Fire, 2 copies/);assert.match(html,/Spent · 1/);
-});
-
-test('Max UI battle table shows every ship individually without changing combat',()=>{
+test('Both battle table styles show every ship individually without changing combat',()=>{
   const storage=combatStorage(1,'committed'),state=JSON.parse(storage.getItem(SAVE_KEY)),piece=state.pendingCombat.attackerPieces[0];
   state.pendingCombat.attackerPieces=Array.from({length:5},(_,i)=>({...piece,damage:i===0?2:0}));state.fleets['9,-10'][1].fleet=5;writeSave(storage,state);
-  const game=boot(storage),before=game.saved();game.dom.document.body.classList.contains=name=>name==='background-stars';
+  const game=boot(storage),before=game.saved();
   game.dom.lastQuery('[data-combat-inspect]')[0].click();
   const html=game.dom.element('combat-forces').innerHTML;
   assert.equal((html.match(/<figure class="combat-unit/g)||[]).length,6,'Five enemy Fleets and one own Fleet are separate pieces');
   assert.doesNotMatch(html,/×5|5 × Fleet/);assert.match(html,/Fleet: 3 attack, 5\/7 hull/);assert.equal((html.match(/Fleet: 3 attack, 7\/7 hull/g)||[]).length,5);
   assert.deepEqual(game.saved(),before,'The view never changes pieces, commitments or damage');
+  game.dom.document.body.classList.contains=name=>name==='background-stars';
+  game.dom.lastQuery('[data-combat-inspect]')[0].click();
+  assert.equal(game.dom.element('combat-forces').innerHTML,html);
+
 });
 
 test('a shared battle at seat two selects locally and sends one explicit commit',()=>{
@@ -1076,10 +1064,10 @@ test('Standings table shows public counts and the military deck is a pile of its
   assert(total('fleet')>=3&&harvesters>=1);
   for(const [label,value] of [['settlers',total('settler')],['explorers',total('explorer')],['fleets',total('fleet')],['harvesters',harvesters],['excavated relics',1],['cards bought',4]])
     assert(row.includes(`: ${value} ${label}"`),`${label} is ${value}`);
-  assert.equal(String(game.dom.element('military-count').textContent),'3');
+  assert.equal(String(game.dom.element('military-count').textContent),'7');
   assert(game.dom.element('military-row').innerHTML.includes('2×'),'Two copies group');
-  assert(game.dom.element('military-basic-row').innerHTML.includes('Concentrated Fire'));
-  assert(/7 tactics/.test(game.dom.element('military-dialog-help').textContent),'Four basic tactics plus three cards');
+  assert(game.dom.element('military-row').innerHTML.includes('Concentrated Fire'));
+  assert.equal(game.dom.element('military-dialog-count').textContent,7,'Four basic tactics plus three cards');
   assert(!/id="(fleet-panel|fleet-tab|fleet-glance)"/.test(fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach/index.html'),'utf8')),'The Fleet panel is gone');
 });
 function productionNumbers(game) {
@@ -1508,7 +1496,7 @@ test('decisive combat awards Prestige once and the saved report preserves it', (
  while(game.saved().pendingCombat){assert(choices++<8);continueCombat(game);}
  assert.equal(game.saved().players[0].combatVictories,1);
  assert.equal(game.saved().lastCombat.prestigeWinner,0);
- assert.match(game.dom.element('message-details').innerHTML,/gained 1 Prestige/);
+ assert.match(game.dom.element('message-body').textContent,/gained 1 Prestige/);
  assert(game.dialog('message').open);
  const reloaded=boot(storage);assert(reloaded.dialog('message').open);
  assert.equal(reloaded.saved().players[0].combatVictories,1);
@@ -1733,12 +1721,12 @@ function cardChooserSave(kind='oracle',key='signalRelay') {
  if(kind==='echoes')p.inPlay=[{id:'return-one',key:'construct',starter:true,upgraded:true,level:3},{id:'return-two',key:'foldedWarehouse'},{id:'return-three',key:'move',starter:true}];
  writeSave(storage,state);return storage;
 }
-function maxCardChooser(storage){const game=boot(storage);game.dom.document.body.classList.contains=name=>name==='background-stars';game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();game.settle();assert(game.dialog('relic-card').open);return game;}
+function cardChooser(storage, max=true){const game=boot(storage);if(max)game.dom.document.body.classList.contains=name=>name==='background-stars';game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();game.settle();assert(game.dialog('relic-card').open);return game;}
 test('Max UI Oracle hides sold-out designs, retains unaffordable deck designs and purchases the selected real copy',()=>{
  const storage=cardChooserSave(),state=JSON.parse(storage.getItem(SAVE_KEY));
  // Leave the face-up row full, so restoring the fixture does not consume its hidden offer.
  state.marketDecks.expensive=[{id:'unaffordable-copy',key:'worldEngine'}];state.marketDecks.cheap.push({id:'spare-one',key:'barterNetwork'},{id:'spare-two',key:'clearingHouse'},{id:'spare-three',key:'exchangeProtocol'});writeSave(storage,state);
- const game=maxCardChooser(storage),before=game.saved(),cards=game.dom.lastQuery('[data-relic-card]');
+ const game=cardChooser(storage),before=game.saved(),cards=game.dom.lastQuery('[data-relic-card]');
  assert.equal(cards.length,5);assert(!cards.some(b=>b.dataset.relicCard==='dysonLattice'),'A sold-out design is hidden');assert(cards.some(b=>b.disabled));const unavailable=cards.find(b=>b.dataset.relicCard==='worldEngine');assert(unavailable.disabled);unavailable.click();assert.deepEqual(game.saved(),before);
  const offer=cards.find(b=>b.dataset.relicCard==='signalRelay');assert(!offer.disabled);offer.click();assert.deepEqual(game.saved(),before,'Selecting spends nothing');game.click('relic-card-confirm');
  assert(game.saved().players[0].hand.some(c=>c.id==='oracle-copy'));assert(!game.saved().marketDecks.cheap.some(c=>c.id==='oracle-copy'));assert.equal(game.saved().players[0].resources.energy,2);assert.equal(game.saved().players[0].resources.data,4);
@@ -1746,7 +1734,7 @@ test('Max UI Oracle hides sold-out designs, retains unaffordable deck designs an
 test('Max UI Echoes selects individual used cards, keeps the two-card limit and cancels freely',()=>{
  const storage=cardChooserSave('echoes'),state=JSON.parse(storage.getItem(SAVE_KEY));
  state.players[0].inPlay.reverse();writeSave(storage,state);
- const game=maxCardChooser(storage),before=game.saved();
+ const game=cardChooser(storage),before=game.saved();
  const cards=game.dom.lastQuery('[data-relic-card]');assert.equal(cards.length,3);cards.forEach(b=>b.click());assert.match(game.dom.element('relic-card-status').textContent,/2 of 2/);assert.deepEqual(game.saved(),before);
  game.pressEscape('relic-card');assert.deepEqual(game.saved(),before);
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();const again=game.dom.lastQuery('[data-relic-card]');again.find(b=>b.dataset.relicCard==='return-two').click();again.find(b=>b.dataset.relicCard==='return-one').click();game.click('relic-card-confirm');
@@ -1761,6 +1749,40 @@ test('Shared Max UI Oracle renders private remaining designs with redacted decks
  const cards=game.dom.lastQuery('[data-relic-card]');assert.equal(cards.length,2);assert(cards.find(b=>b.dataset.relicCard==='worldEngine').disabled,'Available but unaffordable designs remain visible');cards.find(b=>b.dataset.relicCard==='phaseLance').click();assert.deepEqual(sent,[]);game.click('relic-card-confirm');assert.equal(sent.length,1);assert.equal(sent[0].length,1);assert.equal(sent[0][0].purchase,'oracle-copy');authority.applyAction(0,sent[0][0]);assert(engine.state.players[0].military.some(c=>c.id==='oracle-copy'));
 });
 
+test('Willem shows Oracle and Echoes as illustrated card pickers',()=>{
+ for(const kind of ['oracle','echoes']){
+  const game=cardChooser(cardChooserSave(kind),false);
+  assert.match(game.dom.element('relic-card-options').innerHTML,/face-card/);
+  assert.match(game.dom.element('relic-card-options').innerHTML,/cf-sheet/);
+ }
+});
+
+test('Willem Keepers’ Archive opens the face-up market, asks only for ambiguous discounts and consumes one copy',()=>{
+ for(const ambiguous of [false,true]){
+  const storage=cardChooserSave('keepers'),state=JSON.parse(storage.getItem(SAVE_KEY));
+  state.market=[{id:'keeper-copy',key:'worldEngine'},{id:'other-copy',key:'signalRelay'}];
+  state.players[0].resources=ambiguous?{matter:6,energy:1,biomass:1,data:0}:{matter:4,energy:1,biomass:1,data:0};
+  state.players[0].resourceLimits={matter:6,energy:4,biomass:4,data:4};
+  writeSave(storage,state);
+  const game=boot(storage),before=game.saved();
+  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();
+  assertTab(game,'market');assert(!game.dom.element('keeper-market-help').hidden);
+  assert(!game.dialog('relic-card').open);
+  const offer=game.dom.lastQuery('[data-buy-market]').find(b=>b.dataset.cardId==='keeper-copy');
+  assert(offer&&!offer.disabled);offer.click();
+  assert.equal(game.dialog('keeper-payment').open,ambiguous);
+  if(ambiguous){
+   assert.deepEqual(game.saved(),before);
+   game.click('keeper-payment-back');
+   assert.deepEqual(game.saved(),before);
+   offer.click();game.click('keeper-payment-confirm');
+  }
+  assert(game.saved().players[0].discard.some(card=>card.id==='keeper-copy'));
+  assert(game.saved().players[0].inPlay.some(card=>card.id==='chooser'));
+  assert(game.dom.element('keeper-market-help').hidden);
+ }
+});
+
 function reservoirSave(pending=false) {
  const storage=createStorage(),state=boot(storage).saved(),p=state.players[0];
  Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep'});
@@ -1772,7 +1794,7 @@ function reservoirSave(pending=false) {
 }
 function reservoirInput(game,resource,value) {const input=game.dom.element('storage-points-'+resource);input.value=String(value);fire(input,'input');}
 test('Max UI Reservoir uses capacity controls and requires a zero-sum legal draft',()=>{
- const storage=reservoirSave(),game=boot(storage),before=game.saved();game.dom.document.body.classList.contains=name=>name==='background-stars';
+ const storage=reservoirSave(),game=boot(storage),before=game.saved();
  const play=()=>game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='reservoir').click();
  play();game.settle();assert(game.dialog('storage-allocation').open);assert(!game.dialog('relic-action').open);
  for(const r of ['matter','energy','biomass','data'])assert.equal(game.dom.element('storage-points-'+r).value,'0');
