@@ -2746,7 +2746,7 @@ function createGalacticReach(options = {}) {
     const dialog=$('#keeper-payment-dialog'), options=$('#keeper-payment-options');
     dialog.dataset.offer=id;
     $('#keeper-payment-card').textContent=ALL_CARDS[plans[0].key].name;
-    options.innerHTML=plans.map(plan=>`<option value="${keeperDiscountKey(plan)}">${esc(relicActionLabel(plan).split(' · ').slice(1).join(' · '))}</option>`).join('');
+    options.innerHTML=plans.map(plan=>`<option value="${keeperDiscountKey(plan)}">${esc(relicActionLabel(plan).replace(/^.*? · pay /,'Pay '))}</option>`).join('');
     options.value=keeperDiscountKey(plans[0]);
     if(!dialog.open)dialog.showModal();
   }
