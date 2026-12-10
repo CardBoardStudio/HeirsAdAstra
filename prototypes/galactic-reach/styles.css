@@ -3348,6 +3348,7 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
   #military-button[data-empty="true"] .pile-card { background: #0000001f; box-shadow: inset 0 0 0 1.5px #d9bd8050; }
   #military-button.in-battle strong { box-shadow: 0 0 0 1.5px #e0735a; color: #ffb39f; }
 }
+.military-legacy-basic:has(#military-basic-row:empty) { display: none; }
 .military-dialog .military-basic-title { margin: 16px 0 8px; font-size: 13px; }
 .military-dialog .military-card-grid { grid-template-columns: repeat(auto-fit, minmax(165px, 210px)); justify-content: center; }
 .military-dialog .spent { opacity: .55; }
