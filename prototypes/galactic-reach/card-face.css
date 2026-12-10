@@ -87,12 +87,12 @@
 .game-card.face-card .cf-sheet::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: radial-gradient(circle at var(--cf-mx, 28%) var(--cf-my, 0%), #ffffff40, #ffffff00 48%); mix-blend-mode: soft-light; opacity: .55; }
 .game-card.face-card.cf-tilting .cf-sheet::after { opacity: 1; }
-body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-card.unavailable { filter: none !important; }
-body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-card.unavailable :is(.cf-art, .cf-backdrop, .cf-frame) { filter: saturate(.3) brightness(.85); }
-body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-card.unavailable :is(.cf-name, .cf-headline, .cf-small b) {
+body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable { filter: none !important; }
+body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-art, .cf-backdrop, .cf-frame) { filter: saturate(.3) brightness(.85); }
+body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-name, .cf-headline, .cf-small b) {
   color: color-mix(in srgb, var(--face-light), #969da8 38%);
 }
-body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-card.unavailable :is(.cf-small, .cf-or, .cf-type, .cf-any) {
+body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-small, .cf-or, .cf-type, .cf-any) {
   color: color-mix(in srgb, var(--face-mute), #969da8 38%);
 }
 .game-card.face-card:focus-visible { outline: none; }
@@ -113,8 +113,8 @@ body:not(.background-stars) :is(#market-row, #upgrade-market) .game-card.face-ca
 :is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet > .card-limit-note { display: block; }
 /* The market and relic rows are three to a row: the left column grows rightward, the right column
    leftward; the top row grows down, the bottom tier up, the rest about their middle. */
-#market-row > .game-card.face-card:nth-child(3n + 1):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n + 1):is(:hover, :focus, :focus-within) .cf-sheet { left: 0; translate: 0 -50%; }
-#market-row > .game-card.face-card:nth-child(3n):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n):is(:hover, :focus, :focus-within) .cf-sheet { left: auto; right: 0; translate: 0 -50%; }
+#market-row > .game-card.face-card:nth-child(3n + 1):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n + 1) > .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { left: 0; translate: 0 -50%; }
+#market-row > .game-card.face-card:nth-child(3n):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n) > .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { left: auto; right: 0; translate: 0 -50%; }
 :is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { top: 50%; }
 .relic-row .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet, #market-row > .game-card.face-card:nth-child(-n + 3):is(:hover, :focus, :focus-within) .cf-sheet { top: 0; translate: var(--tx, -50%) 0; }
 #market-row > .game-card.face-card:nth-last-child(-n + 3):is(:hover, :focus, :focus-within) .cf-sheet { top: auto; bottom: 0; translate: var(--tx, -50%) 0; }
@@ -342,3 +342,29 @@ body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-
   color: var(--ink); background: #f3ecdc; border-radius: 4px;
 }
 body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name > svg { display: none; }
+
+
+/* Willem's relic picker uses the same illustrated sheets and readable price badges as Market. */
+body:not(.background-stars) #relic-card-options .card-choice-tier { container-type: size; }
+body:not(.background-stars) #relic-card-options .card-choice-row {
+  grid-auto-columns: min(100%, calc(100cqh * 63 / 88));
+}
+body:not(.background-stars) #relic-card-options .game-card.face-card {
+  padding: 0 !important;
+  container-type: normal;
+}
+#relic-card-options .game-card.face-card > .card-face {
+  height: 100%;
+  aspect-ratio: auto;
+}
+#relic-card-options .game-card.face-card:not(:disabled) {
+  --cf-ring: 0 0 0 1px #f2d488;
+}
+#relic-card-options .game-card.face-card.card-choice-selected {
+  --cf-ring: 0 0 0 3px #aecfff;
+}
+
+
+#relic-card-options .game-card.face-card:is(:hover, :focus-within) .card-limit-note {
+  display: block;
+}

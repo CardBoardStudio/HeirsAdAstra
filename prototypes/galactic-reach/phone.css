@@ -281,6 +281,7 @@
   :root .card-table-battle .combat-tactic { min-height: 44px; padding: 4px 7px; }
   :root .card-table-battle .combat-table-divider { padding: 2px 0; font-size: 10.5px; }
   :root .card-table-battle #combat-help { margin: 3px 0; font-size: 11px; }
+  :root .combat-dialog.card-table-battle { scroll-padding-block-end: 84px; }
   :root .card-table-battle .combat-options { position: sticky; bottom: 0; z-index: 1; padding: 5px 0 8px; background: #172b2c; }
   :root .card-table-battle .combat-options .button { min-height: 44px; }
   :root .card-table-battle .combat-history { max-height: 22dvh; }

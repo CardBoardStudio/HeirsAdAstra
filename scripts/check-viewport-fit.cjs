@@ -187,6 +187,15 @@ function cardState() {
   me.resourceLimits = { matter: 4, energy: 4, biomass: 4, data: 8 };
   return state;
 }
+function relicPurchaseState(kind) {
+  const state = operationsState([kind]);
+  state.players[0].hand[0].id = 'relic-purchase-test';
+  state.players[0].resources = { matter: 4, energy: 1, biomass: 1, data: 0 };
+  if (kind === 'keepersArchive') state.market = [
+    card('worldEngine', { id: 'can-discount' }), card('phaseLance', { id: 'cannot-discount' }),
+  ];
+  return state;
+}
 function relicChoiceState() {
   const state = operationsState(['excavate', 'construct']);
   const [site, planet] = Object.entries(state.planets).find(([, p]) => p.special === 'relic');
@@ -318,6 +327,8 @@ const CASES = [
   // its own Supply drawer handle on phones); your Buy turn shows the whole cards too.
   { name: 'market closed (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), marketView: 'closed', extraSizes: true, devices: true },
   { name: 'market whole cards (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), click: ['#market-handle', '.phone-drawers [data-supply="market"]'], marketView: 'full', extraSizes: true, devices: true },
+  { name: 'Keeper opens the face-up market', save: relicPurchaseState('keepersArchive'), click: ['[data-order-card="relic-purchase-test"]'], expect: 'keeperMarket', guidanceOff: true, sizes: ['1280x720'] },
+  { name: 'Oracle shows the illustrated market tiers', save: relicPurchaseState('oracleOfTheUnmade'), click: ['[data-order-card="relic-purchase-test"]'], expect: 'oracleMarket', guidanceOff: true, sizes: ['1280x720'] },
   { name: 'relics card (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), click: ['#relics-handle', '.phone-drawers [data-supply="relics"]'], marketView: 'relics', extraSizes: true, devices: true },
   { name: 'excavate, choose buttons match card width', save: relicChoiceState(), expect: 'relicChooseWidth', guidanceOff: true, devices: true },
   { name: 'buy, whole-card market', save: buyState(chunks[0], { matter: 8, energy: 8, biomass: 8, data: 8 }), marketView: 'full', buyVisible: true, wholeCards: true, extraSizes: true, devices: true },
@@ -497,7 +508,7 @@ const MEASURE = `(() => {
   }
   // Containers allowed to scroll their own reference content. Phone combat mats are a
   // scrollable drawer; check-combat-mats.cjs checks its bounds and taps offscreen controls.
-  const scrollers = '#game-log, .playtest-changes, .combat-history, .discard-scroll, .pile-dialog, #rules-dialog, #map-key-dialog, #relic-catalog-dialog, .sector-popover, .chain-details, .board-stage.map-zoomed .board-map-region'
+  const scrollers = '#game-log, .card-choice-row, .playtest-changes, .combat-history, .discard-scroll, .pile-dialog, #rules-dialog, #map-key-dialog, #relic-catalog-dialog, .sector-popover, .chain-details, .board-stage.map-zoomed .board-map-region'
     + (sideways ? ', .board-map-region, #market-panel, #relics-panel, .resource-panel, .board-shared, .prestige-track, .trade-panel, .phase-stepper, body.menu-open .topbar, .phone-card-sheet .game-card, .card-table-battle .combat-card-row, .combat-dialog.combat-mats'
       : phone ? ', .board-map-region, .console, .resource-panel, .board-shared, .phase-stepper, #hand-panel .hand-tools, .trade-panel' : '');
   if (sideways) {
@@ -717,17 +728,13 @@ const MEASURE = `(() => {
       if (under && !covered) problems.push('the resource card lies over ' + label(under));
       const region = document.querySelector('.board-map-region')?.getBoundingClientRect();
       if (sideways && !inDrawer && region && overlaps(region)) problems.push('the resource card lies over the map’s region');
-      // Willem's landscape table: Guidance, Relics and Market in one row just below the card (the
-      // gallery joins them while the market is open), Market ending under the card's right edge;
-      // they stay there while the market or the relics are open (rulebook #shared-board).
-      if (!phone && !document.body.classList.contains('background-stars') && matchMedia('(orientation: landscape)').matches) {
-        const row = ['#guide-switch', '#relics-handle', '#market-handle'].map(s => document.querySelector(s));
-        if (row.some(e => !shown(e))) problems.push('Guidance, Relics and Market should all show below the resource card');
+      if (!phone && matchMedia('(orientation: landscape)').matches) {
+        const controls = ['#guide-switch', '#relics-handle', '#market-handle'].map(s => document.querySelector(s));
+        if (controls.some(e => !shown(e))) problems.push('Guidance, Relics and Market should show at the upper right');
         else {
-          const [g, r, m] = row.map(e => e.getBoundingClientRect());
-          if ([g, r, m].some(b => b.top < c.bottom || b.top > c.bottom + 16)) problems.push('Guidance, Relics and Market should lie just below the resource card: ' + [g, r, m].map(b => Math.round(b.top - c.bottom)).join(','));
-          if (Math.abs(m.right - c.right) > 2) problems.push('Market should end under the resource card’s right edge');
-          if (!(g.right <= r.left && r.right <= m.left)) problems.push('Guidance, Relics and Market should read left to right in one row');
+          const [guide, relics, market] = controls.map(e => e.getBoundingClientRect());
+          if (!(guide.top < relics.top && Math.abs(relics.top - market.top) <= 1 && relics.right < market.left && market.top < innerHeight / 4 && market.left > innerWidth / 2))
+            problems.push('Guidance should sit above Relics and Market in the upper-right corner');
         }
       }
     }
@@ -1180,6 +1187,19 @@ async function runCase(browser, origin, testCase, viewport) {
     if (openHand.some((value, i) => Math.abs(value - closedHand[i]) > 1)) problems.push('opening the market shifted the hand');
     if (!await browser.evaluate(`document.querySelector('#market-row .cf-sheet').getBoundingClientRect().width >= 120`)) problems.push('the open market cards did not get larger');
   }
+  if (testCase.expect === 'keeperMarket') problems.push(...await browser.evaluate(`(() => {
+    const market=document.querySelector('#market-panel'), help=document.querySelector('#keeper-market-help');
+    const eligible=market.querySelector('[data-card-id="can-discount"]'), ineligible=market.querySelector('[data-card-id="cannot-discount"]');
+    return market.getBoundingClientRect().width && !help.hidden && !eligible.disabled && ineligible.disabled && !document.querySelector('#relic-card-dialog').open
+      ? [] : ['Keepers’ Archive should highlight affordable discounts in the face-up market'];
+  })()`));
+  if (testCase.expect === 'oracleMarket') problems.push(...await browser.evaluate(`(() => {
+    const dialog=document.querySelector('#relic-card-dialog');
+    const sheets=[...dialog.querySelectorAll('.card-choice-row .cf-sheet')];
+    return dialog.open && dialog.querySelectorAll('.card-choice-tier').length===3 &&
+      sheets.length>0 && sheets.every(sheet=>sheet.getBoundingClientRect().width>40)
+      ? [] : ['Oracle should show three browsable rows of illustrated market cards'];
+  })()`));
   if (testCase.expect === 'relicChooseWidth') problems.push(...await browser.evaluate(`(() => {
     const choices = [...document.querySelectorAll('#relic-row [data-excavate-relic]')];
     if (choices.length !== 3) return ['expected three Excavate choices'];
@@ -1190,6 +1210,20 @@ async function runCase(browser, origin, testCase, viewport) {
         ? [] : ['the Choose button must match the visible card: ' + choice.width + ' vs ' + art.width];
     });
   })()`));
+  if (testCase.expect === 'relicChooseWidth' && !testCase.device) {
+    const sheets = () => browser.evaluate(`[...document.querySelectorAll('#relic-row .cf-sheet')].map(e=>{
+      const r=e.getBoundingClientRect();return [r.left,r.right];
+    })`);
+    const resting = await sheets();
+    for (const pos of ['first-child', 'last-child']) {
+      const at = await centre(`#relic-row > div:${pos} > button[data-excavate-relic]`);
+      await mouse('mouseMoved',at.x,at.y);
+      const hovered = await sheets();
+      if (hovered.some((rect,index)=>rect.some((edge,i)=>Math.abs(edge-resting[index][i])>1)))
+        problems.push('hovering a Choose button shifts the relic cards');
+    }
+    await mouse('mouseMoved',1,1);
+  }
   if (testCase.expect === 'symbolDisclosure') {
     const selector = '#map-legend-corner .legend-disclosure > summary';
     const readDisclosure = () => browser.evaluate(`(() => {

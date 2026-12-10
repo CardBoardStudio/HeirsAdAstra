@@ -18,13 +18,10 @@
 .market-handles[hidden], .market-sheet, .market-tier-labels { display: none; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  /* The row just below your resources (styles.css: --handles-top, centred with the card as one
-     group), Market at its right end under the card's right edge, Relics and then the gallery before
-     it, Guidance at its left (the map tools, styles.css). The map keeps no strip beside the supply
-     for it. app.js (setupMarketDrawer) measures the row's width as --handles-w, which places Guidance. */
+  /* Keep the supply toggles below Guidance at the upper right. */
   :root.market-drawer .market-handles {
-    grid-column: 2; grid-row: 1 / 9; align-self: center; justify-self: end; z-index: 32; box-sizing: border-box; height: var(--tools-row, 30px);
-    display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; margin: var(--handles-top, 52px) 0 0;
+    grid-column: 2; grid-row: 1 / 9; align-self: start; justify-self: end; z-index: 32; box-sizing: border-box; height: var(--tools-row, 30px);
+    display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; margin: var(--handles-top, 52px) calc(var(--turn-sun-size) / var(--table-zoom, 1)) 0 0;
   }
   /* Narrow enough that the row keeps clear of your hand (a raised card never lies over it). */
   :root.market-drawer .market-handles :is(.market-handle, .market-size) {
@@ -248,3 +245,17 @@ body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]
     border-color: var(--table-panel-edge);
   }
 }
+
+
+#keeper-market-help:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 8px;
+  padding: 4px 8px;
+  background: var(--table-panel-fill);
+  color: var(--table-panel-ink);
+  pointer-events: auto;
+}
+#keeper-payment-options { height: auto; }

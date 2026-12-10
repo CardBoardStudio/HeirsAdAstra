@@ -133,7 +133,7 @@
       };
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=corner-tabs-3">
+  <link rel="stylesheet" href="styles.css?v=upper-tools">
   <link rel="stylesheet" href="card-feel.css?v=3">
   <link rel="stylesheet" href="playtest-notes.css?v=1">
   <link rel="stylesheet" href="change-queue.css?v=1">
@@ -142,10 +142,10 @@
   <link rel="stylesheet" href="/galactic-reach/report-issue.css?v=1">
   <link rel="stylesheet" href="guide.css?v=3">
   <link rel="stylesheet" href="tabletop-controls.css">
-  <link rel="stylesheet" href="market-drawer.css?v=2">
+  <link rel="stylesheet" href="market-drawer.css?v=3">
   <link rel="stylesheet" href="max-ui.css?v=1">
-  <link rel="stylesheet" href="phone.css?v=6">
-  <link rel="stylesheet" href="card-face.css?v=4">
+  <link rel="stylesheet" href="phone.css?v=7">
+  <link rel="stylesheet" href="card-face.css?v=5">
   <!-- Phones are played sideways (rules #shared-board): held upright, a phone sees only this (phone.js). -->
   <div class="rotate-prompt" id="rotate-prompt" role="dialog" aria-modal="true" aria-labelledby="rotate-prompt-text" aria-hidden="true">
     <img class="rotate-prompt-emblem" src="/lab/heirs-emblem-mark.svg" alt="" width="56" height="56">
@@ -445,6 +445,10 @@
               <div><div class="eyebrow">THE SHARED SUPPLY</div><h2>Acquisition market</h2><p id="market-help">Buy one of ten cards during your Buy turn. Normal cards enter discard; military cards join your military deck.</p><p class="turn-notice" id="market-notice" role="status" hidden></p></div>
               <div class="hand-tools"><a class="button button-ghost" data-card-gallery href="cards.html" target="_blank" rel="noopener">Card gallery ↗</a><button class="button button-primary" id="finish-buy-button" type="button" hidden>Finish Buy</button></div>
             </div>
+            <div id="keeper-market-help" hidden>
+              <span>Keepers’ Archive · Choose a highlighted card</span>
+              <button type="button" class="button" id="keeper-market-cancel">Cancel</button>
+            </div>
             <div class="basic-market" id="basic-market"></div>
             <div class="market-cards">
               <div class="market-tier-labels" aria-hidden="true"><span>Expensive</span><span>Moderate</span><span>Cheap</span></div>
@@ -644,8 +648,10 @@
       <div><div class="eyebrow">YOUR TACTICS</div><h2 id="military-dialog-title">Military deck <span id="military-dialog-count">0</span></h2><p id="military-dialog-help"></p></div>
       <button class="button button-ghost dialog-close" id="close-military" type="button" aria-label="Close military deck">Close</button>
     </div>
-    <div class="discard-scroll"><div class="card-row discard-row" id="military-row"></div>
-      <h3 class="military-basic-title">Basic tactics in every battle</h3><div class="military-card-grid" id="military-basic-row"></div></div>
+    <div class="discard-scroll">
+      <div class="card-row discard-row" id="military-row"></div>
+      <div class="military-legacy-basic"><h3 class="military-basic-title">Basic tactics in every battle</h3><div class="military-card-grid" id="military-basic-row"></div></div>
+    </div>
   </dialog>
 
   <dialog id="discard-dialog" class="pile-dialog" aria-labelledby="discard-title">
@@ -718,6 +724,14 @@
     <div class="dialog-actions"><button class="button button-primary" id="relic-choice-confirm" type="button">Play relic</button><button class="button" id="relic-choice-cancel" type="button">Cancel</button></div>
   </dialog>
 
+  <dialog id="keeper-payment-dialog" class="relic-choice-dialog" aria-labelledby="keeper-payment-title">
+    <h2 id="keeper-payment-title">Choose a discount</h2>
+    <label for="keeper-payment-options"><span id="keeper-payment-card"></span><select id="keeper-payment-options"></select></label>
+    <div class="dialog-actions">
+      <button type="button" class="button" id="keeper-payment-back">Back to market</button>
+      <button type="button" class="button button-primary" id="keeper-payment-confirm">Buy card</button>
+    </div>
+  </dialog>
   <dialog id="relic-card-dialog" class="market-choice-dialog" aria-labelledby="relic-card-title" aria-describedby="relic-card-help">
     <div class="max-bank-heading"><div><div class="eyebrow">CHOOSE YOUR CARDS</div><h2 id="relic-card-title"></h2></div><button class="button button-ghost" id="relic-card-close" type="button">Cancel</button></div>
     <p id="relic-card-help"></p>
@@ -742,7 +756,7 @@
   <!-- The prices and limits the legend shows, written by crates/heirs-rules (rules-data.js). -->
   <script src="rules-data.js?v=1"></script>
   <script src="adapter.js?v=playtest-2026-11-16-39-44"></script>
-  <script src="app.js?v=buy-pass-1"></script>
+  <script src="app.js?v=relic-flow-1"></script>
   <script>globalThis.galacticReachLoading?.engineRan();</script>
   <!-- The Testnet seat (zk/web/seat.mjs) and its prover load only in a browser that has a seat: one
        kept from an earlier visit, or a return from Nido. Any other table makes no request for them.
