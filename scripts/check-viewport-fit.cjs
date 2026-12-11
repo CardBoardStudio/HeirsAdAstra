@@ -1719,6 +1719,28 @@ async function runCase(browser, origin, testCase, viewport) {
       if (!await browser.evaluate("document.documentElement.classList.contains('market-closed')")) problems.push('the Market toggle did not close the market');
     }
   }
+  if (['built', 'dragged'].includes(testCase.expect)) {
+    const before = await browser.evaluate(`(() => {
+      const scan = document.querySelector('#sector-popover');
+      return {
+        oldButton: [...scan.querySelectorAll('button')].some(button => button.textContent.includes('Choose another order')),
+        id: document.querySelector('#hand-row .order-selected')?.dataset.cardId,
+        player: JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).players[0]
+      };
+    })()`);
+    if (before.oldButton) problems.push('an active order still shows “Choose another order”');
+    if (!before.id || !await tap('#close-sector-scan')) problems.push('could not close the uncommitted order');
+    else {
+      const after = await browser.evaluate(`(() => {
+        const scan = document.querySelector('#sector-popover');
+        const save = JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)}));
+        return {open:scan.matches(':popover-open'), order:save.actionMode, source:save.moveSource, player:save.players[0]};
+      })()`);
+      if (after.open || after.order || after.source) problems.push('closing Sector Scan left the order active');
+      if (!after.player.hand.some(card => card.id === before.id) || JSON.stringify(after.player.resources) !== JSON.stringify(before.player.resources))
+        problems.push('canceling the order spent a card or resources');
+    }
+  }
   return problems;
 }
 

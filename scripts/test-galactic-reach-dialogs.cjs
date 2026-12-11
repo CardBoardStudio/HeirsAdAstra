@@ -1062,7 +1062,7 @@ test('Standings table shows public counts and the military deck is a pile of its
   const saved=game.saved(),total=type=>Object.values(saved.fleets).reduce((n,group)=>n+(group[1]?.[type]||0),0);
   const harvesters=Object.values(saved.planets).filter(p=>p.owner===1&&p.upgrade==='harvester').length;
   assert(total('fleet')>=3&&harvesters>=1);
-  for(const [label,value] of [['settlers',total('settler')],['explorers',total('explorer')],['fleets',total('fleet')],['harvesters',harvesters],['excavated relics',1],['cards bought',4]])
+  for(const [label,value] of [['settlers',total('settler')],['archaeologists',total('explorer')],['fleets',total('fleet')],['harvesters',harvesters],['excavated relics',1],['cards bought',4]])
     assert(row.includes(`: ${value} ${label}"`),`${label} is ${value}`);
   assert.equal(String(game.dom.element('military-count').textContent),'7');
   assert(game.dom.element('military-row').innerHTML.includes('2×'),'Two copies group');
