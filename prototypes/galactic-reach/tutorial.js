@@ -383,7 +383,7 @@
         ensure: s => { ensureResources(s, { energy: 2 }); return 'Supplied: 2 Energy.'; },
         needsEnsure: state => myBuy(state) && !RES.some(r => me(state).resources[r] >= 2),
         start: state => ({ upgraded: upgradedCount(me(state)) }),
-        dialogs: { '#upgrade-dialog': 'Pick any copy (they are the same card), and the resource that pays 2.' },
+        dialogs: { '#upgrade-dialog': 'Choose the resource to spend. Pick a pile if prompted, then upgrade one card.' },
         text: () => 'Upgrade a starter card: choose Move II and pay 2 of one resource.',
         show: () => ({ callouts: [{ el: $('[data-upgrade-offer]:not([disabled])'), label: 'Stronger order, no converting' }] }),
         anchor: () => $('[data-upgrade-offer]:not([disabled])'), done: (state, base) => upgradedCount(me(state)) > base.upgraded },
