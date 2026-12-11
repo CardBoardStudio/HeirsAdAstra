@@ -5643,7 +5643,7 @@ function createGalacticReach(options = {}) {
     ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony, `${COLONY_PRESTIGE} per Colony you hold`],
     ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`, `${EXCAVATED_RELIC_PRESTIGE} per relic you excavate`],
     ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit, `${COMBAT_VICTORY_PRESTIGE} per decisive victory`],
-    ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw],
+    ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw, 'amount shown on each card'],
   ];
   // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
   // fitMap), each a table of its own with a row per faction. The layouts that hold the sources in the

@@ -891,6 +891,15 @@ async function runCase(browser, origin, testCase, viewport) {
     return touching ? browser.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] }).then(() => browser.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')) : Promise.resolve();
   };
   const centre = selector => browser.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 30) }; })()`);
+  const tap = async selector => {
+    const at = await centre(selector);
+    if (!at) return false;
+    await mouse('mouseMoved', at.x, at.y);
+    await mouse('mousePressed', at.x, at.y);
+    await mouse('mouseReleased', at.x, at.y);
+    await browser.evaluate('new Promise(r => setTimeout(r, 350))');
+    return true;
+  };
   const steps = [];
   if (testCase.hover) {
     const at = await centre(testCase.hover);
@@ -1635,7 +1644,6 @@ async function runCase(browser, origin, testCase, viewport) {
   }
   if (testCase.expect === 'piecePinned') {
     const home = await browser.evaluate(`(() => { const hex = document.querySelector('.hex:has(.hex-pieces [data-piece="explorer"][data-owner="0"])'); hex?.scrollIntoView({ block: 'center', inline: 'center' }); return hex?.dataset.coord; })()`);
-    const tap = async selector => { const at = await centre(selector); if (!at) return false; await mouse('mouseMoved', at.x, at.y); await mouse('mousePressed', at.x, at.y); await mouse('mouseReleased', at.x, at.y); await browser.evaluate('new Promise(r => setTimeout(r, 350))'); return true; };
     if (!home || !await tap(`.hex[data-coord="${home}"]`)) problems.push('no hex with your Explorer to choose');
     else if (!await tap('#sector-popover .scan-piece[data-piece="explorer"]')) problems.push('the Sector Scan offers no Explorer to choose');
     else {
