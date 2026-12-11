@@ -659,14 +659,14 @@ for(const attacker of [0,1])test(`shared Phoenix selects a map hex before sendin
  assert.equal(engine.state.log.filter(l=>/ moved .+ from /.test(l)).length,1,'The suspended Move finishes once');
 });
 
-test('paid Explorer escape stays a preview until its explicit confirmation',()=>{
+test('paid Archaeologist escape stays a preview until its explicit confirmation',()=>{
   const storage=combatStorage(0,'escape'),state=JSON.parse(storage.getItem(SAVE_KEY));state.pendingCombat.stage='escape';state.pendingCombat.escapeDone={attacker:false,defender:true};
   state.players[0].resources.energy=2;state.fleets['9,-10'][0].explorer=2;
   state.pendingCombat.attackerPieces.push({type:'explorer',hull:1,power:1,damage:0},{type:'explorer',hull:1,power:1,damage:0});
   writeSave(storage,state);const game=boot(storage),before=JSON.stringify(game.saved());
   const picker=game.dom.element('combat-escape-option');picker.value='1';fire(picker,'change');
   assert.match(game.dom.element('combat-options').innerHTML,/Confirm escape/);
-  assert.equal(JSON.stringify(game.saved()),before,'Choosing an escape spends neither Energy nor an Explorer');
+  assert.equal(JSON.stringify(game.saved()),before,'Choosing an escape spends neither Energy nor an Archaeologist');
   game.dom.lastQuery('[data-combat-action]')[0].click();game.settle();
   assert.equal(game.saved().players[0].resources.energy,1);
   assert.equal(game.saved().pendingCombat.attackerPieces.filter(piece=>piece.type==='explorer').length,1);
@@ -1048,7 +1048,7 @@ test('Standings table shows public counts and the military deck is a pile of its
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
     assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
-  for(const label of ['Settlers','Explorers','Fleets','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
+  for(const label of ['Settlers','Archaeologists','Fleets','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
   const sharedRow=shared.split('role="row"').find(part=>part.includes(`<span class="sr-only">${state.players[1].name}</span>`));
   for(const [label,value] of [['Prestige from Colonies',3],['Prestige from relics',2],['Prestige from battles',2],['Prestige from cards',1]])
     assert(sharedRow.includes(`: ${value} ${label}"`),`${label} is ${value}`);
@@ -1056,7 +1056,7 @@ test('Standings table shows public counts and the military deck is a pile of its
   const game=boot(storage,undefined,undefined,{},{backgroundStars:true});
   const track=game.dom.element('prestige-track').innerHTML;
   assert(track.includes('role="table"'),'The standings are a table');
-  for(const label of ['Settlers','Explorers','Fleets','Strongest fleet power','Colonies','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
+  for(const label of ['Settlers','Archaeologists','Fleets','Strongest fleet power','Colonies','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
   const row=track.split('role="row"').find(part=>part.includes(`<span class="sr-only">${game.saved().players[1].name}</span>`));
   assert(row,"A row for the second faction");
   const saved=game.saved(),total=type=>Object.values(saved.fleets).reduce((n,group)=>n+(group[1]?.[type]||0),0);
@@ -1213,7 +1213,7 @@ test('Production readout includes Harvesters and per-group collection and reacts
  Object.assign(state.planets[occupiedMatter],{owner:0,occupiedBy:1});
  Object.assign(state.planets[energy],{owner:0});Object.assign(state.planets[biomass],{owner:1});Object.assign(state.planets[data],{owner:0,occupiedBy:1});
  state.fleets={[energy]:{0:{fleet:3}},[biomass]:{0:{settler:3}},[data]:{1:{fleet:1}},[occupiedMatter]:{1:{fleet:1}},[moon]:{0:{fleet:1}}};
- // An Explorer on unclaimed Data earns no local collection.
+ // An Archaeologist on unclaimed Data earns no local collection.
  const explorerData=coords('data').find(k=>k!==data);state.fleets[explorerData]={0:{explorer:1}};
  state.players[0].resources={matter:10,energy:0,biomass:0,data:0};
  writeSave(storage,state);const game=boot(storage);
@@ -1236,13 +1236,13 @@ test('Probe resolves from empty space without selecting or reaching a world',()=
  assert.deepEqual(after.clusters.map(c=>c.revealedBy),before.clusters.map(c=>c.revealedBy));
  game.click('export-game-report');const report=game.downloads.at(-1);assert(report.save.gameHistory.events.some(e=>e.text.includes('combined card stays in play')));const p=report.save.state.players[0];assert(![...p.hand,...p.deck,...p.discard].some(c=>c.id==='remote-probe'));assert(p.inPlay.some(c=>c.id==='remote-probe'),'Probe keeps the combined card in play');assert(!p.discard.some(c=>c.key==='excavate'));
 });
-test('Multiple Explorers let the player choose the Probe origin',()=>{
+test('Multiple Archaeologists let the player choose the Probe origin',()=>{
  const storage=createStorage(),state=boot(storage).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',selected:null});
  state.fleets={'2,2':{0:{explorer:1}},'-2,2':{0:{explorer:1}}};state.players[0].hand=[{id:'choose-probe',key:'probe'}];state.players[0].resources={...NO_BUY_CHOICE};writeSave(storage,state);
  const game=boot(storage);game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='choose-probe').click();assert.equal(game.saved().activePlayer,0);assert(game.saved().players[0].hand.some(c=>c.id==='choose-probe'));
  game.dom.hex('-2,2').click();assert(![...game.saved().players[0].hand,...game.saved().players[0].deck,...game.saved().players[0].discard].some(c=>c.id==='choose-probe'));assert.equal(game.saved().activePlayer,1);
 });
-test('Probe warns that all remaining sites are known, for one or multiple Explorers, without spending',()=>{
+test('Probe warns that all remaining sites are known, for one or multiple Archaeologists, without spending',()=>{
  for(const multiple of [false,true]) {
   const storage=createStorage(),state=boot(storage).saved();
   Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',selected:null});
@@ -1403,7 +1403,7 @@ test('units and buildings carry their information on the map and in the Sector S
   assert.match(hex.querySelector('.hex-buildings').innerHTML,/data-piece="colony" data-owner="0"/);
   hex.click();
   const facts=game.dom.element('inspect-facts').innerHTML;
-  for(const [piece,label] of [['fleet','2 Fleets'],['explorer','Explorer'],['colony','Colony']])
+  for(const [piece,label] of [['fleet','2 Fleets'],['explorer','Archaeologist'],['colony','Colony']])
     assert.match(facts,new RegExp(`<button type="button" class="[^"]*scan-piece" data-piece="${piece}" data-owner="0"[^>]*aria-label="${label}: price and details"`),`${piece} is a button in the scan`);
   assert.match(facts,/class="scan-symbol scan-fleet" role="group"/,'a fact holding buttons is a group');
   const max=boot(storage,undefined,undefined,{},{backgroundStars:true});
@@ -1481,7 +1481,12 @@ test('Buildings have no upgrade actions; Shipyard still offers commissions', () 
  yard.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='yard-order').click();
  assert.equal(yard.dom.contextButton('Upgrade Shipyard to II'),undefined);
  assert(yard.dom.contextButton('Commission Fleet'));
- assert(yard.dom.contextButton('Commission Explorer + Probe / Excavate'));
+ assert(yard.dom.contextButton('Commission Archaeologist + Probe / Excavate'));
+ assert.equal(yard.dom.contextButton('Choose another order'),undefined);
+ assert.equal(yard.dom.element('close-sector-scan').getAttribute('aria-label'),'Cancel order');
+ yard.click('close-sector-scan');
+ assert.equal(yard.saved().actionMode,null);
+ assert.equal(yard.saved().players[0].hand[0].id,'yard-order');
  state.planets[coord].upgrade='harvester';writeSave(storage,state);
  const harvester=boot(storage);
  harvester.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='yard-order').click();
@@ -1950,7 +1955,7 @@ test('Buy upgrades and trashes starters in hand, discard and in play (28.33 #buy
   Object.assign(state,{phase:'buy',activePlayer:0,turnStage:'buy'});
   Object.assign(state.players[0],{passed:true,resources:{matter:3,energy:2,biomass:0,data:0},
     hand:[{id:'up-hand',key:'move',starter:true}],discard:[{id:'up-discard',key:'construct',starter:true}],
-    inPlay:[{id:'up-play',key:'move',starter:true}],buyStartDiscardIds:['up-discard'],buyStartInPlayIds:['up-play'],buyStartHandIds:['up-hand']});
+    inPlay:[{id:'up-play',key:'move',starter:true},{id:'up-play-duplicate',key:'move',starter:true}],buyStartDiscardIds:['up-discard'],buyStartInPlayIds:['up-play'],buyStartHandIds:['up-hand']});
   writeSave(storage,state);
   let game=boot(storage);
   const html=game.dom.element('decommission-area').innerHTML;
@@ -1962,12 +1967,17 @@ test('Buy upgrades and trashes starters in hand, discard and in play (28.33 #buy
   const choices=key=>{game.dom.lastQuery('[data-upgrade-offer]').find(b=>b.dataset.upgradeOffer===key).click();
     const ids=[...game.dom.element('upgrade-options').innerHTML.matchAll(/data-upgrade-card="([^"]*)"/g)].map(m=>m[1]).sort();
     game.dom.element('upgrade-dialog').close();game.settle();return ids;};
-  assert.deepEqual(choices('move'),['up-hand','up-play']);
+  assert.deepEqual(choices('move'),['up-hand']);
   assert.deepEqual(choices('construct'),['up-discard']);
   assert.doesNotMatch(game.dom.element('upgrade-market').innerHTML,/All upgraded/);
   game.dom.lastQuery('[data-upgrade-offer]').find(b=>b.dataset.upgradeOffer==='move').click();
+  assert.match(game.dom.element('upgrade-pile').innerHTML,/value="in play"/);
+  assert.equal((game.dom.element('upgrade-pile').innerHTML.match(/value="in play"/g)||[]).length,1);
+  game.dom.element('upgrade-pile').value='in play';fire(game.dom.element('upgrade-pile'),'change');
   game.dom.element('upgrade-resource').value='energy';fire(game.dom.element('upgrade-resource'),'change');
+  assert.equal(game.dom.lastQuery('[data-upgrade-card]').length,1);
   game.dom.lastQuery('[data-upgrade-card]').find(b=>b.dataset.upgradeCard==='up-play').click();game.settle();
+  assert(!game.saved().players[0].inPlay.find(c=>c.id==='up-play-duplicate').upgraded);
   assert.equal(game.saved().players[0].inPlay.find(c=>c.id==='up-play').upgraded,true);
   game=boot(storage);game.dom.element('trash-resource').value='matter';fire(game.dom.element('trash-resource'),'change');
   game.dom.lastQuery('[data-trash]').find(b=>b.dataset.trash==='up-play').click();game.settle();

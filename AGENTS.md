@@ -20,7 +20,7 @@ The discussed battle redesign is not approved by this refinement work. Do not ch
 
 - Use HTTPS remotes, never SSH.
 - Do not add co-author trailers for an AI agent.
-- Do not merge without explicit user authorization. Do not write to upstream or third-party repositories unless the user names them.
+- A request to publish or merge work in this project authorizes the needed writes to its configured GitHub remote, `CardBoardStudio/HeirsAdAstra`. Merge only with explicit user authorization. Obtain explicit authorization naming any other repository before writing to it.
 
 ## Rule-change provenance
 

@@ -1288,13 +1288,17 @@ async function runCase(browser, origin, testCase, viewport) {
     const text = note.getBoundingClientRect(), style = getComputedStyle(note);
     const short = [...card.querySelectorAll('.cf-disc.short')];
     if (!short.length || short.some(chip => getComputedStyle(chip).outlineStyle !== 'solid' || getComputedStyle(chip.querySelector('svg')).opacity !== '1')) return ['short resources need a solid outline and full-colour symbols'];
+    const faceSheet = card.querySelector('.cf-sheet');
+    const disabledMark = getComputedStyle(faceSheet, '::before').backgroundImage;
     const print = card.querySelector('.cf-name');
     const nameBefore = getComputedStyle(print).color;
     const priceBefore = short.map(chip => getComputedStyle(chip).backgroundColor);
     card.classList.remove('unavailable');
+    const enabledMark = getComputedStyle(faceSheet, '::before').backgroundImage;
     const nameAfter = getComputedStyle(print).color;
     const priceAfter = short.map(chip => getComputedStyle(chip).backgroundColor);
     card.classList.add('unavailable');
+    if (!disabledMark.includes('stroke-dasharray') || enabledMark !== 'none') return ['only unavailable market cards need a dashed X'];
     if (nameBefore === nameAfter || priceBefore.join() !== priceAfter.join()) return ['unavailable cards need muted text and unchanged price colors'];
     return text.width && text.left >= face.left && text.right <= face.right &&
       style.whiteSpace === 'normal' && note.clientHeight >= 2 * parseFloat(style.lineHeight) &&
@@ -1644,11 +1648,16 @@ async function runCase(browser, origin, testCase, viewport) {
   }
   if (testCase.expect === 'handCues') problems.push(...await browser.evaluate(`(async () => {
     const cards = [...document.querySelectorAll('#hand-row > .game-card')], issues = [];
+    const resting = cards.filter(card => !card.matches(':hover, :focus-within'));
+    if (resting.some(card => {
+      const name = card.querySelector('.hand-card-name');
+      return !name?.getBoundingClientRect().height || !card.querySelector('.card-name').textContent.startsWith(name.textContent);
+    })) issues.push('a resting card does not show its printed name');
     if (cards.some(card => !card.querySelector('.card-symbols')?.getBoundingClientRect().width)) issues.push('a resting card has no effect cue');
     const centreX = element => { const r = element.getBoundingClientRect(); return r.left + r.width / 2; };
     const probe = document.querySelector('#hand-row .probe-card');
     const left = probe?.querySelector('.card-footer.order-corner'), right = probe?.querySelector('.card-symbols.order-corner');
-    if (!left?.offsetWidth || !right?.offsetWidth || !(centreX(left) < centreX(probe.querySelector('.unit-name')) && centreX(probe.querySelector('.unit-name')) < centreX(right))) issues.push('Probe, Explorer and Excavate must appear from left to right');
+    if (!left?.offsetWidth || !right?.offsetWidth || !(centreX(left) < centreX(probe.querySelector('.unit-name')) && centreX(probe.querySelector('.unit-name')) < centreX(right))) issues.push('Probe, Archaeologist and Excavate must appear from left to right');
     const module = document.querySelector('#hand-row [data-art=capacityModule] img');
     try { await module.decode(); } catch { issues.push('Capacity Module art is missing from the hand'); }
     if (!module?.getBoundingClientRect().width) issues.push('Capacity Module art is hidden in the hand');

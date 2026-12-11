@@ -63,10 +63,10 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.match(step.text(), /Concentrated Fire adds 1 hit; Defensive Screen blocks 2/);
   assert.doesNotMatch(step.text(), /If asked|Settler/);
 }
-// The staged opponent is an Explorer, so its defeat gives no combat Prestige.
+// The staged opponent is an Archaeologist, so its defeat gives no combat Prestige.
 {
   const { step } = open({ stepId: 'report' });
-  assert.match(step.text(), /defeated the Explorer/);
+  assert.match(step.text(), /defeated the Archaeologist/);
   assert.match(step.text(), /Civilian-only victories grant no Prestige/);
   assert.doesNotMatch(step.text(), /\+[12]★/);
   const help = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/index.html'), 'utf8');

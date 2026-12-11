@@ -7,11 +7,11 @@ globalThis.heirsRules = {
   numbers: {
     // Most Settlers one faction may have on the map.
     settler_limit: 8,
-    // Most Explorers one faction may have on the map.
+    // Most Archaeologists one faction may have on the map.
     explorer_limit: 5,
     // Most Fleets one faction may have on the map.
     fleet_limit: 10,
-    // Most of one faction's Fleets that may share a hex. Settlers and Explorers use none of these places.
+    // Most of one faction's Fleets that may share a hex. Settlers and Archaeologists use none of these places.
     fleets_per_hex: 5,
     // Prestige a held Colony scores.
     colony_prestige: 3,
@@ -51,7 +51,7 @@ globalThis.heirsRules = {
     settler_speed: 1,
     // How far a Fleet moves.
     fleet_speed: 2,
-    // How far an Explorer moves.
+    // How far an Archaeologist moves.
     explorer_speed: 3,
     // Movement an upgraded Move starter, Move II or Move III, adds to a Move order.
     move_two_bonus: 1,
@@ -79,9 +79,9 @@ globalThis.heirsRules = {
     settler_hull: 2,
     // Hits that destroy a defending Settler.
     settler_defending_hull: 4,
-    // Hits an Explorer deals each volley.
+    // Hits an Archaeologist deals each volley.
     explorer_attack: 1,
-    // Hits that destroy an Explorer.
+    // Hits that destroy an Archaeologist.
     explorer_hull: 1,
     // Hits a defending Shipyard deals each volley.
     shipyard_attack: 3,
@@ -89,7 +89,7 @@ globalThis.heirsRules = {
     shipyard_hull: 3,
     // Most volleys in one battle.
     volleys: 3,
-    // Energy each Explorer pays to escape a battle.
+    // Energy each Archaeologist pays to escape a battle.
     escape_cost: 1,
     // Permanent Prestige a decisive victory scores.
     victory_prestige: 1,
@@ -150,7 +150,7 @@ globalThis.heirsRules = {
     BuildHarvester: { title: "Build Harvester", section: "building", cost: { matter: 1, energy: 1, data: 1 } },
     BuildShipyard: { title: "Build Shipyard", section: "building", cost: { matter: 2, energy: 2, data: 1 } },
     CommissionSettler: { title: "Commission Settler", section: "building", cost: { matter: 1, biomass: 2 } },
-    CommissionExplorer: { title: "Commission Explorer", section: "building", cost: { energy: 1, data: 2 } },
+    CommissionExplorer: { title: "Commission Archaeologist", section: "building", cost: { energy: 1, data: 2 } },
     CommissionFleet: { title: "Commission Fleet", section: "building", cost: { matter: 2, energy: 2 } },
     Move: { title: "Move", section: "movement", cost: {} },
     Probe: { title: "Probe", section: "probe", cost: {} },

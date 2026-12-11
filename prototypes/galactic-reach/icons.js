@@ -59,7 +59,7 @@
     settler: { label: 'Settler', stars: [[10, 9, 4], [10, 20, DOT], [16.5, 14, SM], [16.5, 20, DOT]], joins: [[0, 1], [2, 3], [0, 2]] },
     // A comet: a bright head and a tail of fading stars. Small: the tail's stars are larger and
     // fade less, so it still trails the head at 16 px.
-    explorer: { label: 'Explorer', stars: [[18, 6, 4], [13.2, 10.2, SM, .9], [9.6, 13.6, 2, .75], [6.6, 16.6, DOT, .6], [4.2, 19.2, 1.2, .45]], joins: [], small: { min: 2.7, waist: .42, minOpacity: .82 } },
+    explorer: { label: 'Archaeologist', stars: [[18, 6, 4], [13.2, 10.2, SM, .9], [9.6, 13.6, 2, .75], [6.6, 16.6, DOT, .6], [4.2, 19.2, 1.2, .45]], joins: [], small: { min: 2.7, waist: .42, minOpacity: .82 } },
     // A leader with a small star off each shoulder, unjoined. Small: with no lines to hold them,
     // its stars grow more and fill out, so the three still read as one group at 16 px.
     fleet: { label: 'Fleet', stars: [[12, 8, HERO], [5.5, 16.5, SM], [18.5, 16.5, SM]], joins: [], small: { scale: 1.45, waist: .4 } },
