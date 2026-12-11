@@ -1307,6 +1307,9 @@ async function runCase(browser, origin, testCase, viewport) {
     const nameAfter = getComputedStyle(print).color;
     const priceAfter = short.map(chip => getComputedStyle(chip).backgroundColor);
     card.classList.add('unavailable');
+    const unavailableOffer = document.querySelector('#upgrade-market .face-offer.unavailable .cf-sheet');
+    if (!unavailableOffer || !getComputedStyle(unavailableOffer, '::before').backgroundImage.includes('stroke-dasharray'))
+      return ['unavailable upgrade and supply cards also need a dashed X'];
     if (!disabledMark.includes('stroke-dasharray') || enabledMark !== 'none') return ['only unavailable market cards need a dashed X'];
     if (nameBefore === nameAfter || priceBefore.join() !== priceAfter.join()) return ['unavailable cards need muted text and unchanged price colors'];
     return text.width && text.left >= face.left && text.right <= face.right &&
@@ -1664,6 +1667,8 @@ async function runCase(browser, origin, testCase, viewport) {
     if (cards.some(card => !card.querySelector('.card-symbols')?.getBoundingClientRect().width)) issues.push('a resting card has no effect cue');
     const centreX = element => { const r = element.getBoundingClientRect(); return r.left + r.width / 2; };
     const probe = document.querySelector('#hand-row .probe-card');
+    const unit = probe?.querySelector('.unit-name');
+    if (!unit?.textContent.includes('Archaeologist') || unit.scrollWidth > unit.clientWidth + 1) issues.push('the Archaeologist tag is cut off');
     const left = probe?.querySelector('.card-footer.order-corner'), right = probe?.querySelector('.card-symbols.order-corner');
     if (!left?.offsetWidth || !right?.offsetWidth || !(centreX(left) < centreX(probe.querySelector('.unit-name')) && centreX(probe.querySelector('.unit-name')) < centreX(right))) issues.push('Probe, Archaeologist and Excavate must appear from left to right');
     const module = document.querySelector('#hand-row [data-art=capacityModule] img');
