@@ -1044,9 +1044,9 @@ test('Standings table shows public counts and the military deck is a pile of its
   // The shared interface: Prestige by source only, no counts.
   const shared=boot(storage).dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
-  for(const label of ['Prestige from Colonies','Prestige from relics','Prestige from battles','Prestige from cards']){
-    assert(shared.includes(`aria-label="${label}"`),`${label} column`);
-    assert(shared.includes(`data-tooltip="${label}"`),`${label} tooltip`);
+  for(const tooltip of ['Prestige from Colonies · 3 per Colony you hold','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards']){
+    assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
+    assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
   for(const label of ['Settlers','Explorers','Fleets','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
   const sharedRow=shared.split('role="row"').find(part=>part.includes(`<span class="sr-only">${state.players[1].name}</span>`));
@@ -1955,7 +1955,9 @@ test('Buy upgrades and trashes starters in hand, discard and in play (28.33 #buy
   let game=boot(storage);
   const html=game.dom.element('decommission-area').innerHTML;
   assert.deepEqual([...html.matchAll(/data-trash="([^"]*)"/g)].map(m=>m[1]).sort(),['up-discard','up-hand','up-play']);
-  assert.match(html,/in hand/,'the Trash dialog says where a hand card is');
+  assert.equal((html.match(/class="cf-sheet"/g)||[]).length,3,'the Trash dialog shows a whole face for each eligible card');
+  assert.match(html,/data-trash="up-discard"[^>]*>[\s\S]*?<span class="cf-name">Construct<\/span>/,'the discarded Construct shows its printed name');
+  for(const pile of ['in hand','in discard','in play']) assert(html.includes(`<small>${pile} · starter</small>`),`the Trash dialog labels cards ${pile}`);
   assert.match(game.dom.element('hand-row').innerHTML,/data-trash-hand="up-hand"/,'an eligible hand card offers Trash…');
   const choices=key=>{game.dom.lastQuery('[data-upgrade-offer]').find(b=>b.dataset.upgradeOffer===key).click();
     const ids=[...game.dom.element('upgrade-options').innerHTML.matchAll(/data-upgrade-card="([^"]*)"/g)].map(m=>m[1]).sort();

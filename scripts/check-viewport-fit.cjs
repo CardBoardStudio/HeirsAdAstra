@@ -346,7 +346,7 @@ const CASES = [
   { name: 'buy, pointed-at upgrade', save: buyState(chunks[0]), hover: '#upgrade-market > [data-upgrade-offer="move"][data-upgrade-level="2"]' },
   { name: 'buy, wrapped affordability tooltip', save: buyState(['clearingHouse'], { matter: 4, energy: 0, biomass: 4, data: 0 }), hover: '#market-row button:has([data-art=clearingHouse])', expect: 'wrappedCardTooltip', guidanceOff: true, sizes: ['1280x720'] },
   { name: 'buy, raised Trash pile', save: buyState(chunks[0]), hover: '[data-trash-pile]', expect: 'raisedTrash', guidanceOff: true, sizes: ['1280x720'] },
-  { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'] },
+  { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'], expect: 'trashCards', devices: true },
   { name: 'buy, raised market card (bottom row)', save: buyState(chunks[2], { matter: 8, energy: 8, biomass: 8, data: 8 }), focus: '#market-row .game-card:not(:disabled)', focusLast: true },
   // Trade pulls out from the left edge; open, it may lie over the map's edge, like an opened comms card.
   { name: 'open trade offer leaves Comms accessible', save: openTradeState(), click: ['#open-comms'], expect: 'tradeComms', devices: 'tablet' },
@@ -508,7 +508,7 @@ const MEASURE = `(() => {
   }
   // Containers allowed to scroll their own reference content. Phone combat mats are a
   // scrollable drawer; check-combat-mats.cjs checks its bounds and taps offscreen controls.
-  const scrollers = '#game-log, .card-choice-row, .playtest-changes, .combat-history, .discard-scroll, .pile-dialog, #rules-dialog, #map-key-dialog, #relic-catalog-dialog, .sector-popover, .chain-details, .board-stage.map-zoomed .board-map-region'
+  const scrollers = '#game-log, .card-choice-row, .playtest-changes, .combat-history, .discard-scroll, .pile-dialog, #trash-dialog, #rules-dialog, #map-key-dialog, #relic-catalog-dialog, .sector-popover, .chain-details, .board-stage.map-zoomed .board-map-region'
     + (sideways ? ', .board-map-region, #market-panel, #relics-panel, .resource-panel, .board-shared, .prestige-track, .trade-panel, .phase-stepper, body.menu-open .topbar, .phone-card-sheet .game-card, .card-table-battle .combat-card-row, .combat-dialog.combat-mats'
       : phone ? ', .board-map-region, .console, .resource-panel, .board-shared, .phase-stepper, #hand-panel .hand-tools, .trade-panel' : '');
   if (sideways) {
@@ -1187,6 +1187,23 @@ async function runCase(browser, origin, testCase, viewport) {
     if (openHand.some((value, i) => Math.abs(value - closedHand[i]) > 1)) problems.push('opening the market shifted the hand');
     if (!await browser.evaluate(`document.querySelector('#market-row .cf-sheet').getBoundingClientRect().width >= 120`)) problems.push('the open market cards did not get larger');
   }
+  if (testCase.expect === 'trashCards') problems.push(...await browser.evaluate(`(() => {
+    const dialog = document.querySelector('#trash-dialog');
+    const cards = [...dialog.querySelectorAll('[data-trash]')];
+    if (!dialog.open || !cards.length) return ['the trash picker did not open with cards'];
+    if (dialog.scrollWidth > dialog.clientWidth + 1) return ['the trash picker scrolls sideways'];
+    const bounds = dialog.getBoundingClientRect();
+    const scrollTop = dialog.scrollTop;
+    const problems = cards.flatMap(card => {
+      card.scrollIntoView({block:'nearest', behavior:'instant'});
+      const box = card.querySelector('.cf-sheet')?.getBoundingClientRect();
+      return box && box.width >= 120 && Math.abs(box.height - box.width * 88 / 63) < 1 &&
+        box.top >= bounds.top && box.bottom <= bounds.bottom && box.left >= bounds.left && box.right <= bounds.right
+        ? [] : ['the trash picker crops or shrinks a card: ' + card.dataset.trash];
+    });
+    dialog.scrollTop = scrollTop;
+    return problems;
+  })()`));
   if (testCase.expect === 'keeperMarket') problems.push(...await browser.evaluate(`(() => {
     const market=document.querySelector('#market-panel'), help=document.querySelector('#keeper-market-help');
     const eligible=market.querySelector('[data-card-id="can-discount"]'), ineligible=market.querySelector('[data-card-id="cannot-discount"]');

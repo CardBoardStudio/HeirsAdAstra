@@ -140,7 +140,9 @@ function createGalacticReach(options = {}) {
   };
   // 32.37: a Harvester hex produces 2 of its resource (31.36 and earlier: 1).
   const HARVESTER_YIELD = 2;
-  // Rules #victory: each qualifying decisive victory scores 1 Prestige.
+  // Base Prestige from each source (rules #victory).
+  const COLONY_PRESTIGE = 3;
+  const EXCAVATED_RELIC_PRESTIGE = 2;
   const COMBAT_VICTORY_PRESTIGE = 1;
   const RELIC_STORAGE_POINTS = 4;
   const EXCAVATION_COST = {"energy": 1, "data": 3};
@@ -2002,13 +2004,13 @@ function createGalacticReach(options = {}) {
   }
 
   function prestigeBreakdown(playerId, position = state) {
-    const colonies = Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony).length;
+    const colonies = COLONY_PRESTIGE * Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony).length;
     const expansionBonus = 0;
-    const relics = position.players[playerId].relicsExcavated || 0;
-    const combat = position.players[playerId].combatVictories || 0;
+    const relics = EXCAVATED_RELIC_PRESTIGE * (position.players[playerId].relicsExcavated || 0);
+    const combat = COMBAT_VICTORY_PRESTIGE * (position.players[playerId].combatVictories || 0);
     const cards = position.players[playerId].cardPrestige || 0;
     // Rules #victory: only qualifying victories are stored in combatVictories.
-    return {colonies:3*colonies,expansionBonus,relics:2*relics,combat:COMBAT_VICTORY_PRESTIGE*combat,cards,total:3*colonies+2*relics+COMBAT_VICTORY_PRESTIGE*combat+cards};
+    return {colonies,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
   }
 
   function victoryTarget(position = state) {
@@ -5605,8 +5607,8 @@ function createGalacticReach(options = {}) {
     $('#faction-profile-description').textContent=human?'This faction is controlled by a person.':STRATEGY_DESCRIPTIONS[player.strategy]||'This table records no description for this computer profile.';
     $('#prestige-stats').textContent = `${state.activePlayer===playerId && state.winner===null ? 'Acting' : player.passed ? 'Passed' : 'Ready'} · ${colonies} ${colonies===1?'colony':'colonies'} · ${player.cardsPurchased||0} cards bought · ${strongestFleet(playerId)} fleet power`;
     $('#prestige-breakdown').innerHTML = [
-      ['Colonies · 3 each',points.colonies],
-      ['Excavated relics · 2 each',points.relics],[`Decisive combat victories · ${COMBAT_VICTORY_PRESTIGE} each`,points.combat],['Card Prestige',points.cards]
+      [`Colonies · ${COLONY_PRESTIGE} each`,points.colonies],
+      [`Excavated relics · ${EXCAVATED_RELIC_PRESTIGE} each`,points.relics],[`Decisive combat victories · ${COMBAT_VICTORY_PRESTIGE} each`,points.combat],['Card Prestige',points.cards]
     ].map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('') +
       Object.entries(player.cardPrestigeSources||{}).map(([key,value])=>`<div class="prestige-card-source"><dt>${esc(ALL_CARDS[key]?.name||key)}</dt><dd>${value}</dd></div>`).join('') +
       (points.cards>Object.values(player.cardPrestigeSources||{}).reduce((n,v)=>n+v,0)?`<div class="prestige-card-source"><dt>Earlier card awards (not recorded)</dt><dd>${points.cards-Object.values(player.cardPrestigeSources||{}).reduce((n,v)=>n+v,0)}</dd></div>`:'');
@@ -5638,9 +5640,9 @@ function createGalacticReach(options = {}) {
   // The shared interface's score card shows only where each faction's Prestige comes from (rules
   // #victory), one column per source; Max's UI keeps the public counts above.
   const SCORE_SOURCE_COLUMNS = [
-    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony],
-    ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
-    ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit],
+    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony, `${COLONY_PRESTIGE} per Colony you hold`],
+    ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`, `${EXCAVATED_RELIC_PRESTIGE} per relic you excavate`],
+    ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit, `${COMBAT_VICTORY_PRESTIGE} per decisive victory`],
     ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw],
   ];
   // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
@@ -5665,7 +5667,10 @@ function createGalacticReach(options = {}) {
   function scoreSourcesTable(tag) {
     const rows = state.players.map((player, id) => [player, id, prestigeBreakdown(id)]);
     const band = (columns, clocks) => {
-      const head = columns.map(([key, label, icon]) => `<span role="columnheader" class="standings-head tooltip-anchor" tabindex="0" data-col="${key}" data-tooltip="${esc(label)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
+      const head = columns.map(([key, label, icon, rate]) => {
+        const tooltip = rate ? `${label} · ${rate}` : label;
+        return `<span role="columnheader" class="standings-head tooltip-anchor" tabindex="0" data-col="${key}" data-tooltip="${esc(tooltip)}" aria-label="${esc(tooltip)}">${icon()}</span>`;
+      }).join('');
       const body = rows.map(([player, id, points]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => `<span role="cell" class="standings-cell${points[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${points[key]} ${esc(label)}">${points[key]}</span>`).join('')}</div>`).join('');
       return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
     };
@@ -6338,27 +6343,30 @@ function createGalacticReach(options = {}) {
     $('#hand-finish-buy-button').hidden=!humanBuy;
     for (const id of ['turn-notice','market-notice']) { const notice=$(`#${id}`); notice.hidden=replayMode||!autoNotice; notice.textContent=replayMode?'':autoNotice; }
     if (replayMode) { $('#decommission-area').innerHTML=''; renderUpgradeOffers(false); return; }
-    const eligible=trashEligibleCards(state.players[ME]);
+    const player=state.players[ME];
+    const eligible=trashEligibleCards(player);
     const selectedResource = $('#trash-resource')?.value;
     // Keep the chosen payment while it can still pay; otherwise offer one that can.
-    const canPayTrash = resource => state.players[ME].resources[resource]>=3;
+    const canPayTrash = resource => player.resources[resource]>=3;
     const trashResource = RESOURCES.includes(selectedResource) && (canPayTrash(selectedResource) || !RESOURCES.some(canPayTrash)) ? selectedResource : RESOURCES.find(canPayTrash) || 'matter';
     const trashOptions = RESOURCES.map(resource =>
       `<option value="${resource}" ${resource===trashResource?'selected':''}>${RESOURCE_NAMES[resource]}</option>`
     ).join('');
-    const trashButtons = eligible.map(card => `
-      <button class="button" data-trash="${card.id}" ${state.players[ME].resources[trashResource]<3?'disabled':''}>
-        ${ALL_CARDS[card.key].name}${starterLevel(card)===3?' III':card.upgraded?' II':''}${card.starter?' · starter':''} <small>${state.players[ME].inPlay.includes(card)?'in play':state.players[ME].hand.includes(card)?'in hand':'in discard'}</small>
-      </button>`).join('');
+    const trashButtons = eligible.map(card => {
+      const pile = player.inPlay.includes(card) ? 'in play' : player.hand.includes(card) ? 'in hand' : 'in discard';
+      return `<button type="button" class="trash-card-choice" data-trash="${card.id}" ${canPayTrash(trashResource) ? '' : 'disabled'}>
+        <span class="sr-only">Trash </span>${cardFace(ALL_CARDS[card.key],card,{price:null})}
+        <small>${pile}${card.starter ? ' · starter' : ''}</small>
+      </button>`;
+    }).join('');
     $('#open-trash').hidden=!humanBuy;
     $('#open-trash').textContent=`Trash a card${eligible.length?` (${eligible.length} eligible)`:''}`;
     if (!humanBuy && $('#trash-dialog').open) $('#trash-dialog').close();
     $('#decommission-area').innerHTML = humanBuy ? `
       <div class="decommission-list">
-        <strong>Trash a card</strong>
         <label>Pay 3 <select id="trash-resource">${trashOptions}</select></label>
-        ${trashButtons || '<span class="muted">No eligible cards in hand, discard or in play</span>'}
-      </div>` : '';
+      </div>
+      ${trashButtons ? `<div class="trash-card-grid">${trashButtons}</div>` : '<p class="muted">No eligible cards in hand, discard or in play</p>'}` : '';
     $('#trash-resource')?.addEventListener('change',renderMarket);
     $$('[data-trash]').forEach(button=>button.addEventListener('click',()=>{if(decommission(ME,button.dataset.trash,$('#trash-resource').value)){render();saveGame();}}));
     renderUpgradeOffers(humanBuy);
