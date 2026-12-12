@@ -31,7 +31,7 @@ const LOOK_FN = `() => {
   const visible = Boolean(note && !note.hidden && note.getClientRects().length && getComputedStyle(note).visibility !== 'hidden');
   const progress = galacticReachTutorial.progress();
   return { step: galacticReachTutorial.steps[progress.step]?.id || 'finished', visible, inDialog: Boolean(note?.classList.contains('in-dialog')), note: visible ? box(note) : null, portrait: Boolean(note?.querySelector('img')),
-    copy: box(note?.querySelector('.gr-coach-text')),
+    copy: box(note?.querySelector('.gr-coach-text')), goals: [...document.querySelectorAll('.hex.gr-coach-goal')].map(box),
     panels: [...document.querySelectorAll('#prestige-track, #resource-grid, .map-tools, #table-menu-button')].map(box).filter(Boolean),
     next: visible ? box(note.querySelector('[data-coach="next"]')) : null, text: note?.querySelector('.gr-coach-text')?.textContent || '',
     labels: [...document.querySelectorAll('.gr-stage-label')].map(l => ({ text: l.textContent, ...box(l) })),
@@ -100,10 +100,18 @@ async function main() {
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
       await evaluate('document.fonts.ready.then(() => true)');
-      for (const id of ['briefing', 'track', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
+      for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
         await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === '${id}' && document.querySelector('#gr-coach [data-coach=next]')`, `${name}: ${id} dialogue`);
         const look = await evaluate(LOOK);
-        checkHome(look, `${name} ${id}`, width);
+        if (id === 'rival-colonies') {
+          assert.equal(look.goals.length, 3, `${name}: three rival Colonies are marked`);
+          assert(look.note.left <= 16 && look.note.top >= height / 2, `${name}: dialogue is in the lower left`);
+          for (const goal of look.goals)
+            assert(look.note.right <= goal.left || look.note.left >= goal.right || look.note.bottom <= goal.top || look.note.top >= goal.bottom, `${name}: the dialogue clears every rival Colony`);
+        } else {
+          checkHome(look, `${name} ${id}`, width);
+          if (id === 'track') assert.equal(look.goals.length, 1, `${name}: your starting Colony is marked`);
+        }
         if (id === 'track' || id === 'mat') {
           const reading = await hold(`${name} ${id}`, 3000, look.note);
           assert.equal(reading.labels.length, 0, `${name}: all ${id} labels are shown`);

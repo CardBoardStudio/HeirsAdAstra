@@ -439,7 +439,7 @@
       }
       return;
     }
-    currentDock = Boolean(tip.dock);
+    currentDock = tip.dockCorner ? 'corner' : tip.dock;
     currentHold = Boolean(tip.hold);
     box.classList.toggle('docked', Boolean(tip.dock && noteHome()));
     position(box, anchor);
@@ -633,10 +633,12 @@
     const margin = 10, gap = 14, vw = innerWidth, vh = innerHeight;
     const dock = box.classList.contains('docked') ? noteHome() : null;
     if (dock) {
-      box.style.width = `${Math.round(dock.width)}px`;
+      const corner = currentDock === 'corner';
+      box.style.width = `${Math.round(corner ? Math.min(340, dock.width) : dock.width)}px`;
       box.querySelector('[data-coach="more"]').hidden = true;
-      box.style.left = `${Math.round(dock.left)}px`;
-      box.style.top = `${Math.round(dock.top)}px`;
+      const handTop = $('#hand-row')?.getBoundingClientRect().top || vh;
+      box.style.left = `${Math.round(corner ? margin : dock.left)}px`;
+      box.style.top = `${Math.round(corner ? Math.max(margin, handTop - box.offsetHeight - margin) : dock.top)}px`;
       box.dataset.side = 'none';
       return;
     }
