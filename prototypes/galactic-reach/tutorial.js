@@ -285,6 +285,8 @@
   );
   const marketHandle = () => globalThis.galacticReachGuide.firstShown('#market-handle', '.console-tab[data-tab="market"]', '[data-drawer="supply"][data-supply="market"]');
 
+  const closeMarket = () => globalThis.galacticReachGuide.firstShown('#market-handle[aria-expanded="true"]');
+
   const archivesReady = state => {
     const player = me(state);
     return Boolean(handHas(state, 'livingArchives')) && (player.deck.some(card => card.key === 'probe') ||
@@ -543,8 +545,8 @@
       { id: 'pass-buy', buy: true, title: 'Start your Buy turn', rule: 'buy',
         prepare: s => { setResources(s, { matter: 4, energy: 4, biomass: 4, data: 4 }); return 'Supplied: 4 of each resource to spend in the market.'; },
         text: () => 'The tutorial filled your mat. Choose Pass & buy to shop.',
-        show: () => ({ callouts: [{ el: globalThis.galacticReachGuide.turnButton(), label: 'Pass & buy', side: 'left' }, { el: $('#resource-grid'), label: '4 of each', side: 'left' }] }),
-        anchor: () => globalThis.galacticReachGuide.turnButton(), done: state => myBuy(state) },
+        show: state => ({ callouts: [{ el: passForDraw(state), label: 'Pass & buy', side: 'left' }, { el: $('#resource-grid'), label: '4 of each', side: 'left' }] }),
+        anchor: passForDraw, done: state => myBuy(state) },
       { id: 'buy-card', buy: true, title: 'Buy Clearing House', rule: 'exchange-orders',
         prepare: s => showcaseMarketCard(s, 'clearingHouse'),
         ensure: s => ensureResources(s, { energy: 1, data: 2 }),
@@ -593,9 +595,10 @@
       { id: 'play-module', title: 'Raise your limits', rule: 'storage-allocation', orderCorner: '[data-order-card]', wait: state => !myOps(state),
         dialogs: { '#storage-allocation-dialog': { text: 'Put all 4 points into Data to raise its limit from 4 to 8. Then choose Play Capacity Module.',
           anchor: () => $('#storage-allocation-confirm:not([disabled])') || $('#storage-points-data'), marks: () => [$('#storage-points-data')] } },
-        text: state => handHas(state, 'capacityModule') ? 'Choose Use order on your Capacity Module. It will go into your Storage pile after you raise your Data limit.' : drawNextRound(state),
-        show: state => ({ callouts: [{ el: hand('capacityModule')(state), label: 'Capacity Module' }, { el: $('#storage-pile'), label: 'It ends up here', side: 'left' }] }),
-        anchor: state => hand('capacityModule')(state) || passForDraw(state), done: state => (me(state).storage || []).length > 0 },
+        text: state => closeMarket() ? 'Close the Market to reach your Capacity Module.'
+          : handHas(state, 'capacityModule') ? 'Choose Use order on your Capacity Module. It will go into your Storage pile after you raise your Data limit.' : drawNextRound(state),
+        show: state => closeMarket() ? null : ({ callouts: [{ el: hand('capacityModule')(state), label: 'Capacity Module' }, { el: $('#storage-pile'), label: 'It ends up here', side: 'left' }] }),
+        anchor: state => closeMarket() || hand('capacityModule')(state) || passForDraw(state), done: state => (me(state).storage || []).length > 0 },
     ] },
     { id: 'combat', title: 'Combat', steps: [
       commission('combat-fleet', 'fleet', 'Fleet'),
@@ -930,7 +933,7 @@
     if (type === 'upgrade') return id === 'upgrade' && kind === 'move' && (!card || !card.upgraded);
     if (type === 'tactic') return id === 'tactics';
     if (type === 'order' || type === 'special') {
-      if (!card || card.key !== ordered) return false;
+      if (!card || card.key !== ordered || (id === 'play-module' && closeMarket())) return false;
       if (card.key === 'probe' && (kind === 'excavate') !== (id !== 'probe')) return false;
       if (type === 'special' && card.key === 'capacityModule' && units) {
         const data = Math.min(4, port.maxLimit - port.limits().data);
