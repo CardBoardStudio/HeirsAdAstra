@@ -118,7 +118,7 @@ function createGalacticReach(options = {}) {
   const RELIC_SECTORS = [[4,2],[5,5],[6,1],[7,4],[8,6],[9,3],[10,2],[11,5],[12,0]];
   const SHIP_STATS = {
     settler: { name: 'Settler', move: 1, power: 1, hull: 2, defendingHull: 4, cost: {"matter": 1, "biomass": 2} },
-    explorer: { name: 'Explorer', move: 3, power: 1, hull: 1, civilian: true, cost: { energy: 1, data: 2 } },
+    explorer: { name: 'Archaeologist', move: 3, power: 1, hull: 1, civilian: true, cost: { energy: 1, data: 2 } },
     fleet: { name: 'Fleet', move: 2, power: 3, hull: 7, cost: {"matter": 2, "energy": 2} },
   };
   const BASIC_TACTICS = {
@@ -140,22 +140,24 @@ function createGalacticReach(options = {}) {
   };
   // 32.37: a Harvester hex produces 2 of its resource (31.36 and earlier: 1).
   const HARVESTER_YIELD = 2;
-  // Rules #victory: each qualifying decisive victory scores 1 Prestige.
+  // Base Prestige from each source (rules #victory).
+  const COLONY_PRESTIGE = 3;
+  const EXCAVATED_RELIC_PRESTIGE = 2;
   const COMBAT_VICTORY_PRESTIGE = 1;
   const RELIC_STORAGE_POINTS = 4;
   const EXCAVATION_COST = {"energy": 1, "data": 3};
   // A {name} in these descriptions is one of the rules' numbers, filled in by legendPieces.
   const LEGEND_TOOLTIPS = {
     settler: 'Colony ship. Base movement 1; Move II adds 1. It has 1 attack and 2 hull (4 while defending), reveals worlds by entering them, and is required to colonize. Commission at a Shipyard to receive a Colonize card.',
-    explorer: 'Explorer: 1 attack, 1 hull. Before the first volley, pay 1 Energy per Explorer to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Commission at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic, pay 1 Energy and 3 Data, and choose a relic card. Consume one Explorer and trash Excavate.',
+    explorer: 'Archaeologist: 1 attack, 1 hull. Before the first volley, pay 1 Energy per Archaeologist to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Commission at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic, pay 1 Energy and 3 Data, and choose a relic card. Consume one Archaeologist and trash Excavate.',
     fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to {fleet_limit} Fleets on the map, with at most {fleets_per_hex} on one hex.',
     colony: 'Claims a seven-hex world. Colonies must occupy the world’s center hex.',
     harvester: 'Produces {harvester_yield} of its hex’s resource per round. Buildings have no upgrades.',
     starbase: 'Commissions ships and defends its hex with 3 attack and 3 hull. Cannot be upgraded.',
   };
   // Each piece's name, one and many (a Shipyard is a starbase in saved state).
-  const LEGEND_NAMES = { settler: 'Settler', explorer: 'Explorer', fleet: 'Fleet', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
-  const PIECE_PLURALS = { settler: 'Settlers', explorer: 'Explorers', fleet: 'Fleets', colony: 'Colonies', harvester: 'Harvesters', starbase: 'Shipyards' };
+  const LEGEND_NAMES = { settler: 'Settler', explorer: 'Archaeologist', fleet: 'Fleet', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
+  const PIECE_PLURALS = { settler: 'Settlers', explorer: 'Archaeologists', fleet: 'Fleets', colony: 'Colonies', harvester: 'Harvesters', starbase: 'Shipyards' };
   // Units and buildings by their game keys (a Shipyard is a starbase in saved state).
   const BOARD_ICON_NAMES = { settler: 'settler', explorer: 'explorer', fleet: 'fleet', colony: 'colony', harvester: 'harvester', starbase: 'shipyard' };
   const boardGlyph = (type, small = true) => icon(BOARD_ICON_NAMES[type], { small, className: 'board-glyph' });
@@ -171,9 +173,9 @@ function createGalacticReach(options = {}) {
   const BASIC_CARDS = {
     colonize: { name: 'Colonize', kind: 'Basic', accent: 'var(--biomass)', order: 'colonize', text: `Pay ${COLONY_LIFE_COST} Life and consume a Settler on a world’s center hex to establish a Colony, then permanently trash Colonize. A capture costs 1 Life and also needs a Fleet.` },
     construct: { name: 'Construct', kind: 'Basic', accent: 'var(--matter)', resource: { matter: 1 }, order: 'construct', text: 'Build on any empty planet hex adjacent to your Colony, or commission one ship.', cost: { matter: 1, data: 1 } },
-    move: { name: 'Move', kind: 'Basic', accent: 'var(--energy)', resource: { energy: 1 }, order: 'move', text: 'Move chosen combat ships or Explorers at the slowest chosen speed. Crossing the corner portal costs 2 movement.', cost: { energy: 1, data: 1 } },
-    probe: { name: 'Probe / Excavate', kind: 'Basic', accent: 'var(--data)', order: 'probe', text: 'Probe: from your Explorer, locate the nearest remaining relic you don’t already know. Keep this card; if none remain unknown, keep your action too. Excavate: at a located site, pay 1 Energy and 3 Data; gain a relic into discard and 2 Prestige. Consume the Explorer and trash this card.' },
-    excavate: { name: 'Excavate', kind: 'Basic', accent: 'var(--data)', order: 'excavate', text: 'At your Explorer’s located relic, pay 1 Energy and 3 Data. Choose a relic card into discard and gain 2 Prestige. Remove the relic and trash this card; consume one Explorer.' }
+    move: { name: 'Move', kind: 'Basic', accent: 'var(--energy)', resource: { energy: 1 }, order: 'move', text: 'Move chosen combat ships or Archaeologists at the slowest chosen speed. Crossing the corner portal costs 2 movement.', cost: { energy: 1, data: 1 } },
+    probe: { name: 'Probe / Excavate', kind: 'Basic', accent: 'var(--data)', order: 'probe', text: 'Probe: from your Archaeologist, locate the nearest remaining relic you don’t already know. Keep this card; if none remain unknown, keep your action too. Excavate: at a located site, pay 1 Energy and 3 Data; gain a relic into discard and 2 Prestige. Consume the Archaeologist and trash this card.' },
+    excavate: { name: 'Excavate', kind: 'Basic', accent: 'var(--data)', order: 'excavate', text: 'At your Archaeologist’s located relic, pay 1 Energy and 3 Data. Choose a relic card into discard and gain 2 Prestige. Remove the relic and trash this card; consume one Archaeologist.' }
   };
 
   // Basic cards are not for sale. Cheap supplies draw-two and exchange designs.
@@ -477,7 +479,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Starfarer’s Compass",
     "affinity": "Exploration",
-    "text": "Move a chosen Explorer group directly to a remaining relic site you have located, regardless of distance. A hostile destination starts combat.",
+    "text": "Move a chosen Archaeologist group directly to a remaining relic site you have located, regardless of distance. A hostile destination starts combat.",
     "relicAbility": "compass",
     "order": "special"
   },
@@ -706,7 +708,7 @@ function createGalacticReach(options = {}) {
     firstDawnEchoes: ['draw', 'Return cards from In play'],
     omniscientChorus: ['excavate', 'Locate every relic and draw'],
     warSongOfHollowStars: ['hit', 'Recover a used tactic'],
-    starfarersCompass: ['move', 'Jump an Explorer group to a relic'],
+    starfarersCompass: ['move', 'Jump an Archaeologist group to a relic'],
     horizonSail: ['move', 'Summon a friendly group'],
     keepersArchive: ['trade', 'Buy with a discount during Operations'],
     prismaticReservoir: ['limit', 'Redistribute your storage limits'],
@@ -1414,7 +1416,7 @@ function createGalacticReach(options = {}) {
 
   // Rules #movement (33.38): a Move order moves any chosen units of one faction on one hex.
   // `units` counts each type; without it, `moveGroup` names the whole group (all combat
-  // ships, or the Explorer team). Ordinary orders keep those groups separate; Gravity
+  // ships, or the Archaeologist team). Ordinary orders keep those groups separate; Gravity
   // Scepter can displace a mixed subset.
   function moveSelection(fleet, options = {}) {
     if (!fleet) return null;
@@ -1429,10 +1431,10 @@ function createGalacticReach(options = {}) {
     return chosen;
   }
 
-  // A Move order is named by what it moves: Explorers travel apart from the rest, and the other
+  // A Move order is named by what it moves: Archaeologists travel apart from the rest, and the other
   // group is named for the Settlers and Fleets actually in it.
   function moveOrderLabel(units) {
-    if (units?.explorer && !units.settler && !units.fleet) return 'Move Explorers';
+    if (units?.explorer && !units.settler && !units.fleet) return 'Move Archaeologists';
     if (units?.settler && !units.fleet) return 'Move Settlers';
     if (units?.fleet && !units.settler) return 'Move Fleets';
     return 'Move Settlers & Fleets';
@@ -1442,7 +1444,7 @@ function createGalacticReach(options = {}) {
     if (!fleet || !fleetCount(fleet)) return 'No ships';
     const parts = [];
     if (fleet.settler) parts.push(`${fleet.settler} Settler${fleet.settler === 1 ? '' : 's'}`);
-    if (fleet.explorer) parts.push(`${fleet.explorer} Explorer${fleet.explorer === 1 ? '' : 's'}`);
+    if (fleet.explorer) parts.push(`${fleet.explorer} Archaeologist${fleet.explorer === 1 ? '' : 's'}`);
     if (fleet.fleet) parts.push(`${fleet.fleet} Fleet${fleet.fleet === 1 ? '' : 's'}`);
     return parts.join(', ');
   }
@@ -2002,13 +2004,13 @@ function createGalacticReach(options = {}) {
   }
 
   function prestigeBreakdown(playerId, position = state) {
-    const colonies = Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony).length;
+    const colonies = COLONY_PRESTIGE * Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony).length;
     const expansionBonus = 0;
-    const relics = position.players[playerId].relicsExcavated || 0;
-    const combat = position.players[playerId].combatVictories || 0;
+    const relics = EXCAVATED_RELIC_PRESTIGE * (position.players[playerId].relicsExcavated || 0);
+    const combat = COMBAT_VICTORY_PRESTIGE * (position.players[playerId].combatVictories || 0);
     const cards = position.players[playerId].cardPrestige || 0;
     // Rules #victory: only qualifying victories are stored in combatVictories.
-    return {colonies:3*colonies,expansionBonus,relics:2*relics,combat:COMBAT_VICTORY_PRESTIGE*combat,cards,total:3*colonies+2*relics+COMBAT_VICTORY_PRESTIGE*combat+cards};
+    return {colonies,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
   }
 
   function victoryTarget(position = state) {
@@ -2184,6 +2186,8 @@ function createGalacticReach(options = {}) {
   }
 
   function autoSkipBuy() {
+    // Trashing queues this check before the tutorial note advances to Finish Buy.
+    if (TUTORIAL && ['trash','finish-buy'].includes(globalThis.galacticReachTutorial?.progress?.().stepId)) return false;
     if (headless || replayMode || options.paused?.() || state.phase !== 'buy' || state.activePlayer !== ME || overflowPlayer() >= 0 || state.pendingCombat || state.pendingCombatReport || state.pendingRelic || state.winner !== null || (network?automaticTurnAction()?.type!=='finish_buy':humanBuyHasChoice())) return false;
     const wasAuto = autoTurn;
     autoTurn = true;
@@ -2380,7 +2384,7 @@ function createGalacticReach(options = {}) {
       }
     }
     if (definition.order==='excavate') openExcavationRewards();
-    toast(definition.order === 'move' ? 'Select a hex with your units. Untick any you want to leave behind.' : definition.order === 'construct' ? 'Select an empty planet hex adjacent to your Colony, an existing structure, or a Shipyard.' : definition.order === 'probe' ? 'Select one of your Explorers anywhere on the map to locate its closest undiscovered relic.' : definition.order === 'excavate' ? 'Select your Explorer’s located relic site, then choose a reward in the Relics tab.' : 'Select an eligible planet containing your Settler.');
+    toast(definition.order === 'move' ? 'Select a hex with your units. Untick any you want to leave behind.' : definition.order === 'construct' ? 'Select an empty planet hex adjacent to your Colony, an existing structure, or a Shipyard.' : definition.order === 'probe' ? 'Select one of your Archaeologists anywhere on the map to locate its closest undiscovered relic.' : definition.order === 'excavate' ? 'Select your Archaeologist’s located relic site, then choose a reward in the Relics tab.' : 'Select an eligible planet containing your Settler.');
     render();
     saveGame();
   }
@@ -2684,7 +2688,7 @@ function createGalacticReach(options = {}) {
     const card=state.players[ME].hand.find(c=>c.id===relicChoiceCard);
     const actions=availableRelicChoices().filter(a=>(!d.anchor||a[first]===d.anchor)&&(!d.target||a[second]===d.target));
     if(!card||!actions.length){relicMapDraft=null;relicChoiceCard=null;panel.hidden=true;return;}
-    const help=!d.anchor?d.ability==='compass'?'Choose your Explorer group.':d.ability==='gravity'?'Choose a highlighted enemy ship hex.':'Choose the receiving host.':!d.target?d.ability==='compass'?'Choose a highlighted located relic site.':d.ability==='gravity'?'Choose a highlighted destination within three hexes.':'Choose the highlighted group to summon.':'Choose how many ships to move, then confirm.';
+    const help=!d.anchor?d.ability==='compass'?'Choose your Archaeologist group.':d.ability==='gravity'?'Choose a highlighted enemy ship hex.':'Choose the receiving host.':!d.target?d.ability==='compass'?'Choose a highlighted located relic site.':d.ability==='gravity'?'Choose a highlighted destination within three hexes.':'Choose the highlighted group to summon.':'Choose how many ships to move, then confirm.';
     panel.innerHTML=`<strong>${esc(ALL_CARDS[card.key].name)}</strong><span role="status">${help}</span>${d.target?`<select id="relic-map-units" aria-label="Ships to move">${actions.map((a,i)=>`<option value="${i}">${esc(a.units?formatFleet(a.units):formatFleet(getFleet(a.source,a.owner)))}</option>`).join('')}</select><button type="button" class="button button-primary" id="relic-map-confirm">Confirm move</button>`:''}<button type="button" class="button" id="relic-map-reset">Choose again</button><button type="button" class="button" id="relic-map-cancel">Cancel</button>`;
     $('#relic-map-reset').onclick=()=>{d.anchor=null;d.target=null;render();};
     $('#relic-map-cancel').onclick=()=>{relicMapDraft=null;relicChoiceCard=null;clearAction();render();};
@@ -3163,7 +3167,7 @@ function createGalacticReach(options = {}) {
     state.selected = key;
     if (state.phase === 'operations' && state.activePlayer === ME && state.turnStage === 'action' && state.actionMode) {
       if (state.actionMode === 'move') handleHumanMoveSelection(key);
-      else if (state.actionMode === 'probe' && !probeRelic(ME,key,state.actionCardId)) toast(getFleet(key,ME)?.explorer ? probeUnavailableMessage() : 'Select your Explorer’s hex. Probe can locate a relic from empty space, a home world or a Shipyard.');
+      else if (state.actionMode === 'probe' && !probeRelic(ME,key,state.actionCardId)) toast(getFleet(key,ME)?.explorer ? probeUnavailableMessage() : 'Select your Archaeologist’s hex. Probe can locate a relic from empty space, a home world or a Shipyard.');
     }
     const opened=openExcavationRewards();
     render();
@@ -3179,7 +3183,7 @@ function createGalacticReach(options = {}) {
     }
     if (state.moveSource===key) return;
     // Rules #movement: selecting one of your hexes chooses it as the source, with every
-    // combat ship ticked (or the Explorer team when no combat ship is there).
+    // combat ship ticked (or the Archaeologist team when no combat ship is there).
     if (!fleetCount(getFleet(key,ME))) {
       toast(state.moveSource ? 'That destination is outside the chosen units’ range.' : 'Select a hex containing one of your fleets.');
       return;
@@ -3188,7 +3192,7 @@ function createGalacticReach(options = {}) {
   }
 
   // Ticks `units` (counts per type, or a whole 'ships'/'explorer' group; default: all
-  // combat ships, else the Explorer team)
+  // combat ships, else the Archaeologist team)
   // at `key` and highlights where they can reach at the slowest chosen unit's speed.
   function prepareHumanMove(key, units = null) {
     if (!operationAllowed(ME,true)||state.pendingCombat) return false;
@@ -3205,8 +3209,8 @@ function createGalacticReach(options = {}) {
     return true;
   }
 
-  // Ticks or unticks one unit type's count in the chosen group. Choosing an Explorer
-  // clears the combat ships and vice versa: Explorers travel as their own team.
+  // Ticks or unticks one unit type's count in the chosen group. Choosing an Archaeologist
+  // clears the combat ships and vice versa: Archaeologists travel as their own team.
   function setMoveUnits(type, amount) {
     const fleet=getFleet(state.moveSource,ME), current=state.actionOptions.units;
     if (!fleet || !current || !SHIP_STATS[type]) return false;
@@ -3230,7 +3234,7 @@ function createGalacticReach(options = {}) {
     const box=document.createElement('fieldset');
     box.className='move-picker';
     const range=movementRange(chosen,state.actionOptions);
-    box.innerHTML=`<legend>Units moving · speed ${range}</legend><p class="muted">Untick units to leave them here. The group moves at its slowest chosen unit’s speed. Explorers travel as their own team.</p>`;
+    box.innerHTML=`<legend>Units moving · speed ${range}</legend><p class="muted">Untick units to leave them here. The group moves at its slowest chosen unit’s speed. Archaeologists travel as their own team.</p>`;
     for (const type of Object.keys(SHIP_STATS)) {
       const total=fleet[type]||0;
       if (!total) continue;
@@ -3554,7 +3558,7 @@ function createGalacticReach(options = {}) {
     const b=state.pendingCombat, side=combatSide(seat);
     if(action.type==='combat_relic'){useBattleRelic(seat,action);render();saveGame();scheduleCombatAi();return true;}
     if(action.type==='combat_continue'){b[b.stage==='opening'?'relicDone':'aftermathDone'][side]=true;advanceBattleRelics();render();saveGame();scheduleCombatAi();return true;}
-    appendHistory(`${state.players[seat].name} chose ${action.type==='combat_tactic'?MILITARY_CARDS[action.tactic].name:action.type==='combat_escape'?'Explorer escape':'to stay for combat'}.`,{kind:'combat-choice',actor:seat,action:clone(action),coordinate:b.coord,volley:b.volley+1});
+    appendHistory(`${state.players[seat].name} chose ${action.type==='combat_tactic'?MILITARY_CARDS[action.tactic].name:action.type==='combat_escape'?'Archaeologist escape':'to stay for combat'}.`,{kind:'combat-choice',actor:seat,action:clone(action),coordinate:b.coord,volley:b.volley+1});
     if (action.type==='combat_tactic') {
       b.commitments[side]=action.tactic;
       if (b.commitments.attacker!==null && b.commitments.defender!==null) resolveCombatVolley();
@@ -3566,7 +3570,7 @@ function createGalacticReach(options = {}) {
         b[`${side}Pieces`]=b[`${side}Pieces`].filter(piece=>!(piece.type==='explorer' && count-->0));
         const destination=ensureFleet(action.destination,seat);destination.explorer+=action.amount;
         syncCombatPieces(seat,b.coord,b[`${side}Pieces`]);revealClusterAt(action.destination,seat);
-        b.summary.push(`${state.players[seat].name} paid ${action.amount} Energy to escape with ${action.amount} Explorer${action.amount===1?'':'s'} to ${nameForCoord(action.destination)}.`);
+        b.summary.push(`${state.players[seat].name} paid ${action.amount} Energy to escape with ${action.amount} Archaeologist${action.amount===1?'':'s'} to ${nameForCoord(action.destination)}.`);
       }
       b.escapeDone[side]=true;
       if (!aliveCombatPieces(b.attackerPieces).length || !aliveCombatPieces(b.defenderPieces).length) finishCombat();
@@ -3791,7 +3795,7 @@ function createGalacticReach(options = {}) {
     if(!site.cluster.scannedBy.includes(playerId))site.cluster.scannedBy.push(playerId);
     // 36.41 #orders: Probe keeps the combined card in play; only excavation trashes it.
     removeHandCard(player,cardId);
-    completeAction(playerId,`${player.name} used Probe from an Explorer to privately locate its closest undiscovered relic. The combined card stays in play until cleanup.`);
+    completeAction(playerId,`${player.name} used Probe from an Archaeologist to privately locate its closest undiscovered relic. The combined card stays in play until cleanup.`);
     if (!headless&&playerId===ME) toast(`Relic signal located at ${site.coord}.${probeStatus(playerId)==='all_discovered' ? ' You have now discovered all remaining relics.' : ''}`);
     return true;
   }
@@ -3818,14 +3822,14 @@ function createGalacticReach(options = {}) {
     planet.special=null; planet.relicClaimed=true;
     player.relicsExcavated+=1;
     removeHandCard(player,cardId,'trash');
-    completeAction(playerId,`${player.name} excavated a relic at ${planet.name}, chose ${ALL_CARDS[relic.key].name} for discard, and gained 2 Prestige. One Explorer was consumed and Excavate was trashed.`);
+    completeAction(playerId,`${player.name} excavated a relic at ${planet.name}, chose ${ALL_CARDS[relic.key].name} for discard, and gained 2 Prestige. One Archaeologist was consumed and Excavate was trashed.`);
     return true;
   }
 
   function contextExcavate(coord, relicId) {
     if (state.pendingCombat) return;
     if (state.actionMode!=='excavate') return;
-    if (!excavate(ME,coord,state.actionCardId,relicId)) toast('Excavation needs your Explorer, an available relic card, and 1 Energy, 3 Data.');
+    if (!excavate(ME,coord,state.actionCardId,relicId)) toast('Excavation needs your Archaeologist, an available relic card, and 1 Energy, 3 Data.');
   }
 
   function buildShip(playerId, coord, type, discountEnergy = 0, dryRun = false, discountResource = null) {
@@ -3838,7 +3842,7 @@ function createGalacticReach(options = {}) {
     if (dryRun) return true;
     payCost(player,discountedCost(SHIP_STATS[type].cost,discountResource),0,0,discountEnergy);
     ensureFleet(coord,playerId)[type] += 1;
-    // 36.41: an Explorer brings one combined Probe / Excavate card.
+    // 36.41: an Archaeologist brings one combined Probe / Excavate card.
     const bundled=type==='settler'?['colonize']:type==='explorer'?['probe']:[];
     for (const key of bundled) gainCard(player,makeCard(key));
     if (hostileAt(coord,playerId)) resolveCombat(playerId,coord,coord);
@@ -3908,7 +3912,7 @@ function createGalacticReach(options = {}) {
   }
 
   // Protect a concrete scoring/defense opportunity, rather than reserving a full
-  // excavation payment indefinitely for an Explorer many turns from any known site.
+  // excavation payment indefinitely for an Archaeologist many turns from any known site.
   function aiNearbySettlement(playerId) {
     const p=state.players[playerId],orders=aiCards(playerId).filter(c=>ALL_CARDS[c.key].order==='colonize');
     if(!orders.length)return null;
@@ -5319,7 +5323,7 @@ function createGalacticReach(options = {}) {
   }
 
   // A unit's or building's information (rules #shared-board), in place of a map key: its symbol,
-  // name and owner, its price as the legend prints it, and what it does. An Explorer's adds
+  // name and owner, its price as the legend prints it, and what it does. An Archaeologist's adds
   // Excavate's price, which it pays at a relic site (rules #excavation). Every symbol in it is as
   // large as a board hex (--piece-symbol). Prices and numbers come from the rules crate, like the
   // legend's (legendPieces).
@@ -5590,7 +5594,7 @@ function createGalacticReach(options = {}) {
   }
 
   const STRATEGY_DESCRIPTIONS = {
-    militaryFocused: 'Builds a two-world economy, gathers groups of up to five Fleets, and hunts favourable battles. It does not commission Explorers or expand beyond its second Colony.',
+    militaryFocused: 'Builds a two-world economy, gathers groups of up to five Fleets, and hunts favourable battles. It does not commission Archaeologists or expand beyond its second Colony.',
     military: 'Builds and gathers Fleets, defends its Colonies, and seeks favourable battles and captures while still pursuing other scoring opportunities.',
     economy: 'Favours production, capacity and useful market cards while taking Colony, relic and other scoring opportunities.',
     expansion: 'Favours Settlers, new Colonies and captures, supported by the movement and resources needed to reach them.',
@@ -5605,8 +5609,8 @@ function createGalacticReach(options = {}) {
     $('#faction-profile-description').textContent=human?'This faction is controlled by a person.':STRATEGY_DESCRIPTIONS[player.strategy]||'This table records no description for this computer profile.';
     $('#prestige-stats').textContent = `${state.activePlayer===playerId && state.winner===null ? 'Acting' : player.passed ? 'Passed' : 'Ready'} · ${colonies} ${colonies===1?'colony':'colonies'} · ${player.cardsPurchased||0} cards bought · ${strongestFleet(playerId)} fleet power`;
     $('#prestige-breakdown').innerHTML = [
-      ['Colonies · 3 each',points.colonies],
-      ['Excavated relics · 2 each',points.relics],[`Decisive combat victories · ${COMBAT_VICTORY_PRESTIGE} each`,points.combat],['Card Prestige',points.cards]
+      [`Colonies · ${COLONY_PRESTIGE} each`,points.colonies],
+      [`Excavated relics · ${EXCAVATED_RELIC_PRESTIGE} each`,points.relics],[`Decisive combat victories · ${COMBAT_VICTORY_PRESTIGE} each`,points.combat],['Card Prestige',points.cards]
     ].map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('') +
       Object.entries(player.cardPrestigeSources||{}).map(([key,value])=>`<div class="prestige-card-source"><dt>${esc(ALL_CARDS[key]?.name||key)}</dt><dd>${value}</dd></div>`).join('') +
       (points.cards>Object.values(player.cardPrestigeSources||{}).reduce((n,v)=>n+v,0)?`<div class="prestige-card-source"><dt>Earlier card awards (not recorded)</dt><dd>${points.cards-Object.values(player.cardPrestigeSources||{}).reduce((n,v)=>n+v,0)}</dd></div>`:'');
@@ -5618,7 +5622,7 @@ function createGalacticReach(options = {}) {
   // faction, level with its lane, under one row of icon headings.
   const STANDINGS_COLUMNS = [
     ['settler', 'Settlers', 'Settlers on the map: move 1, colonize and capture', () => BOARD_ICONS.settler],
-    ['explorer', 'Explorers', 'Explorers on the map: move 3, probe and excavate relics', () => BOARD_ICONS.explorer],
+    ['explorer', 'Archaeologists', 'Archaeologists on the map: move 3, probe and excavate relics', () => BOARD_ICONS.explorer],
     ['fleet', 'Fleets', 'Fleets on the map: move 2, 3 attack and 7 hull each', () => BOARD_ICONS.fleet],
     ['power', 'Strongest fleet power', 'Strongest fleet power: the most attack the faction has together on one hex', () => VOCAB_ICONS.hit],
     ['colony', 'Colonies', 'Colonies: 3 Prestige each', () => BOARD_ICONS.colony],
@@ -5638,10 +5642,10 @@ function createGalacticReach(options = {}) {
   // The shared interface's score card shows only where each faction's Prestige comes from (rules
   // #victory), one column per source; Max's UI keeps the public counts above.
   const SCORE_SOURCE_COLUMNS = [
-    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony],
-    ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
-    ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit],
-    ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw],
+    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony, `${COLONY_PRESTIGE} per Colony you hold`],
+    ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`, `${EXCAVATED_RELIC_PRESTIGE} per relic you excavate`],
+    ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit, `${COMBAT_VICTORY_PRESTIGE} per decisive victory`],
+    ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw, 'amount shown on each card'],
   ];
   // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
   // fitMap), each a table of its own with a row per faction. The layouts that hold the sources in the
@@ -5665,7 +5669,10 @@ function createGalacticReach(options = {}) {
   function scoreSourcesTable(tag) {
     const rows = state.players.map((player, id) => [player, id, prestigeBreakdown(id)]);
     const band = (columns, clocks) => {
-      const head = columns.map(([key, label, icon]) => `<span role="columnheader" class="standings-head tooltip-anchor" tabindex="0" data-col="${key}" data-tooltip="${esc(label)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
+      const head = columns.map(([key, label, icon, rate]) => {
+        const tooltip = rate ? `${label} · ${rate}` : label;
+        return `<span role="columnheader" class="standings-head tooltip-anchor" tabindex="0" data-col="${key}" data-tooltip="${esc(tooltip)}" aria-label="${esc(tooltip)}">${icon()}</span>`;
+      }).join('');
       const body = rows.map(([player, id, points]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => `<span role="cell" class="standings-cell${points[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${points[key]} ${esc(label)}">${points[key]}</span>`).join('')}</div>`).join('');
       return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
     };
@@ -5889,7 +5896,7 @@ function createGalacticReach(options = {}) {
       const canRecoverHere = relicSignal && !planet.relicClaimed && fleet?.explorer > 0;
       const canBuildHere = known && (canBuildStructureAt(ME,coord)
         || canLaunchExplorer(ME,coord) || planet.owner === ME && planet.upgrade === 'starbase');
-      if (def.order === 'construct' && canBuildHere) add('construct','Build / commission');
+      if (def.order === 'construct' && canBuildHere) add('construct',globalThis.document?.body?.classList?.contains('background-stars')?'Build / commission':'Build');
       if (['probe','excavate'].includes(def.order) && canRecoverHere) add('excavate','Excavate relic','excavate');
       if (def.order === 'probe' && probeRelic(ME,coord,card.id,true)) add('probe','Probe nearest relic','probe');
       if (known && def.order === 'colonize' && isColonySite(coord) && fleet?.settler > 0
@@ -5913,6 +5920,8 @@ function createGalacticReach(options = {}) {
   }
 
   function renderContextOrders(actions, coord) {
+    const maxUI = document.body.classList.contains('background-stars');
+    if (state.actionMode && !maxUI) return;
     const orders = availableContextOrders(coord);
     if (!orders.length) {
       if (network?.tabletop) {
@@ -5977,6 +5986,10 @@ function createGalacticReach(options = {}) {
     const key = state.selected;
     const title = $('#inspect-title'); const scanKind = $('#inspect-kind'); const detail = $('#inspect-detail'); const facts = $('#inspect-facts'); const actions = $('#context-actions');
     actions.innerHTML=''; scanKind.innerHTML=''; detail.textContent=''; facts.innerHTML='';
+    const close = $('#close-sector-scan');
+    const closeLabel = scanCanCancelOrder() ? 'Cancel order' : 'Close';
+    close.setAttribute('aria-label',closeLabel);
+    close.title=`${closeLabel} (Esc)`;
     const discount=!replayMode&&state.actionMode==='construct'&&!state.pendingConstruct?state.actionOptions.discountResource??null:null;
     const buildButton=(label,kind)=>actionButton(label,()=>contextBuild(kind,key),constructAt(ME,key,kind,discount,true),constructionCost(ME,key,kind,discount));
     if (!key) { title.textContent='Select a hex'; detail.textContent='Choose a planet or space hex to inspect fleets, control, and possible actions.'; return; }
@@ -6188,15 +6201,15 @@ function createGalacticReach(options = {}) {
       : !gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`
       :inHand?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (not now)" title="Convert to ${gainText} (not now)">${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
     const textButtons=!inHand?'':`${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
-    // A resting card shows its art and effect cue. Raising it reveals its full face.
+    // A resting card shows its name, art and effect cue. Raising it reveals its full face.
     const name=`${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}`;
     const said=`${definition.text}${card.upgraded?` ${starterLevel(card)===3?'III':'II'}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:''}`;
-    // A unit's card (Colonize for a Settler, Probe / Excavate and Excavate for an Explorer) names its
+    // A unit's card (Colonize for a Settler, Probe / Excavate and Excavate for an Archaeologist) names its
     // unit in the hand, with the unit's symbol, and keeps its order buttons on top, where a resting
     // card shows them (rules #card-corners): otherwise such a card shows little or nothing.
     const unit=inHand?UNIT_CARDS[card.key]:null;
     const unitName=unit?`<span class="unit-name" aria-hidden="true">${boardGlyph(unit,false)}<b>${SHIP_STATS[unit].name}</b></span>`:'';
-    return `<article class="game-card face-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}${parts.length?' has-symbols':''}${gain?' has-corner-dots':''}${textButtons?' has-buttons':''}${unit?' unit-card':''}${inHand&&(orderTab||gain)?' right-order':''}${probe&&inHand?' probe-card':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${inHand&&definition.order?` data-order="${definition.order}"`:''}${unit?` data-unit="${unit}"`:''}>${inHand?convertCorner+effectCorner:''}${unitName}<span class="card-name sr-only">${name}${unit?` (${SHIP_STATS[unit].name})`:''}</span><span class="card-said sr-only">${esc(said)}</span>${cardFace(definition,card,{hidden:true})}${textButtons?`<div class="card-buttons">${textButtons}</div>`:''}</article>`;
+    return `<article class="game-card face-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}${parts.length?' has-symbols':''}${gain?' has-corner-dots':''}${textButtons?' has-buttons':''}${unit?' unit-card':''}${inHand&&(orderTab||gain)?' right-order':''}${probe&&inHand?' probe-card':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${inHand&&definition.order?` data-order="${definition.order}"`:''}${unit?` data-unit="${unit}"`:''}>${inHand?`${convertCorner}${effectCorner}<span class="hand-card-name" aria-hidden="true">${esc(name)}</span>`:''}${unitName}<span class="card-name sr-only">${name}${unit?` (${SHIP_STATS[unit].name})`:''}</span><span class="card-said sr-only">${esc(said)}</span>${cardFace(definition,card,{hidden:true})}${textButtons?`<div class="card-buttons">${textButtons}</div>`:''}</article>`;
 
   }
 
@@ -6338,27 +6351,30 @@ function createGalacticReach(options = {}) {
     $('#hand-finish-buy-button').hidden=!humanBuy;
     for (const id of ['turn-notice','market-notice']) { const notice=$(`#${id}`); notice.hidden=replayMode||!autoNotice; notice.textContent=replayMode?'':autoNotice; }
     if (replayMode) { $('#decommission-area').innerHTML=''; renderUpgradeOffers(false); return; }
-    const eligible=trashEligibleCards(state.players[ME]);
+    const player=state.players[ME];
+    const eligible=trashEligibleCards(player);
     const selectedResource = $('#trash-resource')?.value;
     // Keep the chosen payment while it can still pay; otherwise offer one that can.
-    const canPayTrash = resource => state.players[ME].resources[resource]>=3;
+    const canPayTrash = resource => player.resources[resource]>=3;
     const trashResource = RESOURCES.includes(selectedResource) && (canPayTrash(selectedResource) || !RESOURCES.some(canPayTrash)) ? selectedResource : RESOURCES.find(canPayTrash) || 'matter';
     const trashOptions = RESOURCES.map(resource =>
       `<option value="${resource}" ${resource===trashResource?'selected':''}>${RESOURCE_NAMES[resource]}</option>`
     ).join('');
-    const trashButtons = eligible.map(card => `
-      <button class="button" data-trash="${card.id}" ${state.players[ME].resources[trashResource]<3?'disabled':''}>
-        ${ALL_CARDS[card.key].name}${starterLevel(card)===3?' III':card.upgraded?' II':''}${card.starter?' · starter':''} <small>${state.players[ME].inPlay.includes(card)?'in play':state.players[ME].hand.includes(card)?'in hand':'in discard'}</small>
-      </button>`).join('');
+    const trashButtons = eligible.map(card => {
+      const pile = player.inPlay.includes(card) ? 'in play' : player.hand.includes(card) ? 'in hand' : 'in discard';
+      return `<button type="button" class="trash-card-choice" data-trash="${card.id}" ${canPayTrash(trashResource) ? '' : 'disabled'}>
+        <span class="sr-only">Trash </span>${cardFace(ALL_CARDS[card.key],card,{price:null})}
+        <small>${pile}${card.starter ? ' · starter' : ''}</small>
+      </button>`;
+    }).join('');
     $('#open-trash').hidden=!humanBuy;
     $('#open-trash').textContent=`Trash a card${eligible.length?` (${eligible.length} eligible)`:''}`;
     if (!humanBuy && $('#trash-dialog').open) $('#trash-dialog').close();
     $('#decommission-area').innerHTML = humanBuy ? `
       <div class="decommission-list">
-        <strong>Trash a card</strong>
         <label>Pay 3 <select id="trash-resource">${trashOptions}</select></label>
-        ${trashButtons || '<span class="muted">No eligible cards in hand, discard or in play</span>'}
-      </div>` : '';
+      </div>
+      ${trashButtons ? `<div class="trash-card-grid">${trashButtons}</div>` : '<p class="muted">No eligible cards in hand, discard or in play</p>'}` : '';
     $('#trash-resource')?.addEventListener('change',renderMarket);
     $$('[data-trash]').forEach(button=>button.addEventListener('click',()=>{if(decommission(ME,button.dataset.trash,$('#trash-resource').value)){render();saveGame();}}));
     renderUpgradeOffers(humanBuy);
@@ -6502,6 +6518,7 @@ function createGalacticReach(options = {}) {
   function openUpgradeChoice(key, pay, level = 2) {
     upgradeChoiceKey=key;upgradeChoiceLevel=level;
     const me=state.players[ME], select=$('#upgrade-resource');
+    $('#upgrade-pile').value='';
     const price=Math.min(3,...upgradeableStarters(me,key).filter(c=>starterLevel(c)===upgradeChoiceLevel-1).map(upgradePrice));
     if (RESOURCES.includes(pay) && me.resources[pay]>=price) select.value=pay;
     if (!RESOURCES.includes(select.value) || me.resources[select.value]<price) select.value=RESOURCES.find(resource=>me.resources[resource]>=price) || 'matter';
@@ -6517,10 +6534,24 @@ function createGalacticReach(options = {}) {
     const turnReason=!humanBuy?'Upgrade during your Buy turn.':'';
     $('#upgrade-dialog-title').textContent=`Upgrade ${name} to ${LEVEL_NAMES[upgradeChoiceLevel]}`;
     $('#upgrade-dialog-status').textContent=turnReason || `Level ${LEVEL_NAMES[upgradeChoiceLevel-1]} → ${LEVEL_NAMES[upgradeChoiceLevel]} costs ${upgradeChoiceLevel} ${RESOURCE_NAMES[resource]}. Purchases are not affected.`;
-    $('#upgrade-options').innerHTML=cards.length?cards.map(card=>{
+    // Only pile placement can distinguish copies of the same starter and level.
+    const piles = new Map();
+    for (const card of cards) {
+      const pile = upgradePile(me,card);
+      if (!piles.has(pile)) piles.set(pile,card);
+    }
+    const pileSelect = $('#upgrade-pile'), selected = pileSelect.value;
+    const pile = piles.has(selected) ? selected : piles.keys().next().value;
+    pileSelect.innerHTML = [...piles.keys()].map(option=>`<option value="${option}" ${option===pile?'selected':''}>${option}</option>`).join('');
+    const maxUI = document.body.classList.contains('background-stars');
+    $('#upgrade-pile-label').hidden = maxUI || piles.size < 2;
+    const choices = maxUI ? cards : [piles.get(pile)].filter(Boolean);
+    $('#upgrade-options').innerHTML=choices.length ? choices.map(card=>{
       const level=starterLevel(card), price=upgradePrice(card), short=me.resources[resource]<price;
-      return `<button class="button" type="button" data-upgrade-card="${card.id}" ${turnReason||short?'disabled':''} ${short&&!turnReason?`title="Needs ${price} ${RESOURCE_NAMES[resource]}"`:''}>${name} ${LEVEL_NAMES[level]} → ${LEVEL_NAMES[level+1]} · ${price} ${RESOURCE_NAMES[resource]} <small>${upgradePile(me,card)}</small></button>`;
-    }).join(''):`<p class="muted">No upgradeable ${name} is in your hand, discard or in play.</p>`;
+      const label=maxUI ? `${name} ${LEVEL_NAMES[level]} → ${LEVEL_NAMES[level+1]} · ${price} ${RESOURCE_NAMES[resource]}` : `Upgrade ${name}`;
+      const location=maxUI || piles.size===1 ? ` <small>${upgradePile(me,card)}</small>` : '';
+      return `<button class="button${maxUI?'':' button-primary'}" type="button" data-upgrade-card="${card.id}" ${turnReason||short?'disabled':''} ${short&&!turnReason?`title="Needs ${price} ${RESOURCE_NAMES[resource]}"`:''}>${label}${location}</button>`;
+    }).join('') : `<p class="muted">No upgradeable ${name} is in your hand, discard or in play.</p>`;
     $$('[data-upgrade-card]').forEach(button=>button.addEventListener('click',()=>{
       if (upgradeStarter(ME,button.dataset.upgradeCard,$('#upgrade-resource').value)) { $('#upgrade-dialog').close(); render(); saveGame(); }
     }));
@@ -6661,8 +6692,8 @@ function createGalacticReach(options = {}) {
     const offer = before.tradeOffers?.find(o => o.id === action.offer);
     switch (action.type) {
       case 'combat_tactic': return {text:`Commit ${MILITARY_CARDS[action.tactic].name}`,coords:[before.pendingCombat?.coord].filter(Boolean)};
-      case 'combat_stay': return {text:'Keep Explorers in battle'};
-      case 'combat_escape': return {text:`Pay ${action.amount} Energy: escape with ${action.amount} Explorers to ${place(action.destination)}`,coords:[action.destination]};
+      case 'combat_stay': return {text:'Keep Archaeologists in battle'};
+      case 'combat_escape': return {text:`Pay ${action.amount} Energy: escape with ${action.amount} Archaeologists to ${place(action.destination)}`,coords:[action.destination]};
       case 'pass': return { text: 'Pass & buy' };
       case 'consortium_gain': return { text: `Trade Consortium · Gain ${amount(1,action.resource)}` };
       case 'consortium_exchange': return { text: `Trade Consortium · ${amount(2,action.giveType)} → ${amount(1,action.getType)}` };
@@ -6672,11 +6703,11 @@ function createGalacticReach(options = {}) {
       case 'increase_storage': return { text: `Buy 4 capacity points · ${RESOURCES.filter(r=>action.allocation?.[r]).map(r=>`+${action.allocation[r]} ${RESOURCE_NAMES[r]}`).join(', ')}` };
       case 'discard_resources': return { text: `Discard ${amount(action.amount,action.resource)} to free storage` };
       case 'resource': return { text: `Convert to resources · ${cardName('Card')} → ${gains(action.gain)}` };
-      case 'move': return { text: `${order} · ${action.units ? moveOrderLabel(action.units) : action.moveGroup === 'explorer' ? 'Move Explorers' : 'Move Settlers & Fleets'} from ${place(action.source)} to ${place(action.destination)}`, coords: [action.source, action.destination], source: action.source };
+      case 'move': return { text: `${order} · ${action.units ? moveOrderLabel(action.units) : action.moveGroup === 'explorer' ? 'Move Archaeologists' : 'Move Settlers & Fleets'} from ${place(action.source)} to ${place(action.destination)}`, coords: [action.source, action.destination], source: action.source };
       case 'build': {
         const planet = before.planets[action.coord];
         const label = STRUCTURES[action.kind] ? `Build ${STRUCTURES[action.kind].name}`
-          : action.kind === 'explorer' ? 'Recruit Explorer' : `Commission ${SHIP_STATS[action.kind]?.name || action.kind}`;
+          : action.kind === 'explorer' ? 'Recruit Archaeologist' : `Commission ${SHIP_STATS[action.kind]?.name || action.kind}`;
         const discount = action.discountResource === 'free' ? ' · No resource cost' : action.discountResource === 'each' ? ' · −1 of each resource' : '';
         return { text: `${order} · ${label} at ${place(action.coord)}${discount}`, coords: [action.coord] };
       }
@@ -6954,19 +6985,19 @@ function createGalacticReach(options = {}) {
     $('#combat-volley').hidden=false;
     $('#combat-volley').textContent=view.stage==='opening'?'Opening relics':view.stage==='aftermath'?'After battle':view.stage==='escape'?'Before combat':`Volley ${view.volley} of 3`;
     $('#combat-title').textContent=`Battle at ${nameForCoord(b.coord)}`;
-    $('#combat-status').textContent=['opening','aftermath'].includes(view.stage)?actor===ME?'Choose a relic or continue.':'Waiting for the other faction’s relic decision.':view.stage==='escape' ? actor===ME?'Escape with Explorers or stay and fight.':'Waiting for the enemy’s escape decision.' : actor===ME?'Select a tactic, then commit. Both sides reveal together.':mine.committed?'Your tactic is committed. Waiting for the enemy.':'Waiting for the enemy to commit.';
+    $('#combat-status').textContent=['opening','aftermath'].includes(view.stage)?actor===ME?'Choose a relic or continue.':'Waiting for the other faction’s relic decision.':view.stage==='escape' ? actor===ME?'Escape with Archaeologists or stay and fight.':'Waiting for the enemy’s escape decision.' : actor===ME?'Select a tactic, then commit. Both sides reveal together.':mine.committed?'Your tactic is committed. Waiting for the enemy.':'Waiting for the enemy to commit.';
     const enemySide=view.side==='attacker'?'defender':'attacker';
     const commitment=force=>['opening','aftermath'].includes(view.stage)?'Relic decisions':view.stage==='escape'?(force.escapeDone?'Ready':'Escape decision pending'):(force.committed?'Committed · face down':'Not committed');
     $('#combat-forces').innerHTML=combatTableSide(view,enemySide,false,actions)+`<div class="combat-table-divider"><span>Enemy: ${commitment(enemy)}</span><span>${view.stage==='escape'?'Prepare for combat':'Reveal together'}</span><span>You: ${commitment(mine)}</span></div>`+combatTableSide(view,view.side,true,actions);
     const inspected=MILITARY_CARDS[combatTableUi.inspect || combatTableUi.tactic];
-    $('#combat-help').textContent=inspected?`${inspected.name}: ${inspected.text}`:view.stage==='tactic'?'Damage is simultaneous. Tap any enemy tactic to read its effect; their committed choice stays hidden.':'Only the chosen Explorers escape. Other units stay. Pay 1 Energy for each escaping Explorer.';
+    $('#combat-help').textContent=inspected?`${inspected.name}: ${inspected.text}`:view.stage==='tactic'?'Damage is simultaneous. Tap any enemy tactic to read its effect; their committed choice stays hidden.':'Only the chosen Archaeologists escape. Other units stay. Pay 1 Energy for each escaping Archaeologist.';
     if(['opening','aftermath'].includes(view.stage)&&actions.length){
       $('#combat-options').innerHTML=`<label class="combat-escape-picker" for="battle-relic-option">Relic action<select id="battle-relic-option">${actions.map((a,i)=>`<option value="${i}">${esc(a.type==='combat_continue'?view.stage==='opening'?'Continue to escapes':'Finish recovery':relicActionLabel(a))}</option>`).join('')}</select></label><button class="button button-primary" id="battle-relic-confirm" type="button">Confirm choice</button>`;
       $('#battle-relic-confirm').addEventListener('click',()=>{const a=actions[Number($('#battle-relic-option').value)];if(a)applyCombatAction(ME,a);});
     } else if (view.stage==='escape' && actions.length) {
-      const label=action=>action.type==='combat_stay'?'Stay and fight':`Escape ${action.amount} Explorer${action.amount===1?'':'s'} → ${nameForCoord(action.destination)} (${action.destination}) · ${action.amount} Energy`;
+      const label=action=>action.type==='combat_stay'?'Stay and fight':`Escape ${action.amount} Archaeologist${action.amount===1?'':'s'} → ${nameForCoord(action.destination)} (${action.destination}) · ${action.amount} Energy`;
       if (!actions[combatTableUi.escape]) combatTableUi.escape=0;
-      $('#combat-options').innerHTML=`${actions.length>1?`<label class="combat-escape-picker" for="combat-escape-option">Explorers<select id="combat-escape-option">${actions.map((action,index)=>`<option value="${index}" ${index===combatTableUi.escape?'selected':''}>${esc(label(action))}</option>`).join('')}</select></label>`:'<span class="combat-action-note">No paid escape is available.</span>'}<button class="button button-primary" type="button" data-combat-action="${combatTableUi.escape}">${actions[combatTableUi.escape].type==='combat_stay'?'Stay and fight':'Confirm escape'}</button>`;
+      $('#combat-options').innerHTML=`${actions.length>1?`<label class="combat-escape-picker" for="combat-escape-option">Archaeologists<select id="combat-escape-option">${actions.map((action,index)=>`<option value="${index}" ${index===combatTableUi.escape?'selected':''}>${esc(label(action))}</option>`).join('')}</select></label>`:'<span class="combat-action-note">No paid escape is available.</span>'}<button class="button button-primary" type="button" data-combat-action="${combatTableUi.escape}">${actions[combatTableUi.escape].type==='combat_stay'?'Stay and fight':'Confirm escape'}</button>`;
       if (actions.length>1) $('#combat-escape-option').addEventListener('change',event=>{combatTableUi.escape=Number(event.target.value);renderCombat();$('#combat-escape-option').focus();});
     } else if (actions.length) {
       const index=actions.findIndex(action=>action.type==='combat_tactic'&&action.tactic===combatTableUi.tactic);
@@ -7000,7 +7031,7 @@ function createGalacticReach(options = {}) {
     $('#relic-cost').innerHTML=resourceDots(EXCAVATION_COST);
     $('#cancel-excavate').hidden=!choosing;
     const site=state.planets[state.selected],atSite=site?.special==='relic' && relicKnown(state.clusters[site.cluster],viewSeat) && !site.relicClaimed && getFleet(state.selected,ME)?.explorer;
-    $('#relic-row-help').textContent=!choosing?'Browse the shared rewards anytime. Use Excavate with your Explorer at a relic site to choose one.':!atSite?'Use Probe to locate a relic, then select its hex containing your Explorer. Choose a reward here.':!canAfford(state.players[ME],EXCAVATION_COST)?'You need 1 Energy and 3 Data. Convert cards from your hand on the board; your order stays selected.':'Choose one reward into discard. Pay 1 Energy and 3 Data; consume one Explorer, trash Excavate, and gain 2 Prestige.';
+    $('#relic-row-help').textContent=!choosing?'Browse the shared rewards anytime. Use Excavate with your Archaeologist at a relic site to choose one.':!atSite?'Use Probe to locate a relic, then select its hex containing your Archaeologist. Choose a reward here.':!canAfford(state.players[ME],EXCAVATION_COST)?'You need 1 Energy and 3 Data. Convert cards from your hand on the board; your order stays selected.':'Choose one reward into discard. Pay 1 Energy and 3 Data; consume one Archaeologist, trash Excavate, and gain 2 Prestige.';
     $$('[data-excavate-relic]').forEach(button=>button.addEventListener('click',()=>contextExcavate(state.selected,button.dataset.excavateRelic)));
   }
 
@@ -7923,6 +7954,23 @@ function createGalacticReach(options = {}) {
     requestAnimationFrame(step);
   }
 
+  function scanCanCancelOrder() {
+    return !replayMode && !document.body.classList.contains('background-stars') &&
+      state.phase==='operations' && state.activePlayer===ME && state.turnStage==='action' &&
+      Boolean(state.actionCardId && state.actionMode) &&
+      !state.pendingCombat && !state.pendingMove && !state.pendingConstruct && !state.pendingColonyBuild;
+  }
+
+  function dismissSectorScan() {
+    const scan = $('#sector-popover');
+    if (scan.matches(':popover-open')) scan.hidePopover();
+    const excavation = state.actionMode === 'excavate';
+    clearAction();
+    if (excavation) switchTab('hand');
+    render();
+    saveGame();
+  }
+
   function showSectorScan(keyboard=false) {
     const panel=$('#sector-popover');
     // A move that started a battle opens the battle window: the scan must not reopen over it.
@@ -7996,7 +8044,14 @@ function createGalacticReach(options = {}) {
       bankTrade(ME,bankSelection.give,bankSelection.get);
     });
     window.addEventListener('resize',positionSectorScan);
-    // Closing the scan (Escape, a click elsewhere, Close) lowers the cards it raised.
+    $('#close-sector-scan').addEventListener('click',event=>{if(scanCanCancelOrder()){event.preventDefault();dismissSectorScan();}});
+    document.addEventListener('keydown',event=>{
+      if (event.key==='Escape' && $('#sector-popover').matches(':popover-open') && scanCanCancelOrder()) {
+        event.preventDefault();
+        dismissSectorScan();
+      }
+    });
+    // Light-dismiss and programmatic closes just lower the cards the scan raised.
     $('#sector-popover').addEventListener('toggle',()=>{ pointedOrderCard=null; syncPlaysHere(); });
     fitTable();
     window.addEventListener('resize',fitTable);
@@ -8206,6 +8261,7 @@ function createGalacticReach(options = {}) {
     }
     $('#upgrade-resource').innerHTML = RESOURCES.map(type=>`<option value="${type}">${RESOURCE_NAMES[type]}</option>`).join('');
     $('#upgrade-resource').addEventListener('change',renderUpgradeChoice);
+    $('#upgrade-pile').addEventListener('change',renderUpgradeChoice);
     $('#upgrade-dialog').addEventListener('close',()=>{upgradeChoiceKey=null;});
     $('#open-trash').addEventListener('click',()=>{renderMarket();if(!$('#trash-dialog').open)$('#trash-dialog').showModal();});
     $('#close-trash').addEventListener('click',()=>$('#trash-dialog').close());

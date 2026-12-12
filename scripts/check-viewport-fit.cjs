@@ -346,7 +346,7 @@ const CASES = [
   { name: 'buy, pointed-at upgrade', save: buyState(chunks[0]), hover: '#upgrade-market > [data-upgrade-offer="move"][data-upgrade-level="2"]' },
   { name: 'buy, wrapped affordability tooltip', save: buyState(['clearingHouse'], { matter: 4, energy: 0, biomass: 4, data: 0 }), hover: '#market-row button:has([data-art=clearingHouse])', expect: 'wrappedCardTooltip', guidanceOff: true, sizes: ['1280x720'] },
   { name: 'buy, raised Trash pile', save: buyState(chunks[0]), hover: '[data-trash-pile]', expect: 'raisedTrash', guidanceOff: true, sizes: ['1280x720'] },
-  { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'] },
+  { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'], expect: 'trashCards', devices: true },
   { name: 'buy, raised market card (bottom row)', save: buyState(chunks[2], { matter: 8, energy: 8, biomass: 8, data: 8 }), focus: '#market-row .game-card:not(:disabled)', focusLast: true },
   // Trade pulls out from the left edge; open, it may lie over the map's edge, like an opened comms card.
   { name: 'open trade offer leaves Comms accessible', save: openTradeState(), click: ['#open-comms'], expect: 'tradeComms', devices: 'tablet' },
@@ -508,7 +508,7 @@ const MEASURE = `(() => {
   }
   // Containers allowed to scroll their own reference content. Phone combat mats are a
   // scrollable drawer; check-combat-mats.cjs checks its bounds and taps offscreen controls.
-  const scrollers = '#game-log, .card-choice-row, .playtest-changes, .combat-history, .discard-scroll, .pile-dialog, #rules-dialog, #map-key-dialog, #relic-catalog-dialog, .sector-popover, .chain-details, .board-stage.map-zoomed .board-map-region'
+  const scrollers = '#game-log, .card-choice-row, .playtest-changes, .combat-history, .discard-scroll, .pile-dialog, #trash-dialog, #rules-dialog, #map-key-dialog, #relic-catalog-dialog, .sector-popover, .chain-details, .board-stage.map-zoomed .board-map-region'
     + (sideways ? ', .board-map-region, #market-panel, #relics-panel, .resource-panel, .board-shared, .prestige-track, .trade-panel, .phase-stepper, body.menu-open .topbar, .phone-card-sheet .game-card, .card-table-battle .combat-card-row, .combat-dialog.combat-mats'
       : phone ? ', .board-map-region, .console, .resource-panel, .board-shared, .phase-stepper, #hand-panel .hand-tools, .trade-panel' : '');
   if (sideways) {
@@ -891,6 +891,15 @@ async function runCase(browser, origin, testCase, viewport) {
     return touching ? browser.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] }).then(() => browser.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')) : Promise.resolve();
   };
   const centre = selector => browser.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 30) }; })()`);
+  const tap = async selector => {
+    const at = await centre(selector);
+    if (!at) return false;
+    await mouse('mouseMoved', at.x, at.y);
+    await mouse('mousePressed', at.x, at.y);
+    await mouse('mouseReleased', at.x, at.y);
+    await browser.evaluate('new Promise(r => setTimeout(r, 350))');
+    return true;
+  };
   const steps = [];
   if (testCase.hover) {
     const at = await centre(testCase.hover);
@@ -1187,6 +1196,23 @@ async function runCase(browser, origin, testCase, viewport) {
     if (openHand.some((value, i) => Math.abs(value - closedHand[i]) > 1)) problems.push('opening the market shifted the hand');
     if (!await browser.evaluate(`document.querySelector('#market-row .cf-sheet').getBoundingClientRect().width >= 120`)) problems.push('the open market cards did not get larger');
   }
+  if (testCase.expect === 'trashCards') problems.push(...await browser.evaluate(`(() => {
+    const dialog = document.querySelector('#trash-dialog');
+    const cards = [...dialog.querySelectorAll('[data-trash]')];
+    if (!dialog.open || !cards.length) return ['the trash picker did not open with cards'];
+    if (dialog.scrollWidth > dialog.clientWidth + 1) return ['the trash picker scrolls sideways'];
+    const bounds = dialog.getBoundingClientRect();
+    const scrollTop = dialog.scrollTop;
+    const problems = cards.flatMap(card => {
+      card.scrollIntoView({block:'nearest', behavior:'instant'});
+      const box = card.querySelector('.cf-sheet')?.getBoundingClientRect();
+      return box && box.width >= 120 && Math.abs(box.height - box.width * 88 / 63) < 1 &&
+        box.top >= bounds.top && box.bottom <= bounds.bottom && box.left >= bounds.left && box.right <= bounds.right
+        ? [] : ['the trash picker crops or shrinks a card: ' + card.dataset.trash];
+    });
+    dialog.scrollTop = scrollTop;
+    return problems;
+  })()`));
   if (testCase.expect === 'keeperMarket') problems.push(...await browser.evaluate(`(() => {
     const market=document.querySelector('#market-panel'), help=document.querySelector('#keeper-market-help');
     const eligible=market.querySelector('[data-card-id="can-discount"]'), ineligible=market.querySelector('[data-card-id="cannot-discount"]');
@@ -1271,13 +1297,20 @@ async function runCase(browser, origin, testCase, viewport) {
     const text = note.getBoundingClientRect(), style = getComputedStyle(note);
     const short = [...card.querySelectorAll('.cf-disc.short')];
     if (!short.length || short.some(chip => getComputedStyle(chip).outlineStyle !== 'solid' || getComputedStyle(chip.querySelector('svg')).opacity !== '1')) return ['short resources need a solid outline and full-colour symbols'];
+    const faceSheet = card.querySelector('.cf-sheet');
+    const disabledMark = getComputedStyle(faceSheet, '::before').backgroundImage;
     const print = card.querySelector('.cf-name');
     const nameBefore = getComputedStyle(print).color;
     const priceBefore = short.map(chip => getComputedStyle(chip).backgroundColor);
     card.classList.remove('unavailable');
+    const enabledMark = getComputedStyle(faceSheet, '::before').backgroundImage;
     const nameAfter = getComputedStyle(print).color;
     const priceAfter = short.map(chip => getComputedStyle(chip).backgroundColor);
     card.classList.add('unavailable');
+    const unavailableOffer = document.querySelector('#upgrade-market .face-offer.unavailable .cf-sheet');
+    if (!unavailableOffer || !getComputedStyle(unavailableOffer, '::before').backgroundImage.includes('stroke-dasharray'))
+      return ['unavailable upgrade and supply cards also need a dashed X'];
+    if (!disabledMark.includes('stroke-dasharray') || enabledMark !== 'none') return ['only unavailable market cards need a dashed X'];
     if (nameBefore === nameAfter || priceBefore.join() !== priceAfter.join()) return ['unavailable cards need muted text and unchanged price colors'];
     return text.width && text.left >= face.left && text.right <= face.right &&
       style.whiteSpace === 'normal' && note.clientHeight >= 2 * parseFloat(style.lineHeight) &&
@@ -1614,7 +1647,6 @@ async function runCase(browser, origin, testCase, viewport) {
   }
   if (testCase.expect === 'piecePinned') {
     const home = await browser.evaluate(`(() => { const hex = document.querySelector('.hex:has(.hex-pieces [data-piece="explorer"][data-owner="0"])'); hex?.scrollIntoView({ block: 'center', inline: 'center' }); return hex?.dataset.coord; })()`);
-    const tap = async selector => { const at = await centre(selector); if (!at) return false; await mouse('mouseMoved', at.x, at.y); await mouse('mousePressed', at.x, at.y); await mouse('mouseReleased', at.x, at.y); await browser.evaluate('new Promise(r => setTimeout(r, 350))'); return true; };
     if (!home || !await tap(`.hex[data-coord="${home}"]`)) problems.push('no hex with your Explorer to choose');
     else if (!await tap('#sector-popover .scan-piece[data-piece="explorer"]')) problems.push('the Sector Scan offers no Explorer to choose');
     else {
@@ -1627,11 +1659,18 @@ async function runCase(browser, origin, testCase, viewport) {
   }
   if (testCase.expect === 'handCues') problems.push(...await browser.evaluate(`(async () => {
     const cards = [...document.querySelectorAll('#hand-row > .game-card')], issues = [];
+    const resting = cards.filter(card => !card.matches(':hover, :focus-within'));
+    if (resting.some(card => {
+      const name = card.querySelector('.hand-card-name');
+      return !name?.getBoundingClientRect().height || !card.querySelector('.card-name').textContent.startsWith(name.textContent);
+    })) issues.push('a resting card does not show its printed name');
     if (cards.some(card => !card.querySelector('.card-symbols')?.getBoundingClientRect().width)) issues.push('a resting card has no effect cue');
     const centreX = element => { const r = element.getBoundingClientRect(); return r.left + r.width / 2; };
     const probe = document.querySelector('#hand-row .probe-card');
+    const unit = probe?.querySelector('.unit-name');
+    if (!unit?.textContent.includes('Archaeologist') || unit.scrollWidth > unit.clientWidth + 1) issues.push('the Archaeologist tag is cut off');
     const left = probe?.querySelector('.card-footer.order-corner'), right = probe?.querySelector('.card-symbols.order-corner');
-    if (!left?.offsetWidth || !right?.offsetWidth || !(centreX(left) < centreX(probe.querySelector('.unit-name')) && centreX(probe.querySelector('.unit-name')) < centreX(right))) issues.push('Probe, Explorer and Excavate must appear from left to right');
+    if (!left?.offsetWidth || !right?.offsetWidth || !(centreX(left) < centreX(probe.querySelector('.unit-name')) && centreX(probe.querySelector('.unit-name')) < centreX(right))) issues.push('Probe, Archaeologist and Excavate must appear from left to right');
     const module = document.querySelector('#hand-row [data-art=capacityModule] img');
     try { await module.decode(); } catch { issues.push('Capacity Module art is missing from the hand'); }
     if (!module?.getBoundingClientRect().width) issues.push('Capacity Module art is hidden in the hand');
@@ -1691,6 +1730,28 @@ async function runCase(browser, origin, testCase, viewport) {
       await mouse('mousePressed', close.x, close.y);
       await mouse('mouseReleased', close.x, close.y);
       if (!await browser.evaluate("document.documentElement.classList.contains('market-closed')")) problems.push('the Market toggle did not close the market');
+    }
+  }
+  if (['built', 'dragged'].includes(testCase.expect)) {
+    const before = await browser.evaluate(`(() => {
+      const scan = document.querySelector('#sector-popover');
+      return {
+        oldButton: [...scan.querySelectorAll('button')].some(button => button.textContent.includes('Choose another order')),
+        id: document.querySelector('#hand-row .order-selected')?.dataset.cardId,
+        player: JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).players[0]
+      };
+    })()`);
+    if (before.oldButton) problems.push('an active order still shows “Choose another order”');
+    if (!before.id || !await tap('#close-sector-scan')) problems.push('could not close the uncommitted order');
+    else {
+      const after = await browser.evaluate(`(() => {
+        const scan = document.querySelector('#sector-popover');
+        const save = JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)}));
+        return {open:scan.matches(':popover-open'), order:save.actionMode, source:save.moveSource, player:save.players[0]};
+      })()`);
+      if (after.open || after.order || after.source) problems.push('closing Sector Scan left the order active');
+      if (!after.player.hand.some(card => card.id === before.id) || JSON.stringify(after.player.resources) !== JSON.stringify(before.player.resources))
+        problems.push('canceling the order spent a card or resources');
     }
   }
   return problems;

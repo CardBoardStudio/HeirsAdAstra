@@ -1381,9 +1381,32 @@ body.background-stars .board-stage.map-zoomed .max-resource-legend {
 .upgrade-price strong { font-size: 14px; }
 .upgrade-resource-label { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .upgrade-resource-label select { min-height: 40px; padding: 6px 8px; border: 1px solid var(--line-bright); border-radius: 4px; background: var(--surface-2); color: var(--text); font-size: 15px; }
+body.background-stars .willem-upgrade-copy, body:not(.background-stars) .max-upgrade-copy,
+.upgrade-resource-label[hidden] { display: none; }
 .upgrade-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice-dialog.trash-dialog {
+  box-sizing: border-box; width: min(1060px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+}
 .trash-dialog .decommission { margin: 0; }
 .trash-dialog .decommission-list { margin: 0; }
+.trash-card-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 14px; margin-top: 16px;
+}
+@media (max-height: 550px) {
+  .trash-dialog .dialog-heading { margin-bottom: 8px; }
+  .trash-dialog .decommission-list { padding: 6px 12px; }
+  .trash-card-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 132px)); margin-top: 10px; }
+}
+.trash-card-choice {
+  display: grid; gap: 6px; min-width: 0; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); font: inherit; cursor: pointer;
+}
+.trash-card-choice small { font-size: 12px; }
+.trash-card-choice:disabled { cursor: default; opacity: .72; }
+.trash-card-choice:not(:disabled):is(:hover, :focus-visible) .card-face {
+  outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px;
+}
 .trash-dialog .dialog-heading p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .upgrade-options .button small { margin-left: 6px; color: var(--muted); font-weight: 500; }
 /* Board-edge HUD and card headlines appear only in the desktop layout below. */
@@ -4813,7 +4836,7 @@ body:not(.background-stars) #prestige-track .standings-head { --icon-size: var(-
 /* The source icons can sit at the very top of the window. Show their tooltips below. */
 #prestige-track .score-sources .standings-head.tooltip-anchor::after {
   position: absolute; inset: calc(100% + 5px) auto auto 0; width: max-content;
-  white-space: nowrap; transform: none;
+  max-width: min(200px, 44vw); transform: none;
 }
 @media (min-width: 600px) and (min-height: 600px) {
   :root body:not(.background-stars) #prestige-track {
@@ -4965,7 +4988,7 @@ body:not(.background-stars) #prestige-track .standings-head { --icon-size: var(-
 }
 
 /* ==== A unit's card in your hand (app.js UNIT_CARDS; rules #card-corners), shared interface only:
-   Colonize names its Settler, Probe / Excavate and Excavate their Explorer, each with the unit's
+   Colonize names its Settler, Probe / Excavate and Excavate their Archaeologist, each with the unit's
    symbol, on a paper tag at the top of the card, where a resting card shows it (beside the corner
    tab when the card has one). The card's order buttons (Probe, Excavate) lie on top too, under the
    tag, so a resting card says what it is and what it does; raised, they lie above the face. ==== */
@@ -4987,7 +5010,7 @@ body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { f
 }
 /* Phones: the resting tile keeps the tag, smaller; the opened card's buttons start at its top. */
 @media (max-width: 599px), (max-height: 599px) {
-  body:not(.background-stars) #hand-row > .game-card > .unit-name { top: auto; bottom: 3px; left: 3px; right: auto; gap: 2px; max-width: calc(100% - 6px); padding: 1px 3px 1px 2px; font-size: 9px; letter-spacing: -.01em; }
+  body:not(.background-stars) #hand-row > .game-card > .unit-name { top: 3px; bottom: auto; left: 3px; right: auto; gap: 2px; max-width: calc(100% - 6px); padding: 1px 3px 1px 2px; font-size: 9px; letter-spacing: -.01em; }
   body:not(.background-stars) #hand-row > .game-card.has-symbols > .unit-name { left: 3px; right: auto; }
   body:not(.background-stars) #hand-row > .game-card > .unit-name .board-glyph { width: 11px; height: 11px; }
   .phone-card-sheet .game-card.face-card.unit-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) > .card-buttons { top: 0; bottom: auto !important; }

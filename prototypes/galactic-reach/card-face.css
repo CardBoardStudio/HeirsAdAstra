@@ -95,6 +95,11 @@ body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-option
 body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-small, .cf-or, .cf-type, .cf-any) {
   color: color-mix(in srgb, var(--face-mute), #969da8 38%);
 }
+/* The diagonals stretch with the actual card face, including when it rises on hover. */
+body:not(.background-stars) :is(#market-row, #upgrade-market) > button.unavailable .cf-sheet::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0L100 100M100 0L0 100' fill='none' stroke='white' stroke-width='1' stroke-dasharray='5 4' vector-effect='non-scaling-stroke' opacity='.9'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
 .game-card.face-card:focus-visible { outline: none; }
 .game-card.face-card:focus-visible .cf-sheet { outline: 3px solid var(--cyan); outline-offset: 2px; }
 .game-card.face-card .cf-sheet > .card-limit-note {
@@ -131,6 +136,18 @@ body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :
 #hand-row > .game-card.face-card:not(:hover):not(:focus-within) > .card-face { display: block !important; position: absolute; inset: 0 0 auto; z-index: 0; width: 100%; pointer-events: none; }
 #hand-row > .game-card.face-card > .card-face :is(.cf-shade, .cf-frame) { display: none; }
 #hand-row > .game-card.face-card > .card-face .cf-sheet { border-radius: 0; }
+#hand-row > .face-card > .hand-card-name {
+  position: absolute; z-index: 1; bottom: 4px; left: 4px; box-sizing: border-box;
+  width: calc(100% + min(0px, var(--step, 0px)) - 8px);
+  padding: 3px 4px; border-radius: 4px; background: #132030e8; color: #fbf4e2;
+  font: 650 clamp(9px, calc(var(--top-w, 100px) * .1), 14px) / 1.12 Georgia, serif;
+  text-wrap: balance; overflow-wrap: anywhere; pointer-events: none; text-align: center;
+}
+.hand-card-name { display: none; }
+:root #hand-row > .face-card > .hand-card-name { display: block; }
+@media (min-width: 600px) and (min-height: 600px) {
+  :root #hand-row > .face-card:is(:hover, :focus-within) > .hand-card-name { display: none; }
+}
 #hand-row > .game-card.face-card > :is(.card-symbols, .card-footer) { position: relative; z-index: 1; }
 @media (max-width: 599px), (max-height: 599px) {
   #hand-row > .game-card.face-card > .card-face { display: block !important; position: absolute; inset: 0 0 auto; z-index: 0; width: 100%; pointer-events: none; }
@@ -337,8 +354,8 @@ body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-
 }
 body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name {
   display: block !important; position: absolute; z-index: 3; left: 50%; right: auto; top: 6px; bottom: auto;
-  translate: -50% 0; padding: 2px 4px; max-width: 42%; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; pointer-events: none; font-size: clamp(8px, calc(var(--card-w, 136px) * .075), 12px);
+  translate: -50% 0; padding: 2px 3px; max-width: max(52%, calc(100% - 60px)); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; pointer-events: none; font-size: clamp(7px, calc(var(--card-w, 136px) * .06), 11px); letter-spacing: -.02em;
   color: var(--ink); background: #f3ecdc; border-radius: 4px;
 }
 body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name > svg { display: none; }

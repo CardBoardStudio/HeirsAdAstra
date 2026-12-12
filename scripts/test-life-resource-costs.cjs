@@ -28,7 +28,7 @@ const prices={settler:{matter:1,biomass:2},explorer:{energy:1,data:2},fleet:{mat
  }
  assert(e.resourceText('2 Life').includes('aria-label="Life"'));assert(e.resourceText('2 Life').includes('biomass'),'Life retains the leaf glyph and stored resource identity');
  e.renderSymbolLegend();const legend=elements.get('#map-legend-corner').innerHTML;
- const labels={settler:'Settler',explorer:'Explorer',fleet:'Fleet',colony:'Colony',harvester:'Harvester',starbase:'Shipyard',excavate:'Excavate'};
+ const labels={settler:'Settler',explorer:'Archaeologist',fleet:'Fleet',colony:'Colony',harvester:'Harvester',starbase:'Shipyard',excavate:'Excavate'};
  for(const [kind,cost] of Object.entries(prices)){
   const row=legend.match(new RegExp('<b>'+labels[kind]+'</b></dt><dd>([\\s\\S]*?)</dd>'));assert(row,kind+' has a reference price');
   for(const resource of e.RESOURCES)assert.equal((row[1].match(new RegExp('class="resource-symbol '+resource+' ', 'g'))||[]).length,cost[resource]||0,kind+' repeats one '+resource+' symbol per unit paid');

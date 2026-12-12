@@ -130,7 +130,7 @@
       text: c => `Play it on a Settler standing on a world’s center: ${colonyLife(anyHand(c))} Life, +3★.`,
       anchor: c => handCard(anyHand(c).id) },
     { id: 'probe-card', when: c => c.ops && c.player.hand.some(card => card.key === 'probe'), title: 'Probe / Excavate card', rule: 'movement',
-      text: () => 'From your Explorer, Probe finds the nearest hidden relic (◈).',
+      text: () => 'From your Archaeologist, Probe finds the nearest hidden relic (◈).',
       anchor: c => handCard(c.player.hand.find(card => card.key === 'probe').id) },
     { id: 'relic-located', when: c => Object.values(c.state.planets).some(p => p.special === 'relic' && !p.relicClaimed && port.relicKnown(c.state.clusters[p.cluster])), title: 'Relic located', rule: 'excavation',
       text: () => `On the ◈, the same card excavates it: ${costText(port.excavationCost)}, +2★.`,
@@ -168,7 +168,7 @@
       }
       if (s.actionMode === 'excavate') return { title: 'Choose your relic', text: 'Choose one of the three relic cards. You pay the excavation cost and gain 2★.', anchor: firstShown('#relic-row .game-card') };
       const card = kind => c.playable.find(p => p.kind === kind || p.def.order === kind);
-      // The opening: first a Data Harvester (2 Data a round pays for Explorers, excavation and
+      // The opening: first a Data Harvester (2 Data a round pays for Archaeologists, excavation and
       // upgrades), then a Shipyard. Each says what to do with this turn's cards.
       const goals = [];
       const dataHex = c.colonies.flatMap(col => Object.keys(s.planets).filter(k => s.planets[k].cluster === s.planets[col].cluster && hexDistance(k, col) === 1 && s.planets[k].type === 'data' && !s.planets[k].upgrade))[0];
@@ -209,14 +209,14 @@
           : { title: `${verb} a Colony`, text: `Drag this Colonize card onto your Settler and choose ${verb} Colony (${price} Life, +3★).`, anchor: handCard(colonize.card.id), show: { ghost: target ? { from: handCard(colonize.card.id), to: target } : null, callouts: target ? [{ el: target, label: 'Your Settler' }] : [] } };
       }
       const excavate = c.playable.find(p => p.kind === 'excavate');
-      if (excavate) { const at = hex(excavate.targets[0]); return { title: 'Excavate the relic', text: `Drag this Probe / Excavate card onto your Explorer and choose Excavate (${costText(port.excavationCost)}, +2★).`, anchor: handCard(excavate.card.id), show: { ghost: { from: handCard(excavate.card.id), to: at }, callouts: [{ el: at, label: 'Explorer on the ◈' }] } }; }
+      if (excavate) { const at = hex(excavate.targets[0]); return { title: 'Excavate the relic', text: `Drag this Probe / Excavate card onto your Archaeologist and choose Excavate (${costText(port.excavationCost)}, +2★).`, anchor: handCard(excavate.card.id), show: { ghost: { from: handCard(excavate.card.id), to: at }, callouts: [{ el: at, label: 'Archaeologist on the ◈' }] } }; }
       const special = c.playable.find(p => p.kind === 'special');
       if (special) return { title: `Play ${special.def.name}`, text: `This card needs no hex: point at it and ${orderHow(special.card.id)}.`, anchor: handCard(special.card.id) };
       const construct = card('construct');
       const yardHex = c.shipyards[0] && hex(c.shipyards[0]);
       if (construct && c.shipyards.length && !c.myUnits.settler.length) {
         const settler = port.canAfford(port.ships.settler.cost), explorer = !c.myUnits.explorer.length && port.canAfford(port.ships.explorer.cost);
-        if (settler || explorer) return { title: settler ? 'Commission a Settler' : 'Commission an Explorer', text: `Drag this Construct card onto your Shipyard and choose ${settler ? 'Settler: it founds Colonies (3★ each)' : 'Explorer: it finds relics (2★ each)'}.`,
+        if (settler || explorer) return { title: settler ? 'Commission a Settler' : 'Commission an Archaeologist', text: `Drag this Construct card onto your Shipyard and choose ${settler ? 'Settler: it founds Colonies (3★ each)' : 'Archaeologist: it finds relics (2★ each)'}.`,
           anchor: handCard(construct.card.id), show: { ghost: { from: handCard(construct.card.id), to: yardHex }, callouts: [{ el: yardHex, label: 'Your Shipyard' }] } };
         const short = Object.entries(port.ships.settler.cost).filter(([r, n]) => c.player.resources[r] < n).map(([r]) => r);
         const conv = c.canConvert ? c.convertible.find(card => short.some(r => (port.cards[card.key].resource || {})[r])) : null;
@@ -232,10 +232,10 @@
       const move = card('move');
       if (relicCoord && c.myUnits.explorer.length && move && !c.myUnits.explorer.includes(relicCoord)) {
         const from = hex(c.myUnits.explorer[0]);
-        return { title: 'Fly to the relic', text: 'Drag this Move card onto your Explorer and fly toward the ◈ (3 hexes per card).', anchor: handCard(move.card.id), marks: [hex(relicCoord)], show: { ghost: { from: handCard(move.card.id), to: from }, callouts: [{ el: hex(relicCoord), label: '◈ the relic' }, { el: from, label: 'Your Explorer' }] } };
+        return { title: 'Fly to the relic', text: 'Drag this Move card onto your Archaeologist and fly toward the ◈ (3 hexes per card).', anchor: handCard(move.card.id), marks: [hex(relicCoord)], show: { ghost: { from: handCard(move.card.id), to: from }, callouts: [{ el: hex(relicCoord), label: '◈ the relic' }, { el: from, label: 'Your Archaeologist' }] } };
       }
       const probe = c.playable.find(p => p.kind === 'probe');
-      if (probe && !relicCoord) { const at = hex(probe.targets[0]); return { title: 'Probe for a relic', text: 'Drag this Probe / Excavate card onto your Explorer and choose Probe: it finds the nearest relic.', anchor: handCard(probe.card.id), show: { ghost: { from: handCard(probe.card.id), to: at }, callouts: [{ el: at, label: 'Your Explorer' }] } }; }
+      if (probe && !relicCoord) { const at = hex(probe.targets[0]); return { title: 'Probe for a relic', text: 'Drag this Probe / Excavate card onto your Archaeologist and choose Probe: it finds the nearest relic.', anchor: handCard(probe.card.id), show: { ghost: { from: handCard(probe.card.id), to: at }, callouts: [{ el: at, label: 'Your Archaeologist' }] } }; }
       if (move && c.myUnits.settler.length) {
         // Name the goal: the nearest free world center, and how far it is.
         const goal = nearestFreeWorld(c, c.myUnits.settler);
