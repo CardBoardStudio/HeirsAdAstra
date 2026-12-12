@@ -2218,7 +2218,7 @@ function createGalacticReach(options = {}) {
 
   function autoSkipBuy() {
     // Trashing queues this check before the tutorial note advances to Finish Buy.
-    if (TUTORIAL && ['trash','finish-buy'].includes(globalThis.galacticReachTutorial?.progress?.().stepId)) return false;
+    if (TUTORIAL && ['convert-rest','first-archives','trash','finish-buy'].includes(globalThis.galacticReachTutorial?.progress?.().stepId)) return false;
     if (headless || replayMode || options.paused?.() || state.phase !== 'buy' || state.activePlayer !== ME || overflowPlayer() >= 0 || state.pendingCombat || state.pendingCombatReport || state.pendingRelic || state.winner !== null || (network?automaticTurnAction()?.type!=='finish_buy':humanBuyHasChoice())) return false;
     const wasAuto = autoTurn;
     autoTurn = true;

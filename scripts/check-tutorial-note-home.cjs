@@ -97,7 +97,7 @@ async function main() {
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
       await evaluate('document.fonts.ready.then(() => true)');
-      for (const [id, speaker] of [['briefing', 'guide'], ['first-question', 'player']]) {
+      for (const [id, speaker] of [['briefing', 'guide'], ['build-overview', 'guide'], ['first-question', 'player']]) {
         await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === '${id}' && document.querySelector('#gr-coach[data-speaker="${speaker}"] .gr-coach-speaker img')?.naturalWidth > 0`, `${name}: ${speaker}'s portrait`);
         await press('next');
       }

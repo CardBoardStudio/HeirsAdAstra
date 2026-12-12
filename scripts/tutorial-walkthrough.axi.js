@@ -102,7 +102,7 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const [id, speaker] of [['briefing', 'guide'], ['first-question', 'player']]) {
+for (const [id, speaker] of [['briefing', 'guide'], ['build-overview', 'guide'], ['first-question', 'player']]) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
     const portrait = tip?.querySelector('.gr-coach-speaker img');
@@ -121,8 +121,8 @@ const opening = await page.eval(() => ({
   hidden: document.querySelector('#gr-coach')?.hidden,
   otherAnimations: [...document.querySelectorAll('#hand-row .game-card:not(.gr-coach-target)')].map(c => getComputedStyle(c).animationName),
 }));
-if (opening.step !== 'first-construct' || opening.cue !== 'move' || opening.count !== 1 || !opening.hidden || opening.otherAnimations.some(a => a !== 'none')) throw new Error(`Opening cue regression: ${q(opening)}`);
-log('PASS opening: only the Move to convert is cued; instructions wait for inspection');
+if (opening.step !== 'first-construct' || opening.cue !== 'move' || opening.count !== 1 || opening.hidden || opening.otherAnimations.some(a => a !== 'none')) throw new Error(`Opening cue regression: ${q(opening)}`);
+log('PASS opening: only the Move to convert is cued; instructions are visible');
 let last = -1, stuck = 0;
 let finished = false;
 for (let i = 0; i < 400; i++) {
