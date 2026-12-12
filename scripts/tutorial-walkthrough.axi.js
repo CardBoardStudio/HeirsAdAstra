@@ -30,6 +30,11 @@ const read = () => page.eval(() => {
     ships, settlerAtCenter, fleetCount, enemyFleets, prestigeWinner: save?.lastCombat?.prestigeWinner, round: save?.round,
     hand: save?.players[0].hand.map(card => card.key), discard: save?.players[0].discard.map(card => card.key),
     energy: save?.players[0].resources.energy, runtime: save?.tutorialRuntime,
+    limits: save?.players[0].resourceLimits,
+    marketOpen: document.querySelector('#market-handle')?.getAttribute('aria-expanded') === 'true',
+    codexTier: document.querySelector(`[data-buy-market="${save?.market.findIndex(card => card.key === 'ascendancyCodex')}"]`)?.dataset.marketTier,
+    reportTitle: document.querySelector('#message-title')?.textContent,
+    reportBody: document.querySelector('#message-body')?.textContent,
     played: save?.players[0].inPlay.map(card => card.key),
     allCards: ['deck', 'discard', 'hand', 'inPlay'].flatMap(pile => save?.players[0][pile].map(card => card.key) || []),
     combatCoachOnLeft: dialog?.id === 'combat-dialog' && coach?.getBoundingClientRect().right < dialog.getBoundingClientRect().left,
@@ -72,7 +77,21 @@ async function act(s) {
     await page.eval(() => { const b = [...document.querySelectorAll('[data-upgrade-card]:not([disabled])')][0]; document.querySelectorAll('[data-e2e]').forEach(e => e.removeAttribute('data-e2e')); if (b) b.dataset.e2e = 'go'; });
     return page.click('[data-e2e="go"]');
   }
-  if (s.dialog === 'storage-allocation-dialog') return page.click('#storage-allocation-confirm');
+  if (s.dialog === 'storage-allocation-dialog') {
+    await page.eval(() => {
+      const assign = (resource, value) => {
+        const input = document.querySelector(`#storage-points-${resource}`);
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      assign('matter', 4);
+      if (!document.querySelector('#storage-allocation-confirm').disabled)
+        throw new Error('The tutorial allowed putting the Capacity Module in Matter.');
+      assign('matter', 0);
+      assign('data', 4);
+    });
+    return page.click('#storage-allocation-confirm');
+  }
   if (s.dialog) return page.press('Escape');
   if (s.id === 'scan-close') return page.click('#close-sector-scan');
   if (!s.target) return null;
@@ -112,7 +131,20 @@ const opening = await page.eval(() => ({
 if (opening.step !== 'first-construct' || opening.cue !== 'move' || opening.count !== 1 || opening.hidden || opening.otherAnimations.some(a => a !== 'none')) throw new Error(`Opening cue regression: ${q(opening)}`);
 log('PASS opening: only the Move to convert is cued; instructions are visible');
 const beforeConversion = await read();
-let rewoundConversion = false, rewoundColony = false;
+await page.eval(() => {
+  // Exercise real handlers even when a control is obscured by the coach mark.
+  document.querySelector('#pass-button')?.click();
+  document.querySelector('#convert-all-button')?.click();
+  const construct = document.querySelector('#hand-row [data-order="construct"]');
+  construct?.querySelector('[data-resource-card]')?.click();
+  construct?.querySelector('[data-order-card]')?.click();
+});
+const afterWrongActions = await read();
+if (q(afterWrongActions.hand) !== q(beforeConversion.hand) || afterWrongActions.energy !== beforeConversion.energy ||
+    afterWrongActions.id !== 'first-construct' || await page.eval(() => Boolean(document.querySelector('#hand-row .order-selected'))))
+  throw new Error('The first conversion permitted an unprompted action.');
+log('PASS tutorial rejects unrelated orders, conversions, and passing');
+let rewoundConversion = false, rewoundColony = false, sawCodex = false;
 let last = -1, lastPosition = '', stuck = 0;
 let finished = false, sawFirstColony = false, sawColonizeDraw = false, sawProbeDraw = false;
 let openedYard = false, sawVoyageDraw = false, defeatedFleet = false;
@@ -135,7 +167,20 @@ for (let i = 0; i < 400; i++) {
   if (s.id === 'settler-site' && !s.scan && s.target?.coord) openedYard = true;
   if (s.id === 'enemy-fleet' && (s.fleetCount !== 2 || s.enemyFleets !== 1))
     throw new Error(`Expected a two-on-one Fleet exercise: ${q(s)}`);
-  if (s.id === 'report' && s.prestigeWinner === 0) defeatedFleet = true;
+  if (s.id === 'codex-price') {
+    if (s.codexTier !== 'expensive' || !s.marketOpen || !s.text.includes('8 Data'))
+      throw new Error(`The Market did not show the Expensive Codex and its price: ${q(s)}`);
+    sawCodex = true;
+  }
+  if (s.id === 'combat-fleet' && (s.limits.data !== 8 || ['matter', 'energy', 'biomass'].some(key => s.limits[key] !== 4)))
+    throw new Error(`Capacity Module did not put all four points into Data: ${q(s.limits)}`);
+  if (s.id === 'report' && s.prestigeWinner === 0) {
+    if (!/You won the battle.*1 Prestige/.test(s.reportTitle) || !/^You won the battle/.test(s.reportBody))
+      throw new Error(`The combat result must lead with the win and award: ${q(s)}`);
+    defeatedFleet = true;
+  }
+  if (s.id === 'final-track' && !/9 Prestige: 6 from your Colonies, 2 from your relic, and 1 from your victory/.test(s.text))
+    throw new Error(`Unexpected final Prestige breakdown: ${q(s)}`);
   if (s.id === 'settler' && s.ships.length)
     throw new Error(`The first Settler build opened with ships already on the board: ${q(s.ships)}`);
   if (['settler-briefing', 'settler-center', 'settler-jump', 'colonize'].includes(s.id) &&
@@ -199,7 +244,7 @@ for (let i = 0; i < 400; i++) {
   try { await act(s); } catch (error) { if (!/fn is not a function/.test(error.message)) log(`  (retry ${s.id}: ${error.message})`); }
   await sleep(700);
 }
-if (!openedYard || !sawVoyageDraw || !defeatedFleet) throw new Error('The walkthrough missed a required Shipyard, Archives, or Fleet interaction.');
+if (!openedYard || !sawVoyageDraw || !defeatedFleet || !sawCodex) throw new Error('The walkthrough missed a required Shipyard, Archives, or Fleet interaction.');
 if (!sawColonizeDraw || !sawProbeDraw) throw new Error('The walkthrough missed one of the unit-card draws.');
 if (!sawFirstColony) throw new Error('The walkthrough did not complete the Settler route and reach the Colonize lesson.');
 if (!finished) throw new Error('Tutorial did not finish within the interaction limit');

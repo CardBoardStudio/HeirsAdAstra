@@ -1314,6 +1314,7 @@ function createGalacticReach(options = {}) {
   }
 
   function undoLastTurn() {
+    if (TUTORIAL) return; // Use the tutorial’s Back button to rewind the lesson and the table together.
     if (!turnHistory.undo || state.pendingConstruct || state.pendingCombatReport || state.pendingCombat || state.pendingMove || overflowPlayer()>=0) return;
     const snapshot = turnHistory.undo;
     const clock=state.turnClock;
@@ -1707,6 +1708,7 @@ function createGalacticReach(options = {}) {
   }
 
   function finishConstruct(playerId, coord = null, kind = null) {
+    if (coord !== null && !tutorialAllows(playerId, 'build', { coord, kind })) return false;
     if(state.pendingCombat || state.pendingConstruct?.playerId!==playerId || state.activePlayer!==playerId || state.phase!=='operations')return false;
     if(coord!==null && (!canSecondConstruct(playerId,coord,kind)||!constructAt(playerId,coord,kind)))return false;
     const message=coord===null?`${state.players[playerId].name} finished ${pendingBuildName()} after one build.`:`${state.players[playerId].name} completed ${pendingBuildName()} with ${STRUCTURES[kind]?.name||SHIP_STATS[kind].name} at ${nameForCoord(coord)}.`;
@@ -1728,6 +1730,7 @@ function createGalacticReach(options = {}) {
   }
 
   function performConstructOrder(playerId, coord, kind, card) {
+    if (!tutorialAllows(playerId, 'build', { coord, kind, card })) return false;
     if(state.pendingCombat || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium
       || state.phase!=='operations' || state.activePlayer!==playerId || state.winner!==null
       || !state.players[playerId].hand.some(c=>c.id===card?.id) || ALL_CARDS[card.key]?.order!=='construct')return false;
@@ -1759,6 +1762,7 @@ function createGalacticReach(options = {}) {
   }
 
   function useConstructDraw(playerId, cardId) {
+    if (TUTORIAL && playerId === ME) return false;
     if(!canConstructDraw(playerId,cardId))return false;
     const player=state.players[playerId],card=removeHandCard(player,cardId),before=player.hand.length;
     drawStarterBonus(playerId,card);
@@ -1777,6 +1781,7 @@ function createGalacticReach(options = {}) {
   }
 
   function useOrderDraw(playerId, cardId) {
+    if (TUTORIAL && playerId === ME) return false;
     if(!canOrderDraw(playerId,cardId))return false;
     const player=state.players[playerId],card=removeHandCard(player,cardId),before=player.hand.length;
     drawCards(player,ALL_CARDS[card.key].fallbackDraw);
@@ -1826,6 +1831,7 @@ function createGalacticReach(options = {}) {
   }
 
   function applyColonizeOrder(playerId, coord, card) {
+    if (!tutorialAllows(playerId, 'colonize', { coord, card })) return false;
     if (state.pendingConstruct || !card || !state.players[playerId].hand.some(c=>c.id===card.id)) return false;
     if (!colonizePlanet(playerId,coord,{tag:ALL_CARDS[card.key].tag})) return false;
     removeHandCard(state.players[playerId],card.id,card.key==='colonize'?'trash':'inPlay');
@@ -2174,6 +2180,7 @@ function createGalacticReach(options = {}) {
       &&!state.pendingCombat&&!state.pendingMove&&!state.pendingCombatReport&&!state.pendingRelic&&!state.pendingConstruct&&!state.pendingColonyBuild&&!state.pendingConsortium;
   }
   function endOperationsTurn(playerId) {
+    if (!autoTurn && !tutorialAllows(playerId, 'end-turn')) return false;
     if(!canEndOperationsTurn(playerId))return false;
     const used=operationsUsed(playerId);
     logEvent(`${state.players[playerId].name} ended its Operations turn after ${used===1?'one action':`${used} actions`}.`);
@@ -2275,6 +2282,7 @@ function createGalacticReach(options = {}) {
   }
 
   function passOperations(playerId) {
+    if (!autoTurn && !tutorialAllows(playerId, 'pass')) return false;
     if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== playerId || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium) return false;
     const player = state.players[playerId];
     if (!player || player.passed) return false;
@@ -2328,6 +2336,7 @@ function createGalacticReach(options = {}) {
   }
 
   function convertAllResources() {
+    if (TUTORIAL) return;
     if (!canConvertCards()) return;
     const player = state.players[ME];
     let converted = 0;
@@ -2360,6 +2369,7 @@ function createGalacticReach(options = {}) {
   function starterLevel(card) { return card.level===3?3:card.upgraded?2:1; }
   function upgradePrice(card) { return starterLevel(card)===1?2:3; }
   function playResourceMode(cardId, refresh = true) {
+    if (!tutorialAllows(ME, 'convert', { card: state.players[ME].hand.find(card => card.id === cardId) })) return false;
     const player = state.players[ME];
     if (!canConvertCards()) return false;
     const card = player.hand.find(item => item.id === cardId);
@@ -2380,6 +2390,7 @@ function createGalacticReach(options = {}) {
   }
 
   function playOrder(cardId, mode = null) {
+    if (!tutorialAllows(ME, 'order', { card: state.players[ME].hand.find(card => card.id === cardId), kind: mode })) return;
     const player = state.players[ME];
     if (state.phase === 'buy' && canPlayExchange(ME,cardId)) {
       const exchange=player.hand.find(card=>card.id===cardId);
@@ -2548,6 +2559,7 @@ function createGalacticReach(options = {}) {
     logEvent(`${p.name} acquired ${def.name} with ${ALL_CARDS[p.inPlay[p.inPlay.length-1]?.key]?.name||'a relic'}.`);
   }
   function applyRelicAction(seat,action) {
+    if (TUTORIAL && seat === ME && action.type !== 'relic_cancel') return false;
     const draft=state.pendingRelic;
     const choices=draft?relicDraftActions(seat):relicOperations(seat);
     if(!choices.some(a=>sameRelicCommand(a,action)))return false;
@@ -3069,6 +3081,7 @@ function createGalacticReach(options = {}) {
   }
 
   function resolveHumanSpecial(card, definition, playerId = 0, allocation = null) {
+    if (!tutorialAllows(playerId, 'special', { card, units: allocation })) return false;
     if(definition.relicAbility){if(!headless&&playerId===ME)openRelicChoice(card.id);return false;}
     if (state.pendingCombat) return false;
     const player = state.players[playerId];
@@ -3233,6 +3246,7 @@ function createGalacticReach(options = {}) {
   // combat ships, else the Archaeologist team)
   // at `key` and highlights where they can reach at the slowest chosen unit's speed.
   function prepareHumanMove(key, units = null) {
+    if (!tutorialAllows(ME, 'move-source', { coord: key })) return false;
     if (!operationAllowed(ME,true)||state.pendingCombat) return false;
     const fleet = getFleet(key,ME);
     const moving = moveSelection(fleet,typeof units === 'string' ? {moveGroup:units} : units ? {units} : {});
@@ -3591,6 +3605,7 @@ function createGalacticReach(options = {}) {
   }
 
   function applyCombatAction(seat,action) {
+    if (!tutorialAllows(seat, 'tactic')) return false;
     const match=combatActions(seat).find(legal=>sameRelicCommand(legal,action));
     if (!match) return false;
     const b=state.pendingCombat, side=combatSide(seat);
@@ -3696,6 +3711,7 @@ function createGalacticReach(options = {}) {
     if (state.pendingConstruct || state.pendingCombat || state.pendingMove || state.phase!=='operations' || state.activePlayer!==playerId || overflowPlayer()>=0 || !state.players[playerId].hand.some(c=>c.id===card?.id) || ALL_CARDS[card.key].order!=='move') return false;
     const moving=moveSelection(getFleet(source,playerId),options);
     if (!moving) return false;
+    if (!tutorialAllows(playerId, 'move', { source, coord: destination, card, units: moving })) return false;
     const route=movementRoutes(source,playerId,movementRange(moving,card),avoidsHostile(options.tag)).get(destination);
     if(!route)return false;
     state.pendingMove={playerId,source,destination,cardId:card.id,movementCost:route.cost,portalCrossings:route.portals,message:source===destination?`${state.players[playerId].name} spent Move to stay at ${nameForCoord(source)}${hostileAt(source,playerId)?' and fight again':''}.`:`${state.players[playerId].name} moved ${formatFleet(moving)} from ${nameForCoord(source)} to ${nameForCoord(destination)}${route.portals?' via the corner portal (2 movement to cross)':''}.`};
@@ -3823,6 +3839,7 @@ function createGalacticReach(options = {}) {
   }
 
   function probeRelic(playerId, coord, cardId, dryRun = false) {
+    if (!dryRun && !tutorialAllows(playerId, 'probe', { coord, card: state.players[playerId].hand.find(card => card.id === cardId) })) return false;
     const player=state.players[playerId];
     if (!player?.hand.some(c=>c.id===cardId&&c.key==='probe') || !boardHas(coord) || !getFleet(coord,playerId)?.explorer
       || player.passed || state.phase!=='operations' || state.activePlayer!==playerId || state.winner!==null || state.pendingCombat
@@ -3839,6 +3856,7 @@ function createGalacticReach(options = {}) {
   }
 
   function excavate(playerId, coord, cardId, relicId, dryRun = false) {
+    if (!dryRun && !tutorialAllows(playerId, 'excavate', { coord, card: state.players[playerId].hand.find(card => card.id === cardId) })) return false;
     const player=state.players[playerId], planet=state.planets[coord];
     const card=player?.hand.find(item=>item.id===cardId && ['probe','excavate'].includes(item.key));
     const index=state.relicRow.findIndex(item=>item.id===relicId);
@@ -4864,6 +4882,7 @@ function createGalacticReach(options = {}) {
   }
 
   function buyCard(playerId, source, indexOrKey) {
+    if (!tutorialAllows(playerId, 'buy', { kind: source === 'market' ? state.market[indexOrKey]?.key : indexOrKey })) return false;
     const player = state.players[playerId];
     // 31.36: basic cards are not sold. Besides the market, the Upgrades tray sells Capacity Modules.
     if (source === 'capacity') return indexOrKey === 'capacityModule' && buyCapacity(playerId);
@@ -4896,6 +4915,7 @@ function createGalacticReach(options = {}) {
   }
 
   function useBuyEffect(cardId, playerId = 0) {
+    if (TUTORIAL && playerId === ME) return false;
     const player = state.players[playerId];
     const card = player.hand.find(c=>c.id===cardId);
     const definition = card && ALL_CARDS[card.key];
@@ -4919,6 +4939,7 @@ function createGalacticReach(options = {}) {
     return TRASH_PILES.flatMap(pile => player[pile].filter(card => trashEligible(player, card, pile)));
   }
   function decommission(playerId, cardId, resource) {
+    if (TUTORIAL && playerId === ME) return false;
     const player = state.players[playerId];
     if (!player || overflowPlayer() >= 0 || !RESOURCES.includes(resource) || state.phase !== 'buy' || state.activePlayer !== playerId || player.resources[resource] < 3) return false;
     const pile = TRASH_PILES.find(name => player[name].some(card => card.id === cardId && trashEligible(player, card, name)));
@@ -4936,6 +4957,7 @@ function createGalacticReach(options = {}) {
     if(!canManageResources(playerId)||state.activePlayer!==playerId||state.phase!=='buy'||!RESOURCES.includes(resource))return false;
     const card=[...player.hand,...player.discard,...player.inPlay].find(c=>c.id===cardId);
     if(!card?.starter||!['move','construct'].includes(card.key)||starterLevel(card)>=3||player.resources[resource]<upgradePrice(card))return false;
+    if (!tutorialAllows(playerId, 'upgrade', { card, kind: card.key })) return false;
     const price=upgradePrice(card),level=starterLevel(card)+1;
     player.resources[resource]-=price;card.upgraded=true;card.level=level;
     logEvent(`${player.name} upgraded ${ALL_CARDS[card.key].name} to level ${level===3?'III':'II'} for ${price} ${RESOURCE_NAMES[resource]}.`);
@@ -4995,6 +5017,7 @@ function createGalacticReach(options = {}) {
   }
 
   function finishHumanBuy() {
+    if (!tutorialAllows(ME, 'finish-buy')) return;
     if (state.phase !== 'buy' || state.activePlayer !== ME || overflowPlayer() >= 0) return;
     completeHumanTurn();
     nextBuyPlayer();
@@ -5113,6 +5136,7 @@ function createGalacticReach(options = {}) {
   }
 
   function discardResources(playerId, resource, amount) {
+    if (TUTORIAL && playerId === ME) return false;
     if (state.activePlayer!==playerId || !canManageResources(playerId) || !RESOURCES.includes(resource) || !Number.isInteger(amount) || amount < 1) return false;
     const player = state.players[playerId];
     if (amount > player.resources[resource]) return false;
@@ -5131,6 +5155,7 @@ function createGalacticReach(options = {}) {
   }
 
   function bankTrade(playerId, giveType, getType) {
+    if (TUTORIAL && playerId === ME) return false;
     if (!canBankTrade(playerId, giveType, getType)) return false;
     const player = state.players[playerId];
     // Each resource has its own limit; this gain may need an overflow choice.
@@ -5154,6 +5179,7 @@ function createGalacticReach(options = {}) {
   }
 
   function offerTrade(playerId, terms) {
+    if (TUTORIAL && playerId === ME) return false;
     if (!canOfferTrade(playerId,terms)) return false;
     const offer = {id:state.nextTradeOfferId++,from:playerId,round:state.round,status:'open',
       giveType:terms.giveType,giveAmount:terms.giveAmount,getType:terms.getType,getAmount:terms.getAmount,
@@ -5183,6 +5209,7 @@ function createGalacticReach(options = {}) {
   }
 
   function respondTrade(playerId, id, response) {
+    if (TUTORIAL && playerId === ME) return false;
     const offer=state.tradeOffers.find(o=>o.id===id);
     if (!tradeResponseAllowed(playerId,offer) || !['accept','reject'].includes(response)) return false;
     if (response==='accept') {
@@ -5205,6 +5232,7 @@ function createGalacticReach(options = {}) {
   }
 
   function cancelTrade(playerId, id) {
+    if (TUTORIAL && playerId === ME) return false;
     if (state.pendingCombat) return false;
     const offer=state.tradeOffers.find(o=>o.id===id);
     if (state.pendingConsortium || !offer || offer.from!==playerId || offer.status!=='open' || state.activePlayer!==playerId || state.phase!=='operations') return false;
@@ -6092,7 +6120,7 @@ function createGalacticReach(options = {}) {
       if (state.actionMode==='move' && state.moveSource===key) {
         const picker=moveUnitPicker(key);
         if (picker) actions.appendChild(picker);
-        actions.appendChild(actionButton(hostileAt(key,ME)?'Fight again here · use Move':'Stay here · use Move',()=>humanSelectHex(key),state.reachable.includes(key)));
+        if (hostileAt(key,ME)) actions.appendChild(actionButton('Fight again here · use Move',()=>humanSelectHex(key),state.reachable.includes(key)));
         if (exit&&state.reachable.includes(exit)) actions.appendChild(actionButton('Cross portal · 2 movement',()=>{
           humanSelectHex(exit);
           $(`.hex[data-coord="${exit}"]`)?.scrollIntoView?.({block:'center',inline:'center'});
@@ -6572,6 +6600,7 @@ function createGalacticReach(options = {}) {
     return `<button class="game-card upgrade-offer capacity-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-type">${left} left</span><span class="card-name">${def.name}</span><span class="card-effect">${iconText('Play in Operations: split 4 points among your resource limits, then store this card.')}</span><span class="card-footer"><small>${stored} stored</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${cost.matter}</strong>${RESOURCES.map(resource => `<span class="pay-chip ${me.resources[resource]>=cost[resource]?'can':'cannot'}">${resourceDot(resource)}</span>`).join('')}</span><span class="sr-only">${cost.matter} of each resource</span></span></button>`;
   }
   function openUpgradeChoice(key, pay, level = 2) {
+    if (!tutorialAllows(ME, 'upgrade', { kind: key }) || (TUTORIAL && level !== 2)) return;
     upgradeChoiceKey=key;upgradeChoiceLevel=level;
     const me=state.players[ME], select=$('#upgrade-resource');
     $('#upgrade-pile').value='';
@@ -6892,7 +6921,9 @@ function createGalacticReach(options = {}) {
     }
     RESOURCES.forEach(r=>{$(`#storage-limit-${r}`).textContent=`Current ${resourceLimits(ME)[r]} → ${resourceLimits(ME)[r]+(Number.isInteger(allocation[r])&&allocation[r]>=0?allocation[r]:0)}`;});
     $('#storage-allocation-status').textContent=`${Number.isFinite(total)?total:0} of ${storageAllocationDraft.points} points assigned`;
-    $('#storage-allocation-confirm').disabled=!validCapacityAllocation(ME,allocation,storageAllocationDraft.points);
+    const data = storageAllocationDraft.tutorialData;
+    $('#storage-allocation-confirm').disabled = !validCapacityAllocation(ME, allocation, storageAllocationDraft.points)
+      || (data != null && allocation.data !== data);
   }
 
   function openStorageAllocation(cardId = null) {
@@ -6919,13 +6950,15 @@ function createGalacticReach(options = {}) {
       updateStorageAllocation();$('#storage-allocation-dialog').showModal();return true;
     }
     storageAllocationDraft={cardId,points:capacityPoints(ME,cradle?RELIC_STORAGE_POINTS:definition.effect.allocate)};
+    if (TUTORIAL && card.key === 'capacityModule') storageAllocationDraft.tutorialData = Math.min(4, MAX_RESOURCE_LIMIT - resourceLimits(ME).data);
     $('#storage-allocation-title').textContent='Allocate capacity';
     $('#storage-allocation-help').textContent=`Assign all ${storageAllocationDraft.points} points. Each point raises one chosen resource limit by 1. You may put several points into the same resource.`;
     $('#storage-allocation-cost').innerHTML=cradle?'Cradle of Lost Suns · no resource payment. Gain 2 Life and draw one card after confirming.':'Capacity Module · uses your Operations action. After confirming, the card goes to your Storage pile.';
     $('#storage-allocation-confirm').textContent=cradle?'Play relic and add capacity':'Play Capacity Module';
     $('#storage-allocation-options').innerHTML=RESOURCES.map(r=>`<label class="storage-allocation-option" for="storage-points-${r}">${resourceDot(r)}<span>${RESOURCE_NAMES[r]}<small id="storage-limit-${r}"></small></span><input id="storage-points-${r}" aria-label="${RESOURCE_NAMES[r]} capacity points" aria-describedby="storage-limit-${r}" type="number" min="0" max="${Math.min(storageAllocationDraft.points,Math.max(0,MAX_RESOURCE_LIMIT-resourceLimits(ME)[r]))}" step="1" value="0" required></label>`).join('');
-    const initial=capacityAllocations(ME,storageAllocationDraft.points).find(a=>RESOURCES.every(r=>a[r]===1))||capacityAllocations(ME,storageAllocationDraft.points)[0];
-    RESOURCES.forEach(r=>{const input=$(`#storage-points-${r}`);input.value=String(initial[r]);input.addEventListener('input',updateStorageAllocation);});
+    const options = capacityAllocations(ME, storageAllocationDraft.points);
+    const initial = storageAllocationDraft.tutorialData != null ? {} : options.find(allocation => RESOURCES.every(resource => allocation[resource] === 1)) || options[0];
+    RESOURCES.forEach(r=>{const input=$(`#storage-points-${r}`);input.value=String(initial[r] ?? 0);input.addEventListener('input',updateStorageAllocation);});
     updateStorageAllocation();$('#storage-allocation-dialog').showModal();return true;
   }
 
@@ -6972,7 +7005,10 @@ function createGalacticReach(options = {}) {
     if (headless || replayMode || !state.pendingCombatReport || state.pendingCombat || overflowPlayer()>=0) return;
     const report=state.pendingCombatReport;
     displayingCombatReport=true;
-    showMessage('COMBAT REPORT',nameForCoord(report.coord),[...report.summary,report.outcome].join('\n\n'));
+    const title = report.prestigeWinner === ME ? `You won the battle · +${COMBAT_VICTORY_PRESTIGE} Prestige`
+      : Number.isInteger(report.prestigeWinner) ? `${state.players[report.prestigeWinner].name} won the battle`
+      : 'Battle ended';
+    showMessage(`COMBAT REPORT · ${nameForCoord(report.coord)}`, title, [report.outcome, ...report.summary].join('\n\n'));
   }
 
   function acknowledgeCombatReport() {
@@ -7066,7 +7102,7 @@ function createGalacticReach(options = {}) {
     $$('[data-combat-inspect]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.inspect=button.dataset.combatInspect;renderCombat();$(`[data-combat-inspect="${combatTableUi.inspect}"]`)?.focus();}));
     $$('[data-combat-action]').forEach(button=>button.addEventListener('click',()=>{
       const action=actions[Number(button.dataset.combatAction)];
-      if(action) {button.disabled=true;applyCombatAction(ME,action);}
+      if(action && tutorialAllows(ME, 'tactic')) {button.disabled=true;applyCombatAction(ME,action);}
     }));
     // The Sector Scan that started the move must not lie over the battle's tactics.
     if (!dialog.open) { if ($('#sector-popover')?.matches?.(':popover-open')) $('#sector-popover').hidePopover(); dialog.showModal(); }
@@ -7121,6 +7157,12 @@ function createGalacticReach(options = {}) {
   // Guidance (guide.js) is presentation only: it reads the table through these questions,
   // the same ones the hand, Sector Scan and market ask, and never changes the game. Only the
   // Learn to play walkthrough may stage a lesson's position, under its own save keys.
+  function tutorialAllows(playerId, type, details) {
+    if (!TUTORIAL || playerId !== ME || headless || globalThis.galacticReachTutorial?.allows(state, type, details)) return true;
+    toast('Follow the current tutorial instruction, or choose Back or Skip lesson.');
+    return false;
+  }
+
   let guidePortCache = null;
   function guidePort() {
     if (guidePortCache) return guidePortCache;
@@ -7132,7 +7174,7 @@ function createGalacticReach(options = {}) {
       canAfford: cost => canAfford(me(), cost), purchaseCost: key => purchaseCost(me(), key),
       canConvertCards, canConvertCard, canBuyCapacity: () => canBuyCapacity(ME), capacityCost: () => storageUpgradeCost(ME),
       starterLevel, upgradePrice, canBankTrade: (give, get) => canBankTrade(ME, give, get), overflow: () => overflowPlayer(),
-      limits: () => resourceLimits(ME), maxLimit: MAX_RESOURCE_LIMIT, prestige: id => calculatePrestige(id), victoryTarget, trashEligible: () => trashEligibleCards(me()),
+      limits: () => resourceLimits(ME), maxLimit: MAX_RESOURCE_LIMIT, prestige: id => calculatePrestige(id), prestigeBreakdown, victoryTarget, trashEligible: () => trashEligibleCards(me()),
       relicKnown: cluster => relicKnown(cluster, ME), clusterKnown: cluster => clusterKnown(cluster, ME), canConstructDraw: card => canConstructDraw(ME, card),
       captureCheckpoint: TUTORIAL ? () => {
         captureTutorialRuntime();
@@ -8303,7 +8345,7 @@ function createGalacticReach(options = {}) {
       }
       if(!validCapacityAllocation(ME,allocation,storageAllocationDraft.points)||!canManageResources(ME))return;
       const card=state.players[ME].hand.find(c=>c.id===storageAllocationDraft.cardId);
-      if(!card)return;
+      if(!card || !tutorialAllows(ME, 'special', { card, units: allocation }))return;
       storageAllocationDraft=null;$('#storage-allocation-dialog').close();
       resolveHumanSpecial(card,ALL_CARDS[card.key],ME,allocation);
     });

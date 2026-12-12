@@ -280,6 +280,11 @@
     `[data-buy-market="${state.market.findIndex(card => card.key === key)}"]:not([disabled])`
   );
 
+  const codex = state => globalThis.galacticReachGuide.firstShown(
+    `[data-buy-market="${state.market.findIndex(card => card.key === 'ascendancyCodex')}"]`
+  );
+  const marketHandle = () => globalThis.galacticReachGuide.firstShown('#market-handle', '.console-tab[data-tab="market"]', '[data-drawer="supply"][data-supply="market"]');
+
   const archivesReady = state => {
     const player = me(state);
     return Boolean(handHas(state, 'livingArchives')) && (player.deck.some(card => card.key === 'probe') ||
@@ -295,7 +300,7 @@
     if (source === 'archives' && step === 'settler-archives') wanted = ['move', 'move'];
     if (source === 'round') {
       if (state.round === 1) wanted = ['livingArchives', 'construct', 'construct', 'move', 'move'];
-      else if (['finish-buy', 'play-module'].includes(step)) wanted = ['capacityModule', 'construct', 'move'];
+      else if (['finish-buy', 'codex-market', 'codex-price', 'play-module'].includes(step)) wanted = ['capacityModule', 'construct', 'move'];
       else if (step === 'draw-probe' && allCards(player).some(card => card.key === 'livingArchives')) {
         wanted = ['livingArchives', 'move'];
         afterDraw = 'probe';
@@ -389,7 +394,7 @@
         text: () => 'Buy a Capacity Module for one of each resource. Once you draw and play it, you can split four storage points among your resource limits.',
         show: () => ({ spotlight: [$('[data-capacity-offer]')] }) },
       { id: 'buy-overview-trash', title: 'The Trash pile', rule: 'buy', buy: true, info: true,
-        text: () => 'The Trash pile is optional. Pay 3 of the same resource to permanently remove an eligible card from your hand, discard, or In play. The card must have been in one of those piles when Buy began. This can help you draw your stronger cards more often.',
+        text: () => 'Pay 3 of the same resource to permanently remove an eligible card from your hand, discard, or In play. The card must have been in one of those piles when Buy began. This can help you draw your stronger cards more often.',
         show: () => ({ spotlight: [$('[data-trash-pile]') || $('#open-trash')] }) },
       { id: 'first-archives', title: 'Buy Living Archives', rule: 'buy', buy: true,
         prepare: s => {
@@ -483,7 +488,7 @@
     ] },
     { id: 'movement', title: 'Archaeologists', steps: [
       commission('explorer', 'explorer', 'Archaeologist'),
-      { id: 'move-explorer', title: 'Archaeologists fly alone', rule: 'movement', movement: true, aimAt: state => state.moveSource ? null : unitsAt(state, 'explorer')[0], moves: 'explorer',
+      { id: 'move-explorer', title: 'Archaeologists fly alone', rule: 'movement', movement: true, aimAt: state => state.moveSource ? state.reachable?.find(coord => coord !== state.moveSource) : unitsAt(state, 'explorer')[0], moves: 'explorer',
         start: state => ({ explorers: unitsAt(state, 'explorer').join('|') }),
         text: state => handHas(state, 'move') ? 'Drag a Move card onto the Archaeologist. Archaeologists travel separately and can fly up to 3 hexes.' : drawNextRound(state),
         show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist' }] }),
@@ -509,7 +514,11 @@
         text: () => 'Excavating a relic gives you a powerful card that goes into your discard pile and becomes part of your deck. First, move your Archaeologist to the marked relic hex.',
         show: (state, port) => ({ spotlight: [hexAt(knownRelic(state, port))] }),
         marks: (state, port) => [hexAt(knownRelic(state, port))] },
-      { id: 'reach-relic', title: 'Fly to the relic', rule: 'excavation', movement: true, aimAt: (state, port) => state.moveSource ? knownRelic(state, port) : unitsAt(state, 'explorer')[0],
+      { id: 'reach-relic', title: 'Fly to the relic', rule: 'excavation', movement: true, aimAt: (state, port) => {
+          if (!state.moveSource) return unitsAt(state, 'explorer')[0];
+          const relic = knownRelic(state, port);
+          return relic && [...(state.reachable || [])].sort((a, b) => distance(a, relic) - distance(b, relic))[0];
+        },
         text: state => handHas(state, 'move') ? 'Fly your Archaeologist onto the ◈ with a Move card. Far away? Get close, then use another.' : drawNextRound(state),
         show: (state, port) => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(knownRelic(state, port)), label: '◈ the relic' }] }),
         anchor: (state, port) => (myOps(state) ? hand('move')(state) : null) || passForDraw(state),
@@ -573,10 +582,18 @@
         text: state => myBuy(state) ? 'Buy a Capacity Module. It will enter your deck.' : 'Choose Pass & buy to buy a Capacity Module.',
         anchor: state => myBuy(state) ? $('[data-capacity-offer]') : passForDraw(state),
         done: state => modules(me(state)) > 0 || (me(state).storage || []).length > 0 },
+      { id: 'codex-market', title: 'Open the Market', rule: 'market-tiers', wait: state => !myOps(state),
+        prepare: s => { showcaseMarketCard(s, 'ascendancyCodex'); return 'Tutorial setup: Ascendancy Codex is in the Expensive row.'; },
+        text: () => 'Open the Market to see which card you’re saving Data for.',
+        anchor: marketHandle, done: state => Boolean(codex(state)) },
+      { id: 'codex-price', title: 'Save for Ascendancy Codex', rule: 'storage-allocation', info: true,
+        text: () => 'Ascendancy Codex is in the Expensive row. Each time you play it, gain 2 permanent Prestige and draw a card. It costs 2 Energy, 4 Life and 8 Data. Raise your Data limit to 8 now so you can store enough Data to buy it later.',
+        show: state => ({ spotlight: [codex(state), matRow('data'), $('.market-tier-labels > span:first-child')] }),
+        marks: state => [codex(state)] },
       { id: 'play-module', title: 'Raise your limits', rule: 'storage-allocation', orderCorner: '[data-order-card]', wait: state => !myOps(state),
-        dialogs: { '#storage-allocation-dialog': { text: 'Split 4 points among your resource limits. If fewer points fit, assign what you can. Then choose Play Capacity Module.',
-          anchor: () => $('#storage-allocation-confirm'), marks: () => [$('#storage-allocation-options')] } },
-        text: state => handHas(state, 'capacityModule') ? 'Choose Use order on your Capacity Module. The card will go into your Storage pile.' : drawNextRound(state),
+        dialogs: { '#storage-allocation-dialog': { text: 'Put all 4 points into Data to raise its limit from 4 to 8. Then choose Play Capacity Module.',
+          anchor: () => $('#storage-allocation-confirm:not([disabled])') || $('#storage-points-data'), marks: () => [$('#storage-points-data')] } },
+        text: state => handHas(state, 'capacityModule') ? 'Choose Use order on your Capacity Module. It will go into your Storage pile after you raise your Data limit.' : drawNextRound(state),
         show: state => ({ callouts: [{ el: hand('capacityModule')(state), label: 'Capacity Module' }, { el: $('#storage-pile'), label: 'It ends up here', side: 'left' }] }),
         anchor: state => hand('capacityModule')(state) || passForDraw(state), done: state => (me(state).storage || []).length > 0 },
     ] },
@@ -613,7 +630,7 @@
         anchor: () => battleControl().lit[0] || null, lit: () => battleControl().lit.slice(1),
         marks: () => [$('#combat-history summary')],
         done: state => !state.pendingCombat },
-      { id: 'report', title: 'Victory', rule: 'combat', dialog: '#message-dialog',
+      { id: 'report', title: state => state.lastCombat?.prestigeWinner === 0 ? 'You won the battle' : 'Battle result', rule: 'combat', dialog: '#message-dialog',
         start: state => ({ wins: me(state).combatVictories || 0 }),
         text: state => state.lastCombat?.prestigeWinner === 0
           ? 'You destroyed the enemy Fleet and gained 1 Prestige. Choose Continue.'
@@ -623,7 +640,12 @@
     ] },
     { id: 'victory', title: 'Winning', steps: [
       { id: 'final-track', title: 'How to win', rule: 'victory', info: true,
-        text: (state, port) => `You have ${port.prestige(0)}★. When a round ends with anyone at ${port.victoryTarget()}★ or more, the highest score wins.`,
+        text: (state, port) => {
+          const score = port.prestigeBreakdown(0);
+          const sources = [[score.colonies, 'your Colonies'], [score.relics, 'your relic'], [score.combat, 'your victory'], [score.cards, 'your cards']]
+            .filter(([points]) => points).map(([points, source]) => `${points} from ${source}`);
+          return `You have ${score.total} Prestige${sources.length ? `: ${new Intl.ListFormat('en').format(sources)}` : ''}. When a round ends with anyone at ${port.victoryTarget()} Prestige or more, the highest score wins.`;
+        },
         show: () => ({ spotlight: [$('#prestige-track')] }),
         anchor: () => $('[data-score-player="0"]') },
     ] },
@@ -874,6 +896,62 @@
     else if (action === 'restart') { clearTutorial(); location.reload(); }
   }
 
+  // Guard committed actions, so dragging a card and using the Sector Scan follow the same lesson.
+  const buildLessons = {
+    'harvester-aim': ['harvester', state => productionSite(state, 'data')],
+    'harvester-build': ['harvester', state => productionSite(state, 'data')],
+    'harvester-aim-life': ['harvester', state => productionSite(state, 'biomass')],
+    'harvester-build-life': ['harvester', state => productionSite(state, 'biomass')],
+    'shipyard-aim': ['starbase', shipyardSite], 'shipyard-build': ['starbase', shipyardSite],
+    settler: ['settler', yard], 'colony-settler': ['settler', yard], explorer: ['explorer', yard],
+    'relic-archaeologist': ['explorer', yard], 'combat-fleet': ['fleet', yard], 'combat-second-fleet': ['fleet', yard],
+  };
+  const buys = { 'first-archives': 'livingArchives', 'buy-card': 'clearingHouse', capacity: 'capacityModule', 'capacity-recovery': 'capacityModule' };
+
+  function allows(state, type, { card, kind, source, coord, units } = {}) {
+    const step = STEPS[progress.step];
+    if (!step || step.info || progress.view !== progress.step) return false;
+    const { id } = step;
+    const build = buildLessons[id];
+    const unit = step.moves || (id === 'attack' ? 'fleet' : null);
+    const ordered = build ? 'construct' : unit ? 'move' : id === 'colonize' ? 'colonize'
+      : ['probe', 'excavate', 'choose-relic'].includes(id) ? 'probe'
+      : id === 'settler-archives' || id === 'draw-probe' && archivesReady(state) ? 'livingArchives'
+      : id === 'play-module' ? 'capacityModule' : null;
+    if (type === 'finish-buy') return !step.buy || ['buy-empty', 'finish-buy', 'colonize-draw', 'draw-probe'].includes(id);
+    if (type === 'end-turn') return Boolean(unit);
+    if (type === 'pass') return ['pass-buy', 'colonize-draw'].includes(id) || id === 'draw-probe' && !archivesReady(state)
+      || id === 'buy-card' || id === 'capacity-recovery' || Boolean(ordered && !handHas(state, ordered) && !id.startsWith('harvester') && !id.startsWith('shipyard'));
+    if (type === 'convert') {
+      if (id === 'convert-rest') return Boolean(card && worthConverting(state, port).some(item => item.id === card.id));
+      return card?.key === ({ 'first-construct': 'move', 'convert-second-move': 'move', 'convert-construct': 'construct' })[id] && Boolean(card);
+    }
+    if (type === 'buy') return kind === buys[id];
+    if (type === 'upgrade') return id === 'upgrade' && kind === 'move' && (!card || !card.upgraded);
+    if (type === 'tactic') return id === 'tactics';
+    if (type === 'order' || type === 'special') {
+      if (!card || card.key !== ordered) return false;
+      if (card.key === 'probe' && (kind === 'excavate') !== (id !== 'probe')) return false;
+      if (type === 'special' && card.key === 'capacityModule' && units) {
+        const data = Math.min(4, port.maxLimit - port.limits().data);
+        return units.data === data;
+      }
+      return true;
+    }
+    if (type === 'build') return Boolean(build && kind === build[0] && coord === build[1](state) && card?.key === 'construct');
+    if (type === 'colonize') return id === 'colonize' && coord === targetWorld(state)?.center && card?.key === 'colonize';
+    if (type === 'probe') return id === 'probe' && unitsAt(state, 'explorer').includes(coord) && card?.key === 'probe';
+    if (type === 'excavate') return ['excavate', 'choose-relic'].includes(id) && coord === knownRelic(state, port) && card?.key === 'probe';
+    if (type === 'move-source') return Boolean(unit && unitsAt(state, unit).includes(coord));
+    if (type === 'move') {
+      if (!unit || !unitsAt(state, unit).includes(source) || source === coord || card?.key !== 'move' || !units?.[unit]) return false;
+      if (id === 'attack') return units.fleet === 2 && coord === unitsAt(state, 'fleet', 1)[0];
+      const target = unit === 'settler' ? targetWorld(state)?.center : id === 'reach-relic' ? knownRelic(state, port) : null;
+      return !target || distance(coord, target) < distance(source, target);
+    }
+    return false;
+  }
+
   function init() {
     document.body.classList.add('tutorial-mode');
     const newGame = $('#new-game-button');
@@ -890,6 +968,6 @@
       tutorial: true, tutorialRules: RULES, tutorialRandom: seeded(SEED), tutorialArrangeDraw: arrangeDraw,
       clockNow: () => 0, lineup: [1, 2, 3], victoryTarget: 30
     }),
-    tip, coachAction, progress: () => ({ ...progress })
+    tip, coachAction, allows, progress: () => ({ ...progress })
   };
 })();
