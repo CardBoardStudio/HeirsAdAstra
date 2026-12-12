@@ -164,6 +164,7 @@
   const autoPassNotice = () => [$('#market-notice'), $('#turn-notice'), ...$$('#game-log .log-entry')].find(el => seen(el) && /no cards left/i.test(el.textContent)) || null;
   // Only an open Sector Scan offers a choice (a closed one keeps its last buttons in the page).
   const scanButton = pattern => () => (scanOpen() && $$('#sector-popover button').find(b => !b.disabled && pattern.test(b.textContent.trim()))) || null;
+  const scanBuildOrder = () => scanOpen() ? $('#sector-popover [data-scan-order-card][aria-label^="Build"]:not([disabled])') : null;
   const hexAt = coord => coord && globalThis.galacticReachGuide.hex(coord);
   // The battle window's next control for you, in the order you use them: Stay and fight, then a
   // tactic (each one you may pick), then Commit.
@@ -224,7 +225,7 @@
         needsEnsure: (state, port) => myOps(state) && !built(state) && (!handHas(state, 'construct') || !port.canAfford(port.structures.harvester.cost)),
         text: () => clickHex ? `Click the ringed ${name} hex to open its build options. You can use Construct directly from this menu.` : `Hover over Construct, then drag it onto the ringed ${name} hex.`,
         show: state => ({ spotlight: [hand('construct')(state), hexAt(site(state)), $('#resource-grid')], ghost: clickHex ? null : { from: hand('construct')(state), to: hexAt(site(state)) }, callouts: [{ el: hexAt(site(state)), label: `+2 ${name} every round` }, { el: $('#resource-grid'), label: 'Costs 1 Matter, 1 Energy, 1 Data', side: 'left' }] }),
-        anchor: state => clickHex ? scanButton(/^Build(?: \/ commission)?$/)() || hexAt(site(state)) : hand('construct')(state), marks: state => [hexAt(site(state))],
+        anchor: state => clickHex ? scanBuildOrder() || hexAt(site(state)) : hand('construct')(state), marks: state => [hexAt(site(state))],
         done: state => built(state) || choosing() },
       { id: `harvester-build${suffix}`, title: 'Build a Harvester', rule: 'building',
         fallback: state => !built(state) && !choosing(),
@@ -236,19 +237,20 @@
 
   function commission(id, type, name) {
     const button = scanButton(new RegExp(name));
+    const unit = type === 'explorer' ? 'an Archaeologist' : `a ${name}`;
     const done = state => unitCount(state, type) > 0;
     return {
-      id, title: `Commission a ${name}`, rule: 'building', aimAt: yard,
+      id, title: `Commission ${unit}`, rule: 'building', aimAt: yard,
       needsEnsure: (state, port) => myOps(state) && (!yard(state) || !handHas(state, 'construct') || !port.canAfford(port.ships[type].cost)),
       ensure: s => {
         const suppliedYard = !yard(s.state);
         if (suppliedYard) ensureShipyard(s);
         ensureHand(s, ['construct']);
         ensureResources(s, s.SHIP_STATS[type].cost);
-        return `Supplied: ${suppliedYard ? 'a Shipyard, ' : ''}a Construct and the price of a ${name}.`;
+        return `Supplied: ${suppliedYard ? 'a Shipyard, ' : ''}a Construct and the price of ${unit}.`;
       },
       text: () => `Click the Shipyard hex and choose ${name} under Commission. This uses one Construct from your hand.`,
-      anchor: state => button() || scanButton(/^Build/)() || hexAt(yard(state)),
+      anchor: state => button() || scanBuildOrder() || hexAt(yard(state)),
       done,
     };
   }
