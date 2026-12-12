@@ -208,7 +208,7 @@ body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]
 /* The row label stays beside its cards on both table orientations. */
 @media (min-width: 600px) and (min-height: 600px) {
   :root.market-drawer.market-full .market-cards:has(.market-tier-label) {
-    grid-template-columns: calc(var(--tier-w, 124px) - 8px) minmax(0, 1fr);
+    grid-template-columns: calc(var(--tier-w, 144px) - 8px) minmax(0, 1fr);
     column-gap: 8px;
   }
   :root.market-drawer.market-full .market-cards:has(.market-tier-label) #market-row { grid-column: 2; grid-row: 1; }

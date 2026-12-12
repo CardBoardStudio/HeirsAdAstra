@@ -3705,13 +3705,14 @@ body.background-stars :is(.gr-coach-eyebrow, .gr-coach-rule) { color: #b0cfff; }
   justify-content: center;
   gap: 4px;
   min-width: 0;
+  font-family: ui-sans-serif, system-ui, sans-serif;
   line-height: 1.2;
   color: var(--text);
 }
 .market-tier-title { font-size: 16px; font-weight: 750; }
-.market-tier-tagline { font-size: 12px; color: var(--muted); }
+.market-tier-tagline { max-width: 138px; font-size: 12px; color: var(--muted); }
 :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) {
-  grid-template-columns: 128px repeat(3, minmax(0, 1fr)) !important;
+  grid-template-columns: minmax(128px, max-content) repeat(3, minmax(0, 1fr)) !important;
 }
 :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) > .game-card {
   grid-column: var(--tier-column) !important;
@@ -3722,7 +3723,7 @@ body.background-stars :is(.gr-coach-eyebrow, .gr-coach-rule) { color: #b0cfff; }
   .market-tier-title { font-size: 13px; }
   .market-tier-tagline { font-size: 11px; }
   :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) {
-    grid-template-columns: 100px repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: 110px repeat(2, minmax(0, 1fr)) !important;
   }
   :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) > .game-card {
     grid-column: var(--tier-phone-column) !important;

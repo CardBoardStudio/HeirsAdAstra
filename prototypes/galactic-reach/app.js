@@ -7929,7 +7929,7 @@ function createGalacticReach(options = {}) {
   // The sheet is just as wide as its cards (--sheet-w), at the table's right edge, so the cards
   // use all of it. Notes can use the clear strip beside the lower left column.
   // The sheet's label column includes the gap between each label and its cards.
-  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 136;
+  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 160;
   function fitMarketSheet(tableW, height) {
     const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
     const left = parseFloat(style.getPropertyValue('--left-w')) || 250, side = parseFloat(style.paddingRight) || 16, gapX = parseFloat(style.columnGap) || 14;

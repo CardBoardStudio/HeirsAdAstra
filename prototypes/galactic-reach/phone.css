@@ -200,7 +200,7 @@
   :root body.phone-buy[data-drawer="supply"] :is(.market-cards, .relic-row) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* Leave a label gutter and keep both lines of cards with their tier in the scrollable market. */
   :root body:not(.background-stars)[data-drawer="supply"] .market-cards:has(.market-tier-label) {
-    grid-template-columns: 96px repeat(2, minmax(0, 1fr));
+    grid-template-columns: 108px repeat(2, minmax(0, 1fr));
   }
   :root body:not(.background-stars)[data-drawer="supply"] .market-tier-labels { display: contents; }
   :root body:not(.background-stars)[data-drawer="supply"] .market-tier-label {
@@ -215,7 +215,7 @@
   }
   @media (min-width: 730px) {
     :root body:not(.background-stars).phone-buy[data-drawer="supply"] .market-cards:has(.market-tier-label) {
-      grid-template-columns: 96px repeat(3, minmax(0, 1fr));
+      grid-template-columns: 108px repeat(3, minmax(0, 1fr));
     }
     :root body:not(.background-stars).phone-buy[data-drawer="supply"] .market-tier-label { grid-row: var(--tier-row); }
     :root body:not(.background-stars).phone-buy[data-drawer="supply"] #market-row > [data-market-tier] {
