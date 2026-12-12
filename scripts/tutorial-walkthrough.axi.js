@@ -29,6 +29,7 @@ const read = () => page.eval(() => {
   return {
     ships, settlerAtCenter, fleetCount, enemyFleets, prestigeWinner: save?.lastCombat?.prestigeWinner, round: save?.round,
     hand: save?.players[0].hand.map(card => card.key), discard: save?.players[0].discard.map(card => card.key),
+    energy: save?.players[0].resources.energy, runtime: save?.tutorialRuntime,
     played: save?.players[0].inPlay.map(card => card.key),
     allCards: ['deck', 'discard', 'hand', 'inPlay'].flatMap(pile => save?.players[0][pile].map(card => card.key) || []),
     combatCoachOnLeft: dialog?.id === 'combat-dialog' && coach?.getBoundingClientRect().right < dialog.getBoundingClientRect().left,
@@ -90,7 +91,7 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat', 'bank-trade']) {
+for (const id of ['briefing', 'track', 'rival-colonies', 'action-turns', 'mat']) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
     return { id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
@@ -110,12 +111,27 @@ const opening = await page.eval(() => ({
 }));
 if (opening.step !== 'first-construct' || opening.cue !== 'move' || opening.count !== 1 || opening.hidden || opening.otherAnimations.some(a => a !== 'none')) throw new Error(`Opening cue regression: ${q(opening)}`);
 log('PASS opening: only the Move to convert is cued; instructions are visible');
+const beforeConversion = await read();
+let rewoundConversion = false, rewoundColony = false;
 let last = -1, lastPosition = '', stuck = 0;
 let finished = false, sawFirstColony = false, sawColonizeDraw = false, sawProbeDraw = false;
 let openedYard = false, sawVoyageDraw = false, defeatedFleet = false;
 for (let i = 0; i < 400; i++) {
   const s = await read();
   if (s.id === 'finished') { log(`PASS tutorial finished: ${s.total} steps`); finished = true; break; }
+  if (s.id === 'convert-second-move' && !rewoundConversion) {
+    await page.click('#gr-coach [data-coach="back"]');
+    await sleep(650);
+    await page.open(url);
+    await sleep(650);
+    const restored = await read();
+    if (restored.id !== 'first-construct' || restored.energy !== beforeConversion.energy ||
+        q(restored.hand) !== q(beforeConversion.hand) || q(restored.runtime) !== q(beforeConversion.runtime))
+      throw new Error(`Back did not restore the starting conversion, including after a reload: ${q(restored)}`);
+    rewoundConversion = true;
+    log('PASS Back restores the hand, Energy and practice RNG, including after reload');
+    continue;
+  }
   if (s.id === 'settler-site' && !s.scan && s.target?.coord) openedYard = true;
   if (s.id === 'enemy-fleet' && (s.fleetCount !== 2 || s.enemyFleets !== 1))
     throw new Error(`Expected a two-on-one Fleet exercise: ${q(s)}`);
@@ -139,6 +155,16 @@ for (let i = 0; i < 400; i++) {
   if (s.id === 'colonize-draw' && s.settlerAtCenter && !s.hand.includes('colonize') && s.discard.includes('colonize'))
     sawColonizeDraw = true;
   if (s.id === 'colony-founded' && s.allCards.includes('colonize')) throw new Error('Founding did not trash Colonize.');
+  if (s.id === 'colony-founded' && !rewoundColony) {
+    await page.click('#gr-coach [data-coach="back"]');
+    await sleep(650);
+    const restored = await read();
+    if (restored.id !== 'colonize' || !restored.settlerAtCenter || !restored.hand.includes('colonize'))
+      throw new Error(`Back did not restore the Settler and trashed Colonize card: ${q(restored)}`);
+    rewoundColony = true;
+    log('PASS Back restores the Settler and trashed Colonize card');
+    continue;
+  }
   if (s.id === 'pass-buy' && s.allCards.includes('probe')) throw new Error('Excavating did not trash Probe / Excavate.');
   if (['combat-forces', 'combat-deck'].includes(s.id) && s.dialog === 'combat-dialog' && (!s.combatCoachOnLeft || !s.combatMarks))
     throw new Error(`Combat explanation must be beside the dialog with highlighted controls: ${q(s)}`);

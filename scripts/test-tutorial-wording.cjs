@@ -74,8 +74,8 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.deepEqual([...step.show().spotlight].slice(1), rows);
   assert.match(step.text(), /Cheap cards either draw two cards or give you a 2:1 bank trade/);
   const clearingHouse = open({ stepId: 'buy-card' }).step;
-  assert.match(clearingHouse.text(), /1 Energy and 2 Data/);
-  assert.match(clearingHouse.text(), /until your Buy turn ends/);
+  assert.match(clearingHouse.text(table({ phase: 'buy' })), /1 Energy and 2 Data/);
+  assert.match(clearingHouse.text(table({ phase: 'buy' })), /until your Buy turn ends/);
 }
 // The excavation panel asks for a real draw when its card is still in play.
 {
@@ -99,7 +99,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   tutorial.tip(port(state), null);
   assert.match(step.text(state, port(state)), /^Drag Colonize onto your Settler/);
   open_ = true;
-  assert.match(step.text(state, port(state)), /3 Life.*3 Prestige.*trash Colonize/);
+  assert.match(step.text(state, port(state)), /3 Life.*3 Prestige.*uses up the Settler.*trashes Colonize/);
 }
 // An order aimed with its corner button: the note says what is left (choose the ringed hex), not the
 // drag it began with.
