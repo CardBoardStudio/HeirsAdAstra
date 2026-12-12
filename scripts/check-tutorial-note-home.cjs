@@ -101,7 +101,12 @@ async function main() {
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
       await evaluate('document.fonts.ready.then(() => true)');
       for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
-        await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === '${id}' && document.querySelector('#gr-coach [data-coach=next]')`, `${name}: ${id} dialogue`);
+        await wait(`(() => {
+          const step = galacticReachTutorial.steps[galacticReachTutorial.progress().step];
+          const title = document.querySelector('#gr-coach .gr-coach-title');
+          return step?.id === '${id}' && title?.textContent === step.title &&
+            Boolean(document.querySelector('#gr-coach [data-coach=next]'));
+        })()`, `${name}: ${id} dialogue`);
         const look = await evaluate(LOOK);
         if (id === 'rival-colonies') {
           assert.equal(look.goals.length, 3, `${name}: three rival Colonies are marked`);
