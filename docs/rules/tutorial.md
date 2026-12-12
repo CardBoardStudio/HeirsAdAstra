@@ -23,7 +23,7 @@ Max’s tutorial runs against the rules version declared in `prototypes/galactic
 | Archaeologists | Commissions an Archaeologist and moves it on its own | `#building`, `#movement` | The Archaeologist moves |
 | Relics | Plays Living Archives to draw Probe / Excavate, probes, flies to the ◈ and excavates | `#movement`, `#excavation`, `#alien-relics` | A relic is located, reached, then excavated |
 | Your Buy turn | Passes; buys a market card; upgrades a starter; buys a Capacity Module and finishes Buy | `#buy`, `#market-tiers`, `#capacity-module` | Each purchase or upgrade is seen; the round advanced |
-| Capacity | Opens the market to see Ascendancy Codex, then plays the Capacity Module with all 4 points assigned to Data | `#market-tiers`, `#storage-allocation` | The Storage pile holds the module and the Data limit can hold the Codex price |
+| Capacity | Opens the market to see Ascendancy Codex, then plays the Capacity Module with all 4 points assigned to Data. Uses supplied resources to buy the Codex through the real market | `#market-tiers`, `#storage-allocation`, `#buy` | The Storage pile holds the module and the Codex joins discard |
 | Combat | Commissions two Fleets, attacks one rival Fleet, and chooses and commits tactics | `#combat`, `#combat-tactics` | The battle report is closed; the report shows whether the attack earned Prestige |
 | Winning | Reads their score and the goal on the score track | `#victory`, `#victory-target` | Next |
 

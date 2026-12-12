@@ -280,8 +280,10 @@
     `[data-buy-market="${state.market.findIndex(card => card.key === key)}"]:not([disabled])`
   );
 
+  const CODEX = 'ascendancyCodex';
+  const ownsCodex = state => allCards(me(state)).some(card => card.key === CODEX);
   const codex = state => globalThis.galacticReachGuide.firstShown(
-    `[data-buy-market="${state.market.findIndex(card => card.key === 'ascendancyCodex')}"]`
+    `[data-buy-market="${state.market.findIndex(card => card.key === CODEX)}"]`
   );
   const marketHandle = () => globalThis.galacticReachGuide.firstShown('#market-handle', '.console-tab[data-tab="market"]', '[data-drawer="supply"][data-supply="market"]');
 
@@ -506,7 +508,7 @@
         anchor: state => myOps(state) && archivesReady(state) ? hand('livingArchives')(state) : passForDraw(state),
         done: state => Boolean(handHas(state, 'probe')) || me(state).relicsExcavated > 0 },
       { id: 'probe-drawn', title: 'Your Archaeologist’s card', rule: 'gaining-cards', info: true,
-        text: () => 'This is the Probe / Excavate card your Archaeologist added to your deck when you commissioned it. Now that you’ve drawn it, you can use either of its two orders.',
+        text: () => 'This is the Probe / Excavate card your Archaeologist added to your deck when you commissioned it. Now that you’ve drawn it, you can use its Probe action to locate the nearest relic.',
         anchor: hand('probe') },
       { id: 'probe', title: 'Probe for a relic', rule: 'movement', orderCorner: '[data-order-mode="probe"]', aimAt: state => unitsAt(state, 'explorer')[0], wait: state => !myOps(state),
         text: state => handHas(state, 'probe') ? 'Drag the Probe / Excavate card onto your Archaeologist and choose Probe. It finds the nearest hidden relic. The card stays in play until cleanup.' : drawNextRound(state),
@@ -585,7 +587,7 @@
         anchor: state => myBuy(state) ? $('[data-capacity-offer]') : passForDraw(state),
         done: state => modules(me(state)) > 0 || (me(state).storage || []).length > 0 },
       { id: 'codex-market', title: 'Open the Market', rule: 'market-tiers', wait: state => !myOps(state),
-        prepare: s => { showcaseMarketCard(s, 'ascendancyCodex'); return 'Tutorial setup: Ascendancy Codex is in the Expensive row.'; },
+        prepare: s => { showcaseMarketCard(s, CODEX); return 'Tutorial setup: Ascendancy Codex is in the Expensive row.'; },
         text: () => 'Open the Market to see which card you’re saving Data for.',
         anchor: marketHandle, done: state => Boolean(codex(state)) },
       { id: 'codex-price', title: 'Save for Ascendancy Codex', rule: 'storage-allocation', info: true,
@@ -599,6 +601,24 @@
           : handHas(state, 'capacityModule') ? 'Choose Use order on your Capacity Module. It will go into your Storage pile after you raise your Data limit.' : drawNextRound(state),
         show: state => closeMarket() ? null : ({ callouts: [{ el: hand('capacityModule')(state), label: 'Capacity Module' }, { el: $('#storage-pile'), label: 'It ends up here', side: 'left' }] }),
         anchor: state => closeMarket() || hand('capacityModule')(state) || passForDraw(state), done: state => (me(state).storage || []).length > 0 },
+      { id: 'codex-buy', title: 'Buy Ascendancy Codex', rule: 'buy', buy: true,
+        prepare: s => {
+          if (ownsCodex(s.state)) return;
+          showcaseMarketCard(s, CODEX);
+          ensureResources(s, port.purchaseCost(CODEX));
+          return 'Tutorial supply: the resources for Ascendancy Codex.';
+        },
+        wait: state => !myBuy(state) && !ownsCodex(state),
+        text: (state, port) => myBuy(state)
+          ? `For this tutorial, we’ve topped up your resources so you can buy Ascendancy Codex. Choose it in the Expensive row to pay ${costText(port.purchaseCost(CODEX))} and put it in your discard pile.`
+          : 'For this tutorial, we’ll fill up your Data and supply the rest of the price so you can buy Ascendancy Codex. Choose Pass & buy.',
+        show: state => myBuy(state) ? { spotlight: [codex(state), $('#resource-grid')] } : null,
+        anchor: state => myBuy(state) ? marketCard(CODEX)(state) : passForDraw(state),
+        done: ownsCodex },
+      { id: 'codex-finish-buy', title: 'Finish Buy', rule: 'buy', buy: true,
+        text: () => 'Ascendancy Codex is in your discard pile. When you draw it in a future turn, play it to gain 2 Prestige and draw a card. Choose Finish Buy.',
+        anchor: () => globalThis.galacticReachGuide.turnButton(),
+        done: state => !myBuy(state) },
     ] },
     { id: 'combat', title: 'Combat', steps: [
       commission('combat-fleet', 'fleet', 'Fleet'),
@@ -909,7 +929,7 @@
     settler: ['settler', yard], 'colony-settler': ['settler', yard], explorer: ['explorer', yard],
     'relic-archaeologist': ['explorer', yard], 'combat-fleet': ['fleet', yard], 'combat-second-fleet': ['fleet', yard],
   };
-  const buys = { 'first-archives': 'livingArchives', 'buy-card': 'clearingHouse', capacity: 'capacityModule', 'capacity-recovery': 'capacityModule' };
+  const buys = { 'codex-buy': CODEX, 'first-archives': 'livingArchives', 'buy-card': 'clearingHouse', capacity: 'capacityModule', 'capacity-recovery': 'capacityModule' };
 
   function allows(state, type, { card, kind, source, coord, units } = {}) {
     const step = STEPS[progress.step];
@@ -921,9 +941,9 @@
       : ['probe', 'excavate', 'choose-relic'].includes(id) ? 'probe'
       : id === 'settler-archives' || id === 'draw-probe' && archivesReady(state) ? 'livingArchives'
       : id === 'play-module' ? 'capacityModule' : null;
-    if (type === 'finish-buy') return !step.buy || ['buy-empty', 'finish-buy', 'colonize-draw', 'draw-probe'].includes(id);
+    if (type === 'finish-buy') return !step.buy || ['buy-empty', 'finish-buy', 'codex-finish-buy', 'colonize-draw', 'draw-probe'].includes(id);
     if (type === 'end-turn') return Boolean(unit);
-    if (type === 'pass') return ['pass-buy', 'colonize-draw'].includes(id) || id === 'draw-probe' && !archivesReady(state)
+    if (type === 'pass') return ['pass-buy', 'codex-buy', 'colonize-draw'].includes(id) || id === 'draw-probe' && !archivesReady(state)
       || id === 'buy-card' || id === 'capacity-recovery' || Boolean(ordered && !handHas(state, ordered) && !id.startsWith('harvester') && !id.startsWith('shipyard'));
     if (type === 'convert') {
       if (id === 'convert-rest') return Boolean(card && worthConverting(state, port).some(item => item.id === card.id));
