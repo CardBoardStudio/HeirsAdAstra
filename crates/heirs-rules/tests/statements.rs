@@ -4926,7 +4926,7 @@ fn the_canonical_rulebook_prints_the_same_numbers() {
         n.settler_limit
     );
     assert_eq!(
-        number_after("Explorer</span></th><td>A Probe / Excavate card</td><td>"),
+        number_after("Archaeologist</span></th><td>A Probe / Excavate card</td><td>"),
         n.explorer_limit
     );
     assert_eq!(
@@ -4955,7 +4955,7 @@ fn the_canonical_rulebook_states_the_same_movement() {
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
     // #movement
     says(format!(
-        "<strong>Speed:</strong> Settlers move {}, Fleets {}, Explorers {}. Each hex step costs {} movement. Move II adds {},",
+        "<strong>Speed:</strong> Settlers move {}, Fleets {}, Archaeologists {}. Each hex step costs {} movement. Move II adds {},",
         n.settler_speed, n.fleet_speed, n.explorer_speed, n.step_cost, n.move_two_bonus
     ));
     says("A group that starts its move on a hostile hex may leave it.".into());
@@ -5043,7 +5043,7 @@ fn the_canonical_rulebook_states_the_same_production() {
         "<tr><th>Your Settlers or Fleets on any planet hex</th><td>{} more of that hex’s resource, whoever owns the hex. Once per faction per hex, however many ships.</td></tr>",
         n.ship_yield
     ));
-    says("<tr><th>Moons, and Explorers on their own</th><td>Nothing.</td></tr>".into());
+    says("<tr><th>Moons, and Archaeologists on their own</th><td>Nothing.</td></tr>".into());
     says("Enemy ships never stop your production.".into());
     // #resources: limits and overflow.
     says(format!(
@@ -5071,7 +5071,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
         ))
     };
     piece("Fleet", n.fleet_attack, n.fleet_hull.to_string());
-    piece("Explorer", n.explorer_attack, n.explorer_hull.to_string());
+    piece("Archaeologist", n.explorer_attack, n.explorer_hull.to_string());
     piece(
         "Settler",
         n.settler_attack,
@@ -5104,7 +5104,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
     says("If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard’s owner. Any other faction’s Shipyard sits the battle out.".into());
     // #explorer-escape
     assert_eq!(
-        price_after("may move some or all of their Explorers"),
+        price_after("may move some or all of their Archaeologists"),
         Resources::FREE.energy(n.escape_cost)
     );
     says("If every defender escapes and no defending Shipyard remains, the attacker takes the hex without a volley.".into());
@@ -5119,7 +5119,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
     ));
     // #combat-tactics
     says("<strong>Damage</strong> = the attack of all your surviving pieces + your tactic + any card bonuses − your opponent’s shields, never below 0.".into());
-    says("Fleets first, then Settlers, then Explorers, then Shipyards. Within a type, the piece with the least hull left goes first.".into());
+    says("Fleets first, then Settlers, then Archaeologists, then Shipyards. Within a type, the piece with the least hull left goes first.".into());
     // Decisive victory.
     says(format!(
         "Gain <strong>{} permanent Prestige</strong> when the opposing side brought at least one Fleet",
