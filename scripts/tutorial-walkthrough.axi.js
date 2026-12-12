@@ -29,7 +29,7 @@ const read = () => page.eval(() => {
   return {
     ships, settlerAtCenter, fleetCount, enemyFleets, prestigeWinner: save?.lastCombat?.prestigeWinner, round: save?.round,
     hand: save?.players[0].hand.map(card => card.key), discard: save?.players[0].discard.map(card => card.key),
-    energy: save?.players[0].resources.energy, runtime: save?.tutorialRuntime,
+    energy: save?.players[0].resources.energy, data: save?.players[0].resources.data, phase: save?.phase, runtime: save?.tutorialRuntime,
     limits: save?.players[0].resourceLimits,
     marketOpen: document.querySelector('#market-handle')?.getAttribute('aria-expanded') === 'true',
     codexTier: document.querySelector(`[data-buy-market="${save?.market.findIndex(card => card.key === 'ascendancyCodex')}"]`)?.dataset.marketTier,
@@ -55,6 +55,31 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const q = value => JSON.stringify(value);
 
 const CLOSE = { 'prestige-dialog': '#close-prestige', 'deck-dialog': '#close-deck', 'trash-dialog': '#close-trash', 'upgrade-dialog': '#close-upgrade', 'message-dialog': '#message-continue' };
+async function checkRelicChoice() {
+  const card = '#relic-row .game-card[data-card-id]';
+  const measure = () => page.eval(() => {
+    const button = [...document.querySelectorAll('[data-excavate-relic]:not([disabled])')].find(el => /War-Song/.test(el.textContent));
+    if (!button) return null;
+    const reward = button.parentElement.querySelector('.game-card');
+    const rect = button.getBoundingClientRect();
+    return { id: reward.dataset.cardId, size: (reward.querySelector('.cf-sheet') || reward).getBoundingClientRect().width,
+      clickable: button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) };
+  });
+  const before = await measure();
+  if (!before) throw new Error('The seeded excavation must offer War Song.');
+  if (page.hover) await page.hover(`${card}[data-card-id="${before.id}"]`);
+  else await page.eval(() => {
+    const button = [...document.querySelectorAll('[data-excavate-relic]')].find(el => /War-Song/.test(el.textContent));
+    const reward = button.parentElement.querySelector('.game-card');
+    reward.tabIndex = -1;
+    reward.focus({ preventScroll: true });
+  });
+  await sleep(150);
+  const after = await measure();
+  if (Math.abs(after.size - before.size) > 1 || !after.clickable)
+    throw new Error(`War Song expanded or covered its Choose button: ${q({ before, after })}`);
+  log('PASS War Song stays in its slot and Choose stays clickable');
+}
 async function act(s) {
   // Inspect a cued card with real pointer input before using the newly revealed note.
   if (s.cueOnly && s.target?.card) return page.click(`#hand-row .game-card[data-card-id=${q(s.target.card)}]`);
@@ -144,7 +169,7 @@ if (q(afterWrongActions.hand) !== q(beforeConversion.hand) || afterWrongActions.
     afterWrongActions.id !== 'first-construct' || await page.eval(() => Boolean(document.querySelector('#hand-row .order-selected'))))
   throw new Error('The first conversion permitted an unprompted action.');
 log('PASS tutorial rejects unrelated orders, conversions, and passing');
-let rewoundConversion = false, rewoundColony = false, sawCodex = false;
+let rewoundConversion = false, rewoundColony = false, sawCodex = false, checkedRelic = false, sawCodexBuy = false;
 let last = -1, lastPosition = '', stuck = 0;
 let finished = false, sawFirstColony = false, sawColonizeDraw = false, sawProbeDraw = false;
 let openedYard = false, sawVoyageDraw = false, defeatedFleet = false;
@@ -172,6 +197,21 @@ for (let i = 0; i < 400; i++) {
       throw new Error(`The Market did not show the Expensive Codex and its price: ${q(s)}`);
     sawCodex = true;
   }
+  if (s.id === 'probe-drawn' && !s.text.includes('use its Probe action to locate the nearest relic'))
+    throw new Error(`Unexpected Probe wording: ${s.text}`);
+  if (s.id === 'choose-relic' && s.target && !checkedRelic) {
+    await checkRelicChoice();
+    checkedRelic = true;
+  }
+  if (s.id === 'codex-buy' && s.phase === 'buy') {
+    if (s.codexTier !== 'expensive' || s.data < 8 || s.allCards.includes('ascendancyCodex'))
+      throw new Error(`Ascendancy Codex was not ready for a normal purchase: ${q(s)}`);
+    sawCodexBuy = true;
+  }
+  if (s.id === 'codex-finish-buy' && (!s.discard.includes('ascendancyCodex') || s.data !== 0))
+    throw new Error(`Ascendancy Codex did not cost 8 Data and go to discard: ${q(s)}`);
+  if (s.id === 'combat-fleet' && !s.allCards.includes('ascendancyCodex'))
+    throw new Error('Reached the combat lesson without buying the Codex.');
   if (s.id === 'combat-fleet' && (s.limits.data !== 8 || ['matter', 'energy', 'biomass'].some(key => s.limits[key] !== 4)))
     throw new Error(`Capacity Module did not put all four points into Data: ${q(s.limits)}`);
   if (s.id === 'report' && s.prestigeWinner === 0) {
@@ -244,7 +284,7 @@ for (let i = 0; i < 400; i++) {
   try { await act(s); } catch (error) { if (!/fn is not a function/.test(error.message)) log(`  (retry ${s.id}: ${error.message})`); }
   await sleep(700);
 }
-if (!openedYard || !sawVoyageDraw || !defeatedFleet || !sawCodex) throw new Error('The walkthrough missed a required Shipyard, Archives, or Fleet interaction.');
+if (!openedYard || !sawVoyageDraw || !defeatedFleet || !sawCodex || !sawCodexBuy || !checkedRelic) throw new Error('The walkthrough missed a required Shipyard, Archives, or Fleet interaction.');
 if (!sawColonizeDraw || !sawProbeDraw) throw new Error('The walkthrough missed one of the unit-card draws.');
 if (!sawFirstColony) throw new Error('The walkthrough did not complete the Settler route and reach the Colonize lesson.');
 if (!finished) throw new Error('Tutorial did not finish within the interaction limit');

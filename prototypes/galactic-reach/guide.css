@@ -313,3 +313,17 @@ body:not(.background-stars) .gr-stage-label.active {
   }
   body.tutorial-mode #combat-dialog .gr-coach-actions { margin-top: 8px; }
 }
+
+
+/* Keep tutorial excavation cards in their slots so their Choose buttons stay reachable. */
+body.tutorial-mode #relic-row > div:has(> [data-excavate-relic]) > .game-card {
+  z-index: auto !important;
+  transform: none !important;
+  overflow: hidden;
+}
+body.tutorial-mode #relic-row > div:has(> [data-excavate-relic]) .cf-sheet {
+  --sheet-w: min(100cqw, 100cqh * 63 / 88) !important;
+  --face-drop: none !important;
+  inset: 50% auto auto 50% !important;
+  translate: -50% -50% !important;
+}

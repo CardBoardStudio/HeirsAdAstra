@@ -132,6 +132,7 @@ async function main() {
           const key=document.querySelector('#map-legend-corner'), keyBox=key.getBoundingClientRect(), comms=document.querySelector('.log-panel').getBoundingClientRect();
           if (nav.left<innerWidth*.7 || nav.bottom>box.top-5) problems.push('card banks must sit above the resource tracker on the right');
           if (!key.checkVisibility() || key.getAttribute('aria-hidden')==='true' || keyBox.top<comms.bottom+5) problems.push('building cost legend must be visible below Comms');
+          if (round.top<comms.bottom+5 || round.bottom>keyBox.top-5) problems.push('the round tracker should sit between Comms and the building cost legend');
           if (trade.top<keyBox.bottom+6) problems.push('Trade overlaps the building cost legend');
           if (innerWidth>innerHeight) {
             const tools=document.querySelector('.map-tools').getBoundingClientRect();

@@ -7976,8 +7976,8 @@ function createGalacticReach(options = {}) {
     cancelAnimationFrame(settleFrame);
     settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionMaxResourceGuides(); });
   }
-  // The left column: each piece lies under the one before it, in order (standings, round, comms).
-  const LEFT_STACK = ['#prestige-track', '.phase-stepper', '.log-panel'];
+  // The left column: each piece lies under the one before it, in order (standings, comms, round).
+  const LEFT_STACK = ['#prestige-track', '.log-panel', '.phase-stepper'];
   // A place on the root is inherited by the whole table, so an unchanged one is not written again.
   const setRootPlace = (name, value) => { const root = document.documentElement; if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value); };
   function stackLeft(depth = 0) {
@@ -8023,7 +8023,7 @@ function createGalacticReach(options = {}) {
       const box = scores.getBoundingClientRect(), h = counts.getBoundingClientRect().height;
       scores.style.setProperty('--score-corner-top', `${Math.floor((piles - 8 * zoom - h - box.top) / zoom)}px`);
     } else scores?.style?.removeProperty?.('--score-corner-top');
-    // Willem’s build legend follows the standings, with the round tracker beneath it.
+    // Willem’s round tracker follows the standings, with the build legend beneath it.
     const phase = $('.phase-stepper');
     const end = last?.getBoundingClientRect?.(), track = $('#prestige-track')?.getBoundingClientRect?.(), keyBox = legend?.getBoundingClientRect?.();
     const corner = atFoot ? counts?.getBoundingClientRect?.() : null;
@@ -8035,11 +8035,12 @@ function createGalacticReach(options = {}) {
     const stackEnd = last?.getBoundingClientRect?.(), keyNow = legend?.getBoundingClientRect?.();
     if (depth < 2 && landscape && step && stackEnd?.height && keyNow?.height && Number.isFinite(floor)
       && stackEnd.bottom + 16 * zoom + keyNow.height + (phase?.getBoundingClientRect?.().height || 0) > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
-    if (landscape && end?.height && track?.height && keyBox?.height && Number.isFinite(floor)) {
+    if (landscape && end?.height && track?.height && Number.isFinite(floor)) {
       const areaTop = track.top - 4 * zoom, top = end.bottom + 8 * zoom;
-      setRootPlace('--legend-top', `${Math.round((top - areaTop) / zoom)}px`);
-      phase?.style.setProperty('--round-panel-width', `${keyBox.width / zoom}px`);
-      phase?.style.setProperty('--stack-top', `${Math.round((top + keyBox.height + 8 * zoom - areaTop) / zoom)}px`);
+      phase?.style.setProperty('--round-panel-width', `${(keyBox?.width || track.width) / zoom}px`);
+      phase?.style.setProperty('--stack-top', `${Math.round((top - areaTop) / zoom)}px`);
+      const phaseHeight = phase?.getBoundingClientRect?.().height || 0;
+      setRootPlace('--legend-top', `${Math.round((top + phaseHeight + 8 * zoom - areaTop) / zoom)}px`);
     } else {
       root.style.removeProperty('--legend-top');
       phase?.style.removeProperty('--stack-top');
