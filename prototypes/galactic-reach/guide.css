@@ -322,8 +322,8 @@ body.tutorial-mode #relic-row > div:has(> [data-excavate-relic]) > .game-card {
   overflow: hidden;
 }
 body.tutorial-mode #relic-row > div:has(> [data-excavate-relic]) .cf-sheet {
-  --sheet-w: min(100cqw, 100cqh * 63 / 88);
-  --face-drop: none;
-  inset: 50% auto auto 50%;
-  translate: -50% -50%;
+  --sheet-w: min(100cqw, 100cqh * 63 / 88) !important;
+  --face-drop: none !important;
+  inset: 50% auto auto 50% !important;
+  translate: -50% -50% !important;
 }
