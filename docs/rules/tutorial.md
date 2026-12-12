@@ -14,7 +14,7 @@ Max’s tutorial runs against the rules version declared in `prototypes/galactic
 
 | Lesson | The player does | Rulebook | Advances when |
 | --- | --- | --- | --- |
-| First expedition | Reads the 30 Prestige goal, score breakdown, Operations and Buy overview, building legend and resource tracker | `#victory`, `#round`, `#building`, `#player-mat` | Next |
+| First expedition | Reads the 30 Prestige goal, score breakdown, Operations and Buy overview, building legend and resource tracker and bank trade | `#victory`, `#round`, `#building`, `#player-mat` | Next |
 | Resources | Drags a Move to the tracker, uses the second Move's Convert button, and converts a Construct | `#player-mat`, `#resources` | Each conversion resolves |
 | Orders | Uses Construct on Data, then on Life. Each Harvester produces 2 of its hex's resource each round | `#orders`, `#building` | A Harvester exists on each resource type |
 | The round | Converts the rest of the hand, one lit card corner at a time; the empty hand passes by itself (the note says so and lights the table's notice of it), so the player buys Living Archives and finishes Buy, then reads the new round (new hand, deck, discard and production labelled): unused cards were discarded, resources carried over | `#round`, `#buy`, `#cleanup-draw`, `#deck-inspection` | Nothing left worth converting; the round advanced; Next |
@@ -22,10 +22,9 @@ Max’s tutorial runs against the rules version declared in `prototypes/galactic
 | Colonies | Draws Colonize at cleanup, flies the Settler to a neutral world’s center, and founds a Colony | `#orders` | The Settler is on the center; one more Colony |
 | Archaeologists | Commissions an Archaeologist and moves it on its own | `#building`, `#movement` | The Archaeologist moves |
 | Relics | Plays Living Archives to draw Probe / Excavate, probes, flies to the ◈ and excavates | `#movement`, `#excavation`, `#alien-relics` | A relic is located, reached, then excavated |
-| The bank | Trades 4 Energy for 1 of another resource on the mat | `#trade` | That resource rose |
-| Your Buy turn | Passes; buys a market card; upgrades a starter; buys a Capacity Module; trashes a card; finishes Buy | `#buy`, `#market-tiers`, `#capacity-module` | Each purchase, upgrade or trash is seen; the round advanced |
+| Your Buy turn | Passes; buys a market card; upgrades a starter; buys a Capacity Module and finishes Buy | `#buy`, `#market-tiers`, `#capacity-module` | Each purchase or upgrade is seen; the round advanced |
 | Capacity | Plays the Capacity Module and splits its 4 points | `#storage-allocation` | The Storage pile holds a module |
-| Combat | Commissions a Fleet, moves it onto a rival Archaeologist and picks tactics | `#combat`, `#combat-tactics` | The battle report is closed; the lesson explains that civilian-only victories give no Prestige |
+| Combat | Commissions two Fleets, attacks one rival Fleet, and chooses and commits tactics | `#combat`, `#combat-tactics` | The battle report is closed; the report shows whether the attack earned Prestige |
 | Winning | Reads their score and the goal on the score track | `#victory`, `#victory-target` | Next |
 
 ## Staged positions
@@ -34,7 +33,7 @@ Real play would take many rounds to reach some lessons, so the walkthrough stage
 
 The practice deck prioritizes Colonize in the next round after commissioning the Settler and keeps Probe / Excavate for the Living Archives exercise. Cards are awarded to discard by normal construction and enter the hand only via the engine's draws and reshuffles in these lessons.
 
-- At a lesson's start: a named hand, resources for practice, or a Shipyard if the player skipped its construction lesson. Combat positions a rival Archaeologist within reach. The player commissions and moves their own ships.
+- At a lesson's start: a named hand, resources for practice, or a Shipyard if the player skipped its construction lesson. Combat positions one rival Fleet within reach after both friendly Fleets are commissioned. The player commissions and moves their own ships.
 - During a step, once per turn and only when the step cannot otherwise be completed: one missing card or the resources the step needs.
 
 Staging edits the tutorial's own saved state only. The tutorial saves under `galactic-reach-tutorial-*` keys (the `TUTORIAL` save namespace in `app.js`) and its progress under `galactic-reach-tutorial-progress-v1`, so starting, replaying, skipping or leaving it never reads or writes a guest save. Progress names the current step. The practice save keeps the deterministic random generator and engine serials together with the board, so the same actions continue the same way through reload or Undo. The presentation omits elapsed turn-time measurements to keep the practice state repeatable. A save from another rules version starts at the briefing. Choosing **Max's tutorial** resumes a lesson left in progress or deals a new expedition after completion. **Restart tutorial** clears the practice keys and deals the same opening. If another tab clears the progress, the open practice game reloads.

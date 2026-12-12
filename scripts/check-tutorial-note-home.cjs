@@ -100,7 +100,7 @@ async function main() {
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
       await evaluate('document.fonts.ready.then(() => true)');
-      for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
+      for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat', 'bank-trade']) {
         await wait(`(() => {
           const step = galacticReachTutorial.steps[galacticReachTutorial.progress().step];
           const title = document.querySelector('#gr-coach .gr-coach-title');

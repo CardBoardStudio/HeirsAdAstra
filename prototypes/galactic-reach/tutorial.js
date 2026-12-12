@@ -180,23 +180,16 @@
   function battleControl() {
     const actions = $$('#combat-dialog #combat-options [data-combat-action]:not(:disabled)');
     const stay = actions.find(b => /^Stay and fight$/.test(b.textContent.trim()));
-    if (stay) return { text: 'Choose Stay and fight.', lit: [stay] };
+    if (stay) return { text: 'Choose Stay and fight to begin the volleys.', lit: [stay] };
     const commit = actions.find(b => /^Commit\b/.test(b.textContent.trim()));
-    if (commit) return { text: 'Choose Commit: both sides reveal their tactics together.', lit: [commit] };
+    if (commit) return { text: 'Choose Commit to lock your tactic. Both sides reveal together and deal damage at the same time. Check the hull bars and previous volley before choosing again.', lit: [commit] };
     const tactics = $$('#combat-dialog [data-combat-tactic]:not(:disabled)');
     const named = b => `${b.querySelector('strong')?.textContent || 'a tactic'} (${b.querySelector('.combat-tactic-stats')?.textContent || ''})`.replace(' ()', '');
-    if (tactics.length) return { text: `Pick ${tactics.map(named).join(' or ')}.`, lit: tactics };
-    // Nothing to use yet (or no window to read): the whole battle in one line.
-    return { text: 'Choose Stay and fight. Then pick a tactic and commit it: Concentrated Fire adds 1 hit; Defensive Screen blocks 2.', lit: [] };
-  }
-
-  function fundBankTrade(s) {
-    ensureResources(s, { energy: 4 });
-    const p = me(s.state);
-    const limit = s.resourceLimits(0).data;
-    if (p.resources.data < limit) return 'Supplied: 4 Energy.';
-    p.resources.data = limit - 1;
-    return 'Staged: 4 Energy for the bank and room for 1 Data.';
+    if (tactics.length) return {
+      text: `Pick a tactic. Concentrated Fire adds 1 hit and Defensive Screen blocks 2. Each copy can be used once in this battle. Available now: ${tactics.map(named).join(', ')}.`,
+      lit: tactics,
+    };
+    return { text: 'Compare the two sides’ attack and hull. Choose a tactic to add hits or prevent damage, then commit it privately.', lit: [] };
   }
 
   function conversionStep(id, key, resource, text, card = hand(key)) {
@@ -244,10 +237,10 @@
     ];
   }
 
-  function commission(id, type, name) {
+  function commission(id, type, name, count = 1) {
     const button = scanButton(new RegExp(name));
-    const unit = type === 'explorer' ? 'an Archaeologist' : `a ${name}`;
-    const done = state => unitCount(state, type) > 0;
+    const unit = count === 2 ? `your second ${name}` : type === 'explorer' ? 'an Archaeologist' : `a ${name}`;
+    const done = state => unitCount(state, type) >= count;
     return {
       id, title: `Commission ${unit}`, rule: 'building', aimAt: yard,
       needsEnsure: (state, port) => myOps(state) && (!yard(state) || !port.canAfford(port.ships[type].cost)),
@@ -262,6 +255,9 @@
       done,
     };
   }
+
+  const drawForSettler = state => !state.actionMode && handHas(state, 'livingArchives') &&
+    me(state).deck.length + me(state).discard.length > 0;
 
   function worldFlight(id, type, name, speed, toCenter = false) {
     const position = state => unitsAt(state, type)[0];
@@ -282,12 +278,14 @@
       : null;
     return {
       id, title: `Fly your ${name} to the next world`, rule: 'movement', movement: true, moves: type,
-      aimAt: next, orderCorner: '[data-order-card]',
-      text: state => leaveBehind(state) ? `Untick the other ship so only your ${name} moves.` : !handHas(state, 'move') && !state.moveSource
+      aimAt: next, orderCorner: '[data-order-card]', drawInstead: drawForSettler,
+      text: state => drawForSettler(state)
+        ? 'Play Living Archives to draw two cards. Look for more Move cards to keep your Settler traveling.'
+        : leaveBehind(state) ? `Untick the other ship so only your ${name} moves.` : !handHas(state, 'move') && !state.moveSource
         ? 'You’re out of Move cards. Choose Pass & buy, then finish buying to draw a fresh hand.'
         : `Use one Move to fly your ${name} up to ${speed} ${speed === 1 ? 'hex' : 'hexes'} closer to ${targetWorld(state)?.name || 'the next world'}. Follow the ring and repeat until you arrive.`,
-      anchor: state => state.moveSource ? leaveBehind(state) || hexAt(next(state)) : hand('move')(state) || passForDraw(state),
-      show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(position(state)) } }),
+      anchor: state => drawForSettler(state) ? hand('livingArchives')(state) : state.moveSource ? leaveBehind(state) || hexAt(next(state)) : hand('move')(state) || passForDraw(state),
+      show: state => ({ ghost: state.moveSource || drawForSettler(state) ? null : { from: hand('move')(state), to: hexAt(position(state)) } }),
       marks: state => state.moveSource && !leaveBehind(state) ? [hexAt(next(state))] : [],
       done: state => !state.pendingMove && (!goal(state).length || goal(state).includes(position(state))),
     };
@@ -305,8 +303,10 @@
     let wanted = [], afterDraw = null;
     const step = progress.stepId;
     if (source === 'archives' && step === 'draw-probe') wanted = ['probe', 'move'];
+    if (source === 'archives' && step === 'settler-center') wanted = ['move', 'move'];
     if (source === 'round') {
       if (state.round === 1) wanted = ['livingArchives', 'construct', 'construct', 'move', 'move'];
+      else if (step === 'settler-center') wanted = ['colonize', 'livingArchives', 'move', 'move'];
       else if (step === 'draw-probe' && allCards(player).some(card => card.key === 'livingArchives')) {
         wanted = ['livingArchives', 'move'];
         afterDraw = 'probe';
@@ -369,6 +369,9 @@
           ? 'Read each dial clockwise from the top. Filled hexes are what you have now. Colored outlines show what you’ll gain next round. Faint hexes show empty storage. The last storage hex marks your limit. An X marks production you’ll lose because the dial is full. For example, two filled Matter hexes and one outlined hex mean you have 2 Matter and expect one more. We’ll explain how to expand your storage later.'
           : 'Each column tracks one resource. Filled circles are what you have now. Colored rings show what you’ll gain next round. Empty slots show the space left and dim slots are beyond your limit. Anything you gain past your limit is lost. We’ll explain how to expand your storage later.',
         show: () => ({ spotlight: [$('#resource-grid')] }) },
+      { id: 'bank-trade', title: 'Trade 4 for 1', rule: 'trade', info: true,
+        text: () => 'The resource tracker also lets you trade with the bank. Give 4 of one resource to get 1 of another. Drag between two resources, or select the resource you’ll give and then the one you want.',
+        show: () => ({ spotlight: [$('#resource-grid')] }) },
     ] },
     { id: 'resources', title: 'Resources', steps: [
       conversionStep('first-construct', 'move', 'energy',
@@ -399,6 +402,18 @@
           ? 'You’ve built both Harvesters. You can pass to Buy whenever you’re done with Operations.'
           : 'You’ve played or converted every card in your hand. The game switches you from Operations to Buy automatically when you run out of cards.',
         show: () => ({ spotlight: [$('.phase-stepper')] }) },
+      { id: 'buy-overview-market', title: 'The market rows', rule: 'market-tiers', buy: true, info: true,
+        text: () => 'The market has Expensive, Moderate, and Cheap rows. Each row has its own deck. When you buy a card, its slot refills from the same row. Ordinary purchases go to discard. Military cards go into your military deck.',
+        show: () => ({ spotlight: [$('#market-row'), $('.market-tier-labels')] }) },
+      { id: 'buy-overview-upgrades', title: 'Starter upgrades', rule: 'buy', buy: true, info: true,
+        text: () => 'The upgrades strengthen the Move and Construct cards you already own. Pay 2 of one resource to upgrade a level I starter to level II, or 3 of one resource to reach level III. Upgraded starters can no longer convert.',
+        show: () => ({ spotlight: $$('[data-upgrade-offer]') }) },
+      { id: 'buy-overview-capacity', title: 'Capacity Modules', rule: 'capacity-module', buy: true, info: true,
+        text: () => 'Buy a Capacity Module for one of each resource. Once you draw and play it, you can split four storage points among your resource limits.',
+        show: () => ({ spotlight: [$('[data-capacity-offer]')] }) },
+      { id: 'buy-overview-trash', title: 'The Trash pile', rule: 'buy', buy: true, info: true,
+        text: () => 'The Trash pile is optional. Pay 3 of the same resource to remove one card from your deck for good. This can help you draw your stronger cards more often.',
+        show: () => ({ spotlight: [$('[data-trash-pile]') || $('#open-trash')] }) },
       { id: 'first-archives', title: 'Buy Living Archives', rule: 'buy', buy: true,
         prepare: s => {
           const { market, marketDecks } = s.state;
@@ -448,6 +463,10 @@
         text: () => 'Choose Build Shipyard.',
         show: () => ({ callouts: [{ el: scanButton(/Shipyard/)(), label: 'This one' }] }),
         anchor: scanButton(/Shipyard/), done: state => Boolean(yard(state)) },
+      { id: 'settler-site', title: 'Open your Shipyard', rule: 'building', closeScan: true,
+        text: () => 'Click your Shipyard hex to open its Sector Scan. You’ll commission a Settler here.',
+        anchor: state => hexAt(yard(state)), marks: state => [hexAt(yard(state))],
+        done: state => unitCount(state, 'settler') > 0 || !yard(state) || (scanOpen() && state.selected === yard(state)) },
       commission('settler', 'settler', 'Settler'),
     ] },
     { id: 'colonies', title: 'Colonies', steps: [
@@ -499,6 +518,10 @@
         text: state => handHas(state, 'probe') ? 'Drag the Probe / Excavate card onto your Archaeologist and choose Probe. It finds the nearest hidden relic.' : drawNextRound(state),
         show: state => ({ ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist' }] }),
         anchor: state => hand('probe')(state) || passForDraw(state), done: (state, base, port) => Boolean(knownRelic(state, port)) },
+      { id: 'located-relic', title: 'A relic signal', rule: 'excavation', info: true,
+        text: () => 'Excavating a relic gives you a powerful card that goes into your discard pile and becomes part of your deck. First, move your Archaeologist to the marked relic hex.',
+        show: (state, port) => ({ spotlight: [hexAt(knownRelic(state, port))] }),
+        marks: (state, port) => [hexAt(knownRelic(state, port))] },
       { id: 'reach-relic', title: 'Fly to the relic', rule: 'excavation', movement: true, aimAt: (state, port) => state.moveSource ? knownRelic(state, port) : unitsAt(state, 'explorer')[0],
         text: state => handHas(state, 'move') ? 'Fly your Archaeologist onto the ◈ with a Move card. Far away? Get close, then use another.' : drawNextRound(state),
         show: (state, port) => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(knownRelic(state, port)), label: '◈ the relic' }] }),
@@ -519,16 +542,6 @@
         text: () => 'Pick a relic card: +2★. It goes to your discard pile.',
         show: () => ({ callouts: [{ el: $('[data-excavate-relic]:not([disabled])'), label: 'Pick one' }] }),
         anchor: () => $('[data-excavate-relic]:not([disabled])') || $('#relic-row'), done: state => me(state).relicsExcavated > 0 },
-    ] },
-    { id: 'bank', title: 'The bank', steps: [
-      { id: 'bank-trade', buy: true, title: 'Trade 4 for 1', rule: 'trade',
-        prepare: fundBankTrade,
-        ensure: fundBankTrade,
-        needsEnsure: state => (myOps(state) || myBuy(state)) && me(state).resources.energy < 4,
-        start: state => ({ data: me(state).resources.data }),
-        text: () => `Trade at the bank: drag from your Energy ${dials() ? 'dial' : 'row'} onto your Data ${dials() ? 'dial' : 'row'}. 4 Energy become 1 Data.`,
-        show: () => ({ spotlight: [$('#resource-grid')], ghost: { from: matStock('energy'), to: matStock('data') }, callouts: [{ el: matStock('energy'), label: 'Give 4', side: 'left' }, { el: matStock('data'), label: 'Get 1', side: 'left' }] }),
-        anchor: () => $('#resource-grid'), done: (state, base) => me(state).resources.data > base.data },
     ] },
     { id: 'buy', title: 'Your Buy turn', steps: [
       { id: 'pass-buy', buy: true, title: 'Start your Buy turn', rule: 'buy',
@@ -558,18 +571,8 @@
         text: () => 'Buy a Capacity Module card. Played later, it raises your limits.',
         show: () => ({ callouts: [{ el: $('[data-capacity-offer]'), label: 'Raises limits by 4' }, { el: matPart('matter', MAT_PART.limit), label: 'Limit', side: 'left' }] }),
         anchor: () => $('[data-capacity-offer]'), done: (state, base) => modules(me(state)) > base.modules },
-      { id: 'trash', buy: true, title: 'Trash a card', rule: 'buy',
-        ensure: s => { ensureResources(s, { biomass: 3 }); return 'Supplied: 3 Life.'; },
-        needsEnsure: state => myBuy(state) && !RES.some(r => me(state).resources[r] >= 3),
-        start: state => ({ cards: allCards(me(state)).length }),
-        dialogs: { '#trash-dialog': 'Pick the resource that pays 3, then the card to remove for good.' },
-        text: () => 'Remove a card for good: choose the Trash pile.',
-        show: () => ({ callouts: [{ el: $('[data-trash-pile]:not([disabled])') || $('#open-trash'), label: '3 of one resource per card' }] }),
-        anchor: () => $('[data-trash-pile]:not([disabled])') || $('#open-trash'), done: (state, base) => allCards(me(state)).length < base.cards },
       { id: 'finish-buy', buy: true, title: 'Finish Buy', rule: 'round',
         start: state => ({ round: state.round }),
-        // The card is gone and the Trash window is still open: its Done closes it.
-        dialogs: { '#trash-dialog': { text: 'Card removed. Choose Done to close this window.', anchor: () => $('#close-trash') } },
         text: () => 'Your purchases are in discard. Choose Finish Buy to draw a new hand for the next round.',
         show: () => ({ callouts: [{ el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] }),
         anchor: () => globalThis.galacticReachGuide.turnButton(), done: (state, base) => state.round > base.round },
@@ -587,29 +590,35 @@
     ] },
     { id: 'combat', title: 'Combat', steps: [
       commission('combat-fleet', 'fleet', 'Fleet'),
-      { id: 'attack', title: 'Attack', rule: 'combat', movement: true, aimAt: state => state.moveSource ? unitsAt(state, 'explorer', 1)[0] : unitsAt(state, 'fleet')[0], wait: state => !myOps(state) && !state.pendingCombat,
+      commission('combat-second-fleet', 'fleet', 'Fleet', 2),
+      { id: 'enemy-fleet', title: 'An enemy Fleet nearby', rule: 'combat', info: true, wait: state => !myOps(state),
         prepare: s => {
           const from = unitsAt(s.state, 'fleet')[0];
-          const reach = s.reachableFrom(from, 0, 2, false, { fleet: 1, settler: 0, explorer: 0 }).filter(c => distance(c, from) === 2 && !s.state.fleets[c] && !s.state.planets[c]?.upgrade && !s.state.planets[c]?.hasColony);
-          const at = reach[0];
-          if (at) { s.ensureFleet(at, 1).explorer += 1; s.state.players[1].resources.energy = 0; }
-          ensureHand(s, ['move', 'move']);
-          return `Staged: an enemy Archaeologist near your Fleet.`;
+          const reach = s.reachableFrom(from, 0, 2, false, { fleet: 2, settler: 0, explorer: 0 });
+          const open = reach.filter(c => c !== from && !s.state.fleets[c] && !s.state.planets[c]?.upgrade && !s.state.planets[c]?.hasColony);
+          const at = open.find(c => distance(c, from) === 2) || open[0];
+          if (at) s.ensureFleet(at, 1).fleet = 1;
         },
-        ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card.'; },
-        needsEnsure: state => myOps(state) && !handHas(state, 'move'),
+        text: () => 'Your two Fleets will attack the marked enemy Fleet together. You gain 1 Prestige for destroying every unit in an enemy group that contains a Fleet, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before tactics.',
+        show: state => ({ spotlight: [hexAt(unitsAt(state, 'fleet', 1)[0]), hexAt(unitsAt(state, 'fleet')[0])] }),
+        marks: state => [hexAt(unitsAt(state, 'fleet', 1)[0])] },
+      { id: 'attack', title: 'Attack the enemy Fleet', rule: 'combat', movement: true,
+        aimAt: state => state.moveSource ? unitsAt(state, 'fleet', 1)[0] : unitsAt(state, 'fleet')[0],
         start: state => ({ wins: me(state).combatVictories || 0 }),
-        text: state => `Drag a Move card onto your Fleet and fly onto the enemy Archaeologist.`,
-        show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'fleet')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer', 1)[0]), label: 'Enemy Archaeologist' }, { el: hexAt(unitsAt(state, 'fleet')[0]), label: 'Your Fleet' }] }),
-        anchor: state => { const enemy = unitsAt(state, 'explorer', 1)[0]; return (myOps(state) ? hand('move')(state) : null) || hexAt(enemy); },
-        done: (state, base) => Boolean(state.pendingCombat) || (me(state).combatVictories || 0) > base.wins },
+        text: state => !handHas(state, 'move') ? drawNextRound(state)
+          : 'Drag a Move card onto your two Fleets and fly them together onto the marked enemy Fleet.',
+        show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'fleet')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'fleet', 1)[0]), label: 'Enemy Fleet' }, { el: hexAt(unitsAt(state, 'fleet')[0]), label: 'Your Fleets' }] }),
+        anchor: state => hand('move')(state) || passForDraw(state),
+        done: (state, base) => Boolean(state.pendingCombat || state.pendingCombatReport) || (me(state).combatVictories || 0) > base.wins },
       { id: 'tactics', title: 'Choose tactics', rule: 'combat-tactics', dialog: '#combat-dialog',
         text: () => battleControl().text,
         anchor: () => battleControl().lit[0] || null, lit: () => battleControl().lit.slice(1),
         done: state => !state.pendingCombat },
       { id: 'report', title: 'Victory', rule: 'combat', dialog: '#message-dialog',
         start: state => ({ wins: me(state).combatVictories || 0 }),
-        text: () => 'You defeated the Archaeologist. Civilian-only victories grant no Prestige. Choose Continue.',
+        text: state => state.lastCombat?.prestigeWinner === 0
+          ? 'You destroyed the enemy Fleet and gained 1 Prestige. Choose Continue.'
+          : 'Read the battle report to see how the fight ended. Choose Continue.',
         anchor: () => $('#message-dialog #message-continue'),
         done: state => !state.pendingCombatReport && !modalOpen('#message-dialog') },
     ] },
@@ -649,6 +658,8 @@
     if (progress.stepId === 'convert-move') progress.stepId = 'first-construct';
     // The Pass step is now part of Finish Buy (an empty hand passes by itself).
     if (progress.stepId === 'pass') progress.stepId = 'buy-empty';
+    if (progress.stepId === 'trash') progress.stepId = 'finish-buy';
+    if (progress.stepId === 'bank-trade' && progress.step > 10) progress.stepId = 'pass-buy';
     if (['fleet', 'fleet-briefing', 'fleet-flight', 'fleet-convert', 'settler-flight-1', 'settler-flight-2', 'move-split'].includes(progress.stepId)) {
       progress.stepId = 'settler';
       progress.base = null;
@@ -675,6 +686,10 @@
         if (state.pendingCombat || state.pendingCombatReport || (step.wait && step.wait(state))) return;
         progress.staged[step.id] = true; saveProgress();
         stage(step.prepare);
+      }
+      if (step.closeScan && scanClosedFor !== progress.step) {
+        scanClosedFor = progress.step;
+        if (scanOpen()) $('#sector-popover')?.hidePopover?.();
       }
       if (!progress.base && step.start) { progress.base = step.start(port.state); saveProgress(); }
       if (!step.info && step.done(port.state, progress.base || {}, port)) { enter(progress.step + 1); continue; }
@@ -749,7 +764,7 @@
 
     const buyDetour = !reviewing && !openDialog && !step.buy && myBuy(state);
     // The engine shows End turn after an order. Movement needs a fresh Operations turn.
-    const endTurn = !openDialog && step.movement && myOps(state)
+    const endTurn = !openDialog && step.movement && myOps(state) && !step.drawInstead?.(state)
       ? globalThis.galacticReachGuide.firstShown?.('#board-primary[data-target="end-turn-button"]:not([hidden])', '#end-turn-button:not([hidden])')
       : null;
     let anchor = null;
@@ -763,7 +778,9 @@
     if (buyDetour) { anchor = globalThis.galacticReachGuide.turnButton(); if (!/Finish Buy/.test(text)) text = `You are in your Buy turn. Choose Finish Buy; the next round brings a new hand. Then: ${text}`; }
     if (endTurn) {
       anchor = endTurn;
-      text = 'Movement must be the only action on your turn. Choose End turn, then move on your next Operations turn.';
+      text = step.id === 'move-explorer'
+        ? 'Movement must be the only action on your turn. To move the Archaeologist, choose End turn, then play a Move on your next Operations turn.'
+        : 'Movement must be the only action on your turn. Choose End turn, then move on your next Operations turn.';
     }
     // A card aimed with Use order waits for its hex: point at the lit hexes, whatever the step.
     const lit = coord => coord && $(`.hex.cf-drop-target[data-coord="${coord}"], .hex.target[data-coord="${coord}"]`);
