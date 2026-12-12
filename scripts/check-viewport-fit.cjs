@@ -756,7 +756,7 @@ const MEASURE = `(() => {
     const legend = document.querySelector('#map-legend-corner'), round = document.querySelector('.phase-stepper');
     if (shown(legend) && shown(round)) {
       const a = legend.getBoundingClientRect(), b = round.getBoundingClientRect();
-      if (Math.abs(a.left - b.left) > 1 || Math.abs(a.width - b.width) > 1 || b.top < a.bottom - 1) problems.push('the round tracker should sit below and align with the build legend');
+      if (Math.abs(a.left - b.left) > 1 || Math.abs(a.width - b.width) > 1 || b.bottom > a.top + 1) problems.push('the round tracker should sit above and align with the build legend');
     }
   }
   // The map fills the space left to it. On a landscape table it reaches between the left-hand
