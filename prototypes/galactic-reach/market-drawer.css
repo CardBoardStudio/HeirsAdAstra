@@ -264,3 +264,6 @@ body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]
 @media (min-width: 900px) and (min-height: 600px) and (orientation: landscape) {
   .tutorial-mode .app-shell { --tutorial-supply-band: 248px; }
 }
+@media (min-width: 900px) and (max-width: 1199px) and (min-height: 600px) and (orientation: landscape) {
+  .tutorial-mode .app-shell { --tutorial-supply-band: 282px; }
+}

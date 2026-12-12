@@ -305,6 +305,7 @@ body:not(.background-stars) .gr-stage-label.active {
 @media (min-width: 900px) and (min-height: 600px) {
   .tutorial-mode .gr-coach[data-speaker].docked:not(.in-dialog) { padding-left: 65px; pointer-events: none; }
   .tutorial-mode .gr-coach.docked :is(button, a) { pointer-events: auto; }
+  .tutorial-mode .gr-coach[data-speaker].docked .gr-coach-rule { position: absolute; left: 12px; bottom: 14px; }
   .tutorial-mode .gr-coach[data-speaker].docked .gr-coach-speaker img { position: absolute; left: 12px; top: 16px; }
   .tutorial-mode .gr-coach[data-speaker="player"] .gr-coach-speaker { flex-direction: row; text-align: left; }
   .tutorial-mode .gr-coach[data-speaker].docked .gr-coach-text { border-radius: 0 8px 8px; }
