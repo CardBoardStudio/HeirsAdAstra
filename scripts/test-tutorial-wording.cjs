@@ -66,13 +66,16 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.match(report.text({ lastCombat: { prestigeWinner: 0 } }), /destroyed the enemy Fleet and gained 1 Prestige/);
   assert.doesNotMatch(report.text({ lastCombat: { prestigeWinner: null } }), /gained 1 Prestige/);
 }
-// Buy a card rings one card: the one it asks you to buy.
+// Each market label must be highlighted individually since its parent is zero-height.
 {
-  const affordable = { id: 'clearing-house' };
-  const { step } = open({ stepId: 'buy-card', found: selector => (selector === '[data-buy-market]:not([disabled])' ? affordable : /market|#market-row/.test(selector) ? { id: selector } : null) });
-  const callouts = step.show().callouts;
-  assert.equal(callouts.length, 1);
-  assert.equal(callouts[0].el, affordable);
+  const rows = [{ id: 'expensive' }, { id: 'moderate' }, { id: 'cheap' }];
+  const { step } = open({ stepId: 'buy-overview-market',
+    all: selector => selector === '.market-tier-labels > span' ? rows : [] });
+  assert.deepEqual([...step.show().spotlight].slice(1), rows);
+  assert.match(step.text(), /Cheap cards either draw two cards or give you a 2:1 bank trade/);
+  const clearingHouse = open({ stepId: 'buy-card' }).step;
+  assert.match(clearingHouse.text(), /1 Energy and 2 Data/);
+  assert.match(clearingHouse.text(), /until your Buy turn ends/);
 }
 // The excavation panel asks for a real draw when its card is still in play.
 {
@@ -94,9 +97,9 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   });
   const state = table({ players: [player({ hand: [{ key: 'colonize' }] })] });
   tutorial.tip(port(state), null);
-  assert.match(step.text(state, port(state)), /^Drag the Colonize card onto your Settler/);
+  assert.match(step.text(state, port(state)), /^Drag Colonize onto your Settler/);
   open_ = true;
-  assert.equal(step.text(state, port(state)), 'Choose Found Colony: 3 Life, +3★.');
+  assert.match(step.text(state, port(state)), /3 Life.*3 Prestige.*trash Colonize/);
 }
 // An order aimed with its corner button: the note says what is left (choose the ringed hex), not the
 // drag it began with.

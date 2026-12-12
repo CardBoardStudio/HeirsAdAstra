@@ -96,7 +96,6 @@
   const handHas = (state, key) => me(state).hand.find(c => c.key === key) || null;
   const coloniesOf = state => Object.values(state.planets).filter(p => p.owner === 0 && p.hasColony).length;
   const knownRelic = (state, port) => Object.keys(state.planets).find(c => { const p = state.planets[c]; return p.special === 'relic' && !p.relicClaimed && port.relicKnown(state.clusters[p.cluster]); }) || null;
-  const purchases = p => (p.cardsPurchased || 0) - (p.storagePurchases || 0);
   const upgradedCount = p => allCards(p).filter(c => c.starter && c.upgraded).length;
   const modules = p => allCards(p).filter(c => c.key === 'capacityModule').length;
   const myOps = state => state.phase === 'operations' && state.activePlayer === 0 && state.winner === null;
@@ -256,40 +255,26 @@
     };
   }
 
-  const drawForSettler = state => !state.actionMode && handHas(state, 'livingArchives') &&
-    me(state).deck.length + me(state).discard.length > 0;
-
-  function worldFlight(id, type, name, speed, toCenter = false) {
-    const position = state => unitsAt(state, type)[0];
-    const goal = state => {
-      const world = targetWorld(state);
-      return world ? (toCenter ? [world.center] : world.coords) : [];
-    };
-    const next = state => {
-      const from = position(state), destinations = goal(state);
-      if (!state.moveSource || !from || !destinations.length) return from;
-      const remaining = coord => Math.min(...destinations.map(at => distance(coord, at)));
-      return $$('.hex.target, .hex.cf-drop-target').map(el => el.dataset.coord)
-        .filter(coord => distance(from, coord) <= speed && remaining(coord) < remaining(from))
-        .sort((a, b) => remaining(a) - remaining(b) || a.localeCompare(b))[0];
-    };
-    const leaveBehind = state => state.actionOptions?.units?.[type] > 0 && scanOpen()
-      ? $$('#sector-popover [data-move-unit]:checked').find(input => input.dataset.moveUnit !== type) || null
-      : null;
-    return {
-      id, title: `Fly your ${name} to the next world`, rule: 'movement', movement: true, moves: type,
-      aimAt: next, orderCorner: '[data-order-card]', drawInstead: drawForSettler,
-      text: state => drawForSettler(state)
-        ? 'Play Living Archives to draw two cards. Look for more Move cards to keep your Settler traveling.'
-        : leaveBehind(state) ? `Untick the other ship so only your ${name} moves.` : !handHas(state, 'move') && !state.moveSource
-        ? 'You’re out of Move cards. Choose Pass & buy, then finish buying to draw a fresh hand.'
-        : `Use one Move to fly your ${name} up to ${speed} ${speed === 1 ? 'hex' : 'hexes'} closer to ${targetWorld(state)?.name || 'the next world'}. Follow the ring and repeat until you arrive.`,
-      anchor: state => drawForSettler(state) ? hand('livingArchives')(state) : state.moveSource ? leaveBehind(state) || hexAt(next(state)) : hand('move')(state) || passForDraw(state),
-      show: state => ({ ghost: state.moveSource || drawForSettler(state) ? null : { from: hand('move')(state), to: hexAt(position(state)) } }),
-      marks: state => state.moveSource && !leaveBehind(state) ? [hexAt(next(state))] : [],
-      done: state => !state.pendingMove && (!goal(state).length || goal(state).includes(position(state))),
-    };
+  function settlerDestination(state) {
+    const from = unitsAt(state, 'settler')[0], center = targetWorld(state)?.center;
+    if (!state.moveSource || !from || !center) return from;
+    return $$('.hex.target, .hex.cf-drop-target').map(el => el.dataset.coord)
+      .filter(coord => distance(from, coord) === 1 && distance(coord, center) < distance(from, center))
+      .sort()[0];
   }
+
+  function showcaseMarketCard(s, key) {
+    const { market, marketDecks } = s.state;
+    if (market.some(card => card.key === key)) return;
+    const tier = s.marketTier(key), deck = marketDecks[tier];
+    const index = deck?.findIndex(card => card.key === key) ?? -1;
+    const seat = market.findIndex(card => s.marketTier(card.key) === tier);
+    if (index >= 0 && seat >= 0) [deck[index], market[seat]] = [market[seat], deck[index]];
+  }
+
+  const marketCard = key => state => $(
+    `[data-buy-market="${state.market.findIndex(card => card.key === key)}"]:not([disabled])`
+  );
 
   const archivesReady = state => {
     const player = me(state);
@@ -303,10 +288,9 @@
     let wanted = [], afterDraw = null;
     const step = progress.stepId;
     if (source === 'archives' && step === 'draw-probe') wanted = ['probe', 'move'];
-    if (source === 'archives' && step === 'settler-center') wanted = ['move', 'move'];
+    if (source === 'archives' && step === 'settler-archives') wanted = ['move', 'move'];
     if (source === 'round') {
       if (state.round === 1) wanted = ['livingArchives', 'construct', 'construct', 'move', 'move'];
-      else if (step === 'settler-center') wanted = ['colonize', 'livingArchives', 'move', 'move'];
       else if (step === 'draw-probe' && allCards(player).some(card => card.key === 'livingArchives')) {
         wanted = ['livingArchives', 'move'];
         afterDraw = 'probe';
@@ -403,8 +387,8 @@
           : 'You’ve played or converted every card in your hand. The game switches you from Operations to Buy automatically when you run out of cards.',
         show: () => ({ spotlight: [$('.phase-stepper')] }) },
       { id: 'buy-overview-market', title: 'The market rows', rule: 'market-tiers', buy: true, info: true,
-        text: () => 'The market has Expensive, Moderate, and Cheap rows. Each row has its own deck. When you buy a card, its slot refills from the same row. Ordinary purchases go to discard. Military cards go into your military deck.',
-        show: () => ({ spotlight: [$('#market-row'), $('.market-tier-labels')] }) },
+        text: () => 'The market has Expensive, Moderate, and Cheap rows. Each row has its own deck. Cheap cards either draw two cards or give you a 2:1 bank trade. A bought slot refills from its own row. Ordinary purchases go to discard. Military cards go into your military deck.',
+        show: () => ({ spotlight: [$('#market-row'), ...$$('.market-tier-labels > span')] }) },
       { id: 'buy-overview-upgrades', title: 'Starter upgrades', rule: 'buy', buy: true, info: true,
         text: () => 'The upgrades strengthen the Move and Construct cards you already own. Pay 2 of one resource to upgrade a level I starter to level II, or 3 of one resource to reach level III. Upgraded starters can no longer convert.',
         show: () => ({ spotlight: $$('[data-upgrade-offer]') }) },
@@ -416,15 +400,7 @@
         show: () => ({ spotlight: [$('[data-trash-pile]') || $('#open-trash')] }) },
       { id: 'first-archives', title: 'Buy Living Archives', rule: 'buy', buy: true,
         prepare: s => {
-          const { market, marketDecks } = s.state;
-          if (!market.some(card => card.key === 'livingArchives')) {
-            const deck = Object.values(marketDecks).find(cards => cards.some(card => card.key === 'livingArchives'));
-            const slot = market.findIndex(card => s.marketTier(card.key) === s.marketTier('livingArchives'));
-            if (deck && slot >= 0) {
-              const index = deck.findIndex(card => card.key === 'livingArchives');
-              [deck[index], market[slot]] = [market[slot], deck[index]];
-            }
-          }
+          showcaseMarketCard(s, 'livingArchives');
           ensureResources(s, { matter: 1, biomass: 2 });
           return 'Supplied: Living Archives in the market and resources to buy it.';
         },
@@ -471,23 +447,41 @@
     ] },
     { id: 'colonies', title: 'Colonies', steps: [
       commission('colony-settler', 'settler', 'Settler'),
+      { id: 'settler-archives', title: 'Draw two more cards', rule: 'gaining-cards', orderCorner: '[data-order-card]',
+        text: () => 'Play Living Archives to draw two cards. This practice draw gives you a third Move card for the voyage.',
+        anchor: hand('livingArchives'), done: state => !handHas(state, 'livingArchives') },
+      { id: 'settler-briefing', title: 'Head for a new world', rule: 'colonies', info: true,
+        text: () => 'A Colony can only be founded on the center hex of a planet. Start toward the marked center with your three Move cards. Each Move takes its own Operations turn.',
+        show: state => ({ spotlight: [hexAt(unitsAt(state, 'settler')[0]), hexAt(targetWorld(state)?.center)] }),
+        marks: state => [hexAt(targetWorld(state)?.center)] },
+      { id: 'settler-center', title: 'Fly toward the planet center', rule: 'movement', movement: true, moves: 'settler',
+        orderCorner: '[data-order-card]', aimAt: settlerDestination,
+        text: () => 'Play a Move on your Settler, then choose the marked hex. Use your remaining Move cards to get as close to the planet center as you can.',
+        anchor: state => state.moveSource ? hexAt(settlerDestination(state)) : hand('move')(state),
+        show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'settler')[0]) } }),
+        marks: state => state.moveSource ? [hexAt(settlerDestination(state))] : [],
+        done: state => !state.pendingMove && (!handHas(state, 'move') || unitsAt(state, 'settler').includes(targetWorld(state)?.center)) },
+      { id: 'settler-jump', title: 'Fast-forward the voyage', rule: 'movement', info: true, buy: true,
+        text: state => unitsAt(state, 'settler').includes(targetWorld(state)?.center)
+          ? 'Your Settler has reached the planet center.'
+          : 'For this tutorial, choose Next to teleport your Settler to the center. In a regular game, you’d keep playing Moves on consecutive Operations turns to get there.',
+        show: state => ({ spotlight: [hexAt(unitsAt(state, 'settler')[0]), hexAt(targetWorld(state)?.center)] }),
+        marks: state => [hexAt(targetWorld(state)?.center)] },
       { id: 'colonize-draw', title: 'Draw your Colonize card', rule: 'gaining-cards', buy: true,
-        text: state => `Commissioning your Settler added Colonize to your discard pile. Draw it before you can found a Colony. ${drawNextRound(state)}`,
+        prepare: s => {
+          const from = unitsAt(s.state, 'settler')[0], center = targetWorld(s.state)?.center;
+          if (!from || !center || from === center) return;
+          s.state.fleets[from][0].settler -= 1;
+          s.ensureFleet(center, 0).settler += 1;
+          return 'Tutorial fast-forward: your Settler is now on the planet center.';
+        },
+        text: state => `Your Settler is at the center. Commissioning it added Colonize to discard. ${drawNextRound(state)} You’ll draw Colonize and can found the Colony right away.`,
         anchor: passForDraw, done: state => Boolean(handHas(state, 'colonize')) || coloniesOf(state) > 1 },
-      { id: 'settler-briefing', title: 'One ship, one route', rule: 'colonies', info: true,
-        text: () => 'Your Settler added this Colonize card to your deck when you commissioned it. Colonies can only be founded on a planet’s center hex. Move your Settler there one hex at a time, then play Colonize.',
-        anchor: hand('colonize'),
-        show: state => ({ spotlight: [hexAt(unitsAt(state, 'settler')[0])] }) },
-      worldFlight('settler-center', 'settler', 'Settler', 1, true),
-      { id: 'settler-convert', title: 'Convert the spare starters', rule: 'resources',
-        text: () => 'Your Settler has reached the center. Convert any spare starters to stock up for later rounds.',
-        anchor: (state, port) => nextConvert(state, port).el,
-        done: (state, base, port) => !worthConverting(state, port).length },
       { id: 'colonize', title: 'Found a Colony', rule: 'orders', aimAt: state => targetWorld(state)?.center,
         ensure: s => { ensureResources(s, { biomass: s.COLONY_LIFE_COST }); return `Supplied: ${s.COLONY_LIFE_COST} Life for founding a Colony.`; },
         needsEnsure: (state, port) => myOps(state) && me(state).resources.biomass < port.colonyCost,
         start: state => ({ colonies: coloniesOf(state) }),
-        text: (state, port) => !handHas(state, 'colonize') ? `Draw your Colonize card before founding a Colony. ${drawNextRound(state)}` : scanButton(/Found Colony/)() ? `Choose Found Colony: ${port.colonyCost} Life, +3★.` : `Drag the Colonize card onto your Settler and choose Found Colony: ${port.colonyCost} Life, +3★.`,
+        text: (state, port) => !handHas(state, 'colonize') ? `Draw your Colonize card before founding a Colony. ${drawNextRound(state)}` : scanButton(/Found Colony/)() ? `Choose Found Colony for ${port.colonyCost} Life. You gain 3 Prestige and trash Colonize after use.` : `Drag Colonize onto your Settler and choose Found Colony for ${port.colonyCost} Life. The card is trashed after founding.`,
         show: state => ({ ghost: scanOpen() ? null : { from: hand('colonize')(state), to: hexAt(targetWorld(state)?.center) }, callouts: [{ el: scanButton(/Found Colony/)() || hexAt(targetWorld(state)?.center), label: scanOpen() ? 'This one' : 'Your Settler' }] }),
         anchor: state => scanButton(/Found Colony/)() || hand('colonize')(state) || passForDraw(state), done: (state, base) => coloniesOf(state) > base.colonies },
       { id: 'colony-founded', title: 'Your new Colony', rule: 'colonies', info: true, buy: true,
@@ -532,14 +526,14 @@
         needsEnsure: (state, port) => myOps(state) && handHas(state, 'probe') && !port.canAfford(port.excavationCost),
         text: (state, port) => !handHas(state, 'probe')
           ? `Probe / Excavate must be back in your hand before you can Excavate. ${drawNextRound(state)}`
-          : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate (${costText(port.excavationCost)}).`,
+          : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate (${costText(port.excavationCost)}). Excavating trashes this Probe / Excavate card.`,
         show: state => handHas(state, 'probe') ? { ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist on the ◈' }] } : null,
         anchor: state => scanButton(/Excavate/)() || hand('probe')(state) || passForDraw(state),
         done: state => me(state).relicsExcavated > 0 || state.actionMode === 'excavate' },
       { id: 'choose-relic', title: 'Choose a relic card', rule: 'alien-relics',
         // Cancelled Excavate (or never chose a card): go back and play it again.
         fallback: state => me(state).relicsExcavated === 0 && state.actionMode !== 'excavate',
-        text: () => 'Pick a relic card: +2★. It goes to your discard pile.',
+        text: () => 'Pick a relic card for your discard pile and gain 2 Prestige. The Probe / Excavate card is trashed when you finish.',
         show: () => ({ callouts: [{ el: $('[data-excavate-relic]:not([disabled])'), label: 'Pick one' }] }),
         anchor: () => $('[data-excavate-relic]:not([disabled])') || $('#relic-row'), done: state => me(state).relicsExcavated > 0 },
     ] },
@@ -549,13 +543,15 @@
         text: () => 'The tutorial filled your mat. Choose Pass & buy to shop.',
         show: () => ({ callouts: [{ el: globalThis.galacticReachGuide.turnButton(), label: 'Pass & buy', side: 'left' }, { el: $('#resource-grid'), label: '4 of each', side: 'left' }] }),
         anchor: () => globalThis.galacticReachGuide.turnButton(), done: state => myBuy(state) },
-      { id: 'buy-card', buy: true, title: 'Buy a card', rule: 'market-tiers',
-        ensure: s => { setResources(s, { matter: 4, energy: 4, biomass: 4, data: 4 }); return 'Supplied: 4 of each resource.'; },
-        needsEnsure: (state, port) => myBuy(state) && !state.market.some(c => port.canAfford(port.purchaseCost(c.key))),
-        start: state => ({ bought: purchases(me(state)) }),
-        text: () => 'Buy the ringed card: like every card with a gold outline, you can afford it. It goes to your discard pile.',
-        show: () => ({ spotlight: [$('#market-row')], callouts: [{ el: $('[data-buy-market]:not([disabled])'), label: 'You can afford this' }] }),
-        anchor: (state, port) => $(`[data-buy-market]:not([disabled])`), done: (state, base) => purchases(me(state)) > base.bought },
+      { id: 'buy-card', buy: true, title: 'Buy Clearing House', rule: 'exchange-orders',
+        prepare: s => showcaseMarketCard(s, 'clearingHouse'),
+        ensure: s => ensureResources(s, { energy: 1, data: 2 }),
+        needsEnsure: (state, port) => myBuy(state) && !port.canAfford(port.purchaseCost('clearingHouse')),
+        start: state => ({ copies: allCards(me(state)).filter(card => card.key === 'clearingHouse').length }),
+        text: () => 'Buy Clearing House for 1 Energy and 2 Data. Play it after you draw it and choose a resource. You can give 2 of that resource for 1 of another at the bank until your Buy turn ends. The Cheap row has only draw-two cards and 2:1 bank trade cards.',
+        show: state => ({ spotlight: [$('#market-row'), ...$$('.market-tier-labels > span')], callouts: [{ el: marketCard('clearingHouse')(state), label: 'Clearing House' }] }),
+        anchor: marketCard('clearingHouse'),
+        done: (state, base) => allCards(me(state)).filter(card => card.key === 'clearingHouse').length > base.copies },
       { id: 'upgrade', buy: true, title: 'Upgrade a starter', rule: 'buy',
         ensure: s => { ensureResources(s, { energy: 2 }); return 'Supplied: 2 Energy.'; },
         needsEnsure: state => myBuy(state) && !RES.some(r => me(state).resources[r] >= 2),
@@ -610,6 +606,12 @@
         show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'fleet')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'fleet', 1)[0]), label: 'Enemy Fleet' }, { el: hexAt(unitsAt(state, 'fleet')[0]), label: 'Your Fleets' }] }),
         anchor: state => hand('move')(state) || passForDraw(state),
         done: (state, base) => Boolean(state.pendingCombat || state.pendingCombatReport) || (me(state).combatVictories || 0) > base.wins },
+      { id: 'combat-forces', title: 'Attack and hull', rule: 'combat', dialog: '#combat-dialog', info: true,
+        text: () => 'Each Fleet contributes 3 attack and starts with 7 hull. Your two Fleets begin with 6 base attack. The enemy Fleet has 3. A tactic can change the damage in each volley. The hull bars show how many hits each ship can still take.',
+        marks: () => $$('#combat-dialog .combat-power, #combat-dialog .combat-unit figcaption') },
+      { id: 'combat-deck', title: 'Your military deck', rule: 'military-deck', dialog: '#combat-dialog', info: true,
+        text: () => 'You start each battle with your whole military deck available. There is no draw. You have two Concentrated Fire and two Defensive Screen tactics, plus any military cards you bought. Choose any unspent tactic for a volley. Each copy can be spent once in this battle.',
+        marks: () => $$('#combat-dialog .combat-own .combat-hand') },
       { id: 'tactics', title: 'Choose tactics', rule: 'combat-tactics', dialog: '#combat-dialog',
         text: () => battleControl().text,
         anchor: () => battleControl().lit[0] || null, lit: () => battleControl().lit.slice(1),
@@ -658,6 +660,7 @@
     if (progress.stepId === 'convert-move') progress.stepId = 'first-construct';
     // The Pass step is now part of Finish Buy (an empty hand passes by itself).
     if (progress.stepId === 'pass') progress.stepId = 'buy-empty';
+    if (progress.stepId === 'settler-convert') progress.stepId = 'settler-jump';
     if (progress.stepId === 'trash') progress.stepId = 'finish-buy';
     if (progress.stepId === 'bank-trade' && progress.step > 10) progress.stepId = 'pass-buy';
     if (['fleet', 'fleet-briefing', 'fleet-flight', 'fleet-convert', 'settler-flight-1', 'settler-flight-2', 'move-split'].includes(progress.stepId)) {
@@ -720,7 +723,7 @@
     const finished = progress.step >= STEPS.length && progress.view >= STEPS.length;
     if (finished) return {
       id: 'finished', eyebrow: 'Tutorial complete', title: 'Ready for launch',
-      text: 'I can take it from here, Sen. Next time the rivals will be making moves of their own.',
+      text: 'You’re ready to lead your own expedition.',
       rule: 'start', anchor: null,
       buttons: [{ action: 'play', label: guestGame() ? 'Back to your game' : 'Play a real game', primary: true }, { action: 'restart', label: 'Replay tutorial' }, { action: 'back', label: 'Back' }]
     };
@@ -764,7 +767,7 @@
 
     const buyDetour = !reviewing && !openDialog && !step.buy && myBuy(state);
     // The engine shows End turn after an order. Movement needs a fresh Operations turn.
-    const endTurn = !openDialog && step.movement && myOps(state) && !step.drawInstead?.(state)
+    const endTurn = !openDialog && step.movement && myOps(state)
       ? globalThis.galacticReachGuide.firstShown?.('#board-primary[data-target="end-turn-button"]:not([hidden])', '#end-turn-button:not([hidden])')
       : null;
     let anchor = null;

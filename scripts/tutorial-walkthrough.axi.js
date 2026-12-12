@@ -30,6 +30,9 @@ const read = () => page.eval(() => {
     ships, settlerAtCenter, fleetCount, enemyFleets, prestigeWinner: save?.lastCombat?.prestigeWinner, round: save?.round,
     hand: save?.players[0].hand.map(card => card.key), discard: save?.players[0].discard.map(card => card.key),
     played: save?.players[0].inPlay.map(card => card.key),
+    allCards: ['deck', 'discard', 'hand', 'inPlay'].flatMap(pile => save?.players[0][pile].map(card => card.key) || []),
+    combatCoachOnLeft: dialog?.id === 'combat-dialog' && coach?.getBoundingClientRect().right < dialog.getBoundingClientRect().left,
+    combatMarks: dialog?.querySelectorAll('.gr-coach-goal').length || 0,
     rivalBuildings: Object.values(save?.planets || {}).filter(planet => planet.owner > 0 && planet.upgrade).length, step: progress.step, total: tutorial.steps.length, id: step?.id || 'finished', info: Boolean(step?.info), reviewing: progress.view < progress.step,
     // Buttons the note offers besides navigation and More (which only expands the text).
     nextLabel: coach?.querySelector('[data-coach="next"]')?.textContent || null,
@@ -50,7 +53,7 @@ async function act(s) {
   // Inspect a cued card with real pointer input before using the newly revealed note.
   if (s.cueOnly && s.target?.card) return page.click(`#hand-row .game-card[data-card-id=${q(s.target.card)}]`);
   // A reading step goes on with the note's own Next button.
-  if (s.info && !s.dialog) return page.click('#gr-coach [data-coach="next"]');
+  if (s.info && (!s.dialog || s.dialog === 'combat-dialog')) return page.click('#gr-coach [data-coach="next"]');
   // A window the coach asks you to close first (it says "Close this window").
   if (s.dialog && /^Close this window/.test(s.text)) return CLOSE[s.dialog] ? page.click(CLOSE[s.dialog]) : page.press('Escape');
   // Dialog steps: use the dialog's own controls.
@@ -114,22 +117,31 @@ for (let i = 0; i < 400; i++) {
   const s = await read();
   if (s.id === 'finished') { log(`PASS tutorial finished: ${s.total} steps`); finished = true; break; }
   if (s.id === 'settler-site' && !s.scan && s.target?.coord) openedYard = true;
-  if (s.id === 'settler-center' && s.played.includes('livingArchives')) sawVoyageDraw = true;
   if (s.id === 'enemy-fleet' && (s.fleetCount !== 2 || s.enemyFleets !== 1))
     throw new Error(`Expected a two-on-one Fleet exercise: ${q(s)}`);
   if (s.id === 'report' && s.prestigeWinner === 0) defeatedFleet = true;
   if (s.id === 'settler' && s.ships.length)
     throw new Error(`The first Settler build opened with ships already on the board: ${q(s.ships)}`);
-  if (['settler-briefing', 'settler-center', 'settler-convert', 'colonize'].includes(s.id) &&
+  if (['settler-briefing', 'settler-center', 'settler-jump', 'colonize'].includes(s.id) &&
       (s.ships.length !== 1 || s.ships[0].type !== 'settler')) throw new Error(`The opening voyage should have just the commissioned Settler: ${q(s.ships)}`);
   if (s.id === 'colonize-draw' && s.discard.includes('colonize') && s.hand.includes('colonize'))
     throw new Error('Colonize appeared in two piles.');
   if (s.id === 'settler-briefing') {
-    if (!s.hand.includes('colonize') || s.hand.includes('livingArchives') || s.round !== 3)
-      throw new Error(`Colonize did not come from the next round's normal draw: ${q(s)}`);
+    if (s.hand.filter(key => key === 'move').length !== 3 || !s.played.includes('livingArchives') || s.round !== 2)
+      throw new Error(`The opening Archives draw did not leave three Move cards: ${q(s)}`);
     if (!s.rivalBuildings) throw new Error('The rivals did not build before the Settler voyage.');
-    sawColonizeDraw = true;
   }
+  if (s.id === 'settler-jump') {
+    if (s.played.filter(key => key === 'move').length !== 3 || s.settlerAtCenter)
+      throw new Error(`The tutorial should fast-forward after three flights: ${q(s)}`);
+    sawVoyageDraw = true;
+  }
+  if (s.id === 'colonize-draw' && s.settlerAtCenter && !s.hand.includes('colonize') && s.discard.includes('colonize'))
+    sawColonizeDraw = true;
+  if (s.id === 'colony-founded' && s.allCards.includes('colonize')) throw new Error('Founding did not trash Colonize.');
+  if (s.id === 'pass-buy' && s.allCards.includes('probe')) throw new Error('Excavating did not trash Probe / Excavate.');
+  if (['combat-forces', 'combat-deck'].includes(s.id) && s.dialog === 'combat-dialog' && (!s.combatCoachOnLeft || !s.combatMarks))
+    throw new Error(`Combat explanation must be beside the dialog with highlighted controls: ${q(s)}`);
   if (s.id === 'probe-drawn') {
     if (!s.hand.includes('probe') || !s.played.includes('livingArchives'))
       throw new Error(`Probe / Excavate did not come from playing Living Archives: ${q(s)}`);
