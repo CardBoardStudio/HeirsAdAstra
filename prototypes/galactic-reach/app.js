@@ -7834,6 +7834,10 @@ function createGalacticReach(options = {}) {
     const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
     const left = parseFloat(style.getPropertyValue('--left-w')) || 250, side = parseFloat(style.paddingRight) || 16, gapX = parseFloat(style.columnGap) || 14;
     const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1;
+    // Leave a band for the tutorial's top-center dialogue when the card banks are open.
+    const dialogueBand = parseFloat(style.getPropertyValue('--tutorial-supply-band')) || 0;
+    const dialogueOffset = Math.ceil(dialogueBand / zoom);
+    setRootPlace('--tutorial-supply-offset', `${dialogueOffset}px`);
     // The sheet's room starts right of the left-hand panels (the map key and comms card are wider
     // than their column); inset is that distance into the map's column.
     const start = shell.getBoundingClientRect().left + (side + left + gapX) * zoom;
@@ -7843,7 +7847,7 @@ function createGalacticReach(options = {}) {
     const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((shell.getBoundingClientRect().right - card.left) / zoom) - side + gapX) : 0;
     root.style.setProperty('--sheet-right', `${reserve}px`);
     const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
-    let cardH = Math.floor((height - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
+    let cardH = Math.floor((height - dialogueOffset - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
     const fitW = Math.min(cardW, Math.floor((room - frame) / 5));
     if (fitW < cardW) { cardW = fitW; cardH = Math.floor(cardW * 88 / 63); }
     const strip = (room - 5 * cardW - frame) * zoom;
