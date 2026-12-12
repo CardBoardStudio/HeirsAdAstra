@@ -102,7 +102,7 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const [id, speaker] of [['briefing', 'guide'], ['build-overview', 'guide'], ['first-question', 'player']]) {
+for (const [id, speaker] of [['briefing', 'guide'], ['track', 'guide'], ['round-overview', 'guide'], ['action-turns', 'guide'], ['build-overview', 'guide'], ['first-question', 'player'], ['mat', 'guide']]) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
     const portrait = tip?.querySelector('.gr-coach-speaker img');

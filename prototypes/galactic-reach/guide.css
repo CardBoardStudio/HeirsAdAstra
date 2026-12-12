@@ -305,3 +305,13 @@ body:not(.background-stars) .gr-stage-label.active {
 @media (max-width: 599px) {
   .guide-switch-phone .guide-switch-text { display: none; }
 }
+
+@media (min-width: 900px) and (min-height: 600px) {
+  .tutorial-mode .gr-coach[data-speaker].docked:not(.in-dialog) { padding-left: 65px; }
+  .tutorial-mode .gr-coach[data-speaker].docked .gr-coach-speaker img { position: absolute; left: 12px; top: 16px; }
+  .tutorial-mode .gr-coach[data-speaker="player"] .gr-coach-speaker { flex-direction: row; text-align: left; }
+  .tutorial-mode .gr-coach[data-speaker].docked .gr-coach-text { border-radius: 0 8px 8px; }
+  .tutorial-mode .gr-coach[data-speaker].docked .gr-coach-text::before {
+    top: 9px; left: -6px; right: auto; border: 6px solid transparent; border-left: 0; border-right-color: var(--speech-fill);
+  }
+}

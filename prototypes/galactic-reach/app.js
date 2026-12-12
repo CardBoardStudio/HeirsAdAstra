@@ -5337,8 +5337,8 @@ function createGalacticReach(options = {}) {
   // An engine run without the page's rules data (a test harness, the card gallery) shows its own
   // values instead; test-galactic-reach-dialogs.cjs checks that the two agree.
   const LEGEND_PIECES = [
-    ['settler',LEGEND_NAMES.settler,'CommissionSettler'],['explorer',LEGEND_NAMES.explorer,'CommissionExplorer'],['fleet',LEGEND_NAMES.fleet,'CommissionFleet'],
-    ['colony',LEGEND_NAMES.colony,'Colonize'],['harvester',LEGEND_NAMES.harvester,'BuildHarvester'],['starbase',LEGEND_NAMES.starbase,'BuildShipyard']
+    ['colony',LEGEND_NAMES.colony,'Colonize'],['harvester',LEGEND_NAMES.harvester,'BuildHarvester'],['starbase',LEGEND_NAMES.starbase,'BuildShipyard'],
+    ['settler',LEGEND_NAMES.settler,'CommissionSettler'],['explorer',LEGEND_NAMES.explorer,'CommissionExplorer'],['fleet',LEGEND_NAMES.fleet,'CommissionFleet']
   ];
   function legendRules() {
     const data = globalThis.heirsRules;
@@ -5482,7 +5482,7 @@ function createGalacticReach(options = {}) {
       + pieces.map(({ type, label, cost }) => costRow(BOARD_ICONS[type], label, cost)).join('')
       + costRow(icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST)
       + `</tbody></table><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Units &amp; buildings</strong>${pieces.map(({ type, label, cost, tip }) =>
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Buildings &amp; units</strong>${pieces.map(({ type, label, cost, tip }) =>
       `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-cost">${resourceDots(cost)}</span><span class="symbol-legend-description">${tip}</span></span>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }
@@ -5493,7 +5493,7 @@ function createGalacticReach(options = {}) {
     if(globalThis.document?.body?.classList?.contains('background-stars'))return renderMaxSymbolLegend(pieces);
     // A short key beside the map, so the board teaches itself without opening the Map key: the four
     // resources, each symbol in its colour with its name, then each piece's price in three sections,
-    // Units, Buildings and Excavate, then the card icons. The Map key dialog opens with the same
+    // Buildings, Units and Excavate, then the card icons. The Map key dialog opens with the same
     // costs (an upright tablet has no corner key), then the full descriptions.
     const corner = $('#map-legend-corner');
     // One printed resource symbol per unit paid, by the card corners' rule (rules #card-corners).
@@ -5502,8 +5502,8 @@ function createGalacticReach(options = {}) {
     const section = (key, title, rows) => `<div class="legend-section" data-legend-section="${key}">${title ? `<strong class="legend-section-title">${title}</strong>` : ''}<dl class="legend-cost-list" aria-label="${title || 'Excavate'}: costs">${rows}</dl></div>`;
     const rows = types => types.map(type => costRow(type, BOARD_ICONS[type], piece[type].label, piece[type].cost)).join('');
     // Excavate is one price: its row is its section's heading.
-    const costList = section('units', 'Units', rows(['settler', 'explorer', 'fleet']))
-      + section('buildings', 'Buildings', rows(['colony', 'harvester', 'starbase']))
+    const costList = section('buildings', 'Buildings', rows(['colony', 'harvester', 'starbase']))
+      + section('units', 'Units', rows(['settler', 'explorer', 'fleet']))
       + section('excavate', '', costRow('excavate', icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST));
     const resourceKey = `<div class="legend-section legend-resource-key" data-legend-section="resources" role="list" aria-label="Resources">${RESOURCES.map(resource => `<span class="legend-resource ${resource}" role="listitem" style="--resource:var(--${resource})">${resourceDot(resource, '', true)}<span>${RESOURCE_NAMES[resource]}</span></span>`).join('')}</div>`;
     if (corner) {
@@ -5514,7 +5514,7 @@ function createGalacticReach(options = {}) {
         fitMap();
       });
     }
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Units &amp; buildings</strong>${pieces.map(({ type, label, tip }) =>
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Buildings &amp; units</strong>${pieces.map(({ type, label, tip }) =>
       `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }

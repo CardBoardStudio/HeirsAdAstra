@@ -1,11 +1,5 @@
-// Learn to play's note has one home (prototypes/galactic-reach/guide.js noteHome): on a desktop or
-// tablet table it lies over the map key in the left column, its top fixed, and stays there for
-// every step and within every step. Pointing at a hand card does not move it. A reading step labels
-// all of its parts at once and keeps its text and its Next button still: nothing changes on a
-// timer, with reduced motion on or off, and rivals' turns show in the table's status line, not in
-// the note. Drives headless Chrome (check-viewport-fit.cjs) with real pointer input, Next and Skip
-// lesson, sampling the note every 100 ms.
-//   node scripts/check-tutorial-note-home.cjs
+// Verify desktop tutorial dialogue stays at the top center with its portrait to the left.
+// Sample real pointer interactions and reading steps in Chrome, including reduced motion.
 //   CHECK_ONLY='1280x720' node scripts/check-tutorial-note-home.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -36,7 +30,9 @@ const LOOK_FN = `() => {
   const note = document.querySelector('#gr-coach');
   const visible = Boolean(note && !note.hidden && note.getClientRects().length && getComputedStyle(note).visibility !== 'hidden');
   const progress = galacticReachTutorial.progress();
-  return { step: galacticReachTutorial.steps[progress.step]?.id || 'finished', visible, inDialog: Boolean(note?.classList.contains('in-dialog')), note: visible ? box(note) : null, key: box(document.querySelector('#map-legend-corner')),
+  return { step: galacticReachTutorial.steps[progress.step]?.id || 'finished', visible, inDialog: Boolean(note?.classList.contains('in-dialog')), note: visible ? box(note) : null, portrait: box(note?.querySelector('.gr-coach-speaker img')),
+    copy: box(note?.querySelector('.gr-coach-text')), speaker: note?.querySelector('.gr-coach-name')?.textContent,
+    panels: [...document.querySelectorAll('#prestige-track, #resource-grid, .map-tools, #table-menu-button')].map(box).filter(Boolean),
     next: visible ? box(note.querySelector('[data-coach="next"]')) : null, text: note?.querySelector('.gr-coach-text')?.textContent || '',
     labels: [...document.querySelectorAll('.gr-stage-label')].map(l => ({ text: l.textContent, ...box(l) })),
     rings: document.querySelectorAll('.gr-stage-ring').length, status: document.querySelector('#turn-instruction')?.textContent || '' };
@@ -62,6 +58,13 @@ async function main() {
   };
   const press = action => evaluate(`(() => { const b = document.querySelector('#gr-coach [data-coach="${action}"]'); if (!b || b.disabled) throw new Error('No ${action} on the note'); b.click(); })()`);
   // Watches the note for a while: it must stay at home, with the same text, Next and labels.
+  function checkHome(look, name, width) {
+    assert(Math.abs((look.note.left + look.note.right) / 2 - width / 2) <= 1, `${name}: dialogue is horizontally centered`);
+    assert.equal(look.note.top, 10, `${name}: dialogue sits above the map`);
+    assert(look.portrait.right < look.copy.left, `${name}: copy is to the right of the portrait`);
+    for (const panel of look.panels)
+      assert(look.note.left >= panel.right || look.note.right <= panel.left || look.note.top >= panel.bottom || look.note.bottom <= panel.top, `${name}: dialogue is clear of the other panels`);
+  }
   async function hold(name, ms, home) {
     // Sampled in the page, so a slow machine still sees every 100 ms.
     await evaluate(`window.__looks = []; window.__watch = setInterval(() => window.__looks.push((${LOOK_FN})()), 100); true`);
@@ -97,55 +100,43 @@ async function main() {
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
       await evaluate('document.fonts.ready.then(() => true)');
-      for (const [id, speaker] of [['briefing', 'guide'], ['build-overview', 'guide'], ['first-question', 'player']]) {
+      for (const [id, speaker] of [['briefing', 'guide'], ['track', 'guide'], ['round-overview', 'guide'], ['action-turns', 'guide'], ['build-overview', 'guide'], ['first-question', 'player'], ['mat', 'guide']]) {
         await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === '${id}' && document.querySelector('#gr-coach[data-speaker="${speaker}"] .gr-coach-speaker img')?.naturalWidth > 0`, `${name}: ${speaker}'s portrait`);
+        const look = await evaluate(LOOK);
+        checkHome(look, `${name} ${id}`, width);
+        if (speaker === 'player') assert.equal(look.speaker, 'You');
+        if (id === 'track' || id === 'mat') {
+          const reading = await hold(`${name} ${id}`, 3000, look.note);
+          assert.equal(reading.labels.length, id === 'track' ? 2 : 4, `${name}: all ${id} labels are shown`);
+        }
         await press('next');
       }
       await wait(`document.querySelector('.gr-coach-card-cue') && galacticReachTutorial.progress().stepId === 'first-construct'`, `${name}: the first card cue`);
-      // Pointing at the cued card reveals the note at home: the map key's top-left corner.
       await pointAt('.gr-coach-card-cue');
-      await wait(`!document.querySelector('#gr-coach').hidden`, `${name}: the note appears`);
       const first = await evaluate(LOOK);
-      assert(first.key, `${name}: the map key is on the table`);
-      assert.deepEqual([first.note.left, first.note.top], [first.key.left, first.key.top], `${name}: the note lies over the map key`);
-      const home = first.note;
-      await hold(`${name} first step`, 800, home);
-      // Pointing at other hand cards (they rise) does not move it.
+      checkHome(first, name, width);
+      await hold(`${name} first conversion`, 800, first.note);
       for (const index of [1, 2, 4]) { await pointAt(`#hand-row > .game-card:nth-child(${index})`); await pause(300); }
-      await hold(`${name} after pointing at other cards`, 600, home);
-      // The reading steps: the score track, your home world and the mat, past two lessons.
-      await press('skip'); await pause(700); await press('skip');
-      await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === 'track' && !document.querySelector('#gr-coach').hidden`, `${name}: the score track step`);
-      // Longer than the 2.4 s the labels used to take turns over.
-      const track = await hold(`${name} score track`, 5200, home);
-      assert.equal(track.labels.length, 2, `${name}: the score track labels both parts`);
-      await press('next');
-      await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === 'home'`, `${name}: the home world step`);
-      await hold(`${name} home world`, 1500, home);
-      await press('next');
-      await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === 'mat'`, `${name}: the mat step`);
-      const mat = await hold(`${name} mat`, 5200, home);
-      assert.equal(mat.labels.length, 4, `${name}: the mat labels its four parts`);
-      // Looking back with Back, and returning, keeps the note at home.
+      await hold(`${name} after pointing at other cards`, 600, first.note);
       await press('back');
       await wait(`galacticReachTutorial.progress().view < galacticReachTutorial.progress().step`, `${name}: reviewing with Back`);
-      await hold(`${name} looking back`, 1000, home);
+      checkHome(await evaluate(LOOK), `${name} reviewing`, width);
       await press('next');
       await wait(`galacticReachTutorial.progress().view === galacticReachTutorial.progress().step`, `${name}: back at the current step`);
-      await hold(`${name} mat again`, 800, home);
+      checkHome(await evaluate(LOOK), `${name} resumed`, width);
       // Every later lesson's opening note is at the same home.
       for (let lesson = 0; lesson < 10; lesson++) {
         await press('skip');
         await pause(900);
         const look = await evaluate(LOOK);
         if (look.step === 'finished') break;
-        if (look.visible && !look.inDialog) assert.deepEqual([look.note.left, look.note.top], [home.left, home.top], `${name}: ${look.step} opens at home`);
+        if (look.visible && !look.inDialog) checkHome(look, `${name} ${look.step}`, width);
         if (!look.visible) { await pointAt('.gr-coach-card-cue'); await wait(`!document.querySelector('#gr-coach').hidden`, `${name}: ${look.step} note`); }
         const shown = await evaluate(LOOK);
-        if (shown.visible && !shown.inDialog) assert.deepEqual([shown.note.left, shown.note.top], [home.left, home.top], `${name}: ${shown.step} stays at home`);
-        if (shown.step === 'final-track') { await hold(`${name} how to win`, 3000, home); break; }
+        if (shown.visible && !shown.inDialog) checkHome(shown, `${name} ${shown.step}`, width);
+        if (shown.step === 'final-track') { await hold(`${name} how to win`, 3000, shown.note); break; }
       }
-      console.log(`ok ${name}: the note stays at ${home.left},${home.top}`);
+      console.log(`ok ${name}: desktop dialogue stays at the top center`);
     }
     assert.deepEqual(browser.errors, [], 'No runtime exceptions');
   } finally { browser.close(); server.close(); }

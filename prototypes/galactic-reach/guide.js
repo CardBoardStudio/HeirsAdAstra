@@ -366,7 +366,7 @@
     if (!pointer.matches(':popover-open')) pointer.showPopover();
   }
 
-  const SPEAKERS = { guide: 'Sen Varo', player: 'Iri · You' };
+  const SPEAKERS = { guide: 'Sen Varo', player: 'You' };
 
   function place(tip) {
     const box = ensureCoach();
@@ -449,30 +449,20 @@
     position(box, anchor);
   }
 
-  // ---- Learn to play's note has one home. ----
-  // It stays there for every step and within every step, so it never moves while you read it or
-  // reach for Next: over the map key at the foot of the left column, where no step lights anything
-  // and the market sheet and relic column never reach. Its top is fixed; a longer note reaches
-  // further down, never over your piles or the menu button. Only a modal window takes the note
-  // inside it (place). The home is measured from the key's box once for each window size (the
-  // key's own height changes a little as the table fills), never from the map, the hand or a
-  // raised card, so a refit, a hover or a timer finds the same place. This is the one place that
-  // says where the home is: a phone has none here (its note sits where guide.css puts it).
-  let home = null;
+  // Keep desktop dialogue centered above the map and clear of the side panels.
   function noteHome() {
-    const size = `${innerWidth}x${innerHeight}`;
-    if (home?.size === size) return home;
     const key = $('#map-legend-corner');
-    if (!shown(key) || matchMedia('(max-width: 599px), (max-height: 499px)').matches) return null;
-    const r = key.getBoundingClientRect();
-    if (r.width < 160 || r.height < 100) return null;
-    let bottom = innerHeight - 8;
-    for (const el of $$('.pile-stats > button, #table-menu-button')) {
-      const b = el.getBoundingClientRect();
-      if (b.width && b.right > r.left && b.left < r.right && b.top > r.top + 40) bottom = Math.min(bottom, b.top - 6);
+    if (!shown(key) || matchMedia('(max-width: 899px), (max-height: 599px)').matches) return null;
+    const mid = innerWidth / 2, top = 10;
+    let halfWidth = Math.min(290, mid - 10);
+    for (const el of $$('#prestige-track, #resource-grid, .map-tools, #market-gallery:not([hidden]), #table-menu-button').filter(shown)) {
+      const bounds = el.getBoundingClientRect();
+      if (bounds.bottom <= top || bounds.top >= top + 205) continue;
+      if (bounds.right <= mid) halfWidth = Math.min(halfWidth, mid - bounds.right - 10);
+      if (bounds.left >= mid) halfWidth = Math.min(halfWidth, bounds.left - mid - 10);
     }
-    home = { size, left: r.left, top: r.top, width: r.width, bottom };
-    return home;
+    if (halfWidth < 150) return null;
+    return { left: mid - halfWidth, top, width: 2 * halfWidth, bottom: top + 205 };
   }
   // Learn to play's notes live at home and name every part they light at once.
   const atHome = tip => tip && { ...tip, speaker: tip.speaker || 'guide', dock: true, show: tip.show && { ...tip.show, together: true } };

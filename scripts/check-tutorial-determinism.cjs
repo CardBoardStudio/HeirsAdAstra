@@ -62,9 +62,9 @@ async function main() {
     }
     async function advanceOpening() {
       await evaluate(`while (galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.info) galacticReachTutorial.coachAction('next'); galacticReachGuide.refresh();`);
-      await wait(`galacticReachTutorial.progress().staged['first-construct']`);
+      await wait(`galacticReachTutorial.progress().staged.briefing`);
       await click('#hand-row [data-order="move"] [data-resource-card]');
-      await wait(`galacticReachTutorial.progress().stepId === 'harvester-aim'`);
+      await wait(`galacticReachTutorial.progress().stepId === 'convert-second-move'`);
       await settle();
     }
     async function finishRound() {

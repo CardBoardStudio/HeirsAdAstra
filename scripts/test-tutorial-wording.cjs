@@ -52,7 +52,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
 {
   const { step } = open({ stepId: 'track' });
   const text = step.text({ victoryTarget: 40 });
-  assert.match(text, /When a round ends with anyone at 40★ or more, the highest score wins/);
+  assert.match(text, /If anyone reaches the goal at round end, the highest score wins/);
   assert.doesNotMatch(text, /Race|First to/);
   assert.ok(step.show().callouts.every(c => !/First to/.test(c.label)), 'no callout says first to the goal wins');
 }
