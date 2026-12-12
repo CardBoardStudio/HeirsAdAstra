@@ -294,3 +294,22 @@ body:not(.background-stars) .gr-stage-label.active {
   .tutorial-mode .gr-coach.docked { pointer-events: none; }
   .tutorial-mode .gr-coach.docked :is(button, a) { pointer-events: auto; }
 }
+
+
+/* Keep the battle tutorial beside the action while retaining native dialog focus and modality. */
+@media (min-width: 1000px) and (min-height: 650px) {
+  body.tutorial-mode #combat-dialog.card-table-battle {
+    width: min(1180px, calc(100vw - 294px));
+    margin: auto 12px auto auto;
+    overflow: visible;
+  }
+  body.tutorial-mode #combat-dialog .gr-coach.in-dialog {
+    position: fixed;
+    top: clamp(14px, 12vh, 110px);
+    left: max(12px, calc(100vw - 1480px));
+    width: 256px;
+    display: block;
+    margin: 0;
+  }
+  body.tutorial-mode #combat-dialog .gr-coach-actions { margin-top: 8px; }
+}
