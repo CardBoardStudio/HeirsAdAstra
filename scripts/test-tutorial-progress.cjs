@@ -188,31 +188,28 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
   Object.assign(state, { phase: 'operations' }); player.passed = false; player.hand.push({ id: 'construct-6', key: 'construct' });
   assert.match(buy.text(state), /choose Pass & buy/);
 }
-// Relics: the Probe / Excavate card stays in play until the round ends, so its round's hand is it and
-// a Move. Reaching the ◈ empties the hand; nobody is told to pass with cards in hand.
+// The Archives lesson can only order the current deck. The engine draws and shuffles.
 {
-  const { state, player, step } = roundTable({ hand: [], resources: {} });
+  const { state, player, page, step } = roundTable({ hand: [], resources: {} });
   const make = (key, n) => ({ id: `${key}-${n}`, key });
-  player.hand = [make('construct', 1), make('construct', 2), make('move', 3), make('construct', 4), make('move', 5)];
-  player.deck = [make('move', 6)];
-  player.discard = [make('probe', 9)];
-  const stagePort = { state, ensureFleet: () => ({ explorer: 0 }) };
-  state.planets = { '0,0': { owner: 0, upgrade: 'starbase' } };
-  state.fleets = { '0,0': { 0: { explorer: 1 } } };
-  const message = step('probe').prepare(stagePort);
-  assert.equal(player.hand.map(c => c.key).sort().join(' '), 'move probe');
-  assert.equal(player.deck.map(c => c.id).join(' '), 'move-6 construct-1 construct-2 construct-4 move-5', 'the rest go on top of the deck, drawn next round');
-  assert.match(message, /^Staged: /);
-  const excavate = step('excavate');
-  player.hand = []; player.inPlay = [make('probe', 9)];
+  const probe = make('probe', 9);
+  const archive = make('livingArchives', 8);
+  const cards = [make('construct', 1), make('construct', 2), make('move', 3), make('construct', 4), make('move', 5)];
+  player.deck = [...cards, probe, archive];
+  player.discard = [make('move', 6)];
+  const progress = page.context.galacticReachTutorial;
+  const draw = progress.engineOptions().tutorialArrangeDraw;
+  state.round = 1;
+  draw(state, player, 5, 'round');
+  assert.equal(player.deck.at(-1), archive, 'the first new hand prioritizes Living Archives');
+  assert.equal(player.hand.length, 0, 'ordering the draw pile never deals a card');
+  assert.deepEqual(player.discard.map(card => card.id), ['move-6']);
+  assert.equal(step('probe').prepare, undefined);
+  assert.equal(step('probe').ensure, undefined);
+  player.inPlay = [probe];
   Object.assign(state, { phase: 'buy' });
-  assert.match(excavate.text(state), /excavate next round\. Choose Finish Buy\.$/);
-  Object.assign(state, { phase: 'operations' }); player.hand = [make('construct', 1)];
-  assert.doesNotMatch(excavate.text(state), /Pass & buy|Finish Buy/, 'cards in hand are never to be thrown away');
-  player.hand = [];
-  assert.match(excavate.text(state), /Choose Pass & buy, then Finish Buy\.$/, 'an empty hand still in Operations (the table has not passed yet)');
+  assert.match(step('excavate').text(state), /Choose Finish Buy to draw a fresh hand/);
 }
-
 // The bank demonstration reserves space for its result even when the learner comes with full Data.
 {
   const { state, player, step } = roundTable({ hand: [], resources: { matter: 1, energy: 2, biomass: 1, data: 4 } });

@@ -71,9 +71,9 @@
   const me = state => state.players[0];
   const colony = state => Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].hasColony && state.planets[c].cluster === 0)
     || Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].hasColony);
-  const rivalColonies = state => Object.entries(state.planets)
+  const rivalWorldHexes = state => Object.entries(state.planets)
     .filter(([, planet]) => planet.hasColony && planet.owner != null && planet.owner !== 0)
-    .map(([coord]) => hexAt(coord));
+    .flatMap(([coord]) => planetHexes(state, coord));
   const harvester = (state, type = 'data') => Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].upgrade === 'harvester' && state.planets[c].type === type) || null;
   // Find an empty production hex next to your starting Colony.
   const productionSite = (state, type) => { const home = colony(state); return Object.keys(state.planets).find(c => state.planets[c].cluster === state.planets[home]?.cluster && distance(c, home) === 1 && state.planets[c].type === type && !state.planets[c].upgrade) || null; };
@@ -87,7 +87,8 @@
   const MAT_PART = { limit: '.mat-pips.now i.cap, [data-dial~="limit"]' };
   const matStock = resource => matPart(resource, '.mat-pips.now') || matRow(resource);
   const dials = () => !document.body.classList.contains('background-stars');
-  const homeHexes = state => { const home = colony(state); const cluster = state.planets[home]?.cluster; return Object.keys(state.planets).filter(c => state.planets[c].cluster === cluster).map(hexAt); };
+  const planetHexes = (state, center) => (state.clusters[state.planets[center]?.cluster]?.coords || []).map(hexAt);
+  const homeHexes = state => planetHexes(state, colony(state));
   const yard = state => Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].upgrade === 'starbase') || null;
   const unitsAt = (state, type, player = 0) => Object.entries(state.fleets || {}).filter(([, f]) => f?.[player]?.[type] > 0).map(([c]) => c);
   const unitCount = (state, type) => Object.values(state.fleets || {}).reduce((n, f) => n + (f?.[0]?.[type] || 0), 0);
@@ -167,6 +168,11 @@
   const autoPassNotice = () => [$('#market-notice'), $('#turn-notice'), ...$$('#game-log .log-entry')].find(el => seen(el) && /no cards left/i.test(el.textContent)) || null;
   // Only an open Sector Scan offers a choice (a closed one keeps its last buttons in the page).
   const scanButton = pattern => () => (scanOpen() && $$('#sector-popover button').find(b => !b.disabled && pattern.test(b.textContent.trim()))) || null;
+  const passForDraw = state => myBuy(state)
+    ? globalThis.galacticReachGuide.turnButton()
+    : globalThis.galacticReachGuide.firstShown?.('#board-primary[data-target="pass-button"]:not([hidden])', '#pass-button:not([hidden])', '#pass-rest-button:not([hidden])')
+      || globalThis.galacticReachGuide.turnButton();
+  const drawNextRound = state => myBuy(state) ? 'Choose Finish Buy to draw a fresh hand.' : 'Choose Pass & buy, then finish buying to draw a fresh hand.';
   const scanBuildOrder = () => scanOpen() ? $('#sector-popover [data-scan-order-card][aria-label^="Build"]:not([disabled])') : null;
   const hexAt = coord => coord && globalThis.galacticReachGuide.hex(coord);
   // The battle window's next control for you, in the order you use them: Stay and fight, then a
@@ -244,16 +250,15 @@
     const done = state => unitCount(state, type) > 0;
     return {
       id, title: `Commission ${unit}`, rule: 'building', aimAt: yard,
-      needsEnsure: (state, port) => myOps(state) && (!yard(state) || !handHas(state, 'construct') || !port.canAfford(port.ships[type].cost)),
+      needsEnsure: (state, port) => myOps(state) && (!yard(state) || !port.canAfford(port.ships[type].cost)),
       ensure: s => {
         const suppliedYard = !yard(s.state);
         if (suppliedYard) ensureShipyard(s);
-        ensureHand(s, ['construct']);
         ensureResources(s, s.SHIP_STATS[type].cost);
-        return `Supplied: ${suppliedYard ? 'a Shipyard, ' : ''}a Construct and the price of ${unit}.`;
+        return `Supplied: ${suppliedYard ? 'a Shipyard, ' : ''}the price of ${unit}.`;
       },
-      text: () => `Click the Shipyard hex and choose ${name} under Commission. This uses one Construct from your hand.`,
-      anchor: state => button() || scanBuildOrder() || hexAt(yard(state)),
+      text: state => !handHas(state, 'construct') ? drawNextRound(state) : `Click the Shipyard hex and choose ${name} under Commission. This uses one Construct from your hand.`,
+      anchor: state => button() || scanBuildOrder() || (handHas(state, 'construct') ? hexAt(yard(state)) : passForDraw(state)),
       done,
     };
   }
@@ -278,16 +283,53 @@
     return {
       id, title: `Fly your ${name} to the next world`, rule: 'movement', movement: true, moves: type,
       aimAt: next, orderCorner: '[data-order-card]',
-      needsEnsure: state => myOps(state) && !handHas(state, 'move') && allCards(me(state)).some(card => card.key === 'move' && card.starter && !me(state).inPlay.includes(card)),
-      ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card for your next flight.'; },
       text: state => leaveBehind(state) ? `Untick the other ship so only your ${name} moves.` : !handHas(state, 'move') && !state.moveSource
         ? 'You’re out of Move cards. Choose Pass & buy, then finish buying to draw a fresh hand.'
         : `Use one Move to fly your ${name} up to ${speed} ${speed === 1 ? 'hex' : 'hexes'} closer to ${targetWorld(state)?.name || 'the next world'}. Follow the ring and repeat until you arrive.`,
-      anchor: state => state.moveSource ? leaveBehind(state) || hexAt(next(state)) : hand('move')(state) || globalThis.galacticReachGuide.turnButton(),
+      anchor: state => state.moveSource ? leaveBehind(state) || hexAt(next(state)) : hand('move')(state) || passForDraw(state),
       show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(position(state)) } }),
       marks: state => state.moveSource && !leaveBehind(state) ? [hexAt(next(state))] : [],
       done: state => !state.pendingMove && (!goal(state).length || goal(state).includes(position(state))),
     };
+  }
+
+  const archivesReady = state => {
+    const player = me(state);
+    return Boolean(handHas(state, 'livingArchives')) && (player.deck.some(card => card.key === 'probe') ||
+      player.deck.length < 2 && player.discard.some(card => card.key === 'probe'));
+  };
+
+  // Choose a reproducible order within the active draw pile. The engine still exhausts
+  // the deck, shuffles discard when necessary, and moves each drawn card into the hand.
+  function arrangeDraw(state, player, count, source) {
+    let wanted = [], afterDraw = null;
+    const step = progress.stepId;
+    if (source === 'archives' && step === 'draw-probe') wanted = ['probe', 'move'];
+    if (source === 'round') {
+      if (state.round === 1) wanted = ['livingArchives', 'construct', 'construct', 'move', 'move'];
+      else if (step === 'draw-probe' && allCards(player).some(card => card.key === 'livingArchives')) {
+        wanted = ['livingArchives', 'move'];
+        afterDraw = 'probe';
+      } else {
+        wanted = ['colonize', 'probe', 'move', 'move', 'construct', 'construct'];
+        if (step === 'colonize-draw') afterDraw = 'livingArchives';
+      }
+    }
+    if (!wanted.length) return;
+    const pool = [...player.deck].reverse();
+    const delayed = pool.length > count && afterDraw ? pool.findIndex(card => card.key === afterDraw) : -1;
+    const next = delayed < 0 ? [] : pool.splice(delayed, 1);
+    const inHand = player.hand.map(card => card.key);
+    const first = [];
+    for (const key of wanted) {
+      const already = inHand.indexOf(key);
+      if (already >= 0) { inHand.splice(already, 1); continue; }
+      const at = pool.findIndex(card => card.key === key);
+      if (at >= 0) first.push(...pool.splice(at, 1));
+    }
+    const ordered = [...first, ...pool];
+    ordered.splice(count, 0, ...next);
+    player.deck = ordered.reverse();
   }
 
   const LESSONS = [
@@ -303,12 +345,12 @@
         text: state => `Welcome to Heirs Ad Astra! Your goal is to reach ${state.victoryTarget || 30} Prestige points. You’ll face three opponents.` },
       { id: 'track', title: 'The score track', rule: 'shared-board', info: true,
         text: () => 'Your starting Colony already gives you 3 Prestige. Each Colony you hold is worth 3, each relic you excavate earns 2, and each decisive Fleet victory earns 1. Some cards also grant Prestige. If anyone reaches the goal at round end, the highest score wins.',
-        show: state => ({ spotlight: [$('#prestige-track'), hexAt(colony(state))] }),
-        marks: state => [hexAt(colony(state))] },
+        show: state => ({ spotlight: [$('#prestige-track'), ...homeHexes(state)] }),
+        marks: homeHexes },
       { id: 'rival-colonies', title: 'Your opponents’ Colonies', rule: 'shared-board', info: true, dockCorner: true,
         text: () => 'Each opponent also starts with a Colony and 3 Prestige. Their starting Colonies are marked on the map.',
-        show: state => ({ spotlight: rivalColonies(state) }),
-        marks: rivalColonies },
+        show: state => ({ spotlight: rivalWorldHexes(state) }),
+        marks: rivalWorldHexes },
       { id: 'round-overview', title: 'How a round works', rule: 'round', info: true,
         text: () => 'Each round has two phases where you make decisions: Operations (the action phase) and Buy. In Operations, players take turns playing cards. Your first hand has three Construct cards and two Move cards. We’ll practice both.',
         show: () => ({ spotlight: [$('#hand-row')] }), anchor: () => $('#hand-row') },
@@ -391,7 +433,6 @@
     { id: 'units', title: 'Ships', steps: [
       { id: 'shipyard-aim', title: 'Build a Shipyard', rule: 'building', orderCorner: '[data-order-card]', aimAt: state => shipyardSite(state), marks: state => [hexAt(shipyardSite(state))],
         prepare: s => {
-          ensureHand(s, ['construct', 'construct', 'construct', 'move', 'move'], true);
           const yardCost = s.STRUCTURES.starbase.cost, settlerCost = s.SHIP_STATS.settler.cost;
           ensureResources(s, Object.fromEntries(RES.map(resource => [resource, (yardCost[resource] || 0) + (settlerCost[resource] || 0)])));
           return 'Supplied: resources for a Shipyard and a Settler.';
@@ -411,8 +452,12 @@
     ] },
     { id: 'colonies', title: 'Colonies', steps: [
       commission('colony-settler', 'settler', 'Settler'),
-      { id: 'settler-briefing', title: 'One ship, one route', rule: 'movement', info: true,
-        text: () => 'Fly your Settler to the center of the next world, one Move at a time. In a regular game you can build and move other ships on different turns. For this exercise, focus on the Settler and convert spare starters for resources.',
+      { id: 'colonize-draw', title: 'Draw your Colonize card', rule: 'gaining-cards', buy: true,
+        text: state => `Commissioning your Settler added Colonize to your discard pile. Draw it before you can found a Colony. ${drawNextRound(state)}`,
+        anchor: passForDraw, done: state => Boolean(handHas(state, 'colonize')) || coloniesOf(state) > 1 },
+      { id: 'settler-briefing', title: 'One ship, one route', rule: 'colonies', info: true,
+        text: () => 'Your Settler added this Colonize card to your deck when you commissioned it. Colonies can only be founded on a planet’s center hex. Move your Settler there one hex at a time, then play Colonize.',
+        anchor: hand('colonize'),
         show: state => ({ spotlight: [hexAt(unitsAt(state, 'settler')[0])] }) },
       worldFlight('settler-center', 'settler', 'Settler', 1, true),
       { id: 'settler-convert', title: 'Convert the spare starters', rule: 'resources',
@@ -420,47 +465,53 @@
         anchor: (state, port) => nextConvert(state, port).el,
         done: (state, base, port) => !worthConverting(state, port).length },
       { id: 'colonize', title: 'Found a Colony', rule: 'orders', aimAt: state => targetWorld(state)?.center,
-        ensure: s => { ensureOwned(s, 'colonize'); ensureHand(s, ['colonize']); ensureResources(s, { biomass: s.COLONY_LIFE_COST }); return `Supplied: a Colonize card and ${s.COLONY_LIFE_COST} Life.`; },
-        needsEnsure: (state, port) => myOps(state) && (!handHas(state, 'colonize') || me(state).resources.biomass < port.colonyCost),
+        ensure: s => { ensureResources(s, { biomass: s.COLONY_LIFE_COST }); return `Supplied: ${s.COLONY_LIFE_COST} Life for founding a Colony.`; },
+        needsEnsure: (state, port) => myOps(state) && me(state).resources.biomass < port.colonyCost,
         start: state => ({ colonies: coloniesOf(state) }),
-        text: () => scanButton(/Found Colony/)() ? `Choose Found Colony: ${port.colonyCost} Life, +3★.` : `Drag the Colonize card onto your Settler and choose Found Colony: ${port.colonyCost} Life, +3★.`,
+        text: (state, port) => !handHas(state, 'colonize') ? `Draw your Colonize card before founding a Colony. ${drawNextRound(state)}` : scanButton(/Found Colony/)() ? `Choose Found Colony: ${port.colonyCost} Life, +3★.` : `Drag the Colonize card onto your Settler and choose Found Colony: ${port.colonyCost} Life, +3★.`,
         show: state => ({ ghost: scanOpen() ? null : { from: hand('colonize')(state), to: hexAt(targetWorld(state)?.center) }, callouts: [{ el: scanButton(/Found Colony/)() || hexAt(targetWorld(state)?.center), label: scanOpen() ? 'This one' : 'Your Settler' }] }),
-        anchor: state => scanButton(/Found Colony/)() || hand('colonize')(state), done: (state, base) => coloniesOf(state) > base.colonies },
+        anchor: state => scanButton(/Found Colony/)() || hand('colonize')(state) || passForDraw(state), done: (state, base) => coloniesOf(state) > base.colonies },
+      { id: 'colony-founded', title: 'Your new Colony', rule: 'colonies', info: true, buy: true,
+        text: () => 'Now that you’ve founded a Colony, you gained three more Prestige. You can now build on this planet as well.',
+        show: state => ({ spotlight: [$('#prestige-track'), ...planetHexes(state, Object.keys(state.planets).find(coord => coord !== colony(state) && state.planets[coord].owner === 0 && state.planets[coord].hasColony))] }) },
     ] },
     { id: 'movement', title: 'Archaeologists', steps: [
       commission('explorer', 'explorer', 'Archaeologist'),
       { id: 'move-explorer', title: 'Archaeologists fly alone', rule: 'movement', movement: true, aimAt: state => state.moveSource ? null : unitsAt(state, 'explorer')[0], moves: 'explorer',
-        ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card.'; },
-        needsEnsure: state => myOps(state) && !handHas(state, 'move'),
         start: state => ({ explorers: unitsAt(state, 'explorer').join('|') }),
-        text: () => 'Drag a Move card onto the Archaeologist. Archaeologists travel separately and can fly up to 3 hexes.',
+        text: state => handHas(state, 'move') ? 'Drag a Move card onto the Archaeologist. Archaeologists travel separately and can fly up to 3 hexes.' : drawNextRound(state),
         show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist' }] }),
-        anchor: hand('move'), done: (state, base) => unitsAt(state, 'explorer').join('|') !== base.explorers },
+        anchor: state => hand('move')(state) || passForDraw(state), done: (state, base) => unitsAt(state, 'explorer').join('|') !== base.explorers },
     ] },
     { id: 'relics', title: 'Relics', steps: [
       commission('relic-archaeologist', 'explorer', 'Archaeologist'),
+      { id: 'draw-probe', title: 'Draw Probe / Excavate', rule: 'gaining-cards', buy: true,
+        text: state => archivesReady(state) && myOps(state)
+          ? 'Commissioning your Archaeologist added Probe / Excavate to your discard pile. Play Living Archives to draw two cards and look for Probe / Excavate.'
+          : `Commissioning your Archaeologist added Probe / Excavate to your discard pile. ${drawNextRound(state)}`,
+        orderCorner: '[data-order-card]',
+        anchor: state => myOps(state) && archivesReady(state) ? hand('livingArchives')(state) : passForDraw(state),
+        done: state => Boolean(handHas(state, 'probe')) || me(state).relicsExcavated > 0 },
+      { id: 'probe-drawn', title: 'Your Archaeologist’s card', rule: 'gaining-cards', info: true,
+        text: () => 'This is the Probe / Excavate card your Archaeologist added to your deck when you commissioned it. Now that you’ve drawn it, you can use either of its two orders.',
+        anchor: hand('probe') },
       { id: 'probe', title: 'Probe for a relic', rule: 'movement', orderCorner: '[data-order-mode="probe"]', aimAt: state => unitsAt(state, 'explorer')[0], wait: state => !myOps(state),
-        // The Probe / Excavate card stays in play until the round ends, so this round's hand is only it
-        // and a Move: reaching the ◈ empties the hand, the round moves on, and nothing is thrown away.
-        prepare: s => { ensureOwned(s, 'probe'); return onlyHand(s, ['probe', 'move']) ? 'Staged: this round’s hand is your Probe / Excavate card and a Move; your other cards went back on your deck.' : null; },
-        ensure: s => { ensureOwned(s, 'probe'); ensureHand(s, ['probe']); return 'Supplied: your Probe / Excavate card.'; },
-        needsEnsure: state => myOps(state) && !handHas(state, 'probe') && !me(state).inPlay.some(c => c.key === 'probe'),
-        text: () => 'Drag the Probe / Excavate card onto your Archaeologist and choose Probe: it finds the nearest hidden relic.',
+        text: state => handHas(state, 'probe') ? 'Drag the Probe / Excavate card onto your Archaeologist and choose Probe. It finds the nearest hidden relic.' : drawNextRound(state),
         show: state => ({ ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist' }] }),
-        anchor: hand('probe'), done: (state, base, port) => Boolean(knownRelic(state, port)) },
+        anchor: state => hand('probe')(state) || passForDraw(state), done: (state, base, port) => Boolean(knownRelic(state, port)) },
       { id: 'reach-relic', title: 'Fly to the relic', rule: 'excavation', movement: true, aimAt: (state, port) => state.moveSource ? knownRelic(state, port) : unitsAt(state, 'explorer')[0],
-        ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card.'; },
-        needsEnsure: state => myOps(state) && !handHas(state, 'move'),
-        text: () => 'Fly your Archaeologist onto the ◈ with a Move card. Far away? Get close, then use another.',
+        text: state => handHas(state, 'move') ? 'Fly your Archaeologist onto the ◈ with a Move card. Far away? Get close, then use another.' : drawNextRound(state),
         show: (state, port) => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(knownRelic(state, port)), label: '◈ the relic' }] }),
-        anchor: (state, port) => (myOps(state) ? hand('move')(state) : null) || hexAt(knownRelic(state, port)),
+        anchor: (state, port) => (myOps(state) ? hand('move')(state) : null) || passForDraw(state),
         done: (state, base, port) => { const site = knownRelic(state, port); return !site || unitsAt(state, 'explorer').includes(site); } },
-      { id: 'excavate', title: state => me(state).inPlay.some(c => c.key === 'probe') && !handHas(state, 'probe') ? 'Finish the round' : 'Excavate', rule: 'excavation', aimAt: state => unitsAt(state, 'explorer')[0],
-        ensure: s => { ensureOwned(s, 'probe'); ensureHand(s, ['probe']); ensureResources(s, s.EXCAVATION_COST); return `Supplied: your Probe / Excavate card and the excavation cost (${costText(s.EXCAVATION_COST)}).`; },
-        needsEnsure: (state, port) => myOps(state) && !me(state).inPlay.some(c => c.key === 'probe') && (!handHas(state, 'probe') || !port.canAfford(port.excavationCost)),
-        text: state => me(state).inPlay.some(c => c.key === 'probe') && !handHas(state, 'probe') ? `Your Probe / Excavate card is in play until this round ends, so you excavate next round. ${myBuy(state) ? 'Choose Finish Buy.' : me(state).hand.length ? 'Use or convert your other cards first.' : 'Choose Pass & buy, then Finish Buy.'}` : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate (${costText(port.excavationCost)}).`,
-        show: state => handHas(state, 'probe') ? { ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist on the ◈' }] } : { callouts: [{ el: $('#in-play-button'), label: 'Probe / Excavate: in play' }] },
-        anchor: state => me(state).inPlay.some(c => c.key === 'probe') && !handHas(state, 'probe') ? (me(state).hand.length && !myBuy(state) ? $('#hand-row') : globalThis.galacticReachGuide.turnButton()) : (scanButton(/Excavate/)() || hand('probe')(state)),
+      { id: 'excavate', title: 'Excavate', rule: 'excavation', aimAt: state => unitsAt(state, 'explorer')[0],
+        ensure: s => { ensureResources(s, s.EXCAVATION_COST); return `Supplied: the excavation cost (${costText(s.EXCAVATION_COST)}).`; },
+        needsEnsure: (state, port) => myOps(state) && handHas(state, 'probe') && !port.canAfford(port.excavationCost),
+        text: (state, port) => !handHas(state, 'probe')
+          ? `Probe / Excavate must be back in your hand before you can Excavate. ${drawNextRound(state)}`
+          : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate (${costText(port.excavationCost)}).`,
+        show: state => handHas(state, 'probe') ? { ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist on the ◈' }] } : null,
+        anchor: state => scanButton(/Excavate/)() || hand('probe')(state) || passForDraw(state),
         done: state => me(state).relicsExcavated > 0 || state.actionMode === 'excavate' },
       { id: 'choose-relic', title: 'Choose a relic card', rule: 'alien-relics',
         // Cancelled Excavate (or never chose a card): go back and play it again.
@@ -734,11 +785,12 @@
         if (covered) covered.hidePopover();
       }
     }
+    const rivalsActing = !step.info && state.activePlayer > 0 && !state.pendingCombat;
     return {
       id: step.id, step: `${progress.step}:${progress.view}`, dockCorner: step.dockCorner, eyebrow, title: titleOf(step, state), text, rule: endTurn ? 'round' : step.rule, aside: !reviewing && !openDialog ? note : '',
       orderCorner: step.orderCorner,
       bringIntoView: !reviewing,
-      inDialog: openDialog || step.dialog || null, anchor, show: openDialog || step.dialog || endTurn ? null : (() => { try { return step.show?.(state, port) || null; } catch { return null; } })(), avoid: [hexAt(step.aimAt?.(state, port))], marks: (() => { try { return (win ? win.marks?.(state, port) : step.marks?.(state, port)) || []; } catch { return []; } })(),
+      inDialog: openDialog || step.dialog || null, anchor: rivalsActing ? null : anchor, show: openDialog || step.dialog || endTurn || rivalsActing ? null : (() => { try { return step.show?.(state, port) || null; } catch { return null; } })(), avoid: [hexAt(step.aimAt?.(state, port))], marks: (() => { try { return rivalsActing ? [] : (win ? win.marks?.(state, port) : step.marks?.(state, port)) || []; } catch { return []; } })(),
       lit: (() => { try { return (win ? win.lit?.(state, port) : step.lit?.(state, port)) || []; } catch { return []; } })(), progress: { lessons: LESSONS.length, current: step.lessonIndex, finishedLessons: STEPS[progress.step]?.lessonIndex ?? LESSONS.length },
       buttons: [
         { action: 'back', label: 'Back', disabled: progress.view === 0 },
@@ -783,7 +835,7 @@
   globalThis.galacticReachTutorial = {
     active: true, rules: RULES, lessons: LESSONS, steps: STEPS, inProgress: partWay,
     engineOptions: () => ({
-      tutorial: true, tutorialRules: RULES, tutorialRandom: seeded(SEED),
+      tutorial: true, tutorialRules: RULES, tutorialRandom: seeded(SEED), tutorialArrangeDraw: arrangeDraw,
       clockNow: () => 0, lineup: [1, 2, 3], victoryTarget: 30
     }),
     tip, coachAction, progress: () => ({ ...progress })

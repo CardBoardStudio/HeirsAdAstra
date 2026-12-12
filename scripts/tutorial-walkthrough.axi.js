@@ -25,7 +25,10 @@ const read = () => page.eval(() => {
     return ship.type === 'settler' && world?.kind === 'world' && world.center === ship.coord;
   });
   return {
-    ships, settlerAtCenter, round: save?.round, step: progress.step, total: tutorial.steps.length, id: step?.id || 'finished', info: Boolean(step?.info), reviewing: progress.view < progress.step,
+    ships, settlerAtCenter, round: save?.round,
+    hand: save?.players[0].hand.map(card => card.key), discard: save?.players[0].discard.map(card => card.key),
+    played: save?.players[0].inPlay.map(card => card.key),
+    rivalBuildings: Object.values(save?.planets || {}).filter(planet => planet.owner > 0 && planet.upgrade).length, step: progress.step, total: tutorial.steps.length, id: step?.id || 'finished', info: Boolean(step?.info), reviewing: progress.view < progress.step,
     // Buttons the note offers besides navigation and More (which only expands the text).
     nextLabel: coach?.querySelector('[data-coach="next"]')?.textContent || null,
     noteShown: Boolean(coach && !coach.hidden), extra: coach && !coach.hidden ? [...coach.querySelectorAll('[data-coach]:not([hidden])')].map(b => b.dataset.coach).filter(a => !['back', 'exit', 'skip', 'more'].includes(a)) : [], cueOnly: Boolean(target?.classList.contains('gr-coach-card-cue') && coach?.hidden), title: coach?.querySelector('.gr-coach-title')?.textContent || '',
@@ -125,7 +128,7 @@ const opening = await page.eval(() => ({
 if (opening.step !== 'first-construct' || opening.cue !== 'move' || opening.count !== 1 || opening.hidden || opening.otherAnimations.some(a => a !== 'none')) throw new Error(`Opening cue regression: ${q(opening)}`);
 log('PASS opening: only the Move to convert is cued; instructions are visible');
 let last = -1, lastPosition = '', stuck = 0;
-let finished = false, sawFirstColony = false;
+let finished = false, sawFirstColony = false, sawColonizeDraw = false, sawProbeDraw = false;
 for (let i = 0; i < 400; i++) {
   const s = await read();
   if (s.id === 'finished') { log(`PASS tutorial finished: ${s.total} steps`); finished = true; break; }
@@ -133,12 +136,25 @@ for (let i = 0; i < 400; i++) {
     throw new Error(`The first Settler build opened with ships already on the board: ${q(s.ships)}`);
   if (['settler-briefing', 'settler-center', 'settler-convert', 'colonize'].includes(s.id) &&
       (s.ships.length !== 1 || s.ships[0].type !== 'settler')) throw new Error(`The opening voyage should have just the commissioned Settler: ${q(s.ships)}`);
+  if (s.id === 'colonize-draw' && s.discard.includes('colonize') && s.hand.includes('colonize'))
+    throw new Error('Colonize appeared in two piles.');
+  if (s.id === 'settler-briefing') {
+    if (!s.hand.includes('colonize') || s.hand.includes('livingArchives') || s.round !== 3)
+      throw new Error(`Colonize did not come from the next round's normal draw: ${q(s)}`);
+    if (!s.rivalBuildings) throw new Error('The rivals did not build before the Settler voyage.');
+    sawColonizeDraw = true;
+  }
+  if (s.id === 'probe-drawn') {
+    if (!s.hand.includes('probe') || !s.played.includes('livingArchives'))
+      throw new Error(`Probe / Excavate did not come from playing Living Archives: ${q(s)}`);
+    sawProbeDraw = true;
+  }
   if (s.id === 'colonize') {
     if (!s.settlerAtCenter) throw new Error('The Colonize lesson started before the Settler reached the center.');
     sawFirstColony = true;
   }
   if (s.step !== last) { log(`step ${s.step + 1}/${s.total} ${s.id}: ${s.title}`); last = s.step; stuck = 0; }
-  const position = q([s.round, s.ships]);
+  const position = q([s.round, s.ships, s.rivalBuildings]);
   if (position !== lastPosition) { lastPosition = position; stuck = 0; }
   else if (++stuck > 12) throw new Error(`Stuck at ${s.id}: ${q(s)}`);
   // A step that waits for an action offers no Next, Find or other button that does or finds it:
@@ -159,5 +175,6 @@ for (let i = 0; i < 400; i++) {
   try { await act(s); } catch (error) { if (!/fn is not a function/.test(error.message)) log(`  (retry ${s.id}: ${error.message})`); }
   await sleep(700);
 }
+if (!sawColonizeDraw || !sawProbeDraw) throw new Error('The walkthrough missed one of the unit-card draws.');
 if (!sawFirstColony) throw new Error('The walkthrough did not complete the Settler route and reach the Colonize lesson.');
 if (!finished) throw new Error('Tutorial did not finish within the interaction limit');
