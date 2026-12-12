@@ -1,4 +1,4 @@
-// Heirs Ad Astra Learn to play, end to end with real input. Run against a served build:
+// Max's tutorial, end to end with real input. Run against a served build:
 //
 //   chrome-devtools-axi open 'http://127.0.0.1:3117/galactic-reach/?tutorial=1'
 //   TUTORIAL_URL=... chrome-devtools-axi run < scripts/tutorial-walkthrough.axi.js
@@ -19,9 +19,9 @@ const read = () => page.eval(() => {
   const dialog = [...document.querySelectorAll('dialog[open]')].find(d => d.matches(':modal'));
   return {
     step: progress.step, total: tutorial.steps.length, id: step?.id || 'finished', info: Boolean(step?.info), reviewing: progress.view < progress.step,
-    // Buttons the note offers besides Back, Exit tutorial and Skip lesson (an action step has none).
+    // Buttons the note offers besides navigation and More (which only expands the text).
     nextLabel: coach?.querySelector('[data-coach="next"]')?.textContent || null,
-    noteShown: Boolean(coach && !coach.hidden), extra: coach && !coach.hidden ? [...coach.querySelectorAll('[data-coach]:not([hidden])')].map(b => b.dataset.coach).filter(a => !['back', 'exit', 'skip'].includes(a)) : [], cueOnly: Boolean(target?.classList.contains('gr-coach-card-cue') && coach?.hidden), title: coach?.querySelector('.gr-coach-title')?.textContent || '',
+    noteShown: Boolean(coach && !coach.hidden), extra: coach && !coach.hidden ? [...coach.querySelectorAll('[data-coach]:not([hidden])')].map(b => b.dataset.coach).filter(a => !['back', 'exit', 'skip', 'more'].includes(a)) : [], cueOnly: Boolean(target?.classList.contains('gr-coach-card-cue') && coach?.hidden), title: coach?.querySelector('.gr-coach-title')?.textContent || '',
     text: coach?.querySelector('.gr-coach-text')?.textContent || '', dialog: dialog?.id || null,
     scan: Boolean(document.querySelector('#sector-popover')?.matches(':popover-open')),
     target: target ? { tag: target.tagName, id: target.id, card: target.closest('#hand-row') ? target.dataset.cardId : null, coord: target.dataset.coord || null,
@@ -57,6 +57,7 @@ async function act(s) {
     return page.click('[data-e2e="go"]');
   }
   if (s.dialog === 'trash-dialog') {
+    if (s.id === 'finish-buy') return page.click('#close-trash');
     // Pay with a resource you hold 3 of: choose it in the dialog's own selector first.
     const ready = await page.eval(() => {
       const select = document.querySelector('#trash-resource');
@@ -101,6 +102,18 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
+for (const [id, speaker] of [['briefing', 'guide'], ['first-question', 'player']]) {
+  const dialogue = await page.eval(() => {
+    const tip = document.querySelector('#gr-coach');
+    const portrait = tip?.querySelector('.gr-coach-speaker img');
+    return { id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
+      speaker: tip?.dataset.speaker, portrait: portrait?.naturalWidth, button: tip?.querySelector('[data-coach="next"]')?.textContent };
+  });
+  if (dialogue.id !== id || dialogue.speaker !== speaker || !dialogue.portrait || dialogue.button !== 'Next') throw new Error(`Opening dialogue regression: ${q(dialogue)}`);
+  try { await page.click('#gr-coach [data-coach="next"]'); } catch (error) { if (!/fn is not a function/.test(error.message)) throw error; }
+  await sleep(650);
+}
+log('PASS opening dialogue: both speakers and portraits appear');
 const opening = await page.eval(() => ({
   step: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
   cue: document.querySelector('#hand-row .gr-coach-card-cue')?.dataset.order,

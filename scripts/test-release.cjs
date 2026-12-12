@@ -77,6 +77,8 @@ try {
   const to = [from[0] + delta, from[1] + delta];
   for(const [rel,bytes] of reserved)assert.equal(fs.readFileSync(path.join(repo,rel),'utf8'),bytes,'A cut must not overwrite an already-published preview engine');
   assert.match(app(), new RegExp(`SAVE_FORMAT_VERSION = ${to[0]};[\\s\\S]*RULES_REVISION = ${to[1]};`), 'one bump for the batch');
+  const tutorial = fs.readFileSync(path.join(repo, 'prototypes/galactic-reach/tutorial.js'), 'utf8');
+  assert.ok(tutorial.includes(`const RULES = 'galactic-reach/${to.join('.')}';`), 'the tutorial follows the released engine version');
   const archived = path.join(repo, `crates/galactic-reach/rules/v${from[0]}-app.js`);
   assert.equal(fs.readFileSync(archived, 'utf8'), git('show', 'stable:prototypes/galactic-reach/app.js'), 'the released engine, byte for byte');
   const archivedStyles = fs.readFileSync(path.join(repo, `crates/galactic-reach/rules/v${from[0]}-styles.css`), 'utf8');

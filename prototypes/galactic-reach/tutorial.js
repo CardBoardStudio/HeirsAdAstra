@@ -7,10 +7,12 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(globalThis.location?.search || '');
-  if (params.get('tutorial') !== '1') { globalThis.galacticReachTutorial = { active: false }; return; }
-
-  const RULES = 'galactic-reach/38.43';
+  const RULES = 'galactic-reach/39.44';
   const PROGRESS = 'galactic-reach-tutorial-progress-v1';
+  if (params.get('tutorial') !== '1') {
+    globalThis.galacticReachTutorial = { active: false, inProgress: partWay };
+    return;
+  }
   const SEED = 20261116;
   const $ = selector => document.querySelector(selector);
   const $$ = selector => [...document.querySelectorAll(selector)];
@@ -18,14 +20,25 @@
   const NAMES = { matter: 'Matter', energy: 'Energy', biomass: 'Life', data: 'Data' };
   const costText = cost => RES.filter(r => cost[r]).map(r => `${cost[r]} ${NAMES[r]}`).join(', ');
 
-  function seeded(seed) { let v = seed >>> 0; return () => { v = (v * 1664525 + 1013904223) >>> 0; return v / 0x100000000; }; }
-  // Choosing Learn to play resumes only a walkthrough left part-way: past its first step and not
-  // finished, which is when the menu and welcome note offer "Continue Learn to play". Otherwise it
+  function seeded(seed) {
+    let value = seed >>> 0;
+    return {
+      next() {
+        value = (value * 1664525 + 1013904223) >>> 0;
+        return value / 0x100000000;
+      },
+      snapshot: () => value,
+      restore(saved) { value = saved; }
+    };
+  }
+  // Choosing Max's tutorial resumes only a walkthrough left part-way: past its first step and not
+  // finished, which is when the welcome note offers to resume. Otherwise it
   // deals the practice game again, before app.js reads it, so a fresh Lesson 1 never sits on an
   // earlier practice table. A reload or Back/Forward stays in the same walkthrough. Unreadable
   // progress cannot be resumed and counts as not part-way; the guest save is never touched.
   function partWay() {
-    try { const saved = JSON.parse(localStorage.getItem(PROGRESS) || 'null'); return Number.isInteger(saved?.step) && saved.step > 0 && saved.stepId !== 'finished'; } catch { return false; }
+    const saved = readProgress();
+    return Boolean(saved && saved.step > 0 && saved.stepId !== 'finished');
   }
   function entered() {
     try { return (globalThis.performance?.getEntriesByType?.('navigation')[0]?.type || 'navigate') === 'navigate'; } catch { return true; }
@@ -35,11 +48,16 @@
   // writes the earlier practice game or place back over it.
   globalThis.addEventListener?.('storage', event => { if (event.key === PROGRESS && event.newValue === null) location.reload(); });
   // Reviewing an earlier step (Back) is not a place: a reload returns to the current step.
-  function loadProgress() {
-    try { const saved = JSON.parse(localStorage.getItem(PROGRESS) || 'null'); if (saved && saved.rules === RULES && Number.isInteger(saved.step)) return { ...saved, view: saved.step }; } catch { /* fresh */ }
-    return { rules: RULES, step: 0, view: 0, base: null, staged: {}, cardFirst: true };
+  function readProgress() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PROGRESS) || 'null');
+      if (saved?.rules === RULES && Number.isSafeInteger(saved.step) && saved.step >= 0 &&
+          saved.staged && typeof saved.staged === 'object' && !Array.isArray(saved.staged))
+        return { ...saved, view: saved.step };
+    } catch { /* fresh */ }
+    return null;
   }
-  let progress = loadProgress();
+  let progress = readProgress() || { rules: RULES, step: 0, view: 0, base: null, staged: {}, cardFirst: true };
   function saveProgress() { try { localStorage.setItem(PROGRESS, JSON.stringify(progress)); } catch { /* not saved */ } }
   // A guest game already saved in this browser: finishing returns to it rather than dealing a new one.
   function guestGame() { try { return Object.keys(localStorage).some(key => /^galactic-reach-save-v\d+/.test(key)); } catch { return false; } }
@@ -186,7 +204,26 @@
     return { text: 'Choose Stay and fight. Then pick a tactic and commit it: Concentrated Fire adds 1 hit; Defensive Screen blocks 2.', lit: [] };
   }
 
+  function fundBankTrade(s) {
+    ensureResources(s, { energy: 4 });
+    const p = me(s.state);
+    const limit = s.resourceLimits(0).data;
+    if (p.resources.data < limit) return 'Supplied: 4 Energy.';
+    p.resources.data = limit - 1;
+    return 'Staged: 4 Energy for the bank and room for 1 Data.';
+  }
+
   const LESSONS = [
+    { id: 'briefing', title: 'First expedition', steps: [
+      { id: 'briefing', title: 'You have the helm', rule: 'victory', info: true,
+        text: () => 'Iri, this Colony is yours to lead. Grow it, explore new worlds, and earn more Prestige than your rivals.',
+        show: state => ({ spotlight: homeHexes(state), callouts: [{ el: hexAt(colony(state)), label: 'Your first Colony' }] }),
+        anchor: state => hexAt(colony(state)) },
+      { id: 'first-question', title: 'Read your hand', rule: 'orders', info: true, speaker: 'player',
+        text: () => 'I can use these cards to give orders. But how do I get the resources to pay for my first build?',
+        show: () => ({ spotlight: [$('#hand-row')], callouts: [{ el: $('#hand-row'), label: 'Your opening hand' }] }),
+        anchor: () => $('#hand-row') },
+    ] },
     { id: 'resources', title: 'Resources', steps: [
       // The first thing to do is convert the Move, so the Move is the card that glows.
       { id: 'first-construct', title: 'Convert this Move', rule: 'resources',
@@ -215,8 +252,10 @@
         text: s => `Your Colony already scores 3★. When a round ends with anyone at ${s.victoryTarget || 40}★ or more, the highest score wins.`,
         show: () => ({ spotlight: [$('#prestige-track')], callouts: [{ el: $('[data-score-player="0"]'), label: 'You: 3★', side: 'right' }, { el: $('.prestige-track-goal'), label: 'The goal', side: 'bottom' }] }),
         anchor: () => $('[data-score-player="0"]') },
-      { id: 'home', title: 'Your home world', rule: 'shared-board', info: true,
-        text: () => 'Your home world. Select any hex to see what is on it.',
+      { id: 'home', title: 'Your home world', rule: 'shared-board', info: true, speaker: 'player',
+        text: state => state.planets[harvester(state)]?.type === 'data'
+          ? 'The Harvester will add 2 Data a round. Where can I check what we have in storage?'
+          : 'Our Colony produces Matter. Where can I check what we have in storage?',
         show: state => ({ spotlight: homeHexes(state), callouts: [{ el: hexAt(colony(state)), label: 'Your Colony (3★)' }] }),
         anchor: state => hexAt(colony(state)) },
       { id: 'mat', title: 'Your mat', rule: 'player-mat', info: true,
@@ -245,8 +284,8 @@
         show: state => !myBuy(state) ? { spotlight: [$('#hand-row'), globalThis.galacticReachGuide.turnButton()], callouts: [{ el: $('#hand-row'), label: 'Left in hand = discarded at round end' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Ends your turns this round', side: 'left' }] }
           : { callouts: [...(me(state).hand.length ? [] : [{ el: autoPassNotice(), label: 'Passed for you: no cards left', side: autoPassNotice()?.closest('#game-log') ? 'right' : undefined }]), { el: $('#market-row'), label: 'The market: buy cards here', side: 'left' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] },
         anchor: () => globalThis.galacticReachGuide.turnButton(), start: state => ({ round: state.round }), done: (state, base) => state.round > base.round },
-      { id: 'deck', title: 'A new round', rule: 'cleanup-draw', info: true, wait: state => !myOps(state),
-        text: () => 'A new round: a new hand. Your resources stayed; last round’s cards went to the discard pile.',
+      { id: 'deck', title: 'A new round', rule: 'cleanup-draw', info: true, speaker: 'player', wait: state => !myOps(state),
+        text: () => 'A fresh hand. Last round’s cards went to discard, and we kept our resources. Can we build ships now?',
         show: state => ({ spotlight: [$('#hand-row'), $('#deck-button'), $('#discard-button'), $('#resource-grid')], callouts: [{ el: $('#hand-row'), label: 'New hand of 5' }, { el: $('#deck-button'), label: 'Cards left to draw' }, { el: $('#discard-button'), label: 'Last round’s cards', side: 'left' }, ...(harvester(state) ? [{ el: matStock('data'), label: '+2 Data from the Harvester', side: 'left' }] : [])] }),
         anchor: () => $('#deck-button') },
     ] },
@@ -279,7 +318,7 @@
         anchor: state => scanButton(/Archaeologist/)() || hand('construct')(state), done: state => unitCount(state, 'explorer') > 0 },
     ] },
     { id: 'movement', title: 'Movement', steps: [
-      { id: 'move-split', title: 'Split a move', rule: 'split-moves', aimAt: state => state.moveSource ? null : yard(state),
+      { id: 'move-split', title: 'Split a move', rule: 'split-moves', movement: true, aimAt: state => state.moveSource ? null : yard(state),
         prepare: s => { const fleet = unitCount(s.state, 'fleet') === 0; ensureUnits(s, { settler: 1, explorer: 1, fleet: 1 }); return fleet ? 'Supplied: a Fleet (warship, attack 3) at your Shipyard.' : null; },
         ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card.'; },
         needsEnsure: state => myOps(state) && !handHas(state, 'move'),
@@ -288,7 +327,7 @@
         show: state => ({ ghost: state.moveSource || scanOpen() ? null : { from: hand('move')(state), to: hexAt(yard(state)) }, callouts: [{ el: $('#sector-popover [data-move-unit="settler"]')?.closest('label') || hexAt(yard(state)), label: scanOpen() ? 'Untick: Settlers move 1' : 'Fleet + Settler here' }] }),
         anchor: state => scanOpen() && $('#sector-popover [data-move-unit="settler"]')?.checked ? $('#sector-popover [data-move-unit="settler"]').closest('label') : hand('move')(state),
         done: (state, base) => unitsAt(state, 'fleet').join('|') !== base.fleets && !state.pendingMove },
-      { id: 'move-explorer', title: 'Archaeologists fly alone', rule: 'movement', aimAt: state => state.moveSource ? null : unitsAt(state, 'explorer')[0], moves: 'explorer',
+      { id: 'move-explorer', title: 'Archaeologists fly alone', rule: 'movement', movement: true, aimAt: state => state.moveSource ? null : unitsAt(state, 'explorer')[0], moves: 'explorer',
         // A Move dropped on a hex shared with a Settler or Fleet chooses those, not the Archaeologist
         // (rules #split-moves): they step aside first, so the Move dropped here flies the Archaeologist.
         prepare: s => standAlone(s, 'explorer'),
@@ -300,7 +339,7 @@
         anchor: hand('move'), done: (state, base) => unitsAt(state, 'explorer').join('|') !== base.explorers },
     ] },
     { id: 'relics', title: 'Relics', steps: [
-      { id: 'probe', title: 'Probe for a relic', rule: 'movement', aimAt: state => unitsAt(state, 'explorer')[0], wait: state => !myOps(state),
+      { id: 'probe', title: 'Probe for a relic', rule: 'movement', orderCorner: '[data-order-mode="probe"]', aimAt: state => unitsAt(state, 'explorer')[0], wait: state => !myOps(state),
         // The Probe / Excavate card stays in play until the round ends, so this round's hand is only it
         // and a Move: reaching the ◈ empties the hand, the round moves on, and nothing is thrown away.
         prepare: s => { ensureUnits(s, { explorer: 1 }); ensureOwned(s, 'probe'); return onlyHand(s, ['probe', 'move']) ? 'Staged: this round’s hand is your Probe / Excavate card and a Move; your other cards went back on your deck.' : null; },
@@ -309,7 +348,7 @@
         text: () => 'Drag the Probe / Excavate card onto your Archaeologist and choose Probe: it finds the nearest hidden relic.',
         show: state => ({ ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist' }] }),
         anchor: hand('probe'), done: (state, base, port) => Boolean(knownRelic(state, port)) },
-      { id: 'reach-relic', title: 'Fly to the relic', rule: 'excavation', aimAt: (state, port) => state.moveSource ? knownRelic(state, port) : unitsAt(state, 'explorer')[0],
+      { id: 'reach-relic', title: 'Fly to the relic', rule: 'excavation', movement: true, aimAt: (state, port) => state.moveSource ? knownRelic(state, port) : unitsAt(state, 'explorer')[0],
         ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card.'; },
         needsEnsure: state => myOps(state) && !handHas(state, 'move'),
         text: () => 'Fly your Archaeologist onto the ◈ with a Move card. Far away? Get close, then use another.',
@@ -331,7 +370,7 @@
         anchor: () => $('[data-excavate-relic]:not([disabled])') || $('#relic-row'), done: state => me(state).relicsExcavated > 0 },
     ] },
     { id: 'colonies', title: 'Colonies', steps: [
-      { id: 'settler-center', title: 'Reach a world', rule: 'orders', aimAt: state => state.moveSource ? targetWorld(state)?.center : unitsAt(state, 'settler')[0],
+      { id: 'settler-center', title: 'Reach a world', rule: 'orders', movement: true, aimAt: state => state.moveSource ? targetWorld(state)?.center : unitsAt(state, 'settler')[0],
         prepare: s => {
           ensureUnits(s, { settler: 1 });
           const world = targetWorld(s.state); if (!world) return null;
@@ -358,8 +397,8 @@
     ] },
     { id: 'bank', title: 'The bank', steps: [
       { id: 'bank-trade', buy: true, title: 'Trade 4 for 1', rule: 'trade',
-        prepare: s => { ensureResources(s, { energy: 4 }); return 'Supplied: 4 Energy.'; },
-        ensure: s => { ensureResources(s, { energy: 4 }); return 'Supplied: 4 Energy.'; },
+        prepare: fundBankTrade,
+        ensure: fundBankTrade,
         needsEnsure: state => (myOps(state) || myBuy(state)) && me(state).resources.energy < 4,
         start: state => ({ data: me(state).resources.data }),
         text: () => `Trade at the bank: drag from your Energy ${dials() ? 'dial' : 'row'} onto your Data ${dials() ? 'dial' : 'row'}. 4 Energy become 1 Data.`,
@@ -402,27 +441,27 @@
         text: () => 'Remove a card for good: choose the Trash pile.',
         show: () => ({ callouts: [{ el: $('[data-trash-pile]:not([disabled])') || $('#open-trash'), label: '3 of one resource per card' }] }),
         anchor: () => $('[data-trash-pile]:not([disabled])') || $('#open-trash'), done: (state, base) => allCards(me(state)).length < base.cards },
-      { id: 'finish-buy', buy: true, title: 'Finish Buy', rule: 'round',
+      { id: 'finish-buy', buy: true, title: 'Finish Buy', rule: 'round', speaker: 'player',
         start: state => ({ round: state.round }),
         // The card is gone and the Trash window is still open: its Done closes it.
         dialogs: { '#trash-dialog': { text: 'Card removed. Choose Done to close this window.', anchor: () => $('#close-trash') } },
-        text: () => 'Choose Finish Buy. The next round brings a new hand.',
+        text: () => 'Our purchases are in discard. I’ll choose Finish Buy so we can draw a new hand for the next round.',
         show: () => ({ callouts: [{ el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] }),
         anchor: () => globalThis.galacticReachGuide.turnButton(), done: (state, base) => state.round > base.round },
     ] },
     { id: 'capacity', title: 'Capacity', steps: [
-      { id: 'play-module', title: 'Raise your limits', rule: 'storage-allocation', wait: state => !myOps(state),
+      { id: 'play-module', title: 'Raise your limits', rule: 'storage-allocation', orderCorner: '[data-order-card]', wait: state => !myOps(state),
         prepare: s => { ensureOwned(s, 'capacityModule'); ensureHand(s, ['capacityModule']); },
         ensure: s => { ensureOwned(s, 'capacityModule'); ensureHand(s, ['capacityModule']); return 'Supplied: your Capacity Module card.'; },
         needsEnsure: state => myOps(state) && !handHas(state, 'capacityModule') && !(me(state).storage || []).length,
-        dialogs: { '#storage-allocation-dialog': { text: 'Split up to 4 points among your limits, up to 20 per resource, then choose Play Capacity Module. If fewer than 4 points fit, assign only those.',
+        dialogs: { '#storage-allocation-dialog': { text: 'Split 4 points among your resource limits. If fewer points fit, assign what you can. Then choose Play Capacity Module.',
           anchor: () => $('#storage-allocation-confirm'), marks: () => [$('#storage-allocation-options')] } },
-        text: () => 'Play your Capacity Module card: point at it and choose Use order.',
+        text: () => 'Choose Use order on your Capacity Module. The card will go into your Storage pile.',
         show: state => ({ callouts: [{ el: hand('capacityModule')(state), label: 'Capacity Module' }, { el: $('#storage-pile'), label: 'It ends up here', side: 'left' }] }),
         anchor: hand('capacityModule'), done: state => (me(state).storage || []).length > 0 },
     ] },
     { id: 'combat', title: 'Combat', steps: [
-      { id: 'attack', title: 'Attack', rule: 'combat', aimAt: state => state.moveSource ? unitsAt(state, 'explorer', 1)[0] : unitsAt(state, 'fleet')[0], wait: state => !myOps(state) && !state.pendingCombat,
+      { id: 'attack', title: 'Attack', rule: 'combat', movement: true, aimAt: state => state.moveSource ? unitsAt(state, 'explorer', 1)[0] : unitsAt(state, 'fleet')[0], wait: state => !myOps(state) && !state.pendingCombat,
         prepare: s => {
           ensureUnits(s, { fleet: 1 });
           const from = unitsAt(s.state, 'fleet')[0];
@@ -534,10 +573,10 @@
     }
     // The current step's action still counts while you review an earlier one: doing it ends the review.
     advance();
-    const finished = progress.step >= STEPS.length;
+    const finished = progress.step >= STEPS.length && progress.view >= STEPS.length;
     if (finished) return {
-      id: 'finished', eyebrow: 'Tutorial complete', title: 'You are ready',
-      text: 'You have used every part of a turn: converting and orders, ships and movement, relics, Colonies, the bank, buying, capacity and combat. In a real game the three rivals play to win. Guidance stays on to help you.',
+      id: 'finished', eyebrow: 'Tutorial complete', title: 'Ready for launch', speaker: 'player',
+      text: 'I can take it from here, Sen. Next time the rivals will be making moves of their own.',
       rule: 'start', anchor: null,
       buttons: [{ action: 'play', label: guestGame() ? 'Back to your game' : 'Play a real game', primary: true }, { action: 'restart', label: 'Replay tutorial' }, { action: 'back', label: 'Back' }]
     };
@@ -547,7 +586,7 @@
     const stray = !reviewing && !step.dialog && !Object.keys(step.dialogs || {}).some(modalOpen)
       && $$('dialog[open]').find(d => d.matches(':modal') && d.id);
     if (stray) return {
-      id: `${step.id}-stray`, eyebrow: `Lesson ${step.lessonIndex + 1} of ${LESSONS.length} · ${step.lesson.title}`, title: titleOf(step, state),
+      id: `${step.id}-stray`, speaker: 'guide', eyebrow: `Lesson ${step.lessonIndex + 1} of ${LESSONS.length} · ${step.lesson.title}`, title: titleOf(step, state),
       text: `Close this window (Close, Done or Escape) to continue: ${typeof step.text === 'function' ? step.text(state, port) : step.text}`,
       rule: step.rule, inDialog: `#${stray.id}`, anchor: null,
       buttons: [{ action: 'back', label: 'Back', disabled: progress.view === 0 }, { action: 'exit', label: 'Exit tutorial', quiet: true },
@@ -563,7 +602,7 @@
     if (reviewing) {
       const modal = $$('dialog[open]').find(d => d.matches(':modal') && d.id);
       return {
-        id: step.id, step: `${progress.step}:${progress.view}`, eyebrow, title: titleOf(step, state), rule: step.rule,
+        id: step.id, step: `${progress.step}:${progress.view}`, speaker: step.speaker, eyebrow, title: titleOf(step, state), rule: step.rule,
         text: typeof step.text === 'function' ? step.text(state, port) : step.text,
         aside: 'Looking back at a step you have done: nothing to do here.',
         inDialog: modal ? `#${modal.id}` : null, anchor: null, hold: true,
@@ -580,6 +619,10 @@
     let text = win ? win.text : typeof step.text === 'function' ? step.text(state, port) : step.text;
 
     const buyDetour = !reviewing && !openDialog && !step.buy && myBuy(state);
+    // The engine shows End turn after an order. Movement needs a fresh Operations turn.
+    const endTurn = !openDialog && step.movement && myOps(state)
+      ? globalThis.galacticReachGuide.firstShown?.('#board-primary[data-target="end-turn-button"]:not([hidden])', '#end-turn-button:not([hidden])')
+      : null;
     let anchor = null;
     try { anchor = (win ? win.anchor?.(state, port) : step.anchor?.(state, port)) || null; } catch { anchor = null; }
     // This step needs an Operations turn, but you are in Buy: finish it, then carry on next round.
@@ -589,20 +632,36 @@
     if (stepBegins && !openDialog && scanOpen() && !buyDetour && !(anchor && anchor.closest?.('#sector-popover')) && !['scan-close'].includes(step.id) && !(['move', 'construct', 'colonize', 'excavate'].includes(state.actionMode)))
       $('#sector-popover')?.hidePopover?.();
     if (buyDetour) { anchor = globalThis.galacticReachGuide.turnButton(); if (!/Finish Buy/.test(text)) text = `You are in your Buy turn. Choose Finish Buy; the next round brings a new hand. Then: ${text}`; }
+    if (endTurn) {
+      anchor = endTurn;
+      text = 'Movement must be the only action on your turn. Choose End turn, then move on your next Operations turn.';
+    }
     // A card aimed with Use order waits for its hex: point at the lit hexes, whatever the step.
     const lit = coord => coord && $(`.hex.cf-drop-target[data-coord="${coord}"], .hex.target[data-coord="${coord}"]`);
     const choiceInScan = anchor?.closest?.('#sector-popover') && scanOpen();
     // A step about one unit aims only while that unit is the one moving, never at another unit's hexes.
     const ownUnit = !step.moves || !state.moveSource || state.actionOptions?.units?.[step.moves] > 0;
-    const aimed = !reviewing && !openDialog && !state.pendingCombat && !choiceInScan && ownUnit && ['move', 'construct', 'colonize'].includes(state.actionMode)
+    const aimed = !reviewing && !openDialog && !endTurn && !state.pendingCombat && !choiceInScan && ownUnit && ['move', 'construct', 'colonize'].includes(state.actionMode)
       && (lit(step.aimAt?.(state, port)) || $('.hex.cf-drop-target, .hex.target'));
     // The step's own instruction (drag the card, choose the unit) is done by now: say what is left.
-    if (aimed) { const ringed = aimed === lit(step.aimAt?.(state, port)); anchor = aimed; text = `${ringed ? `Now choose the ringed hex${state.moveSource ? ' to move to' : ''}.` : state.moveSource ? 'Now choose a lit hex to move to.' : 'Now choose one of the lit hexes.'} (Escape cancels.)`; }
+    if (aimed) {
+      const ringed = aimed === lit(step.aimAt?.(state, port));
+      anchor = aimed;
+      text = `${ringed ? `Now choose the ringed hex${state.moveSource ? ' to move to' : ''}.` : state.moveSource ? 'Now choose a lit hex to move to.' : 'Now choose one of the lit hexes.'} (Escape cancels.)`;
+      if (ringed && state.moveSource && scanOpen()) {
+        const bounds = aimed.getBoundingClientRect();
+        const covered = document.elementFromPoint((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2)?.closest('#sector-popover');
+        // The player’s Close control cancels an uncommitted order. If the tutorial can see its
+        // chosen destination is covered, dismiss the popover while keeping the Move active.
+        if (covered) covered.hidePopover();
+      }
+    }
     return {
-      id: step.id, step: `${progress.step}:${progress.view}`, eyebrow, title: titleOf(step, state), text, rule: step.rule, aside: !reviewing && !openDialog ? note : '',
+      id: step.id, step: `${progress.step}:${progress.view}`, speaker: step.speaker, eyebrow, title: titleOf(step, state), text, rule: endTurn ? 'round' : step.rule, aside: !reviewing && !openDialog ? note : '',
+      orderCorner: step.orderCorner,
       revealOnInspect: !reviewing && !openDialog && !step.dialog && Boolean(anchor?.matches?.('#hand-row > .game-card')),
       bringIntoView: !reviewing,
-      inDialog: openDialog || step.dialog || null, anchor, show: openDialog || step.dialog ? null : (() => { try { return step.show?.(state, port) || null; } catch { return null; } })(), avoid: [hexAt(step.aimAt?.(state, port))], marks: (() => { try { return (win ? win.marks?.(state, port) : step.marks?.(state, port)) || []; } catch { return []; } })(),
+      inDialog: openDialog || step.dialog || null, anchor, show: openDialog || step.dialog || endTurn ? null : (() => { try { return step.show?.(state, port) || null; } catch { return null; } })(), avoid: [hexAt(step.aimAt?.(state, port))], marks: (() => { try { return (win ? win.marks?.(state, port) : step.marks?.(state, port)) || []; } catch { return []; } })(),
       lit: (() => { try { return (win ? win.lit?.(state, port) : step.lit?.(state, port)) || []; } catch { return []; } })(), progress: { lessons: LESSONS.length, current: step.lessonIndex, finishedLessons: STEPS[progress.step]?.lessonIndex ?? LESSONS.length },
       buttons: [
         { action: 'back', label: 'Back', disabled: progress.view === 0 },
@@ -616,7 +675,7 @@
   }
 
   function coachAction(action) {
-    if (action === 'back') { if (progress.step >= STEPS.length) progress.view = STEPS.length - 1; else progress.view = Math.max(0, progress.view - 1); saveProgress(); }
+    if (action === 'back') { progress.view = Math.max(0, progress.view - 1); saveProgress(); }
     else if (action === 'next') {
       if (progress.view < progress.step) progress.view = Math.min(progress.step, progress.view + 1);
       else if (STEPS[progress.step]?.info) enter(progress.step + 1);
@@ -640,13 +699,16 @@
     if (newGame) newGame.hidden = true;
     const learn = $('#learn-to-play');
     if (learn) { learn.textContent = 'Restart tutorial'; learn.addEventListener('click', event => { event.preventDefault(); clearTutorial(); location.reload(); }); }
-    document.title = `Learn to play · ${document.title}`;
+    document.title = `Max's tutorial · ${document.title}`;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 
   globalThis.galacticReachTutorial = {
-    active: true, rules: RULES, lessons: LESSONS, steps: STEPS,
-    engineOptions: () => ({ tutorial: true, random: seeded(SEED), lineup: [1, 2, 3], victoryTarget: 40 }),
+    active: true, rules: RULES, lessons: LESSONS, steps: STEPS, inProgress: partWay,
+    engineOptions: () => ({
+      tutorial: true, tutorialRules: RULES, tutorialRandom: seeded(SEED),
+      clockNow: () => 0, lineup: [1, 2, 3], victoryTarget: 40
+    }),
     tip, coachAction, progress: () => ({ ...progress })
   };
 })();

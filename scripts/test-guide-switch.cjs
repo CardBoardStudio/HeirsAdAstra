@@ -115,5 +115,6 @@ function inStep(page, on, message) {
   }
   assert.match(markup, /<div class="map-tools">[^]*?id="guide-switch"[^]*?id="open-map-key"/, 'the table switch stands with the map tools');
   assert.match(markup, /<div class="hand-tools"><button[^>]*id="guide-switch-phone"/, 'the phone switch starts the turn\'s buttons');
+  assert.match(markup, /id="new-game-button"[^>]*>New game<\/button>\s*<a[^>]*id="learn-to-play"[^>]*href="\?tutorial=1"[^>]*>Max's tutorial<\/a>/, 'the menu opens the tutorial beside New game');
 }
 console.log('Guidance switch: toggles in one click, stays in step with the menu, keeps the stored setting, and hides during Learn to play.');

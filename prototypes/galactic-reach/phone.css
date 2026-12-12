@@ -329,6 +329,10 @@
   :root .gr-coach:not(.in-dialog) > .gr-coach-rule { grid-column: 2; margin: 0; }
   :root .gr-coach:not(.in-dialog) .gr-coach-actions { gap: 4px 6px; margin-top: 6px; }
   :root .gr-coach:not(.in-dialog) .button { min-height: 44px; padding: 2px 10px; }
+  :root .gr-coach[data-speaker]:not(.in-dialog) > .gr-coach-speaker { grid-column: 1; margin: 0 0 5px; }
+  :root .gr-coach[data-speaker]:not(.in-dialog) > .gr-coach-rule { grid-row: 1; align-self: center; }
+  :root .gr-coach[data-speaker]:not(.in-dialog) .gr-coach-eyebrow { display: none; }
+  :root .gr-coach[data-speaker]:not(.in-dialog) .gr-coach-title { font-size: 15px; }
 }
 
 /* ---- The resource card (styles.css; Willem's UI) held sideways: the four faces in one line along

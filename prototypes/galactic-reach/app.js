@@ -13,7 +13,6 @@ function createGalacticReach(options = {}) {
     (/^(localhost|127\.0\.0\.1)$/.test(globalThis.location?.hostname || '') || /^drawing-board-pr-\d+(?:-[a-z0-9]+)?\.onrender\.com$/.test(globalThis.location?.hostname || '')) &&
     new URLSearchParams(globalThis.location?.search || '').get('dev')==='1';
   let revealEntireMap = false;
-  const random = options.random || Math.random;
   let storage = options.storage;
   if (!headless && !storage) {
     try { storage = globalThis.localStorage; } catch (_) {}
@@ -26,11 +25,19 @@ function createGalacticReach(options = {}) {
   // Its saves get their own keys and are stamped with those rules, so a later dev
   // revision never reads them. Headless engines and released pages have no channel.
   const CHANNEL = !headless && globalThis.galacticReachChannel?.channel === 'dev' ? globalThis.galacticReachChannel : null;
-  const RULES_ID = CHANNEL?.rules || `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`;
+  const BASE_RULES_ID = `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`;
+  const RULES_ID = CHANNEL?.rules || BASE_RULES_ID;
   const KEY_SUFFIX = CHANNEL ? `-${RULES_ID.split('/').pop()}` : '';
   // The Learn to play walkthrough (tutorial.js) keeps its game under its own keys, so starting,
   // replaying or leaving a lesson never touches the guest save (docs/rules/tutorial.md).
   const TUTORIAL = !headless && !replayMode && options.tutorial === true;
+  if (TUTORIAL && options.tutorialRules !== BASE_RULES_ID) {
+    const required = options.tutorialRules?.split('/').pop();
+    const message = `This tutorial needs ${required ? `Heirs Ad Astra ${required}` : 'a different version of Heirs Ad Astra'}. This table uses ${SAVE_FORMAT_VERSION}.${RULES_REVISION}. Return home to open the current game.`;
+    globalThis.galacticReachLoading?.fail(message);
+    throw new Error(message);
+  }
+  const random = TUTORIAL ? options.tutorialRandom.next : options.random || Math.random;
   const KEY_BASE = TUTORIAL ? 'galactic-reach-tutorial' : 'galactic-reach';
   const SAVE_KEY = `${KEY_BASE}-save-v${SAVE_FORMAT_VERSION}${KEY_SUFFIX}`;
   const TURN_HISTORY_KEY = `${KEY_BASE}-turn-history-v${SAVE_FORMAT_VERSION}${KEY_SUFFIX}`;
@@ -1192,9 +1199,22 @@ function createGalacticReach(options = {}) {
     historyPosition = auditPosition();
   }
 
+  // Keep the practice generator and serials in the same position as the cards they produced.
+  function captureTutorialRuntime() {
+    if (TUTORIAL) state.tutorialRuntime = { random: options.tutorialRandom.snapshot(), cardSerial, turnSerial };
+  }
+
+  function restoreTutorialRuntime() {
+    const runtime = state.tutorialRuntime;
+    options.tutorialRandom.restore(runtime.random);
+    cardSerial = runtime.cardSerial;
+    turnSerial = runtime.turnSerial;
+  }
+
   function saveGame() {
     if(!replayMode&&!network&&(!headless||options.clockNow))advanceTurnClock();
     if (headless || replayMode || network) return;
+    captureTutorialRuntime();
     appendHistory();
     gameHistory.signatureVersion = 2;
     gameHistory.stateSignature = stateSignature(state);
@@ -1280,6 +1300,7 @@ function createGalacticReach(options = {}) {
 
   function captureHumanTurn(label) {
     if (headless) return;
+    captureTutorialRuntime();
     turnHistory.pending = { state: clone(state), cardSerial, label, historyCursor:gameHistory?.events.length || 0 };
     saveTurnHistory();
   }
@@ -1301,7 +1322,8 @@ function createGalacticReach(options = {}) {
     const lastEvent = gameHistory.events.length;
     state = clone(snapshot.state);
     if(clock)state.turnClock=clock;
-    cardSerial = snapshot.cardSerial;
+    if (TUTORIAL) restoreTutorialRuntime();
+    else cardSerial = snapshot.cardSerial;
     turnHistory.undo = null;
     const knownRange = Number.isInteger(snapshot.historyCursor) && snapshot.historyCursor < lastEvent;
     appendHistory(`${snapshot.label} restored with Undo.`,{kind:'undo',actor:0,undone:knownRange?{from:snapshot.historyCursor+1,to:lastEvent}:{from:null,to:null,reason:'Earlier event range unavailable.'}});
@@ -1330,6 +1352,14 @@ function createGalacticReach(options = {}) {
       if (!parsed || parsed.version !== SAVE_FORMAT_VERSION || parsed.rulesRevision !== RULES_REVISION)
         return rejectSave(`it was dealt with rules ${parsed?.version}.${parsed?.rulesRevision}, not ${SAVE_FORMAT_VERSION}.${RULES_REVISION}`);
       if (CHANNEL && parsed.devRules !== RULES_ID) return rejectSave(`it was dealt with dev rules ${parsed.devRules || '(none)'}, not ${RULES_ID}`);
+      if (TUTORIAL) {
+        const runtime = parsed.tutorialRuntime;
+        if (parsed.tutorialRules !== options.tutorialRules || !runtime ||
+            !Number.isInteger(runtime.random) || runtime.random < 0 || runtime.random > 0xffffffff ||
+            !Number.isSafeInteger(runtime.cardSerial) || runtime.cardSerial < 1 ||
+            !Number.isSafeInteger(runtime.turnSerial) || runtime.turnSerial < 0)
+          return rejectSave('the practice scenario has been updated');
+      }
       // A save from before the tiered market has one market deck; it belongs to the earlier rules.
       if (!parsed.marketDecks) return rejectSave('it has no tiered market decks');
       if (!Array.isArray(parsed.players) || parsed.players.length!==4 || parsed.players.some(p=>!p.resourceLimits || RESOURCES.some(r=>!Number.isSafeInteger(p.resourceLimits[r])||p.resourceLimits[r]<4))) return rejectSave('its players or resource limits are malformed');
@@ -1337,7 +1367,8 @@ function createGalacticReach(options = {}) {
       if (!Number.isInteger(state.capacitySupply)) state.capacitySupply = CAPACITY_SUPPLY;
       state.players.forEach(p => { if (!Array.isArray(p.storage)) p.storage = []; });
       loadGameHistory();
-      cardSerial = Math.max(1, ...state.players.flatMap(p => [...p.deck, ...p.discard, ...p.hand, ...p.inPlay, ...(p.storage || [])].map(c => Number(String(c.id).split('-').pop()) || 0)), ...state.market.map(c => Number(String(c.id).split('-').pop()) || 0)) + 1;
+      if (TUTORIAL) restoreTutorialRuntime();
+      else cardSerial = Math.max(1, ...state.players.flatMap(p => [...p.deck, ...p.discard, ...p.hand, ...p.inPlay, ...(p.storage || [])].map(c => Number(String(c.id).split('-').pop()) || 0)), ...state.market.map(c => Number(String(c.id).split('-').pop()) || 0)) + 1;
       if (!state.visibilityRevision) {
         const everyone = [0,1,2,3];
         HOME_CLUSTER_OWNERS.forEach(([clusterIndex]) => {

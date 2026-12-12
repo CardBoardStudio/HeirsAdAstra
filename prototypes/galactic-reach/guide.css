@@ -38,6 +38,32 @@ body:not(.background-stars) .gr-coach .hx-glyph { width: 1.3em; height: 1.3em; v
 .gr-coach-progress li.done { background: #8a6a1f; }
 .gr-coach-progress li.current { background: #e0a526; }
 
+/* The tutorial uses the ship's comms. Ordinary table guidance uses the paper note. */
+.gr-coach[data-speaker] {
+  --coach-paper: #10212d; --coach-ink: #f4f7f4; --coach-muted: #bfd1db; --coach-edge: #568888;
+  --speaker-accent: #8ce4c9; --speech-fill: #1b3441;
+  box-shadow: 0 0 0 2px #64d8bd28, 0 8px 24px #000b;
+}
+.gr-coach[data-speaker="player"] { --speaker-accent: #b8cafa; --speech-fill: #263553; --coach-edge: #778bb5; }
+.gr-coach-speaker { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.gr-coach-speaker img { width: 42px; height: 42px; flex: none; border-radius: 8px; border: 1px solid var(--coach-edge); object-fit: cover; }
+.gr-coach-name { display: block; color: var(--speaker-accent); font-size: 11px; font-weight: 700; }
+.gr-coach[data-speaker] .gr-coach-eyebrow { color: var(--coach-muted); font-size: 9px; }
+.gr-coach[data-speaker] .gr-coach-title { margin: 0; }
+.gr-coach[data-speaker] .gr-coach-text { position: relative; padding: 6px 9px; background: var(--speech-fill); border-radius: 2px 8px 8px; }
+.gr-coach[data-speaker] .gr-coach-text::before { content: ''; position: absolute; top: -5px; left: 14px; border: 6px solid transparent; border-top: 0; border-bottom-color: var(--speech-fill); }
+.gr-coach[data-speaker="player"] .gr-coach-speaker { flex-direction: row-reverse; text-align: right; }
+.gr-coach[data-speaker="player"] .gr-coach-text { border-radius: 8px 2px 8px 8px; }
+.gr-coach[data-speaker="player"] .gr-coach-text::before { left: auto; right: 14px; }
+.gr-coach[data-speaker] .gr-coach-rule,
+.gr-coach[data-speaker] .button.gr-coach-link { color: var(--speaker-accent); }
+.gr-coach[data-speaker] .button-primary { background: var(--speaker-accent); color: #12252b; border-color: var(--speaker-accent); }
+.gr-coach[data-speaker] :is(button, a):focus-visible { outline: 2px solid var(--speaker-accent); outline-offset: 2px; }
+.gr-coach[data-speaker] .gr-coach-progress { margin: 0 0 6px; }
+.gr-coach[data-speaker] .gr-coach-progress li { background: #42616e; }
+.gr-coach[data-speaker] .gr-coach-progress li.done { background: #679e94; }
+.gr-coach[data-speaker] .gr-coach-progress li.current { background: var(--speaker-accent); }
+
 /* The arrow points from the note at its anchor. */
 .gr-coach-arrow { position: absolute; width: 12px; height: 12px; background: var(--coach-paper); border: 1px solid var(--coach-edge); transform: rotate(45deg); }
 :is(.gr-coach, .gr-bubble)[data-side="none"] .gr-coach-arrow, .gr-coach[data-side="inline"] .gr-coach-arrow { display: none; }
@@ -61,6 +87,10 @@ body:not(.background-stars) .gr-coach .hx-glyph { width: 1.3em; height: 1.3em; v
 .tutorial-mode .gr-coach.in-dialog .gr-coach-aside { flex: 1 0 100%; order: 1; }
 .tutorial-mode .gr-coach.in-dialog .gr-coach-actions { flex: 0 0 auto; margin: 0 0 0 auto; }
 .tutorial-mode .gr-coach.in-dialog .gr-coach-link { margin-left: 6px; }
+.gr-coach.in-dialog .gr-coach-speaker { margin: 0; }
+.gr-coach.in-dialog .gr-coach-speaker img { width: 34px; height: 34px; }
+.gr-coach[data-speaker].in-dialog .gr-coach-text { border-radius: 6px; }
+.gr-coach.in-dialog .gr-coach-text::before { display: none; }
 /* A window's setting the note names (the capacity split): a dashed cyan ring, as a named hex gets. */
 dialog .gr-coach-goal:not(.gr-coach-target) { outline: 2px dashed #6ff3ff; outline-offset: 4px; border-radius: 6px; }
 
@@ -98,6 +128,11 @@ body.tutorial-mode.gr-card-guidance #hand-row > .gr-coach-target {
 @media (max-width: 599px), (max-height: 499px) {
   .gr-coach:not(.in-dialog) { left: 8px !important; right: 8px; top: 8px !important; width: auto; max-height: 40vh; }
   .gr-coach-arrow { display: none; }
+  .gr-coach[data-speaker] { padding: 7px 9px; }
+  .gr-coach[data-speaker] .gr-coach-speaker img { width: 32px; height: 32px; }
+  .gr-coach[data-speaker] .gr-coach-title { font-size: 15px; }
+  .gr-coach[data-speaker] .gr-coach-actions { margin-top: 4px; }
+  .gr-coach[data-speaker] .gr-coach-progress { display: none; }
 }
 
 /* Your own games' notes (docked over the map key, or floating where there is no key): they step

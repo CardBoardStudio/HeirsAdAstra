@@ -51,11 +51,12 @@ const practice = progress => ({
 });
 const guestOnly = GUEST.slice().sort();
 const everything = [...GUEST, ...PRACTICE, PROGRESS].sort();
+const stepIndex = id => open().context.galacticReachTutorial.steps.findIndex(step => step.id === id);
 
 // A walkthrough still on its first step (the player may have played on, Lesson 1 never advanced):
 // choosing Learn to play deals the practice game again, as its "Learn to play" label promises.
 {
-  const page = open({ entries: practice({ step: 0, stepId: 'first-construct' }) });
+  const page = open({ entries: practice({ step: 0, stepId: 'briefing' }) });
   assert.deepEqual(page.keys(), guestOnly, 'a new walkthrough must not inherit the earlier practice table');
   assert.equal(page.context.galacticReachTutorial.progress().step, 0);
   assert.equal(JSON.stringify(page.context.galacticReachTutorial.progress().staged), '{}', 'the opening hand is staged again');
@@ -68,8 +69,7 @@ assert.deepEqual(open({ entries: practice({ step: 36, stepId: 'finished' }) }).k
   assert.deepEqual(page.keys(), everything);
   assert.equal(page.context.galacticReachTutorial.progress().stepId, 'convert-rest');
 }
-// A place saved at Lesson 1's former second step (its Move conversion, now part of the first step)
-// was left part-way: it resumes on the same practice game, at Lesson 1.
+// A place saved at the former Move conversion step resumes at the first hands-on instruction.
 {
   const page = open({ entries: practice({ step: 1, stepId: 'convert-move' }) });
   assert.deepEqual(page.keys(), everything);
@@ -78,21 +78,21 @@ assert.deepEqual(open({ entries: practice({ step: 36, stepId: 'finished' }) }).k
   const player = { resources: { matter: 1, energy: 0, biomass: 1, data: 1 }, hand: [], deck: [], discard: [], inPlay: [] };
   const state = { tutorialRules: RULES, pendingCombat: null, phase: 'operations', activePlayer: 0, winner: null, players: [player], planets: {}, clusters: [], fleets: {} };
   const tip = page.context.galacticReachTutorial.tip({ state, structures: { harvester: { cost: { energy: 1 } } }, turnSerial: () => 1, stage: () => true }, null);
-  assert.match(tip.eyebrow, /^Lesson 1 of /);
+  assert.match(tip.eyebrow, / · Resources · /);
   assert.equal(page.context.galacticReachTutorial.progress().stepId, 'first-construct');
 }
 // A place saved before steps were named still resumes.
 assert.deepEqual(open({ entries: practice({ step: 3, stepId: undefined }) }).keys(), everything);
 // A reload or Back/Forward keeps the same walkthrough, even on its first step or once finished.
 for (const navigation of ['reload', 'back_forward']) {
-  assert.deepEqual(open({ entries: practice({ step: 0, stepId: 'first-construct' }), navigation }).keys(), everything, navigation);
+  assert.deepEqual(open({ entries: practice({ step: 0, stepId: 'briefing' }), navigation }).keys(), everything, navigation);
   assert.deepEqual(open({ entries: practice({ step: 36, stepId: 'finished' }), navigation }).keys(), everything, navigation);
 }
 // Browsers without navigation timing treat the page as newly chosen.
 assert.deepEqual(open({ entries: practice({ step: 0 }), performance: null }).keys(), guestOnly);
 assert.deepEqual(open({ entries: practice({ step: 0 }), performance: { getEntriesByType: () => { throw new Error('unsupported'); } } }).keys(), guestOnly);
 // Unreadable or older stored places cannot be resumed: the page still loads and starts clean.
-for (const stored of ['{not json', 'null', '5', '"text"', '[]', '{"step":"8"}', '{"step":-1}', '{"step":1.5}']) {
+for (const stored of ['{not json', 'null', '5', '"text"', '[]', '{"step":"8"}', '{"step":-1}', '{"step":1.5}', '{"rules":"galactic-reach/38.43","step":8,"staged":{}}']) {
   const page = open({ entries: practice(stored) });
   assert.deepEqual(page.keys(), guestOnly, stored);
   assert.equal(page.context.galacticReachTutorial.progress().step, 0, stored);
@@ -106,6 +106,15 @@ assert.equal(open({ entries: {}, blocked: true }).context.galacticReachTutorial.
   assert.deepEqual(page.keys(), everything);
   page.fire('storage', { key: PROGRESS, newValue: null });
   assert.equal(page.reloads(), 0);
+}
+// An ordinary game can offer to resume a compatible tutorial, including midway through the briefing.
+{
+  const page = open({ entries: practice({ step: stepIndex('first-question'), stepId: 'first-question' }), search: '' });
+  assert.equal(page.context.galacticReachTutorial.inProgress(), true);
+  assert.deepEqual(page.keys(), everything);
+  const outdated = open({ entries: practice({ rules: 'galactic-reach/38.43', step: 8, stepId: 'convert-rest' }), search: '' });
+  assert.equal(outdated.context.galacticReachTutorial.inProgress(), false);
+  assert.deepEqual(outdated.keys(), everything);
 }
 // Another tab restarted the walkthrough (its place removed): this tab reloads onto the new one
 // instead of writing the old practice game back. Its ordinary saves do not reload it.
@@ -204,7 +213,21 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
   assert.match(excavate.text(state), /Choose Pass & buy, then Finish Buy\.$/, 'an empty hand still in Operations (the table has not passed yet)');
 }
 
-// The smallest table Lessons 1 to 3 read: a home Colony with an empty Data hex beside it, your
+// The bank demonstration reserves space for its result even when the learner comes with full Data.
+{
+  const { state, player, step } = roundTable({ hand: [], resources: { matter: 1, energy: 2, biomass: 1, data: 4 } });
+  const bank = step('bank-trade');
+  const note = bank.prepare({ state, resourceLimits: () => ({ energy: 4, data: 4 }) });
+  assert.match(note, /room for 1 Data/);
+  assert.equal(player.resources.energy, 4);
+  assert.equal(player.resources.data, 3);
+  const beforeTrade = bank.start(state);
+  assert.equal(bank.done(state, beforeTrade), false);
+  player.resources.data += 1;
+  assert.equal(bank.done(state, beforeTrade), true);
+}
+
+// The smallest table the opening action lessons read: a home Colony with an empty Data hex beside it, your
 // Move converted, a Construct in hand. `stagings` counts every change the walkthrough makes to it.
 function table(page) {
   page.context.galacticReachGuide = { handCard: id => ({ card: id }), hex: coord => ({ hex: coord }), turnButton: () => ({ button: 'turn' }) };
@@ -225,7 +248,8 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
 // ring, goal ring or ghost drag invites it again. The note holds its place, says it is a look back,
 // and offers the way back to the current step. Next walks forward to it without staging anything.
 {
-  const page = open({ entries: practice({ step: 3, stepId: 'track' }) });
+  const track = stepIndex('track');
+  const page = open({ entries: practice({ step: track, stepId: 'track' }) });
   const tutorial = page.context.galacticReachTutorial, port = table(page);
   assert.equal(tutorial.tip(port, null).id, 'track');
   for (const id of ['harvester-build', 'harvester-aim', 'first-construct']) {
@@ -241,9 +265,9 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
   for (const id of ['harvester-aim', 'harvester-build', 'track']) {
     tutorial.coachAction('next');
     assert.equal(tutorial.tip(port, null).id, id);
-    assert.equal(tutorial.progress().step, 3, 'Next through review never re-enters a finished step');
+    assert.equal(tutorial.progress().step, track, 'Next through review never re-enters a finished step');
   }
-  assert.equal(tutorial.progress().view, 3);
+  assert.equal(tutorial.progress().view, track);
   assert.equal(port.stagings, 0, 'Next through review stages nothing again');
   assert.equal(JSON.stringify(tutorial.progress().staged), JSON.stringify({ 'first-construct': true }));
   // Return to current step goes straight back from any earlier step.
@@ -254,13 +278,14 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
 }
 // Reloading while reviewing returns to the current step, not the one being looked at.
 for (const navigation of ['reload', 'back_forward', 'navigate']) {
-  const page = open({ entries: practice({ step: 3, stepId: 'track', view: 1 }), navigation });
-  assert.equal(page.context.galacticReachTutorial.progress().view, 3, navigation);
+  const track = stepIndex('track');
+  const page = open({ entries: practice({ step: track, stepId: 'track', view: 1 }), navigation });
+  assert.equal(page.context.galacticReachTutorial.progress().view, track, navigation);
   assert.equal(page.context.galacticReachTutorial.tip(table(page), null).id, 'track', navigation);
 }
 // Doing the current step's action while looking back still counts: the review ends at the step it reaches.
 {
-  const page = open({ entries: practice({ step: 1, stepId: 'harvester-aim' }) });
+  const page = open({ entries: practice({ step: stepIndex('harvester-aim'), stepId: 'harvester-aim' }) });
   const tutorial = page.context.galacticReachTutorial, port = table(page);
   assert.equal(tutorial.tip(port, null).id, 'harvester-aim');
   tutorial.coachAction('back');
