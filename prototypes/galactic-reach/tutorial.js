@@ -514,7 +514,7 @@
         text: () => 'Excavating a relic gives you a powerful card that goes into your discard pile and becomes part of your deck. First, move your Archaeologist to the marked relic hex.',
         show: (state, port) => ({ spotlight: [hexAt(knownRelic(state, port))] }),
         marks: (state, port) => [hexAt(knownRelic(state, port))] },
-      { id: 'reach-relic', title: 'Fly to the relic', rule: 'excavation', movement: true, aimAt: (state, port) => {
+      { id: 'reach-relic', title: 'Fly to the relic', rule: 'excavation', movement: true, moves: 'explorer', aimAt: (state, port) => {
           if (!state.moveSource) return unitsAt(state, 'explorer')[0];
           const relic = knownRelic(state, port);
           return relic && [...(state.reachable || [])].sort((a, b) => distance(a, relic) - distance(b, relic))[0];
