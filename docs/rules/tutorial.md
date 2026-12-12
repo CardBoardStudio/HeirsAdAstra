@@ -40,7 +40,7 @@ Staging edits the tutorial's own saved state only. The tutorial saves under `gal
 
 ## Controls
 
-Every note has Back and a quieter Exit tutorial, with Skip lesson as a small link. A reading step, or a step being reviewed, also has Next (primary); a step that waits for an action has no primary button. Back reviews earlier steps (Next returns), Skip lesson stages the next lesson's position, Exit returns to the normal game, and the menu's Restart tutorial deals the practice game again. Inside a battle or a choice window, the note sits at the top of that window. If another window is open, the note says to close it first.
+Every note has Back and a quieter Exit tutorial, with Skip lesson as a small link. A reading step, or a step being reviewed, also has Next (primary); a step that waits for an action has no primary button. Back restores the game and tutorial progress from the earlier step’s checkpoint (sessions started before this feature can review steps that have no checkpoint), Skip lesson stages the next lesson's position, Exit returns to the normal game, and the menu's Restart tutorial deals the practice game again. Inside a battle or a choice window, the note sits at the top of that window. If another window is open, the note says to close it first.
 
 ## Keeping it true
 

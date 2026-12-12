@@ -1,4 +1,4 @@
-// Learn to play (index.html?tutorial=1): a seeded game against rivals that hold still, taught
+// Learn to play (index.html?tutorial=1): a seeded game against scripted rivals, taught
 // through the real table one step at a time. Each step points at the real element to use and
 // waits for the player's own action, read back from the game state (docs/rules/tutorial.md).
 // Between lessons the walkthrough may stage a position (a supply of resources, a card into
@@ -8,6 +8,7 @@
   'use strict';
   const params = new URLSearchParams(globalThis.location?.search || '');
   const RULES = 'galactic-reach/39.44';
+  const CHECKPOINT = 'galactic-reach-tutorial-checkpoint-';
   const PROGRESS = 'galactic-reach-tutorial-progress-v1';
   if (params.get('tutorial') !== '1') {
     globalThis.galacticReachTutorial = { active: false, inProgress: partWay };
@@ -139,7 +140,6 @@
     p.deck.push(...back);
     return back.length;
   }
-  function ensureOwned(s, key) { const p = me(s.state); if (!allCards(p).some(c => c.key === key)) p.discard.push(s.makeCard(key)); }
   function ensureShipyard(s) {
     if (yard(s.state)) return yard(s.state);
     const home = colony(s.state), cluster = s.state.clusters[s.state.planets[home].cluster];
@@ -185,7 +185,7 @@
     const tactics = $$('#combat-dialog [data-combat-tactic]:not(:disabled)');
     const named = b => `${b.querySelector('strong')?.textContent || 'a tactic'} (${b.querySelector('.combat-tactic-stats')?.textContent || ''})`.replace(' ()', '');
     if (tactics.length) return {
-      text: `Pick a tactic. Concentrated Fire adds 1 hit and Defensive Screen blocks 2. Each copy can be used once in this battle. Available now: ${tactics.map(named).join(', ')}.`,
+      text: `${$('#combat-history summary') ? 'Open Previous volleys to check the last exchange. ' : ''}Pick a tactic. Concentrated Fire adds 1 hit and Defensive Screen blocks 2. Each copy can be used once in this battle. Available now: ${tactics.map(named).join(', ')}.`,
       lit: tactics,
     };
     return { text: 'Compare the two sides’ attack and hull. Choose a tactic to add hits or prevent damage, then commit it privately.', lit: [] };
@@ -239,6 +239,7 @@
   function commission(id, type, name, count = 1) {
     const button = scanButton(new RegExp(name));
     const unit = count === 2 ? `your second ${name}` : type === 'explorer' ? 'an Archaeologist' : `a ${name}`;
+    const purpose = type === 'explorer' ? ' Archaeologists find relics, which give you powerful cards to add to your deck. Let’s see how.' : '';
     const done = state => unitCount(state, type) >= count;
     return {
       id, title: `Commission ${unit}`, rule: 'building', aimAt: yard,
@@ -249,7 +250,10 @@
         ensureResources(s, s.SHIP_STATS[type].cost);
         return `Supplied: ${suppliedYard ? 'a Shipyard, ' : ''}the price of ${unit}.`;
       },
-      text: state => !handHas(state, 'construct') ? drawNextRound(state) : `Click the Shipyard hex and choose ${name} under Commission. This uses one Construct from your hand.`,
+      text: state => (!handHas(state, 'construct') ? drawNextRound(state)
+        : button() ? `Choose ${name} under Commission.`
+        : scanBuildOrder() ? 'Choose Build in the Sector Scan to use a Construct from your hand.'
+        : 'Click the Shipyard hex to open its Sector Scan.') + purpose,
       anchor: state => button() || scanBuildOrder() || (handHas(state, 'construct') ? hexAt(yard(state)) : passForDraw(state)),
       done,
     };
@@ -291,6 +295,7 @@
     if (source === 'archives' && step === 'settler-archives') wanted = ['move', 'move'];
     if (source === 'round') {
       if (state.round === 1) wanted = ['livingArchives', 'construct', 'construct', 'move', 'move'];
+      else if (['finish-buy', 'play-module'].includes(step)) wanted = ['capacityModule', 'construct', 'move'];
       else if (step === 'draw-probe' && allCards(player).some(card => card.key === 'livingArchives')) {
         wanted = ['livingArchives', 'move'];
         afterDraw = 'probe';
@@ -335,26 +340,11 @@
         text: () => 'Each opponent also starts with a Colony and 3 Prestige. Their starting Colonies are marked on the map.',
         show: state => ({ spotlight: rivalWorldHexes(state) }),
         marks: rivalWorldHexes },
-      { id: 'round-overview', title: 'How a round works', rule: 'round', info: true,
-        text: () => 'Each round has two phases where you make decisions: Operations (the action phase) and Buy. In Operations, players take turns playing cards. Your first hand has three Construct cards and two Move cards. We’ll practice both.',
-        show: () => ({ spotlight: [$('#hand-row')] }), anchor: () => $('#hand-row') },
-      { id: 'action-turns', title: 'Two ways to take a turn', rule: 'operations-actions', info: true,
-        text: () => 'For a Move turn, play one Move card to move your units. You don’t have any units yet. You’ll practice a Move action once you build one. For a normal turn, play as many non-movement cards as your cards and resources allow. Take as many Operations turns as you like. The other players still in Operations take their turns between yours. When you’re done, pass to start your Buy turn. We’ll come back to buying shortly.',
-        anchor: () => globalThis.galacticReachGuide.turnButton() },
-      { id: 'build-overview', title: 'What you can build', rule: 'building', info: true,
-        text: () => 'Build fixed Colonies, Harvesters, and Shipyards. Move Settlers, Archaeologists, and Fleets. Excavate relics with Archaeologists. We’ll practice each of these.',
-        show: () => ({ spotlight: [$('#map-legend-corner')] }),
-        anchor: () => $('#map-legend-corner') },
-      { id: 'first-question', title: 'Pay for what you build', rule: 'resources', info: true,
-        text: () => 'Building costs resources. The tracker shows all four: Matter, Energy, Life, and Data.',
-        show: () => ({ spotlight: [$('#resource-grid')] }), anchor: () => $('#resource-grid') },
-      { id: 'mat', title: 'Your mat', rule: 'player-mat', info: true,
-        text: () => dials()
-          ? 'Read each dial clockwise from the top. Filled hexes are what you have now. Colored outlines show what you’ll gain next round. Faint hexes show empty storage. The last storage hex marks your limit. An X marks production you’ll lose because the dial is full. For example, two filled Matter hexes and one outlined hex mean you have 2 Matter and expect one more. We’ll explain how to expand your storage later.'
-          : 'Each column tracks one resource. Filled circles are what you have now. Colored rings show what you’ll gain next round. Empty slots show the space left and dim slots are beyond your limit. Anything you gain past your limit is lost. We’ll explain how to expand your storage later.',
-        show: () => ({ spotlight: [$('#resource-grid')] }) },
-      { id: 'bank-trade', title: 'Trade 4 for 1', rule: 'trade', info: true,
-        text: () => 'The resource tracker also lets you trade with the bank. Give 4 of one resource to get 1 of another. Drag between two resources, or select the resource you’ll give and then the one you want.',
+      { id: 'action-turns', title: 'How a round works', rule: 'operations-actions', info: true,
+        text: () => 'Each round has Operations and Buy. Play one Move to move a unit, or play multiple non-movement orders. End turn lets your rivals act and keeps your hand for another turn. Pass & buy ends your Operations and converts any remaining level I starters. We’ll practice moving once you have a unit.',
+        show: () => ({ spotlight: [$('#hand-row'), $('.phase-stepper')] }) },
+      { id: 'mat', title: 'Read the resource tracker', rule: 'player-mat', info: true,
+        text: state => `On your Matter ${dials() ? 'dial' : 'track'}, you have ${me(state).resources.matter} stored. Filled spaces show what you have. Outlines show next round’s production. Faint spaces show room left. ${dials() ? 'An X marks production that won’t fit.' : 'Production beyond your limit is lost.'} You’ll expand storage later. To trade with the bank, drag or click from the resource you’ll give to the one you want. The rate is 4 for 1.`,
         show: () => ({ spotlight: [$('#resource-grid')] }) },
     ] },
     { id: 'resources', title: 'Resources', steps: [
@@ -366,6 +356,9 @@
         'Hover over the marked Construct and convert it for 1 Matter. Keep your other two Constructs to build.', lastHand('construct')),
     ] },
     { id: 'orders', title: 'Orders', steps: [
+      { id: 'build-overview', title: 'What you can build', rule: 'building', info: true,
+        text: () => 'Matter, Energy, Life, and Data pay for your orders. Build Colonies, Harvesters, and Shipyards. Commission Settlers, Archaeologists, and Fleets. Archaeologists can excavate relics.',
+        show: () => ({ spotlight: [$('#map-legend-corner')] }) },
       { id: 'home', title: 'Produce more resources', rule: 'resources', info: true,
         text: () => 'At the start of each round, a Colony or Shipyard produces 1 of its hex’s resource. A Harvester produces 2. You don’t produce Data yet, so build on Data first, then Life.',
         show: state => ({ spotlight: homeHexes(state), callouts: [{ el: hexAt(colony(state)), label: 'Your Colony makes Matter' }] }),
@@ -396,7 +389,7 @@
         text: () => 'Buy a Capacity Module for one of each resource. Once you draw and play it, you can split four storage points among your resource limits.',
         show: () => ({ spotlight: [$('[data-capacity-offer]')] }) },
       { id: 'buy-overview-trash', title: 'The Trash pile', rule: 'buy', buy: true, info: true,
-        text: () => 'The Trash pile is optional. Pay 3 of the same resource to remove one card from your deck for good. This can help you draw your stronger cards more often.',
+        text: () => 'The Trash pile is optional. Pay 3 of the same resource to permanently remove an eligible card from your hand, discard, or In play. The card must have been in one of those piles when Buy began. This can help you draw your stronger cards more often.',
         show: () => ({ spotlight: [$('[data-trash-pile]') || $('#open-trash')] }) },
       { id: 'first-archives', title: 'Buy Living Archives', rule: 'buy', buy: true,
         prepare: s => {
@@ -417,7 +410,7 @@
           : { callouts: [...(me(state).hand.length ? [] : [{ el: autoPassNotice(), label: 'Passed for you: no cards left', side: autoPassNotice()?.closest('#game-log') ? 'right' : undefined }]), { el: $('#market-row'), label: 'The market: buy cards here', side: 'left' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] },
         anchor: () => globalThis.galacticReachGuide.turnButton(), start: state => ({ round: state.round }), done: (state, base) => state.round > base.round },
       { id: 'deck', title: 'A new round', rule: 'cleanup-draw', info: true, wait: state => !myOps(state),
-        text: () => 'A new round gives you a fresh hand and production from your buildings. Last round’s cards went to discard, and you kept your stored resources.',
+        text: () => 'After everyone finished Buy, each player discarded unused and played cards and drew five. Your buildings produce at the start of the new round. You keep the resources you already stored.',
         show: state => ({ spotlight: [$('#hand-row'), $('#deck-button'), $('#discard-button'), $('#resource-grid')], callouts: [{ el: $('#hand-row'), label: 'New hand of 5' }, { el: $('#deck-button'), label: 'Cards left to draw' }, { el: $('#discard-button'), label: 'Last round’s cards', side: 'left' }, ...(harvester(state) ? [{ el: matStock('data'), label: '+2 Data from the Harvester', side: 'left' }] : [])] }),
         anchor: () => $('#deck-button') },
     ] },
@@ -481,7 +474,7 @@
         ensure: s => { ensureResources(s, { biomass: s.COLONY_LIFE_COST }); return `Supplied: ${s.COLONY_LIFE_COST} Life for founding a Colony.`; },
         needsEnsure: (state, port) => myOps(state) && me(state).resources.biomass < port.colonyCost,
         start: state => ({ colonies: coloniesOf(state) }),
-        text: (state, port) => !handHas(state, 'colonize') ? `Draw your Colonize card before founding a Colony. ${drawNextRound(state)}` : scanButton(/Found Colony/)() ? `Choose Found Colony for ${port.colonyCost} Life. You gain 3 Prestige and trash Colonize after use.` : `Drag Colonize onto your Settler and choose Found Colony for ${port.colonyCost} Life. The card is trashed after founding.`,
+        text: (state, port) => !handHas(state, 'colonize') ? `Draw your Colonize card before founding a Colony. ${drawNextRound(state)}` : scanButton(/Found Colony/)() ? `Choose Found Colony for ${port.colonyCost} Life. You gain 3 Prestige. Founding uses up the Settler and trashes Colonize.` : `Drag Colonize onto your Settler and choose Found Colony for ${port.colonyCost} Life. Founding uses up the Settler and trashes Colonize.`,
         show: state => ({ ghost: scanOpen() ? null : { from: hand('colonize')(state), to: hexAt(targetWorld(state)?.center) }, callouts: [{ el: scanButton(/Found Colony/)() || hexAt(targetWorld(state)?.center), label: scanOpen() ? 'This one' : 'Your Settler' }] }),
         anchor: state => scanButton(/Found Colony/)() || hand('colonize')(state) || passForDraw(state), done: (state, base) => coloniesOf(state) > base.colonies },
       { id: 'colony-founded', title: 'Your new Colony', rule: 'colonies', info: true, buy: true,
@@ -509,7 +502,7 @@
         text: () => 'This is the Probe / Excavate card your Archaeologist added to your deck when you commissioned it. Now that you’ve drawn it, you can use either of its two orders.',
         anchor: hand('probe') },
       { id: 'probe', title: 'Probe for a relic', rule: 'movement', orderCorner: '[data-order-mode="probe"]', aimAt: state => unitsAt(state, 'explorer')[0], wait: state => !myOps(state),
-        text: state => handHas(state, 'probe') ? 'Drag the Probe / Excavate card onto your Archaeologist and choose Probe. It finds the nearest hidden relic.' : drawNextRound(state),
+        text: state => handHas(state, 'probe') ? 'Drag the Probe / Excavate card onto your Archaeologist and choose Probe. It finds the nearest hidden relic. The card stays in play until cleanup.' : drawNextRound(state),
         show: state => ({ ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist' }] }),
         anchor: state => hand('probe')(state) || passForDraw(state), done: (state, base, port) => Boolean(knownRelic(state, port)) },
       { id: 'located-relic', title: 'A relic signal', rule: 'excavation', info: true,
@@ -525,15 +518,15 @@
         ensure: s => { ensureResources(s, s.EXCAVATION_COST); return `Supplied: the excavation cost (${costText(s.EXCAVATION_COST)}).`; },
         needsEnsure: (state, port) => myOps(state) && handHas(state, 'probe') && !port.canAfford(port.excavationCost),
         text: (state, port) => !handHas(state, 'probe')
-          ? `Probe / Excavate must be back in your hand before you can Excavate. ${drawNextRound(state)}`
-          : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate (${costText(port.excavationCost)}). Excavating trashes this Probe / Excavate card.`,
+          ? `Probe / Excavate stays in play after you Probe. You need to draw it again to Excavate. ${drawNextRound(state)}`
+          : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate (${costText(port.excavationCost)}). Excavating uses up the Archaeologist and trashes this card.`,
         show: state => handHas(state, 'probe') ? { ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist on the ◈' }] } : null,
         anchor: state => scanButton(/Excavate/)() || hand('probe')(state) || passForDraw(state),
         done: state => me(state).relicsExcavated > 0 || state.actionMode === 'excavate' },
       { id: 'choose-relic', title: 'Choose a relic card', rule: 'alien-relics',
         // Cancelled Excavate (or never chose a card): go back and play it again.
         fallback: state => me(state).relicsExcavated === 0 && state.actionMode !== 'excavate',
-        text: () => 'Pick a relic card for your discard pile and gain 2 Prestige. The Probe / Excavate card is trashed when you finish.',
+        text: () => 'Pick a relic card for your discard pile and gain 2 Prestige. Finishing uses up your Archaeologist and trashes Probe / Excavate.',
         show: () => ({ callouts: [{ el: $('[data-excavate-relic]:not([disabled])'), label: 'Pick one' }] }),
         anchor: () => $('[data-excavate-relic]:not([disabled])') || $('#relic-row'), done: state => me(state).relicsExcavated > 0 },
     ] },
@@ -548,9 +541,9 @@
         ensure: s => ensureResources(s, { energy: 1, data: 2 }),
         needsEnsure: (state, port) => myBuy(state) && !port.canAfford(port.purchaseCost('clearingHouse')),
         start: state => ({ copies: allCards(me(state)).filter(card => card.key === 'clearingHouse').length }),
-        text: () => 'Buy Clearing House for 1 Energy and 2 Data. Play it after you draw it and choose a resource. You can give 2 of that resource for 1 of another at the bank until your Buy turn ends. The Cheap row has only draw-two cards and 2:1 bank trade cards.',
+        text: state => !myBuy(state) ? 'Choose Pass & buy to return to the market and buy Clearing House.' : 'Buy Clearing House for 1 Energy and 2 Data. Play it after you draw it and choose a resource. You can give 2 of that resource for 1 of another at the bank until your Buy turn ends. For example, trade 2 Energy for 1 Data each time. The Cheap row has only draw-two cards and 2:1 bank trade cards.',
         show: state => ({ spotlight: [$('#market-row'), ...$$('.market-tier-labels > span')], callouts: [{ el: marketCard('clearingHouse')(state), label: 'Clearing House' }] }),
-        anchor: marketCard('clearingHouse'),
+        anchor: state => myBuy(state) ? marketCard('clearingHouse')(state) : passForDraw(state),
         done: (state, base) => allCards(me(state)).filter(card => card.key === 'clearingHouse').length > base.copies },
       { id: 'upgrade', buy: true, title: 'Upgrade a starter', rule: 'buy',
         ensure: s => { ensureResources(s, { energy: 2 }); return 'Supplied: 2 Energy.'; },
@@ -569,20 +562,23 @@
         anchor: () => $('[data-capacity-offer]'), done: (state, base) => modules(me(state)) > base.modules },
       { id: 'finish-buy', buy: true, title: 'Finish Buy', rule: 'round',
         start: state => ({ round: state.round }),
-        text: () => 'Your purchases are in discard. Choose Finish Buy to draw a new hand for the next round.',
+        text: () => 'Choose Finish Buy. After everyone finishes buying, unused and played cards go to discard and each player draws five for the next round.',
         show: () => ({ callouts: [{ el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] }),
         anchor: () => globalThis.galacticReachGuide.turnButton(), done: (state, base) => state.round > base.round },
     ] },
     { id: 'capacity', title: 'Capacity', steps: [
+      { id: 'capacity-recovery', title: 'Buy a Capacity Module', rule: 'capacity-module', buy: true,
+        needsEnsure: (state, port) => myBuy(state) && !port.canBuyCapacity(),
+        ensure: s => { ensureResources(s, port.capacityCost()); return 'Supplied: the cost of a Capacity Module.'; },
+        text: state => myBuy(state) ? 'Buy a Capacity Module. It will enter your deck.' : 'Choose Pass & buy to buy a Capacity Module.',
+        anchor: state => myBuy(state) ? $('[data-capacity-offer]') : passForDraw(state),
+        done: state => modules(me(state)) > 0 || (me(state).storage || []).length > 0 },
       { id: 'play-module', title: 'Raise your limits', rule: 'storage-allocation', orderCorner: '[data-order-card]', wait: state => !myOps(state),
-        prepare: s => { ensureOwned(s, 'capacityModule'); ensureHand(s, ['capacityModule']); },
-        ensure: s => { ensureOwned(s, 'capacityModule'); ensureHand(s, ['capacityModule']); return 'Supplied: your Capacity Module card.'; },
-        needsEnsure: state => myOps(state) && !handHas(state, 'capacityModule') && !(me(state).storage || []).length,
         dialogs: { '#storage-allocation-dialog': { text: 'Split 4 points among your resource limits. If fewer points fit, assign what you can. Then choose Play Capacity Module.',
           anchor: () => $('#storage-allocation-confirm'), marks: () => [$('#storage-allocation-options')] } },
-        text: () => 'Choose Use order on your Capacity Module. The card will go into your Storage pile.',
+        text: state => handHas(state, 'capacityModule') ? 'Choose Use order on your Capacity Module. The card will go into your Storage pile.' : drawNextRound(state),
         show: state => ({ callouts: [{ el: hand('capacityModule')(state), label: 'Capacity Module' }, { el: $('#storage-pile'), label: 'It ends up here', side: 'left' }] }),
-        anchor: hand('capacityModule'), done: state => (me(state).storage || []).length > 0 },
+        anchor: state => hand('capacityModule')(state) || passForDraw(state), done: state => (me(state).storage || []).length > 0 },
     ] },
     { id: 'combat', title: 'Combat', steps: [
       commission('combat-fleet', 'fleet', 'Fleet'),
@@ -607,7 +603,7 @@
         anchor: state => hand('move')(state) || passForDraw(state),
         done: (state, base) => Boolean(state.pendingCombat || state.pendingCombatReport) || (me(state).combatVictories || 0) > base.wins },
       { id: 'combat-forces', title: 'Attack and hull', rule: 'combat', dialog: '#combat-dialog', info: true,
-        text: () => 'Each Fleet contributes 3 attack and starts with 7 hull. Your two Fleets begin with 6 base attack. The enemy Fleet has 3. A tactic can change the damage in each volley. The hull bars show how many hits each ship can still take.',
+        text: () => 'Each Fleet contributes 3 attack and starts with 7 hull. Your two Fleets begin with 6 base attack. The enemy Fleet has 3. For example, if you add 1 with Concentrated Fire and the enemy blocks 2 with Defensive Screen, you deal 5 damage. Its Fleet has 2 hull left. Both sides deal damage at the same time.',
         marks: () => $$('#combat-dialog .combat-power, #combat-dialog .combat-unit figcaption') },
       { id: 'combat-deck', title: 'Your military deck', rule: 'military-deck', dialog: '#combat-dialog', info: true,
         text: () => 'You start each battle with your whole military deck available. There is no draw. You have two Concentrated Fire and two Defensive Screen tactics, plus any military cards you bought. Choose any unspent tactic for a volley. Each copy can be spent once in this battle.',
@@ -615,6 +611,7 @@
       { id: 'tactics', title: 'Choose tactics', rule: 'combat-tactics', dialog: '#combat-dialog',
         text: () => battleControl().text,
         anchor: () => battleControl().lit[0] || null, lit: () => battleControl().lit.slice(1),
+        marks: () => [$('#combat-history summary')],
         done: state => !state.pendingCombat },
       { id: 'report', title: 'Victory', rule: 'combat', dialog: '#message-dialog',
         start: state => ({ wins: me(state).combatVictories || 0 }),
@@ -660,9 +657,11 @@
     if (progress.stepId === 'convert-move') progress.stepId = 'first-construct';
     // The Pass step is now part of Finish Buy (an empty hand passes by itself).
     if (progress.stepId === 'pass') progress.stepId = 'buy-empty';
+    if (progress.stepId === 'round-overview') progress.stepId = 'action-turns';
+    if (progress.stepId === 'first-question') progress.stepId = 'mat';
     if (progress.stepId === 'settler-convert') progress.stepId = 'settler-jump';
     if (progress.stepId === 'trash') progress.stepId = 'finish-buy';
-    if (progress.stepId === 'bank-trade' && progress.step > 10) progress.stepId = 'pass-buy';
+    if (progress.stepId === 'bank-trade') progress.stepId = progress.step > 20 ? 'pass-buy' : 'home';
     if (['fleet', 'fleet-briefing', 'fleet-flight', 'fleet-convert', 'settler-flight-1', 'settler-flight-2', 'move-split'].includes(progress.stepId)) {
       progress.stepId = 'settler';
       progress.base = null;
@@ -729,6 +728,7 @@
     };
     const reviewing = progress.view < progress.step;
     const step = STEPS[reviewing ? progress.view : progress.step];
+    if (!reviewing && (state.activePlayer === 0 || state.pendingCombat || state.pendingCombatReport) && port.captureCheckpoint) rememberStep(step.id);
     // A window this step does not use (left open, or opened to look around): say how to go on.
     const stray = !reviewing && !step.dialog && !Object.keys(step.dialogs || {}).some(modalOpen)
       && $$('dialog[open]').find(d => d.matches(':modal') && d.id);
@@ -783,7 +783,7 @@
       anchor = endTurn;
       text = step.id === 'move-explorer'
         ? 'Movement must be the only action on your turn. To move the Archaeologist, choose End turn, then play a Move on your next Operations turn.'
-        : 'Movement must be the only action on your turn. Choose End turn, then move on your next Operations turn.';
+        : 'Movement must be the only action on your turn. Choose End turn to let the rivals act and keep your hand. Move when your turn comes back. Pass & buy would end your Operations for this round.';
     }
     // A card aimed with Use order waits for its hex: point at the lit hexes, whatever the step.
     const lit = coord => coord && $(`.hex.cf-drop-target[data-coord="${coord}"], .hex.target[data-coord="${coord}"]`);
@@ -823,8 +823,40 @@
     };
   }
 
+  const checkpoints = new Map();
+  function rememberStep(id) {
+    if (checkpoints.has(id)) return;
+    const key = CHECKPOINT + id;
+    try { if (localStorage.getItem(key)) return; } catch { /* use memory */ }
+    const saved = { table: port.captureCheckpoint(), progress: JSON.parse(JSON.stringify(progress)), note };
+    checkpoints.set(id, saved);
+    try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* available in this visit */ }
+  }
+
+  function rewind() {
+    for (let index = progress.view - 1; port?.restoreCheckpoint && index >= 0; index--) {
+      const id = STEPS[index].id;
+      let saved = checkpoints.get(id);
+      try { saved ||= JSON.parse(localStorage.getItem(CHECKPOINT + id)); } catch { /* no saved checkpoint */ }
+      if (!saved?.table?.state || saved.progress?.rules !== RULES) continue;
+      for (const step of STEPS.slice(index + 1)) {
+        checkpoints.delete(step.id);
+        try { localStorage.removeItem(CHECKPOINT + step.id); } catch { /* memory already cleared */ }
+      }
+      progress = { ...saved.progress, step: index, view: index, stepId: id };
+      note = saved.note;
+      scanClosedFor = index;
+      saveProgress();
+      port.restoreCheckpoint(saved.table);
+      return;
+    }
+    // Older sessions can still review steps they played before checkpoints were introduced.
+    progress.view = Math.max(0, progress.view - 1);
+    saveProgress();
+  }
+
   function coachAction(action) {
-    if (action === 'back') { progress.view = Math.max(0, progress.view - 1); saveProgress(); }
+    if (action === 'back') rewind();
     else if (action === 'next') {
       if (progress.view < progress.step) progress.view = Math.min(progress.step, progress.view + 1);
       else if (STEPS[progress.step]?.info) enter(progress.step + 1);

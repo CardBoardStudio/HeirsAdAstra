@@ -30,7 +30,7 @@ function open({ entries = {}, navigation = 'navigate', search = '?tutorial=1', b
   const localStorage = storage(entries, { blocked });
   const listeners = {};
   let reloads = 0;
-  const element = { classList: { add() {} }, addEventListener() {}, hidden: false, textContent: '' };
+  const element = { classList: { add() {}, contains() { return false; } }, addEventListener() {}, hidden: false, textContent: '' };
   const context = {
     URLSearchParams, JSON, Number, Object, Math, Boolean, String, Array,
     localStorage,
@@ -109,7 +109,7 @@ assert.equal(open({ entries: {}, blocked: true }).context.galacticReachTutorial.
 }
 // An ordinary game can offer to resume a compatible tutorial, including midway through the briefing.
 {
-  const page = open({ entries: practice({ step: stepIndex('first-question'), stepId: 'first-question' }), search: '' });
+  const page = open({ entries: practice({ step: stepIndex('mat'), stepId: 'mat' }), search: '' });
   assert.equal(page.context.galacticReachTutorial.inProgress(), true);
   assert.deepEqual(page.keys(), everything);
   const outdated = open({ entries: practice({ rules: 'galactic-reach/38.43', step: 8, stepId: 'convert-rest' }), search: '' });
@@ -213,12 +213,11 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
 // Bank trading is introduced alongside the resource tracker without spending resources.
 {
   const { page, step } = roundTable({ hand: [], resources: {} });
-  const bank = step('bank-trade');
-  assert.equal(bank.info, true);
-  assert.match(bank.text(), /Give 4 of one resource to get 1 of another/);
-  assert.equal(bank.prepare, undefined);
+  const mat = step('mat');
+  assert.equal(mat.info, true);
+  assert.match(mat.text({ players: [{ resources: { matter: 1 } }] }), /The rate is 4 for 1/);
   const steps = page.context.galacticReachTutorial.steps;
-  assert.equal(steps[steps.findIndex(item => item.id === 'mat') + 1].id, 'bank-trade');
+  assert.equal(steps[steps.findIndex(item => item.id === 'mat') + 1].id, 'first-construct');
   assert(!steps.some(item => item.id === 'trash'), 'the player is never required to trash a card');
 }
 // The smallest table the opening action lessons read: a home Colony with an empty Data hex beside it, your
@@ -242,10 +241,10 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
 // ring, goal ring or ghost drag invites it again. The note holds its place, says it is a look back,
 // and offers the way back to the current step. Next walks forward to it without staging anything.
 {
-  const track = stepIndex('home');
-  const page = open({ entries: practice({ step: track, stepId: 'home' }) });
+  const track = stepIndex('build-overview');
+  const page = open({ entries: practice({ step: track, stepId: 'build-overview' }) });
   const tutorial = page.context.galacticReachTutorial, port = table(page);
-  assert.equal(tutorial.tip(port, null).id, 'home');
+  assert.equal(tutorial.tip(port, null).id, 'build-overview');
   for (const id of ['convert-construct', 'convert-second-move', 'first-construct']) {
     tutorial.coachAction('back');
     const tip = tutorial.tip(port, null);
@@ -256,7 +255,7 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
     assert.match(tip.aside, /Looking back/, id);
     assert.deepEqual([...tip.buttons.map(b => b.action)], ['back', 'next', 'resume', 'exit', 'skip'], id);
   }
-  for (const id of ['convert-second-move', 'convert-construct', 'home']) {
+  for (const id of ['convert-second-move', 'convert-construct', 'build-overview']) {
     tutorial.coachAction('next');
     assert.equal(tutorial.tip(port, null).id, id);
     assert.equal(tutorial.progress().step, track, 'Next through review never re-enters a finished step');
@@ -267,7 +266,7 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
   // Return to current step goes straight back from any earlier step.
   tutorial.coachAction('back'); tutorial.coachAction('back');
   tutorial.coachAction('resume');
-  assert.equal(tutorial.tip(port, null).id, 'home');
+  assert.equal(tutorial.tip(port, null).id, 'build-overview');
   assert.equal(port.stagings, 0);
 }
 // Reloading while reviewing returns to the current step, not the one being looked at.

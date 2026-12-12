@@ -7134,6 +7134,33 @@ function createGalacticReach(options = {}) {
       starterLevel, upgradePrice, canBankTrade: (give, get) => canBankTrade(ME, give, get), overflow: () => overflowPlayer(),
       limits: () => resourceLimits(ME), maxLimit: MAX_RESOURCE_LIMIT, prestige: id => calculatePrestige(id), victoryTarget, trashEligible: () => trashEligibleCards(me()),
       relicKnown: cluster => relicKnown(cluster, ME), clusterKnown: cluster => clusterKnown(cluster, ME), canConstructDraw: card => canConstructDraw(ME, card),
+      captureCheckpoint: TUTORIAL ? () => {
+        captureTutorialRuntime();
+        return { state: clone(state), cursor: gameHistory.events.length, scan: $('#sector-popover').matches(':popover-open') };
+      } : null,
+      restoreCheckpoint: TUTORIAL ? checkpoint => {
+        clearTimeout(aiTimer);
+        clearTimeout(automaticTimer);
+        displayingCombatReport = false;
+        for (const dialog of $$('dialog[open]')) {
+          if (dialog.id !== 'message-dialog' || !checkpoint.state.pendingCombatReport) dialog.close();
+        }
+        const scan = $('#sector-popover');
+        if (scan.matches(':popover-open')) scan.hidePopover();
+        state = clone(checkpoint.state);
+        restoreTutorialRuntime();
+        gameHistory.events.length = Math.min(checkpoint.cursor, gameHistory.events.length);
+        historyPosition = auditPosition();
+        clearTurnHistory();
+        combatTableUi = { key: null, tactic: null, inspect: null, escape: 0 };
+        $('#trade-response').textContent = '';
+        saveGame();
+        render();
+        if (checkpoint.scan && state.selected) showSectorScan();
+        resumePendingChoice();
+        if (state.activePlayer !== ME && state.phase === 'operations') scheduleAiTurn('operations', runAiOperation, 650);
+        if (state.activePlayer !== ME && state.phase === 'buy') scheduleAiTurn('buy', runAiBuy, 550);
+      } : null,
       stage: TUTORIAL ? (change, message) => {
         if (state.pendingCombat || state.pendingCombatReport) return false;
         change({ ...headlessPort(), state, makeCard, ensureFleet, drawCards, logEvent, revealClusterAt, clusterForCoord, homeCoord });
