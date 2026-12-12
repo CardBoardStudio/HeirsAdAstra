@@ -20,12 +20,12 @@ const read = () => page.eval(() => {
   const save = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => /^galactic-reach-tutorial-save-v/.test(key))));
   const ships = Object.entries(save?.fleets || {}).flatMap(([coord, forces]) => Object.entries(forces[0] || {})
     .filter(([, count]) => count > 0).map(([type]) => ({ coord, type })));
-  const fleetAtWorld = ships.some(ship => {
+  const settlerAtCenter = ships.some(ship => {
     const world = save.clusters[save.planets[ship.coord]?.cluster];
-    return ship.type === 'fleet' && world?.kind === 'world' && save.planets[world.center]?.owner === null;
+    return ship.type === 'settler' && world?.kind === 'world' && world.center === ship.coord;
   });
   return {
-    ships, fleetAtWorld, round: save?.round, step: progress.step, total: tutorial.steps.length, id: step?.id || 'finished', info: Boolean(step?.info), reviewing: progress.view < progress.step,
+    ships, settlerAtCenter, round: save?.round, step: progress.step, total: tutorial.steps.length, id: step?.id || 'finished', info: Boolean(step?.info), reviewing: progress.view < progress.step,
     // Buttons the note offers besides navigation and More (which only expands the text).
     nextLabel: coach?.querySelector('[data-coach="next"]')?.textContent || null,
     noteShown: Boolean(coach && !coach.hidden), extra: coach && !coach.hidden ? [...coach.querySelectorAll('[data-coach]:not([hidden])')].map(b => b.dataset.coach).filter(a => !['back', 'exit', 'skip', 'more'].includes(a)) : [], cueOnly: Boolean(target?.classList.contains('gr-coach-card-cue') && coach?.hidden), title: coach?.querySelector('.gr-coach-title')?.textContent || '',
@@ -84,7 +84,7 @@ async function act(s) {
   if (s.id === 'scan-close') return page.click('#close-sector-scan');
   if (!s.target) return null;
   if (s.target.card) {
-    const convert = /^convert-|^first-construct$|^fleet-convert$/.test(s.id);
+    const convert = /^convert-|^first-construct$|^settler-convert$/.test(s.id);
     const selector = convert ? `[data-resource-card="${s.target.card}"]`
       : s.id === 'excavate' ? `[data-order-card="${s.target.card}"][data-order-mode="excavate"]`
       : `[data-order-card="${s.target.card}"]`;
@@ -104,7 +104,7 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const id of ['briefing', 'track', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
+for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
     return { id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
@@ -125,21 +125,18 @@ const opening = await page.eval(() => ({
 if (opening.step !== 'first-construct' || opening.cue !== 'move' || opening.count !== 1 || opening.hidden || opening.otherAnimations.some(a => a !== 'none')) throw new Error(`Opening cue regression: ${q(opening)}`);
 log('PASS opening: only the Move to convert is cued; instructions are visible');
 let last = -1, lastPosition = '', stuck = 0;
-let finished = false, fleetArrival = null;
+let finished = false, sawFirstColony = false;
 for (let i = 0; i < 400; i++) {
   const s = await read();
   if (s.id === 'finished') { log(`PASS tutorial finished: ${s.total} steps`); finished = true; break; }
-  if (s.id === 'fleet' && s.ships.length)
-    throw new Error(`The Fleet build opened with ships already on the board: ${q(s.ships)}`);
-  if (['fleet-briefing', 'fleet-flight', 'fleet-convert'].includes(s.id) &&
-      (s.ships.length !== 1 || s.ships[0].type !== 'fleet')) throw new Error(`The Fleet exercise should have one commissioned Fleet: ${q(s.ships)}`);
-  if (s.id === 'fleet-convert') {
-    if (!s.fleetAtWorld) throw new Error('The Fleet conversion lesson started before arriving at the next world.');
-    fleetArrival = s.ships[0].coord;
+  if (s.id === 'settler' && s.ships.length)
+    throw new Error(`The first Settler build opened with ships already on the board: ${q(s.ships)}`);
+  if (['settler-briefing', 'settler-center', 'settler-convert', 'colonize'].includes(s.id) &&
+      (s.ships.length !== 1 || s.ships[0].type !== 'settler')) throw new Error(`The opening voyage should have just the commissioned Settler: ${q(s.ships)}`);
+  if (s.id === 'colonize') {
+    if (!s.settlerAtCenter) throw new Error('The Colonize lesson started before the Settler reached the center.');
+    sawFirstColony = true;
   }
-  if (['settler', 'settler-center', 'colonize'].includes(s.id) &&
-      s.ships.find(ship => ship.type === 'fleet')?.coord !== fleetArrival)
-    throw new Error('The Fleet moved during the Settler lesson.');
   if (s.step !== last) { log(`step ${s.step + 1}/${s.total} ${s.id}: ${s.title}`); last = s.step; stuck = 0; }
   const position = q([s.round, s.ships]);
   if (position !== lastPosition) { lastPosition = position; stuck = 0; }
@@ -162,5 +159,5 @@ for (let i = 0; i < 400; i++) {
   try { await act(s); } catch (error) { if (!/fn is not a function/.test(error.message)) log(`  (retry ${s.id}: ${error.message})`); }
   await sleep(700);
 }
-if (!fleetArrival) throw new Error('The walkthrough did not complete the Fleet route and spare conversion lesson.');
+if (!sawFirstColony) throw new Error('The walkthrough did not complete the Settler route and reach the Colonize lesson.');
 if (!finished) throw new Error('Tutorial did not finish within the interaction limit');
