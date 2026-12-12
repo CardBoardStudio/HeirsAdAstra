@@ -46,7 +46,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
 {
   const { step } = open({ stepId: 'first-construct' });
   assert.match(step.title, /Move/);
-  assert.match(step.text(), /^Convert this Move into 1 Energy/);
+  assert.match(step.text(), /Hover over the marked Move card.*1 Energy/);
 }
 // The score track teaches the real winning rule, as "How to win" does: no race to the goal.
 {

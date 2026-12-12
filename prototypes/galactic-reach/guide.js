@@ -44,7 +44,6 @@
 
   const shownAt = {};
   let port = null, frame = 0, coach = null, targeted = [], lastKey = '', lastAnnounced = '', raisedOver = null, currentAnchor = null, currentAvoid = [];
-  let cueCard = null, cueKey = '', inspectedKey = '';
 
   // ---- Reading the table: what the player can do right now. ----
   function context() {
@@ -821,18 +820,15 @@
     tip = drawerTip(tip);
     keepCardInHand(tip);
     const stepKey = tip?.bringIntoView ? JSON.stringify([tip.id, tip.step]) : '';
-    cueCard = tip?.revealOnInspect && shown(tip.anchor) ? tip.anchor : null;
-    cueKey = cueCard ? JSON.stringify([tip.id, tip.step, cueCard.dataset.cardId]) : '';
-    document.body.classList.toggle('gr-card-guidance', Boolean(cueCard));
-    const lit = cueCard || tip?.anchor;
+    const lit = tip?.anchor;
+    const cardCue = Boolean(tip?.speaker && lit?.matches('#hand-row > .game-card'));
+    document.body.classList.toggle('gr-card-guidance', cardCue);
     if (stepKey && stepKey !== broughtKey && lit && shown(lit)) { broughtKey = stepKey; bringIntoView(lit); }
-    if (cueCard && inspectedKey !== cueKey) {
-      // Start with one real card, without a tooltip, spotlight, pointer or ghost drag.
-      // Inspection reveals the explanation; it stays available for the rest of this step.
-      hide();
-      cueCard.classList.add('gr-coach-target', 'gr-coach-card-cue');
-      targeted.push(cueCard);
-    } else if (tip) { tip = supplyTip(tip); pendingShow = null; place(tip); setShow(pendingShow); settle(); revealOnMap(tip); } else hide();
+    if (tip) {
+      tip = supplyTip(tip); pendingShow = null; place(tip);
+      if (cardCue && targeted.includes(lit)) lit.classList.add('gr-coach-card-cue');
+      setShow(pendingShow); settle(); revealOnMap(tip);
+    } else hide();
     if (!tip) supplyTip(null);
     syncMenu();
   }
@@ -1041,12 +1037,6 @@
     }, true);
     document.addEventListener('keydown', () => setTimeout(schedule, 0), true);
     document.addEventListener('pointerup', () => setTimeout(schedule, 0), true);
-    for (const type of ['pointerover', 'focusin', 'pointerdown']) document.addEventListener(type, event => {
-      if (cueCard && cueCard.contains(event.target) && inspectedKey !== cueKey) {
-        inspectedKey = cueKey;
-        schedule();
-      }
-    }, true);
     // A raised card moves, and settles when its transition ends: follow it.
     for (const type of ['pointerover', 'pointerout', 'focusin', 'transitionend']) document.addEventListener(type, event => {
       if (coach && !coach.hidden && event.target.closest?.('.game-card')) replaceSoon();
