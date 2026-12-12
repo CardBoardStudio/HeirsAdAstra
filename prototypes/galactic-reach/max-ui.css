@@ -722,12 +722,12 @@ body.background-stars :is(#max-bank-dialog, .market-choice-dialog, .max-card-gal
 @media (max-width: 850px), (max-height: 800px){body.background-stars :is(#max-bank-dialog, .market-choice-dialog, .max-card-gallery) :is(#max-bank-content, .market-choice-content, .gallery) :is(#market-row, #upgrade-market, .relic-row, .card-choice-row, .card-grid) .card-effect{ font-size: 12px !important; line-height: 1.25 !important; }}
 body.background-stars :is(#max-bank-dialog, .market-choice-dialog, .max-card-gallery) :is(#max-bank-content, .market-choice-content, .gallery) :is(#market-row, #upgrade-market, .relic-row, .card-choice-row, .card-grid) .card-effect{ mask-image: none !important; -webkit-mask-image: none !important; line-clamp: unset !important; align-self: start !important; }
 body.background-stars :is(#max-bank-dialog, .market-choice-dialog, .max-card-gallery) :is(#max-bank-content, .market-choice-content, .gallery) #market-row:has(> .max-market-tier-label) > .game-card{
-  grid-column: calc(var(--max-tier-slot) + 2) !important;
-  grid-row: calc(var(--max-tier-index) + 1) !important;
+  grid-column: var(--tier-column) !important;
+  grid-row: var(--tier-row) !important;
 }
 @media (max-width: 599px), (max-height: 599px){body.background-stars :is(#max-bank-dialog, .market-choice-dialog, .max-card-gallery) :is(#max-bank-content, .market-choice-content, .gallery) #market-row:has(> .max-market-tier-label) > .game-card{
-    grid-column: var(--max-tier-phone-column) !important;
-    grid-row: var(--max-tier-phone-row) !important;
+    grid-column: var(--tier-phone-column) !important;
+    grid-row: var(--tier-phone-row) !important;
   }}
 body.background-stars.background-stars #resource-grid.resource-grid .resource-box > .resource-symbol{
   align-self: end; justify-self: center; width: 28px !important; height: 28px !important;

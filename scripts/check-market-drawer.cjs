@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { findChrome, launch, operationsState, buyState } = require('./check-viewport-fit.cjs');
+const { marketTierLabelCheck } = require('./lib/market-tier-label-check.cjs');
 const ROOT = path.resolve(__dirname, '../prototypes');
 const APP = fs.readFileSync(path.join(ROOT, 'galactic-reach/app.js'), 'utf8');
 const KEY = `galactic-reach-save-v${APP.match(/const SAVE_FORMAT_VERSION = (\d+)/)[1]}`;
@@ -77,6 +78,9 @@ async function main() {
   const board = () => evaluate(`(() => { const g = document.querySelector('#galaxy-board').getBoundingClientRect(), r = document.querySelector('.board-map-region'); return [g.x, g.y, g.width, g.height, r.scrollLeft, r.scrollTop].map(v => Math.round(v)).join(); })()`);
   const shown = selector => evaluate(`!!document.querySelector(${source(selector)})?.checkVisibility()`);
   const mapWidth = () => evaluate(`Math.round(document.querySelector('#galaxy-board').getBoundingClientRect().width)`);
+  const checkLabels = async viewport => assert.deepEqual(
+    await evaluate(marketTierLabelCheck('.market-tier-labels > .market-tier-label[data-tier]')), [], `${viewport}: market labels`
+  );
   const drawer = () => evaluate('document.body.dataset.drawer');
   const clean = () => assert.deepEqual(browser.errors.filter(e => !/seat\.js|zk\/|channel\.js/.test(e)), []);
   const fitsWindow = async () => {
@@ -122,6 +126,7 @@ async function main() {
         const still = await board();
         await click('.phone-drawers [data-supply="market"]');
         assert.equal(await shown('#market-row > .game-card'), true, `${label}: the Market handle opens the market`);
+        await checkLabels(label);
         assert.equal(await shown('#relic-row .game-card'), false, `${label}: without the relics`);
         await click('.phone-drawers [data-supply="relics"]');
         assert.equal(await shown('#relic-row .game-card'), true, `${label}: the Relics handle opens the relics`);
@@ -136,6 +141,7 @@ async function main() {
         await click('#board-primary');
         assert.equal(await drawer(), 'supply', `${label}: the Buy turn brings the Supply drawer forward`);
         assert.equal(await shown('#market-row > .game-card'), true, `${label}: on the market`);
+        await checkLabels(label);
         await click('#board-primary');
         assert.equal(await drawer(), had, `${label}: Finish Buy returns the drawer you had`);
         await load(excavating());
@@ -156,6 +162,7 @@ async function main() {
         const still = await board();
         await click('#market-handle');
         assert.equal(await view(), 'full', `${label}: the Market handle opens the band`);
+        await checkLabels(label);
         assert.equal(await shown('#market-row > .game-card'), true, `${label}: with the market`);
         assert.equal(await board(), still, `${label}: the map stays where it was`);
         await fitsWindow();
@@ -165,6 +172,7 @@ async function main() {
         await click('#relics-handle');
         await click('#board-primary');
         assert.equal(await view(), 'full', `${label}: the Buy turn opens the band`);
+        await checkLabels(label);
         await fitsWindow();
         await click('#board-primary');
         assert.equal(await view(), 'closed', `${label}: Finish Buy closes it again`);
@@ -189,6 +197,7 @@ async function main() {
       // Market: the whole cards over the map, which stays where it was; the choice survives a reload.
       await click('#market-handle');
       assert.equal(await view(), 'full', `${label}: the Market handle opens the whole cards`);
+      await checkLabels(label);
       assert.equal(await evaluate(`document.querySelector('#market-handle').getAttribute('aria-expanded')`), 'true');
       for (const part of ['#market-row', '#upgrade-market']) assert.equal(await shown(part), true, `${label}: ${part} shows`);
       assert.equal(await shown('#relic-row'), false, `${label}: the relics are not in the market`);
@@ -240,6 +249,7 @@ async function main() {
       // During the Buy turn the player may close and reopen it, or look at the relics; the next Buy turn starts with the market again.
       await load(buy());
       assert.equal(await view(), 'full', `${label}: a saved Buy turn opens whole`);
+      await checkLabels(label);
       await click('#market-handle');
       assert.equal(await view(), 'closed', `${label}: the handle closes it during the Buy turn`);
       await click('#market-handle');

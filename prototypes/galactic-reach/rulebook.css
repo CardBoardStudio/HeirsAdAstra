@@ -266,7 +266,8 @@ ul.rb-ex li { margin: 4px 0; }
   .rb-card .rb-text { font-size: .74rem; }
   .book-nav .rb-nav-gap { grid-column: 1 / -1; }
   .rb-market { font-size: .7rem; gap: 4px; }
-  .rb-market > span { padding: 4px 5px; }
+  .rb-market > b { padding-right: 2px; letter-spacing: normal; text-transform: none; }
+  .rb-market > span { padding: 4px 5px; overflow-wrap: anywhere; }
   .rb-go { min-width: 44px; }
   .rb-pile { min-width: 60px; }
 }

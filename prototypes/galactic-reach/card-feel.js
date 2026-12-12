@@ -683,20 +683,10 @@
       const row = $('#market-row');
       row.querySelectorAll('.max-market-tier-label').forEach(label => label.remove());
       if (!enabled) return;
-      for (const [index, [tier, name]] of [['expensive', 'Expensive'], ['medium', 'Moderate'], ['cheap', 'Cheap']].entries()) {
-        const cards = [...row.querySelectorAll(`:scope > [data-market-tier="${tier}"]`)];
-        if (!cards.length) continue;
-        const label = document.createElement('span');
-        label.className = 'max-market-tier-label';
-        label.textContent = name;
-        label.style.setProperty('--max-tier-index', index);
+      for (const source of document.querySelectorAll('.market-tier-labels > .market-tier-label')) {
+        const label = source.cloneNode(true);
+        label.classList.add('max-market-tier-label');
         row.append(label);
-        cards.forEach((card, slot) => {
-          card.style.setProperty('--max-tier-index', index);
-          card.style.setProperty('--max-tier-slot', slot);
-          card.style.setProperty('--max-tier-phone-column', slot % 2 + 2);
-          card.style.setProperty('--max-tier-phone-row', index * 2 + Math.floor(slot / 2) + 1);
-        });
       }
     }
     function close() { if (dialog.open) dialog.close(); }

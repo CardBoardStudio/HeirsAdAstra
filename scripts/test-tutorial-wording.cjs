@@ -72,7 +72,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   const { step } = open({ stepId: 'buy-overview-market',
     all: selector => selector === '.market-tier-labels > span' ? rows : [] });
   assert.deepEqual([...step.show().spotlight].slice(1), rows);
-  assert.match(step.text(), /Cheap cards either draw two cards or give you a 2:1 bank trade/);
+  assert.match(step.text(), /Utilities either draw two cards or give you a 2:1 bank trade/);
   const clearingHouse = open({ stepId: 'buy-card' }).step;
   assert.match(clearingHouse.text(table({ phase: 'buy' })), /1 Energy and 2 Data/);
   assert.match(clearingHouse.text(table({ phase: 'buy' })), /until your Buy turn ends/);

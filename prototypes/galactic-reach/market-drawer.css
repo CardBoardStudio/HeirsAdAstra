@@ -128,7 +128,7 @@
     :root.market-drawer.market-full .app-shell { overflow-x: clip; }
     :root.market-drawer.market-full #market-panel {
       grid-column: 2 / 4 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important; z-index: 21;
-      width: calc(3 * var(--card-w) + 2 * var(--card-gap)); margin: calc(var(--sheet-pad) + var(--tutorial-supply-offset, 0px)) calc(var(--sheet-pad) + 2 * var(--card-w) + var(--card-gap) + var(--sheet-split) + var(--sheet-right, 0px)) 0 0 !important;
+      width: calc(var(--tier-w) + 3 * var(--card-w) + 2 * var(--card-gap)); margin: calc(var(--sheet-pad) + var(--tutorial-supply-offset, 0px)) calc(var(--sheet-pad) + 2 * var(--card-w) + var(--card-gap) + var(--sheet-split) + var(--sheet-right, 0px)) 0 0 !important;
     }
     :root.market-drawer.market-full #upgrade-group {
       grid-column: 2 / 4 !important; grid-row: 1 / 9 !important; justify-self: end !important; align-self: start !important; z-index: 21;
@@ -142,18 +142,6 @@
     :root.market-drawer.market-full .upgrade-group #upgrade-market > .capacity-offer { order: 5; }
     :root.market-drawer.market-full .upgrade-group #upgrade-market > .trash-pile { order: 6; }
     :root.market-drawer.market-full #market-row { gap: var(--card-gap) !important; }
-    /* Each market row's tier is named beside it, reading upward like the tabs, in a column at
-       the sheet's left (app.js SHEET_TIER), as Max's market names its tiers. */
-    :root.market-drawer.market-full .market-cards { position: relative; }
-    :root.market-drawer.market-full .market-tier-labels { display: block; position: absolute; top: 0; left: calc(-1 * var(--tier-w, 18px) - 2px); width: var(--tier-w, 18px); height: 0; pointer-events: none; }
-    :root.market-drawer.market-full .market-tier-labels > span {
-      position: absolute; left: 0; display: flex; align-items: center; justify-content: center; width: var(--tier-w, 18px); height: var(--card-h);
-      color: var(--gold); font: 800 13px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; writing-mode: vertical-rl; rotate: 180deg;
-    }
-    :root.market-drawer.market-full .market-tier-labels > span:nth-child(1) { top: 0; }
-    :root.market-drawer.market-full .market-tier-labels > span:nth-child(2) { top: calc(var(--card-h) + var(--card-gap)); }
-    :root.market-drawer.market-full .market-tier-labels > span:nth-child(3) { top: calc(2 * (var(--card-h) + var(--card-gap))); }
-
     /* Whole cards: the same card face as the tiles, in card proportions, read from the corners
        (rules #card-corners) - the symbols upper left, the price upper right and the name between
        them, then the effect and the picture, whole and readable. A name that does not fit between
@@ -217,17 +205,23 @@ body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]
   .market-handles, .market-sheet { display: none !important; }
 }
 
-/* Where the market's rows are not its tiers' rows (a phone's Supply drawer, an upright table's band),
-   each card names its tier on a tag at its top instead. Shared interface only. */
-@media (max-width: 599px), (max-height: 599px), (orientation: portrait) {
-  body:not(.background-stars) #market-row > .game-card[data-market-tier]::before {
-    position: absolute; z-index: 3; top: 4px; left: 50%; translate: -50% 0; padding: 2px 6px; border-radius: 4px; background: #14202ae6; pointer-events: none;
-    color: var(--gold); font: 800 9.5px/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
+/* The row label stays beside its cards on both table orientations. */
+@media (min-width: 600px) and (min-height: 600px) {
+  :root.market-drawer.market-full .market-cards:has(.market-tier-label) {
+    grid-template-columns: calc(var(--tier-w, 124px) - 8px) minmax(0, 1fr);
+    column-gap: 8px;
   }
-  body:not(.background-stars) #market-row > .game-card[data-market-tier="expensive"]::before { content: 'Expensive'; }
-  body:not(.background-stars) #market-row > .game-card[data-market-tier="medium"]::before { content: 'Moderate'; }
-  body:not(.background-stars) #market-row > .game-card[data-market-tier="cheap"]::before { content: 'Cheap'; }
-  body:not(.background-stars) #market-row > .game-card[data-market-tier]:is(:hover, :focus, :focus-within)::before { display: none; }
+  :root.market-drawer.market-full .market-cards:has(.market-tier-label) #market-row { grid-column: 2; grid-row: 1; }
+  :root.market-drawer.market-full .market-tier-labels:not(:empty) {
+    display: grid;
+    grid-column: 1;
+    grid-row: 1;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    row-gap: 5px;
+  }
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  :root.market-drawer.market-full .market-tier-labels:not(:empty) { row-gap: var(--card-gap); }
 }
 /* The supply uses the same slate surfaces as the other boxes on Willem's table. */
 @media (min-width: 600px) and (min-height: 600px) {

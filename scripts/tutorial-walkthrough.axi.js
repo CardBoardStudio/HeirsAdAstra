@@ -194,7 +194,7 @@ for (let i = 0; i < 400; i++) {
     throw new Error(`Expected a two-on-one Fleet exercise: ${q(s)}`);
   if (s.id === 'codex-price') {
     if (s.codexTier !== 'expensive' || !s.marketOpen || !s.text.includes('8 Data'))
-      throw new Error(`The Market did not show the Expensive Codex and its price: ${q(s)}`);
+      throw new Error(`The Market did not show the Codex in Breakthroughs and its price: ${q(s)}`);
     sawCodex = true;
   }
   if (s.id === 'probe-drawn' && !s.text.includes('use its Probe action to locate the nearest relic'))

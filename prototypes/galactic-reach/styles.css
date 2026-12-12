@@ -3697,36 +3697,38 @@ body.background-stars :is(.gr-coach-eyebrow, .gr-coach-rule) { color: #b0cfff; }
 
 :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) :is(#market-row, #upgrade-market, .relic-row, .card-choice-row) .card-effect { mask-image: none !important; -webkit-mask-image: none !important; line-clamp: unset !important; align-self: start !important; }
 
-/* Keep each tier's label alongside its own cards, including exhausted slots. */
+/* Market headings share the cards' rows in the card bank and on the table. */
+.market-tier-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.2;
+  color: var(--text);
+}
+.market-tier-title { font-size: 16px; font-weight: 750; }
+.market-tier-tagline { font-size: 12px; color: var(--muted); }
 :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) {
-  grid-template-columns: 24px repeat(3, minmax(0, 1fr)) !important;
+  grid-template-columns: 128px repeat(3, minmax(0, 1fr)) !important;
 }
 :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) > .game-card {
-  grid-column: calc(var(--max-tier-slot) + 2) !important;
-  grid-row: calc(var(--max-tier-index) + 1) !important;
+  grid-column: var(--tier-column) !important;
+  grid-row: var(--tier-row) !important;
 }
-.max-market-tier-label {
-  grid-column: 1;
-  grid-row: calc(var(--max-tier-index) + 1);
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  place-self: center;
-  color: #afc1dc;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
+.max-market-tier-label { grid-column: 1; grid-row: var(--tier-row); }
 @media (max-width: 599px), (max-height: 599px) {
+  .market-tier-title { font-size: 13px; }
+  .market-tier-tagline { font-size: 11px; }
   :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) {
-    grid-template-columns: 20px repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: 100px repeat(2, minmax(0, 1fr)) !important;
   }
   :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) > .game-card {
-    grid-column: var(--max-tier-phone-column) !important;
-    grid-row: var(--max-tier-phone-row) !important;
+    grid-column: var(--tier-phone-column) !important;
+    grid-row: var(--tier-phone-row) !important;
   }
-  .max-market-tier-label { grid-row: calc(var(--max-tier-index) * 2 + 1) / span 2; }
+  .max-market-tier-label { grid-row: calc(2 * var(--tier-row) - 1) / span 2; align-self: start; padding-top: 8px; }
 }
 /* Phones keep the three banks above their drawers; guidance leaves those controls clear. */
 @media (max-width: 599px), (max-height: 599px) {
