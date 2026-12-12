@@ -269,17 +269,20 @@
         .filter(coord => distance(from, coord) <= speed && remaining(coord) < remaining(from))
         .sort((a, b) => remaining(a) - remaining(b) || a.localeCompare(b))[0];
     };
+    const leaveBehind = state => state.actionOptions?.units?.[type] > 0 && scanOpen()
+      ? $$('#sector-popover [data-move-unit]:checked').find(input => input.dataset.moveUnit !== type) || null
+      : null;
     return {
       id, title: `Fly your ${name} to the next world`, rule: 'movement', movement: true, moves: type,
       aimAt: next, orderCorner: '[data-order-card]',
       needsEnsure: state => myOps(state) && !handHas(state, 'move') && allCards(me(state)).some(card => card.key === 'move' && card.starter && !me(state).inPlay.includes(card)),
       ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card for your next flight.'; },
-      text: state => !handHas(state, 'move') && !state.moveSource
+      text: state => leaveBehind(state) ? `Untick the other ship so only your ${name} moves.` : !handHas(state, 'move') && !state.moveSource
         ? 'You’re out of Move cards. Choose Pass & buy, then finish buying to draw a fresh hand.'
         : `Use one Move to fly your ${name} up to ${speed} ${speed === 1 ? 'hex' : 'hexes'} closer to ${targetWorld(state)?.name || 'the next world'}. Follow the ring and repeat until you arrive.`,
-      anchor: state => state.moveSource ? hexAt(next(state)) : hand('move')(state) || globalThis.galacticReachGuide.turnButton(),
+      anchor: state => state.moveSource ? leaveBehind(state) || hexAt(next(state)) : hand('move')(state) || globalThis.galacticReachGuide.turnButton(),
       show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(position(state)) } }),
-      marks: state => state.moveSource ? [hexAt(next(state))] : [],
+      marks: state => state.moveSource && !leaveBehind(state) ? [hexAt(next(state))] : [],
       done: state => !state.pendingMove && (!goal(state).length || goal(state).includes(position(state))),
     };
   }

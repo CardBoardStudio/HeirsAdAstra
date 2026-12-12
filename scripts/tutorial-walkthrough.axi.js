@@ -125,7 +125,7 @@ const opening = await page.eval(() => ({
 if (opening.step !== 'first-construct' || opening.cue !== 'move' || opening.count !== 1 || opening.hidden || opening.otherAnimations.some(a => a !== 'none')) throw new Error(`Opening cue regression: ${q(opening)}`);
 log('PASS opening: only the Move to convert is cued; instructions are visible');
 let last = -1, lastPosition = '', stuck = 0;
-let finished = false, sawFleetAtWorld = false;
+let finished = false, fleetArrival = null;
 for (let i = 0; i < 400; i++) {
   const s = await read();
   if (s.id === 'finished') { log(`PASS tutorial finished: ${s.total} steps`); finished = true; break; }
@@ -135,8 +135,11 @@ for (let i = 0; i < 400; i++) {
       (s.ships.length !== 1 || s.ships[0].type !== 'fleet')) throw new Error(`The Fleet exercise should have one commissioned Fleet: ${q(s.ships)}`);
   if (s.id === 'fleet-convert') {
     if (!s.fleetAtWorld) throw new Error('The Fleet conversion lesson started before arriving at the next world.');
-    sawFleetAtWorld = true;
+    fleetArrival = s.ships[0].coord;
   }
+  if (['settler', 'settler-center', 'colonize'].includes(s.id) &&
+      s.ships.find(ship => ship.type === 'fleet')?.coord !== fleetArrival)
+    throw new Error('The Fleet moved during the Settler lesson.');
   if (s.step !== last) { log(`step ${s.step + 1}/${s.total} ${s.id}: ${s.title}`); last = s.step; stuck = 0; }
   const position = q([s.round, s.ships]);
   if (position !== lastPosition) { lastPosition = position; stuck = 0; }
@@ -159,5 +162,5 @@ for (let i = 0; i < 400; i++) {
   try { await act(s); } catch (error) { if (!/fn is not a function/.test(error.message)) log(`  (retry ${s.id}: ${error.message})`); }
   await sleep(700);
 }
-if (!sawFleetAtWorld) throw new Error('The walkthrough did not complete the Fleet route and spare conversion lesson.');
+if (!fleetArrival) throw new Error('The walkthrough did not complete the Fleet route and spare conversion lesson.');
 if (!finished) throw new Error('Tutorial did not finish within the interaction limit');
