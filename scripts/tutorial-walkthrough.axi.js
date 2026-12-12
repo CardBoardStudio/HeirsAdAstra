@@ -17,8 +17,15 @@ const read = () => page.eval(() => {
   const progress = tutorial.progress();
   const step = tutorial.steps[progress.step];
   const dialog = [...document.querySelectorAll('dialog[open]')].find(d => d.matches(':modal'));
+  const save = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => /^galactic-reach-tutorial-save-v/.test(key))));
+  const ships = Object.entries(save?.fleets || {}).flatMap(([coord, forces]) => Object.entries(forces[0] || {})
+    .filter(([, count]) => count > 0).map(([type]) => ({ coord, type })));
+  const fleetAtWorld = ships.some(ship => {
+    const world = save.clusters[save.planets[ship.coord]?.cluster];
+    return ship.type === 'fleet' && world?.kind === 'world' && save.planets[world.center]?.owner === null;
+  });
   return {
-    step: progress.step, total: tutorial.steps.length, id: step?.id || 'finished', info: Boolean(step?.info), reviewing: progress.view < progress.step,
+    ships, fleetAtWorld, round: save?.round, step: progress.step, total: tutorial.steps.length, id: step?.id || 'finished', info: Boolean(step?.info), reviewing: progress.view < progress.step,
     // Buttons the note offers besides navigation and More (which only expands the text).
     nextLabel: coach?.querySelector('[data-coach="next"]')?.textContent || null,
     noteShown: Boolean(coach && !coach.hidden), extra: coach && !coach.hidden ? [...coach.querySelectorAll('[data-coach]:not([hidden])')].map(b => b.dataset.coach).filter(a => !['back', 'exit', 'skip', 'more'].includes(a)) : [], cueOnly: Boolean(target?.classList.contains('gr-coach-card-cue') && coach?.hidden), title: coach?.querySelector('.gr-coach-title')?.textContent || '',
@@ -75,14 +82,9 @@ async function act(s) {
   if (s.dialog === 'storage-allocation-dialog') return page.click('#storage-allocation-confirm');
   if (s.dialog) return page.press('Escape');
   if (s.id === 'scan-close') return page.click('#close-sector-scan');
-  // A split move: untick the slow Settler first, then fly to a lit hex two steps away.
-  if (s.picker && s.id === 'move-split') {
-    const ticked = await page.eval(() => document.querySelector('[data-move-unit="settler"]')?.checked);
-    if (ticked) return page.click('[data-move-unit="settler"]');
-  }
   if (!s.target) return null;
   if (s.target.card) {
-    const convert = /^convert-|^first-construct$/.test(s.id);
+    const convert = /^convert-|^first-construct$|^fleet-convert$/.test(s.id);
     const selector = convert ? `[data-resource-card="${s.target.card}"]`
       : s.id === 'excavate' ? `[data-order-card="${s.target.card}"][data-order-mode="excavate"]`
       : `[data-order-card="${s.target.card}"]`;
@@ -102,18 +104,17 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const [id, speaker] of [['briefing', 'guide'], ['track', 'guide'], ['round-overview', 'guide'], ['action-turns', 'guide'], ['build-overview', 'guide'], ['first-question', 'player'], ['mat', 'guide']]) {
+for (const id of ['briefing', 'track', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
-    const portrait = tip?.querySelector('.gr-coach-speaker img');
     return { id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
-      speaker: tip?.dataset.speaker, portrait: portrait?.naturalWidth, button: tip?.querySelector('[data-coach="next"]')?.textContent };
+      portrait: Boolean(tip?.querySelector('img')), button: tip?.querySelector('[data-coach="next"]')?.textContent };
   });
-  if (dialogue.id !== id || dialogue.speaker !== speaker || !dialogue.portrait || dialogue.button !== 'Next') throw new Error(`Opening dialogue regression: ${q(dialogue)}`);
+  if (dialogue.id !== id || dialogue.portrait || dialogue.button !== 'Next') throw new Error(`Opening dialogue regression: ${q(dialogue)}`);
   try { await page.click('#gr-coach [data-coach="next"]'); } catch (error) { if (!/fn is not a function/.test(error.message)) throw error; }
   await sleep(650);
 }
-log('PASS opening dialogue: both speakers and portraits appear');
+log('PASS opening dialogue: direct dialogue advances');
 const opening = await page.eval(() => ({
   step: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
   cue: document.querySelector('#hand-row .gr-coach-card-cue')?.dataset.order,
@@ -123,12 +124,25 @@ const opening = await page.eval(() => ({
 }));
 if (opening.step !== 'first-construct' || opening.cue !== 'move' || opening.count !== 1 || opening.hidden || opening.otherAnimations.some(a => a !== 'none')) throw new Error(`Opening cue regression: ${q(opening)}`);
 log('PASS opening: only the Move to convert is cued; instructions are visible');
-let last = -1, stuck = 0;
-let finished = false;
+let last = -1, lastPosition = '', stuck = 0;
+let finished = false, fleetArrival = null;
 for (let i = 0; i < 400; i++) {
   const s = await read();
   if (s.id === 'finished') { log(`PASS tutorial finished: ${s.total} steps`); finished = true; break; }
+  if (s.id === 'fleet' && s.ships.length)
+    throw new Error(`The Fleet build opened with ships already on the board: ${q(s.ships)}`);
+  if (['fleet-briefing', 'fleet-flight', 'fleet-convert'].includes(s.id) &&
+      (s.ships.length !== 1 || s.ships[0].type !== 'fleet')) throw new Error(`The Fleet exercise should have one commissioned Fleet: ${q(s.ships)}`);
+  if (s.id === 'fleet-convert') {
+    if (!s.fleetAtWorld) throw new Error('The Fleet conversion lesson started before arriving at the next world.');
+    fleetArrival = s.ships[0].coord;
+  }
+  if (['settler', 'settler-center', 'colonize'].includes(s.id) &&
+      s.ships.find(ship => ship.type === 'fleet')?.coord !== fleetArrival)
+    throw new Error('The Fleet moved during the Settler lesson.');
   if (s.step !== last) { log(`step ${s.step + 1}/${s.total} ${s.id}: ${s.title}`); last = s.step; stuck = 0; }
+  const position = q([s.round, s.ships]);
+  if (position !== lastPosition) { lastPosition = position; stuck = 0; }
   else if (++stuck > 12) throw new Error(`Stuck at ${s.id}: ${q(s)}`);
   // A step that waits for an action offers no Next, Find or other button that does or finds it:
   // the lit control on the table is the way on, and using it advances the step.
@@ -148,4 +162,5 @@ for (let i = 0; i < 400; i++) {
   try { await act(s); } catch (error) { if (!/fn is not a function/.test(error.message)) log(`  (retry ${s.id}: ${error.message})`); }
   await sleep(700);
 }
+if (!fleetArrival) throw new Error('The walkthrough did not complete the Fleet route and spare conversion lesson.');
 if (!finished) throw new Error('Tutorial did not finish within the interaction limit');

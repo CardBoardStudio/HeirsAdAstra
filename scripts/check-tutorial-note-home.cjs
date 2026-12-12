@@ -1,4 +1,4 @@
-// Verify desktop tutorial dialogue stays at the top center with its portrait to the left.
+// Verify desktop tutorial dialogue stays at the top center with no character portraits.
 // Sample real pointer interactions and reading steps in Chrome, including reduced motion.
 //   CHECK_ONLY='1280x720' node scripts/check-tutorial-note-home.cjs
 const assert = require('node:assert/strict');
@@ -30,8 +30,8 @@ const LOOK_FN = `() => {
   const note = document.querySelector('#gr-coach');
   const visible = Boolean(note && !note.hidden && note.getClientRects().length && getComputedStyle(note).visibility !== 'hidden');
   const progress = galacticReachTutorial.progress();
-  return { step: galacticReachTutorial.steps[progress.step]?.id || 'finished', visible, inDialog: Boolean(note?.classList.contains('in-dialog')), note: visible ? box(note) : null, portrait: box(note?.querySelector('.gr-coach-speaker img')),
-    copy: box(note?.querySelector('.gr-coach-text')), speaker: note?.querySelector('.gr-coach-name')?.textContent,
+  return { step: galacticReachTutorial.steps[progress.step]?.id || 'finished', visible, inDialog: Boolean(note?.classList.contains('in-dialog')), note: visible ? box(note) : null, portrait: Boolean(note?.querySelector('img')),
+    copy: box(note?.querySelector('.gr-coach-text')),
     panels: [...document.querySelectorAll('#prestige-track, #resource-grid, .map-tools, #table-menu-button')].map(box).filter(Boolean),
     next: visible ? box(note.querySelector('[data-coach="next"]')) : null, text: note?.querySelector('.gr-coach-text')?.textContent || '',
     labels: [...document.querySelectorAll('.gr-stage-label')].map(l => ({ text: l.textContent, ...box(l) })),
@@ -59,10 +59,9 @@ async function main() {
   const press = action => evaluate(`(() => { const b = document.querySelector('#gr-coach [data-coach="${action}"]'); if (!b || b.disabled) throw new Error('No ${action} on the note'); b.click(); })()`);
   // Watches the note for a while: it must stay at home, with the same text, Next and labels.
   function checkHome(look, name, width) {
-    assert(look.note && look.portrait && look.copy, `${name}: dialogue, portrait and copy are visible: ${JSON.stringify(look)}`);
+    assert(look.note && !look.portrait && look.copy, `${name}: dialogue is visible without a portrait: ${JSON.stringify(look)}`);
     assert(Math.abs((look.note.left + look.note.right) / 2 - width / 2) <= 1, `${name}: dialogue is horizontally centered`);
     assert.equal(look.note.top, 10, `${name}: dialogue sits above the map`);
-    assert(look.portrait.right < look.copy.left, `${name}: copy is to the right of the portrait`);
     for (const panel of look.panels)
       assert(look.note.left >= panel.right || look.note.right <= panel.left || look.note.top >= panel.bottom || look.note.bottom <= panel.top, `${name}: dialogue is clear of the other panels`);
   }
@@ -101,14 +100,13 @@ async function main() {
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
       await evaluate('document.fonts.ready.then(() => true)');
-      for (const [id, speaker] of [['briefing', 'guide'], ['track', 'guide'], ['round-overview', 'guide'], ['action-turns', 'guide'], ['build-overview', 'guide'], ['first-question', 'player'], ['mat', 'guide']]) {
-        await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === '${id}' && document.querySelector('#gr-coach[data-speaker="${speaker}"] .gr-coach-speaker img')?.naturalWidth > 0`, `${name}: ${speaker}'s portrait`);
+      for (const id of ['briefing', 'track', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
+        await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === '${id}' && document.querySelector('#gr-coach [data-coach=next]')`, `${name}: ${id} dialogue`);
         const look = await evaluate(LOOK);
         checkHome(look, `${name} ${id}`, width);
-        if (speaker === 'player') assert.equal(look.speaker, 'You');
         if (id === 'track' || id === 'mat') {
           const reading = await hold(`${name} ${id}`, 3000, look.note);
-          assert.equal(reading.labels.length, id === 'track' ? 2 : 4, `${name}: all ${id} labels are shown`);
+          assert.equal(reading.labels.length, 0, `${name}: all ${id} labels are shown`);
         }
         await press('next');
       }

@@ -366,7 +366,6 @@
     if (!pointer.matches(':popover-open')) pointer.showPopover();
   }
 
-  const SPEAKERS = { guide: 'Sen Varo', player: 'You' };
 
   function place(tip) {
     const box = ensureCoach();
@@ -386,9 +385,7 @@
     box.classList.toggle('in-dialog', host !== document.body);
     if (host === document.body) box.setAttribute('popover', 'manual'); else box.removeAttribute('popover');
     box.classList.toggle('quiet', Boolean(tip.quiet));
-    const speaker = SPEAKERS[tip.speaker];
-    if (speaker) box.dataset.speaker = tip.speaker; else delete box.dataset.speaker;
-    const key = JSON.stringify([tip.id, tip.title, tip.text, tip.step, tip.aside || '', tip.speaker]);
+    const key = JSON.stringify([tip.id, tip.title, tip.text, tip.step, tip.aside || '']);
     if (key !== lastKey) {
       lastKey = key;
       box.dataset.expanded = 'false';
@@ -396,8 +393,7 @@
       const buttons = [...(tip.buttons || []), { action: 'more', label: 'More' }];
       const bar = tip.progress ? `<ol class="gr-coach-progress" aria-hidden="true">${Array.from({ length: tip.progress.lessons }, (_, i) => `<li class="${i < tip.progress.finishedLessons ? 'done' : ''}${i === tip.progress.current ? ' current' : ''}"></li>`).join('')}</ol>` : '';
       const heading = `<div class="gr-coach-eyebrow">${esc(tip.eyebrow || 'Guide')}</div><strong class="gr-coach-title" data-raw="${esc(tip.title)}">${rich(tip.title)}</strong>`;
-      const byline = speaker ? `<header class="gr-coach-speaker"><img src="tutorial-art/${tip.speaker}.webp" alt="" width="42" height="42"><div><span class="gr-coach-name">${speaker}</span>${heading}</div></header>` : heading;
-      box.innerHTML = `${bar}${byline}<p class="gr-coach-text" data-raw="${esc(tip.text)}">${rich(tip.text)}</p>${tip.aside ? `<p class="gr-coach-aside">${rich(tip.aside)}</p>` : ''}${tip.rule ? `<a class="gr-coach-rule" href="rulebook.html#${esc(tip.rule)}" target="_blank" rel="noopener">Rules ↗</a>` : ''}<div class="gr-coach-actions">${buttons.map(b => `<button type="button" class="button ${b.primary ? 'button-primary' : 'button-ghost'}${b.quiet ? ' gr-coach-quiet' : ''}${b.link ? ' gr-coach-link' : ''}"${b.title ? ` title="${esc(b.title)}"` : ''} data-coach="${esc(b.action)}"${b.id ? ` data-id="${esc(b.id)}"` : ''}${b.aria ? ` aria-label="${esc(b.aria)}"` : ''}${b.action === 'more' ? ' hidden' : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('')}</div><span class="gr-coach-arrow" aria-hidden="true"></span>`;
+      box.innerHTML = `${bar}${heading}<p class="gr-coach-text" data-raw="${esc(tip.text)}">${rich(tip.text)}</p>${tip.aside ? `<p class="gr-coach-aside">${rich(tip.aside)}</p>` : ''}${tip.rule ? `<a class="gr-coach-rule" href="rulebook.html#${esc(tip.rule)}" target="_blank" rel="noopener">Rules ↗</a>` : ''}<div class="gr-coach-actions">${buttons.map(b => `<button type="button" class="button ${b.primary ? 'button-primary' : 'button-ghost'}${b.quiet ? ' gr-coach-quiet' : ''}${b.link ? ' gr-coach-link' : ''}"${b.title ? ` title="${esc(b.title)}"` : ''} data-coach="${esc(b.action)}"${b.id ? ` data-id="${esc(b.id)}"` : ''}${b.aria ? ` aria-label="${esc(b.aria)}"` : ''}${b.action === 'more' ? ' hidden' : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('')}</div><span class="gr-coach-arrow" aria-hidden="true"></span>`;
       if (!tip.quiet && tip.text !== lastAnnounced) lastAnnounced = tip.text;
     }
     box.hidden = false;
@@ -464,7 +460,7 @@
     return { left: mid - halfWidth, top, width: 2 * halfWidth };
   }
   // Learn to play's notes live at home and name every part they light at once.
-  const atHome = tip => tip && { ...tip, speaker: tip.speaker || 'guide', dock: true, show: tip.show && { ...tip.show, together: true } };
+  const atHome = tip => tip && { ...tip, dock: true, show: tip.show && { ...tip.show, together: true } };
 
   // A long docked note shows its first whole sentences until you choose More, so nothing is cut.
   function fitText(box, text, room) {
@@ -764,8 +760,8 @@
     frame = 0;
     if (!port) return;
     let tip = null;
+    const tutorial = globalThis.galacticReachTutorial;
     try {
-      const tutorial = globalThis.galacticReachTutorial;
       if (tutorial?.active) tip = atHome(tutorial.tip(port, api));
       else if (prefs.enabled) {
         watchPiles();
@@ -791,7 +787,7 @@
     keepCardInHand(tip);
     const stepKey = tip?.bringIntoView ? JSON.stringify([tip.id, tip.step]) : '';
     const lit = tip?.anchor;
-    const cardCue = Boolean(tip?.speaker && lit?.matches('#hand-row > .game-card'));
+    const cardCue = Boolean(tutorial?.active && lit?.matches('#hand-row > .game-card'));
     document.body.classList.toggle('gr-card-guidance', cardCue);
     if (stepKey && stepKey !== broughtKey && lit && shown(lit)) { broughtKey = stepKey; bringIntoView(lit); }
     if (tip) {

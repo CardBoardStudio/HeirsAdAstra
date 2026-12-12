@@ -137,7 +137,7 @@ assert.equal(open({ entries: {}, blocked: true }).context.galacticReachTutorial.
   const state = { tutorialRules: RULES, pendingCombat: null, phase: 'buy', activePlayer: 0, round: 1, winner: null, players: [player], planets: {}, clusters: [], fleets: {} };
   const tip = page.context.galacticReachTutorial.tip({ state, turnSerial: () => 1, stage: () => true }, null);
   assert.equal(page.context.galacticReachTutorial.progress().stepId, 'buy-empty');
-  assert.match(tip.eyebrow, /The round · step 3 of 4$/, 'the step counter counts only steps that are shown');
+  assert.match(tip.eyebrow, /The round · step 4 of 5$/, 'the step counter counts only steps that are shown');
   assert.match(tip.text, /^No cards left, so the table passed you to Buy\./);
 }
 
@@ -180,7 +180,7 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
   const { page, state, player, port, step } = roundTable({ hand: [], resources: {}, log: ['R1 · You had no cards left, so the table passed you to Buy.'] });
   const steps = page.context.galacticReachTutorial.steps;
   assert.equal(steps.some(s => s.id === 'pass'), false);
-  assert.deepEqual(page.context.galacticReachTutorial.lessons.find(l => l.id === 'round').steps.map(s => s.id).join(' '), 'convert-rest first-archives buy-empty deck');
+  assert.deepEqual(page.context.galacticReachTutorial.lessons.find(l => l.id === 'round').steps.map(s => s.id).join(' '), 'convert-rest opening-buy first-archives buy-empty deck');
   const buy = step('buy-empty');
   Object.assign(state, { phase: 'buy' }); player.passed = true;
   assert.match(buy.text(state), /^No cards left, so the table passed you to Buy\./);

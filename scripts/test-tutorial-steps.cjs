@@ -99,32 +99,16 @@ const unitsOf = state => Object.entries(state.fleets).flatMap(([coord, f]) => Ob
   assert.equal(page.scan.closes, 1);
 }
 
-// Step 17: Settler and Archaeologist share the Shipyard (step 16 left the Settler behind). When the step
-// begins, the Settler steps aside to a free hex of the same world, toward the next world to settle,
-// and the walkthrough says so; the Archaeologist is alone, so a dropped Move chooses it.
+// Starting movement leaves every existing unit in place.
 {
-  const page = open('move-explorer', { 'move-split': true });
+  const page = open('move-explorer');
   const log = [];
   const state = table({ fleets: { '1,0': { 0: { settler: 1, explorer: 1, fleet: 0 } }, '2,-1': { 0: { settler: 0, explorer: 0, fleet: 1 } } }, hand: [{ id: 'move-5', key: 'move' }] });
-  const tip = page.tutorial.tip(page.port(state, log), null);
-  assert.equal(tip.id, 'move-explorer');
-  assert.deepEqual(unitsOf(state), ['explorer@1,0', 'fleet@2,-1', 'settler@1,-1'], 'the Archaeologist has its hex to itself; the Settler waits on a free hex of the home world');
-  assert.match(log.join(' '), /Settler stepped 1 hex aside, so your Archaeologist has its hex to itself/);
-  assert.match(tip.aside, /Settler stepped 1 hex aside/);
-  // Staged once: drawing the note again (or a reload) moves nothing more.
   page.tutorial.tip(page.port(state, log), null);
-  assert.equal(log.length, 1);
-  assert.equal(page.progress().stepId, 'move-explorer');
-}
-// An Archaeologist already alone (step 16's Fleet took the Settler along) is left as it is.
-{
-  const page = open('move-explorer', { 'move-split': true });
-  const log = [];
-  const state = table({ fleets: { '1,0': { 0: { settler: 0, explorer: 1, fleet: 0 } }, '2,-1': { 0: { settler: 1, explorer: 0, fleet: 1 } } }, hand: [{ id: 'move-5', key: 'move' }] });
-  page.tutorial.tip(page.port(state, log), null);
-  assert.deepEqual(unitsOf(state), ['explorer@1,0', 'fleet@2,-1', 'settler@2,-1']);
+  assert.deepEqual(unitsOf(state), ['explorer@1,0', 'fleet@2,-1', 'settler@1,0']);
   assert.deepEqual(log, []);
 }
+
 // The aimed pointer follows only the Archaeologist: while other units are the ones chosen to move, the
 // note stays on the step's own cue and never lights their destinations; with the Archaeologist chosen,
 // it aims at the Archaeologist's lit hexes.
@@ -160,4 +144,4 @@ const unitsOf = state => Object.entries(state.fleets).flatMap(([coord, f]) => Ob
   assert.equal(ready.show.ghost.to, page.hex('3,-1'));
   assert.equal(page.progress().stepId, 'settler-center');
 }
-console.log('Tutorial steps: Sector Scan stays open when selected, the Archaeologist has its own hex, and movement waits for a fresh turn when required.');
+console.log('Tutorial steps: Sector Scan stays open when selected, existing ships stay in place, and movement waits for a fresh turn when required.');

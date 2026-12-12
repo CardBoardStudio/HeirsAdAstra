@@ -54,7 +54,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   const text = step.text({ victoryTarget: 40 });
   assert.match(text, /If anyone reaches the goal at round end, the highest score wins/);
   assert.doesNotMatch(text, /Race|First to/);
-  assert.ok(step.show().callouts.every(c => !/First to/.test(c.label)), 'no callout says first to the goal wins');
+  assert.equal(step.show().callouts, undefined, 'the track has no floating labels');
 }
 // The battle note names the tactics as their cards do, without a hedge or a rule that does not apply.
 {
