@@ -94,7 +94,7 @@
     { id: 'welcome', when: c => c.ops && c.state.round === 1 && c.state.turnStage === 'prep', title: 'Welcome, commander', rule: 'start',
       text: () => `Race to ${port.victoryTarget()}★. Each turn, play one card's order or pass.`,
       anchor: () => firstShown('[data-score-player="0"]'), show: () => ({ callouts: [{ el: firstShown('[data-score-player="0"]'), label: 'You: 3★ from your Colony', side: 'right' }] }),
-      buttons: [{ action: 'learn', label: walkthroughInProgress() ? 'Continue Learn to play' : 'Learn to play', primary: true }] },
+      buttons: [{ action: 'learn', label: walkthroughInProgress() ? "Resume Max's tutorial" : "Max's tutorial", primary: true }] },
     { id: 'hand-lifetime', when: c => c.ops && prefs.seen.welcome, title: 'This round’s hand', rule: 'cleanup-draw',
       text: () => 'Cards you don’t use this round are discarded at its end; resources stay.',
       anchor: () => firstShown('#hand-row'), show: () => ({ callouts: [{ el: firstShown('#hand-row'), label: 'Use or convert these this round' }] }) },
@@ -281,7 +281,7 @@
 
   // A Learn to play walkthrough saved part-way: offer to continue it.
   function walkthroughInProgress() {
-    try { const saved = JSON.parse(localStorage.getItem('galactic-reach-tutorial-progress-v1') || 'null'); return Boolean(saved?.step > 0 && saved.stepId !== 'finished'); } catch { return false; }
+    return Boolean(globalThis.galacticReachTutorial?.inProgress?.());
   }
 
   // Converting into a full resource wastes it: say so before the player does it.
@@ -367,6 +367,8 @@
     if (!pointer.matches(':popover-open')) pointer.showPopover();
   }
 
+  const SPEAKERS = { guide: 'Sen Varo', player: 'Iri · You' };
+
   function place(tip) {
     const box = ensureCoach();
     const dialog = $$('dialog[open]').find(d => d.matches(':modal'));
@@ -385,14 +387,18 @@
     box.classList.toggle('in-dialog', host !== document.body);
     if (host === document.body) box.setAttribute('popover', 'manual'); else box.removeAttribute('popover');
     box.classList.toggle('quiet', Boolean(tip.quiet));
-    const key = JSON.stringify([tip.id, tip.title, tip.text, tip.step, tip.aside || '']);
+    const speaker = SPEAKERS[tip.speaker];
+    if (speaker) box.dataset.speaker = tip.speaker; else delete box.dataset.speaker;
+    const key = JSON.stringify([tip.id, tip.title, tip.text, tip.step, tip.aside || '', tip.speaker]);
     if (key !== lastKey) {
       lastKey = key;
       box.dataset.expanded = 'false';
       delete box.dataset.full; delete box.dataset.fit;
       const buttons = [...(tip.buttons || []), { action: 'more', label: 'More' }];
       const bar = tip.progress ? `<ol class="gr-coach-progress" aria-hidden="true">${Array.from({ length: tip.progress.lessons }, (_, i) => `<li class="${i < tip.progress.finishedLessons ? 'done' : ''}${i === tip.progress.current ? ' current' : ''}"></li>`).join('')}</ol>` : '';
-      box.innerHTML = `${bar}<div class="gr-coach-eyebrow">${esc(tip.eyebrow || 'Guide')}</div><strong class="gr-coach-title" data-raw="${esc(tip.title)}">${rich(tip.title)}</strong><p class="gr-coach-text" data-raw="${esc(tip.text)}">${rich(tip.text)}</p>${tip.aside ? `<p class="gr-coach-aside">${rich(tip.aside)}</p>` : ''}${tip.rule ? `<a class="gr-coach-rule" href="rulebook.html#${esc(tip.rule)}" target="_blank" rel="noopener">Rules ↗</a>` : ''}<div class="gr-coach-actions">${buttons.map(b => `<button type="button" class="button ${b.primary ? 'button-primary' : 'button-ghost'}${b.quiet ? ' gr-coach-quiet' : ''}${b.link ? ' gr-coach-link' : ''}"${b.title ? ` title="${esc(b.title)}"` : ''} data-coach="${esc(b.action)}"${b.id ? ` data-id="${esc(b.id)}"` : ''}${b.aria ? ` aria-label="${esc(b.aria)}"` : ''}${b.action === 'more' ? ' hidden' : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('')}</div><span class="gr-coach-arrow" aria-hidden="true"></span>`;
+      const heading = `<div class="gr-coach-eyebrow">${esc(tip.eyebrow || 'Guide')}</div><strong class="gr-coach-title" data-raw="${esc(tip.title)}">${rich(tip.title)}</strong>`;
+      const byline = speaker ? `<header class="gr-coach-speaker"><img src="tutorial-art/${tip.speaker}.webp" alt="" width="42" height="42"><div><span class="gr-coach-name">${speaker}</span>${heading}</div></header>` : heading;
+      box.innerHTML = `${bar}${byline}<p class="gr-coach-text" data-raw="${esc(tip.text)}">${rich(tip.text)}</p>${tip.aside ? `<p class="gr-coach-aside">${rich(tip.aside)}</p>` : ''}${tip.rule ? `<a class="gr-coach-rule" href="rulebook.html#${esc(tip.rule)}" target="_blank" rel="noopener">Rules ↗</a>` : ''}<div class="gr-coach-actions">${buttons.map(b => `<button type="button" class="button ${b.primary ? 'button-primary' : 'button-ghost'}${b.quiet ? ' gr-coach-quiet' : ''}${b.link ? ' gr-coach-link' : ''}"${b.title ? ` title="${esc(b.title)}"` : ''} data-coach="${esc(b.action)}"${b.id ? ` data-id="${esc(b.id)}"` : ''}${b.aria ? ` aria-label="${esc(b.aria)}"` : ''}${b.action === 'more' ? ' hidden' : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('')}</div><span class="gr-coach-arrow" aria-hidden="true"></span>`;
       if (!tip.quiet && tip.text !== lastAnnounced) lastAnnounced = tip.text;
     }
     box.hidden = false;
@@ -470,7 +476,7 @@
     return home;
   }
   // Learn to play's notes live at home and name every part they light at once.
-  const atHome = tip => tip && { ...tip, dock: true, show: tip.show && { ...tip.show, together: true } };
+  const atHome = tip => tip && { ...tip, speaker: tip.speaker || 'guide', dock: true, show: tip.show && { ...tip.show, together: true } };
 
   // A long docked note shows its first whole sentences until you choose More, so nothing is cut.
   function fitText(box, text, room) {
@@ -922,8 +928,11 @@
   // the map. app.js and phone.css read the marks.
   let stayingCard = null, litCorner = null;
   function keepCardInHand(tip) {
-    const g = tip?.show?.ghost, card = sideways() && globalThis.galacticReachTutorial?.active && g?.from?.closest?.('#hand-row > .game-card') && g.to ? g.from.closest('#hand-row > .game-card') : null;
-    const corner = card && (g.to.closest?.('#resource-grid') || drawerOf(g.to) ? card.querySelector(':scope > .card-footer.corner-button') : card.querySelector(':scope > .card-symbols.corner-button'));
+    const ghost = tip?.show?.ghost;
+    const cue = ghost?.to ? ghost.from : tip?.orderCorner ? tip.anchor : null;
+    const card = sideways() && globalThis.galacticReachTutorial?.active ? cue?.closest?.('#hand-row > .game-card') || null : null;
+    const corner = card && card.querySelector(tip.orderCorner ? `:scope > ${tip.orderCorner}`
+      : ghost.to.closest?.('#resource-grid') || drawerOf(ghost.to) ? ':scope > .card-footer.corner-button' : ':scope > .card-symbols.corner-button');
     if (stayingCard !== card) { stayingCard?.classList.remove('gr-card-stays'); card?.classList.add('gr-card-stays'); stayingCard = card; }
     if (litCorner !== corner) { litCorner?.classList.remove('gr-coach-corner'); corner?.classList.add('gr-coach-corner'); litCorner = corner; }
     // A render replaces the hand's cards: mark the new ones.
@@ -938,7 +947,29 @@
     const key = hex ? JSON.stringify([tip.id, tip.step, hex.dataset?.coord]) : '';
     if (!hex || key === revealedKey) return;
     revealedKey = key;
-    requestAnimationFrame(() => bringIntoView(hex));
+    if (!globalThis.galacticReachTutorial?.active) {
+      requestAnimationFrame(() => bringIntoView(hex));
+      return;
+    }
+    // The dialogue's column refits the map before aiming at the newly revealed hex.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (revealedKey !== key) return;
+      if (!hex.isConnected) { revealedKey = ''; return; }
+      bringIntoView(hex);
+      const map = hex.closest('.board-map-region');
+      if (!map) return;
+      const rect = hex.getBoundingClientRect();
+      const x = (rect.left + rect.right) / 2, y = (rect.top + rect.bottom) / 2;
+      if (hex.contains(document.elementFromPoint(x, y))) return;
+
+      // The phone's drawer rail and dialogue can cover hexes that fit inside the scrolling map.
+      const view = map.getBoundingClientRect();
+      const rail = $('.phone-drawers')?.getBoundingClientRect();
+      const note = coach?.getBoundingClientRect();
+      const left = Math.max(0, view.left, rail?.right || 0);
+      const right = Math.min(innerWidth, view.right, note?.left > left ? note.left : innerWidth);
+      if (right > left) map.scrollBy({ left: x - (left + right) / 2, behavior: 'instant' });
+    }));
   }
   const SUPPLY = '#relics-panel, #market-panel, #upgrade-group';
   let supplyKey = '';
@@ -982,12 +1013,6 @@
 
   function init() {
     for (const button of $$('#guide-toggle, [data-guide-switch]')) button.addEventListener('click', () => setEnabled(!prefs.enabled));
-    // A walkthrough in progress: the menu offers to continue it rather than start again.
-    try {
-      const tutorial = JSON.parse(localStorage.getItem('galactic-reach-tutorial-progress-v1') || 'null');
-      const learn = $('#learn-to-play');
-      if (learn && !globalThis.galacticReachTutorial?.active && walkthroughInProgress()) learn.textContent = 'Continue Learn to play';
-    } catch { /* no saved walkthrough */ }
     $('#guide-reset')?.addEventListener('click', () => { prefs.seen = {}; prefs.enabled = true; savePrefs(); schedule(); });
     // A click can open a dialog or popover without a render: look again afterwards.
     // Touch's compatibility mouse events can move a fanned card before click, retargeting

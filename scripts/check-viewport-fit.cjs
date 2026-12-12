@@ -983,9 +983,31 @@ async function runCase(browser, origin, testCase, viewport) {
       return problems;
     })()`));
   }
-  // Learn to play on a phone: tapping the cued card reveals the note and keeps the card in the
-  // fan; its lit corner is on top and converts it; the step's mat row, the hand and the note do not overlap.
+  // A phone can tap through both portraits. The first cued card stays in the fan, its lit
+  // corner converts it, and the step's mat row, hand and note stay clear of each other.
   if (testCase.cueTap) {
+    for (const [id, speaker] of [['briefing', 'guide'], ['first-question', 'player']]) {
+      const opening = await browser.evaluate(`(() => {
+        const note = document.querySelector('#gr-coach:popover-open');
+        const image = note?.querySelector('.gr-coach-speaker img');
+        const next = note?.querySelector('[data-coach="next"]');
+        const edge = note?.getBoundingClientRect();
+        const button = next?.getBoundingClientRect();
+        const hit = button && document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
+        return {
+          id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
+          speaker: note?.dataset.speaker,
+          portrait: Boolean(image?.complete && image.naturalWidth),
+          fits: Boolean(edge && edge.left >= 0 && edge.top >= 0 && edge.right <= innerWidth && edge.bottom <= innerHeight),
+          next: Boolean(next?.contains(hit)),
+        };
+      })()`);
+      if (opening.id !== id || opening.speaker !== speaker || !opening.portrait || !opening.fits || !opening.next)
+        return [`the ${speaker} briefing does not fit with its portrait and Next: ${JSON.stringify(opening)}`];
+      const next = await centre('#gr-coach [data-coach="next"]');
+      await mouse('mousePressed', next.x, next.y); await mouse('mouseReleased', next.x, next.y);
+      await browser.evaluate('new Promise(r => setTimeout(r, 500))');
+    }
     const start=await browser.evaluate(`({energy:(b => +(b?.dataset.now ?? b?.querySelector('.resource-amount')?.textContent))(document.querySelector('#resource-grid .resource-box[data-resource="energy"]')),id:document.querySelector('#hand-row .game-card.gr-coach-card-cue')?.dataset.cardId})`);
     const cancelAt=await centre('#hand-row .gr-card-stays .gr-coach-corner');
     if(cancelAt){

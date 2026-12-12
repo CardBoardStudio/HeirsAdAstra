@@ -28,7 +28,7 @@ const NOTES = 'docs/releases.md';
 const ARCHIVED = ['app.js', 'adapter.js', 'index.html', 'styles.css', 'rulebook.html', 'rulebook.css', 'replay.js',
   'playtest-notes.js', 'playtest-notes.css', 'shared.js', 'cards.html', 'icons.js', 'rules-data.js'];
 // Files that assert or declare the current `galactic-reach/<save>.<rev>`.
-const DECLARES = [`${GAME}/adapter.js`, `${GAME}/replay.js`, 'crates/server/src/arena.rs', 'scripts/smoke.py'];
+const DECLARES = [`${GAME}/adapter.js`, `${GAME}/replay.js`, `${GAME}/tutorial.js`, 'crates/server/src/arena.rs', 'scripts/smoke.py'];
 // Player-facing labels that name the current version and release.
 const LABELS = [`${GAME}/index.html`, `${GAME}/cards.html`, `${GAME}/rulebook.html`];
 

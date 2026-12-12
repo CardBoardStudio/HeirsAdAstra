@@ -97,7 +97,11 @@ async function main() {
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
       await evaluate('document.fonts.ready.then(() => true)');
-      await wait(`document.querySelector('.gr-coach-card-cue') && galacticReachTutorial.progress().step === 0`, `${name}: the first card cue`);
+      for (const [id, speaker] of [['briefing', 'guide'], ['first-question', 'player']]) {
+        await wait(`galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id === '${id}' && document.querySelector('#gr-coach[data-speaker="${speaker}"] .gr-coach-speaker img')?.naturalWidth > 0`, `${name}: ${speaker}'s portrait`);
+        await press('next');
+      }
+      await wait(`document.querySelector('.gr-coach-card-cue') && galacticReachTutorial.progress().stepId === 'first-construct'`, `${name}: the first card cue`);
       // Pointing at the cued card reveals the note at home: the map key's top-left corner.
       await pointAt('.gr-coach-card-cue');
       await wait(`!document.querySelector('#gr-coach').hidden`, `${name}: the note appears`);

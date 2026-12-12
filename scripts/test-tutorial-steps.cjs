@@ -24,6 +24,7 @@ function open(stepId, staged = {}) {
   };
   const scan = { open: false, closes: 0 };
   scan.el = element({ id: 'sector-popover', matches: selector => selector === ':popover-open' && scan.open, hidePopover() { scan.open = false; scan.closes += 1; } });
+  const turn = { end: null };
   const lit = new Set();
   const hexes = {};
   const hex = coord => (hexes[coord] ||= element({ coord }));
@@ -43,7 +44,7 @@ function open(stepId, staged = {}) {
     addEventListener() {},
   };
   context.globalThis = context;
-  context.galacticReachGuide = { handCard: id => (id ? element({ cardId: id }) : null), hex, turnButton: () => null };
+  context.galacticReachGuide = { handCard: id => (id ? element({ cardId: id }) : null), hex, turnButton: () => null, firstShown: () => turn.end };
   vm.runInNewContext(source, context);
   const tutorial = context.galacticReachTutorial;
   const port = (state, log = []) => ({
@@ -53,7 +54,7 @@ function open(stepId, staged = {}) {
       return true;
     },
   });
-  return { tutorial, scan, lit, hex, port, progress: () => tutorial.progress() };
+  return { tutorial, scan, lit, hex, turn, port, progress: () => tutorial.progress() };
 }
 
 // Your home world (a Colony, a Shipyard and three empty hexes) and a free world two hexes on.
@@ -73,16 +74,15 @@ function table({ fleets = {}, hand = [] } = {}) {
 }
 const unitsOf = state => Object.entries(state.fleets).flatMap(([coord, f]) => Object.entries(f[0] || {}).filter(([, n]) => n > 0).map(([type]) => `${type}@${coord}`)).sort();
 
-// Step 5: a scan the player opens by selecting a hex stays open, however often the note is drawn.
+// A scan the player opens in the home-world lesson stays open as the note is redrawn.
 {
   const page = open('home');
   const state = table();
   const tip = page.tutorial.tip(page.port(state), null);
   assert.equal(tip.id, 'home');
-  assert.match(tip.text, /Select any hex/);
   page.scan.open = true; // the player selects a hex: its Sector Scan opens
   for (let i = 0; i < 5; i++) page.tutorial.tip(page.port(state), null);
-  assert.equal(page.scan.open, true, 'the Sector Scan the step invites the player to open must stay open');
+  assert.equal(page.scan.open, true, 'the Sector Scan the player opens must stay open');
   assert.equal(page.scan.closes, 0);
 }
 // A scan left open from the step before (a build's scan) is still closed once, as the step begins;
@@ -143,4 +143,21 @@ const unitsOf = state => Object.entries(state.fleets).flatMap(([coord, f]) => Ob
   assert.equal(tip.anchor, page.hex('2,0'));
   assert.match(tip.text, /choose a lit hex/);
 }
-console.log('Learn to play steps 5 and 17: a selected hex keeps its Sector Scan open, a leftover scan still closes, the Archaeologist flies from a hex of its own and the pointer follows only it.');
+// Excavation can leave the player on the same turn. The visible End turn control comes first;
+// after the engine starts a fresh turn, the same lesson goes back to the Move card and map.
+{
+  const page = open('settler-center', { 'settler-center': true });
+  const state = table({ fleets: { '3,-1': { 0: { settler: 1 } } }, hand: [{ id: 'move-3', key: 'move' }] });
+  page.turn.end = element({ id: 'board-primary' });
+  const tip = page.tutorial.tip(page.port(state), null);
+  assert.equal(tip.anchor, page.turn.end);
+  assert.match(tip.text, /Movement must be the only action .* Choose End turn/);
+  assert.equal(tip.rule, 'round');
+  assert.equal(tip.show, null, 'the blocked Move card and its destination are not cued');
+  page.turn.end = null;
+  const ready = page.tutorial.tip(page.port(state), null);
+  assert.equal(ready.anchor.cardId, 'move-3');
+  assert.equal(ready.show.ghost.to, page.hex('3,-1'));
+  assert.equal(page.progress().stepId, 'settler-center');
+}
+console.log('Tutorial steps: Sector Scan stays open when selected, the Archaeologist has its own hex, and movement waits for a fresh turn when required.');

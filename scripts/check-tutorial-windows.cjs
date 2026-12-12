@@ -35,7 +35,7 @@ const NOTE = `(() => {
     buttons: [...c.querySelectorAll('[data-coach]:not([hidden])')].map(b => b.textContent),
     lit: [...document.querySelectorAll('.gr-coach-target')].map(e => ({ id: e.id, text: e.textContent.trim().replace(/\\s+/g, ' '), onScreen: onScreen(e) })),
     marked: [...document.querySelectorAll('.gr-coach-goal')].map(e => ({ id: e.id, onScreen: onScreen(e) })),
-    rect: [r.left, r.top, r.width, r.height].map(Math.round),
+    rect: [r.left, r.top, r.width, r.height].map(Math.round), onScreen: onScreen(c),
     print: parseFloat(getComputedStyle(c.querySelector('.gr-coach-text')).fontSize),
   };
 })()`;
@@ -77,6 +77,7 @@ async function page(origin, [width, height]) {
 function inWindow(seen, size, window, lit) {
   assert(seen, `${size}: a note shows in #${window}`);
   assert.equal(seen.window, window, `${size}: the note sits inside #${window}`);
+  assert(seen.onScreen, `${size}: the whole note is on screen in #${window}`);
   assert.deepEqual(seen.lit.map(e => e.text), lit, `${size}: #${window} lights ${lit.join(', ')}`);
   for (const e of [...seen.lit, ...seen.marked]) assert(e.onScreen, `${size}: ${e.text || e.id} is on screen in #${window}`);
   assert(seen.buttons.includes('Skip lesson'), `${size}: the note in #${window} offers Skip lesson`);
@@ -141,11 +142,15 @@ async function battle(origin, size) {
     await t.click(`.hex[data-coord="${fleet}"]`); await sleep(400);
     await t.click(`.hex[data-coord="${enemy}"]`); await t.until(`document.querySelector('#combat-dialog').open`, 'the battle');
     await sleep(500);
-    // Each control in turn as the player acts: Stay and fight, a tactic, Commit.
-    const stay = await t.note();
-    inWindow(stay, t.size, 'combat-dialog', ['Stay and fight']);
-    await t.shot('battle-stay');
-    await t.click('[data-combat-action]'); await t.until(`document.querySelector('[data-combat-tactic]:not(:disabled)')`, 'the tactics'); await sleep(400);
+    // Escape is skipped when there is no paid option. Follow the actual dialog from its first choice.
+    const first = await t.note();
+    const escape = await t.browser.evaluate(`[...document.querySelectorAll('#combat-dialog [data-combat-action]:not(:disabled)')].some(b => b.textContent.trim() === 'Stay and fight')`);
+    if (escape) {
+      inWindow(first, t.size, 'combat-dialog', ['Stay and fight']);
+      await t.shot('battle-stay');
+      await t.click('[data-combat-action]:not(:disabled)');
+    }
+    await t.until(`document.querySelector('[data-combat-tactic]:not(:disabled)')`, 'the tactics'); await sleep(400);
     const tactic = await t.note();
     inWindow(tactic, t.size, 'combat-dialog', await t.browser.evaluate(`[...document.querySelectorAll('[data-combat-tactic]:not(:disabled)')].map(b => b.textContent.trim().replace(/\\s+/g, ' '))`));
     const names = await t.browser.evaluate(`[...document.querySelectorAll('.gr-coach-target strong')].map(e => e.textContent)`);
@@ -156,9 +161,11 @@ async function battle(origin, size) {
     inWindow(commit, t.size, 'combat-dialog', [await t.browser.evaluate(`document.querySelector('[data-combat-action]:not(:disabled)').textContent.trim()`)]);
     assert.match(commit.lit[0].text, /^Commit /, `${t.size}: Commit is lit once a tactic is picked`);
     await t.shot('battle-commit');
-    // The note keeps its place and size while the battle goes on.
-    assert.deepEqual(tactic.rect, stay.rect, `${t.size}: the battle note does not move (Stay and fight → tactic)`);
-    assert.deepEqual(commit.rect, stay.rect, `${t.size}: the battle note does not move (tactic → Commit)`);
+    // On a phone, scrolling the battle to the chosen tactic may bring the note up with its dialog.
+    // It always keeps its width and height and every taught control stays on screen.
+    const dimensions = seen => Math.min(...size) < 600 ? seen.rect.slice(2) : seen.rect;
+    if (escape) assert.deepEqual(dimensions(tactic), dimensions(first), `${t.size}: the battle note stays steady (Stay and fight → tactic)`);
+    assert.deepEqual(dimensions(commit), dimensions(tactic), `${t.size}: the battle note stays steady (tactic → Commit)`);
     await t.click('[data-combat-action]:not(:disabled)'); await t.until(`document.querySelector('#message-dialog').open`, 'the battle report'); await sleep(400);
     inWindow(await t.note(), t.size, 'message-dialog', ['Continue']);
     await t.shot('report');
