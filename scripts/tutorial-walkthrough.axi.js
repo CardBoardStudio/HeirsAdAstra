@@ -75,14 +75,9 @@ async function act(s) {
   if (s.dialog === 'storage-allocation-dialog') return page.click('#storage-allocation-confirm');
   if (s.dialog) return page.press('Escape');
   if (s.id === 'scan-close') return page.click('#close-sector-scan');
-  // A split move: untick the slow Settler first, then fly to a lit hex two steps away.
-  if (s.picker && s.id === 'move-split') {
-    const ticked = await page.eval(() => document.querySelector('[data-move-unit="settler"]')?.checked);
-    if (ticked) return page.click('[data-move-unit="settler"]');
-  }
   if (!s.target) return null;
   if (s.target.card) {
-    const convert = /^convert-|^first-construct$/.test(s.id);
+    const convert = /^convert-|^first-construct$|^fleet-convert$/.test(s.id);
     const selector = convert ? `[data-resource-card="${s.target.card}"]`
       : s.id === 'excavate' ? `[data-order-card="${s.target.card}"][data-order-mode="excavate"]`
       : `[data-order-card="${s.target.card}"]`;
@@ -102,18 +97,17 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const [id, speaker] of [['briefing', 'guide'], ['track', 'guide'], ['round-overview', 'guide'], ['action-turns', 'guide'], ['build-overview', 'guide'], ['first-question', 'player'], ['mat', 'guide']]) {
+for (const id of ['briefing', 'track', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
-    const portrait = tip?.querySelector('.gr-coach-speaker img');
     return { id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
-      speaker: tip?.dataset.speaker, portrait: portrait?.naturalWidth, button: tip?.querySelector('[data-coach="next"]')?.textContent };
+      portrait: Boolean(tip?.querySelector('img')), button: tip?.querySelector('[data-coach="next"]')?.textContent };
   });
-  if (dialogue.id !== id || dialogue.speaker !== speaker || !dialogue.portrait || dialogue.button !== 'Next') throw new Error(`Opening dialogue regression: ${q(dialogue)}`);
+  if (dialogue.id !== id || dialogue.portrait || dialogue.button !== 'Next') throw new Error(`Opening dialogue regression: ${q(dialogue)}`);
   try { await page.click('#gr-coach [data-coach="next"]'); } catch (error) { if (!/fn is not a function/.test(error.message)) throw error; }
   await sleep(650);
 }
-log('PASS opening dialogue: both speakers and portraits appear');
+log('PASS opening dialogue: direct dialogue advances');
 const opening = await page.eval(() => ({
   step: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
   cue: document.querySelector('#hand-row .gr-coach-card-cue')?.dataset.order,

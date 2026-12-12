@@ -81,7 +81,7 @@
   // nothing to gain) is the dial itself.
   const matRow = resource => $(`#resource-grid .resource-box[data-resource="${resource}"]`);
   const matPart = (resource, part) => matRow(resource)?.querySelector(part) || null;
-  const MAT_PART = { now: '.mat-pips.now, [data-dial~="now"]', rate: '.mat-pips.rate, [data-dial~="gain"]', limit: '.mat-pips.now i.cap, [data-dial~="limit"]' };
+  const MAT_PART = { limit: '.mat-pips.now i.cap, [data-dial~="limit"]' };
   const matStock = resource => matPart(resource, '.mat-pips.now') || matRow(resource);
   const dials = () => !document.body.classList.contains('background-stars');
   const homeHexes = state => { const home = colony(state); const cluster = state.planets[home]?.cluster; return Object.keys(state.planets).filter(c => state.planets[c].cluster === cluster).map(hexAt); };
@@ -145,30 +145,6 @@
     me(s.state).initialShipyardCoord ||= site;
     return site;
   }
-  function ensureUnits(s, wanted) {
-    const at = ensureShipyard(s);
-    for (const [type, n] of Object.entries(wanted)) { const missing = n - unitCount(s.state, type); if (missing > 0) s.ensureFleet(at, 0)[type] += missing; }
-  }
-  function relocate(s, type, from, to) {
-    const source = s.state.fleets[from]?.[0];
-    if (!source || !source[type]) return;
-    source[type] -= 1;
-    s.ensureFleet(to, 0)[type] += 1;
-  }
-  // Leaves your `type` unit alone on its hex: your other units there move to a free neighbouring
-  // hex of the same world, the one nearest the next world to settle.
-  function standAlone(s, type) {
-    const at = unitsAt(s.state, type)[0], others = Object.keys(s.state.fleets[at]?.[0] || {}).filter(t => t !== type && s.state.fleets[at][0][t] > 0);
-    if (!at || !others.length) return null;
-    const goal = targetWorld(s.state)?.center || at, occupied = c => Object.values(s.state.fleets[c] || {}).some(f => Object.values(f || {}).some(n => n > 0));
-    const aside = Object.keys(s.state.planets).filter(c => s.state.planets[c].cluster === s.state.planets[at]?.cluster && distance(c, at) === 1 && !occupied(c))
-      .sort((a, b) => distance(a, goal) - distance(b, goal) || a.localeCompare(b))[0];
-    if (!aside) return null;
-    for (const other of others) while (s.state.fleets[at][0][other] > 0) relocate(s, other, at, aside);
-    return `Staged: your ${others.map(t => s.SHIP_STATS[t].name).join(' and ')} stepped 1 hex aside, so your ${s.SHIP_STATS[type].name} has its hex to itself.`;
-  }
-
-  // ---- Begin with the opening cards, then explain the table the player has used. ----
   const hand = key => state => globalThis.galacticReachGuide.handCard(handHas(state, key)?.id || '');
   const lastHand = key => state => { const cards = me(state).hand.filter(c => c.key === key); return globalThis.galacticReachGuide.handCard(cards.at(-1)?.id || ''); };
   // Hand cards that still convert without waste, and the resource each would add.
@@ -237,7 +213,7 @@
     };
   }
 
-  function harvesterSteps(type, name, suffix = '') {
+  function harvesterSteps(type, name, suffix = '', clickHex = false) {
     const site = state => productionSite(state, type);
     const built = state => Boolean(harvester(state, type));
     const build = scanButton(/Harvester/);
@@ -246,9 +222,9 @@
       { id: `harvester-aim${suffix}`, title: `Build on ${name}`, rule: 'orders', aimAt: site,
         ensure: s => { ensureHand(s, ['construct']); ensureResources(s, s.STRUCTURES.harvester.cost); return 'Supplied: a Construct card and the price of a Harvester.'; },
         needsEnsure: (state, port) => myOps(state) && !built(state) && (!handHas(state, 'construct') || !port.canAfford(port.structures.harvester.cost)),
-        text: () => `Hover over Construct, then drag it onto the ringed ${name} hex.`,
-        show: state => ({ spotlight: [hand('construct')(state), hexAt(site(state)), $('#resource-grid')], ghost: { from: hand('construct')(state), to: hexAt(site(state)) }, callouts: [{ el: hexAt(site(state)), label: `+2 ${name} every round` }, { el: $('#resource-grid'), label: 'Costs 1 Matter, 1 Energy, 1 Data', side: 'left' }] }),
-        anchor: hand('construct'), marks: state => [hexAt(site(state))],
+        text: () => clickHex ? `Click the ringed ${name} hex to open its build options. You can use Construct directly from this menu.` : `Hover over Construct, then drag it onto the ringed ${name} hex.`,
+        show: state => ({ spotlight: [hand('construct')(state), hexAt(site(state)), $('#resource-grid')], ghost: clickHex ? null : { from: hand('construct')(state), to: hexAt(site(state)) }, callouts: [{ el: hexAt(site(state)), label: `+2 ${name} every round` }, { el: $('#resource-grid'), label: 'Costs 1 Matter, 1 Energy, 1 Data', side: 'left' }] }),
+        anchor: state => clickHex ? scanButton(/^Build(?: \/ commission)?$/)() || hexAt(site(state)) : hand('construct')(state), marks: state => [hexAt(site(state))],
         done: state => built(state) || choosing() },
       { id: `harvester-build${suffix}`, title: 'Build a Harvester', rule: 'building',
         fallback: state => !built(state) && !choosing(),
@@ -256,6 +232,54 @@
         show: () => ({ callouts: [{ el: build(), label: 'This one' }] }),
         anchor: build, done: built },
     ];
+  }
+
+  function commission(id, type, name) {
+    const button = scanButton(new RegExp(name));
+    const done = state => unitCount(state, type) > 0;
+    return {
+      id, title: `Commission a ${name}`, rule: 'building', aimAt: yard,
+      needsEnsure: (state, port) => myOps(state) && (!yard(state) || !handHas(state, 'construct') || !port.canAfford(port.ships[type].cost)),
+      ensure: s => {
+        const suppliedYard = !yard(s.state);
+        if (suppliedYard) ensureShipyard(s);
+        ensureHand(s, ['construct']);
+        ensureResources(s, s.SHIP_STATS[type].cost);
+        return `Supplied: ${suppliedYard ? 'a Shipyard, ' : ''}a Construct and the price of a ${name}.`;
+      },
+      text: () => `Click the Shipyard hex and choose ${name} under Commission. This uses one Construct from your hand.`,
+      anchor: state => button() || scanButton(/^Build/)() || hexAt(yard(state)),
+      done,
+    };
+  }
+
+  function worldFlight(id, type, name, speed, toCenter = false) {
+    const position = state => unitsAt(state, type)[0];
+    const goal = state => {
+      const world = targetWorld(state);
+      return world ? (toCenter ? [world.center] : world.coords) : [];
+    };
+    const next = state => {
+      const from = position(state), destinations = goal(state);
+      if (!state.moveSource || !from || !destinations.length) return from;
+      const remaining = coord => Math.min(...destinations.map(at => distance(coord, at)));
+      return $$('.hex.target, .hex.cf-drop-target').map(el => el.dataset.coord)
+        .filter(coord => distance(from, coord) <= speed && remaining(coord) < remaining(from))
+        .sort((a, b) => remaining(a) - remaining(b) || a.localeCompare(b))[0];
+    };
+    return {
+      id, title: `Fly your ${name} to the next world`, rule: 'movement', movement: true, moves: type,
+      aimAt: next, orderCorner: '[data-order-card]',
+      needsEnsure: state => myOps(state) && !handHas(state, 'move') && allCards(me(state)).some(card => card.key === 'move' && card.starter && !me(state).inPlay.includes(card)),
+      ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card for your next flight.'; },
+      text: state => !handHas(state, 'move') && !state.moveSource
+        ? 'You’re out of Move cards. Choose Pass & buy, then finish buying to draw a fresh hand.'
+        : `Use one Move to fly your ${name} up to ${speed} ${speed === 1 ? 'hex' : 'hexes'} closer to ${targetWorld(state)?.name || 'the next world'}. Follow the ring and repeat until you arrive.`,
+      anchor: state => state.moveSource ? hexAt(next(state)) : hand('move')(state) || globalThis.galacticReachGuide.turnButton(),
+      show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(position(state)) } }),
+      marks: state => state.moveSource ? [hexAt(next(state))] : [],
+      done: state => !state.pendingMove && (!goal(state).length || goal(state).includes(position(state))),
+    };
   }
 
   const LESSONS = [
@@ -271,41 +295,41 @@
         text: state => `Welcome to Heirs Ad Astra! Your goal is to reach ${state.victoryTarget || 30} Prestige points. You’ll face three opponents.` },
       { id: 'track', title: 'The score track', rule: 'shared-board', info: true,
         text: () => 'Your starting Colony already gives you 3 Prestige. Each Colony you hold is worth 3, each relic you excavate earns 2, and each decisive Fleet victory earns 1. Some cards also grant Prestige. If anyone reaches the goal at round end, the highest score wins.',
-        show: () => ({ spotlight: [$('#prestige-track')], callouts: [{ el: $('[data-score-player="0"]'), label: 'You: 3★', side: 'right' }, { el: $('.prestige-track-goal'), label: 'The goal', side: 'bottom' }] }),
-        anchor: () => $('[data-score-player="0"]') },
+        show: () => ({ spotlight: [$('#prestige-track')] }) },
       { id: 'round-overview', title: 'How a round works', rule: 'round', info: true,
         text: () => 'Each round has two phases where you make decisions: Operations (the action phase) and Buy. In Operations, players take turns playing cards. Your first hand has three Construct cards and two Move cards. We’ll practice both.',
         show: () => ({ spotlight: [$('#hand-row')] }), anchor: () => $('#hand-row') },
       { id: 'action-turns', title: 'Two ways to take a turn', rule: 'operations-actions', info: true,
-        text: () => 'For a Move turn, play one Move card to move your units. For a normal turn, play as many non-movement cards as your cards and resources allow. Take as many Operations turns as you like. When you’re done, pass to start your Buy turn. We’ll come back to buying shortly.',
+        text: () => 'For a Move turn, play one Move card to move your units. For a normal turn, play as many non-movement cards as your cards and resources allow. Take as many Operations turns as you like. The other players still in Operations take their turns between yours. When you’re done, pass to start your Buy turn. We’ll come back to buying shortly.',
         anchor: () => globalThis.galacticReachGuide.turnButton() },
       { id: 'build-overview', title: 'What you can build', rule: 'building', info: true,
         text: () => 'Build fixed Colonies, Harvesters, and Shipyards. Move Settlers, Archaeologists, and Fleets. Excavate relics with Archaeologists. We’ll practice each of these.',
         show: () => ({ spotlight: [$('#map-legend-corner')] }),
         anchor: () => $('#map-legend-corner') },
-      { id: 'first-question', title: 'Pay for what you build', rule: 'resources', info: true, speaker: 'player',
-        text: () => 'Building costs resources. We have four kinds: Matter, Energy, Life, and Data. Where do I see how much of each we have?',
+      { id: 'first-question', title: 'Pay for what you build', rule: 'resources', info: true,
+        text: () => 'Building costs resources. The tracker shows all four: Matter, Energy, Life, and Data.',
         show: () => ({ spotlight: [$('#resource-grid')] }), anchor: () => $('#resource-grid') },
       { id: 'mat', title: 'Your mat', rule: 'player-mat', info: true,
-        text: () => dials() ? 'Each resource dial shows your stock, your production next round, and the most you can store. Filled hexes are stock. Outlined hexes show production, and the gold hex marks the limit.' : 'Each resource column shows your stock, your production next round, and the most you can store. Filled circles are stock, rings show production, and dim slots lie past your limit.',
-        show: state => ({ spotlight: [$('#resource-grid'), hexAt(colony(state))], callouts: [{ el: matPart('matter', MAT_PART.now) || matRow('matter'), label: 'Now: the Matter you hold' }, { el: matPart('matter', MAT_PART.rate) || matRow('matter'), label: 'Rate: Matter made each round' }, { el: matPart('matter', MAT_PART.limit), label: 'Limit: 4 at most' }, { el: hexAt(colony(state)), label: 'Your Colony makes that +1' }] }),
-        anchor: () => $('#resource-grid') },
+        text: () => dials()
+          ? 'Read each dial clockwise from the top. Filled hexes are what you have now. Colored outlines show what you’ll gain next round. Faint hexes show empty storage. The last storage hex marks your limit. An X marks production you’ll lose because the dial is full. For example, two filled Matter hexes and one outlined hex mean you have 2 Matter and expect 1 more.'
+          : 'Each column tracks one resource. Filled circles are what you have now. Colored rings show what you’ll gain next round. Empty slots show the space left and dim slots are beyond your limit. Anything you gain past your limit is lost.',
+        show: () => ({ spotlight: [$('#resource-grid')] }) },
     ] },
     { id: 'resources', title: 'Resources', steps: [
       conversionStep('first-construct', 'move', 'energy',
-        'Convert a starter to get resources right away. Hover over the marked Move card, then drag it onto your resource tracker for 1 Energy. On a phone, tap the card and choose Convert.'),
+        'Convert a starter card to get resources right away. Only level I starter cards can be converted this way. Hover over the marked Move card, then drag it onto your resource tracker for 1 Energy. On a phone, tap the card and choose Convert.'),
       conversionStep('convert-second-move', 'move', 'energy',
         'Hover over your second Move card and click Convert in its upper-left corner for 1 more Energy.'),
       conversionStep('convert-construct', 'construct', 'matter',
         'Hover over the marked Construct and convert it for 1 Matter. Keep your other two Constructs to build.', lastHand('construct')),
     ] },
     { id: 'orders', title: 'Orders', steps: [
-      { id: 'home', title: 'Produce more resources', rule: 'resources', info: true, speaker: 'player',
-        text: () => 'Conversions give us resources once. A Harvester gives us 2 of its hex’s resource every round. We don’t produce Data yet, so I’ll build on Data first, then Life.',
+      { id: 'home', title: 'Produce more resources', rule: 'resources', info: true,
+        text: () => 'At the start of each round, a Colony or Shipyard produces 1 of its hex’s resource. A Harvester produces 2. You don’t produce Data yet, so build on Data first, then Life.',
         show: state => ({ spotlight: homeHexes(state), callouts: [{ el: hexAt(colony(state)), label: 'Your Colony makes Matter' }] }),
         anchor: state => hexAt(colony(state)) },
       ...harvesterSteps('data', 'Data'),
-      ...harvesterSteps('biomass', 'Life', '-life'),
+      ...harvesterSteps('biomass', 'Life', '-life', true),
     ] },
     { id: 'round', title: 'The round', steps: [
       { id: 'convert-rest', title: 'Convert first', rule: 'resources',
@@ -315,6 +339,11 @@
         anchor: (state, port) => nextConvert(state, port).corner,
         // Done when nothing convertible is left, or when converting would only waste resources at their limit.
         done: (state, base, port) => !worthConverting(state, port).length },
+      { id: 'opening-buy', title: 'Your first Buy phase', rule: 'round', buy: true, info: true,
+        text: state => me(state).hand.length
+          ? 'You’ve built both Harvesters. You can pass to Buy whenever you’re done with Operations.'
+          : 'You’ve played or converted every card in your hand. The game switches you from Operations to Buy automatically when you run out of cards.',
+        show: () => ({ spotlight: [$('.phase-stepper')] }) },
       { id: 'first-archives', title: 'Buy Living Archives', rule: 'buy', buy: true,
         prepare: s => {
           const { market, marketDecks } = s.state;
@@ -341,14 +370,14 @@
         show: state => !myBuy(state) ? { spotlight: [$('#hand-row'), globalThis.galacticReachGuide.turnButton()], callouts: [{ el: $('#hand-row'), label: 'Left in hand = discarded at round end' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Ends your turns this round', side: 'left' }] }
           : { callouts: [...(me(state).hand.length ? [] : [{ el: autoPassNotice(), label: 'Passed for you: no cards left', side: autoPassNotice()?.closest('#game-log') ? 'right' : undefined }]), { el: $('#market-row'), label: 'The market: buy cards here', side: 'left' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] },
         anchor: () => globalThis.galacticReachGuide.turnButton(), start: state => ({ round: state.round }), done: (state, base) => state.round > base.round },
-      { id: 'deck', title: 'A new round', rule: 'cleanup-draw', info: true, speaker: 'player', wait: state => !myOps(state),
-        text: () => 'A fresh hand. Last round’s cards went to discard, and we kept our resources. Can we build ships now?',
+      { id: 'deck', title: 'A new round', rule: 'cleanup-draw', info: true, wait: state => !myOps(state),
+        text: () => 'A new round gives you a fresh hand and production from your buildings. Last round’s cards went to discard, and you kept your stored resources.',
         show: state => ({ spotlight: [$('#hand-row'), $('#deck-button'), $('#discard-button'), $('#resource-grid')], callouts: [{ el: $('#hand-row'), label: 'New hand of 5' }, { el: $('#deck-button'), label: 'Cards left to draw' }, { el: $('#discard-button'), label: 'Last round’s cards', side: 'left' }, ...(harvester(state) ? [{ el: matStock('data'), label: '+2 Data from the Harvester', side: 'left' }] : [])] }),
         anchor: () => $('#deck-button') },
     ] },
     { id: 'units', title: 'Ships', steps: [
       { id: 'shipyard-aim', title: 'Build a Shipyard', rule: 'building', orderCorner: '[data-order-card]', aimAt: state => shipyardSite(state), marks: state => [hexAt(shipyardSite(state))],
-        prepare: s => { ensureHand(s, ['construct', 'construct', 'construct', 'move', 'move'], true); ensureResources(s, { matter: 3, energy: 3, biomass: 2, data: 3 }); return 'Supplied: resources for a Shipyard, a Settler and an Archaeologist.'; },
+        prepare: s => { ensureHand(s, ['construct', 'construct', 'construct', 'move', 'move'], true); ensureResources(s, { matter: 4, energy: 4, data: 1 }); return 'Supplied: resources for a Shipyard and a Fleet.'; },
         ensure: s => { if (yard(s.state)) return false; ensureHand(s, ['construct']); ensureResources(s, s.STRUCTURES.starbase.cost); return 'Supplied: the cards and resources for a Shipyard.'; },
         needsEnsure: (state, port) => !yard(state) && (!handHas(state, 'construct') || !port.canAfford(port.structures.starbase.cost)),
         text: () => 'Hover over Construct (tap on a phone) and choose Use order. Then click the ringed hex for your Shipyard.',
@@ -360,63 +389,32 @@
         text: () => 'Choose Build Shipyard.',
         show: () => ({ callouts: [{ el: scanButton(/Shipyard/)(), label: 'This one' }] }),
         anchor: scanButton(/Shipyard/), done: state => Boolean(yard(state)) },
-      { id: 'settler', title: 'Commission a Settler', rule: 'building',
-        prepare: s => { if (yard(s.state)) return null; ensureShipyard(s); return 'Supplied: a Shipyard next to your Colony.'; },
-        ensure: s => { ensureHand(s, ['construct']); ensureResources(s, s.SHIP_STATS.settler.cost); return 'Supplied: a Construct card and the price of a Settler.'; },
-        needsEnsure: (state, port) => myOps(state) && (!handHas(state, 'construct') || !port.canAfford(port.ships.settler.cost)),
-        text: () => 'Click the Shipyard hex, then choose Settler under Commission. The table uses a Construct from your hand.',
-        show: state => ({ callouts: [{ el: scanButton(/Settler/)() || hexAt(yard(state)), label: scanOpen() ? 'This one' : 'Your Shipyard' }] }),
-        anchor: state => scanButton(/Settler/)() || scanButton(/Construct/)() || hexAt(yard(state)), aimAt: state => yard(state), done: state => unitCount(state, 'settler') > 0 },
-      ...[1, 2].map(number => ({
-        id: `settler-flight-${number}`, title: number === 1 ? 'Send your Settler' : 'Move one hex closer',
-        rule: 'movement', movement: true, moves: 'settler',
-        aimAt: state => {
-          const from = unitsAt(state, 'settler')[0], goal = targetWorld(state)?.center;
-          if (!state.moveSource || !from || !goal) return from;
-          return $$('.hex.target, .hex.cf-drop-target').map(el => el.dataset.coord)
-            .filter(coord => distance(from, coord) === 1 && distance(coord, goal) < distance(from, goal))
-            .sort()[0];
-        },
-        text: () => 'Hover over Move (tap on a phone). Choose Use order, select your Settler, then fly one hex toward the neutral world.',
-        orderCorner: '[data-order-card]', anchor: hand('move'),
-        start: state => ({ from: unitsAt(state, 'settler')[0] }),
-        done: (state, base) => !state.pendingMove && unitsAt(state, 'settler')[0] !== base.from,
-        needsEnsure: state => myOps(state) && !handHas(state, 'move'),
-        ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card for your Settler.'; },
-      })),
-      { id: 'explorer', title: 'Commission an Archaeologist', rule: 'building', aimAt: state => yard(state),
-        ensure: s => { ensureHand(s, ['construct']); ensureResources(s, { energy: 1, data: 2 }); return 'Supplied: a Construct card and the price of an Archaeologist.'; },
-        needsEnsure: state => myOps(state) && (!handHas(state, 'construct') || !(me(state).resources.energy >= 1 && me(state).resources.data >= 2)),
-        text: () => 'Use your remaining Construct at the Shipyard to commission an Archaeologist. It can locate and excavate relics.',
-        show: state => ({ ghost: scanOpen() ? null : { from: hand('construct')(state), to: hexAt(yard(state)) }, callouts: [{ el: scanButton(/Archaeologist/)() || $('#discard-button'), label: scanOpen() ? 'This one' : 'Colonize card: drawn later', side: 'left' }] }),
-        anchor: state => scanButton(/Archaeologist/)() || hand('construct')(state), done: state => unitCount(state, 'explorer') > 0 },
+      commission('fleet', 'fleet', 'Fleet'),
+      { id: 'fleet-briefing', title: 'One ship, one route', rule: 'movement', info: true,
+        text: () => 'Take your Fleet to the next world, one Move at a time. In a regular game you can build and move other ships on different turns. For this exercise, focus on the Fleet and convert spare starters for resources.',
+        show: state => ({ spotlight: [hexAt(unitsAt(state, 'fleet')[0])] }) },
+      worldFlight('fleet-flight', 'fleet', 'Fleet', 2),
+      { id: 'fleet-convert', title: 'Convert the spare starters', rule: 'resources',
+        text: () => 'Your Fleet has reached the next world. Convert your remaining starters to stock up for later rounds.',
+        anchor: (state, port) => nextConvert(state, port).el,
+        done: (state, base, port) => !worthConverting(state, port).length },
     ] },
-    { id: 'movement', title: 'Movement', steps: [
-      { id: 'move-split', title: 'Split a move', rule: 'split-moves', movement: true, aimAt: state => state.moveSource ? null : yard(state),
-        prepare: s => { const fleet = unitCount(s.state, 'fleet') === 0; ensureUnits(s, { settler: 1, explorer: 1, fleet: 1 }); const at = yard(s.state), from = unitsAt(s.state, 'settler')[0]; if (from !== at) relocate(s, 'settler', from, at); return fleet || from !== at ? 'Staged: a Fleet and a Settler share the Shipyard for split-move practice.' : null; },
-        ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card.'; },
-        needsEnsure: state => myOps(state) && !handHas(state, 'move'),
-        start: state => ({ fleets: unitsAt(state, 'fleet').join('|') }),
-        text: () => 'Drag a Move card onto your Shipyard. Untick the slow Settler, then fly the Fleet 2 hexes.',
-        show: state => ({ ghost: state.moveSource || scanOpen() ? null : { from: hand('move')(state), to: hexAt(yard(state)) }, callouts: [{ el: $('#sector-popover [data-move-unit="settler"]')?.closest('label') || hexAt(yard(state)), label: scanOpen() ? 'Untick: Settlers move 1' : 'Fleet + Settler here' }] }),
-        anchor: state => scanOpen() && $('#sector-popover [data-move-unit="settler"]')?.checked ? $('#sector-popover [data-move-unit="settler"]').closest('label') : hand('move')(state),
-        done: (state, base) => unitsAt(state, 'fleet').join('|') !== base.fleets && !state.pendingMove },
+    { id: 'movement', title: 'Archaeologists', steps: [
+      commission('explorer', 'explorer', 'Archaeologist'),
       { id: 'move-explorer', title: 'Archaeologists fly alone', rule: 'movement', movement: true, aimAt: state => state.moveSource ? null : unitsAt(state, 'explorer')[0], moves: 'explorer',
-        // A Move dropped on a hex shared with a Settler or Fleet chooses those, not the Archaeologist
-        // (rules #split-moves): they step aside first, so the Move dropped here flies the Archaeologist.
-        prepare: s => standAlone(s, 'explorer'),
         ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card.'; },
         needsEnsure: state => myOps(state) && !handHas(state, 'move'),
         start: state => ({ explorers: unitsAt(state, 'explorer').join('|') }),
-        text: () => 'Drag your other Move card onto the Archaeologist. Archaeologists fly 3 hexes on their own.',
+        text: () => 'Drag a Move card onto the Archaeologist. Archaeologists travel separately and can fly up to 3 hexes.',
         show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist' }] }),
         anchor: hand('move'), done: (state, base) => unitsAt(state, 'explorer').join('|') !== base.explorers },
     ] },
     { id: 'relics', title: 'Relics', steps: [
+      commission('relic-archaeologist', 'explorer', 'Archaeologist'),
       { id: 'probe', title: 'Probe for a relic', rule: 'movement', orderCorner: '[data-order-mode="probe"]', aimAt: state => unitsAt(state, 'explorer')[0], wait: state => !myOps(state),
         // The Probe / Excavate card stays in play until the round ends, so this round's hand is only it
         // and a Move: reaching the ◈ empties the hand, the round moves on, and nothing is thrown away.
-        prepare: s => { ensureUnits(s, { explorer: 1 }); ensureOwned(s, 'probe'); return onlyHand(s, ['probe', 'move']) ? 'Staged: this round’s hand is your Probe / Excavate card and a Move; your other cards went back on your deck.' : null; },
+        prepare: s => { ensureOwned(s, 'probe'); return onlyHand(s, ['probe', 'move']) ? 'Staged: this round’s hand is your Probe / Excavate card and a Move; your other cards went back on your deck.' : null; },
         ensure: s => { ensureOwned(s, 'probe'); ensureHand(s, ['probe']); return 'Supplied: your Probe / Excavate card.'; },
         needsEnsure: state => myOps(state) && !handHas(state, 'probe') && !me(state).inPlay.some(c => c.key === 'probe'),
         text: () => 'Drag the Probe / Excavate card onto your Archaeologist and choose Probe: it finds the nearest hidden relic.',
@@ -444,23 +442,8 @@
         anchor: () => $('[data-excavate-relic]:not([disabled])') || $('#relic-row'), done: state => me(state).relicsExcavated > 0 },
     ] },
     { id: 'colonies', title: 'Colonies', steps: [
-      { id: 'settler-center', title: 'Reach a world', rule: 'orders', movement: true, aimAt: state => state.moveSource ? targetWorld(state)?.center : unitsAt(state, 'settler')[0],
-        prepare: s => {
-          ensureUnits(s, { settler: 1 });
-          const world = targetWorld(s.state); if (!world) return null;
-          const home = colony(s.state);
-          const edge = world.coords.filter(c => c !== world.center).sort((a, b) => distance(a, home) - distance(b, home))[0];
-          const from = unitsAt(s.state, 'settler')[0];
-          if (from && from !== edge) relocate(s, 'settler', from, edge);
-          ensureOwned(s, 'colonize'); ensureHand(s, ['move', 'colonize']); ensureResources(s, { biomass: s.COLONY_LIFE_COST });
-          return `Fast-forward: your Settler reached ${world.name} (usually a few rounds).`;
-        },
-        ensure: s => { ensureHand(s, ['move']); return 'Supplied: a Move card.'; },
-        needsEnsure: state => myOps(state) && !handHas(state, 'move'),
-        text: state => `Move your Settler 1 hex onto the ringed center of ${targetWorld(state)?.name || 'the world'}.`,
-        show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'settler')[0]) }, callouts: [{ el: hexAt(targetWorld(state)?.center), label: 'World center' }] }),
-        anchor: state => (myOps(state) ? hand('move')(state) : null) || hexAt(targetWorld(state)?.center),
-        done: state => { const w = targetWorld(state); return !w || unitsAt(state, 'settler').includes(w.center); } },
+      commission('settler', 'settler', 'Settler'),
+      worldFlight('settler-center', 'settler', 'Settler', 1, true),
       { id: 'colonize', title: 'Found a Colony', rule: 'orders', aimAt: state => targetWorld(state)?.center,
         ensure: s => { ensureOwned(s, 'colonize'); ensureHand(s, ['colonize']); ensureResources(s, { biomass: s.COLONY_LIFE_COST }); return `Supplied: a Colonize card and ${s.COLONY_LIFE_COST} Life.`; },
         needsEnsure: (state, port) => myOps(state) && (!handHas(state, 'colonize') || me(state).resources.biomass < port.colonyCost),
@@ -515,11 +498,11 @@
         text: () => 'Remove a card for good: choose the Trash pile.',
         show: () => ({ callouts: [{ el: $('[data-trash-pile]:not([disabled])') || $('#open-trash'), label: '3 of one resource per card' }] }),
         anchor: () => $('[data-trash-pile]:not([disabled])') || $('#open-trash'), done: (state, base) => allCards(me(state)).length < base.cards },
-      { id: 'finish-buy', buy: true, title: 'Finish Buy', rule: 'round', speaker: 'player',
+      { id: 'finish-buy', buy: true, title: 'Finish Buy', rule: 'round',
         start: state => ({ round: state.round }),
         // The card is gone and the Trash window is still open: its Done closes it.
         dialogs: { '#trash-dialog': { text: 'Card removed. Choose Done to close this window.', anchor: () => $('#close-trash') } },
-        text: () => 'Our purchases are in discard. I’ll choose Finish Buy so we can draw a new hand for the next round.',
+        text: () => 'Your purchases are in discard. Choose Finish Buy to draw a new hand for the next round.',
         show: () => ({ callouts: [{ el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] }),
         anchor: () => globalThis.galacticReachGuide.turnButton(), done: (state, base) => state.round > base.round },
     ] },
@@ -535,9 +518,9 @@
         anchor: hand('capacityModule'), done: state => (me(state).storage || []).length > 0 },
     ] },
     { id: 'combat', title: 'Combat', steps: [
+      commission('combat-fleet', 'fleet', 'Fleet'),
       { id: 'attack', title: 'Attack', rule: 'combat', movement: true, aimAt: state => state.moveSource ? unitsAt(state, 'explorer', 1)[0] : unitsAt(state, 'fleet')[0], wait: state => !myOps(state) && !state.pendingCombat,
         prepare: s => {
-          ensureUnits(s, { fleet: 1 });
           const from = unitsAt(s.state, 'fleet')[0];
           const reach = s.reachableFrom(from, 0, 2, false, { fleet: 1, settler: 0, explorer: 0 }).filter(c => distance(c, from) === 2 && !s.state.fleets[c] && !s.state.planets[c]?.upgrade && !s.state.planets[c]?.hasColony);
           const at = reach[0];
@@ -598,6 +581,10 @@
     if (progress.stepId === 'convert-move') progress.stepId = 'first-construct';
     // The Pass step is now part of Finish Buy (an empty hand passes by itself).
     if (progress.stepId === 'pass') progress.stepId = 'buy-empty';
+    if (['settler-flight-1', 'settler-flight-2', 'move-split'].includes(progress.stepId)) {
+      progress.stepId = 'fleet';
+      progress.base = null;
+    }
     if (!progress.stepId) return;
     const index = progress.stepId === 'finished' ? STEPS.length : STEPS.findIndex(s => s.id === progress.stepId);
     if (index >= 0 && index !== progress.step) { progress.step = index; progress.view = index; progress.base = null; }
@@ -649,7 +636,7 @@
     advance();
     const finished = progress.step >= STEPS.length && progress.view >= STEPS.length;
     if (finished) return {
-      id: 'finished', eyebrow: 'Tutorial complete', title: 'Ready for launch', speaker: 'player',
+      id: 'finished', eyebrow: 'Tutorial complete', title: 'Ready for launch',
       text: 'I can take it from here, Sen. Next time the rivals will be making moves of their own.',
       rule: 'start', anchor: null,
       buttons: [{ action: 'play', label: guestGame() ? 'Back to your game' : 'Play a real game', primary: true }, { action: 'restart', label: 'Replay tutorial' }, { action: 'back', label: 'Back' }]
@@ -660,7 +647,7 @@
     const stray = !reviewing && !step.dialog && !Object.keys(step.dialogs || {}).some(modalOpen)
       && $$('dialog[open]').find(d => d.matches(':modal') && d.id);
     if (stray) return {
-      id: `${step.id}-stray`, speaker: 'guide', eyebrow: `Lesson ${step.lessonIndex + 1} of ${LESSONS.length} · ${step.lesson.title}`, title: titleOf(step, state),
+      id: `${step.id}-stray`, eyebrow: `Lesson ${step.lessonIndex + 1} of ${LESSONS.length} · ${step.lesson.title}`, title: titleOf(step, state),
       text: `Close this window (Close, Done or Escape) to continue: ${typeof step.text === 'function' ? step.text(state, port) : step.text}`,
       rule: step.rule, inDialog: `#${stray.id}`, anchor: null,
       buttons: [{ action: 'back', label: 'Back', disabled: progress.view === 0 }, { action: 'exit', label: 'Exit tutorial', quiet: true },
@@ -676,7 +663,7 @@
     if (reviewing) {
       const modal = $$('dialog[open]').find(d => d.matches(':modal') && d.id);
       return {
-        id: step.id, step: `${progress.step}:${progress.view}`, speaker: step.speaker, eyebrow, title: titleOf(step, state), rule: step.rule,
+        id: step.id, step: `${progress.step}:${progress.view}`, eyebrow, title: titleOf(step, state), rule: step.rule,
         text: typeof step.text === 'function' ? step.text(state, port) : step.text,
         aside: 'Looking back at a step you have done: nothing to do here.',
         inDialog: modal ? `#${modal.id}` : null, anchor: null, hold: true,
@@ -731,7 +718,7 @@
       }
     }
     return {
-      id: step.id, step: `${progress.step}:${progress.view}`, speaker: step.speaker, eyebrow, title: titleOf(step, state), text, rule: endTurn ? 'round' : step.rule, aside: !reviewing && !openDialog ? note : '',
+      id: step.id, step: `${progress.step}:${progress.view}`, eyebrow, title: titleOf(step, state), text, rule: endTurn ? 'round' : step.rule, aside: !reviewing && !openDialog ? note : '',
       orderCorner: step.orderCorner,
       bringIntoView: !reviewing,
       inDialog: openDialog || step.dialog || null, anchor, show: openDialog || step.dialog || endTurn ? null : (() => { try { return step.show?.(state, port) || null; } catch { return null; } })(), avoid: [hexAt(step.aimAt?.(state, port))], marks: (() => { try { return (win ? win.marks?.(state, port) : step.marks?.(state, port)) || []; } catch { return []; } })(),

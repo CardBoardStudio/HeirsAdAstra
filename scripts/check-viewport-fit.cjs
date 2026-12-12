@@ -986,24 +986,21 @@ async function runCase(browser, origin, testCase, viewport) {
   // A phone can tap through both portraits. The first cued card stays in the fan, its lit
   // corner converts it, and the step's mat row, hand and note stay clear of each other.
   if (testCase.cueTap) {
-    for (const [id, speaker] of [['briefing', 'guide'], ['track', 'guide'], ['round-overview', 'guide'], ['action-turns', 'guide'], ['build-overview', 'guide'], ['first-question', 'player'], ['mat', 'guide']]) {
+    for (const id of ['briefing', 'track', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
       const opening = await browser.evaluate(`(() => {
         const note = document.querySelector('#gr-coach:popover-open');
-        const image = note?.querySelector('.gr-coach-speaker img');
         const next = note?.querySelector('[data-coach="next"]');
         const edge = note?.getBoundingClientRect();
         const button = next?.getBoundingClientRect();
         const hit = button && document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
         return {
           id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
-          speaker: note?.dataset.speaker,
-          portrait: Boolean(image?.complete && image.naturalWidth),
           fits: Boolean(edge && edge.left >= 0 && edge.top >= 0 && edge.right <= innerWidth && edge.bottom <= innerHeight),
           next: Boolean(next?.contains(hit)),
         };
       })()`);
-      if (opening.id !== id || opening.speaker !== speaker || !opening.portrait || !opening.fits || !opening.next)
-        return [`the ${speaker} briefing does not fit with its portrait and Next: ${JSON.stringify(opening)}`];
+      if (opening.id !== id || !opening.fits || !opening.next)
+        return [`the briefing does not fit with Next: ${JSON.stringify(opening)}`];
       const next = await centre('#gr-coach [data-coach="next"]');
       await mouse('mousePressed', next.x, next.y); await mouse('mouseReleased', next.x, next.y);
       await browser.evaluate('new Promise(r => setTimeout(r, 500))');
