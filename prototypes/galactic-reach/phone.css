@@ -333,7 +333,13 @@
   :root .gr-coach[data-speaker]:not(.in-dialog) > .gr-coach-rule { grid-row: 1; align-self: center; }
   :root .gr-coach[data-speaker]:not(.in-dialog) .gr-coach-eyebrow { display: none; }
   :root .gr-coach[data-speaker]:not(.in-dialog) .gr-coach-title { font-size: 15px; }
-  :root .gr-coach[data-speaker]:not(.in-dialog):has([data-coach="next"]) { max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 64px); }
+  :root .gr-coach[data-speaker]:not(.in-dialog):has([data-coach="next"]) {
+    max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 64px);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  :root .gr-coach[data-speaker]:not(.in-dialog):has([data-coach="next"]) .gr-coach-text { grid-row: 2; min-height: 0; overflow-y: auto; }
+  :root .gr-coach[data-speaker]:not(.in-dialog):has([data-coach="next"]) .gr-coach-aside { grid-row: 3; }
+  :root .gr-coach[data-speaker]:not(.in-dialog):has([data-coach="next"]) .gr-coach-actions { grid-row: 4; }
 }
 
 /* ---- The resource card (styles.css; Willem's UI) held sideways: the four faces in one line along
