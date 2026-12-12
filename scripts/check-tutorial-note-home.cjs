@@ -131,10 +131,10 @@ async function main() {
       for (const index of [1, 2, 4]) { await pointAt(`#hand-row > .game-card:nth-child(${index})`); await pause(300); }
       await hold(`${name} after pointing at other cards`, 600, first.note);
       await press('back');
-      await wait(`galacticReachTutorial.progress().view < galacticReachTutorial.progress().step && document.querySelector('#gr-coach [data-coach=next]')`, `${name}: reviewing with Back`);
-      checkHome(await evaluate(LOOK), `${name} reviewing`, width);
+      await wait(`galacticReachTutorial.progress().stepId === 'mat' && document.querySelector('#gr-coach [data-coach=next]')`, `${name}: rewound to the mat`);
+      checkHome(await evaluate(LOOK), `${name} rewound`, width);
       await press('next');
-      await wait(`galacticReachTutorial.progress().view === galacticReachTutorial.progress().step && !document.querySelector('#gr-coach [data-coach=next]')`, `${name}: back at the current step`);
+      await wait(`galacticReachTutorial.progress().stepId === 'first-construct' && !document.querySelector('#gr-coach [data-coach=next]')`, `${name}: at the first conversion again`);
       checkHome(await evaluate(LOOK), `${name} resumed`, width);
       // Every later lesson's opening note is at the same home.
       for (let lesson = 0; lesson < 10; lesson++) {
