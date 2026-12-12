@@ -1,37 +1,47 @@
-# Tutorial brief: your first expedition
+# Max's tutorial and on-table guidance
 
-Status: **planned, not implemented**. First review the canonical rules and decide the [known 6.11 discrepancies](implementation-notes.md). This PR establishes that foundation; tutorial implementation follows once the rules are ready.
+Max’s tutorial runs against the rules version declared in `prototypes/galactic-reach/tutorial.js`. Players can find it in the rulebook under [Max’s tutorial](../../prototypes/galactic-reach/rulebook.html#learn-to-play) and [Guidance](../../prototypes/galactic-reach/rulebook.html#guidance) sections.
 
-## The experience
+## Two layers
 
-Give a new commander a small, friendly expedition with a clear destination. Let them discover one decision at a time, see its consequence on the real board, and celebrate progress with short mission messages. Keep explanations beside the action, offer a hint when needed, and let players skip or replay any lesson.
+**Guidance** runs in every solo and shared game unless the player switches it off (Guidance in the game menu; stored in `localStorage` `galactic-reach-guide-v1`). On each of your turns it shows one note about one element: the card to use, the lit hex, the affordable supply card, or Pass & buy / Finish Buy. That element gets a cyan ring, a gentle bounce (a still glow for reduced motion) and an arrow; a destination the note names (the Data hex, the nearest free world) gets a dashed ring. Notes call cards cards ("Construct card") and say what to do this turn: cards left in hand are discarded at Cleanup, only resources carry over. The opening it suggests is a Data Harvester, then a Shipyard. The first time a mechanic matters (first Operations turn, Buy turn, Shipyard, Colonize or Probe card, located relic, full resource, Capacity Module, battle, half the Prestige goal), it explains that rule once, with a rulebook link, and remembers that it did. It reads the table through `guidePort()` in `app.js`: the same questions the hand, Sector Scan and market ask (`availableContextOrders`, `canAfford`, `purchaseCost`, …). It never changes the game.
 
-| Mission | Player does | Rulebook source | Completion evidence |
+**Max's tutorial** (`index.html?tutorial=1`) opens from the game menu beside **New game**. It uses a fixed deal with three scripted rivals that build on their home worlds during Operations. The tutorial speaks directly to the player in a panel at the top center of the desktop table. The briefing starts at the 30 Prestige goal and highlights all seven hexes around each of the four starting Colonies before covering Operations turns, the building and unit legend, and the resource tracker. The fixed hand contains three Constructs and two Moves, with another Move in discard. The player converts both Moves to Energy and one Construct to Matter, then uses the other Constructs for Harvesters on Data and Life. Progress resumes by step ID. Each step names its anchor element, its rulebook section and either a predicate on the game state or `info: true`. A step that teaches an action advances only when the player's own action has made its predicate true (alternative solutions count, for example dragging the card instead of pressing its order). The tutorial allows only the current gameplay action, including its hand, map and Sector Scan equivalents. Its note has no Next and no button that finds, selects or does the action: the lit card or control, on the table or in its window, is the way on. A reading step (the score track, your home world, the new round, how to win) asks for no click on the table and goes on with **Next**.
+
+**Show, don't tell.** A tutorial hand-card step starts with only that card glowing and gently growing; the other cards do not run the turn glow. The lit card is always the one the player acts on next. As a step starts, the walkthrough brings what it lights into view. The speech bubble, pointer, and board cues appear before the learner inspects the card. Hover or keyboard focus brings the card controls into use. Reduced motion keeps a steady cue. Each step's text is one or two short sentences. The rest is shown on the real table by the stage layer in `guide.js`: a spotlight dims everything but the parts the step is about, callout labels name all those parts at once (on the resource card, a dial's last filled hex, last outlined hex and gold limit hex, or the dial itself when it shows none; on Max's mat, its Now row, Rate row and limit pip; the Colony hex that produces), and a ghost card glides along a dashed path from the marked card to where it should be dropped. Hexes are ringed with their own hexagonal ring. With reduced motion the ghost, pulses and bounce stop; the dashed path, rings and labels stay. Own-game guidance uses the same callouts, labelled one at a time, and ghost drag, without the spotlight.
+
+## Lessons
+
+| Lesson | The player does | Rulebook | Advances when |
 | --- | --- | --- | --- |
-| Power up | Compare a card's resource and order uses, then try individual and batch conversion | `#resources`, `#orders` | Resource and discard changes; full-card storage limit, cards left in hand, and discarding stored resources to make room |
-| First flight | Select a Scout, choose a Move card from its popup, and reveal a world | `#movement` | Legal movement and shared world reveal |
-| A place to call home | Reserve Biomass and found a Colony | `#orders`, `#building` | Cost paid, Scout consumed, ownership and Prestige updated |
-| Build an engine | Build a structure and observe next-round production | `#building`, `#round` | Production and storage demonstrated, including overflow |
-| Make a deal | Exchange four of one resource at the bank, compare player trading, then pass | `#trade`, `#round` | The bank’s fixed 4:1 payment and lack of Culture; player settlement, Culture gain, and passing directly into the learner’s Buy turn |
-| Make the deck yours | Buy a card, upgrade a starter, and trash multiple eligible discarded cards at 1 Data each | `#buy` | Discard destination, costs, Technology gain; Finish Buy resumes remaining factions |
-| Choose your future | Choose a round-end resource directive | `#politics` | Primary and secondary resource benefits distributed |
-| Beyond the frontier | Optional Researcher/relic and combat practice | `#building`, `#combat`, `#cards` | Real engine outcome with an explanation |
-| Your next goal | Inspect scoring and play a staged final round | `#victory` | Victory checked only after the directive |
+| First expedition | Reads the 30 Prestige goal, score breakdown, Operations and Buy overview, building legend and resource tracker and bank trade | `#victory`, `#round`, `#building`, `#player-mat` | Next |
+| Resources | Drags a Move to the tracker, uses the second Move's Convert button, and converts a Construct | `#player-mat`, `#resources` | Each conversion resolves |
+| Orders | Uses Construct on Data, then on Life. Each Harvester produces 2 of its hex's resource each round | `#orders`, `#building` | A Harvester exists on each resource type |
+| The round | Converts the rest of the hand, one lit card corner at a time; the empty hand passes by itself (the note says so and lights the table's notice of it), so the player buys Living Archives and finishes Buy, then reads the new round (new hand, deck, discard and production labelled): unused cards were discarded, resources carried over | `#round`, `#buy`, `#cleanup-draw`, `#deck-inspection` | Nothing left worth converting; the round advanced; Next |
+| Ships | Builds a Shipyard and commissions a Settler at that Shipyard | `#building` | The Settler exists |
+| Colonies | Uses Living Archives to draw more Moves, flies three times, then fast-forwards to the center and draws Colonize at cleanup | `#orders` | A real draw supplies Colonize, and founding the Colony trashes it |
+| Archaeologists | Commissions an Archaeologist and moves it on its own | `#building`, `#movement` | The Archaeologist moves |
+| Relics | Plays Living Archives to draw Probe / Excavate, probes, flies to the ◈ and excavates | `#movement`, `#excavation`, `#alien-relics` | A relic is located, reached, then excavated |
+| Your Buy turn | Passes; buys a market card; upgrades a starter; buys a Capacity Module and finishes Buy | `#buy`, `#market-tiers`, `#capacity-module` | Each purchase or upgrade is seen; the round advanced |
+| Capacity | Opens the market to see Ascendancy Codex, then plays the Capacity Module with all 4 points assigned to Data. Uses supplied resources to buy the Codex through the real market | `#market-tiers`, `#storage-allocation`, `#buy` | The Storage pile holds the module and the Codex joins discard |
+| Combat | Commissions two Fleets, attacks one rival Fleet, and chooses and commits tactics | `#combat`, `#combat-tactics` | The battle report is closed; the report shows whether the attack earned Prestige |
+| Winning | Reads their score and the goal on the score track | `#victory`, `#victory-target` | Next |
 
-## Implementation boundaries
+## Staged positions
 
-- Pin the tutorial scenario to a declared rules version. Use deterministic setup/fixtures and the real legal-action and resolution APIs; do not implement simplified duplicate game rules. Explain any staged starting position.
-- Give tutorial progress its own storage namespace and isolated state. Never reset, migrate, or overwrite a guest save or saved table to start a lesson. Reset/replay affects the lesson only.
-- Each step stores its canonical section anchor and version. When a PR changes a taught rule, update that step and its behavior test in the same PR. Fail clearly if a scenario's rules version is unsupported.
-- Advance from observed game state after the learner's action, not from clicking Next. Accept alternative legal solutions when they meet the objective. Let players retry safely.
-- Keep keyboard access, visible focus, reduced-motion support, readable mobile layouts, and screen-reader announcements. Do not rely on color, animation, hover, or timed responses to teach a rule.
+Real play would take many rounds to reach some lessons, so the walkthrough stages them through `guidePort().stage`, which exists only in tutorial mode. Each staging step is said in the coach mark and the game log ("Tutorial supply: …", "Tutorial fast-forward: …"):
 
-## Ready-to-ship evidence
+The practice deck prioritizes Colonize in the next round after commissioning the Settler and keeps Probe / Excavate for the Living Archives exercise. Cards are awarded to discard by normal construction and enter the hand only via the engine's draws and reshuffles in these lessons.
 
-The approved rulebook and tutorial agree on every demonstrated result. A new player can complete the core path without prior game knowledge; an experienced player can skip it. Test retry, reload, skip, alternative valid actions, and return to the existing game without save changes. Review the tutorial alongside the exact same version's rulebook on its Render PR preview before adoption.
+- At a lesson's start: a named hand, resources for practice, or a Shipyard if the player skipped its construction lesson. The tutorial announces the Settler fast-forward before advancing it to the center. Combat positions one rival Fleet within reach after both friendly Fleets are commissioned. The player commissions and moves their own ships.
+- During a step, once per turn and only when the step cannot otherwise be completed: one missing card or the resources the step needs.
 
-In 9.14, teach the three unit speeds (Settler 1, Frigate 2, Explorer 3), the Colony-and-Settler opening without a Shipyard, and construction of the first Shipyard. Influence tracks and policy voting are absent. Keep the explicit Trade Consortium resource choices in the trade step.
+Staging edits the tutorial's own saved state only. The tutorial saves under `galactic-reach-tutorial-*` keys (the `TUTORIAL` save namespace in `app.js`) and its progress under `galactic-reach-tutorial-progress-v1`, so starting, replaying, skipping or leaving it never reads or writes a guest save. Progress names the current step. The practice save keeps the deterministic random generator and engine serials together with the board, so the same actions continue the same way through reload or Undo. The presentation omits elapsed turn-time measurements to keep the practice state repeatable. A save from another rules version starts at the briefing. Choosing **Max's tutorial** resumes a lesson left in progress or deals a new expedition after completion. **Restart tutorial** clears the practice keys and deals the same opening. If another tab clears the progress, the open practice game reloads.
 
-In 10.15, use Fleet in place of Frigate. Teach the permanent +5 capacity purchase from the resource panel and direct relic recovery with Construct; omit Gates, Dreadnoughts, and Research Stations.
+## Controls
 
-For 11.16, teach the Colony-only opening and early 4:1 bank use for Data. Commission a Settler/Colonize or Explorer/Probe at a Shipyard, then establish a Research Station for an immediate alien-card draw. Replace the 10.15 recovery/exchange step with the new alien deck.
+Every note has Back and a quieter Exit tutorial, with Skip lesson as a small link. A reading step, or a step being reviewed, also has Next (primary); a step that waits for an action has no primary button. Back restores the game and tutorial progress from the earlier step’s checkpoint (sessions started before this feature can review steps that have no checkpoint), Skip lesson stages the next lesson's position, Exit returns to the normal game, and the menu's Restart tutorial deals the practice game again. Inside a battle or a choice window, the note sits at the top of that window. If another window is open, the note says to close it first.
+
+## Keeping it true
+
+When a PR changes a rule a lesson teaches, update that lesson’s dialogue, staging and predicate in `tutorial.js`, and the matching guidance note in `guide.js`, in the same PR. The release script updates the tutorial’s rules version during a rules-changing cut. Run the walkthrough end to end: `chrome-devtools-axi open 'http://127.0.0.1:PORT/galactic-reach/?tutorial=1'`, then `chrome-devtools-axi run < scripts/tutorial-walkthrough.axi.js`. It completes every step with real pointer input and fails on a step that does not advance.

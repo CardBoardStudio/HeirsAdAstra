@@ -57,7 +57,7 @@ for (const seat of [0, 1]) {
   assert(!h.s.players[seat].hand.some(c => c.id === 'probe'));
   assert.equal(h.s.fleets[g.source][seat].explorer, 1);
   assert.deepEqual(plain(h.s.players[seat].resources), resources);
-  assert.equal(h.s.activePlayer, (seat+1)%4); assert.equal(h.calls(), calls);
+  assert.equal(h.s.activePlayer, seat);assert.equal(h.s.operationsTurn.used,1); assert.equal(h.calls(), calls);
   for (const other of others) {
     assert.deepEqual(plain(h.a.privateState(other.id).planets), other.planets);
     assert.deepEqual(plain(h.a.privateState(other.id).clusters), other.clusters);

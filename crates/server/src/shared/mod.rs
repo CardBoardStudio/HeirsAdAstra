@@ -1,4 +1,4 @@
-//! Shared multi-human Galactic Reach tables.
+//! Shared multi-human Heirs Ad Astra tables.
 //!
 //! The server is authoritative. A table is its event log (`log::TableLog`): seat
 //! actions plus the hidden-information authority's shuffles, so the live position
@@ -8,14 +8,19 @@
 //! AI rivals are server-driven seats in the same log.
 pub mod authority;
 pub mod channel;
+mod clock;
 pub mod dev;
 pub mod log;
 
 use crate::*;
 use authority::HiddenInfoAuthority;
+use axum::extract::Query;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use channel::{Channel, Engine};
-use galactic_reach::{BuiltinAgent, GalacticReach, SHARED_STEP, Strategy};
+use clock::{TurnClock, now_ms};
+#[cfg(test)]
+use galactic_reach::Strategy;
+use galactic_reach::{BrowserProfile, GalacticReach, SHARED_STEP};
 use game_core::{GameAdapter, PlayerAgent};
 use log::{Event, NewEvent, Seat, Table, TableLog};
 use rusqlite::Connection;
@@ -163,17 +168,20 @@ struct Live {
     head: u64,
     agents: HashMap<usize, Box<dyn PlayerAgent<GalacticReach>>>,
     played: Vec<Played>,
+    turn_clock: TurnClock,
 }
 impl Live {
-    /// Undo (rulebook #shared-tables): only the seat to move, only within its
-    /// current turn, and never back past an action that revealed hidden information.
+    /// Find the seat's Undo window according to the table's pinned rules.
     fn undo_window(&self, seat: usize) -> Result<UndoWindow, String> {
         if self.table.status == "finished" {
             return Err("The game is over.".into());
         }
         if matches!(
             self.table.rules.split('+').next().unwrap_or_default(),
-            "galactic-reach/36.41" | "galactic-reach/37.42" | "galactic-reach/38.43"
+            "galactic-reach/36.41"
+                | "galactic-reach/37.42"
+                | "galactic-reach/38.43"
+                | "galactic-reach/39.44"
         ) {
             if !self.table.seats[seat].human() {
                 return Err("Only human players can undo.".into());
@@ -348,7 +356,7 @@ fn fold(
         ),
         None => None,
     };
-    let engine = match engine {
+    let mut engine = match engine {
         Engine::Builtin => {
             GalacticReach::shared_on(&table.rules, &seats, table.victory_target, resume, shuffle)?
         }
@@ -361,6 +369,26 @@ fn fold(
             shuffle,
         )?,
     };
+    engine.set_browser_profiles(std::array::from_fn(|seat| {
+        table.seats[seat]
+            .policy
+            .as_deref()
+            .and_then(BrowserProfile::parse)
+    }))?;
+    // Timing is log metadata. It survives Undo and never changes pinned rules,
+    // hidden information, deterministic engine snapshots or the random stream.
+    let recorded_clock = events
+        .iter()
+        .rev()
+        .find_map(|event| {
+            serde_json::from_value::<TurnClock>(event.public["turnClock"].clone()).ok()
+        })
+        .or_else(|| {
+            from.and_then(|(_, saved)| serde_json::from_value(saved["turnClock"].clone()).ok())
+        });
+    let timing_recorded = recorded_clock.is_some();
+    let turn_clock =
+        recorded_clock.unwrap_or_else(|| TurnClock::new(engine.active_seat(), now_ms()));
     let mut live = Live {
         table: table.clone(),
         engine,
@@ -368,6 +396,7 @@ fn fold(
         head,
         agents: HashMap::new(),
         played: vec![],
+        turn_clock,
     };
     for event in events
         .iter()
@@ -389,12 +418,16 @@ fn fold(
     if !live.feed.borrow().logged.is_empty() {
         return Err("The table log has shuffles the game never used.".into());
     }
+    if !timing_recorded {
+        live.turn_clock = TurnClock::new(live.engine.active_seat(), now_ms());
+    }
     Ok(live)
 }
 
 /// The current rival for a seat's stored policy. A table keeps the policy it was
 /// dealt with, but its moves are in the log, so a newer version of the same
 /// profile (`gr-economy/25` to `/26`) takes over its future decisions.
+#[cfg(test)]
 fn rival(policy: &str) -> Option<Strategy> {
     Strategy::parse(policy).or_else(|| {
         [
@@ -437,6 +470,9 @@ struct Tables {
     log: Arc<dyn TableLog>,
     authority: Arc<dyn HiddenInfoAuthority>,
     channel: Arc<Channel>,
+    /// Tests only: rival seeds come from this instead of OS randomness.
+    #[cfg(test)]
+    seed: Option<[u8; 32]>,
 }
 impl Tables {
     fn live(&mut self, id: &str) -> Result<&mut Live, Refusal> {
@@ -475,6 +511,16 @@ impl Tables {
         let outcome = (|| {
             let live = self.live.get_mut(id).ok_or(Refusal::NotFound)?;
             events.extend(live.take_fresh().map_err(broken)?);
+            live.turn_clock.advance(live.engine.active_seat(), now_ms());
+            // Keep a reused shuffle's public commitment byte-for-byte intact.
+            // Normal timing belongs to the decision; a fresh deal has only shuffles.
+            let clock_event = events
+                .iter()
+                .rposition(|event| event.kind == "action")
+                .or(events.len().checked_sub(1));
+            if let Some(index) = clock_event {
+                events[index].public["turnClock"] = json!(live.turn_clock);
+            }
             let finished = live.engine.scores().is_some() && live.table.status != "finished";
             let first = live.head + 1;
             let mut head = self
@@ -516,7 +562,7 @@ impl Tables {
             self.log.save_snapshot(
                 id,
                 live.head,
-                &json!({"engine": engine, "shuffles": shuffles}),
+                &json!({"engine": engine, "shuffles": shuffles, "turnClock":live.turn_clock}),
             )
         });
         if let Err(e) = saved {
@@ -547,20 +593,37 @@ impl Tables {
         self.live.insert(id.clone(), live);
         self.commit(&id, vec![])
     }
-    fn view(&mut self, id: &str, account: &str) -> Result<Value, Refusal> {
+    /// The private view of the account's own seat, or with `watch` another
+    /// person's seat at the same table, read-only (rulebook #view-as). Only an
+    /// account holding a seat here sees anything; the seat it watches must be a
+    /// person's. Acting and Undo still go to the account's own seat (`act`).
+    fn view(&mut self, id: &str, account: &str, watch: Option<usize>) -> Result<Value, Refusal> {
         let authority = self.authority.clone();
         let channel = self.channel.clone();
         let ai_error = self.ai_errors.get(id).cloned();
         let live = self.live(id)?;
-        let seat = live.seat_of(account).ok_or(Refusal::NotFound)?;
+        let own = live.seat_of(account).ok_or(Refusal::NotFound)?;
+        let seat = match watch {
+            None => own,
+            Some(seat) if live.table.seats.get(seat).is_some_and(Seat::human) => seat,
+            Some(_) => {
+                return Err(Refusal::Bad(
+                    "Choose another player at this table to watch.".into(),
+                ));
+            }
+        };
+        let watching = (seat != own)
+            .then(|| json!({"seat": seat, "name": live.table.seats[seat].name, "viewer": own}));
         let active = live.engine.active_seat();
-        let state = authority.private_view(&live.engine, seat).map_err(broken)?;
+        let mut state = authority.private_view(&live.engine, seat).map_err(broken)?;
+        state["turnClock"] = live.turn_clock.view(now_ms());
         let hints = if active == Some(seat) {
             live.engine.hints(seat).map_err(broken)?
         } else {
             json!({})
         };
         let undo = match live.undo_window(seat) {
+            _ if watching.is_some() => json!({"available": false, "reason": "Read only."}),
             Ok(w) => json!({"available": true, "actions": w.actions, "stop": w.stop}),
             Err(reason) => json!({"available": false, "reason": reason}),
         };
@@ -568,11 +631,26 @@ impl Tables {
             "id": live.table.id, "name": live.table.name, "rules_version": live.table.rules,
             "client_path": channel.client_path(&live.table.rules),
             "authority": live.table.authority, "status": live.table.status, "seq": live.head,
-            "seat": seat, "active": active,
-            "seats": live.table.seats.iter().map(|s| json!({"seat":s.seat,"name":s.name,"human":s.human(),"you":s.seat==seat})).collect::<Vec<_>>(),
-            "state": state, "hints": hints, "undo": undo,
+            "seat": seat, "active": active, "watching": watching,
+            "seats": live.table.seats.iter().map(|s| json!({"seat":s.seat,"name":s.name,"human":s.human(),"you":s.seat==own})).collect::<Vec<_>>(),
+            "state": state, "hints": hints, "undo": undo, "committed_only":live.table.committed_only,
             "ai_error": ai_error,
         }))
+    }
+    fn public_view(&mut self, id: &str) -> Result<Value, Refusal> {
+        let authority = self.authority.clone();
+        let channel = self.channel.clone();
+        let live = self.live(id)?;
+        let mut state = authority.public_view(&live.engine).map_err(broken)?;
+        if state.is_null() {
+            return Err(Refusal::Conflict(
+                "This older table has no public-board view. Start a fresh table.".into(),
+            ));
+        }
+        state["turnClock"] = live.turn_clock.view(now_ms());
+        Ok(json!({"id":id,"role":"board","name":live.table.name,
+            "rules_version":live.table.rules,"client_path":channel.client_path(&live.table.rules),
+            "status":live.table.status,"seq":live.head,"state":state,"committed_only":live.table.committed_only}))
     }
     fn act(
         &mut self,
@@ -654,7 +732,8 @@ impl Tables {
             ));
         }
         let window = live.undo_window(seat).map_err(Refusal::Conflict)?;
-        let event = NewEvent {
+        let current_clock = live.turn_clock.clone();
+        let mut event = NewEvent {
             kind: "undo",
             seat: Some(seat),
             public: json!({"to": window.to, "actions": window.actions}),
@@ -685,11 +764,16 @@ impl Tables {
                     .into(),
             )
         })?;
+        let mut rolled_back = rolled_back;
+        rolled_back.turn_clock = current_clock;
+        rolled_back
+            .turn_clock
+            .advance(rolled_back.engine.active_seat(), now_ms());
+        event.public["turnClock"] = json!(rolled_back.turn_clock);
         let head = self
             .log
             .append(id, seq, &[event])
             .map_err(Refusal::Conflict)?;
-        let mut rolled_back = rolled_back;
         rolled_back.head = head;
         self.live.insert(id.into(), rolled_back);
         self.save_snapshot(id);
@@ -697,6 +781,8 @@ impl Tables {
     }
     /// Plays one decision for an AI seat. Returns whether an AI seat acts next.
     fn step_ai(&mut self, id: &str) -> Result<bool, Refusal> {
+        #[cfg(test)]
+        let fixture = self.seed;
         let live = self.live(id)?;
         let Some(seat) = live.engine.active_seat() else {
             return Ok(false);
@@ -709,18 +795,19 @@ impl Tables {
             std::collections::hash_map::Entry::Vacant(slot) => {
                 let mut seed = [0u8; 32];
                 rand::rngs::OsRng.fill_bytes(&mut seed);
+                #[cfg(test)]
+                if let Some(fixture) = fixture {
+                    seed = fixture;
+                    seed[31] ^= seat as u8;
+                }
                 // The exact policy the table was dealt with (archived agents
-                // included), else the current version of the same profile.
-                let agent = galactic_reach::agent(&policy, seed)
-                    .or_else(|_| {
-                        rival(&policy)
-                            .map(|s| {
-                                Box::new(BuiltinAgent::new(s, seed))
-                                    as Box<dyn PlayerAgent<GalacticReach>>
-                            })
-                            .ok_or_else(|| format!("Unknown AI policy {policy}."))
-                    })
-                    .map_err(broken)?;
+                // included); never substitute a current policy for an unknown recorded ID.
+                let agent = if BrowserProfile::parse(&policy).is_some() {
+                    galactic_reach::agent(&policy, seed)
+                } else {
+                    galactic_reach::historical_agent(&policy, seed)
+                }
+                .map_err(broken)?;
                 slot.insert(agent)
             }
         };
@@ -797,8 +884,12 @@ pub struct Service {
     /// old process keeps serving a frozen copy of every table.)
     closing: tokio::sync::watch::Sender<bool>,
     ai_running: Mutex<HashSet<String>>,
+    board_focus: Mutex<HashMap<String, (std::time::Instant, u64, Value)>>,
     /// The rules this server deals and the engines it keeps (channel.rs).
     pub channel: Arc<Channel>,
+    /// Tests only: see [`Service::start_seeded`].
+    #[cfg(test)]
+    pub seed: Option<[u8; 32]>,
 }
 impl Service {
     /// A table service dealing the released rules (the stable channel).
@@ -809,6 +900,24 @@ impl Service {
         ai_pace: Duration,
     ) -> Arc<Self> {
         Self::start_on(log, authority, ai_pace, Arc::new(Channel::stable()))
+    }
+    /// Tests only: a table service whose shuffles, rival seeds and lobby seat
+    /// dealing all come from `seed`, so a shared game plays the same way on every
+    /// run, as the arena's `arena_seed` does for arena series.
+    #[cfg(test)]
+    pub fn start_seeded(log: Arc<dyn TableLog>, ai_pace: Duration, seed: [u8; 32]) -> Arc<Self> {
+        let mut service = Self::start(log, Arc::new(authority::SeededAuthority(seed)), ai_pace);
+        Arc::get_mut(&mut service)
+            .expect("a new service has one owner")
+            .seed = Some(seed);
+        // Jobs run in order, so every table sees the seed.
+        service
+            .jobs
+            .lock()
+            .unwrap()
+            .send(Box::new(move |t| t.seed = Some(seed)))
+            .expect("the table service is running");
+        service
     }
     pub fn start_on(
         log: Arc<dyn TableLog>,
@@ -828,6 +937,8 @@ impl Service {
                     log,
                     authority,
                     channel: tables_channel,
+                    #[cfg(test)]
+                    seed: None,
                 };
                 for job in rx {
                     job(&mut tables);
@@ -842,8 +953,40 @@ impl Service {
             ping_ms: (PING_EVERY.as_millis() as u64).into(),
             closing: tokio::sync::watch::channel(false).0,
             ai_running: Mutex::new(HashSet::new()),
+            board_focus: Mutex::new(HashMap::new()),
             channel,
+            #[cfg(test)]
+            seed: None,
         })
+    }
+    /// Bounded, short-lived presentation hints; never part of the game log/save.
+    pub fn suggest_sector(&self, id: &str, seq: u64, coord: &str) -> Result<(), Refusal> {
+        let mut focus = self.board_focus.lock().map_err(broken)?;
+        focus.retain(|_, (at, _, _)| at.elapsed() < Duration::from_secs(120));
+        if focus.len() >= 256 && !focus.contains_key(id) {
+            return Err(Refusal::Bad(
+                "Too many board suggestions; try again shortly.".into(),
+            ));
+        }
+        focus.insert(
+            id.into(),
+            (
+                std::time::Instant::now(),
+                seq,
+                json!({"coord":coord,"nonce":uuid::Uuid::new_v4().simple().to_string()}),
+            ),
+        );
+        drop(focus);
+        let _ = self.changes.send((id.into(), seq));
+        Ok(())
+    }
+    pub fn sector_suggestion(&self, id: &str, seq: u64) -> Option<Value> {
+        self.board_focus
+            .lock()
+            .ok()?
+            .get(id)
+            .filter(|(at, head, _)| *head == seq && at.elapsed() < Duration::from_secs(120))
+            .map(|(_, _, v)| v.clone())
     }
     /// Ends every live stream (server shutdown).
     pub fn close(&self) {
@@ -884,8 +1027,29 @@ impl Service {
         Ok(seq)
     }
     pub async fn view(self: &Arc<Self>, id: &str, account: &str) -> Result<Value, Refusal> {
+        self.view_as(id, account, None).await
+    }
+    /// The account's own view, or another person's seat it watches, read-only.
+    /// The caller checks `WATCH` first (`may_watch`).
+    pub async fn view_as(
+        self: &Arc<Self>,
+        id: &str,
+        account: &str,
+        watch: Option<usize>,
+    ) -> Result<Value, Refusal> {
         let (id, account) = (id.to_string(), account.to_string());
-        self.call(move |t| t.view(&id, &account)).await
+        self.call(move |t| t.view(&id, &account, watch)).await
+    }
+    /// Caller must authenticate a table-scoped board credential before using this.
+    pub async fn public_view(self: &Arc<Self>, id: &str) -> Result<Value, Refusal> {
+        let id = id.to_string();
+        self.call(move |t| t.public_view(&id)).await
+    }
+    pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<(String, u64)> {
+        self.changes.subscribe()
+    }
+    pub fn shutdown_subscription(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.closing.subscribe()
     }
     pub async fn act(
         self: &Arc<Self>,
@@ -1009,7 +1173,24 @@ pub fn status(db: &Connection, id: &str) -> ApiResult<Option<String>> {
 /// Seats people in join order, then AI rivals (test fixtures; Start uses [`random_seats`]).
 #[cfg(test)]
 pub fn seats(humans: &[(String, String)]) -> Vec<Seat> {
-    seats_at(humans, &[0, 1, 2, 3])
+    // Historical fixture tables may select an archived engine. They retain native IDs.
+    let mut seats = seats_at(humans, &[0, 1, 2, 3]);
+    for seat in &mut seats {
+        if let Some(policy) = &seat.policy {
+            let profile = policy
+                .trim_start_matches("gr-browser-")
+                .split('/')
+                .next()
+                .unwrap();
+            let profile = if profile == "military-focused" {
+                "military"
+            } else {
+                profile
+            };
+            seat.policy = Some(format!("gr-{profile}/29"));
+        }
+    }
+    seats
 }
 
 /// Seats a waiting room's people at random when the host starts (rulebook
@@ -1024,11 +1205,11 @@ pub fn random_seats(humans: &[(String, String)], rng: &mut impl rand::Rng) -> Ve
 
 /// `order[i]` is the seat of the `i`-th person who joined.
 fn seats_at(humans: &[(String, String)], order: &[usize; 4]) -> Vec<Seat> {
-    const RIVALS: [(&str, Strategy); 4] = [
-        ("Cyan Concord", Strategy::Military),
-        ("Ember Directorate", Strategy::Military),
-        ("Violet Assembly", Strategy::Economy),
-        ("Helios Compact", Strategy::Expansion),
+    const RIVALS: [(&str, BrowserProfile); 4] = [
+        ("Cyan Concord", BrowserProfile::MilitaryFocused),
+        ("Ember Directorate", BrowserProfile::MilitaryFocused),
+        ("Violet Assembly", BrowserProfile::Economy),
+        ("Helios Compact", BrowserProfile::Expansion),
     ];
     (0..4)
         .map(|seat| {
@@ -1055,6 +1236,61 @@ fn seats_at(humans: &[(String, String)], order: &[usize; 4]) -> Vec<Seat> {
         .collect()
 }
 
+/// Who may watch another person's screen at a shared table (rulebook #view-as):
+/// the one switch for it. The playtest lets everyone who holds a seat watch any
+/// other person's seat, read-only, hand included. `Administrators` would keep
+/// it to administrators; an opt-in would be another variant checked in `may_watch`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Watchers {
+    SeatedPlayers,
+    /// The setting that keeps watching to administrators; only tests use it today.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "set WATCH to it to restrict watching")
+    )]
+    Administrators,
+}
+pub const WATCH: Watchers = Watchers::SeatedPlayers;
+
+/// The permission check before watching. `viewer` is the signed-in account, or
+/// none for a paired tabletop device. Whether the viewer holds a seat at the
+/// table, and which seats can be watched, is the service's check (`view_as`).
+pub fn may_watch(app: &App, viewer: Option<&User>, policy: Watchers) -> ApiResult<()> {
+    let allowed = match policy {
+        Watchers::SeatedPlayers => true,
+        Watchers::Administrators => match viewer {
+            Some(u) if !u.development => {
+                invites::is_admin(&*app.store.0.lock().map_err(internal)?, &u.id)?
+            }
+            _ => false,
+        },
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Only an administrator can watch another player's screen.".into(),
+        ))
+    }
+}
+
+/// `?as=<seat>`: the seat to watch instead of your own.
+#[derive(Deserialize, Default)]
+pub struct Watch {
+    #[serde(rename = "as")]
+    pub seat: Option<usize>,
+}
+impl Watch {
+    /// The seat to watch, once the policy allows it.
+    pub fn checked(&self, app: &App, viewer: Option<&User>) -> ApiResult<Option<usize>> {
+        if self.seat.is_some() {
+            may_watch(app, viewer, WATCH)?;
+        }
+        Ok(self.seat)
+    }
+}
+
 /// Shared tables where the signed-in account holds a seat.
 pub async fn list(State(app): State<App>, headers: HeaderMap) -> ApiResult<Json<Value>> {
     let u = user(&app, &headers)?;
@@ -1069,9 +1305,11 @@ pub async fn view(
     State(app): State<App>,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(watch): Query<Watch>,
 ) -> ApiResult<Json<Value>> {
     let u = user(&app, &headers)?;
-    let view = app.shared.view(&id, &u.id).await?;
+    let watch = watch.checked(&app, Some(&u))?;
+    let view = app.shared.view_as(&id, &u.id, watch).await?;
     app.shared.kick(&id);
     Ok(Json(view))
 }
@@ -1134,12 +1372,14 @@ pub async fn stream(
     State(app): State<App>,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(watch): Query<Watch>,
 ) -> ApiResult<impl IntoResponse> {
     let u = user(&app, &headers)?;
+    let watch = watch.checked(&app, Some(&u))?;
     // Subscribe before reading the first view, so no change can fall in between.
     let changes = app.shared.changes.subscribe();
     let closing = app.shared.closing.subscribe();
-    let first = app.shared.view(&id, &u.id).await?;
+    let first = app.shared.view_as(&id, &u.id, watch).await?;
     app.shared.kick(&id);
     let seq = first["seq"].as_u64().unwrap_or_default();
     let ping = app.shared.ping_every();
@@ -1181,7 +1421,7 @@ pub async fn stream(
                         seq = seq.max(at);
                     }
                 }
-                let view = app.shared.view(&id, &account).await.ok()?;
+                let view = app.shared.view_as(&id, &account, watch).await.ok()?;
                 seq = view["seq"].as_u64().unwrap_or(seq);
                 SseEvent::default().event("view").data(view.to_string())
             } else {

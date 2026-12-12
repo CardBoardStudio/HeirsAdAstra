@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {safeUrl, issueBody, issueLink, normalize} = require('../prototypes/galactic-reach/playtest-notes.js');
-const context = {game: 'Galactic Reach', rules: '10.15', round: '3', phase: 'Buy', active: 'You', url: 'http://127.0.0.1:3110/?table=private&invite=secret#token'};
+const context = {game: 'Heirs Ad Astra', rules: '10.15', round: '3', phase: 'Buy', active: 'You', url: 'http://127.0.0.1:3110/?table=private&invite=secret#token'};
 assert.equal(safeUrl(context.url), 'http://127.0.0.1:3110/');
 assert.equal(safeUrl('javascript:alert(1)'), '');
 assert.equal(safeUrl('https://person:password@example.com/game?session=secret'), 'https://example.com/game');
@@ -32,3 +32,37 @@ const engine = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reac
 const html = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/index.html'), 'utf8');
 const expectedRules = engine.match(/const SAVE_FORMAT_VERSION = (\d+);/)[1] + '.' + engine.match(/const RULES_REVISION = (\d+);/)[1];
 assert(html.includes('data-rules="' + expectedRules + '"'), 'Annotation context must report the actual rules version');
+
+// Report an issue (report-issue.js, rulebook #report-issue): what the report says about the page.
+{
+  const report = require('../prototypes/galactic-reach/report-issue.js');
+  assert.equal(report.pagePath('https://heirsadastra.app/galactic-reach/?shared=abc&as=1&nido_address=G1&delegation=secret#invite/x'), '/galactic-reach/?shared=abc&as=1');
+  assert.equal(report.pagePath('http://127.0.0.1:3417/galactic-reach/'), '/galactic-reach/');
+  assert.equal(report.pagePath('not a url'), '');
+  assert.equal(report.rulesVersion({view: {rules_version: 'galactic-reach/38.43'}, state: {version: 39, rulesRevision: 44}}), 'galactic-reach/38.43', 'a shared table names its own rules');
+  assert.equal(report.rulesVersion({channel: {rules: 'galactic-reach/39.44+dev.3'}, state: {version: 39, rulesRevision: 44}}), 'galactic-reach/39.44+dev.3', 'a dev page names its revision');
+  assert.equal(report.rulesVersion({state: {version: 39, rulesRevision: 44}}), 'galactic-reach/39.44');
+  assert.equal(report.rulesVersion({badge: '39.44 · playtest'}), 'galactic-reach/39.44');
+  assert.equal(report.roundOf({round: 7}, '3'), 7);
+  assert.equal(report.roundOf(null, ' 3 '), 3);
+  assert.equal(report.roundOf(null, ''), null);
+  assert.equal(report.dataUrlBytes('data:image/jpeg;base64,' + Buffer.from('hello world').toString('base64')), 11);
+  assert.equal(report.dataUrlBytes('data:image/png;base64,' + Buffer.from('hi').toString('base64')), 2);
+  const save = {kind: 'game in this browser', save: {state: {round: 2}, turnHistory: {}, gameHistory: {events: ['x'.repeat(2000)]}}};
+  assert.equal(report.fitState(save, 10_000), save, 'a state under the limit is sent whole');
+  const trimmed = report.fitState(save, 1000);
+  assert.equal(trimmed.save.gameHistory, null);
+  assert.equal(trimmed.omitted, 'gameHistory');
+  assert.deepEqual(trimmed.save.state, {round: 2});
+  const bare = report.fitState({kind: 'shared table', table: 't', view: {state: {round: 4, log: 'x'.repeat(500)}, hints: 'y'.repeat(2000)}}, 1000);
+  assert.deepEqual(bare.position.round, 4);
+  assert.equal(bare.omitted, 'everything but the position');
+  assert.match(report.fitState({kind: 'k', save: {state: {log: 'x'.repeat(5000)}}}, 1000).omitted, /over 1000 bytes/);
+  assert.deepEqual(report.LIMITS, {image: 2 * 1024 * 1024, state: 4 * 1024 * 1024, note: 2000});
+  const server = fs.readFileSync(path.join(__dirname, '../crates/server/src/issue_reports.rs'), 'utf8');
+  assert(server.includes('pub const IMAGE_LIMIT: usize = 2 * 1024 * 1024;') && server.includes('pub const STATE_LIMIT: usize = 4 * 1024 * 1024;') && server.includes('pub const NOTE_LIMIT: usize = 2000;'), 'The page and the server agree on the limits');
+  assert(html.includes('src="/galactic-reach/report-issue.js'), 'The game page loads Report an issue');
+  const reporter = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/report-issue.js'), 'utf8');
+  assert(!/https?:\/\//.test(reporter.replace(/\/\*[\s\S]*?\*\//g, '')), 'Report an issue fetches nothing from another site');
+  console.log('Report an issue: page path without private parameters, rules version, round, image size, the state trimmed to the limit, and the page and server limits agree.');
+}

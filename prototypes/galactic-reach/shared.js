@@ -1,8 +1,17 @@
 // Shared tables (?shared=<id>): the server's table service owns the game. This
 // page shows the signed-in seat's private view, sends that seat's commands, and
-// follows every other seat live over server-sent events.
+// follows every other seat live over server-sent events. With &as=<seat> it shows
+// another person's seat instead, read-only (rulebook #view-as): it sends nothing,
+// and the server would act only for the viewer's own seat anyway.
 (() => {
-  const id = new URLSearchParams(location.search).get('shared');
+  const params = new URLSearchParams(location.search), tabletop = params.has('tabletop');
+  const id = params.get(tabletop ? 'tabletop' : 'shared');
+  const watchSeat = /^[0-9]$/.test(params.get('as') || '') ? Number(params.get('as')) : null;
+  const endpoint = suffix => tabletop ? `/api/tabletop/${id}/${suffix || 'seat'}` : `/api/shared/${id}${suffix ? '/' + suffix : ''}`;
+  // The views this page follows: its own seat's, or the watched seat's.
+  const viewing = suffix => endpoint(suffix) + (watchSeat === null ? '' : `?as=${watchSeat}`);
+  // The page for a seat at this table: your own (null) or another person's, read-only.
+  const seatPage = seat => `${location.pathname}?${tabletop ? 'tabletop' : 'shared'}=${id}${seat === null ? '' : `&as=${seat}`}`;
   if (id === null) return;
   globalThis.drawingBoardTableBoot = true;
   document.addEventListener('DOMContentLoaded', async () => {
@@ -14,11 +23,26 @@
     bar.setAttribute('aria-label', 'Shared table');
     bar.innerHTML = '<a class="button button-ghost" href="/?game=galactic-reach#tables">← Your tables</a><strong id="saved-table-name">Opening shared table…</strong><span id="table-rules" class="rules-badge"></span><ol class="shared-seats" id="shared-seats" aria-label="Seats"></ol><span id="table-sync" role="status" aria-live="polite">Connecting…</span><span id="shared-undo-note" class="shared-undo-note" hidden></span>';
     shell.before(bar);
+    const boardButton = document.createElement('button');
+    boardButton.className = 'button button-ghost'; boardButton.textContent = 'Pair public board';
+    const boardLink = document.createElement('a'); boardLink.hidden = true; boardLink.target = '_blank'; boardLink.rel = 'noopener'; boardLink.textContent = 'Open public board';
+    const revokeBoard = document.createElement('button'); revokeBoard.className = 'button button-ghost'; revokeBoard.textContent = 'Revoke board links';
+    // The host's board tools act for your own table, so a page viewing another seat leaves them out.
+    if (!tabletop && watchSeat === null) bar.append(boardButton, boardLink, revokeBoard);
+    boardButton.addEventListener('click', async () => {
+      try { const result = await api(`/api/tabletop/${id}/board-grant`, {}); boardLink.href = result.url; boardLink.hidden = false;
+        status.textContent = 'Open this link on the tablet, or copy it there. It pairs one public board.';
+      } catch (error) { status.textContent = error.message; }
+    });
+    revokeBoard.addEventListener('click', async () => {
+      try { await api(`/api/tabletop/${id}/board-revoke`, {}); boardLink.hidden = true; boardLink.removeAttribute('href'); status.textContent = 'Public board access revoked.'; }
+      catch (error) { status.textContent = error.message; }
+    });
     const status = bar.querySelector('#table-sync');
     const seatList = bar.querySelector('#shared-seats');
     const undoNote = bar.querySelector('#shared-undo-note');
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    let current = null, game = null, busy = false, stream = null;
+    let current = null, game = null, controls = null, busy = false, stream = null;
     async function api(path, body) {
       const response = await fetch(path, {method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
         headers: body === undefined ? {} : {'Content-Type': 'application/json', 'x-drawing-board': '1'},
@@ -28,13 +52,20 @@
       return data;
     }
     function describe(view) {
-      const active = view.active;
-      seatList.innerHTML = view.seats.map(seat => `<li class="${seat.seat === active ? 'acting' : ''}${seat.you ? ' you' : ''}" style="--player:${['#55d9f4','#ff9f6e','#a58cff','#f2cf66'][seat.seat]}">${esc(seat.name)}<small>${seat.you ? 'you' : seat.human ? 'player' : 'AI rival'}${seat.seat === active ? ' · to move' : ''}</small></li>`).join('');
+      const active = view.active, watched = view.watching;
+      seatList.innerHTML = view.seats.map(seat => `<li class="${seat.seat === active ? 'acting' : ''}${seat.you ? ' you' : ''}${seat.seat === watched?.seat ? ' watched' : ''}" style="--player:${['#55d9f4','#ff9f6e','#a58cff','#f2cf66'][seat.seat]}">${esc(seat.name)}<small>${seat.you ? 'you' : seat.human ? 'player' : 'AI rival'}${seat.seat === watched?.seat ? ' · viewing' : ''}${seat.seat === active ? ' · to move' : ''}</small></li>`).join('');
+      watchers.update(view);
+      if (watched) {
+        status.textContent = view.status === 'finished' ? 'Game over.' : active === watched.seat ? `${watched.name} to move.` : `Waiting for ${view.seats[active]?.name || 'the table'}…`;
+        document.title = `Viewing as ${watched.name} · ${view.name} · Heirs Ad Astra`;
+        undoNote.hidden = true;
+        return;
+      }
       const mine = active === view.seat;
       if (view.ai_error) status.textContent = `${view.ai_error} Reload to retry; if it persists, tell the host.`;
       else if (view.status === 'finished') status.textContent = 'Game over. Export game report now includes every hidden card.';
       else if (!busy) status.textContent = mine ? 'Your move.' : `Waiting for ${view.seats[active]?.name || 'the table'}…`;
-      document.title = `${mine && view.status !== 'finished' ? '● Your move · ' : ''}${view.name} · Galactic Reach`;
+      document.title = `${mine && view.status !== 'finished' ? '● Your move · ' : ''}${view.name} · Heirs Ad Astra`;
       // Say why Undo stops short of the start of the turn: a reveal is final.
       const undo = view.undo || {};
       const note = !mine ? '' : undo.available && undo.stop ? `Undo goes back only to just after ${undo.stop}.` : !undo.available && /^Undo stops/.test(undo.reason || '') ? undo.reason : '';
@@ -45,13 +76,16 @@
       current = view;
       describe(view);
       game?.sync(view);
+      controls?.update(view);
     }
-    async function refresh() { adopt(await api(`/api/shared/${id}`)); }
-    function act(intents) {
+    async function refresh() { adopt(await api(viewing(''))); }
+    function readOnly() { status.textContent = `Viewing as ${current?.watching?.name || 'another player'}: read only. Choose Back to your seat to play.`; return false; }
+    function send(intents) {
+      if (watchSeat !== null) return readOnly();
       if (busy || !current) { status.textContent = 'Still sending your last choice…'; return false; }
       busy = true;
       status.textContent = 'Sending…';
-      api(`/api/shared/${id}/act`, {seq: current.seq, actions: intents})
+      api(endpoint('act'), {seq: current.seq, actions: intents})
         .then(result => {
           busy = false;
           adopt(result.view);
@@ -65,17 +99,18 @@
       return true;
     }
     function undo() {
+      if (watchSeat !== null) return readOnly();
       if (busy || !current) return false;
       busy = true;
       status.textContent = 'Undoing…';
-      api(`/api/shared/${id}/undo`, {seq: current.seq})
+      api(endpoint('undo'), {seq: current.seq})
         .then(result => { busy = false; adopt(result.view); status.textContent = `Took back ${result.undone} choice${result.undone === 1 ? '' : 's'}.`; })
         .catch(async error => { busy = false; status.textContent = error.message; try { await refresh(); status.textContent = error.message; } catch { /* The live stream resyncs on reconnect. */ } });
       return true;
     }
     async function report() {
       try {
-        const data = await api(`/api/shared/${id}/report`);
+        const data = await api(endpoint('report'));
         const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
         const link = document.createElement('a'); link.href = url; link.download = `galactic-reach-shared-${id}.json`; link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -94,7 +129,7 @@
       status.textContent = message; shell.inert = true;
     }
     function resync() {
-      refresh().catch(error => { if (error.status === 409 || error.status === 404) halt(error.message); });
+      refresh().catch(error => { if (error.status === 409 || error.status === 404 || (tabletop && [401,403].includes(error.status))) halt(error.message); });
     }
     function reconnect(reason) {
       if (halted) return;
@@ -106,7 +141,7 @@
       if (halted) return;
       stream?.close();
       lastMessage = Date.now();
-      stream = new EventSource(`/api/shared/${id}/stream`);
+      stream = new EventSource(viewing(tabletop ? 'player-stream' : 'stream'));
       stream.addEventListener('view', event => {
         lastMessage = Date.now(); retry = 0;
         try { adopt(JSON.parse(event.data)); } catch { /* Ignore a malformed frame; the next one resyncs. */ }
@@ -132,28 +167,102 @@
       if (!stream || stream.readyState === EventSource.CLOSED || Date.now() - lastMessage > 15000) reconnect();
     });
     window.addEventListener('online', () => { resync(); reconnect(); });
-    const leave = () => { clearTimeout(retryTimer); stream?.close(); stream = null; location.assign('/?game=galactic-reach#tables'); };
+    // How this device is used (rulebook #phone-pairing), chosen when joining: "my hand"
+    // opens a phone on the hand, "the whole game" on the map. The game menu changes it.
+    const DEVICE = `heirs-device:${id}`;
+    let deviceView = 'game';
+    try { deviceView = localStorage.getItem(DEVICE) === 'hand' ? 'hand' : 'game'; } catch { /* the whole game */ }
+    const deviceButton = document.createElement('button');
+    deviceButton.type = 'button'; deviceButton.className = 'button button-ghost'; deviceButton.id = 'device-view-button';
+    function useDevice(view, save) {
+      deviceView = view; document.body.dataset.deviceView = view;
+      deviceButton.textContent = view === 'hand' ? 'This device: my hand' : 'This device: the whole game';
+      deviceButton.title = `Switch to ${view === 'hand' ? 'the whole game' : 'my hand'}`;
+      if (save) try { localStorage.setItem(DEVICE, view); } catch { /* applies to this page */ }
+      const drawers = document.querySelector('.phone-drawers'), open = document.body.dataset.drawer || '';
+      if (!drawers || getComputedStyle(drawers).display === 'none') return;
+      if (view === 'hand' && open !== 'hand') drawers.querySelector('[data-drawer="hand"]')?.click();
+      if (view === 'game' && open) drawers.querySelector(`[data-drawer="${open}"]`)?.click();
+    }
+    deviceButton.addEventListener('click', () => useDevice(deviceView === 'hand' ? 'game' : 'hand', true));
+    document.querySelector('.header-actions')?.prepend(deviceButton);
+    // Viewing another person's screen (rulebook #view-as): the menu's entry opens a list of the
+    // other people at the table; on their screen, a banner names them and leads back.
+    const watchers = (() => {
+      const entry = document.createElement('button');
+      entry.type = 'button'; entry.className = 'button button-ghost'; entry.id = 'view-as-button'; entry.hidden = true;
+      entry.setAttribute('aria-haspopup', 'dialog');
+      entry.textContent = watchSeat === null ? 'View a player’s screen' : 'Back to your seat';
+      deviceButton.after(entry);
+      const picker = document.createElement('dialog');
+      picker.className = 'view-as-dialog'; picker.setAttribute('aria-labelledby', 'view-as-title');
+      picker.innerHTML = '<div class="view-as-heading"><h2 id="view-as-title">View a player’s screen</h2><button type="button" class="button button-ghost" data-close>Cancel</button></div><p>See another player’s screen as they see it now, their hand included. It is read only: you cannot play, convert or end a turn for them.</p><ul class="view-as-seats"></ul>';
+      picker.querySelector('[data-close]').addEventListener('click', () => picker.close());
+      document.body.append(picker);
+      // In the table's bar on a desktop or tablet; a fixed strip at the top of a sideways phone.
+      const banner = document.createElement('div');
+      banner.className = 'view-as-banner'; banner.setAttribute('role', 'status'); banner.hidden = true;
+      const named = document.createElement('strong'), note = document.createElement('span'), back = document.createElement('a');
+      note.textContent = 'read only';
+      back.className = 'button button-primary'; back.textContent = 'Back to your seat'; back.href = seatPage(null);
+      banner.append(named, note, back);
+      bar.append(banner);
+      entry.addEventListener('click', () => {
+        if (watchSeat !== null) { location.assign(seatPage(null)); return; }
+        const list = picker.querySelector('.view-as-seats');
+        list.replaceChildren(...(current?.seats || []).filter(seat => seat.human && !seat.you).map(seat => {
+          const item = document.createElement('li'), link = document.createElement('a');
+          link.className = 'button'; link.href = seatPage(seat.seat); link.textContent = `View as ${seat.name}`;
+          item.append(link); return item;
+        }));
+        picker.showModal();
+      });
+      return {
+        update(view) {
+          entry.hidden = !(view.seats || []).some(seat => seat.human && !seat.you);
+          if (watchSeat === null || !view.watching) return;
+          document.body.classList.add('viewing-as');
+          named.textContent = `Viewing as ${view.watching.name}`;
+          banner.hidden = false;
+        }
+      };
+    })();
+    const leave = () => { clearTimeout(retryTimer); stream?.close(); stream = null; location.assign(tabletop ? `/tabletop/phone.html?table=${id}` : '/?game=galactic-reach#tables'); };
     bar.querySelector('a').addEventListener('click', event => { event.preventDefault(); leave(); });
     try {
       if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('Invalid table link. Return to Your tables.');
-      const view = await api(`/api/shared/${id}`);
+      const view = await api(viewing(''));
       // A table keeps the rules revision it was dealt with: open that revision's browser.
-      if (view.client_path && location.pathname !== view.client_path) { location.replace(`${view.client_path}?shared=${id}`); return; }
+      if (view.client_path && location.pathname !== view.client_path) { location.replace(`${view.client_path}?${tabletop ? 'tabletop' : 'shared'}=${id}${watchSeat === null ? '' : `&as=${watchSeat}`}`); return; }
       current = view;
+      if (view.manage_url) {
+        const manage = document.createElement('a'); manage.className='button button-ghost';
+        manage.textContent='Manage table'; manage.href=view.manage_url; bar.append(manage);
+      }
       bar.querySelector('#saved-table-name').textContent = view.name;
       bar.querySelector('#table-rules').textContent = `Rules ${view.rules_version.split('/')[1]} · shared`;
       describe(view);
+      if (tabletop) controls = globalThis.createTabletopControls({bar, status, game:()=>game});
+      // Report an issue (report-issue.js) attaches the view this page holds.
+      globalThis.galacticReachReportState = () => ({kind: tabletop ? 'tabletop' : 'shared table', table: id, seq: current?.seq, watching: current?.watching || null, view: current});
+      // Viewing another person's seat counts as always busy, so nothing is sent automatically.
       game = globalThis.createGalacticReach({
-        network: {seat: view.seat, rules: view.rules_version, initial: view, act, undo, busy: () => busy, report},
-        paused: () => busy, newTable: leave
+        network: {tabletop, committedOnly:view.committed_only===true, seat: view.seat, rules: view.rules_version, initial: view,
+          act: send, undo, busy: () => busy || watchSeat !== null, report},
+        paused: () => busy || watchSeat !== null, newTable: leave
       });
+      controls?.update(view);
+      useDevice(deviceView, false);
+      if (tabletop) { bar.querySelector('a').textContent='Device setup'; bar.querySelector('a').href=`/tabletop/phone.html?table=${id}`; }
       const library = document.querySelector('.header-actions a');
-      if (library) { library.textContent = 'Your tables'; library.href = '/?game=galactic-reach#tables'; }
+      if (library) { library.textContent = tabletop ? 'Device setup' : 'Your tables'; library.href = tabletop ? `/tabletop/phone.html?table=${id}` : '/?game=galactic-reach#tables'; }
       shell.inert = false;
+      globalThis.galacticReachLoading?.ready();
       listen();
     } catch (error) {
       status.textContent = error.message;
-      if (error.status === 401) {
+      globalThis.galacticReachLoading?.fail(error.message);
+      if (error.status === 401 && !tabletop) {
         const link = document.createElement('a'); link.className = 'button button-ghost'; link.textContent = 'Sign in to open this table';
         link.href = `/?return_to=${encodeURIComponent('/galactic-reach/?shared=' + id)}#account`; bar.append(link);
       }

@@ -1,0 +1,23 @@
+[package]
+name = "heirs-rules"
+description = "Heirs Ad Astra's rules written once: each rule's doc comment is its rulebook text."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["adapter"]
+# The shared game contract (game-core's GameAdapter). Without it the crate has no
+# dependencies, which the compile-fail tests rely on (tests/safeguards.rs).
+adapter = ["dep:game-core"]
+
+[dependencies]
+game-core = { workspace = true, optional = true }
+
+[dev-dependencies]
+# The JavaScript engine, to replay recorded games through both engines (tests/replay.rs).
+galactic-reach.workspace = true
+# The JavaScript engine's random stream (galactic-reach's `gameRandom`), so a table
+# dealt here from the same seed deals and shuffles as app.js does.
+rand = "0.8"
+serde_json.workspace = true
