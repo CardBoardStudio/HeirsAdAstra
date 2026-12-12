@@ -109,13 +109,13 @@ async function main() {
         })()`, `${name}: ${id} dialogue`);
         const look = await evaluate(LOOK);
         if (id === 'rival-colonies') {
-          assert.equal(look.goals.length, 3, `${name}: three rival Colonies are marked`);
+          assert.equal(look.goals.length, 21, `${name}: all three rival planets are marked`);
           assert(look.note.left <= 16 && look.note.top >= height / 2, `${name}: dialogue is in the lower left`);
           for (const goal of look.goals)
             assert(look.note.right <= goal.left || look.note.left >= goal.right || look.note.bottom <= goal.top || look.note.top >= goal.bottom, `${name}: the dialogue clears every rival Colony`);
         } else {
           checkHome(look, `${name} ${id}`, width);
-          if (id === 'track') assert.equal(look.goals.length, 1, `${name}: your starting Colony is marked`);
+          if (id === 'track') assert.equal(look.goals.length, 7, `${name}: all of your home planet is marked`);
         }
         if (id === 'track' || id === 'mat') {
           const reading = await hold(`${name} ${id}`, 3000, look.note);

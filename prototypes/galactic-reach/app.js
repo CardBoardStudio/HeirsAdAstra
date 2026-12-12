@@ -1953,11 +1953,16 @@ function createGalacticReach(options = {}) {
     player.discard.push(card);
   }
 
-  function drawCards(player, amount) {
+  function drawCards(player, amount, source = null) {
+    const arrange = TUTORIAL && player.id === ME && source
+      ? count => options.tutorialArrangeDraw?.(state, player, count, source)
+      : null;
+    if (player.deck.length) arrange?.(amount);
     for (let i = 0; i < amount; i += 1) {
       if (!player.deck.length && player.discard.length) {
         player.deck = shuffled(player.discard,`deck:${player.id}`);
         player.discard = [];
+        arrange?.(amount - i);
       }
       if (!player.deck.length) break;
       player.hand.push(player.deck.pop());
@@ -2240,7 +2245,7 @@ function createGalacticReach(options = {}) {
     clearTimeout(aiTimer);
     if (overflowPlayer() >= 0) return;
     const expectedPlayer = state.activePlayer;
-    if (TUTORIAL) delay = Math.min(delay, 200);
+    if (TUTORIAL) delay = Math.min(delay, 350);
     aiTimer = setTimeout(() => {
       aiTimer = null;
       if (state.pendingCombat || state.pendingCombatReport || overflowPlayer() >= 0 || options.paused?.() || state.phase !== phase || state.activePlayer !== expectedPlayer || state.winner !== null) return;
@@ -3048,7 +3053,7 @@ function createGalacticReach(options = {}) {
     if (effect.produce) { const gain = aiIncome(playerId); addResources(player,gain); notes.push('collected its round production again'); }
     if (effect.gain) addResources(player,effect.gain);
     if (effect.prestige) { awardCardPrestige(playerId,card.key,effect.prestige); notes.push(`gained ${effect.prestige} permanent Prestige`); }
-    if (effect.draw) drawCards(player,effect.draw);
+    if (effect.draw) drawCards(player, effect.draw, card.key === 'livingArchives' ? 'archives' : null);
     const message=`${player.name} used ${definition.name}${notes.length ? ` and ${notes.join(', ')}` : ''}.`;
     if (effect.bankRate && state.phase==='buy') { logEvent(message);render();saveGame(); }
     else completeAction(playerId,message);
@@ -4733,13 +4738,31 @@ function createGalacticReach(options = {}) {
     removeHandCard(player,card.id);
   }
 
+  // The practice rivals build at home using their own cards and resources, then hand off the turn.
+  // Keeping them on their starting worlds leaves the guided neutral world and relic route open.
+  function runTutorialRivalOperation(id) {
+    if (canEndOperationsTurn(id)) return endOperationsTurn(id);
+    const player = state.players[id], home = aiHomeCluster(id);
+    const construct = player.hand.find(card => card.key === 'construct');
+    if (home && construct) {
+      const kinds = home.coords.some(coord => state.planets[coord].upgrade === 'harvester')
+        ? ['starbase', 'harvester'] : ['harvester'];
+      for (const kind of kinds) {
+        if (kind === 'starbase' && home.coords.some(coord => state.planets[coord].upgrade === kind)) continue;
+        const cost = STRUCTURES[kind].cost;
+        const site = home.coords.find(coord => canBuildStructureAt(id, coord, kind));
+        if (site && aiUseResources(player, construct.id, cost) && performConstructOrder(id, site, kind, construct)) return;
+      }
+    }
+    return passOperations(id);
+  }
+
   function runAiOperation() {
     if (!headless || options.browserPolicy !== true) {
       if (state.pendingCombat || state.phase !== 'operations' || state.activePlayer === ME || state.winner !== null) return;
     } else if (state.pendingCombat || state.phase !== 'operations' || state.winner !== null) return;
     if (overflowPlayer()>=0) return;
-    // Learn to play: the rivals hold still so each lesson's position stays as staged.
-    if (TUTORIAL) { passOperations(state.activePlayer); return; }
+    if (TUTORIAL) { runTutorialRivalOperation(state.activePlayer); return; }
     if (state.pendingRelic) {runAiRelic(state.activePlayer,true);return;}
     if (state.pendingConsortium) {runAiConsortium();return;}
     if (state.pendingConstruct) {aiSecondConstruct(state.activePlayer);return;}
@@ -5021,7 +5044,7 @@ function createGalacticReach(options = {}) {
       return;
     }
     // Rules #round, Cleanup & draw: only a continuing game deals the next hands.
-    state.players.forEach(player => drawCards(player, 5));
+    state.players.forEach(player => drawCards(player, 5, 'round'));
     logEvent('Every faction drew its next five cards.');
     state.round += 1;
     state.firstPlayer = (state.firstPlayer + 1) % 4;

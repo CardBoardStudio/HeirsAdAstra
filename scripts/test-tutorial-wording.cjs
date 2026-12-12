@@ -81,20 +81,13 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.equal(callouts.length, 1);
   assert.equal(callouts[0].el, affordable);
 }
-// Excavate is named for what the player does: with the Probe / Excavate card in play, finishing the round.
+// The excavation panel asks for a real draw when its card is still in play.
 {
-  const { tutorial, step } = open({ stepId: 'excavate' });
-  tutorial.tip(port(table()), null);
+  const { tutorial } = open({ stepId: 'excavate' });
   const probe = { id: 'probe-1', key: 'probe' };
-  assert.equal(step.title(table({ players: [player({ inPlay: [probe] })] })), 'Finish the round');
-  assert.equal(step.title(table({ players: [player({ hand: [probe] })] })), 'Excavate');
   const tip = tutorial.tip(port(table({ players: [player({ inPlay: [probe] })] })), null);
-  assert.equal(tip.title, 'Finish the round');
-  assert.match(tip.text, /Pass & buy/);
-  // Seen again with Back from the next step, its title is still text.
-  const later = open({ stepId: 'choose-relic' }).tutorial;
-  later.coachAction('back');
-  assert.equal(later.tip(port(table({ players: [player({ inPlay: [probe] })] })), null).title, 'Finish the round');
+  assert.equal(tip.title, 'Excavate');
+  assert.match(tip.text, /Pass & buy.*draw a fresh hand/);
 }
 // Found a Colony follows its state: with the Sector Scan offering Found Colony, it says to choose it.
 {
@@ -106,10 +99,11 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
     found: selector => (selector === '#sector-popover' && open_ ? scan : null),
     all: selector => (selector === '#sector-popover button' ? [button] : []),
   });
-  tutorial.tip(port(table()), null);
-  assert.match(step.text(), /^Drag the Colonize card onto your Settler/);
+  const state = table({ players: [player({ hand: [{ key: 'colonize' }] })] });
+  tutorial.tip(port(state), null);
+  assert.match(step.text(state, port(state)), /^Drag the Colonize card onto your Settler/);
   open_ = true;
-  assert.equal(step.text(), 'Choose Found Colony: 3 Life, +3★.');
+  assert.equal(step.text(state, port(state)), 'Choose Found Colony: 3 Life, +3★.');
 }
 // An order aimed with its corner button: the note says what is left (choose the ringed hex), not the
 // drag it began with.
