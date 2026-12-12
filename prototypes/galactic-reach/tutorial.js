@@ -216,11 +216,11 @@
   const LESSONS = [
     { id: 'briefing', title: 'First expedition', steps: [
       { id: 'briefing', title: 'Win with Prestige', rule: 'victory', info: true,
-        text: state => `At round end, once anyone reaches ${state.victoryTarget || 40} Prestige, the highest score wins. Earn 3 per Colony you hold, 2 per relic excavated, 1 per decisive Fleet victory, and bonuses from certain cards.`,
+        text: state => `At round end, if anyone has ${state.victoryTarget || 40} Prestige, highest score wins. Score 3 per Colony, 2 per excavation, 1 per decisive Fleet victory, plus card bonuses.`,
         show: () => ({ spotlight: [$('#prestige-track')], callouts: [{ el: $('[data-score-player="0"]'), label: '3 Prestige from your Colony' }] }),
         anchor: () => $('[data-score-player="0"]') },
       { id: 'build-overview', title: 'What you can build', rule: 'building', info: true,
-        text: () => 'Colonies, Harvesters, and Shipyards stay where you build them. Settlers, Archaeologists, and Fleets can move. Archaeologists can also excavate relics. We’ll practice each of these.',
+        text: () => 'Build fixed Colonies, Harvesters, and Shipyards. Move Settlers, Archaeologists, and Fleets. Excavate relics with Archaeologists. We’ll practice each of these.',
         show: () => ({ spotlight: [$('#map-legend-corner')] }),
         anchor: () => $('#map-legend-corner') },
       { id: 'first-question', title: 'Fund your first build', rule: 'resources', info: true, speaker: 'player',
