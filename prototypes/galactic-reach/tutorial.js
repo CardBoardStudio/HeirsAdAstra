@@ -237,7 +237,9 @@
   }
 
   function commission(id, type, name, count = 1) {
-    const button = scanButton(new RegExp(name));
+    const button = () => scanOpen()
+      ? $(`#sector-popover .commission-unit[aria-label^="Commission ${name}"]:not([disabled])`)
+      : null;
     const unit = count === 2 ? `your second ${name}` : type === 'explorer' ? 'an Archaeologist' : `a ${name}`;
     const purpose = type === 'explorer' ? ' Archaeologists find relics, which give you powerful cards to add to your deck. Let’s see how.' : '';
     const done = state => unitCount(state, type) >= count;

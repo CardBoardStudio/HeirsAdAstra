@@ -22,7 +22,7 @@ function open(stepId, staged = {}) {
   const localStorage = {
     getItem: key => (key in store ? store[key] : null), setItem: (key, value) => { store[key] = String(value); }, removeItem: key => { delete store[key]; },
   };
-  const scan = { open: false, closes: 0 };
+  const scan = { open: false, closes: 0, buttons: [], commission: null };
   scan.el = element({ id: 'sector-popover', matches: selector => selector === ':popover-open' && scan.open, hidePopover() { scan.open = false; scan.closes += 1; } });
   const turn = { end: null };
   const lit = new Set();
@@ -30,6 +30,7 @@ function open(stepId, staged = {}) {
   const hex = coord => (hexes[coord] ||= element({ coord }));
   const querySelector = selector => {
     if (selector === '#sector-popover') return scan.el;
+    if (selector === '#sector-popover .commission-unit[aria-label^="Commission Fleet"]:not([disabled])') return scan.commission;
     const one = /^\.hex\.cf-drop-target\[data-coord="([^"]+)"\]/.exec(selector);
     if (one) return lit.has(one[1]) ? hex(one[1]) : null;
     if (selector === '.hex.cf-drop-target, .hex.target') return lit.size ? hex([...lit][0]) : null;
@@ -40,7 +41,7 @@ function open(stepId, staged = {}) {
     localStorage, Object_keys: Object.keys,
     location: { search: '?tutorial=1', pathname: '/galactic-reach/', reload() {} },
     performance: { getEntriesByType: () => [{ type: 'reload' }] },
-    document: { readyState: 'complete', title: 'Heirs Ad Astra', body: element({ classList: { add() {} } }), querySelector, querySelectorAll: () => [], addEventListener() {} },
+    document: { readyState: 'complete', title: 'Heirs Ad Astra', body: element({ classList: { add() {} } }), querySelector, querySelectorAll: selector => selector === '#sector-popover button' ? scan.buttons : [], addEventListener() {} },
     addEventListener() {},
   };
   context.globalThis = context;
@@ -145,3 +146,16 @@ const unitsOf = state => Object.entries(state.fleets).flatMap(([coord, f]) => Ob
   assert.equal(page.progress().stepId, 'settler-center');
 }
 console.log('Tutorial steps: Sector Scan stays open when selected, existing ships stay in place, and movement waits for a fresh turn when required.');
+
+
+// With a Fleet at the Shipyard, the Scan may offer Move before opening Build.
+{
+  const page = open('combat-second-fleet');
+  const state = table({ fleets: { '1,0': { 0: { fleet: 1 } } }, hand: [{ id: 'construct-1', key: 'construct' }] });
+  const step = page.tutorial.steps.find(step => step.id === 'combat-second-fleet');
+  page.scan.open = true;
+  page.scan.buttons = [element({ textContent: 'Move Fleet · Move' })];
+  assert.match(step.text(state), /Click the Shipyard hex/);
+  page.scan.commission = element({ textContent: 'Fleet' });
+  assert.equal(step.anchor(state), page.scan.commission);
+}
