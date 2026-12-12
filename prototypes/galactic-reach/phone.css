@@ -198,6 +198,31 @@
   /* Your Buy turn: the market wide, three cards to a row. */
   :root body.phone-buy[data-drawer="supply"] :is(#market-panel, #relics-panel):not([hidden]), :root body.phone-buy[data-drawer="supply"] .console .console-nav { width: calc(100vw - var(--rail) - var(--safe-r) - var(--note-gap) - 162px) !important; }
   :root body.phone-buy[data-drawer="supply"] :is(.market-cards, .relic-row) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Leave a label gutter and keep both lines of cards with their tier in the scrollable market. */
+  :root body:not(.background-stars)[data-drawer="supply"] .market-cards:has(.market-tier-label) {
+    grid-template-columns: 108px repeat(2, minmax(0, 1fr));
+  }
+  :root body:not(.background-stars)[data-drawer="supply"] .market-tier-labels { display: contents; }
+  :root body:not(.background-stars)[data-drawer="supply"] .market-tier-label {
+    grid-column: 1;
+    grid-row: calc(2 * var(--tier-row) - 1) / span 2;
+    align-self: start;
+    padding-top: 8px;
+  }
+  :root body:not(.background-stars)[data-drawer="supply"] #market-row > [data-market-tier] {
+    grid-column: var(--tier-phone-column);
+    grid-row: var(--tier-phone-row);
+  }
+  @media (min-width: 730px) {
+    :root body:not(.background-stars).phone-buy[data-drawer="supply"] .market-cards:has(.market-tier-label) {
+      grid-template-columns: 108px repeat(3, minmax(0, 1fr));
+    }
+    :root body:not(.background-stars).phone-buy[data-drawer="supply"] .market-tier-label { grid-row: var(--tier-row); }
+    :root body:not(.background-stars).phone-buy[data-drawer="supply"] #market-row > [data-market-tier] {
+      grid-column: var(--tier-column);
+      grid-row: var(--tier-row);
+    }
+  }
   /* Supply cards read whole but compact: symbols and price on top, the name, then the effect. */
   :root body[data-drawer="supply"] :is(#market-row, #upgrade-market, .relic-row) > .game-card {
     display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important; grid-template-areas: "sym cost" "name name" "effect effect" "note note" !important;

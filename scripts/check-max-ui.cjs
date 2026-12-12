@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { findChrome, launch, freshEngine, operationsState, buyState } = require('./check-viewport-fit.cjs');
+const { marketTierLabelCheck } = require('./lib/market-tier-label-check.cjs');
 const ROOT = path.resolve(__dirname, '../prototypes');
 const APP = fs.readFileSync(path.join(ROOT, 'galactic-reach/app.js'), 'utf8');
 const KEY = `galactic-reach-save-v${APP.match(/const SAVE_FORMAT_VERSION = (\d+)/)[1]}`;
@@ -84,13 +85,7 @@ async function main() {
       if (d.open && d.dataset.bank === 'market') {
         const widths=[...d.querySelectorAll('#market-row > .game-card')].map(e=>e.getBoundingClientRect().width);
         if(widths.length&&Math.max(...widths)-Math.min(...widths)>2)problems.push('market card columns have unequal widths');
-        const labels = [...d.querySelectorAll('.max-market-tier-label')];
-        if (labels.map(e=>e.textContent).join() !== 'Expensive,Moderate,Cheap') problems.push('market tier labels are missing');
-        labels.forEach((label,index)=>{
-          const cards=[...d.querySelectorAll('[data-market-tier="'+['expensive','medium','cheap'][index]+'"]')].map(e=>e.getBoundingClientRect());
-          const r=label.getBoundingClientRect(), top=Math.min(...cards.map(c=>c.top)), bottom=Math.max(...cards.map(c=>c.bottom));
-          if (getComputedStyle(label).writingMode!=='vertical-rl' || r.right>Math.min(...cards.map(c=>c.left)) || Math.abs(r.top+r.height/2-(top+bottom)/2)>2) problems.push('market label is not vertical beside its tier: '+label.textContent);
-        });
+        problems.push(...${marketTierLabelCheck('.max-market-tier-label[data-tier]')});
       }
       if (!d.open) {
         const palette=getComputedStyle(document.body);

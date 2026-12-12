@@ -2842,7 +2842,7 @@ fn every_other_card_is_cheap() {
         panic!("every Cheap design costs the same");
     };
     assert!(RULEBOOK.contains(&format!(
-        "<tr><th>Cheap</th><td>Below {}, with less than {} of each resource (each of its designs costs {price})</td>",
+        "<tr><th>Utilities</th><td>Below {}, with less than {} of each resource (each of its designs costs {price})</td>",
         n.moderate_price, n.moderate_single
     )));
 }
@@ -5216,20 +5216,20 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         WORDS[n.market_slots as usize]
     ));
     says(format!(
-        "<tr><th>Expensive</th><td>{} or more</td>",
+        "<tr><th>Breakthroughs</th><td>{} or more</td>",
         n.expensive_price
     ));
     says(format!(
-        "<tr><th>Moderate</th><td>{} or {}, or at least {} of one resource below {}</td>",
+        "<tr><th>Enhancements</th><td>{} or {}, or at least {} of one resource below {}</td>",
         n.moderate_price,
         n.expensive_price - 1,
         n.moderate_single,
         n.expensive_price
     ));
     for (row, name) in [
-        (Row::Expensive, "Expensive"),
-        (Row::Moderate, "Moderate"),
-        (Row::Cheap, "Cheap"),
+        (Row::Expensive, "Breakthroughs"),
+        (Row::Moderate, "Enhancements"),
+        (Row::Cheap, "Utilities"),
     ] {
         let listed = RULEBOOK
             .split(&format!("<tr><th>{name}</th>"))

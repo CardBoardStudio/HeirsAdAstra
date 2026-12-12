@@ -189,9 +189,9 @@ function createGalacticReach(options = {}) {
   // Tiered market (rules #market): three decks by a card's total price, each with three
   // face-up slots, listed in table order (the relic row lies above Expensive).
   const MARKET_TIERS = [
-    { id: 'expensive', name: 'Expensive', minPrice: 8 },
-    { id: 'medium', name: 'Moderate', minPrice: 6 },
-    { id: 'cheap', name: 'Cheap', minPrice: 0 }
+    { id: 'expensive', name: 'Breakthroughs', tagline: 'High-cost game changers', minPrice: 8 },
+    { id: 'medium', name: 'Enhancements', tagline: 'Mid-cost boosts', minPrice: 6 },
+    { id: 'cheap', name: 'Utilities', tagline: 'Low-cost draw and trade', minPrice: 0 }
   ];
   const MARKET_TIER_SLOTS = 3;
   const MARKET_SIZE = MARKET_TIERS.length * MARKET_TIER_SLOTS;
@@ -6412,9 +6412,13 @@ function createGalacticReach(options = {}) {
     const me0=state.players[ME], keeper=keeperMarketActive();
     const keeperOffers=new Set(keeper?availableRelicChoices().map(action=>action.purchase):[]);
     $('#keeper-market-help').hidden=!keeper;
-    $('#market-help').textContent=replayMode?`${state.players[viewSeat].name} purchased ${state.players[viewSeat].cardsPurchased||0} cards.`:`Buy as many cards as you can afford in your Buy turn${purchaseDiscount(me0)?` (${[me0.buyDiscountEach?'Buy card':'',me0.buyHubDiscounts?'Procurement Hub':''].filter(Boolean).join(' + ')}: ${purchaseDiscount(me0)} less of each resource on your next purchase)`:''}; military cards join your military deck. Rows: Expensive, Moderate, Cheap. Starter upgrades are paid separately.`;
+    $('#market-help').textContent=replayMode?`${state.players[viewSeat].name} purchased ${state.players[viewSeat].cardsPurchased||0} cards.`:`Buy as many cards as you can afford in your Buy turn${purchaseDiscount(me0)?` (${[me0.buyDiscountEach?'Buy card':'',me0.buyHubDiscounts?'Procurement Hub':''].filter(Boolean).join(' + ')}: ${purchaseDiscount(me0)} less of each resource on your next purchase)`:''}; military cards join your military deck. Starter upgrades are paid separately.`;
     $('#basic-market').innerHTML='';
-    // Rules #market: three slots per tier, Expensive then Moderate then Cheap; a slot whose deck ran out shows empty.
+    const labels = $('.market-tier-labels');
+    if (labels) labels.innerHTML = replayMode ? '' : MARKET_TIERS.map((tier, index) =>
+      `<span class="market-tier-label" data-tier="${tier.id}" style="--tier-row: ${index + 1}"><strong class="market-tier-title">${tier.name}</strong><small class="market-tier-tagline">${tier.tagline}</small></span>`
+    ).join('');
+    // Rules #market: three slots per tier, most to least expensive. An exhausted deck shows empty slots.
     const slots=MARKET_TIERS.flatMap(tier=>{
       const cards=state.market.map((card,index)=>({card,index,tier})).filter(slot=>marketTier(slot.card.key)===tier.id);
       return [...cards,...Array.from({length:Math.max(0,MARKET_TIER_SLOTS-cards.length)},()=>({tier}))];
@@ -6514,17 +6518,19 @@ function createGalacticReach(options = {}) {
     return [...player.hand,...player.discard,...player.inPlay].filter(card=>card.key===key&&card.starter&&starterLevel(card)<3);
   }
   const LEVEL_NAMES = ['','I','II','III'];
-  // The market's rows run from the most expensive cards (just under the relics) to the cheapest,
-  // three cards to a row.
-  // Rules #market-tiers: each card, or an empty-deck slot, lies in its own price row
-  // (Expensive, Moderate, Cheap) as the engine dealt it, three to a row.
+  // Keep each group of three cards or empty slots beside its label, even when narrow
+  // drawers wrap a tier onto two lines (rules #market-tiers).
   function tierMarket() {
     [...($('#market-row')?.children || [])].forEach((card, place) => {
       const row = MARKET_TIERS.findIndex(tier => tier.id === card.dataset?.marketTier);
       if (row < 0) return;
+      const slot = place % MARKET_TIER_SLOTS;
       card.dataset.tier = MARKET_TIERS[row].id;
       card.style.setProperty('--tier-row', String(row + 1));
       card.style.setProperty('--tier-span', '4');
+      card.style.setProperty('--tier-column', String(slot + 2));
+      card.style.setProperty('--tier-phone-column', String(slot % 2 + 2));
+      card.style.setProperty('--tier-phone-row', String(row * 2 + Math.floor(slot / 2) + 1));
       card.style.setProperty('order', String(place));
     });
   }
@@ -7922,8 +7928,8 @@ function createGalacticReach(options = {}) {
   // cards shrink so the sheet leaves the left-hand column and a strip of the map uncovered.
   // The sheet is just as wide as its cards (--sheet-w), at the table's right edge, so the cards
   // use all of it. Notes can use the clear strip beside the lower left column.
-  // SHEET_TIER: the column left of the market's rows for each tier's name (Expensive, Moderate, Cheap).
-  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 18;
+  // The sheet's label column includes the gap between each label and its cards.
+  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 160;
   function fitMarketSheet(tableW, height) {
     const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
     const left = parseFloat(style.getPropertyValue('--left-w')) || 250, side = parseFloat(style.paddingRight) || 16, gapX = parseFloat(style.columnGap) || 14;
