@@ -237,7 +237,7 @@ function table(page) {
     planets: { '0,0': { cluster: 0, owner: 0, hasColony: true, type: 'matter', upgrade: null }, '1,0': { cluster: 0, owner: null, hasColony: false, type: 'data', upgrade: null } },
     clusters: [{ id: 0, kind: 'home', center: '0,0', coords: ['0,0', '1,0'] }],
   };
-  const port = { state, stagings: 0, structures: { harvester: { cost: { matter: 1, energy: 1, data: 1 } } }, turnSerial: () => 1, stage: () => { port.stagings += 1; return true; } };
+  const port = { state, stagings: 0, structures: { harvester: { cost: { matter: 1, energy: 1, data: 1 } } }, canAfford: () => true, limits: () => ({ energy: 4, matter: 4 }), turnSerial: () => 1, stage: () => { port.stagings += 1; return true; } };
   return port;
 }
 // What a note lights on the table: a ring, a goal ring, a ghost drag or callouts, a pointer, the card cue.
@@ -248,11 +248,11 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
 // ring, goal ring or ghost drag invites it again. The note holds its place, says it is a look back,
 // and offers the way back to the current step. Next walks forward to it without staging anything.
 {
-  const track = stepIndex('track');
-  const page = open({ entries: practice({ step: track, stepId: 'track' }) });
+  const track = stepIndex('home');
+  const page = open({ entries: practice({ step: track, stepId: 'home' }) });
   const tutorial = page.context.galacticReachTutorial, port = table(page);
-  assert.equal(tutorial.tip(port, null).id, 'track');
-  for (const id of ['harvester-build', 'harvester-aim', 'first-construct']) {
+  assert.equal(tutorial.tip(port, null).id, 'home');
+  for (const id of ['convert-construct', 'convert-second-move', 'first-construct']) {
     tutorial.coachAction('back');
     const tip = tutorial.tip(port, null);
     assert.equal(tip.id, id);
@@ -262,7 +262,7 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
     assert.match(tip.aside, /Looking back/, id);
     assert.deepEqual([...tip.buttons.map(b => b.action)], ['back', 'next', 'resume', 'exit', 'skip'], id);
   }
-  for (const id of ['harvester-aim', 'harvester-build', 'track']) {
+  for (const id of ['convert-second-move', 'convert-construct', 'home']) {
     tutorial.coachAction('next');
     assert.equal(tutorial.tip(port, null).id, id);
     assert.equal(tutorial.progress().step, track, 'Next through review never re-enters a finished step');
@@ -273,7 +273,7 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
   // Return to current step goes straight back from any earlier step.
   tutorial.coachAction('back'); tutorial.coachAction('back');
   tutorial.coachAction('resume');
-  assert.equal(tutorial.tip(port, null).id, 'track');
+  assert.equal(tutorial.tip(port, null).id, 'home');
   assert.equal(port.stagings, 0);
 }
 // Reloading while reviewing returns to the current step, not the one being looked at.
@@ -289,9 +289,9 @@ for (const navigation of ['reload', 'back_forward', 'navigate']) {
   const tutorial = page.context.galacticReachTutorial, port = table(page);
   assert.equal(tutorial.tip(port, null).id, 'harvester-aim');
   tutorial.coachAction('back');
-  assert.equal(tutorial.tip(port, null).id, 'first-construct');
+  assert.equal(tutorial.tip(port, null).id, 'home');
   Object.assign(port.state.planets['1,0'], { owner: 0, upgrade: 'harvester' });
-  assert.equal(tutorial.tip(port, null).id, 'track');
+  assert.equal(tutorial.tip(port, null).id, 'harvester-aim-life');
   assert.equal(tutorial.progress().view, tutorial.progress().step);
 }
 console.log('Learn to play progress: new walkthroughs start clean, part-way places resume, reloads keep their place, guest saves and unreadable data are safe, other tabs follow a restart, Back reviews without lighting anything, a reload or the current action ends a review.');

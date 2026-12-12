@@ -71,9 +71,9 @@
   const me = state => state.players[0];
   const colony = state => Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].hasColony && state.planets[c].cluster === 0)
     || Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].hasColony);
-  const harvester = state => Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].upgrade === 'harvester') || null;
-  // The empty Data hex next to your home Colony: the tutorial's first build.
-  const dataSite = state => { const home = colony(state); return Object.keys(state.planets).find(c => state.planets[c].cluster === state.planets[home]?.cluster && distance(c, home) === 1 && state.planets[c].type === 'data' && !state.planets[c].upgrade) || null; };
+  const harvester = (state, type = 'data') => Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].upgrade === 'harvester' && state.planets[c].type === type) || null;
+  // Find an empty production hex next to your starting Colony.
+  const productionSite = (state, type) => { const home = colony(state); return Object.keys(state.planets).find(c => state.planets[c].cluster === state.planets[home]?.cluster && distance(c, home) === 1 && state.planets[c].type === type && !state.planets[c].upgrade) || null; };
   const shipyardSite = state => { const home = colony(state); return Object.keys(state.planets).find(c => state.planets[c].cluster === state.planets[home]?.cluster && distance(c, home) === 1 && !state.planets[c].upgrade && state.planets[c].type !== 'data') || null; };
   // Parts of the mat and the home world a step can light or label. Willem's UI draws each resource
   // as a dial (app.js resourceCard) whose last filled hex, last outlined hex and gold limit hex are
@@ -213,64 +213,99 @@
     return 'Staged: 4 Energy for the bank and room for 1 Data.';
   }
 
+  function conversionStep(id, key, resource, text, card = hand(key)) {
+    return {
+      id, title: `Convert a ${key === 'move' ? 'Move' : 'Construct'}`, rule: 'resources',
+      text: () => text,
+      show: state => ({
+        spotlight: [$('#resource-grid'), card(state)],
+        ghost: id === 'first-construct' ? { from: card(state), to: matRow(resource) } : null,
+        callouts: [{ el: matStock(resource), label: resource === 'energy' ? '+1 Energy' : '+1 Matter' }],
+      }),
+      anchor: card,
+      start: state => ({ stock: me(state).resources[resource], inPlay: me(state).inPlay.filter(c => c.key === key).length }),
+      done: (state, base) => me(state).resources[resource] > base.stock || me(state).inPlay.filter(c => c.key === key).length > base.inPlay ||
+        (me(state).hand.length === 0 && !myOps(state)),
+      needsEnsure: (state, port) => myOps(state) && (!handHas(state, key) || me(state).resources[resource] >= port.limits()[resource]),
+      ensure: s => {
+        ensureHand(s, [key]);
+        const stock = me(s.state).resources;
+        const limit = s.resourceLimits(0)[resource];
+        if (stock[resource] >= limit) stock[resource] = limit - 1;
+        return 'Set aside a starter and room to practice converting it.';
+      },
+    };
+  }
+
+  function harvesterSteps(type, name, suffix = '') {
+    const site = state => productionSite(state, type);
+    const built = state => Boolean(harvester(state, type));
+    const build = scanButton(/Harvester/);
+    const choosing = () => scanOpen() && Boolean(build());
+    return [
+      { id: `harvester-aim${suffix}`, title: `Build on ${name}`, rule: 'orders', aimAt: site,
+        ensure: s => { ensureHand(s, ['construct']); ensureResources(s, s.STRUCTURES.harvester.cost); return 'Supplied: a Construct card and the price of a Harvester.'; },
+        needsEnsure: (state, port) => myOps(state) && !built(state) && (!handHas(state, 'construct') || !port.canAfford(port.structures.harvester.cost)),
+        text: () => `Hover over Construct, then drag it onto the ringed ${name} hex.`,
+        show: state => ({ spotlight: [hand('construct')(state), hexAt(site(state)), $('#resource-grid')], ghost: { from: hand('construct')(state), to: hexAt(site(state)) }, callouts: [{ el: hexAt(site(state)), label: `+2 ${name} every round` }, { el: $('#resource-grid'), label: 'Costs 1 Matter, 1 Energy, 1 Data', side: 'left' }] }),
+        anchor: hand('construct'), marks: state => [hexAt(site(state))],
+        done: state => built(state) || choosing() },
+      { id: `harvester-build${suffix}`, title: 'Build a Harvester', rule: 'building',
+        fallback: state => !built(state) && !choosing(),
+        text: () => `Choose Build Harvester. This hex will produce 2 ${name} at the start of each round.`,
+        show: () => ({ callouts: [{ el: build(), label: 'This one' }] }),
+        anchor: build, done: built },
+    ];
+  }
+
   const LESSONS = [
     { id: 'briefing', title: 'First expedition', steps: [
       { id: 'briefing', title: 'Win with Prestige', rule: 'victory', info: true,
-        text: state => `At round end, if anyone has ${state.victoryTarget || 40} Prestige, highest score wins. Score 3 per Colony, 2 per excavation, 1 per decisive Fleet victory, plus card bonuses.`,
-        show: () => ({ spotlight: [$('#prestige-track')], callouts: [{ el: $('[data-score-player="0"]'), label: '3 Prestige from your Colony' }] }),
+        prepare: s => {
+          onlyHand(s, ['move', 'move', 'construct', 'construct', 'construct']);
+          const { deck, discard } = me(s.state);
+          const extraMove = deck.findIndex(card => card.key === 'move');
+          if (extraMove >= 0 && !discard.some(card => card.key === 'move')) discard.push(...deck.splice(extraMove, 1));
+          ensureResources(s, { data: 2, biomass: 2 });
+        },
+        text: state => `Welcome to Heirs Ad Astra! Your goal is to reach ${state.victoryTarget || 30} Prestige points. You’ll face three opponents.` },
+      { id: 'track', title: 'The score track', rule: 'shared-board', info: true,
+        text: () => 'Your starting Colony already gives you 3 Prestige. Each Colony you hold is worth 3, each relic you excavate earns 2, and each decisive Fleet victory earns 1. Some cards also grant Prestige. If anyone reaches the goal at round end, the highest score wins.',
+        show: () => ({ spotlight: [$('#prestige-track')], callouts: [{ el: $('[data-score-player="0"]'), label: 'You: 3★', side: 'right' }, { el: $('.prestige-track-goal'), label: 'The goal', side: 'bottom' }] }),
         anchor: () => $('[data-score-player="0"]') },
+      { id: 'round-overview', title: 'How a round works', rule: 'round', info: true,
+        text: () => 'Each round has two phases where you make decisions: Operations (the action phase) and Buy. In Operations, players take turns playing cards. Your first hand has three Construct cards and two Move cards. We’ll practice both.',
+        show: () => ({ spotlight: [$('#hand-row')] }), anchor: () => $('#hand-row') },
+      { id: 'action-turns', title: 'Two ways to take a turn', rule: 'operations-actions', info: true,
+        text: () => 'For a Move turn, play one Move card to move your units. For a normal turn, play as many non-movement cards as your cards and resources allow. Take as many Operations turns as you like. When you’re done, pass to start your Buy turn. We’ll come back to buying shortly.',
+        anchor: () => globalThis.galacticReachGuide.turnButton() },
       { id: 'build-overview', title: 'What you can build', rule: 'building', info: true,
         text: () => 'Build fixed Colonies, Harvesters, and Shipyards. Move Settlers, Archaeologists, and Fleets. Excavate relics with Archaeologists. We’ll practice each of these.',
         show: () => ({ spotlight: [$('#map-legend-corner')] }),
         anchor: () => $('#map-legend-corner') },
-      { id: 'first-question', title: 'Fund your first build', rule: 'resources', info: true, speaker: 'player',
-        text: () => 'Building spends resources, and we produce no Data yet. I’ll build a Harvester on Data to make 2 Data every round.',
-        show: () => ({ spotlight: [$('#hand-row')], callouts: [{ el: $('#hand-row'), label: 'Your opening hand' }] }),
-        anchor: () => $('#hand-row') },
-    ] },
-    { id: 'resources', title: 'Resources', steps: [
-      // The first thing to do is convert the Move, so the Move is the card that glows.
-      { id: 'first-construct', title: 'Convert this Move', rule: 'resources',
-        prepare: s => { ensureHand(s, ['move', 'move', 'construct', 'construct', 'construct'], true); },
-        text: () => 'Hover over the marked Move card (tap it on a phone), then choose Convert for the 1 Energy we still need.',
-        show: state => ({ spotlight: [$('#resource-grid'), hand('move')(state)], ghost: { from: hand('move')(state), to: matRow('energy') }, callouts: [{ el: matStock('energy'), label: 'Energy: +1' }] }),
-        anchor: hand('move'), done: (state, base, port) => me(state).resources.energy >= port.structures.harvester.cost.energy },
-    ] },
-    { id: 'orders', title: 'Orders', steps: [
-      { id: 'harvester-aim', title: 'Use an order', rule: 'orders', aimAt: state => dataSite(state),
-        ensure: s => { if (harvester(s.state)) return false; ensureHand(s, ['construct']); ensureResources(s, { matter: 1, energy: 1, data: 1 }); return 'Supplied: a Construct card and the price of a Harvester.'; },
-        needsEnsure: state => myOps(state) && !harvester(state) && (!handHas(state, 'construct') || RES.some(r => me(state).resources[r] < ({ matter: 1, energy: 1, data: 1 })[r])),
-        text: () => 'Hover over Construct (tap on a phone), then drag it onto the ringed Data hex to build a Harvester.',
-        show: state => ({ spotlight: [hand('construct')(state), hexAt(dataSite(state)), $('#resource-grid')], ghost: { from: hand('construct')(state), to: hexAt(dataSite(state)) }, callouts: [{ el: hexAt(dataSite(state)), label: '+2 Data every round' }, { el: $('#resource-grid'), label: 'Costs 1 Matter, 1 Energy, 1 Data', side: 'left' }] }),
-        anchor: hand('construct'), marks: state => [hexAt(dataSite(state))],
-        done: state => Boolean(harvester(state)) || (scanOpen() && Boolean(scanButton(/Harvester/)())) },
-      { id: 'harvester-build', title: 'Build a Harvester', rule: 'building',
-        // Closed the Sector Scan, or built something else instead: go back to choosing the hex.
-        fallback: state => !harvester(state) && !(scanOpen() && scanButton(/Harvester/)()),
-        text: () => 'Choose Build Harvester. You may take as many non-movement actions as your cards and resources allow. Data pays for Archaeologists, relics and upgrades.',
-        show: () => ({ callouts: [{ el: scanButton(/Harvester/)(), label: 'This one' }] }),
-        anchor: scanButton(/Harvester/), done: state => Boolean(harvester(state)) },
-    ] },
-    { id: 'table', title: 'Read the table', steps: [
-      { id: 'track', title: 'The score track', rule: 'shared-board', info: true,
-        text: s => `Your Colony already scores 3★. When a round ends with anyone at ${s.victoryTarget || 40}★ or more, the highest score wins.`,
-        show: () => ({ spotlight: [$('#prestige-track')], callouts: [{ el: $('[data-score-player="0"]'), label: 'You: 3★', side: 'right' }, { el: $('.prestige-track-goal'), label: 'The goal', side: 'bottom' }] }),
-        anchor: () => $('[data-score-player="0"]') },
-      { id: 'home', title: 'Your home world', rule: 'shared-board', info: true, speaker: 'player',
-        text: state => state.planets[harvester(state)]?.type === 'data'
-          ? 'The Harvester will add 2 Data a round. Where can I check what we have in storage?'
-          : 'Our Colony produces Matter. Where can I check what we have in storage?',
-        show: state => ({ spotlight: homeHexes(state), callouts: [{ el: hexAt(colony(state)), label: 'Your Colony (3★)' }] }),
-        anchor: state => hexAt(colony(state)) },
+      { id: 'first-question', title: 'Pay for what you build', rule: 'resources', info: true, speaker: 'player',
+        text: () => 'Building costs resources. We have four kinds: Matter, Energy, Life, and Data. Where do I see how much of each we have?',
+        show: () => ({ spotlight: [$('#resource-grid')] }), anchor: () => $('#resource-grid') },
       { id: 'mat', title: 'Your mat', rule: 'player-mat', info: true,
-        text: () => dials() ? 'Your mat has one dial per resource.' : 'Your mat has one row per resource.',
+        text: () => dials() ? 'Each resource dial shows your stock, your production next round, and the most you can store. Filled hexes are stock. Outlined hexes show production, and the gold hex marks the limit.' : 'Each resource column shows your stock, your production next round, and the most you can store. Filled circles are stock, rings show production, and dim slots lie past your limit.',
         show: state => ({ spotlight: [$('#resource-grid'), hexAt(colony(state))], callouts: [{ el: matPart('matter', MAT_PART.now) || matRow('matter'), label: 'Now: the Matter you hold' }, { el: matPart('matter', MAT_PART.rate) || matRow('matter'), label: 'Rate: Matter made each round' }, { el: matPart('matter', MAT_PART.limit), label: 'Limit: 4 at most' }, { el: hexAt(colony(state)), label: 'Your Colony makes that +1' }] }),
         anchor: () => $('#resource-grid') },
-      { id: 'convert-construct', title: 'Convert a card', rule: 'resources',
-        text: () => 'Drag the marked Construct card onto your mat: +1 Matter.',
-        show: state => ({ spotlight: [$('#resource-grid'), lastHand('construct')(state)], ghost: { from: lastHand('construct')(state), to: matRow('matter') }, callouts: [{ el: matStock('matter'), label: 'Lands here' }] }),
-        anchor: lastHand('construct'), start: state => ({ matter: me(state).resources.matter }),
-        done: (state, base) => me(state).resources.matter > base.matter },
+    ] },
+    { id: 'resources', title: 'Resources', steps: [
+      conversionStep('first-construct', 'move', 'energy',
+        'Convert a starter to get resources right away. Hover over the marked Move card, then drag it onto your resource tracker for 1 Energy. On a phone, tap the card and choose Convert.'),
+      conversionStep('convert-second-move', 'move', 'energy',
+        'Hover over your second Move card and click Convert in its upper-left corner for 1 more Energy.'),
+      conversionStep('convert-construct', 'construct', 'matter',
+        'Hover over the marked Construct and convert it for 1 Matter. Keep your other two Constructs to build.', lastHand('construct')),
+    ] },
+    { id: 'orders', title: 'Orders', steps: [
+      { id: 'home', title: 'Produce more resources', rule: 'resources', info: true, speaker: 'player',
+        text: () => 'Conversions give us resources once. A Harvester gives us 2 of its hex’s resource every round. We don’t produce Data yet, so I’ll build on Data first, then Life.',
+        show: state => ({ spotlight: homeHexes(state), callouts: [{ el: hexAt(colony(state)), label: 'Your Colony makes Matter' }] }),
+        anchor: state => hexAt(colony(state)) },
+      ...harvesterSteps('data', 'Data'),
+      ...harvesterSteps('biomass', 'Life', '-life'),
     ] },
     { id: 'round', title: 'The round', steps: [
       { id: 'convert-rest', title: 'Convert first', rule: 'resources',
@@ -745,7 +780,7 @@
     active: true, rules: RULES, lessons: LESSONS, steps: STEPS, inProgress: partWay,
     engineOptions: () => ({
       tutorial: true, tutorialRules: RULES, tutorialRandom: seeded(SEED),
-      clockNow: () => 0, lineup: [1, 2, 3], victoryTarget: 40
+      clockNow: () => 0, lineup: [1, 2, 3], victoryTarget: 30
     }),
     tip, coachAction, progress: () => ({ ...progress })
   };

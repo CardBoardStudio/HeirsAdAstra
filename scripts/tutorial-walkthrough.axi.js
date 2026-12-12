@@ -102,7 +102,7 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const [id, speaker] of [['briefing', 'guide'], ['build-overview', 'guide'], ['first-question', 'player']]) {
+for (const [id, speaker] of [['briefing', 'guide'], ['track', 'guide'], ['round-overview', 'guide'], ['action-turns', 'guide'], ['build-overview', 'guide'], ['first-question', 'player'], ['mat', 'guide']]) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
     const portrait = tip?.querySelector('.gr-coach-speaker img');
@@ -134,6 +134,16 @@ for (let i = 0; i < 400; i++) {
   // the lit control on the table is the way on, and using it advances the step.
   if (!s.info && !s.reviewing && s.extra.length) throw new Error(`Action step ${s.id} offers ${q(s.extra)}: ${q(s)}`);
   if (s.info && !s.dialog && s.noteShown && (!s.extra.includes('next') || s.nextLabel !== 'Next')) throw new Error(`Reading step ${s.id} needs a plain Next (no Find …): ${q(s)}`);
+  if (s.id === 'first-archives' && s.noteShown && !s.dialog) {
+    const overlap = await page.eval(() => {
+      const sheet = document.querySelector('.market-sheet');
+      if (!matchMedia('(min-width: 900px) and (min-height: 600px)').matches ||
+          document.documentElement.classList.contains('market-moving') || !sheet?.getClientRects().length) return false;
+      const market = sheet.getBoundingClientRect(), note = document.querySelector('#gr-coach').getBoundingClientRect();
+      return note.left < market.right && note.right > market.left && note.bottom > market.top;
+    });
+    if (overlap) throw new Error('The desktop dialogue overlaps the open Buy market.');
+  }
   // This chrome-devtools-axi build reports "fn is not a function" after a click that landed.
   try { await act(s); } catch (error) { if (!/fn is not a function/.test(error.message)) log(`  (retry ${s.id}: ${error.message})`); }
   await sleep(700);

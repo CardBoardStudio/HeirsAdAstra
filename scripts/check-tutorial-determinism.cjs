@@ -62,9 +62,9 @@ async function main() {
     }
     async function advanceOpening() {
       await evaluate(`while (galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.info) galacticReachTutorial.coachAction('next'); galacticReachGuide.refresh();`);
-      await wait(`galacticReachTutorial.progress().staged['first-construct']`);
-      await click('#hand-row [data-order="move"] [data-resource-card]');
-      await wait(`galacticReachTutorial.progress().stepId === 'harvester-aim'`);
+      await wait(`galacticReachTutorial.progress().stepId === 'first-construct' && document.querySelector('#hand-row .gr-coach-card-cue[data-order=move] [data-resource-card]:not([disabled])')`);
+      await click('#hand-row .gr-coach-card-cue [data-resource-card]');
+      await wait(`galacticReachTutorial.progress().stepId === 'convert-second-move'`);
       await settle();
     }
     async function finishRound() {
@@ -85,6 +85,9 @@ async function main() {
     await opening();
     await settle();
     const fresh = await position();
+    assert.equal(fresh.victoryTarget, 30);
+    assert.deepEqual(fresh.players[0].hand.map(card => card.key).sort(), ['construct', 'construct', 'construct', 'move', 'move']);
+    assert.deepEqual(fresh.players[0].discard.map(card => card.key), ['move']);
     assert.equal(await evaluate(`(() => {
       try { createGalacticReach({ tutorial: true, tutorialRules: 'galactic-reach/38.43' }); }
       catch (error) { return error.message; }
