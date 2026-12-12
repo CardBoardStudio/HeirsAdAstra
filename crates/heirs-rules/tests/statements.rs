@@ -5071,7 +5071,11 @@ fn the_canonical_rulebook_states_the_same_combat() {
         ))
     };
     piece("Fleet", n.fleet_attack, n.fleet_hull.to_string());
-    piece("Archaeologist", n.explorer_attack, n.explorer_hull.to_string());
+    piece(
+        "Archaeologist",
+        n.explorer_attack,
+        n.explorer_hull.to_string(),
+    );
     piece(
         "Settler",
         n.settler_attack,
