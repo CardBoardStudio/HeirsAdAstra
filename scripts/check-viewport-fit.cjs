@@ -986,7 +986,7 @@ async function runCase(browser, origin, testCase, viewport) {
   // A phone can tap through both portraits. The first cued card stays in the fan, its lit
   // corner converts it, and the step's mat row, hand and note stay clear of each other.
   if (testCase.cueTap) {
-    for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
+    for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat', 'bank-trade']) {
       const opening = await browser.evaluate(`(() => {
         const note = document.querySelector('#gr-coach:popover-open');
         const next = note?.querySelector('[data-coach="next"]');

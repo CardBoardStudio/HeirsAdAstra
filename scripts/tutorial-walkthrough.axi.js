@@ -18,6 +18,8 @@ const read = () => page.eval(() => {
   const step = tutorial.steps[progress.step];
   const dialog = [...document.querySelectorAll('dialog[open]')].find(d => d.matches(':modal'));
   const save = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => /^galactic-reach-tutorial-save-v/.test(key))));
+  const fleetCount = (save?.fleets ? Object.values(save.fleets) : []).reduce((count, forces) => count + (forces[0]?.fleet || 0), 0);
+  const enemyFleets = (save?.fleets ? Object.values(save.fleets) : []).reduce((count, forces) => count + (forces[1]?.fleet || 0), 0);
   const ships = Object.entries(save?.fleets || {}).flatMap(([coord, forces]) => Object.entries(forces[0] || {})
     .filter(([, count]) => count > 0).map(([type]) => ({ coord, type })));
   const settlerAtCenter = ships.some(ship => {
@@ -25,7 +27,7 @@ const read = () => page.eval(() => {
     return ship.type === 'settler' && world?.kind === 'world' && world.center === ship.coord;
   });
   return {
-    ships, settlerAtCenter, round: save?.round,
+    ships, settlerAtCenter, fleetCount, enemyFleets, prestigeWinner: save?.lastCombat?.prestigeWinner, round: save?.round,
     hand: save?.players[0].hand.map(card => card.key), discard: save?.players[0].discard.map(card => card.key),
     played: save?.players[0].inPlay.map(card => card.key),
     rivalBuildings: Object.values(save?.planets || {}).filter(planet => planet.owner > 0 && planet.upgrade).length, step: progress.step, total: tutorial.steps.length, id: step?.id || 'finished', info: Boolean(step?.info), reviewing: progress.view < progress.step,
@@ -66,22 +68,6 @@ async function act(s) {
     await page.eval(() => { const b = [...document.querySelectorAll('[data-upgrade-card]:not([disabled])')][0]; document.querySelectorAll('[data-e2e]').forEach(e => e.removeAttribute('data-e2e')); if (b) b.dataset.e2e = 'go'; });
     return page.click('[data-e2e="go"]');
   }
-  if (s.dialog === 'trash-dialog') {
-    if (s.id === 'finish-buy') return page.click('#close-trash');
-    // Pay with a resource you hold 3 of: choose it in the dialog's own selector first.
-    const ready = await page.eval(() => {
-      const select = document.querySelector('#trash-resource');
-      const rows = [...document.querySelectorAll('#resource-grid [data-mat-trade]')].map(b => [b.dataset.matTrade, Number(/: (\d+) of/.exec(b.getAttribute('aria-label'))?.[1] || 0)]);
-      const pay = rows.find(([, n]) => n >= 3)?.[0];
-      if (select && pay && select.value !== pay) return { select: pay };
-      const b = [...document.querySelectorAll('#trash-dialog [data-trash]:not([disabled])')].at(-1);
-      document.querySelectorAll('[data-e2e]').forEach(e => e.removeAttribute('data-e2e')); if (b) b.dataset.e2e = 'go';
-      return { go: Boolean(b) };
-    });
-    if (ready.select) return page.fill('#trash-resource', ready.select);
-    if (ready.go) return page.click('[data-e2e="go"]');
-    return null;
-  }
   if (s.dialog === 'storage-allocation-dialog') return page.click('#storage-allocation-confirm');
   if (s.dialog) return page.press('Escape');
   if (s.id === 'scan-close') return page.click('#close-sector-scan');
@@ -94,12 +80,6 @@ async function act(s) {
     return page.click(selector);
   }
   if (s.target.coord) return page.click(`.hex[data-coord="${s.target.coord}"]`);
-  if (s.id === 'bank-trade') {
-    // Tap the Energy Now row, then the Data resource (the mat's no-drag trade).
-    const picked = await page.eval(() => document.querySelector('#resource-grid .mat-picked')?.dataset.resource || null);
-    if (!picked) return page.click('#resource-grid [data-mat-trade="energy"]');
-    return page.click(`#resource-grid [data-mat-trade="${picked === 'energy' ? 'data' : picked}"]`);
-  }
   return page.click('.gr-coach-target');
 }
 
@@ -107,7 +87,7 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat']) {
+for (const id of ['briefing', 'track', 'rival-colonies', 'round-overview', 'action-turns', 'build-overview', 'first-question', 'mat', 'bank-trade']) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
     return { id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
@@ -129,9 +109,15 @@ if (opening.step !== 'first-construct' || opening.cue !== 'move' || opening.coun
 log('PASS opening: only the Move to convert is cued; instructions are visible');
 let last = -1, lastPosition = '', stuck = 0;
 let finished = false, sawFirstColony = false, sawColonizeDraw = false, sawProbeDraw = false;
+let openedYard = false, sawVoyageDraw = false, defeatedFleet = false;
 for (let i = 0; i < 400; i++) {
   const s = await read();
   if (s.id === 'finished') { log(`PASS tutorial finished: ${s.total} steps`); finished = true; break; }
+  if (s.id === 'settler-site' && !s.scan && s.target?.coord) openedYard = true;
+  if (s.id === 'settler-center' && s.played.includes('livingArchives')) sawVoyageDraw = true;
+  if (s.id === 'enemy-fleet' && (s.fleetCount !== 2 || s.enemyFleets !== 1))
+    throw new Error(`Expected a two-on-one Fleet exercise: ${q(s)}`);
+  if (s.id === 'report' && s.prestigeWinner === 0) defeatedFleet = true;
   if (s.id === 'settler' && s.ships.length)
     throw new Error(`The first Settler build opened with ships already on the board: ${q(s.ships)}`);
   if (['settler-briefing', 'settler-center', 'settler-convert', 'colonize'].includes(s.id) &&
@@ -175,6 +161,7 @@ for (let i = 0; i < 400; i++) {
   try { await act(s); } catch (error) { if (!/fn is not a function/.test(error.message)) log(`  (retry ${s.id}: ${error.message})`); }
   await sleep(700);
 }
+if (!openedYard || !sawVoyageDraw || !defeatedFleet) throw new Error('The walkthrough missed a required Shipyard, Archives, or Fleet interaction.');
 if (!sawColonizeDraw || !sawProbeDraw) throw new Error('The walkthrough missed one of the unit-card draws.');
 if (!sawFirstColony) throw new Error('The walkthrough did not complete the Settler route and reach the Colonize lesson.');
 if (!finished) throw new Error('Tutorial did not finish within the interaction limit');

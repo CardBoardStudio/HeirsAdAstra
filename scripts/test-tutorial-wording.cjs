@@ -56,22 +56,15 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.doesNotMatch(text, /Race|First to/);
   assert.equal(step.show(table()).callouts, undefined, 'the track has no floating labels');
 }
-// The battle note names the tactics as their cards do, without a hedge or a rule that does not apply.
+// The battle lesson explains the Fleet qualification and the paid escape.
 {
-  const { step } = open({ stepId: 'tactics' });
-  assert.match(step.text(), /Choose Stay and fight/);
-  assert.match(step.text(), /Concentrated Fire adds 1 hit; Defensive Screen blocks 2/);
-  assert.doesNotMatch(step.text(), /If asked|Settler/);
-}
-// The staged opponent is an Archaeologist, so its defeat gives no combat Prestige.
-{
-  const { step } = open({ stepId: 'report' });
-  assert.match(step.text(), /defeated the Archaeologist/);
-  assert.match(step.text(), /Civilian-only victories grant no Prestige/);
-  assert.doesNotMatch(step.text(), /\+[12]★/);
-  const help = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/index.html'), 'utf8');
-  assert.match(help, /A decisive victory scores 1 only against a group containing an enemy Fleet/);
-  assert.match(help, /Civilian-only fights give no combat or Victory Doctrine Prestige/);
+  const { step } = open({ stepId: 'enemy-fleet' });
+  assert.match(step.text(), /1 Prestige.*contains a Fleet/);
+  assert.match(step.text(), /Defeating a lone Settler or Archaeologist earns no Prestige/);
+  assert.match(step.text(), /Archaeologist can pay 1 Energy to escape/);
+  const report = open({ stepId: 'report' }).step;
+  assert.match(report.text({ lastCombat: { prestigeWinner: 0 } }), /destroyed the enemy Fleet and gained 1 Prestige/);
+  assert.doesNotMatch(report.text({ lastCombat: { prestigeWinner: null } }), /gained 1 Prestige/);
 }
 // Buy a card rings one card: the one it asks you to buy.
 {
