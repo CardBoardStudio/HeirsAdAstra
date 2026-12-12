@@ -59,6 +59,7 @@ async function main() {
   const press = action => evaluate(`(() => { const b = document.querySelector('#gr-coach [data-coach="${action}"]'); if (!b || b.disabled) throw new Error('No ${action} on the note'); b.click(); })()`);
   // Watches the note for a while: it must stay at home, with the same text, Next and labels.
   function checkHome(look, name, width) {
+    assert(look.note && look.portrait && look.copy, `${name}: dialogue, portrait and copy are visible: ${JSON.stringify(look)}`);
     assert(Math.abs((look.note.left + look.note.right) / 2 - width / 2) <= 1, `${name}: dialogue is horizontally centered`);
     assert.equal(look.note.top, 10, `${name}: dialogue sits above the map`);
     assert(look.portrait.right < look.copy.left, `${name}: copy is to the right of the portrait`);
@@ -119,10 +120,10 @@ async function main() {
       for (const index of [1, 2, 4]) { await pointAt(`#hand-row > .game-card:nth-child(${index})`); await pause(300); }
       await hold(`${name} after pointing at other cards`, 600, first.note);
       await press('back');
-      await wait(`galacticReachTutorial.progress().view < galacticReachTutorial.progress().step`, `${name}: reviewing with Back`);
+      await wait(`galacticReachTutorial.progress().view < galacticReachTutorial.progress().step && document.querySelector('#gr-coach [data-coach=next]')`, `${name}: reviewing with Back`);
       checkHome(await evaluate(LOOK), `${name} reviewing`, width);
       await press('next');
-      await wait(`galacticReachTutorial.progress().view === galacticReachTutorial.progress().step`, `${name}: back at the current step`);
+      await wait(`galacticReachTutorial.progress().view === galacticReachTutorial.progress().step && !document.querySelector('#gr-coach [data-coach=next]')`, `${name}: back at the current step`);
       checkHome(await evaluate(LOOK), `${name} resumed`, width);
       // Every later lesson's opening note is at the same home.
       for (let lesson = 0; lesson < 10; lesson++) {

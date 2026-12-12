@@ -392,7 +392,7 @@
     if (key !== lastKey) {
       lastKey = key;
       box.dataset.expanded = 'false';
-      delete box.dataset.full; delete box.dataset.fit;
+      delete box.dataset.full;
       const buttons = [...(tip.buttons || []), { action: 'more', label: 'More' }];
       const bar = tip.progress ? `<ol class="gr-coach-progress" aria-hidden="true">${Array.from({ length: tip.progress.lessons }, (_, i) => `<li class="${i < tip.progress.finishedLessons ? 'done' : ''}${i === tip.progress.current ? ' current' : ''}"></li>`).join('')}</ol>` : '';
       const heading = `<div class="gr-coach-eyebrow">${esc(tip.eyebrow || 'Guide')}</div><strong class="gr-coach-title" data-raw="${esc(tip.title)}">${rich(tip.title)}</strong>`;
@@ -451,8 +451,7 @@
 
   // Keep desktop dialogue centered above the map and clear of the side panels.
   function noteHome() {
-    const key = $('#map-legend-corner');
-    if (!shown(key) || matchMedia('(max-width: 899px), (max-height: 599px)').matches) return null;
+    if (matchMedia('(max-width: 899px), (max-height: 599px)').matches) return null;
     const mid = innerWidth / 2, top = 10;
     let halfWidth = Math.min(290, mid - 10);
     for (const el of $$('#prestige-track, #resource-grid, .map-tools, #market-gallery:not([hidden]), #table-menu-button').filter(shown)) {
@@ -462,7 +461,7 @@
       if (bounds.left >= mid) halfWidth = Math.min(halfWidth, bounds.left - mid - 10);
     }
     if (halfWidth < 150) return null;
-    return { left: mid - halfWidth, top, width: 2 * halfWidth, bottom: top + 205 };
+    return { left: mid - halfWidth, top, width: 2 * halfWidth };
   }
   // Learn to play's notes live at home and name every part they light at once.
   const atHome = tip => tip && { ...tip, speaker: tip.speaker || 'guide', dock: true, show: tip.show && { ...tip.show, together: true } };
@@ -612,7 +611,7 @@
   function position(box, anchor) {
     if (supplyMoving()) { if (box.dataset.placed !== lastKey) box.style.visibility = 'hidden'; return; }
     box.style.visibility = ''; box.dataset.placed = lastKey;
-    // Learn to play's notes are at home whenever the map key is on screen, decided again as the table settles.
+    // Recheck the desktop dialogue space as the table settles.
     if (box.classList.contains('free') && !box.classList.contains('in-dialog')) box.classList.toggle('docked', Boolean(currentDock && noteHome()));
     // A note that holds its place (a walkthrough step seen again with Back) stays where it was,
     // kept on screen, and points at nothing. A note at home is already in its place.
@@ -638,27 +637,8 @@
     const margin = 10, gap = 14, vw = innerWidth, vh = innerHeight;
     const dock = box.classList.contains('docked') ? noteHome() : null;
     if (dock) {
-      // At home, its top fixed. More lets a long note reach down over your piles, because you
-      // asked to read it all.
       box.style.width = `${Math.round(dock.width)}px`;
-      const text = box.querySelector('.gr-coach-text'), more = box.querySelector('[data-coach="more"]');
-      const expanded = box.dataset.expanded === 'true';
-      const room = Math.round((expanded ? innerHeight - 8 : dock.bottom) - dock.top);
-      const fit = `${lastKey}|${room}|${Math.round(dock.width)}|${expanded}`;
-      if (text && box.dataset.fit !== fit) {
-        box.dataset.fit = fit;
-        if (more) more.hidden = false;
-        // Too little room even for one sentence: drop the eyebrow and Rules link first.
-        box.classList.toggle('tight', !expanded && room < 150);
-        box.classList.remove('bare');
-        let cut = expanded ? (setText(text, box.dataset.full || rawText(text)), false) : fitText(box, text, room);
-        // Not even one sentence fits: keep the title and buttons; More shows the rest.
-        if (!expanded && box.offsetHeight > room) { box.classList.add('bare', 'tight'); cut = true; }
-        if (more) { more.hidden = !cut && !expanded; more.textContent = expanded ? 'Less' : 'More'; }
-      }
-      // A window too small even for the title and buttons: the note steps aside rather than
-      // cover your hand; it returns when there is room (Guidance in the menu stays on).
-      box.classList.toggle('no-room', !expanded && box.offsetHeight > room + 2);
+      box.querySelector('[data-coach="more"]').hidden = true;
       box.style.left = `${Math.round(dock.left)}px`;
       box.style.top = `${Math.round(dock.top)}px`;
       box.dataset.side = 'none';
@@ -1050,7 +1030,7 @@
       for (const el of [$('#map-legend-corner'), $('#galaxy-board'), document.documentElement]) if (el) watch.observe(el);
       ensureCoach(); watch.observe(coach);
     }
-    document.fonts?.ready?.then(() => { lastKey = ''; home = null; schedule(); });
+    document.fonts?.ready?.then(() => { lastKey = ''; schedule(); });
     syncMenu();
   }
 
