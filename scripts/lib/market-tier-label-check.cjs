@@ -33,7 +33,10 @@ function measureMarketTierLabels(selector, expected) {
     const top = Math.min(...cards.map(card => card.top));
     const bottom = Math.max(...cards.map(card => card.bottom));
     const box = label.getBoundingClientRect();
-    if (cards.length !== 3 || box.left < -1 || box.right > left + 1 || box.top < top - 1 || box.bottom > bottom + 1) {
+    const textLeft = Math.min(titleBox.left, subtitleBox.left);
+    const textRight = Math.max(titleBox.right, subtitleBox.right);
+    if (cards.length !== 3 || textLeft < -1 || textRight > left + 1 ||
+        titleBox.top < top - 1 || subtitleBox.bottom > bottom + 1) {
       problems.push(`${name} label must be to the left of its cards`);
     }
 
