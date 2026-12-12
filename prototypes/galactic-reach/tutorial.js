@@ -591,7 +591,7 @@
     { id: 'combat', title: 'Combat', steps: [
       commission('combat-fleet', 'fleet', 'Fleet'),
       commission('combat-second-fleet', 'fleet', 'Fleet', 2),
-      { id: 'enemy-fleet', title: 'An enemy Fleet nearby', rule: 'combat', info: true, wait: state => !myOps(state),
+      { id: 'enemy-fleet', title: 'An enemy Fleet nearby', rule: 'combat', info: true,
         prepare: s => {
           const from = unitsAt(s.state, 'fleet')[0];
           const reach = s.reachableFrom(from, 0, 2, false, { fleet: 2, settler: 0, explorer: 0 });
