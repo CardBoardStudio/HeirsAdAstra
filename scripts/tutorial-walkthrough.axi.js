@@ -18,6 +18,9 @@ const read = () => page.eval(() => {
   const step = tutorial.steps[progress.step];
   const dialog = [...document.querySelectorAll('dialog[open]')].find(d => d.matches(':modal'));
   const save = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => /^galactic-reach-tutorial-save-v/.test(key))));
+  const player = save?.players[0];
+  const portal = save?.tutorialPortal;
+  const isBasicMove = card => card.key === 'move' && card.starter && !card.upgraded && card.level !== 3;
   const fleetCount = (save?.fleets ? Object.values(save.fleets) : []).reduce((count, forces) => count + (forces[0]?.fleet || 0), 0);
   const enemyFleets = (save?.fleets ? Object.values(save.fleets) : []).reduce((count, forces) => count + (forces[1]?.fleet || 0), 0);
   const ships = Object.entries(save?.fleets || {}).flatMap(([coord, forces]) => Object.entries(forces[0] || {})
@@ -28,6 +31,12 @@ const read = () => page.eval(() => {
   });
   return {
     ships, settlerAtCenter, fleetCount, enemyFleets, prestigeWinner: save?.lastCombat?.prestigeWinner, round: save?.round,
+    portal, pairedExit: save?.portalLinks?.[portal?.entry],
+    portalFleets: Object.fromEntries(Object.values(portal || {}).map(coord => [coord, save.fleets[coord]?.[0]?.fleet || 0])),
+    portalCrossings: save?.log.filter(line => line.includes(`${player.name} moved `) && line.includes('via the corner portal (2 movement to cross)')).length,
+    basicMoves: player?.hand.filter(isBasicMove).map(card => card.id),
+    playedMoves: player?.inPlay.filter(isBasicMove).map(card => card.id),
+    selectedMove: document.querySelector('#hand-row .order-selected[data-order="move"]')?.dataset.cardId,
     hand: save?.players[0].hand.map(card => card.key), discard: save?.players[0].discard.map(card => card.key),
     energy: save?.players[0].resources.energy, data: save?.players[0].resources.data, phase: save?.phase, runtime: save?.tutorialRuntime,
     limits: save?.players[0].resourceLimits,
@@ -46,7 +55,7 @@ const read = () => page.eval(() => {
     text: coach?.querySelector('.gr-coach-text')?.textContent || '', dialog: dialog?.id || null,
     scan: Boolean(document.querySelector('#sector-popover')?.matches(':popover-open')),
     target: target ? { tag: target.tagName, id: target.id, card: target.closest('#hand-row') ? target.dataset.cardId : null, coord: target.dataset.coord || null,
-      cls: target.className } : null,
+      cls: target.className, crossesPortal: target.tagName === 'BUTTON' && /^Cross portal/.test(target.textContent.trim()) } : null,
     lit: [...document.querySelectorAll('.hex.cf-drop-target, .hex.target')].map(h => h.dataset.coord),
     picker: Boolean(document.querySelector('#sector-popover .move-picker')),
   };
@@ -135,13 +144,18 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const id of ['briefing', 'track', 'rival-colonies', 'action-turns', 'mat']) {
+for (const id of ['briefing', 'track', 'rival-colonies', 'action-turns', 'turn-sun', 'mat']) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
     return { id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
-      portrait: Boolean(tip?.querySelector('img')), button: tip?.querySelector('[data-coach="next"]')?.textContent };
+      portrait: Boolean(tip?.querySelector('img')), button: tip?.querySelector('[data-coach="next"]')?.textContent,
+      text: tip?.querySelector('.gr-coach-text')?.textContent || '' };
   });
   if (dialogue.id !== id || dialogue.portrait || dialogue.button !== 'Next') throw new Error(`Opening dialogue regression: ${q(dialogue)}`);
+  if (id === 'briefing' && (!dialogue.text.includes('\n\n') || ![/Catan/i, /resource gathering/i, /deck building/i].every(fragment => fragment.test(dialogue.text))))
+    throw new Error(`The opening must introduce the resources and deck-building loop: ${q(dialogue)}`);
+  if (id === 'turn-sun' && !/sun.*your turn/i.test(dialogue.text))
+    throw new Error(`The sun lesson must explain whose turn it is: ${q(dialogue)}`);
   try { await page.click('#gr-coach [data-coach="next"]'); } catch (error) { if (!/fn is not a function/.test(error.message)) throw error; }
   await sleep(650);
 }
@@ -173,8 +187,23 @@ let rewoundConversion = false, rewoundColony = false, sawCodex = false, checkedR
 let last = -1, lastPosition = '', stuck = 0;
 let finished = false, sawFirstColony = false, sawColonizeDraw = false, sawProbeDraw = false;
 let openedYard = false, sawVoyageDraw = false, defeatedFleet = false;
+let portalMove = null;
+const spentPortalMoves = [];
+const distance = (from, to) => {
+  const [q, r] = from.split(',').map(Number), [x, y] = to.split(',').map(Number);
+  return Math.max(Math.abs(q - x), Math.abs(r - y), Math.abs(q + r - x - y));
+};
 for (let i = 0; i < 400; i++) {
   const s = await read();
+  if (portalMove && s.id !== portalMove.step) {
+    const { from, to, card, crossings, crossing, turn } = portalMove;
+    if (s.portalFleets[from] !== 0 || s.portalFleets[to] !== 1 || !s.playedMoves.includes(card) ||
+        s.portalCrossings !== crossings + Number(crossing))
+      throw new Error(`The Fleet did not spend its Move on ${portalMove.step}: ${q({ portalMove, state: s })}`);
+    spentPortalMoves.push({ card, turn });
+    log(`PASS Fleet ${crossing ? 'crossed its paired portal for 2 movement' : 'flew one hex onto the entrance'} using Move ${card}`);
+    portalMove = null;
+  }
   if (s.id === 'finished') { log(`PASS tutorial finished: ${s.total} steps`); finished = true; break; }
   if (s.id === 'convert-second-move' && !rewoundConversion) {
     await page.click('#gr-coach [data-coach="back"]');
@@ -280,6 +309,20 @@ for (let i = 0; i < 400; i++) {
     });
     if (overlap) throw new Error('The desktop dialogue overlaps the open Buy market.');
   }
+  if (s.portal && ['portal-approach', 'portal-cross'].includes(s.id)) {
+    const { start, entry, exit } = s.portal;
+    const crossing = s.id === 'portal-cross';
+    const from = crossing ? entry : start, to = crossing ? exit : entry;
+    const aiming = s.target?.coord === to && s.lit.includes(to);
+    if (aiming || (crossing && s.target?.crossesPortal)) {
+      const card = s.selectedMove, turn = s.runtime.turnSerial;
+      if (distance(start, entry) !== 1 || s.pairedExit !== exit || s.portalFleets[from] !== 1 || s.portalFleets[to] !== 0 ||
+          !s.basicMoves.includes(card) || spentPortalMoves.some(move => move.card === card || move.turn >= turn) ||
+          (!crossing && s.lit.includes(exit)))
+        throw new Error(`The highlighted portal route is not ready for a distinct normal Move: ${q(s)}`);
+      portalMove = { step: s.id, from, to, card, turn, crossing, crossings: s.portalCrossings };
+    }
+  }
   // This chrome-devtools-axi build reports "fn is not a function" after a click that landed.
   try { await act(s); } catch (error) { if (!/fn is not a function/.test(error.message)) log(`  (retry ${s.id}: ${error.message})`); }
   await sleep(700);
@@ -287,4 +330,5 @@ for (let i = 0; i < 400; i++) {
 if (!openedYard || !sawVoyageDraw || !defeatedFleet || !sawCodex || !sawCodexBuy || !checkedRelic) throw new Error('The walkthrough missed a required Shipyard, Archives, or Fleet interaction.');
 if (!sawColonizeDraw || !sawProbeDraw) throw new Error('The walkthrough missed one of the unit-card draws.');
 if (!sawFirstColony) throw new Error('The walkthrough did not complete the Settler route and reach the Colonize lesson.');
+if (spentPortalMoves.length !== 2) throw new Error('The walkthrough missed a normal Move onto or across the portal.');
 if (!finished) throw new Error('Tutorial did not finish within the interaction limit');

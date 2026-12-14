@@ -332,6 +332,54 @@
     player.deck = ordered.reverse();
   }
 
+  const isBasicMove = card => card?.key === 'move' && card.starter && !card.upgraded && card.level !== 3;
+
+  function stagePortalLesson(s) {
+    const { state } = s;
+    const emptySpace = coord => !state.fleets[coord] && !state.planets[coord];
+    for (const [entry, exit] of Object.entries(state.portalLinks)) {
+      if (!emptySpace(entry) || !emptySpace(exit)) continue;
+      const start = s.reachableFrom(entry, 0, 1, true, { fleet: 1, settler: 0, explorer: 0 })
+        .find(coord => !s.portalExit(coord) && emptySpace(coord));
+      if (!start) continue;
+      state.tutorialPortal = { start, entry, exit };
+      s.ensureFleet(start, 0).fleet = 1;
+      const hand = me(state).hand;
+      const missing = Math.max(0, 2 - hand.filter(isBasicMove).length);
+      for (let i = 0; i < missing; i++) hand.push(s.makeCard('move', true));
+      const supply = missing === 2 ? ' and two Move cards' : missing === 1 ? ' and a Move card' : '';
+      return `Tutorial supply: a Fleet beside the portal${supply}.`;
+    }
+  }
+
+  function portalMove(crossing) {
+    const source = state => state.tutorialPortal?.[crossing ? 'entry' : 'start'];
+    const target = state => state.tutorialPortal?.[crossing ? 'exit' : 'entry'];
+    const cue = state => globalThis.galacticReachGuide.handCard(me(state).hand.find(isBasicMove)?.id || '');
+    const crossingText = 'Choose the matching exit across the board or use Cross portal in the Sector Scan. Crossing uses both of your Fleet’s 2 movement and costs no resources.';
+    return {
+      id: crossing ? 'portal-cross' : 'portal-approach',
+      title: crossing ? 'Cross the portal' : 'Move onto a portal entrance',
+      rule: 'corner-portals', movement: true, moves: 'fleet', orderCorner: '[data-order-card]',
+      portalMove: { source, target },
+      aimAt: state => state.moveSource ? target(state) : source(state),
+      aimText: state => state.moveSource ? (crossing ? crossingText : 'Choose the ringed portal entrance to move onto it.') : null,
+      text: state => crossing
+        ? state.moveSource ? crossingText : 'Play another Move on the Fleet at the entrance. This Move takes you through the portal to the matching exit across the board.'
+        : 'The portal links opposite corners of the board. A regular Fleet can move 2, and crossing costs 2. Play a Move on the practice Fleet and choose the ringed entrance beside it. You’ll cross on your next turn.',
+      anchor: state => cue(state) || passForDraw(state),
+      marks: state => [hexAt(state.moveSource ? target(state) : source(state))],
+      show: state => ({
+        ghost: state.moveSource ? null : { from: cue(state), to: hexAt(source(state)) },
+        callouts: [
+          { el: hexAt(source(state)), label: crossing ? 'Your Fleet at the entrance' : 'Your practice Fleet' },
+          { el: hexAt(target(state)), label: crossing ? 'Paired exit' : 'Portal entrance' },
+        ],
+      }),
+      done: state => Boolean(target(state) && state.fleets[target(state)]?.[0]?.fleet),
+    };
+  }
+
   const LESSONS = [
     { id: 'briefing', title: 'First expedition', steps: [
       { id: 'briefing', title: 'Win with Prestige', rule: 'victory', info: true,
@@ -342,7 +390,7 @@
           if (extraMove >= 0 && !discard.some(card => card.key === 'move')) discard.push(...deck.splice(extraMove, 1));
           ensureResources(s, { data: 2, biomass: 2 });
         },
-        text: state => `Welcome to Heirs Ad Astra! Your goal is to reach ${state.victoryTarget || 30} Prestige points. You’ll face three opponents.` },
+        text: state => `Welcome to Heirs Ad Astra! Your goal is to reach ${state.victoryTarget || 30} Prestige points. You’ll face three opponents.\n\nThe game combines resource gathering and deck building. It’s a bit like Catan, with a deck that lets you construct buildings, explore the board, and score points. Improve your deck as you play so you can outmaneuver your opponents and take control of the solar system.` },
       { id: 'track', title: 'The score track', rule: 'shared-board', info: true,
         text: () => 'Your starting Colony already gives you 3 Prestige. Each Colony you hold is worth 3, each relic you excavate earns 2, and each decisive Fleet victory earns 1. Some cards also grant Prestige. If anyone reaches the goal at round end, the highest score wins.',
         show: state => ({ spotlight: [$('#prestige-track'), ...homeHexes(state)] }),
@@ -354,6 +402,9 @@
       { id: 'action-turns', title: 'How a round works', rule: 'operations-actions', info: true,
         text: () => 'Each round has Operations and Buy. Play one Move to move a unit, or play multiple non-movement orders. End turn lets your rivals act and keeps your hand for another turn. Pass & buy ends your Operations and converts any remaining level I starters. We’ll practice moving once you have a unit.',
         show: () => ({ spotlight: [$('#hand-row'), $('.phase-stepper')] }) },
+      { id: 'turn-sun', title: 'The bouncing sun', rule: 'shared-board', info: true,
+        text: () => 'In Willem’s UI, the sun in the top-right bounces to get your attention when it’s your turn. We made it extra bouncy for Willem’s ADHD. It settles after your first click or tap.',
+        show: () => ({ spotlight: [$('.turn-star')] }) },
       { id: 'mat', title: 'Read the resource tracker', rule: 'player-mat', info: true,
         text: state => `On your Matter ${dials() ? 'dial' : 'track'}, you have ${me(state).resources.matter} stored. Filled spaces show what you have. Outlines show next round’s production. Faint spaces show room left. ${dials() ? 'An X marks production that won’t fit.' : 'Production beyond your limit is lost.'} You’ll expand storage later. To trade with the bank, drag or click from the resource you’ll give to the one you want. The rate is 4 for 1.`,
         show: () => ({ spotlight: [$('#resource-grid')] }) },
@@ -663,6 +714,10 @@
         anchor: () => $('#message-dialog #message-continue'),
         done: state => !state.pendingCombatReport && !modalOpen('#message-dialog') },
     ] },
+    { id: 'portals', title: 'Portals', steps: [
+      { ...portalMove(false), wait: state => !myOps(state), prepare: stagePortalLesson },
+      portalMove(true),
+    ] },
     { id: 'victory', title: 'Winning', steps: [
       { id: 'final-track', title: 'How to win', rule: 'victory', info: true,
         text: (state, port) => {
@@ -843,7 +898,8 @@
     if (aimed) {
       const ringed = aimed === lit(step.aimAt?.(state, port));
       anchor = aimed;
-      text = `${ringed ? `Now choose the ringed hex${state.moveSource ? ' to move to' : ''}.` : state.moveSource ? 'Now choose a lit hex to move to.' : 'Now choose one of the lit hexes.'} (Escape cancels.)`;
+      const aimedText = ringed && step.aimText?.(state);
+      text = `${aimedText || (ringed ? `Now choose the ringed hex${state.moveSource ? ' to move to' : ''}.` : state.moveSource ? 'Now choose a lit hex to move to.' : 'Now choose one of the lit hexes.')} (Escape cancels.)`;
       if (ringed && state.moveSource && scanOpen()) {
         const bounds = aimed.getBoundingClientRect();
         const covered = document.elementFromPoint((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2)?.closest('#sector-popover');
@@ -956,6 +1012,7 @@
     if (type === 'tactic') return id === 'tactics';
     if (type === 'order' || type === 'special') {
       if (!card || card.key !== ordered || (id === 'play-module' && closeMarket())) return false;
+      if (step.portalMove && !isBasicMove(card)) return false;
       if (card.key === 'probe' && (kind === 'excavate') !== (id !== 'probe')) return false;
       if (type === 'special' && card.key === 'capacityModule' && units) {
         const data = Math.min(4, port.maxLimit - port.limits().data);
@@ -967,9 +1024,12 @@
     if (type === 'colonize') return id === 'colonize' && coord === targetWorld(state)?.center && card?.key === 'colonize';
     if (type === 'probe') return id === 'probe' && unitsAt(state, 'explorer').includes(coord) && card?.key === 'probe';
     if (type === 'excavate') return ['excavate', 'choose-relic'].includes(id) && coord === knownRelic(state, port) && card?.key === 'probe';
-    if (type === 'move-source') return Boolean(unit && unitsAt(state, unit).includes(coord));
+    if (type === 'move-source') return Boolean(unit && unitsAt(state, unit).includes(coord) &&
+      (!step.portalMove || coord === step.portalMove.source(state)));
     if (type === 'move') {
       if (!unit || !unitsAt(state, unit).includes(source) || source === coord || card?.key !== 'move' || !units?.[unit]) return false;
+      if (step.portalMove) return isBasicMove(card) && source === step.portalMove.source(state) && coord === step.portalMove.target(state) &&
+        units.fleet === 1 && !units.settler && !units.explorer;
       if (id === 'attack') return units.fleet === 2 && coord === unitsAt(state, 'fleet', 1)[0];
       const target = unit === 'settler' ? targetWorld(state)?.center : id === 'reach-relic' ? knownRelic(state, port) : null;
       return !target || distance(coord, target) < distance(source, target);

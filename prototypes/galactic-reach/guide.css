@@ -46,7 +46,7 @@ body:not(.background-stars) .gr-coach .hx-glyph { width: 1.3em; height: 1.3em; v
 }
 .tutorial-mode .gr-coach .gr-coach-eyebrow { color: var(--coach-muted); font-size: 9px; }
 .tutorial-mode .gr-coach .gr-coach-title { margin: 0; }
-.tutorial-mode .gr-coach .gr-coach-text { position: relative; padding: 6px 9px; background: var(--tutorial-fill); border-radius: 8px; }
+.tutorial-mode .gr-coach .gr-coach-text { position: relative; padding: 6px 9px; background: var(--tutorial-fill); border-radius: 8px; white-space: pre-line; }
 .tutorial-mode .gr-coach .gr-coach-rule,
 .tutorial-mode .gr-coach .button.gr-coach-link { color: var(--tutorial-accent); }
 .tutorial-mode .gr-coach .button-primary { background: var(--tutorial-accent); color: #12252b; border-color: var(--tutorial-accent); }

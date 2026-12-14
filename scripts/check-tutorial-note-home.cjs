@@ -100,7 +100,7 @@ async function main() {
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
       await evaluate('document.fonts.ready.then(() => true)');
-      for (const id of ['briefing', 'track', 'rival-colonies', 'action-turns', 'mat']) {
+      for (const id of ['briefing', 'track', 'rival-colonies', 'action-turns', 'turn-sun', 'mat']) {
         await wait(`(() => {
           const step = galacticReachTutorial.steps[galacticReachTutorial.progress().step];
           const title = document.querySelector('#gr-coach .gr-coach-title');
@@ -137,7 +137,8 @@ async function main() {
       await wait(`galacticReachTutorial.progress().stepId === 'first-construct' && !document.querySelector('#gr-coach [data-coach=next]')`, `${name}: at the first conversion again`);
       checkHome(await evaluate(LOOK), `${name} resumed`, width);
       // Every later lesson's opening note is at the same home.
-      for (let lesson = 0; lesson < 10; lesson++) {
+      const laterLessons = await evaluate('galacticReachTutorial.lessons.length - 1');
+      for (let lesson = 0; lesson < laterLessons; lesson++) {
         await press('skip');
         await pause(900);
         const look = await evaluate(LOOK);

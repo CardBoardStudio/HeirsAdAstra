@@ -159,3 +159,47 @@ console.log('Tutorial steps: Sector Scan stays open when selected, existing ship
   page.scan.commission = element({ textContent: 'Fleet' });
   assert.equal(step.anchor(state), page.scan.commission);
 }
+
+// Portal practice stages one Fleet and makes the player commit two regular Moves on the marked route.
+{
+  const page = open('portal-approach', { 'portal-approach': true });
+  const approach = page.tutorial.steps.find(step => step.id === 'portal-approach');
+  const entry = '-10,8', exit = '8,-10', start = '-9,7';
+  const old = { id: 'move-II', key: 'move', starter: true, upgraded: true };
+  const move = { id: 'move-1', key: 'move', starter: true };
+  const next = { id: 'move-2', key: 'move', starter: true };
+  const state = table({ fleets: { '2,-1': { 0: { fleet: 1 } }, '-10,7': { 1: { fleet: 1 } } }, hand: [old, move] });
+  state.portalLinks = { '-10,7': '7,-10', [entry]: exit, [exit]: entry };
+  const staging = {
+    state,
+    reachableFrom: coord => [coord, '-10,7', start],
+    portalExit: coord => state.portalLinks[coord],
+    ensureFleet: (coord, player) => { state.fleets[coord] = { [player]: {} }; return state.fleets[coord][player]; },
+    makeCard: () => next,
+  };
+  assert.match(approach.prepare(staging), /a Fleet beside the portal and a Move card/);
+  assert.deepEqual({ ...state.tutorialPortal }, { start, entry, exit });
+  assert.deepEqual(unitsOf(state), ['fleet@-9,7', 'fleet@2,-1']);
+  assert.deepEqual(state.players[0].hand, [old, move, next]);
+
+  page.tutorial.tip(page.port(state), null);
+  const fleet = { fleet: 1, settler: 0, explorer: 0 };
+  assert.equal(page.tutorial.allows(state, 'order', { card: old }), false);
+  assert.equal(page.tutorial.allows(state, 'move-source', { coord: '2,-1' }), false);
+  assert.equal(page.tutorial.allows(state, 'move-source', { coord: start }), true);
+  assert.equal(page.tutorial.allows(state, 'move', { source: start, coord: exit, card: move, units: fleet }), false);
+  assert.equal(page.tutorial.allows(state, 'move', { source: start, coord: entry, card: move, units: fleet }), true);
+
+  state.fleets[entry] = state.fleets[start];
+  delete state.fleets[start];
+  state.players[0].hand = [old, next];
+  state.players[0].inPlay = [move];
+  assert.equal(page.tutorial.tip(page.port(state), null).id, 'portal-cross');
+  assert.equal(page.tutorial.allows(state, 'move', { source: entry, coord: start, card: next, units: fleet }), false);
+  assert.equal(page.tutorial.allows(state, 'move', { source: entry, coord: exit, card: next, units: fleet }), true);
+
+  state.fleets[exit] = state.fleets[entry];
+  delete state.fleets[entry];
+  const scorePort = { ...page.port(state), prestigeBreakdown: () => ({ total: 3 }), victoryTarget: () => 30 };
+  assert.equal(page.tutorial.tip(scorePort, null).id, 'final-track');
+}
