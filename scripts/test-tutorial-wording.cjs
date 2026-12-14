@@ -42,6 +42,16 @@ const player = (extra = {}) => ({ resources: { matter: 1, energy: 1, biomass: 3,
 const table = (extra = {}) => ({ tutorialRules: RULES, pendingCombat: null, phase: 'operations', activePlayer: 0, winner: null, round: 1, players: [player()], planets: {}, clusters: [], fleets: {}, ...extra });
 const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data: 3 }, canAfford: () => true, victoryTarget: () => 40, structures: { harvester: { cost: { energy: 1 } } }, turnSerial: () => 1, stage: () => true });
 
+// The opening keeps the goal and adds the deck-building explanation as a separate paragraph.
+{
+  const { step } = open({ stepId: 'briefing' });
+  const [welcome, explanation] = step.text({ victoryTarget: 30 }).split('\n\n');
+  assert.match(welcome, /30 Prestige points/);
+  assert.match(explanation, /resource gathering and deck building.*Catan.*construct buildings, explore the board, and score points/);
+  const sun = open({ stepId: 'turn-sun' }).step;
+  assert.match(sun.text(), /bounces to get your attention.*Willem’s ADHD.*first click or tap/);
+}
+
 // Step 1 leads with the card it lights.
 {
   const { step } = open({ stepId: 'first-construct' });
