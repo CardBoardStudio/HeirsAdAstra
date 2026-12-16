@@ -2074,7 +2074,7 @@ fn historical_fixture(strategy: Strategy, seed: [u8; 32]) -> Box<dyn PlayerAgent
 
 /// A table of Ada and Bo (seats 0 and 1) with two rivals, opened over HTTP
 /// accounts: returns the app, the table id and Ada's, Bo's and a stranger's cookies.
-async fn watched_table() -> (App, String, [String; 3]) {
+async fn watched_table(rules: &str) -> (App, String, [String; 3]) {
     let a = app(true);
     let cookies = [
         account(&a, "Ada").await,
@@ -2098,7 +2098,7 @@ async fn watched_table() -> (App, String, [String; 3]) {
         .open(Table {
             id: id.into(),
             name: "Watched".into(),
-            rules: galactic_reach::RULES.into(),
+            rules: rules.into(),
             authority: String::new(),
             status: "active".into(),
             seats: seats(&ids),
@@ -2114,11 +2114,12 @@ async fn watched_table() -> (App, String, [String; 3]) {
 /// hand included; nobody else sees anything new.
 #[tokio::test]
 async fn a_seated_player_sees_another_persons_screen() {
-    let (a, id, [ada, bo, cy]) = watched_table().await;
+    let (a, id, [ada, bo, cy]) = watched_table(galactic_reach::RULES).await;
     let endpoint = format!("/api/shared/{id}");
     let own = call(&a, "GET", &endpoint, &bo, json!({})).await.2;
     assert_eq!(own["seat"], 1);
     assert!(own["watching"].is_null());
+    assert_eq!(own["can_watch"], true);
     let (s, _, watched) = call(&a, "GET", &format!("{endpoint}?as=1"), &ada, json!({})).await;
     assert_eq!(s, StatusCode::OK, "{watched}");
     assert_eq!(watched["seat"], 1);
@@ -2174,11 +2175,63 @@ async fn a_seated_player_sees_another_persons_screen() {
     }
 }
 
+#[test]
+fn screen_watching_follows_the_pinned_base_rules() {
+    for rules in [
+        "galactic-reach/39.44",
+        "galactic-reach/39.44+dev.15",
+        "galactic-reach/40.45",
+        "galactic-reach/100.105+dev.1",
+    ] {
+        assert!(rules_allow_watching(rules), "{rules}");
+    }
+    for rules in [
+        "galactic-reach/38.43",
+        "galactic-reach/38.43+dev.99",
+        "galactic-reach/6.11",
+        "galactic-reach/invalid",
+        "other-game/39.44",
+    ] {
+        assert!(!rules_allow_watching(rules), "{rules}");
+    }
+}
+
+#[tokio::test]
+async fn a_construct_iii_table_keeps_private_screens_private() {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    let (a, id, [ada, _, _]) = watched_table("galactic-reach/38.43").await;
+    let endpoint = format!("/api/shared/{id}");
+    let (status, _, own) = call(&a, "GET", &format!("{endpoint}?as=0"), &ada, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    assert_eq!(own["seat"], 0);
+    assert_eq!(own["can_watch"], false);
+    assert!(own["watching"].is_null());
+    assert_eq!(
+        own["state"]["players"][0]["hand"].as_array().unwrap().len(),
+        5
+    );
+    assert_eq!(own["state"]["players"][1]["hand"], json!([]));
+
+    let (status, _, denied) = call(&a, "GET", &format!("{endpoint}?as=1"), &ada, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert!(denied.get("state").is_none(), "{denied}");
+
+    let request = Request::builder()
+        .uri(format!("{endpoint}/stream?as=1"))
+        .header("cookie", &ada)
+        .body(Body::empty())
+        .unwrap();
+    let response = crate::router(a).oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
 /// Watching is read-only on the server: a command or Undo always acts for the
 /// caller's own seat, whatever it watches, names or sends.
 #[tokio::test]
 async fn watching_never_acts_or_undoes_for_the_watched_seat() {
-    let (a, id, [ada, bo, _]) = watched_table().await;
+    let (a, id, [ada, bo, _]) = watched_table(galactic_reach::RULES).await;
     let endpoint = format!("/api/shared/{id}");
     let ada_view = call(&a, "GET", &endpoint, &ada, json!({})).await.2;
     assert_eq!(ada_view["active"], 0, "Ada opens the round");
@@ -2241,7 +2294,7 @@ async fn a_watching_stream_follows_the_watched_seat() {
     use axum::{body::Body, http::Request};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
-    let (a, id, [ada, _, _]) = watched_table().await;
+    let (a, id, [ada, _, _]) = watched_table(galactic_reach::RULES).await;
     let request = Request::builder()
         .uri(format!("/api/shared/{id}/stream?as=1"))
         .header("cookie", &ada)

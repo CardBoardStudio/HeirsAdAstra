@@ -2057,28 +2057,27 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     assert_eq!(agreed.game_ends, 1, "the game did not end: {agreed:?}");
 }
 
-/// More recorded games (the heavy tier: docs/release.md#heavy-tests): seeds 1 to 8,
-/// and seed 163, the first game since each faction starts with 2 Life and 2 Data
-/// that drafts with a Prismatic Reservoir.
+// Seed 5 takes more than 2,000 decisions under the current rules.
+const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
+
+/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seeds 12,
+/// 35 and 78 play Hourglass, Compass and Echoes respectively. The focused
+/// Reservoir tests below exercise its complete draft in both engines.
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
     let mut relics: BTreeMap<String, usize> = BTreeMap::new();
-    let mut drafts = 0;
-    for seed in (1..=8).chain([163]) {
-        let agreed = compare(seed, 2000);
+    for seed in (1..=6).chain([12, 35, 78]) {
+        let agreed = compare(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
         assert_eq!(agreed.game_ends, 1, "seed {seed}: the game did not end");
         for (kind, n) in agreed.deals.into_iter().chain(agreed.commands) {
             *relics.entry(kind).or_default() += n;
         }
-        drafts += agreed.drafts;
     }
-    // Seeds 8 and 163 excavate and play the relics the recorded games reach.
     for relic in [
         format!("{:?}", DecisionKind::EchoesOfTheFirstDawn),
         format!("{:?}", DecisionKind::StarfarersCompass),
-        format!("{:?}", DecisionKind::PrismaticReservoir),
         format!("{:?}", CommandKind::Hourglass),
     ] {
         assert!(
@@ -2086,7 +2085,6 @@ fn heavy_recorded_games_agree_with_the_javascript_engine() {
             "no {relic} was compared"
         );
     }
-    assert!(drafts > 0, "no Prismatic Reservoir draft was compared");
 }
 
 /// The JavaScript engine's random stream (`gameRandom` in galactic-reach): its
@@ -2420,7 +2418,7 @@ fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
 #[test]
 fn heavy_whole_matches_from_their_deal_agree_with_the_javascript_engine() {
     for seed in 1..=8 {
-        let agreed = whole_match(seed, 2000);
+        let agreed = whole_match(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.winner.is_some(), "seed {seed}");
     }
