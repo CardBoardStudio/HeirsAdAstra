@@ -219,7 +219,7 @@
       });
       return {
         update(view) {
-          entry.hidden = !(view.seats || []).some(seat => seat.human && !seat.you);
+          entry.hidden = view.can_watch !== true || !(view.seats || []).some(seat => seat.human && !seat.you);
           if (watchSeat === null || !view.watching) return;
           document.body.classList.add('viewing-as');
           named.textContent = `Viewing as ${view.watching.name}`;

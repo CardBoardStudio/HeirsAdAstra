@@ -53,7 +53,7 @@ try {
   // The worked example starts at a released baseline. Real pending entries in
   // the checkout must not change this fixture's dev revision or release notes.
   for (const name of fs.readdirSync(path.join(repo, 'changes'))) {
-    if (name.endsWith('.md') && name !== 'README.md') fs.unlinkSync(path.join(repo, 'changes', name));
+    if ((name.endsWith('.md') && name !== 'README.md') || name === 'dev-revision.txt') fs.unlinkSync(path.join(repo, 'changes', name));
   }
   git('add', '-A');
   git('-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '--quiet', '--allow-empty', '-m', 'tooling');
@@ -111,14 +111,21 @@ try {
   add('late-fix.md', 'breaking', 'Late fix');
   release('cut', '--released', 'stable');
   assert.match(app(), new RegExp(`SAVE_FORMAT_VERSION = ${to[0]};`), 'still one bump');
+  assert.match(release('status', '--released', 'stable'), /\+dev\.1\n/, 'cutting the notes keeps the live dev revision');
   assert.equal((fs.readFileSync(path.join(repo, 'docs/releases.md'), 'utf8').match(new RegExp(`^## ${to.join('.')} `, 'gm')) || []).length, 1, 'one section for the release');
   assert.match(fs.readFileSync(path.join(repo, 'prototypes/galactic-reach/index.html'), 'utf8'), /Harbors refit Fleets[\s\S]*Late fix/);
   assert.throws(() => release('cut', '--released', 'stable'), /nothing new/);
   if (!reservePreviews) {
-    git('-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '--quiet', '-am', 'finish release');
+    add('last-fix.md', 'breaking', 'Last fix');
+    assert.match(release('status', '--released', 'stable'), /\+dev\.2\n/, 'the next rules change advances past the prior cut');
+    release('cut', '--released', 'stable');
+    assert.match(release('status', '--released', 'stable'), /\+dev\.2\n/, 'the next cut keeps the advanced dev revision');
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '--quiet', '-m', 'finish release');
     git('branch', '--force', 'stable');
     add('next-cycle.md', 'breaking', 'Next cycle');
     release('cut', '--released', 'stable', '--name', 'Next playtest');
+    assert.match(release('status', '--released', 'stable'), /\+dev\.0\n/, 'a new base version resets the dev counter');
     assert(undoRules().includes(`galactic-reach/${to.join('.')}`), 'a second release keeps the first archive undoable');
     assert(undoRules().includes(`galactic-reach/${to[0]+1}.${to[1]+1}`), 'human-turn Undo survives a second release cycle');
   }

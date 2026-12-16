@@ -21,6 +21,7 @@ const { inlinePalette } = require('./lib/palette.cjs');
 
 const ROOT = path.resolve(process.env.RELEASE_ROOT || path.join(__dirname, '..'));
 const CHANGES = 'changes';
+const DEV_REVISION = `${CHANGES}/dev-revision.txt`;
 const GAME = 'prototypes/galactic-reach';
 const LIB = 'crates/galactic-reach/src/lib.rs';
 const NOTES = 'docs/releases.md';
@@ -78,6 +79,14 @@ const entryNames = list => list.filter(n => n.endsWith('.md') && n !== 'README.m
 function pending() {
   if (!exists(CHANGES)) return [];
   return entryNames(fs.readdirSync(file(CHANGES))).map(n => parseEntry(n, read(`${CHANGES}/${n}`)));
+}
+
+function devRevision() {
+  if (!exists(DEV_REVISION)) return 0;
+  const text = read(DEV_REVISION).trim();
+  const revision = Number(text);
+  if (!/^\d+$/.test(text) || !Number.isSafeInteger(revision)) fail(`${DEV_REVISION}: expected a nonnegative integer`);
+  return revision;
 }
 
 // Entry bodies are plain text with [label](href) links and **bold**.
@@ -243,7 +252,7 @@ function cut(opts) {
   const from = released(ref);
   const now = working();
   const entries = pending();
-  const breaking = entries.some(e => e.compat === 'breaking');
+  const breaking = entries.filter(e => e.compat === 'breaking').length;
   const already = now.save !== from.save || now.rev !== from.rev;
   if (!entries.length) fail(already ? `already cut ${now.label}; nothing new in ${CHANGES}/` : `nothing to release: ${CHANGES}/ is empty`);
   const next = nextRelease(from);
@@ -253,8 +262,11 @@ function cut(opts) {
   if (bumped && !to.name) fail('this release changes rules: give its player-facing --name, e.g. --name "Harbor Ships playtest"');
   to.label = `${to.save}.${to.rev}`;
   to.rules = `galactic-reach/${to.label}`;
+  const revision = devRevision();
   if (bumped && !already) bump(ref, from, to);
   notes(from, to, entries, bumped);
+  if (already && breaking) write(DEV_REVISION, `${revision + breaking}\n`);
+  if (bumped && !already && exists(DEV_REVISION)) fs.unlinkSync(file(DEV_REVISION));
   for (const e of entries) fs.unlinkSync(file(`${CHANGES}/${e.name}`));
   console.log(`${bumped ? `Cut ${to.label} ${to.name} (archived ${from.label} from ${ref})` : `Cut a save-compatible ${to.label} update`} with ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}.`);
   if (bumped && !already) {
@@ -274,7 +286,7 @@ function status(opts) {
   let from = null;
   try { from = released(ref); } catch (_) { /* no stable branch yet */ }
   console.log(`main declares ${now.label} ${now.name}; ${ref}: ${from ? `${from.label} at ${from.commit}` : 'not found'}`);
-  console.log(`dev builds deal ${now.rules}+dev.${breaking}`);
+  console.log(`dev builds deal ${now.rules}+dev.${devRevision() + breaking}`);
   for (const e of entries) console.log(`  ${e.compat.padEnd(8)} ${e.name}: ${e.title}`);
   if (!entries.length) console.log('  (no pending entries)');
   else console.log(`next release: ${breaking || (from && now.label !== from.label) ? `${from ? `${nextRelease(from).save}.${nextRelease(from).rev}` : 'next'} (rules change)` : `${now.label} save-compatible update`}`);
@@ -289,6 +301,7 @@ function check(opts) {
   const baseRef = opts['base-ref'] ?? process.env.GITHUB_BASE_REF ?? 'main';
   const base = opts.base || event.pull_request?.base?.sha || `origin/${baseRef}`;
   const errors = [];
+  devRevision();
   for (const e of exists(CHANGES) ? entryNames(fs.readdirSync(file(CHANGES))) : []) {
     try { parseEntry(e, read(`${CHANGES}/${e}`)); } catch (err) { errors.push(err.message); }
   }
@@ -298,6 +311,7 @@ function check(opts) {
     const mergeBase = git('merge-base', base, 'HEAD').trim();
     const diff = git('diff', '--name-status', '--find-renames', mergeBase).trim().split('\n').filter(Boolean).map(l => l.split('\t'));
     for (const [status, a, b] of diff) {
+      if (a === DEV_REVISION || b === DEV_REVISION) errors.push(`${DEV_REVISION}: only a release cut may change the dev revision counter`);
       if (a.startsWith(`${CHANGES}/`) && a !== `${CHANGES}/README.md` && /^[DR]/.test(status)) errors.push(`${a}: entries are only removed by a release cut`);
       if ((a.startsWith('crates/galactic-reach/rules/') || a.startsWith('scripts/archive-hashes/')) && status !== 'A') errors.push(`${a}: archived engines never change`);
       if (b && b.startsWith('crates/galactic-reach/rules/')) errors.push(`${b}: archived engines never change`);
@@ -306,7 +320,7 @@ function check(opts) {
     const after = working();
     if (before.label !== after.label || before.name !== after.name) errors.push(`version ${before.label} ${before.name} → ${after.label} ${after.name}: versions change only in a release cut`);
     const labels = (event.pull_request?.labels || []).map(l => l.name);
-    const added = diff.filter(([s, a]) => s === 'A' && a.startsWith(`${CHANGES}/`) && a !== `${CHANGES}/README.md`)
+    const added = diff.filter(([s, a]) => s === 'A' && a.startsWith(`${CHANGES}/`) && a !== `${CHANGES}/README.md` && a !== DEV_REVISION)
       .map(([, a]) => parseEntry(path.basename(a), read(a)));
     if (labels.includes('playtest-breaking') && !added.some(e => e.compat === 'breaking')) errors.push(`a playtest-breaking PR adds a ${CHANGES}/ entry with compat: breaking`);
     if (labels.includes('playtest-safe') && added.some(e => e.compat === 'breaking')) errors.push(`a playtest-safe PR cannot add a compat: breaking entry`);

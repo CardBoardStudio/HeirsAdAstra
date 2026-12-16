@@ -39,6 +39,7 @@ pub const AI_PACE: Duration = Duration::from_millis(600);
 #[derive(Debug, PartialEq)]
 pub enum Refusal {
     NotFound,
+    Forbidden(String),
     Conflict(String),
     Bad(String),
     Internal(String),
@@ -50,6 +51,7 @@ impl From<Refusal> for ApiError {
                 StatusCode::NOT_FOUND,
                 "This shared table does not exist.".into(),
             ),
+            Refusal::Forbidden(m) => ApiError(StatusCode::FORBIDDEN, m),
             Refusal::Conflict(m) => ApiError(StatusCode::CONFLICT, m),
             Refusal::Bad(m) => ApiError(StatusCode::BAD_REQUEST, m),
             Refusal::Internal(m) => internal(m),
@@ -594,17 +596,24 @@ impl Tables {
         self.commit(&id, vec![])
     }
     /// The private view of the account's own seat, or with `watch` another
-    /// person's seat at the same table, read-only (rulebook #view-as). Only an
-    /// account holding a seat here sees anything; the seat it watches must be a
-    /// person's. Acting and Undo still go to the account's own seat (`act`).
+    /// person's seat at the same table, read-only (rulebook #view-as). The
+    /// pinned rules must allow watching, and both seats must belong to people.
+    /// Acting and Undo still go to the account's own seat (`act`).
     fn view(&mut self, id: &str, account: &str, watch: Option<usize>) -> Result<Value, Refusal> {
         let authority = self.authority.clone();
         let channel = self.channel.clone();
         let ai_error = self.ai_errors.get(id).cloned();
         let live = self.live(id)?;
         let own = live.seat_of(account).ok_or(Refusal::NotFound)?;
+        let can_watch = rules_allow_watching(&live.table.rules);
         let seat = match watch {
             None => own,
+            Some(seat) if seat == own => own,
+            Some(_) if !can_watch => {
+                return Err(Refusal::Forbidden(
+                    "This table's rules keep each player's screen private.".into(),
+                ));
+            }
             Some(seat) if live.table.seats.get(seat).is_some_and(Seat::human) => seat,
             Some(_) => {
                 return Err(Refusal::Bad(
@@ -631,7 +640,7 @@ impl Tables {
             "id": live.table.id, "name": live.table.name, "rules_version": live.table.rules,
             "client_path": channel.client_path(&live.table.rules),
             "authority": live.table.authority, "status": live.table.status, "seq": live.head,
-            "seat": seat, "active": active, "watching": watching,
+            "seat": seat, "active": active, "watching": watching, "can_watch": can_watch,
             "seats": live.table.seats.iter().map(|s| json!({"seat":s.seat,"name":s.name,"human":s.human(),"you":s.seat==own})).collect::<Vec<_>>(),
             "state": state, "hints": hints, "undo": undo, "committed_only":live.table.committed_only,
             "ai_error": ai_error,
@@ -1132,7 +1141,10 @@ impl Service {
                         let (key, reason) = (
                             id.clone(),
                             match e {
-                                Refusal::Internal(m) | Refusal::Conflict(m) | Refusal::Bad(m) => m,
+                                Refusal::Internal(m)
+                                | Refusal::Conflict(m)
+                                | Refusal::Forbidden(m)
+                                | Refusal::Bad(m) => m,
                                 Refusal::NotFound => "The table is missing.".into(),
                             },
                         );
@@ -1234,6 +1246,19 @@ fn seats_at(humans: &[(String, String)], order: &[usize; 4]) -> Vec<Seat> {
             },
         })
         .collect()
+}
+
+/// Cross-seat views started with 39.44. A dev suffix does not change a table's
+/// base rules, and the server's current rules do not change a pinned table.
+fn rules_allow_watching(rules: &str) -> bool {
+    rules
+        .strip_prefix("galactic-reach/")
+        .and_then(|rules| rules.split('+').next())
+        .and_then(|rules| rules.split_once('.'))
+        .is_some_and(|(format, revision)| {
+            format.parse::<u32>().is_ok_and(|format| format >= 39)
+                && revision.parse::<u32>().is_ok_and(|revision| revision >= 44)
+        })
 }
 
 /// Who may watch another person's screen at a shared table (rulebook #view-as):
