@@ -113,10 +113,11 @@ try {
   const legacyMarker = fullMarker.replace(/[0-9a-f]{40}/, sha => sha.slice(0, legacyLength));
   fs.writeFileSync(path.join(repo, 'docs/releases.md'), notes.replace(fullMarker, legacyMarker));
   git('config', 'core.abbrev', reservePreviews ? '7' : '9');
+  git('-c', 'user.name=t', '-c', 'user.email=t@e', 'tag', '-a', 'prior-release', 'stable', '-m', 'Previous release');
   // A change merged after the cut joins the same release without a second bump.
   git('-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '--quiet', '-am', 'cut', '--allow-empty');
   add('late-fix.md', 'breaking', 'Late fix');
-  release('cut', '--released', 'stable');
+  release('cut', '--released', 'prior-release');
   assert.match(app(), new RegExp(`SAVE_FORMAT_VERSION = ${to[0]};`), 'still one bump');
   assert.match(release('status', '--released', 'stable'), /\+dev\.1\n/, 'cutting the notes keeps the live dev revision');
   const recutNotes = fs.readFileSync(path.join(repo, 'docs/releases.md'), 'utf8');

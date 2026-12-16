@@ -61,7 +61,7 @@ function version(app, lib) {
   return { save, rev, name, label: `${save}.${rev}`, rules: `galactic-reach/${save}.${rev}` };
 }
 const working = () => version(read(`${GAME}/app.js`), read(LIB));
-const released = ref => ({ ...version(show(ref, `${GAME}/app.js`), show(ref, LIB)), commit: git('rev-parse', ref).trim() });
+const released = ref => ({ ...version(show(ref, `${GAME}/app.js`), show(ref, LIB)), commit: git('rev-parse', `${ref}^{commit}`).trim() });
 
 /** A pending entry: front matter (compat, title, optional pr) and a short body. */
 function parseEntry(name, text) {
