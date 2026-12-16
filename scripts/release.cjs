@@ -61,7 +61,7 @@ function version(app, lib) {
   return { save, rev, name, label: `${save}.${rev}`, rules: `galactic-reach/${save}.${rev}` };
 }
 const working = () => version(read(`${GAME}/app.js`), read(LIB));
-const released = ref => ({ ...version(show(ref, `${GAME}/app.js`), show(ref, LIB)), commit: git('rev-parse', '--short', ref).trim() });
+const released = ref => ({ ...version(show(ref, `${GAME}/app.js`), show(ref, LIB)), commit: git('rev-parse', `${ref}^{commit}`).trim() });
 
 /** A pending entry: front matter (compat, title, optional pr) and a short body. */
 function parseEntry(name, text) {
@@ -214,7 +214,12 @@ function notes(from, to, entries, bumped) {
     : 'Save-compatible release: games in progress continue.';
   const line = e => `- **${e.title}**${e.compat === 'breaking' ? ' (rules change)' : ''}${e.pr ? ` (#${e.pr})` : ''}: ${e.body.replace(/\s*\n\s*/g, ' ')}`;
   let doc = exists(NOTES) ? read(NOTES) : '# Heirs Ad Astra releases\n\nNewest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)).\n';
-  const first = !doc.includes(key);
+  // Older cuts used Git's checkout-dependent abbreviation length for their marker.
+  const previous = [...doc.matchAll(/^<!-- release after ([0-9a-f]{7,40}) -->$/gm)]
+    .filter(([, commit]) => from.commit.startsWith(commit));
+  if (previous.length > 1) fail(`multiple release sections follow ${from.commit}`);
+  const first = previous.length === 0;
+  if (!first) doc = doc.replace(previous[0][0], key);
   if (first) {
     const start = doc.indexOf('\n## ');
     const section = `${heading}\n\n${key}\n${lead}\n`;
@@ -285,7 +290,7 @@ function status(opts) {
   const breaking = entries.filter(e => e.compat === 'breaking').length;
   let from = null;
   try { from = released(ref); } catch (_) { /* no stable branch yet */ }
-  console.log(`main declares ${now.label} ${now.name}; ${ref}: ${from ? `${from.label} at ${from.commit}` : 'not found'}`);
+  console.log(`main declares ${now.label} ${now.name}; ${ref}: ${from ? `${from.label} at ${from.commit.slice(0, 7)}` : 'not found'}`);
   console.log(`dev builds deal ${now.rules}+dev.${devRevision() + breaking}`);
   for (const e of entries) console.log(`  ${e.compat.padEnd(8)} ${e.name}: ${e.title}`);
   if (!entries.length) console.log('  (no pending entries)');
