@@ -403,7 +403,7 @@
         text: () => 'Each round has Operations and Buy. Play one Move to move a unit, or play multiple non-movement orders. End turn lets your rivals act and keeps your hand for another turn. Pass & buy ends your Operations and converts any remaining level I starters. We’ll practice moving once you have a unit.',
         show: () => ({ spotlight: [$('#hand-row'), $('.phase-stepper')] }) },
       { id: 'turn-sun', title: 'The bouncing sun', rule: 'shared-board', info: true,
-        text: () => 'In Willem’s UI, the sun in the top-right bounces to get your attention when it’s your turn. We made it extra bouncy for Willem’s ADHD. It settles after your first click or tap.',
+        text: () => 'The sun in the top-right bounces to get your attention when it’s your turn. We made it extra bouncy for Willem’s ADHD. It settles after your first click or tap.',
         show: () => ({ spotlight: [$('.turn-star')] }) },
       { id: 'mat', title: 'Read the resource tracker', rule: 'player-mat', info: true,
         text: state => `On your Matter ${dials() ? 'dial' : 'track'}, you have ${me(state).resources.matter} stored. Filled spaces show what you have. Outlines show next round’s production. Faint spaces show room left. ${dials() ? 'An X marks production that won’t fit.' : 'Production beyond your limit is lost.'} You’ll expand storage later. To trade with the bank, drag or click from the resource you’ll give to the one you want. The rate is 4 for 1.`,
