@@ -106,13 +106,22 @@ try {
   assert.match(page, /<!-- release:summary -->\d+\.\d+ Harbor: Harbors refit Fleets<!-- \/release:summary -->/);
   assert.match(page, new RegExp(`<a href="rules/${from.join('.')}/">Continue a ${from.join('.')} game</a>`));
   assert.deepEqual(fs.readdirSync(path.join(repo, 'changes')).filter(n => n !== 'README.md'), [], 'entries are consumed');
+  // Resume an existing cycle whose legacy marker used a different Git abbreviation.
+  const fullMarker = `<!-- release after ${git('rev-parse', 'stable').trim()} -->`;
+  assert.ok(notes.includes(fullMarker), 'a new release records the full stable commit');
+  const legacyLength = reservePreviews ? 9 : 7;
+  const legacyMarker = fullMarker.replace(/[0-9a-f]{40}/, sha => sha.slice(0, legacyLength));
+  fs.writeFileSync(path.join(repo, 'docs/releases.md'), notes.replace(fullMarker, legacyMarker));
+  git('config', 'core.abbrev', reservePreviews ? '7' : '9');
   // A change merged after the cut joins the same release without a second bump.
   git('-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '--quiet', '-am', 'cut', '--allow-empty');
   add('late-fix.md', 'breaking', 'Late fix');
   release('cut', '--released', 'stable');
   assert.match(app(), new RegExp(`SAVE_FORMAT_VERSION = ${to[0]};`), 'still one bump');
   assert.match(release('status', '--released', 'stable'), /\+dev\.1\n/, 'cutting the notes keeps the live dev revision');
-  assert.equal((fs.readFileSync(path.join(repo, 'docs/releases.md'), 'utf8').match(new RegExp(`^## ${to.join('.')} `, 'gm')) || []).length, 1, 'one section for the release');
+  const recutNotes = fs.readFileSync(path.join(repo, 'docs/releases.md'), 'utf8');
+  assert.equal((recutNotes.match(new RegExp(`^## ${to.join('.')} `, 'gm')) || []).length, 1, 'one section for the release');
+  assert.ok(recutNotes.includes(fullMarker), 'a recut canonicalizes the legacy commit marker');
   assert.match(fs.readFileSync(path.join(repo, 'prototypes/galactic-reach/index.html'), 'utf8'), /Harbors refit Fleets[\s\S]*Late fix/);
   assert.throws(() => release('cut', '--released', 'stable'), /nothing new/);
   if (!reservePreviews) {
