@@ -732,11 +732,27 @@ test('a completed first round advances directly into round two', () => {
   assert.equal(game.saved().round, 2);
   assert(!('awards' in game.saved()));
   assert(!game.dialog('directive').open);
-  // Rules #round: the next hand is drawn at cleanup, so the stepper has no separate Draw step.
-  const steps = [...game.dom.element('phase-stepper-steps').innerHTML.matchAll(/<li[^>]*>([^<]*)<\/li>/g)].map(m => m[1].replace(/&amp;/g, '&'));
-  assert.deepEqual(steps, ['Operations', 'Buy', 'Upkeep']);
-  assert.match(game.dom.element('phase-stepper-steps').innerHTML, /aria-current="step">Operations/);
   assert.equal(game.saved().players[0].hand.length + game.saved().players[0].inPlay.length > 0, true, 'round two opens with the hand drawn at cleanup');
+});
+
+test('Willem’s round tracker highlights only player phases while Max’s shows each phase', () => {
+  const storage = createStorage(), state = boot(storage).saved();
+  const phases = { production: 'Production', operations: 'Operations', buy: 'Buy', cleanup: 'Cleanup & draw' };
+  const playerPhases = ['Operations', 'Buy'];
+  state.activePlayer = 0;
+  state.turnStage = 'prep';
+  for (const backgroundStars of [false, true]) {
+    const expectedSteps = backgroundStars ? Object.values(phases) : playerPhases;
+    for (const [phase, label] of Object.entries(phases)) {
+      writeSave(storage, { ...state, phase });
+      const game = boot(storage, undefined, undefined, { paused: () => true }, { backgroundStars });
+      const html = game.dom.element('phase-stepper-steps').innerHTML;
+      const steps = [...html.matchAll(/<li([^>]*)>([^<]*)<\/li>/g)];
+      assert.deepEqual(steps.map(([, , text]) => text), expectedSteps);
+      assert.deepEqual(steps.filter(([, attrs]) => attrs.includes('aria-current="step"')).map(([, , text]) => text),
+        expectedSteps.includes(label) ? [label] : []);
+    }
+  }
 });
 
 function overflowStorage() {

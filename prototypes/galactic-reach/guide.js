@@ -16,7 +16,10 @@
   // comparing notes work on the words, never on the drawn symbols. A symbol never wraps away from
   // the word or number it belongs to ("3" and its Prestige symbol stay on one line).
   const glued = html => html.replace(/\S*[★◈]\S*/g, word => `<span class="gr-coach-word">${word}</span>`);
-  const rich = text => globalThis.heirsIcons ? globalThis.heirsIcons.glyphs(glued(esc(text))) : esc(text);
+  const rich = text => esc(text).split(/\*\*([^*\n]+)\*\*/g).map((part, index) => {
+    const markup = globalThis.heirsIcons ? globalThis.heirsIcons.glyphs(glued(part)) : part;
+    return index % 2 ? `<strong>${markup}</strong>` : markup;
+  }).join('');
   const setText = (el, text) => { el.dataset.raw = text; el.innerHTML = rich(text); };
   const rawText = el => el.dataset.raw ?? el.textContent;
   // Where each resource comes from, in the words of the rulebook's #resources and #trade.
@@ -384,6 +387,7 @@
     }
     box.classList.toggle('in-dialog', host !== document.body);
     if (host === document.body) box.setAttribute('popover', 'manual'); else box.removeAttribute('popover');
+    box.toggleAttribute('data-turn-controls', Boolean(tip.showTurnControls));
     box.classList.toggle('quiet', Boolean(tip.quiet));
     const key = JSON.stringify([tip.id, tip.title, tip.text, tip.step, tip.aside || '']);
     if (key !== lastKey) {
