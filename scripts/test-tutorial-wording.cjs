@@ -52,6 +52,21 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.match(sun.text(), /^The sun in the top-right bounces to get your attention.*Willem’s ADHD.*first click or tap/);
 }
 
+// The round briefing teaches the two controls. The first flight teaches the Move limit.
+{
+  const { step } = open({ stepId: 'action-turns' });
+  assert.equal(step.showTurnControls, true);
+  const [round, operations, end, pass, cleanup] = step.text().split('\n\n');
+  assert.match(round, /Within each round, players take turns/);
+  assert.match(operations, /play several cards on your turn/);
+  assert.match(end, /^\*\*End turn\*\*.*unused cards/);
+  assert.match(pass, /^\*\*Pass & buy\*\*.*unlock new capabilities/);
+  assert.match(cleanup, /^Once everyone finishes Buy, discard played and unused cards/);
+  assert.doesNotMatch(step.text(), /\b(?:Move|actions?|orders?)\b/);
+  const flight = open({ stepId: 'settler-briefing' }).step;
+  assert.match(flight.text(), /Moving takes the whole turn.*before playing any other cards or offering a trade.*ends when the move is complete/);
+}
+
 // Step 1 leads with the card it lights.
 {
   const { step } = open({ stepId: 'first-construct' });

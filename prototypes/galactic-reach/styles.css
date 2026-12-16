@@ -5074,15 +5074,16 @@ body:not(.background-stars) #hand-row > .face-card > .card-symbols:not(.corner-b
   }
   :root body:not(.background-stars) #stepper-round { font-size: 17px !important; line-height: 1.15; text-align: center; }
   :root body:not(.background-stars) #phase-stepper-steps {
-    position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, 1fr);
+    position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(2, 1fr);
     gap: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important;
     text-align: center;
   }
   :root body:not(.background-stars) #phase-stepper-steps::before {
-    content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: calc(100% / 3);
-    border-radius: 4px; background: #324c71;
+    content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: 50%;
+    border-radius: 4px; background: #324c71; visibility: hidden;
     transform: translateX(calc(var(--round-step, 0) * 100%)); transition: transform .2s ease;
   }
+  :root body:not(.background-stars) #phase-stepper-steps:has(> li.current)::before { visibility: visible; }
   :root body:not(.background-stars) #phase-stepper-steps > li {
     padding: 3px 6px !important; border: 0; background: none !important; font-size: 10px !important;
   }

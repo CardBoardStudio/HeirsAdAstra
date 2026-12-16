@@ -6708,16 +6708,16 @@ function createGalacticReach(options = {}) {
 
   // Board edges: the round's phases and the primary action.
   // Rules #round: the next hand is drawn at cleanup, so there is no separate Draw step.
-  const STEPPER_PHASES = ['production','operations','buy','cleanup'];
+  const PLAYER_PHASES = ['operations', 'buy'];
+  const ROUND_PHASES = ['production', ...PLAYER_PHASES, 'cleanup'];
   function renderBoardEdges() {
     $('#stepper-round').textContent = `Round ${state.round}`;
     const steps = $('#phase-stepper-steps');
     const maxUI = document.body?.classList?.contains('background-stars');
-    const phases = maxUI ? STEPPER_PHASES : STEPPER_PHASES.slice(1);
-    // Production and cleanup are the automatic steps between player turns.
-    const current = !maxUI && state.phase === 'production' ? 'cleanup' : state.phase;
-    steps.style?.setProperty('--round-step', String(Math.max(0, phases.indexOf(current))));
-    steps.innerHTML = phases.map(phase => `<li class="${phase===current?'current':''}" ${phase===current?'aria-current="step"':''}>${!maxUI && phase === 'cleanup' ? 'Upkeep' : phaseLabel(phase)}</li>`).join('');
+    const phases = maxUI ? ROUND_PHASES : PLAYER_PHASES;
+    const current = phases.indexOf(state.phase);
+    steps.style?.setProperty('--round-step', String(Math.max(0, current)));
+    steps.innerHTML = phases.map((phase, index) => `<li${index === current ? ' class="current" aria-current="step"' : ''}>${phaseLabel(phase)}</li>`).join('');
   }
   function renderBoardPrimary() {
     const primary = $('#board-primary');

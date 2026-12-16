@@ -226,7 +226,7 @@ for (let i = 0; i < 400; i++) {
       throw new Error(`The Market did not show the Codex in Breakthroughs and its price: ${q(s)}`);
     sawCodex = true;
   }
-  if (s.id === 'probe-drawn' && !s.text.includes('use its Probe action to locate the nearest relic'))
+  if (s.id === 'probe-drawn' && !s.text.includes('Play this card as Probe to locate the nearest hidden relic'))
     throw new Error(`Unexpected Probe wording: ${s.text}`);
   if (s.id === 'choose-relic' && s.target && !checkedRelic) {
     await checkRelicChoice();
