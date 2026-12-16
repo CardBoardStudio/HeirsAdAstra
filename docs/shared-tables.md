@@ -1,6 +1,6 @@
-# Shared Galactic Reach tables
+# Shared Heirs Ad Astra tables
 
-Two to four people play one Galactic Reach game in separate browsers; AI rivals fill the empty seats. Player rules: [rulebook #shared-tables](../prototypes/galactic-reach/rulebook.html#shared-tables).
+Two to four people play one Heirs Ad Astra game in separate browsers; AI rivals fill the empty seats. Player rules: [rulebook #shared-tables](../prototypes/galactic-reach/rulebook.html#shared-tables).
 
 ## How a move travels
 
@@ -18,6 +18,12 @@ A shared table keeps the rules revision it was dealt with, as solo tables do. `g
 Replaying a log needs the exact engine that wrote it, so save-compatible edits *within* a revision (for example 30.35's in-place change to Probe) need more: like a solo save, the table service stores a snapshot after every change (`TableLog::save_snapshot`; the newest 64 are kept). A snapshot is the engine's own JSON text: the full state, secrets included, plus the card and turn counters kept outside it. It is kept as text because the rules iterate some objects in key order, and a parsed `serde_json::Value` would sort those keys. To rebuild a table, the service resumes from the newest snapshot that no later `undo` reaches behind, then replays only the events after it; without a usable snapshot it replays the whole log. If neither works, players see "This shared table was dealt with an earlier build of these rules…" instead of a server error. Undo builds its rolled-back position before recording anything and is refused plainly if it cannot. A snapshot is a server convenience, not part of the ZK seam: the log still defines the game, and in a ZK table each seat would keep its own private state.
 
 To move unfinished tables to a newer save-compatible build of their revision, run `server snapshot-shared` with the build they were dealt on. It snapshots every unfinished table at its head and reports any it cannot load. Then start the new build.
+
+## Viewing another seat
+
+For the playtest, a seated player can watch another person's seat, read-only ([rulebook #view-as](../prototypes/galactic-reach/rulebook.html#view-as)). `shared.js` opens the same page with `&as=<seat>` and asks for `GET /api/shared/<id>?as=<seat>` and its stream (`/api/tabletop/<id>/seat?as=<seat>` and `player-stream` for a table on phones). The table service returns that seat's private view only if the caller holds a seat at the table and the watched seat is a person's, never a rival's, with `watching: {seat, name, viewer}`, `seats[].you` still marking the caller, and Undo unavailable. Commands and Undo always act for the caller's own seat (`seat_of` the signed-in account or paired device), whatever the page watches or sends, and the page sends nothing while watching.
+
+Who may watch is one switch, `shared::WATCH`, checked by `shared::may_watch` before the service looks at the table: `Watchers::SeatedPlayers` today, `Watchers::Administrators` to keep it to administrators. An opt-in by the watched player would be another variant checked in the same place. Tests: `shared::tests` (`a_seated_player_sees_another_persons_screen`, `watching_never_acts_or_undoes_for_the_watched_seat`, `the_watch_policy_is_one_permission_check`) and `tabletop::pairing_tests::an_approved_phone_watches_another_seat_read_only`.
 
 ## Undo
 

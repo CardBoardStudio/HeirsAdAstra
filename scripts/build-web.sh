@@ -11,19 +11,33 @@ mkdir -p dist/voidwright dist/galactic-reach dist/lab
 cp crates/web/index.html dist/voidwright/index.html
 cp crates/web/style.css dist/style.css
 cp prototypes/galactic-reach/index.html dist/galactic-reach/index.html
-cp prototypes/galactic-reach/styles.css dist/galactic-reach/styles.css
-cp prototypes/galactic-reach/card-feel.js prototypes/galactic-reach/card-feel.css dist/galactic-reach/
+cp prototypes/galactic-reach/max-ui.css dist/galactic-reach/
+cp prototypes/galactic-reach/styles.css prototypes/galactic-reach/palette.css dist/galactic-reach/
+cp prototypes/galactic-reach/card-feel.js prototypes/galactic-reach/card-feel.css prototypes/galactic-reach/card-face.css dist/galactic-reach/
+# On-table guidance and Max's tutorial (index.html?tutorial=1).
+cp prototypes/galactic-reach/guide.js prototypes/galactic-reach/guide.css prototypes/galactic-reach/tutorial.js dist/galactic-reach/
 cp prototypes/galactic-reach/rulebook.html prototypes/galactic-reach/rulebook.css dist/galactic-reach/
-cp prototypes/galactic-reach/app.js dist/galactic-reach/app.js
+cp prototypes/galactic-reach/app.js prototypes/galactic-reach/adapter.js prototypes/galactic-reach/icons.js prototypes/galactic-reach/rules-data.js dist/galactic-reach/
 cp prototypes/galactic-reach/playtest-notes.js prototypes/galactic-reach/playtest-notes.css dist/galactic-reach/
 cp prototypes/galactic-reach/change-queue.js prototypes/galactic-reach/change-queue.css dist/galactic-reach/
+# Report an issue, and the screenshot library it loads when a player opens it (vendor/README.md).
+cp prototypes/galactic-reach/report-issue.js prototypes/galactic-reach/report-issue.css dist/galactic-reach/
+rm -rf dist/galactic-reach/vendor && cp -R prototypes/galactic-reach/vendor dist/galactic-reach/vendor
 cp prototypes/galactic-reach/table.js dist/galactic-reach/table.js
 cp prototypes/galactic-reach/cards.html dist/galactic-reach/cards.html
+# Card art (NGA open-access works, CC0) and its credits manifest; the card gallery lists them.
+rm -rf dist/galactic-reach/card-art && cp -R prototypes/galactic-reach/card-art dist/galactic-reach/card-art
 cp prototypes/galactic-reach/shared.js dist/galactic-reach/shared.js
+cp prototypes/galactic-reach/tabletop-controls.js prototypes/galactic-reach/tabletop-controls.css dist/galactic-reach/
+cp prototypes/galactic-reach/market-drawer.css dist/galactic-reach/
+# Phones: the sideways layout and the prompt to turn an upright phone.
+cp prototypes/galactic-reach/phone.css prototypes/galactic-reach/phone.js dist/galactic-reach/
 cp prototypes/galactic-reach/replay.js dist/galactic-reach/replay.js
 cp prototypes/lab/index.html dist/index.html
 cp prototypes/lab/index.html dist/lab/index.html
 cp prototypes/lab/lab.css prototypes/lab/lab.js prototypes/lab/replay.js dist/lab/
+# The emblem: the hanging astrolabe, its round version, and its reductions for the header (mark) and the favicon.
+cp prototypes/lab/heirs-emblem.svg prototypes/lab/heirs-emblem-round.svg prototypes/lab/heirs-emblem-mark.svg prototypes/lab/heirs-emblem-favicon.svg dist/lab/
 
 # Preserve the complete v4 through v10 browsers alongside v11; tables never upgrade implicitly.
 mkdir -p dist/galactic-reach/rules/4.9
@@ -254,6 +268,13 @@ for asset in app.js adapter.js index.html styles.css rulebook.html rulebook.css 
 done
 cp prototypes/galactic-reach/table.js dist/galactic-reach/rules/37.42/table.js
 
+# Preserve the exact 38.43 Construct III Playtest browser and shared-table engine.
+mkdir -p dist/galactic-reach/rules/38.43
+for asset in app.js adapter.js index.html styles.css rulebook.html rulebook.css replay.js playtest-notes.js playtest-notes.css shared.js cards.html; do
+  cp "crates/galactic-reach/rules/v38-$asset" "dist/galactic-reach/rules/38.43/$asset"
+done
+cp prototypes/galactic-reach/table.js dist/galactic-reach/rules/38.43/table.js
+
 # Testnet seat (Nido + zero-knowledge private draws) for the current tabletop.
 # The Docker image builds it in its own Node stage and sets SKIP_ZK_SEAT=1 here.
 if [ -z "${SKIP_ZK_SEAT:-}" ]; then
@@ -270,3 +291,21 @@ for format in 34 35 36; do
   done
   cp prototypes/galactic-reach/table.js "dist/galactic-reach/rules/$format.$revision/table.js"
 done
+
+# Name the scripts and stylesheets of every app page (index.html) by content:
+# `?v=` becomes the first 32 hex digits of the file's SHA-256, replacing the
+# hand-written labels. The server keeps a file in the browser without asking
+# only when `?v=` is the hash of the bytes it serves (crates/server/src/assets.rs);
+# any other reference is revalidated. Files that are not here yet (the Docker
+# seat bundle) keep their reference. Other pages, such as the rulebook, stay
+# byte for byte the reviewed source.
+find dist -name index.html -print0 | xargs -0 perl -0777 -i -MDigest::SHA=sha256_hex -MFile::Basename=dirname -pe '
+  my $dir = dirname($ARGV);
+  s{\b(src|href)="([^"?#:]+\.(?:m?js|css))(?:\?v=[^"]*)?"}{
+    my ($all, $attr, $ref) = ($&, $1, $2);
+    my $file = substr($ref, 0, 1) eq "/" ? "dist$ref" : "$dir/$ref";
+    my $fh;
+    open($fh, "<:raw", $file) ? qq{$attr="$ref?v=} . substr(sha256_hex(do { local $/; <$fh> }), 0, 32) . q{"} : $all;
+  }ge'
+hash=$(perl -MDigest::SHA=sha256_hex -0777 -ne 'print substr(sha256_hex($_), 0, 32)' dist/galactic-reach/app.js)
+grep -q "src=\"app.js?v=$hash\"" dist/galactic-reach/index.html || { echo "dist/galactic-reach/index.html does not name app.js by its hash" >&2; exit 1; }

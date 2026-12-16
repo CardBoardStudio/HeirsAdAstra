@@ -71,8 +71,8 @@ function makeGame(seed, seatStrategies, fleetProduction, metadata={}) {
   );
   source = replaceOrFail(
     source,
-    "  function resolveCombat(attackerId, coord, origin, options = {}) {\n    const defenderId",
-    "  function resolveCombat(attackerId, coord, origin, options = {}) {\n    state.sim.combats += 1;\n    const defenderId",
+    "  function resolveCombat(attackerId, coord, origin, options = {}, defenderId = findDefender(coord,attackerId)) {\n",
+    "  function resolveCombat(attackerId, coord, origin, options = {}, defenderId = findDefender(coord,attackerId)) {\n    state.sim.combats += 1;\n",
     'combat instrumentation'
   );
   source = replaceOrFail(

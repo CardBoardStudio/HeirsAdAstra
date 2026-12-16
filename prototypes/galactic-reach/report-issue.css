@@ -1,0 +1,37 @@
+/* Report an issue (report-issue.js, rulebook #report-issue). The dialog keeps one fixed place,
+   in the middle of the window; on a sideways phone the screenshot sits beside the note. */
+.report-issue-dialog { width: min(820px, calc(100vw - 28px)); max-height: calc(100dvh - 28px); padding: 18px 20px; }
+.report-issue-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.report-issue-heading h2 { margin: 0; font-size: 22px; }
+.report-issue-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.report-issue-shot { margin: 0; }
+.report-issue-shot img { display: block; width: 100%; height: auto; max-height: 52vh; object-fit: contain; border: 1px solid var(--line-bright, #6e7b70); border-radius: 6px; background: #060911; }
+.report-issue-shot figcaption, .report-issue-details { margin: 8px 0 0; color: var(--muted, #b4bdb6); font-size: 13px; line-height: 1.4; }
+.report-issue-form label { display: block; margin-bottom: 6px; font-weight: 650; font-size: 15px; }
+.report-issue-form textarea { box-sizing: border-box; display: block; width: 100%; min-height: 96px; resize: vertical; padding: 10px; border: 1px solid var(--button-edge, #62756d); border-radius: 6px; background: #0b1215; color: var(--text, #f0ebdd); font: 15px/1.45 system-ui, sans-serif; }
+.report-issue-form textarea:focus-visible { outline: 2px solid var(--cyan, #85d0c4); outline-offset: 2px; }
+.report-issue-status { min-height: 1.4em; margin: 10px 0 0; color: var(--gold, #d9bd80); font-size: 14px; }
+.report-issue-status a { color: var(--gold, #d9bd80); font-weight: 700; }
+.report-issue-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.report-issue-dialog .button { min-height: 44px; padding: 0 18px; font-size: 14px; }
+/* While the screenshot is taken: a fixed note at the top of the window, left out of the shot. */
+.report-issue-working { position: fixed; z-index: 2147483000; top: 12px; left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 16px; border: 1px solid var(--gold, #d9bd80); border-radius: 8px; background: #101d22; color: var(--text, #f0ebdd); font: 600 14px/1.3 system-ui, sans-serif; box-shadow: 0 6px 30px #0009; }
+.report-issue-working[hidden] { display: none; }
+@media (max-width: 640px) and (orientation: portrait) { .report-issue-body { grid-template-columns: 1fr; } }
+/* A sideways phone: the dialog fills the window, the screenshot and the note side by side. */
+@media (max-height: 599px) and (orientation: landscape) {
+  .report-issue-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 10px 14px; }
+  .report-issue-heading { margin-bottom: 6px; }
+  .report-issue-heading h2 { font-size: 18px; }
+  .report-issue-body { gap: 12px; }
+  .report-issue-shot img { max-height: calc(100dvh - 130px); }
+  .report-issue-form textarea { min-height: 72px; font-size: 14px; }
+  .report-issue-details { font-size: 12px; margin-top: 4px; }
+  .report-issue-status { margin-top: 4px; }
+  .report-issue-actions { margin-top: 6px; }
+}
+/* An upright phone asks to be turned (phone.css); the report waits behind that prompt. */
+@media (orientation: portrait) {
+  html.phone-device .report-issue-dialog[open] { visibility: hidden; }
+  html.phone-device .report-issue-dialog::backdrop { background: transparent; backdrop-filter: none; }
+}

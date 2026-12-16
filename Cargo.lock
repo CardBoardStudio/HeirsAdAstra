@@ -958,6 +958,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "heirs-rules"
+version = "0.1.0"
+dependencies = [
+ "galactic-reach",
+ "game-core",
+ "rand 0.8.8",
+ "serde_json",
+]
+
+[[package]]
 name = "hermit-abi"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1580,6 +1590,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
 name = "quinn"
 version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2020,6 +2036,7 @@ dependencies = [
  "hex",
  "http-body-util",
  "p256",
+ "qrcode",
  "rand 0.8.8",
  "reqwest",
  "rusqlite",

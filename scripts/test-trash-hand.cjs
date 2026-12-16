@@ -26,7 +26,7 @@ const card = (key, id, extra = {}) => ({ key, id, starter: false, upgraded: fals
 const all = p => [...p.hand, ...p.deck, ...p.discard, ...p.inPlay];
 const trashable = g => new Set(g.adapter().legalActions(0).filter(a => a.type === 'decommission').map(a => a.card));
 
-// A starter or bought card left in hand when Buy begins can be trashed from hand.
+// Cards held at the start of Buy can be trashed, including starters converted on passing.
 {
   const g = game(), { s } = g, p = s.players[0];
   Object.assign(s, { phase: 'operations', activePlayer: 0 });
@@ -39,7 +39,8 @@ const trashable = g => new Set(g.adapter().legalActions(0).filter(a => a.type ==
   g.adapter().applyAction(0, g.adapter().legalActions(0).find(a => a.type === 'resource' && a.card === 'hand-converted'));
   g.adapter().applyAction(0, { type: 'pass' });
   assert.equal(s.phase, 'buy');
-  assert.deepEqual(plain(p.buyStartHandIds).sort(), ['hand-buy-effect', 'hand-starter', 'hand-wonder']);
+  assert.deepEqual(plain(p.buyStartHandIds).sort(), ['hand-buy-effect', 'hand-wonder']);
+  assert(p.buyStartInPlayIds.includes('hand-starter'), 'passing converted the remaining starter before Buy');
   assert.deepEqual([...trashable(g)].sort(), ['hand-buy-effect', 'hand-converted', 'hand-starter', 'hand-wonder', 'old-discard', 'old-play']);
   const options = plain(g.adapter().legalActions(0).filter(a => a.type === 'decommission' && a.card === 'hand-starter').map(a => a.resource)).sort();
   assert.deepEqual(options, ['energy', 'matter'], 'pay 3 of any one resource you hold 3 of');
@@ -54,7 +55,7 @@ const trashable = g => new Set(g.adapter().legalActions(0).filter(a => a.type ==
   assert(p.inPlay.some(c => c.id === 'hand-buy-effect'));
   assert(!trashable(g).has('hand-buy-effect'), 'a card put in play during this Buy cannot be trashed');
   assert.equal(g.e.decommission(0, 'hand-buy-effect', 'matter'), false);
-  assert(trashable(g).has('hand-starter'), 'other hand cards stay eligible');
+  assert(trashable(g).has('hand-starter'), 'the starter converted before Buy stays eligible');
 }
 
 // Cards that reach your hand during Buy, and newly bought cards, stay ineligible.

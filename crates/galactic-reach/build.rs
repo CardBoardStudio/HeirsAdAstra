@@ -1,7 +1,7 @@
-//! Counts the rules-changing entries waiting in `changes/` for the next release
-//! (`compat: breaking` in an entry's front matter). A dev build of `main` names
-//! its rules `<RULES>+dev.<count>`; see docs/release.md#dev-channel.
-use std::{fs, path::Path};
+//! Counts the rules-changing entries for this rules version, including entries
+//! already folded into the release notes. A dev build of `main` names its rules
+//! `<RULES>+dev.<count>`; see docs/release.md#dev-channel.
+use std::{fs, io::ErrorKind, path::Path};
 
 fn main() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../changes");
@@ -24,5 +24,14 @@ fn main() {
                 })
         })
         .count();
-    println!("cargo:rustc-env=GALACTIC_REACH_DEV_SERIES={breaking}");
+    let cut_entries: usize = match fs::read_to_string(dir.join("dev-revision.txt")) {
+        Ok(text) => text
+            .trim()
+            .parse()
+            .expect("changes/dev-revision.txt must contain a nonnegative integer"),
+        Err(error) if error.kind() == ErrorKind::NotFound => 0,
+        Err(error) => panic!("could not read changes/dev-revision.txt: {error}"),
+    };
+    let revision = cut_entries + breaking;
+    println!("cargo:rustc-env=GALACTIC_REACH_DEV_SERIES={revision}");
 }

@@ -53,7 +53,7 @@ try {
   // The worked example starts at a released baseline. Real pending entries in
   // the checkout must not change this fixture's dev revision or release notes.
   for (const name of fs.readdirSync(path.join(repo, 'changes'))) {
-    if (name.endsWith('.md') && name !== 'README.md') fs.unlinkSync(path.join(repo, 'changes', name));
+    if ((name.endsWith('.md') && name !== 'README.md') || name === 'dev-revision.txt') fs.unlinkSync(path.join(repo, 'changes', name));
   }
   git('add', '-A');
   git('-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '--quiet', '--allow-empty', '-m', 'tooling');
@@ -77,8 +77,13 @@ try {
   const to = [from[0] + delta, from[1] + delta];
   for(const [rel,bytes] of reserved)assert.equal(fs.readFileSync(path.join(repo,rel),'utf8'),bytes,'A cut must not overwrite an already-published preview engine');
   assert.match(app(), new RegExp(`SAVE_FORMAT_VERSION = ${to[0]};[\\s\\S]*RULES_REVISION = ${to[1]};`), 'one bump for the batch');
+  const tutorial = fs.readFileSync(path.join(repo, 'prototypes/galactic-reach/tutorial.js'), 'utf8');
+  assert.ok(tutorial.includes(`const RULES = 'galactic-reach/${to.join('.')}';`), 'the tutorial follows the released engine version');
   const archived = path.join(repo, `crates/galactic-reach/rules/v${from[0]}-app.js`);
   assert.equal(fs.readFileSync(archived, 'utf8'), git('show', 'stable:prototypes/galactic-reach/app.js'), 'the released engine, byte for byte');
+  const archivedStyles = fs.readFileSync(path.join(repo, `crates/galactic-reach/rules/v${from[0]}-styles.css`), 'utf8');
+  assert.doesNotMatch(archivedStyles, /@import/, 'the archived styles.css needs no second file');
+  assert(archivedStyles.includes(git('show', 'stable:prototypes/galactic-reach/palette.css').trim()), 'the archived styles.css keeps the released palette inline');
   const lib = fs.readFileSync(path.join(repo, 'crates/galactic-reach/src/lib.rs'), 'utf8');
   assert.match(lib, new RegExp(`pub const RULES: &str = "galactic-reach/${to.join('.')}";`));
   const shared = /SHARED_RULES: \[&str; (\d+)\] = \[\n([\s\S]*?)\n\];/.exec(lib);
@@ -101,19 +106,36 @@ try {
   assert.match(page, /<!-- release:summary -->\d+\.\d+ Harbor: Harbors refit Fleets<!-- \/release:summary -->/);
   assert.match(page, new RegExp(`<a href="rules/${from.join('.')}/">Continue a ${from.join('.')} game</a>`));
   assert.deepEqual(fs.readdirSync(path.join(repo, 'changes')).filter(n => n !== 'README.md'), [], 'entries are consumed');
+  // Resume an existing cycle whose legacy marker used a different Git abbreviation.
+  const fullMarker = `<!-- release after ${git('rev-parse', 'stable').trim()} -->`;
+  assert.ok(notes.includes(fullMarker), 'a new release records the full stable commit');
+  const legacyLength = reservePreviews ? 9 : 7;
+  const legacyMarker = fullMarker.replace(/[0-9a-f]{40}/, sha => sha.slice(0, legacyLength));
+  fs.writeFileSync(path.join(repo, 'docs/releases.md'), notes.replace(fullMarker, legacyMarker));
+  git('config', 'core.abbrev', reservePreviews ? '7' : '9');
+  git('-c', 'user.name=t', '-c', 'user.email=t@e', 'tag', '-a', 'prior-release', 'stable', '-m', 'Previous release');
   // A change merged after the cut joins the same release without a second bump.
   git('-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '--quiet', '-am', 'cut', '--allow-empty');
   add('late-fix.md', 'breaking', 'Late fix');
-  release('cut', '--released', 'stable');
+  release('cut', '--released', 'prior-release');
   assert.match(app(), new RegExp(`SAVE_FORMAT_VERSION = ${to[0]};`), 'still one bump');
-  assert.equal((fs.readFileSync(path.join(repo, 'docs/releases.md'), 'utf8').match(new RegExp(`^## ${to.join('.')} `, 'gm')) || []).length, 1, 'one section for the release');
+  assert.match(release('status', '--released', 'stable'), /\+dev\.1\n/, 'cutting the notes keeps the live dev revision');
+  const recutNotes = fs.readFileSync(path.join(repo, 'docs/releases.md'), 'utf8');
+  assert.equal((recutNotes.match(new RegExp(`^## ${to.join('.')} `, 'gm')) || []).length, 1, 'one section for the release');
+  assert.ok(recutNotes.includes(fullMarker), 'a recut canonicalizes the legacy commit marker');
   assert.match(fs.readFileSync(path.join(repo, 'prototypes/galactic-reach/index.html'), 'utf8'), /Harbors refit Fleets[\s\S]*Late fix/);
   assert.throws(() => release('cut', '--released', 'stable'), /nothing new/);
   if (!reservePreviews) {
-    git('-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '--quiet', '-am', 'finish release');
+    add('last-fix.md', 'breaking', 'Last fix');
+    assert.match(release('status', '--released', 'stable'), /\+dev\.2\n/, 'the next rules change advances past the prior cut');
+    release('cut', '--released', 'stable');
+    assert.match(release('status', '--released', 'stable'), /\+dev\.2\n/, 'the next cut keeps the advanced dev revision');
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '--quiet', '-m', 'finish release');
     git('branch', '--force', 'stable');
     add('next-cycle.md', 'breaking', 'Next cycle');
     release('cut', '--released', 'stable', '--name', 'Next playtest');
+    assert.match(release('status', '--released', 'stable'), /\+dev\.0\n/, 'a new base version resets the dev counter');
     assert(undoRules().includes(`galactic-reach/${to.join('.')}`), 'a second release keeps the first archive undoable');
     assert(undoRules().includes(`galactic-reach/${to[0]+1}.${to[1]+1}`), 'human-turn Undo survives a second release cycle');
   }

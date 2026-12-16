@@ -1,0 +1,387 @@
+/* The card face (rulebook #card-face): the printed card, drawn wherever a whole card shows. It is
+   built on a 63 x 88 mm sheet. --mm is one millimetre at the size shown (the sheet's width / 63),
+   so the whole face scales together and its proportions never change. The measures:
+   corners 3, safe margin 3, gaps 2; name 4.4, headline 5, rules 3, labels 2.3; a symbol in the
+   text is 1.35 times the text's height; the price is one 6 mm disc per resource with its count.
+   app.js cardFace writes the markup; the print files will reuse these measures. */
+.card-face { --face-ink: #14202a; --face-light: #fbf4e2; --face-mute: #e9dfc9; --face-shade: 14, 24, 30; --shade-a: .86;
+  position: relative; display: block; width: 100%; aspect-ratio: 63 / 88; container-type: size; flex: none;
+  color: var(--face-light); text-align: left; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 400; letter-spacing: 0; line-height: normal; text-transform: none; white-space: normal; }
+/* The sheet is the largest 63:88 card that fits the face's box (a slot may be wider or taller than
+   a card), centred in it. --sheet-w may be raised to show the card larger (a raised market card). */
+.card-face .cf-sheet { --sheet-w: min(100cqw, 100cqh * 63 / 88); --mm: calc(var(--sheet-w) / 63);
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: var(--sheet-w); aspect-ratio: 63 / 88;
+  overflow: hidden; border-radius: calc(3 * var(--mm)); background: #16272b; }
+/* The picture fills the card. The game's pictures are 2 to 1, so the face shows a crop: centred,
+   unless the art manifest gives the picture a focal point (card-art/manifest.json "focus"). */
+.card-face .cf-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus-x, 50%) var(--focus-y, 50%); display: block; }
+.card-face .cf-art[hidden] { display: none; }
+/* The Capacity Module pile from a retained game may use its earlier unillustrated face. */
+[data-capacity-offer] .card-face:not([data-art]) .cf-backdrop {
+  background: url("card-art/capacityModule.webp") center / cover;
+}
+[data-capacity-offer] .card-face:not([data-art]) .cf-backdrop > svg { visibility: hidden; }
+
+/* Under the picture (and instead of one, for a card with no art yet): the card's emblem. */
+.card-face .cf-backdrop { position: absolute; inset: 0; display: grid; justify-items: center; align-content: start; padding-top: calc(14 * var(--mm));
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--face-accent) 34%, #1d3438), #10201f 70%); color: color-mix(in srgb, var(--face-accent) 55%, #f1ead6); }
+.card-face .cf-backdrop .board-glyph { width: calc(22 * var(--mm)); height: calc(22 * var(--mm)); }
+/* The shade over the picture's foot: it fades in over 12 mm and is the same on every card. */
+.card-face .cf-shade { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
+  padding: calc(12 * var(--mm)) calc(3 * var(--mm)) calc(3 * var(--mm));
+  background: linear-gradient(180deg, rgba(var(--face-shade), 0), rgba(var(--face-shade), var(--shade-a)) calc(12 * var(--mm)), rgba(var(--face-shade), var(--shade-a))); }
+.card-face .cf-name { display: block; margin: 0; font: 600 calc(4.4 * var(--mm)) / 1.1 Georgia, "Times New Roman", serif; color: var(--face-light); overflow-wrap: normal; text-wrap: balance; }
+.card-face .cf-text { display: flex; flex-direction: column; gap: calc(1.2 * var(--mm)); margin: calc(1.6 * var(--mm)) 0 calc(2 * var(--mm)); }
+.card-face .cf-headline { display: block; font: 700 calc(5 * var(--mm)) / 1.15 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--face-light); }
+.card-face .cf-sep { margin: 0 calc(1.2 * var(--mm)); opacity: .6; }
+.card-face .cf-rule { display: block; height: calc(.3 * var(--mm)); margin: calc(.6 * var(--mm)) 0; background: var(--face-accent); opacity: .55; }
+.card-face .cf-small { display: block; font-size: calc(3 * var(--mm)); line-height: 1.38; color: var(--face-mute); }
+.card-face .cf-small b { color: var(--face-light); font-weight: 700; }
+.card-face .cf-or { display: flex; align-items: center; gap: calc(1.5 * var(--mm)); font: italic calc(2.6 * var(--mm)) / 1 Georgia, serif; color: var(--face-mute); }
+.card-face .cf-or::before, .card-face .cf-or::after { content: ""; flex: 1; height: calc(.3 * var(--mm)); background: var(--face-accent); opacity: .55; }
+/* Symbols in the text: 1.35 times the words' height, on their line. A resource is a chip of its colour. */
+.card-face .cf-text .vocab-icon { display: inline-grid; width: 1.35em; height: 1.35em; margin: 0 .07em; vertical-align: -.3em; color: inherit; }
+.card-face .cf-headline .cf-sym { display: inline-block; }
+.card-face .cf-text .inline-resource { display: inline-flex; vertical-align: -.28em; margin: 0 .07em; }
+.card-face .cf-text .inline-resource .resource-symbol { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: .25em; color: var(--face-ink); box-shadow: none; }
+.card-face .cf-text .inline-resource .resource-symbol svg { width: 84%; height: 84%; transform: none; }
+/* The footer: the resource it converts to and the type at the left, the price at the right. A card
+   that converts to nothing or has no price leaves that place empty. */
+.card-face .cf-foot { display: flex; align-items: center; justify-content: space-between; gap: calc(1.5 * var(--mm)); min-height: calc(6 * var(--mm)); }
+.card-face .cf-left { display: flex; align-items: center; gap: calc(1.5 * var(--mm)); min-width: 0; }
+.card-face .cf-convert { flex: none; display: grid; place-items: center; width: calc(6 * var(--mm)); height: calc(6 * var(--mm)); border-radius: calc(1.2 * var(--mm)); color: var(--face-ink); }
+.card-face .cf-convert svg { width: calc(4.8 * var(--mm)); height: calc(4.8 * var(--mm)); }
+.card-face .cf-type { font: 600 calc(2.3 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--face-mute); white-space: nowrap; }
+/* A count reads at a glance beside its disc: its numeral is 3.8 mm, as tall as the disc's symbol is
+   wide less a margin, on a 4.6 mm badge over the disc's lower right corner. The discs stand 2.2 mm
+   apart so a badge never covers the next disc. */
+:is(.card-face, .pile-place) .cf-price { display: flex; flex: none; gap: calc(2.2 * var(--mm)); padding: 0 calc(1.5 * var(--mm)) calc(1.5 * var(--mm)) 0; }
+:is(.card-face, .pile-place) .cf-disc { position: relative; display: grid; place-items: center; width: calc(6 * var(--mm)); height: calc(6 * var(--mm)); border-radius: 50%; color: var(--face-ink); }
+.card-face .cf-disc svg { width: calc(4.5 * var(--mm)); height: calc(4.5 * var(--mm)); }
+:is(.card-face, .pile-place) .cf-count { position: absolute; right: calc(-1.5 * var(--mm)); bottom: calc(-1.5 * var(--mm)); display: grid; place-items: center; box-sizing: border-box; min-width: calc(4.6 * var(--mm)); height: calc(4.6 * var(--mm)); padding: 0 calc(.6 * var(--mm));
+  border-radius: calc(2.3 * var(--mm)); background: var(--face-light, #fbf4e2); box-shadow: 0 0 0 calc(.35 * var(--mm)) var(--face-ink, #14202a); color: var(--face-ink, #14202a); font: 800 calc(3.8 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).matter { background: var(--matter); }
+.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).energy { background: var(--energy); }
+.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).biomass { background: var(--biomass); }
+.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).data { background: var(--data); }
+/* Keep the resource colors legible. A solid rim means a stock shortage;
+   a dashed rim and lock indicate a capacity limit. */
+.card-face .cf-disc:is(.short, .locked) { outline: max(1px, calc(.45 * var(--mm))) solid #ff787c; outline-offset: 1px; }
+.card-face .cf-disc.locked { outline-style: dashed; }
+/* The frame in the card type's colour. */
+.card-face .cf-frame { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 var(--mm) var(--face-accent); pointer-events: none; }
+
+/* ==== Where the face appears (rulebook #card-face). Willem's UI only: Max's table draws its own
+   cards (max-ui.css) and has no .face-card. styles.css lays out the old card tops with ID selectors
+   and !important; :is(#_, .face-card) (an ID that never matches) lifts these rules above them. ==== */
+/* Every card outside the hand: the card is its face. The game card's own box draws nothing; its
+   states (you can buy it, it is unavailable, the order in use) are drawn round the sheet. */
+.game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card):not(#hand-row > *) {
+  display: block !important; position: relative; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+  overflow: visible !important; min-height: 0 !important; filter: none !important; opacity: 1 !important; color: inherit; text-align: left; }
+.game-card.face-card:not(#hand-row > *) > .card-face { width: 100%; }
+/* card-feel.css's states (the gold "you can use this" ring, the selected order, the lift) are its
+   custom properties; on a face they ring the sheet, and its sheen lies on the sheet only. */
+.game-card.face-card .cf-sheet { box-shadow: var(--cf-ring, 0 0 #0000), var(--face-drop, 0 0 #0000); transition: box-shadow .15s; }
+.game-card.face-card::after { display: none; }
+.game-card.face-card .cf-sheet::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle at var(--cf-mx, 28%) var(--cf-my, 0%), #ffffff40, #ffffff00 48%); mix-blend-mode: soft-light; opacity: .55; }
+.game-card.face-card.cf-tilting .cf-sheet::after { opacity: 1; }
+body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable { filter: none !important; }
+body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-art, .cf-backdrop, .cf-frame) { filter: saturate(.3) brightness(.85); }
+body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-name, .cf-headline, .cf-small b) {
+  color: color-mix(in srgb, var(--face-light), #969da8 38%);
+}
+body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-small, .cf-or, .cf-type, .cf-any) {
+  color: color-mix(in srgb, var(--face-mute), #969da8 38%);
+}
+/* The diagonals stretch with the actual card face, including when it rises on hover. */
+body:not(.background-stars) :is(#market-row, #upgrade-market) > button.unavailable .cf-sheet::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0L100 100M100 0L0 100' fill='none' stroke='white' stroke-width='1' stroke-dasharray='5 4' vector-effect='non-scaling-stroke' opacity='.9'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.game-card.face-card:focus-visible { outline: none; }
+.game-card.face-card:focus-visible .cf-sheet { outline: 3px solid var(--cyan); outline-offset: 2px; }
+.game-card.face-card .cf-sheet > .card-limit-note {
+  position: absolute; z-index: 2; inset: 7px auto auto 50%; translate: -50% 0; display: none;
+  box-sizing: border-box; width: max-content; max-width: min(180px, calc(100% - 16px)); margin: 0; padding: 3px 6px;
+  border-radius: 6px; background: #14202a; color: #fbf4e2;
+  font-size: 11px; line-height: 1.3; text-align: center; white-space: normal; overflow-wrap: anywhere;
+}
+/* A slot of the market or the relic row has its own size: the face fills it and the sheet fits inside. */
+:is(#market-row, .relic-row) > .game-card.face-card > .card-face, .relic-row > div > .game-card.face-card > .card-face { height: 100%; aspect-ratio: auto; }
+:is(#market-row, .relic-row) > .game-card.face-card, .relic-row > div > .game-card.face-card { height: 100% !important; }
+/* Raised (pointed at or focused): the card grows to reading size over its neighbours, from the
+   corner of its slot that keeps it on screen. */
+:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) { z-index: 40 !important; transform: none !important; }
+:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { --sheet-w: max(min(100cqw, 100cqh * 63 / 88), var(--face-raise, 250px)); --face-drop: 0 14px 40px #000a; }
+:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet > .card-limit-note { display: block; }
+/* The market and relic rows are three to a row: the left column grows rightward, the right column
+   leftward; the top row grows down, the bottom tier up, the rest about their middle. */
+#market-row > .game-card.face-card:nth-child(3n + 1):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n + 1) > .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { left: 0; translate: 0 -50%; }
+#market-row > .game-card.face-card:nth-child(3n):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n) > .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { left: auto; right: 0; translate: 0 -50%; }
+:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { top: 50%; }
+.relic-row .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet, #market-row > .game-card.face-card:nth-child(-n + 3):is(:hover, :focus, :focus-within) .cf-sheet { top: 0; translate: var(--tx, -50%) 0; }
+#market-row > .game-card.face-card:nth-last-child(-n + 3):is(:hover, :focus, :focus-within) .cf-sheet { top: auto; bottom: 0; translate: var(--tx, -50%) 0; }
+#market-row > .game-card.face-card:is(:nth-child(3n + 1), :nth-child(3n)), .relic-row > :is(:nth-child(3n + 1), :nth-child(3n)) { --tx: 0; }
+/* The shared interface's relics (browsing them, or choosing one for Excavate) grow like the
+   market's middle row: about their middle, from their own column's edge, never only downward. */
+body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { top: 50%; translate: var(--tx, -50%) -50%; }
+/* Dialog rows (deck, discard, in play, military deck, relic catalog): whole cards in a grid. */
+:is(#deck-row, #discard-row, #in-play-row, #military-row, #relic-catalog-grid) .game-card.face-card { width: 100%; }
+
+/* ==== Your hand. A resting card shows its picture behind its corner buttons. Raising it (pointing, focusing, a first tap) shows its face, the
+   corner buttons on the face's top corners and any other buttons under it. ==== */
+/* Show the art behind the corners without the text shade. On a phone the hand stays at rest. */
+#hand-row > .game-card.face-card:not(:hover):not(:focus-within) > .card-face { display: block !important; position: absolute; inset: 0 0 auto; z-index: 0; width: 100%; pointer-events: none; }
+#hand-row > .game-card.face-card > .card-face :is(.cf-shade, .cf-frame) { display: none; }
+#hand-row > .game-card.face-card > .card-face .cf-sheet { border-radius: 0; }
+#hand-row > .face-card > .hand-card-name {
+  position: absolute; z-index: 1; bottom: 4px; left: 4px; box-sizing: border-box;
+  width: calc(100% + min(0px, var(--step, 0px)) - 8px);
+  padding: 3px 4px; border-radius: 4px; background: #132030e8; color: #fbf4e2;
+  font: 650 clamp(9px, calc(var(--top-w, 100px) * .1), 14px) / 1.12 Georgia, serif;
+  text-wrap: balance; overflow-wrap: anywhere; pointer-events: none; text-align: center;
+}
+.hand-card-name { display: none; }
+:root #hand-row > .face-card > .hand-card-name { display: block; }
+@media (min-width: 600px) and (min-height: 600px) {
+  :root #hand-row > .face-card:is(:hover, :focus-within) > .hand-card-name { display: none; }
+}
+#hand-row > .game-card.face-card > :is(.card-symbols, .card-footer) { position: relative; z-index: 1; }
+@media (max-width: 599px), (max-height: 599px) {
+  #hand-row > .game-card.face-card > .card-face { display: block !important; position: absolute; inset: 0 0 auto; z-index: 0; width: 100%; pointer-events: none; }
+}
+@media (min-width: 600px) and (min-height: 600px) {
+  #hand-row > .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card):is(:hover, :focus-within) {
+    display: flex !important; flex-direction: column; gap: 6px; padding: 0 !important; border: 0 !important; background: none !important; overflow: visible !important;
+    box-shadow: none !important; height: auto !important; }
+  #hand-row > .game-card.face-card:is(:hover, :focus-within) > .card-face { display: block; position: relative; width: 100%; }
+  #hand-row > .game-card.face-card:is(:hover, :focus-within) > .card-face :is(.cf-shade, .cf-frame) { display: flex; }
+  #hand-row > .game-card.face-card:is(:hover, :focus-within) > .card-face .cf-frame { display: block; }
+  #hand-row > .game-card.face-card:is(:hover, :focus-within) > .card-face .cf-sheet { border-radius: calc(3 * var(--mm)); }
+  #hand-row > .game-card.face-card:is(:hover, :focus-within) .cf-sheet { --face-drop: 0 14px 40px #000a; }
+  #hand-row > .game-card.face-card:is(:hover, :focus-within) > .card-art { display: none !important; }
+  /* The corner buttons keep their size and sit in the face's top corners, cut to its rounding. */
+  #hand-row > .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card):is(:hover, :focus-within) > :is(.card-symbols, .card-footer) {
+    position: absolute; z-index: 2; top: 0; margin: 0 !important; }
+  #hand-row > .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card):is(:hover, :focus-within) > .card-symbols { left: 0; border-top-left-radius: calc(var(--raise-w, 250px) * 3 / 63) !important; }
+  #hand-row > .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card):is(:hover, :focus-within) > .card-footer { right: 0; border-top-right-radius: calc(var(--raise-w, 250px) * 3 / 63) !important; }
+  #hand-row > .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card):is(:hover, :focus-within) > .card-buttons {
+    position: static !important; width: auto !important; height: auto !important; margin: 0 !important; clip-path: none !important; opacity: 1; display: flex; flex-direction: row; gap: 4px; }
+}
+
+/* A pile's top card, face up (discard, in play): the face fills the pile's card. */
+.pile-card.face-up:has(> .card-face) { padding: 0; background: none; }
+.pile-card > .card-face { height: 100%; width: 100%; aspect-ratio: auto; }
+
+/* ==== A tapped card on a phone, opened whole (app.js setupPhoneCardSheet): its face as tall as
+   the sheet allows, the corner buttons on its corners, any other buttons at its left (the sheet
+   sits at the right, against the note). ==== */
+.phone-card-sheet .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) {
+  position: relative; display: block !important; flex: none !important; height: 100% !important; width: auto !important; max-width: none !important; max-height: 100% !important; aspect-ratio: 63 / 88 !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; overflow: visible !important; transform: none !important; }
+.phone-card-sheet .game-card.face-card > .card-face { width: 100%; height: 100%; aspect-ratio: auto; }
+.phone-card-sheet .game-card.face-card .cf-sheet { --face-drop: 0 8px 24px #000a; }
+.phone-card-sheet .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) > :is(.card-symbols, .card-footer) { position: absolute; z-index: 2; top: 0; margin: 0 !important; }
+.phone-card-sheet .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) > .card-symbols { left: 0; }
+.phone-card-sheet .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) > .card-footer { right: 0; }
+.phone-card-sheet .game-card.face-card:is(#_, .face-card):is(#_, .face-card):is(#_, .face-card) > .card-buttons {
+  position: absolute !important; right: calc(100% + 8px); bottom: 0; width: 140px !important; height: auto !important; margin: 0 !important; clip-path: none !important; opacity: 1;
+  display: flex; flex-direction: column !important; gap: 8px; }
+/* Upright, the old raised card was wide and short (540px); a face that wide would be taller than
+   the board, so the raised face keeps a card's reading width there too. */
+@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
+  #hand-row:has(> .face-card) { --raise-w: 280px !important; }
+}
+/* A tall upright window (a desktop window at least 1500px tall and taller than wide): a raised face
+   (280px wide, with a row of buttons under it) is far taller than the old raised card, so the room it
+   rises into is kept: the row between your mat and your hand (the round's phases) is at least that
+   tall less the hand's own band, and the comms, the mat and the turn's buttons sit above it, clear of
+   a raised card. The map gives up the height, which such a window has to spare; an upright tablet has
+   not (its hexes would shrink by a third), and keeps its layout. While the supply band is open (your
+   Buy turn) it holds the market and the Upgrades, and the map has no such height to give. */
+@media (min-width: 600px) and (min-height: 1500px) and (orientation: portrait) {
+  :root.market-closed body:not(.background-stars) :is(.app-shell, .has-saved-table .app-shell, .has-replay .app-shell) {
+    --raise-room: calc(280px * 88 / 63 + 44px + 24px - var(--front-h, 96px));
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto var(--mat-h) minmax(var(--raise-room), auto) var(--front-h) !important; }
+  body:not(.background-stars) .phase-stepper { align-self: end !important; }
+}
+/* The raised card's other buttons (Probe, Excavate, Trash…) share a row under the face. */
+@media (min-width: 600px) and (min-height: 600px) {
+  #hand-row > .game-card.face-card:is(:hover, :focus-within) > .card-buttons .button { flex: 1 1 auto; min-height: 36px; padding: 4px 8px; font-size: 13px !important; }
+}
+@media (min-width: 600px) and (min-height: 600px) and (pointer: coarse) {
+  #hand-row > .game-card.face-card:is(:hover, :focus-within) > .card-buttons .button { min-height: 44px; }
+}
+/* A phone's Supply drawer is a scrolling grid of two or three columns (phone.css): each card is a
+   whole face as wide as its column, its height from the card's shape. */
+@media (max-width: 599px), (max-height: 599px) {
+  :root body[data-drawer="supply"] :is(#market-row, .relic-row) > .game-card.face-card, :root body[data-drawer="supply"] .relic-row > div > .game-card.face-card { height: auto !important; }
+  :root body[data-drawer="supply"] :is(#market-row, .relic-row) .game-card.face-card > .card-face { height: auto; aspect-ratio: 63 / 88; }
+  :root body[data-drawer="supply"] .relic-row > div:has(> .game-card.face-card) { height: auto !important; }
+  :root body[data-drawer="supply"] .relic-row > div > .game-card.face-card { flex: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-card.face-card .cf-sheet { transition: none; }
+}
+/* Choosing a relic (Excavate): each relic's face over its Choose button, never under it. */
+.relic-row > div:has(> .game-card.face-card) { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.relic-row > div:has(> .button) > .game-card.face-card { flex: 1 1 0; height: auto !important; min-height: 0; }
+.relic-row > div > .game-card.face-card + .button {
+  flex: none; position: static !important; margin: 0 !important;
+  width: 100%; min-height: 32px !important; padding: 4px 6px !important;
+}
+@media (min-width: 600px) and (min-height: 600px) {
+  /* The visible 63:88 sheet can be narrower than its slot once the button takes up height. */
+  .relic-row > div:has(> .game-card.face-card + [data-excavate-relic]) {
+    container-type: size;
+    --relic-choice-height: 40px;
+    --relic-choice-gap: 4px;
+    gap: var(--relic-choice-gap);
+  }
+  .relic-row > div > .game-card.face-card + [data-excavate-relic] {
+    align-self: center;
+    box-sizing: border-box;
+    height: var(--relic-choice-height);
+    width: min(100%, calc((100cqh - var(--relic-choice-height) - var(--relic-choice-gap)) * 63 / 88));
+  }
+}
+
+@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
+  body:not(.background-stars) #relics-panel:has([data-excavate-relic]) {
+    height: auto !important;
+  }
+  body:not(.background-stars) #relic-row > div:has([data-excavate-relic]) {
+    height: clamp(155px, 22vh, 255px) !important;
+  }
+}
+
+/* ==== The Upgrades column (rules #buy), in the market like its other cards: the upgrades and the
+   Capacity Module are faces. An upgrade's price is N of any one resource: one disc of all four
+   colours with its count, after the words "any one"; the pay chips beside the face choose the
+   resource. The Capacity Module's pile counts sit beside its face. The Trash pile is a place on the
+   table, not a card: a dashed outline filling its slot, its price in the faces' form. ==== */
+:is(.card-face, .pile-place) .cf-price-any { align-items: center; gap: calc(1.4 * var(--mm)); }
+:is(.card-face, .pile-place) .cf-any { font: 600 calc(2.3 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--face-mute, #e9dfc9); white-space: nowrap; }
+:is(.card-face, .pile-place) .cf-disc.any { background: conic-gradient(var(--matter) 0 25%, var(--energy) 0 50%, var(--biomass) 0 75%, var(--data) 0); box-shadow: inset 0 0 0 calc(.5 * var(--mm)) #14202a66; }
+#upgrade-market > .game-card.face-card.face-offer:is(#_, .face-offer):is(#_, .face-offer):is(#_, .face-offer) {
+  display: flex !important; flex-flow: row wrap; align-items: center; align-content: center; gap: 2px 6px; height: 100% !important; min-width: 0; container: offer / size; }
+/* The face is as wide as a card of the slot's height, leaving the chips their room. In a short slot
+   (the side panel) the chips sit two by two beside it, the note under them; in a tall one (the Buy
+   view) the chips stand in one column beside the face and the note runs under both. */
+#upgrade-market > .face-card.face-offer > .card-face { flex: none; width: min(calc(100cqw - 58px), calc(100cqh * 63 / 88)); height: 100%; aspect-ratio: auto; }
+#upgrade-market > .face-offer > .card-face .cf-sheet { left: 0; translate: 0 -50%; }
+#upgrade-market > .face-offer > .offer-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; }
+#upgrade-market > .face-offer .pay-options:is(#_, .pay-options) { display: grid !important; grid-template-columns: repeat(2, auto); gap: 4px !important; margin: 0 !important; }
+#upgrade-market > .face-offer .pay-chip { width: 22px; height: 22px; }
+#upgrade-market > .face-offer .offer-note { color: #e9dfc9; font-size: 10.5px; line-height: 1.25; text-shadow: 0 1px 2px #0009; }
+#upgrade-market > .pile-place:is(#_, .pile-place):is(#_, .pile-place):is(#_, .pile-place) {
+  --mm: 3.4px; position: relative; display: block !important; height: 100% !important; min-height: 0 !important;
+  padding: 0 !important; margin: 0 !important; border: 0 !important;
+  background: none !important; box-shadow: none !important; filter: none !important;
+  color: #fbf4e2 !important; text-align: left; overflow: visible !important; transform: none !important;
+}
+#upgrade-market > .pile-place::after { content: none; }
+#upgrade-market > .pile-place .po-face {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+  box-sizing: border-box; padding: 8px; border: 1.5px dashed #e9dfc9a6; border-radius: 8px;
+  background: #14202a; transform-origin: bottom right;
+}
+#upgrade-market > .pile-place .po-name { font: 600 14px / 1.1 Georgia, "Times New Roman", serif; }
+#upgrade-market > .pile-place .po-text { font-size: 11px; line-height: 1.3; color: #e9dfc9; }
+#upgrade-market > .pile-place .po-foot { display: flex; justify-content: flex-end; }
+#upgrade-market > .pile-place.unavailable { opacity: .65; }
+#upgrade-market > .pile-place:is(:hover, :focus-visible) .po-face { border-color: var(--gold); }
+#upgrade-market > .pile-place:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+@media (min-width: 600px) and (min-height: 600px) {
+  #upgrade-market > :is(.face-offer, .pile-place):is(:hover, :focus-visible) { z-index: 40 !important; }
+  #upgrade-market > .pile-place:is(:hover, :focus-visible) .po-face {
+    transform: scale(1.3); box-shadow: 0 14px 40px #000a;
+  }
+  /* The Upgrades group and the market panel are each a layer (z-index 21); a raised upgrade lifts its
+     group over the market it grows across. */
+  .upgrade-group:has(> #upgrade-market > :is(.face-offer, .pile-place):is(:hover, :focus-visible)) { z-index: 22 !important; }
+  /* Raised, the face grows leftward from its right edge, so its pay chips stay in reach; app.js
+     (placeRaisedOffer) sets --raise-dy to keep it on screen. */
+  #upgrade-market > .face-offer:is(:hover, :focus-visible) .cf-sheet { --sheet-w: max(min(100cqw, 100cqh * 63 / 88), var(--face-raise, 250px)); --face-drop: 0 14px 40px #000a;
+    left: auto; right: 0; top: 0; translate: var(--raise-dx, 0px) var(--raise-dy, 0px); }
+}
+@media (pointer: coarse) {
+  #upgrade-market > .face-offer .pay-chip { width: 30px; height: 30px; }
+  #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 74px), calc(100cqh * 63 / 88)); }
+}
+@container offer (min-height: 150px) {
+  #upgrade-market > .face-offer > .offer-side { display: contents; }
+  #upgrade-market > .face-card.face-offer > .card-face { height: calc(100cqh - 20px); width: min(calc(100cqw - 36px), calc((100cqh - 20px) * 63 / 88)); }
+  #upgrade-market > .face-offer .pay-options:is(#_, .pay-options) { grid-template-columns: auto; }
+  #upgrade-market > .face-offer .offer-note { flex: 1 0 100%; }
+}
+@container offer (min-height: 150px) {
+  @media (pointer: coarse) {
+    #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 44px), calc((100cqh - 20px) * 63 / 88)); }
+  }
+}
+/* A phone: the group sits in the Mat drawer, three to a row (styles.css); each slot is a row of
+   fixed height, its face beside its chips. */
+@media (max-width: 599px), (max-height: 599px) {
+  .upgrade-group #upgrade-market:has(> .face-offer) { grid-template-rows: none !important; grid-auto-rows: 104px !important; }
+  #upgrade-market > .face-offer .pay-chip { width: 28px; height: 28px; }
+  #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 70px), calc(100cqh * 63 / 88)); }
+}
+
+/* On new Willem hands, the order is on the right and Convert or Probe is on
+   the left. A tight resting fan keeps the two tabs stacked until raised. */
+body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > :is(.card-symbols, .card-footer) {
+  position: absolute !important; grid-area: auto !important; top: 0; z-index: 2; margin: 0 !important;
+}
+body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > .card-symbols {
+  left: auto !important; right: 0 !important;
+  border-width: 0 0 1.5px 1.5px !important; border-radius: 0 7px 0 9px !important;
+}
+body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > .card-footer {
+  right: auto !important; left: 0 !important;
+  border-width: 0 1.5px 1.5px 0 !important; border-radius: 7px 0 9px 0 !important;
+}
+body:not(.background-stars) :is(#hand-row .right-order, .phone-card-sheet .right-order) > .card-symbols > .corner-label {
+  left: auto; right: 0; text-align: right;
+}
+body:not(.background-stars) :is(#hand-row .right-order, .phone-card-sheet .right-order) > .card-footer > .corner-label {
+  right: auto; left: 0; text-align: left;
+}
+body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .corner-button {
+  --icon: min(24px, calc(var(--card-w, 136px) * .22));
+}
+body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name {
+  display: block !important; position: absolute; z-index: 3; left: 50%; right: auto; top: 6px; bottom: auto;
+  translate: -50% 0; padding: 2px 3px; max-width: max(52%, calc(100% - 60px)); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; pointer-events: none; font-size: clamp(7px, calc(var(--card-w, 136px) * .06), 11px); letter-spacing: -.02em;
+  color: var(--ink); background: #f3ecdc; border-radius: 4px;
+}
+body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name > svg { display: none; }
+
+
+/* Willem's relic picker uses the same illustrated sheets and readable price badges as Market. */
+body:not(.background-stars) #relic-card-options .card-choice-tier { container-type: size; }
+body:not(.background-stars) #relic-card-options .card-choice-row {
+  grid-auto-columns: min(100%, calc(100cqh * 63 / 88));
+}
+body:not(.background-stars) #relic-card-options .game-card.face-card {
+  padding: 0 !important;
+  container-type: normal;
+}
+#relic-card-options .game-card.face-card > .card-face {
+  height: 100%;
+  aspect-ratio: auto;
+}
+#relic-card-options .game-card.face-card:not(:disabled) {
+  --cf-ring: 0 0 0 1px #f2d488;
+}
+#relic-card-options .game-card.face-card.card-choice-selected {
+  --cf-ring: 0 0 0 3px #aecfff;
+}
+
+
+#relic-card-options .game-card.face-card:is(:hover, :focus-within) .card-limit-note {
+  display: block;
+}
