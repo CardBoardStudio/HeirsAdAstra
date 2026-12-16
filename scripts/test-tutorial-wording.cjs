@@ -49,7 +49,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.match(welcome, /30 Prestige points/);
   assert.match(explanation, /resource gathering and deck building.*Catan.*construct buildings, explore the board, and score points/);
   const sun = open({ stepId: 'turn-sun' }).step;
-  assert.match(sun.text(), /bounces to get your attention.*Willem’s ADHD.*first click or tap/);
+  assert.match(sun.text(), /^The sun in the top-right bounces to get your attention.*Willem’s ADHD.*first click or tap/);
 }
 
 // Step 1 leads with the card it lights.
