@@ -421,7 +421,7 @@
     pendingShow = host === document.body ? tip.show || null : null;
     // A destination the note names (a world to reach, a window's settings) gets a quieter dashed ring of its own.
     for (const mark of (tip.marks || []).filter(here)) { mark.classList.add('gr-coach-goal'); targeted.push(mark); }
-    box.classList.toggle('free', Boolean(tip.free || tip.dock));
+    box.classList.toggle('free', Boolean(tip.free || tip.dock || tip.dockCorner));
     if (host !== document.body) {
       box.style.left = box.style.top = box.style.width = ''; box.dataset.side = 'inline'; box.classList.remove('docked'); placePointer(null);
       // A note must not push the window's own buttons (a battle's tactics) off screen: shorten it.
@@ -443,9 +443,9 @@
       }
       return;
     }
-    currentDock = tip.dockCorner ? 'corner' : tip.dock;
+    currentDock = tip.dockCorner || tip.dock;
     currentHold = Boolean(tip.hold);
-    box.classList.toggle('docked', Boolean(tip.dock && noteHome()));
+    box.classList.toggle('docked', Boolean(currentDock && (currentDock === 'right' || noteHome())));
     position(box, anchor);
   }
 
@@ -621,7 +621,7 @@
     if (supplyMoving()) { if (box.dataset.placed !== lastKey) box.style.visibility = 'hidden'; return; }
     box.style.visibility = ''; box.dataset.placed = lastKey;
     // Recheck the desktop dialogue space as the table settles.
-    if (box.classList.contains('free') && !box.classList.contains('in-dialog')) box.classList.toggle('docked', Boolean(currentDock && noteHome()));
+    if (box.classList.contains('free') && !box.classList.contains('in-dialog')) box.classList.toggle('docked', Boolean(currentDock && (currentDock === 'right' || noteHome())));
     // A note that holds its place (a walkthrough step seen again with Back) stays where it was,
     // kept on screen, and points at nothing. A note at home is already in its place.
     if (currentHold && box.style.top && !box.classList.contains('docked')) {
@@ -644,14 +644,32 @@
   }
   function positionBox(box, anchor, extraAvoid = currentAvoid, { besideOnly = false } = {}) {
     const margin = 10, gap = 14, vw = innerWidth, vh = innerHeight;
+    if (currentDock === 'right') {
+      const inset = Math.max(24, Math.round(vw * .06));
+      const width = Math.min(340, vw - 2 * inset);
+      box.style.width = `${width}px`;
+      box.querySelector('[data-coach="more"]').hidden = true;
+      const height = box.offsetHeight;
+      const handTop = $('#hand-row')?.getBoundingClientRect().top || vh;
+      const left = vw - width - inset;
+      let top = Math.max(margin, Math.min(handTop, vh - inset) - height - gap);
+      const marked = extraAvoid.map(el => el.getBoundingClientRect());
+      for (const rect of marked.sort((a, b) => b.top - a.top)) {
+        if (rect.right > left && rect.left < left + width && rect.bottom > top && rect.top < top + height) {
+          top = Math.max(margin, rect.top - height - gap);
+        }
+      }
+      box.style.left = `${left}px`;
+      box.style.top = `${Math.round(top)}px`;
+      box.dataset.side = 'none';
+      return;
+    }
     const dock = box.classList.contains('docked') ? noteHome() : null;
     if (dock) {
-      const corner = currentDock === 'corner';
-      box.style.width = `${Math.round(corner ? Math.min(340, dock.width) : dock.width)}px`;
+      box.style.width = `${Math.round(dock.width)}px`;
       box.querySelector('[data-coach="more"]').hidden = true;
-      const handTop = $('#hand-row')?.getBoundingClientRect().top || vh;
-      box.style.left = `${Math.round(corner ? margin : dock.left)}px`;
-      box.style.top = `${Math.round(corner ? Math.max(margin, handTop - box.offsetHeight - margin) : dock.top)}px`;
+      box.style.left = `${Math.round(dock.left)}px`;
+      box.style.top = `${Math.round(dock.top)}px`;
       box.dataset.side = 'none';
       return;
     }

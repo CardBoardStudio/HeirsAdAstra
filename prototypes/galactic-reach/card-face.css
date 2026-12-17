@@ -113,20 +113,20 @@ body:not(.background-stars) :is(#market-row, #upgrade-market) > button.unavailab
 :is(#market-row, .relic-row) > .game-card.face-card, .relic-row > div > .game-card.face-card { height: 100% !important; }
 /* Raised (pointed at or focused): the card grows to reading size over its neighbours, from the
    corner of its slot that keeps it on screen. */
-:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) { z-index: 40 !important; transform: none !important; }
-:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { --sheet-w: max(min(100cqw, 100cqh * 63 / 88), var(--face-raise, 250px)); --face-drop: 0 14px 40px #000a; }
-:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet > .card-limit-note { display: block; }
+:is(#market-row .game-card.face-card:is(:hover, :focus, :focus-within), .relic-row > div:is(:hover, :focus-within) > .game-card.face-card) { z-index: 40 !important; transform: none !important; }
+:is(#market-row .game-card.face-card:is(:hover, :focus, :focus-within), .relic-row > div:is(:hover, :focus-within) > .game-card.face-card) .cf-sheet { --sheet-w: max(min(100cqw, 100cqh * 63 / 88), var(--face-raise, 250px)); --face-drop: 0 14px 40px #000a; }
+:is(#market-row .game-card.face-card:is(:hover, :focus, :focus-within), .relic-row > div:is(:hover, :focus-within) > .game-card.face-card) .cf-sheet > .card-limit-note { display: block; }
 /* The market and relic rows are three to a row: the left column grows rightward, the right column
    leftward; the top row grows down, the bottom tier up, the rest about their middle. */
-#market-row > .game-card.face-card:nth-child(3n + 1):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n + 1) > .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { left: 0; translate: 0 -50%; }
-#market-row > .game-card.face-card:nth-child(3n):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n) > .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { left: auto; right: 0; translate: 0 -50%; }
-:is(#market-row, .relic-row) .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { top: 50%; }
-.relic-row .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet, #market-row > .game-card.face-card:nth-child(-n + 3):is(:hover, :focus, :focus-within) .cf-sheet { top: 0; translate: var(--tx, -50%) 0; }
+#market-row > .game-card.face-card:nth-child(3n + 1):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n + 1):is(:hover, :focus-within) > .game-card.face-card .cf-sheet { left: 0; translate: 0 -50%; }
+#market-row > .game-card.face-card:nth-child(3n):is(:hover, :focus, :focus-within) .cf-sheet, .relic-row > :nth-child(3n):is(:hover, :focus-within) > .game-card.face-card .cf-sheet { left: auto; right: 0; translate: 0 -50%; }
+:is(#market-row .game-card.face-card:is(:hover, :focus, :focus-within), .relic-row > div:is(:hover, :focus-within) > .game-card.face-card) .cf-sheet { top: 50%; }
+.relic-row > div:is(:hover, :focus-within) > .game-card.face-card .cf-sheet, #market-row > .game-card.face-card:nth-child(-n + 3):is(:hover, :focus, :focus-within) .cf-sheet { top: 0; translate: var(--tx, -50%) 0; }
 #market-row > .game-card.face-card:nth-last-child(-n + 3):is(:hover, :focus, :focus-within) .cf-sheet { top: auto; bottom: 0; translate: var(--tx, -50%) 0; }
 #market-row > .game-card.face-card:is(:nth-child(3n + 1), :nth-child(3n)), .relic-row > :is(:nth-child(3n + 1), :nth-child(3n)) { --tx: 0; }
 /* The shared interface's relics (browsing them, or choosing one for Excavate) grow like the
    market's middle row: about their middle, from their own column's edge, never only downward. */
-body:not(.background-stars) .relic-row .game-card.face-card:is(:hover, :focus, :focus-within) .cf-sheet { top: 50%; translate: var(--tx, -50%) -50%; }
+body:not(.background-stars) .relic-row > div:is(:hover, :focus-within) > .game-card.face-card .cf-sheet { top: 50%; translate: var(--tx, -50%) -50%; }
 /* Dialog rows (deck, discard, in play, military deck, relic catalog): whole cards in a grid. */
 :is(#deck-row, #discard-row, #in-play-row, #military-row, #relic-catalog-grid) .game-card.face-card { width: 100%; }
 

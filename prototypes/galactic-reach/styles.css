@@ -5127,3 +5127,31 @@ body:not(.background-stars) :is(#prestige-track .prestige-race, #map-legend-corn
 #map-legend-corner .legend-disclosure > summary:is(:hover, :focus-visible) {
   border-color: var(--table-panel-accent);
 }
+
+/* Keep the reward control with its expanded card and keep the whole slot above its neighbours. */
+.relic-row [data-excavate-relic] {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 600px) and (min-height: 600px) {
+  .relic-row > div:has(> [data-excavate-relic]):is(:hover, :focus-within) { z-index: 41; }
+  .relic-row > div > .button[data-excavate-relic] { z-index: 41; }
+  .relic-row > div:has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] {
+    width: max(calc(100% - 8px), calc(var(--face-raise, 250px) - 16px));
+    left: 50%;
+    right: auto;
+    translate: -50%;
+    min-height: 32px !important;
+    font-size: 14px !important;
+  }
+  .relic-row > div:nth-child(3n + 1):has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] { left: 4px; translate: none; }
+  .relic-row > div:nth-child(3n):has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] { left: auto; right: 4px; translate: none; }
+  :is(#max-bank-dialog, .market-choice-dialog) .relic-row > div:has(> [data-excavate-relic]) > .game-card { flex: 1; }
+}
+@media (hover: hover) and (min-width: 600px) and (min-height: 600px) {
+  :is(#max-bank-dialog, .market-choice-dialog) .relic-row > div:has(> [data-excavate-relic]):is(:hover, :focus-within) {
+    position: relative;
+    scale: 1.04;
+  }
+}

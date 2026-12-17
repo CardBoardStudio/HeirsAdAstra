@@ -27,6 +27,14 @@ function fixture(kind){const g=game(),{s,p,e}=g;
   s.fleets['0,0']={1:{settler:2,explorer:3,fleet:5}};
  }
  if(kind==='worldseed'){p.hand=[card('worldseed')];p.resources.biomass=3;const blocked=s.clusters.find(c=>c.kind==='world'&&s.planets[c.center].owner===null).center;s.fleets[blocked]={1:{fleet:1,explorer:0,settler:0}};}
+ if(kind==='choose-reward'){
+  const at=Object.keys(s.planets).find(coord=>s.planets[coord].special==='relic');
+  s.clusters[s.planets[at].cluster].scannedBy=[0];
+  s.fleets[at]={0:{settler:0,explorer:1,fleet:0}};
+  s.relicRow=['firstDawnEchoes','warSongOfHollowStars','oracleOfTheUnmade'].map(card);
+  p.hand=[card('excavate')];p.resources={matter:0,energy:1,biomass:0,data:3};
+  Object.assign(s,{selected:at,actionMode:'excavate',actionCardId:p.hand[0].id,turnStage:'action'});
+ }
  if(kind==='board'){p.hand=[card('move'),card('construct')];}
  if(kind==='echoes'){p.hand=[card('firstDawnEchoes')];p.inPlay=[{...card('construct'),starter:true,upgraded:true,level:3},card('foldedWarehouse')];}
  if(kind==='keepers'){p.hand=[card('keepersArchive')];p.resources={matter:10,energy:10,biomass:10,data:10};p.resourceLimits={matter:20,energy:20,biomass:20,data:20};s.market=[card('worldEngine')];}
@@ -103,6 +111,34 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
      assert.equal((await saved()).pendingCombat.stage,'aftermath','Turning the phone does not spend recovery');
     }
     console.log(`ok - phone portrait requires landscape and preserves recovery ${width}×${height}`);continue;
+   }
+   if(Math.min(width,height)>=600){
+    for(const stars of [false,true]){
+     await load('choose-reward',stars);
+     await wait('document.querySelector("[data-excavate-relic]:enabled")?.checkVisibility()');
+     const buttons='[data-excavate-relic]:enabled';
+     const selected=await evaluate(`(() => {
+      const choices=[...document.querySelectorAll('${buttons}')];
+      if(choices.length!==3 || choices.some(el=>el.scrollWidth>el.clientWidth || el.scrollHeight>el.clientHeight)) throw new Error('Reward button label overflows');
+      return choices[0].dataset.excavateRelic;
+     })()`);
+     if(!touch){
+      const cardPoint=await evaluate(`(() => {
+       const r=document.querySelector('#relic-row .game-card').getBoundingClientRect();
+       return {x:r.left+r.width/2,y:r.top+r.height/3};
+      })()`);
+      await b.send('Input.dispatchMouseEvent',{type:'mouseMoved',...cardPoint});
+      await wait("document.querySelector('#relic-row > div:hover')");
+      const rewardPoint=await evaluate(`(() => {
+       const r=document.querySelector('[data-excavate-relic="${selected}"]').getBoundingClientRect();
+       return {x:r.left+r.width/2,y:r.top+r.height/2};
+      })()`);
+      await b.send('Input.dispatchMouseEvent',{type:'mouseMoved',...rewardPoint});
+      assert(await evaluate("!!document.querySelector('#relic-row > div:hover > [data-excavate-relic]:hover')"),'The raised reward stays under the pointer');
+     }
+     await pointer(`[data-excavate-relic="${selected}"]`,touch);
+     assert((await saved()).players[0].discard.some(card=>card.id===selected),'The chosen relic goes to discard');
+    }
    }
    // The board behind a menu (rulebook #shared-board): opening, closing or resizing the market, the
    // relics, the game menu, Trade, the map key, the comms log or a phone's drawers never moves,

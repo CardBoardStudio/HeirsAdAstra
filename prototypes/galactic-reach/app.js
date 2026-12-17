@@ -615,7 +615,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Eclipse Regalia",
     "affinity": "Military",
-    "text": "Before the first tactic commitments, take one unused enemy tactic for this battle. Only you may use that copy; ownership returns after battle.",
+    "text": "Before the first tactic commitments, take one enemy tactic for this battle. Only you may use that copy; ownership returns after battle.",
     "relicAbility": "eclipse",
     "order": "special",
     "battleRelic": true,
@@ -7121,7 +7121,7 @@ function createGalacticReach(options = {}) {
     const choosing=!replayMode && !state.pendingCombat && state.phase==='operations' && state.activePlayer===ME && state.actionMode==='excavate';
     row.innerHTML=state.relicRow.map(relic=>{
       const allowed=choosing && excavate(ME,state.selected,state.actionCardId,relic.id,true);
-      return `<div>${cardMarkup(relic,'relic-row')}${choosing?`<button class="button button-primary" data-excavate-relic="${relic.id}" ${allowed?'':'disabled'}>Choose ${esc(ALL_CARDS[relic.key].name)}</button>`:''}</div>`;
+      return `<div>${cardMarkup(relic,'relic-row')}${choosing?`<button class="button button-primary" data-excavate-relic="${relic.id}" ${allowed?'':'disabled'} aria-label="Choose ${esc(ALL_CARDS[relic.key].name)}">Choose</button>`:''}</div>`;
     }).join('') || '<p class="muted">All alien relic cards have been recovered.</p>';
     const relicDeck=replayMode?state.relicDeckCount:state.relicDeck.length;
     $('#relic-deck-count').textContent=`${relicDeck} in deck`;

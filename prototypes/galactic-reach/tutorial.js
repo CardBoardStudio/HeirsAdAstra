@@ -399,20 +399,23 @@
           ].join('\n\n');
         },
         show: () => ({ spotlight: [$('#prestige-track')] }) },
-      { id: 'rival-colonies', title: 'Your Colony', rule: 'shared-board', info: true,
+      { id: 'rival-colonies', title: 'Your Colony', rule: 'shared-board', info: true, dockCorner: 'right',
         text: () => 'This is your starting Colony. The other three starting Colonies belong to your opponents. From here, you’ll build up your home world and send ships out into the solar system.',
         show: state => ({
           spotlight: [...homeHexes(state), ...rivalWorldHexes(state)],
           callouts: [{ el: hexAt(colony(state)), label: 'Your Colony' }],
         }),
         marks: state => [...homeHexes(state), ...rivalWorldHexes(state)] },
-      { id: 'action-turns', title: 'How a round works', rule: 'round', info: true, showTurnControls: true,
+      { id: 'action-turns', title: 'Overall structure of the game', rule: 'round', info: true, showTurnControls: true,
         text: () => [
           'The game is broken down into rounds. Within each round, players take turns in **Operations**. You can play cards on your turn, then choose **End turn** to let the next player go. You keep your unused cards for another turn that round.',
           'When you’re done with Operations for the round, choose **Pass & buy** to shop for better cards. Other players can keep taking turns after you finish buying. Once everyone finishes Buy, the round ends.',
         ].join('\n\n'),
         anchor: () => globalThis.galacticReachGuide.firstShown('#board-primary[data-target="pass-button"]', '#pass-button'),
-        show: () => ({ spotlight: [$('#tutorial-end-turn'), $('#phase-stepper')] }) },
+        show: () => ({ spotlight: [
+          $('#tutorial-end-turn'),
+          globalThis.galacticReachGuide.firstShown('#board-primary[data-target="pass-button"]', '#pass-button'),
+        ] }) },
       { id: 'opening-cards', title: 'Your cards and resources', rule: 'player-mat', info: true, noPulse: true,
         text: () => 'You’ll do most things by playing cards from your hand at the bottom of the board. To build something, you’ll play a **Construct** card and pay its resource cost.\n\nThe colors on the planet hexes match the four resources on your tracker (the box on the right). It shows how much **Matter, Energy, Life, and Data** you have. We’ll look at the details of the resource tracker later.',
         anchor: hand('construct'),

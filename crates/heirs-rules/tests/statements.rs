@@ -5575,7 +5575,7 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
         word(n.fleets_per_hex),
         word(n.fleet_limit)
     ));
-    says("Before the first tactic commitments, take one unused enemy tactic for this battle. Only you may use that copy; ownership returns after battle.".into());
+    says("Before the first tactic commitments, take one enemy tactic for this battle. Only you may use that copy; ownership returns after battle.".into());
     says(format!(
         "Summon a chosen friendly ship group from within {} hexes to your ships, Colony or Shipyard. You may also play it when attacked, before escapes, to reinforce your defense.",
         word(n.horizon_reach)
