@@ -144,7 +144,7 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const id of ['briefing', 'rival-colonies', 'action-turns', 'opening-cards', 'opening-build', 'opening-market', 'turn-sun', 'mat']) {
+for (const id of ['briefing', 'rival-colonies', 'action-turns', 'opening-cards', 'opening-build', 'opening-market', 'turn-sun', 'overview-complete', 'mat']) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
     return { id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,

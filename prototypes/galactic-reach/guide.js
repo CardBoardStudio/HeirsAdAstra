@@ -526,6 +526,15 @@
     ghostAnimation?.cancel(); ghostAnimation = null; ghostKey = '';
   }
   const pad = (r, n) => ({ left: r.left - n, top: r.top - n, right: r.right + n, bottom: r.bottom + n, width: r.width + 2 * n, height: r.height + 2 * n });
+  function spotlightBounds(element) {
+    const bounds = element.getBoundingClientRect();
+    if (!element.matches('body.gr-sun-demo-pulse .turn-star') || reducedMotion()) return bounds;
+    // The sun grows from the top-right corner. Leave room for its whole pulse between renders.
+    const scale = Number(getComputedStyle(element).getPropertyValue('--turn-sun-pulse-scale')) || 1;
+    const width = element.offsetWidth * scale, height = element.offsetHeight * scale;
+    const { right, top } = bounds;
+    return { left: right - width, top, right, bottom: top + height, width, height };
+  }
   // A callout's label, on the given side of its part (a raised label, 'top' lifted by `lift` px, sits
   // above a crowded row).
   const labelStyle = (r, side, W, lift = 0) => side === 'left' ? `right:${Math.round(W - r.left + 6)}px;top:${Math.round(r.top + r.height / 2)}px;transform:translateY(-50%)`
@@ -548,7 +557,7 @@
     // Spotlight: dim everything except the named parts, the note and what it points at.
     const lit = currentShow.spotlight.length ? [...currentShow.spotlight, ...currentShow.callouts.map(c => c.el), coach, currentAnchor].filter(el => el && shown(el)) : [];
     stage.classList.toggle('dimmed', lit.length > 0);
-    stage.querySelector('.gr-stage-holes').innerHTML = lit.map(el => { const r = pad(el.getBoundingClientRect(), 6); return `<rect x="${r.left}" y="${r.top}" width="${r.width}" height="${r.height}" rx="10" fill="black"></rect>`; }).join('');
+    stage.querySelector('.gr-stage-holes').innerHTML = lit.map(el => { const r = pad(spotlightBounds(el), 6); return `<rect x="${r.left}" y="${r.top}" width="${r.width}" height="${r.height}" rx="10" fill="black"></rect>`; }).join('');
     // Callouts: a ring around each part and a short label. Your own games label one part at a time
     // (the current one is lit; every part keeps its ring). Learn to play labels every part at once.
     const rings = [], labels = [];
@@ -762,6 +771,14 @@
     lastPiles = now;
   }
 
+  function setSunDemo(active) {
+    const classes = document.body.classList;
+    // Entering the lesson re-arms the cue. Rerenders during the lesson leave it alone.
+    if (classes.contains('gr-sun-demo') === active) return;
+    classes.toggle('gr-sun-demo', active);
+    classes.toggle('gr-sun-demo-pulse', active);
+  }
+
   function update() {
     frame = 0;
     if (!port) return;
@@ -789,11 +806,12 @@
         }
       }
     } catch (error) { console.error('Guidance could not read the table.', error); tip = null; }
+    setSunDemo(Boolean(tutorial?.active && tip?.demonstrateSun));
     tip = drawerTip(tip);
     keepCardInHand(tip);
     const stepKey = tip?.bringIntoView ? JSON.stringify([tip.id, tip.step]) : '';
     const lit = tip?.anchor;
-    const cardCue = Boolean(tutorial?.active && lit?.matches('#hand-row > .game-card'));
+    const cardCue = Boolean(tutorial?.active && !tip?.noPulse && lit?.matches('#hand-row > .game-card'));
     document.body.classList.toggle('gr-card-guidance', cardCue);
     if (stepKey && stepKey !== broughtKey && lit && shown(lit)) { broughtKey = stepKey; bringIntoView(lit); }
     if (tip) {
@@ -1004,6 +1022,7 @@
       touch.corner.click();
     }, true);
     document.addEventListener('click', event => {
+      if (event.isTrusted) document.body.classList.remove('gr-sun-demo-pulse');
       if(swallowCornerClick&&event.detail!==0){swallowCornerClick=false;event.preventDefault();event.stopImmediatePropagation();return;}
       setTimeout(schedule, 0);
     }, true);

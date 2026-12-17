@@ -217,7 +217,8 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
   assert.equal(mat.info, true);
   assert.match(mat.text({ players: [{ resources: { matter: 1 } }] }), /The rate is 4 for 1/);
   const { lessons, steps } = page.context.galacticReachTutorial;
-  assert.equal(lessons[0].steps.map(item => item.id).join(' '), 'briefing rival-colonies action-turns opening-cards opening-build opening-market turn-sun');
+  assert.equal(lessons[0].title, 'Game Overview');
+  assert.equal(lessons[0].steps.map(item => item.id).join(' '), 'briefing rival-colonies action-turns opening-cards opening-build opening-market turn-sun overview-complete');
   assert.equal(lessons[1].steps.slice(0, 2).map(item => item.id).join(' '), 'mat first-construct');
   assert(!steps.some(item => item.id === 'trash'), 'the player is never required to trash a card');
 }
