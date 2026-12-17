@@ -382,7 +382,7 @@
 
   const LESSONS = [
     { id: 'briefing', title: 'First expedition', steps: [
-      { id: 'briefing', title: 'Win with Prestige', rule: 'victory', info: true,
+      { id: 'briefing', title: 'Welcome to Heirs Ad Astra', rule: 'victory', info: true,
         prepare: s => {
           onlyHand(s, ['move', 'move', 'construct', 'construct', 'construct']);
           const { deck, discard } = me(s.state);
@@ -390,33 +390,46 @@
           if (extraMove >= 0 && !discard.some(card => card.key === 'move')) discard.push(...deck.splice(extraMove, 1));
           ensureResources(s, { data: 2, biomass: 2 });
         },
-        text: state => `Welcome to Heirs Ad Astra! Your goal is to reach ${state.victoryTarget || 30} Prestige points. You’ll face three opponents.\n\nThe game combines resource gathering and deck building. It’s a bit like Catan, with a deck that lets you construct buildings, explore the board, and score points. Improve your deck as you play so you can outmaneuver your opponents and take control of the solar system.` },
-      { id: 'track', title: 'The score track', rule: 'shared-board', info: true,
-        text: () => 'Your starting Colony already gives you 3 Prestige. Each Colony you hold is worth 3, each relic you excavate earns 2, and each decisive Fleet victory earns 1. Some cards also grant Prestige. If anyone reaches the goal at round end, the highest score wins.',
-        show: state => ({ spotlight: [$('#prestige-track'), ...homeHexes(state)] }),
-        marks: homeHexes },
-      { id: 'rival-colonies', title: 'Your opponents’ Colonies', rule: 'shared-board', info: true, dockCorner: true,
-        text: () => 'Each opponent also starts with a Colony and 3 Prestige. Their starting Colonies are marked on the map.',
-        show: state => ({ spotlight: rivalWorldHexes(state) }),
-        marks: rivalWorldHexes },
+        text: state => {
+          const goal = state.victoryTarget || 30;
+          return [
+            'Your goal is to earn **Prestige (victory points)**. To do that, you’ll harvest resources like in Catan, build your deck like in Dune: Imperium, and gradually explore the solar system as you compete with your opponents.',
+            'You can earn Prestige by founding Colonies, excavating relics (we’ll explain what those are later), winning decisive battles with your Fleets, or getting cards that award Prestige directly.',
+            `Aim for **${goal} Prestige**. At the end of a round, if anyone has reached ${goal}, the highest score wins.`,
+          ].join('\n\n');
+        },
+        show: () => ({ spotlight: [$('#prestige-track')] }) },
+      { id: 'rival-colonies', title: 'Your Colony', rule: 'shared-board', info: true,
+        text: () => 'This is your starting Colony. The other three starting Colonies belong to your opponents. From here, you’ll build up your home world and send ships out into the solar system.',
+        show: state => ({
+          spotlight: [...homeHexes(state), ...rivalWorldHexes(state)],
+          callouts: [{ el: hexAt(colony(state)), label: 'Your Colony' }],
+        }),
+        marks: state => [...homeHexes(state), ...rivalWorldHexes(state)] },
       { id: 'action-turns', title: 'How a round works', rule: 'round', info: true, showTurnControls: true,
         text: () => [
-          'The game is broken down into rounds. Within each round, players take turns (like in Dune).',
-          'Everyone collects resources at the start of the round. Then, during **Operations**, you can play several cards on your turn. The cards let you do a variety of things, as we’ll see. For example, you can construct buildings.',
-          '**End turn** lets the next player take their turn. Keep your unused cards for your next turn this round.',
-          '**Pass & buy** lets you move on to buying new cards that will unlock new capabilities. Your Operations turns are over for this round. Once you finish buying, the players still in Operations keep taking turns.',
-          'Once everyone finishes Buy, discard played and unused cards. Then we progress to the next round.',
+          'The game is broken down into rounds. Within each round, players take turns in **Operations**. You can play cards on your turn, then choose **End turn** to let the next player go. You keep your unused cards for another turn that round.',
+          'When you’re done with Operations for the round, choose **Pass & buy** to shop for better cards. Other players can keep taking turns after you finish buying. Once everyone finishes Buy, the round ends.',
         ].join('\n\n'),
         anchor: () => globalThis.galacticReachGuide.firstShown('#board-primary[data-target="pass-button"]', '#pass-button'),
-        show: () => ({ spotlight: [$('#tutorial-end-turn')] }) },
+        show: () => ({ spotlight: [$('#tutorial-end-turn'), $('#phase-stepper')] }) },
+      { id: 'opening-cards', title: 'Your cards and resources', rule: 'player-mat', info: true,
+        text: () => 'You’ll do most things by playing cards from your hand at the bottom of the board. To build something, for example, you’ll play a card and pay its resource cost.\n\nThe colors on the planet hexes match the four resources on your tracker. It shows how much **Matter, Energy, Life, and Data** you have. We’ll look at the details of the resource tracker later.',
+        show: state => ({ spotlight: [$('#hand-row'), $('#resource-grid'), ...homeHexes(state)] }) },
+      { id: 'opening-build', title: 'What you can build', rule: 'building', info: true,
+        text: () => '**Colonies** give you a foothold on new worlds. **Harvesters** produce more resources. **Shipyards** let you build units.\n\nSend **Settlers** to found new Colonies, **Archaeologists** to find and excavate relics, and **Fleets** to fight battles.',
+        show: () => ({ spotlight: [$('#map-legend-corner')] }) },
+      { id: 'opening-market', title: 'Buy new cards', rule: 'buy', info: true,
+        text: () => 'You can also spend your resources to improve your deck. When you draw the cards you bought in later rounds, they give you more ways to build, explore, and earn Prestige.',
+        show: () => ({ spotlight: [dials() ? $('#market-row') : $('#max-bank-nav [data-card-bank="market"]')] }) },
       { id: 'turn-sun', title: 'The bouncing sun', rule: 'shared-board', info: true,
         text: () => 'The sun in the top-right bounces to get your attention when it’s your turn. We made it extra bouncy for Willem’s ADHD. It settles after your first click or tap.',
         show: () => ({ spotlight: [$('.turn-star')] }) },
+    ] },
+    { id: 'resources', title: 'Resources', steps: [
       { id: 'mat', title: 'Read the resource tracker', rule: 'player-mat', info: true,
         text: state => `On your Matter ${dials() ? 'dial' : 'track'}, you have ${me(state).resources.matter} stored. Filled spaces show what you have. Outlines show next round’s production. Faint spaces show room left. ${dials() ? 'An X marks production that won’t fit.' : 'Production beyond your limit is lost.'} You’ll expand storage later. To trade with the bank, drag or click from the resource you’ll give to the one you want. The rate is 4 for 1.`,
         show: () => ({ spotlight: [$('#resource-grid')] }) },
-    ] },
-    { id: 'resources', title: 'Resources', steps: [
       conversionStep('first-construct', 'move', 'energy',
         'Convert a starter card to get resources right away. Only level I starter cards can be converted this way. Hover over the marked Move card, then drag it onto your resource tracker for 1 Energy.'),
       conversionStep('convert-second-move', 'move', 'energy',
@@ -425,9 +438,6 @@
         'Hover over the marked Construct and convert it for 1 Matter. Keep your other two Constructs to build.', lastHand('construct')),
     ] },
     { id: 'orders', title: 'Building', steps: [
-      { id: 'build-overview', title: 'What you can build', rule: 'building', info: true,
-        text: () => 'Play cards to found Colonies, build Harvesters and Shipyards, or commission Settlers, Archaeologists, and Fleets. Use Matter, Energy, Life, and Data to pay the listed costs. Archaeologists can excavate relics.',
-        show: () => ({ spotlight: [$('#map-legend-corner')] }) },
       { id: 'home', title: 'Produce more resources', rule: 'resources', info: true,
         text: () => 'At the start of each round, a Colony or Shipyard produces 1 of its hex’s resource. A Harvester produces 2. You don’t produce Data yet, so build on Data first, then Life.',
         show: state => ({ spotlight: homeHexes(state), callouts: [{ el: hexAt(colony(state)), label: 'Your Colony makes Matter' }] }),
@@ -767,6 +777,8 @@
     // The Pass step is now part of Finish Buy (an empty hand passes by itself).
     if (progress.stepId === 'pass') progress.stepId = 'buy-empty';
     if (progress.stepId === 'round-overview') progress.stepId = 'action-turns';
+    if (progress.stepId === 'track') progress.stepId = 'rival-colonies';
+    if (progress.stepId === 'build-overview') progress.stepId = 'home';
     if (progress.stepId === 'first-question') progress.stepId = 'mat';
     if (progress.stepId === 'settler-convert') progress.stepId = 'settler-jump';
     if (progress.stepId === 'trash') progress.stepId = 'finish-buy';

@@ -100,26 +100,21 @@ async function main() {
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
       await evaluate('document.fonts.ready.then(() => true)');
-      for (const id of ['briefing', 'track', 'rival-colonies', 'action-turns', 'turn-sun', 'mat']) {
+      for (const id of ['briefing', 'rival-colonies', 'action-turns', 'opening-cards', 'opening-build', 'opening-market', 'turn-sun', 'mat']) {
         await wait(`(() => {
           const step = galacticReachTutorial.steps[galacticReachTutorial.progress().step];
-          const title = document.querySelector('#gr-coach .gr-coach-title');
+          const note = document.querySelector('#gr-coach');
+          const title = note?.querySelector('.gr-coach-title');
           return step?.id === '${id}' && title?.textContent === step.title &&
-            Boolean(document.querySelector('#gr-coach [data-coach=next]'));
+            note.checkVisibility({ visibilityProperty: true }) && Boolean(note.querySelector('[data-coach=next]'));
         })()`, `${name}: ${id} dialogue`);
         const look = await evaluate(LOOK);
-        if (id === 'rival-colonies') {
-          assert.equal(look.goals.length, 21, `${name}: all three rival planets are marked`);
-          assert(look.note.left <= 16 && look.note.top >= height / 2, `${name}: dialogue is in the lower left`);
-          for (const goal of look.goals)
-            assert(look.note.right <= goal.left || look.note.left >= goal.right || look.note.bottom <= goal.top || look.note.top >= goal.bottom, `${name}: the dialogue clears every rival Colony`);
-        } else {
-          checkHome(look, `${name} ${id}`, width);
-          if (id === 'track') assert.equal(look.goals.length, 7, `${name}: all of your home planet is marked`);
-        }
-        if (id === 'track' || id === 'mat') {
+        checkHome(look, `${name} ${id}`, width);
+        if (id === 'rival-colonies') assert.equal(look.goals.length, 28, `${name}: all four starting planets are marked`);
+        if (id === 'rival-colonies' || id === 'mat') {
           const reading = await hold(`${name} ${id}`, 3000, look.note);
-          assert.equal(reading.labels.length, 0, `${name}: all ${id} labels are shown`);
+          const labels = id === 'rival-colonies' ? ['Your Colony'] : [];
+          assert.deepEqual(reading.labels.map(label => label.text), labels, `${name}: the ${id} callouts are shown`);
         }
         await press('next');
       }

@@ -42,12 +42,16 @@ const player = (extra = {}) => ({ resources: { matter: 1, energy: 1, biomass: 3,
 const table = (extra = {}) => ({ tutorialRules: RULES, pendingCombat: null, phase: 'operations', activePlayer: 0, winner: null, round: 1, players: [player()], planets: {}, clusters: [], fleets: {}, ...extra });
 const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data: 3 }, canAfford: () => true, victoryTarget: () => 40, structures: { harvester: { cost: { energy: 1 } } }, turnSerial: () => 1, stage: () => true });
 
-// The opening keeps the goal and adds the deck-building explanation as a separate paragraph.
+// The opening introduces Prestige, the gameplay loop, and the round-end win condition.
 {
   const { step } = open({ stepId: 'briefing' });
-  const [welcome, explanation] = step.text({ victoryTarget: 30 }).split('\n\n');
-  assert.match(welcome, /30 Prestige points/);
-  assert.match(explanation, /resource gathering and deck building.*Catan.*construct buildings, explore the board, and score points/);
+  const [welcome, scoring, winning] = step.text({ victoryTarget: 30 }).split('\n\n');
+  assert.match(welcome, /^Your goal is to earn \*\*Prestige \(victory points\)\*\*.*Catan.*Dune: Imperium.*explore the solar system/);
+  assert.match(scoring, /founding Colonies.*excavating relics \(we’ll explain what those are later\).*decisive battles.*cards that award Prestige/);
+  assert.match(winning, /30 Prestige.*At the end of a round, if anyone has reached 30, the highest score wins/);
+  assert.match(step.text({ victoryTarget: 40 }), /reached 40, the highest score wins/);
+  assert.doesNotMatch(open({ stepId: 'rival-colonies' }).step.text(), /\bleft\b|\bright\b/);
+  assert.match(open({ stepId: 'opening-cards' }).step.text(), /We’ll look at the details of the resource tracker later/);
   const sun = open({ stepId: 'turn-sun' }).step;
   assert.match(sun.text(), /^The sun in the top-right bounces to get your attention.*Willem’s ADHD.*first click or tap/);
 }
@@ -56,12 +60,9 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
 {
   const { step } = open({ stepId: 'action-turns' });
   assert.equal(step.showTurnControls, true);
-  const [round, operations, end, pass, cleanup] = step.text().split('\n\n');
-  assert.match(round, /Within each round, players take turns/);
-  assert.match(operations, /play several cards on your turn/);
-  assert.match(end, /^\*\*End turn\*\*.*unused cards/);
-  assert.match(pass, /^\*\*Pass & buy\*\*.*unlock new capabilities/);
-  assert.match(cleanup, /^Once everyone finishes Buy, discard played and unused cards/);
+  const [round, buy] = step.text().split('\n\n');
+  assert.match(round, /Within each round, players take turns in \*\*Operations\*\*.*play cards on your turn.*\*\*End turn\*\*.*unused cards/);
+  assert.match(buy, /\*\*Pass & buy\*\* to shop for better cards.*Once everyone finishes Buy, the round ends/);
   assert.doesNotMatch(step.text(), /\b(?:Move|actions?|orders?)\b/);
   const flight = open({ stepId: 'settler-briefing' }).step;
   assert.match(flight.text(), /Moving takes the whole turn.*before playing any other cards or offering a trade.*ends when the move is complete/);
@@ -72,14 +73,6 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   const { step } = open({ stepId: 'first-construct' });
   assert.match(step.title, /Move/);
   assert.match(step.text(), /Hover over the marked Move card.*1 Energy/);
-}
-// The score track teaches the real winning rule, as "How to win" does: no race to the goal.
-{
-  const { step } = open({ stepId: 'track' });
-  const text = step.text({ victoryTarget: 40 });
-  assert.match(text, /If anyone reaches the goal at round end, the highest score wins/);
-  assert.doesNotMatch(text, /Race|First to/);
-  assert.equal(step.show(table()).callouts, undefined, 'the track has no floating labels');
 }
 // The battle lesson explains the Fleet qualification and the paid escape.
 {
