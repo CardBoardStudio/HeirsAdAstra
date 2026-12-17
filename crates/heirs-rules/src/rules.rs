@@ -133,7 +133,7 @@ crate::numbers! {
     /// Hits a defending Shipyard deals each volley.
     shipyard_attack = 3;
     /// Hits that destroy a Shipyard.
-    shipyard_hull = 3;
+    shipyard_hull = 7;
     /// Most volleys in one battle.
     volleys = 3;
     /// Energy each Explorer pays to escape a battle.
