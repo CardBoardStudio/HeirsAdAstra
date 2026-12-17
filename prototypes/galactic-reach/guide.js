@@ -443,7 +443,8 @@
       }
       return;
     }
-    currentDock = tip.dockCorner || tip.dock;
+    const roomForCorner = matchMedia('(min-width: 600px) and (min-height: 600px)').matches;
+    currentDock = roomForCorner && tip.dockCorner || tip.dock;
     currentHold = Boolean(tip.hold);
     box.classList.toggle('docked', Boolean(currentDock && (currentDock === 'right' || noteHome())));
     position(box, anchor);
