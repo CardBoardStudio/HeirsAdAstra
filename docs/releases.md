@@ -2,6 +2,16 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 40.45 · Playtest 2026-12-16
+
+<!-- release after 70c7832f8bc0c9f6075c262a93b4b7cd78427b09 -->
+Rules-changing release: start a new game. Unfinished 39.44 games and tables keep the archived 39.44 Playtest 2026-11-16 engine.
+- **Clearer tutorial controls and relic choices**: See all four starting Colonies, find both ways to end your Operations turn, and choose a relic while inspecting it. Eclipse Regalia describes taking an enemy tactic before commitments. [Tutorial](rulebook.html#learn-to-play) · [Relics](rulebook.html#alien-relics).
+- **Shipyards defend with Fleet hull** (rules change): Stationary Shipyards defend their hex with 3 attack and 7 hull, the same combat stats as a Fleet. [Building](rulebook.html#building) · [Combat](rulebook.html#combat).
+- **A clearer opening for Max’s tutorial**: Start with the Prestige goal, the four starting Colonies, and how cards and resources fit together. The Resources lesson explains how to read the tracker before you convert your first card. [Max’s tutorial](rulebook.html#learn-to-play).
+- **Clearer cues in the tutorial overview**: The Game Overview points to Construct and the Market, demonstrates the turn-start sun, and guides you into the Resources lesson. [Max’s tutorial](rulebook.html#learn-to-play).
+- **Clearer round and turn tutorial**: The tutorial highlights End turn and Pass & buy, and explains the Move limit when you first fly a ship. Willem’s round tracker shows Operations and Buy. [A round](rulebook.html#round).
+
 ## 39.44 · Playtest 2026-11-16
 
 <!-- release after bb721da66544c30b6a7c85ba5926e6b8c488d7e4 -->
