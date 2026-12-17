@@ -645,7 +645,7 @@
   }
   function positionBox(box, anchor, extraAvoid = currentAvoid, { besideOnly = false } = {}) {
     const margin = 10, gap = 14, vw = innerWidth, vh = innerHeight;
-    if (currentDock === 'right') {
+    if (box.classList.contains('docked') && currentDock === 'right') {
       const inset = Math.max(24, Math.round(vw * .06));
       const width = Math.min(340, vw - 2 * inset);
       box.style.width = `${width}px`;
