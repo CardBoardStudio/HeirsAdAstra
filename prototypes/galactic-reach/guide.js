@@ -552,14 +552,14 @@
     // Callouts: a ring around each part and a short label. Your own games label one part at a time
     // (the current one is lit; every part keeps its ring). Learn to play labels every part at once.
     const rings = [], labels = [];
+    const willem = !document.body.classList.contains('background-stars');
     currentShow.callouts.forEach((c, i) => {
       const r = pad(c.el.getBoundingClientRect(), 3), active = currentShow.together || i === activeCallout % currentShow.callouts.length;
       rings.push(`<rect class="gr-stage-ring${active ? ' active' : ''}" x="${r.left}" y="${r.top}" width="${r.width}" height="${r.height}" rx="8"></rect>`);
-      if (active) labels.push({ r, market: !document.body.classList.contains('background-stars') && c.el.closest('#market-row, #upgrade-market, .relic-row'), side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
+      if (active) labels.push({ r, market: willem ? c.el.closest('#market-row, #upgrade-market, .relic-row') : null, side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
     });
     stage.querySelector('.gr-stage-rings').innerHTML = rings.join('');
     const layer = stage.querySelector('.gr-stage-labels');
-    const willem = !document.body.classList.contains('background-stars');
     const handCards = willem ? $$('#hand-row > .game-card').filter(shown).map(card => card.getBoundingClientRect()) : [];
     layer.innerHTML = labels.map(l => `<span class="gr-stage-label active" style="${labelStyle(l.r, l.side, W)}">${rich(l.label)}</span>`).join('');
     // Keep a label out of the note and the card faces it points to. If adjacent
