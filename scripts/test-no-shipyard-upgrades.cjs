@@ -28,7 +28,7 @@ for(const upgraded of [false,true]){
  assert(actions.some(x=>x.type==='build'&&x.kind==='fleet'&&x.coord===coord));
  assert.throws(()=>a.applyAction(0,{type:'build',card:'construct',key:'construct',coord,kind:'starbase',discountResource:null}),/Illegal action/);
  assert.equal(JSON.stringify(g.s),before,'Forged upgrade command is atomic');
- assert.deepEqual(plain(g.combatPieces(0,coord,true,true)),[{type:'starbase',hull:3,power:3,damage:0}]);
+ assert.deepEqual(plain(g.combatPieces(0,coord,true,true)),[{type:'starbase',hull:7,power:3,damage:0}]);
  assert.equal(g.buildingLabel(g.s.planets[coord]),'Shipyard');
  const harvester=g.s.clusters[0].coords[2];assert(g.e.constructAt(0,harvester,'harvester'));assert(!g.e.constructAt(0,harvester,'harvester'));
  assert.equal(g.s.planets[harvester].upgradeLevel,1,'Harvester has no upgrade');

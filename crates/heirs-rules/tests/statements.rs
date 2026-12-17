@@ -1618,18 +1618,16 @@ fn a_defending_shipyard_fights_and_once_destroyed_clears_its_hex() {
     assert!(game.site(outside).is_none());
     place(&mut game, outside, 0, FLEET);
     make_move(&mut game, "move-1", outside, FLEET, yard);
-    assert_eq!(left(&game, Role::Defender), [(Shipyard, 3)]);
+    assert_eq!(left(&game, Role::Defender), [(Shipyard, 7)]);
 
     // 3 + 1 - 2 = 2 hits on the Shipyard, 3 on the Fleet: damaged, it keeps its owner.
     volley(&mut game, Fire, Screen);
-    assert_eq!(left(&game, Role::Defender), [(Shipyard, 1)]);
+    assert_eq!(left(&game, Role::Defender), [(Shipyard, 5)]);
     assert_eq!(game.site(yard).unwrap().owner, Some(1));
     volley(&mut game, Fire, Screen);
-    assert_eq!(
-        outcome(&game),
-        (Outcome::AttackerWon, None),
-        "no enemy Fleet"
-    );
+    assert_eq!(left(&game, Role::Defender), [(Shipyard, 3)]);
+    volley(&mut game, Screen, Fire);
+    assert_eq!(outcome(&game), (Outcome::AttackersGone, None));
     let site = game.site(yard).unwrap();
     assert_eq!((site.owner, site.building), (None, None));
     assert_eq!(
@@ -1637,7 +1635,7 @@ fn a_defending_shipyard_fights_and_once_destroyed_clears_its_hex() {
         Some(1),
         "the Colony keeps its owner"
     );
-    assert_eq!(game.units(yard, 0), FLEET);
+    assert_eq!(game.units(yard, 0), Units::default());
 }
 
 #[test]
@@ -1794,7 +1792,7 @@ fn a_shipyard_built_beside_enemy_ships_is_attacked_at_once() {
         "seat 1, the earliest other seat, attacks from the hex"
     );
     assert_eq!(left(&game, Role::Attacker), [(Fleet, 7)]);
-    assert_eq!(left(&game, Role::Defender), [(Fleet, 7), (Shipyard, 3)]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 7), (Shipyard, 7)]);
     assert_eq!(
         game.round.actions_taken, 0,
         "the order completes after the battle"

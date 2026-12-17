@@ -3419,7 +3419,7 @@ fn retreats_agree_in_both_engines() {
     }
 }
 
-/// Rules #destroyed-shipyards where the recorded games rarely go: a Fleet attacks a
+/// Rules #destroyed-shipyards where the recorded games rarely go: two Fleets attack a
 /// Shipyard on a moon, which fights back until it is destroyed and its hex's owner
 /// cleared.
 #[test]
@@ -3444,11 +3444,11 @@ fn a_destroyed_shipyard_agrees_in_both_engines() {
     site["owner"] = json!(enemy);
     site["upgrade"] = json!("starbase");
     site["conquest"] = json!(false);
-    put(state, from, seat, (0, 0, 1));
+    put(state, from, seat, (0, 0, 2));
     let mut both = Both::new(&snapshot);
     both.step(
-        "a Fleet attacks a Shipyard",
-        moving_to("move-900", from, moon, (0, 0, 1)),
+        "two Fleets attack a Shipyard",
+        moving_to("move-900", from, moon, (0, 0, 2)),
     );
     for _ in 0..2 {
         both.step("the attacker commits", committing(FIRE));
