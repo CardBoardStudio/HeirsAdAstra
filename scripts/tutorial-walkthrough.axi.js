@@ -144,7 +144,7 @@ await page.open(url);
 await page.eval(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('galactic-reach-tutorial-')) localStorage.removeItem(key); });
 await page.open(url);
 await sleep(1500);
-for (const id of ['briefing', 'track', 'rival-colonies', 'action-turns', 'turn-sun', 'mat']) {
+for (const id of ['briefing', 'rival-colonies', 'action-turns', 'opening-cards', 'opening-build', 'opening-market', 'turn-sun', 'overview-complete', 'mat']) {
   const dialogue = await page.eval(() => {
     const tip = document.querySelector('#gr-coach');
     return { id: galacticReachTutorial.steps[galacticReachTutorial.progress().step]?.id,
@@ -152,8 +152,8 @@ for (const id of ['briefing', 'track', 'rival-colonies', 'action-turns', 'turn-s
       text: tip?.querySelector('.gr-coach-text')?.textContent || '' };
   });
   if (dialogue.id !== id || dialogue.portrait || dialogue.button !== 'Next') throw new Error(`Opening dialogue regression: ${q(dialogue)}`);
-  if (id === 'briefing' && (!dialogue.text.includes('\n\n') || ![/Catan/i, /resource gathering/i, /deck building/i].every(fragment => fragment.test(dialogue.text))))
-    throw new Error(`The opening must introduce the resources and deck-building loop: ${q(dialogue)}`);
+  if (id === 'briefing' && ![/Catan/i, /Dune: Imperium/i, /\b30\b/, /Prestige \(victory points\)/i].every(fragment => fragment.test(dialogue.text)))
+    throw new Error(`The welcome must explain the game’s references and Prestige goal: ${q(dialogue)}`);
   if (id === 'turn-sun' && !/sun.*your turn/i.test(dialogue.text))
     throw new Error(`The sun lesson must explain whose turn it is: ${q(dialogue)}`);
   try { await page.click('#gr-coach [data-coach="next"]'); } catch (error) { if (!/fn is not a function/.test(error.message)) throw error; }
@@ -226,7 +226,7 @@ for (let i = 0; i < 400; i++) {
       throw new Error(`The Market did not show the Codex in Breakthroughs and its price: ${q(s)}`);
     sawCodex = true;
   }
-  if (s.id === 'probe-drawn' && !s.text.includes('use its Probe action to locate the nearest relic'))
+  if (s.id === 'probe-drawn' && !s.text.includes('Play this card as Probe to locate the nearest hidden relic'))
     throw new Error(`Unexpected Probe wording: ${s.text}`);
   if (s.id === 'choose-relic' && s.target && !checkedRelic) {
     await checkRelicChoice();

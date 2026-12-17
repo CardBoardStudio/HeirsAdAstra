@@ -56,6 +56,14 @@ body:not(.background-stars) .gr-coach .hx-glyph { width: 1.3em; height: 1.3em; v
 .tutorial-mode .gr-coach .gr-coach-progress li.done { background: #679e94; }
 .tutorial-mode .gr-coach .gr-coach-progress li.current { background: var(--tutorial-accent); }
 
+/* The briefing demonstrates End turn before a card has been played. */
+body.tutorial-mode:not(.menu-open):has(.gr-coach[data-turn-controls]:popover-open) #tutorial-end-turn[hidden] {
+  display: inline-flex !important; align-items: center; order: -2;
+}
+@media (min-width: 600px) and (min-height: 500px) {
+  .tutorial-mode .gr-coach[data-turn-controls] { width: min(480px, calc(100vw - 20px)); }
+}
+
 /* The arrow points from the note at its anchor. */
 .gr-coach-arrow { position: absolute; width: 12px; height: 12px; background: var(--coach-paper); border: 1px solid var(--coach-edge); transform: rotate(45deg); }
 :is(.gr-coach, .gr-bubble)[data-side="none"] .gr-coach-arrow, .gr-coach[data-side="inline"] .gr-coach-arrow { display: none; }
@@ -116,6 +124,7 @@ body.tutorial-mode.gr-card-guidance #hand-row > .gr-coach-target {
 /* Phones: the note docks across the top of the screen. */
 @media (max-width: 599px), (max-height: 499px) {
   .gr-coach:not(.in-dialog) { left: 8px !important; right: 8px; top: 8px !important; width: auto; max-height: 40vh; }
+  .tutorial-mode .gr-coach[data-turn-controls]:not(.in-dialog) { max-height: calc(100dvh - 76px); overflow: auto; pointer-events: auto; }
   .gr-coach-arrow { display: none; }
   .tutorial-mode .gr-coach { padding: 7px 9px; }
   .tutorial-mode .gr-coach .gr-coach-title { font-size: 15px; }

@@ -136,7 +136,7 @@ const unitsOf = state => Object.entries(state.fleets).flatMap(([coord, f]) => Ob
   page.turn.end = element({ id: 'board-primary' });
   const tip = page.tutorial.tip(page.port(state), null);
   assert.equal(tip.anchor, page.turn.end);
-  assert.match(tip.text, /Movement must be the only action .* Choose End turn/);
+  assert.match(tip.text, /Moving takes a whole turn\. Choose End turn/);
   assert.equal(tip.rule, 'round');
   assert.equal(tip.show, null, 'the blocked Move card and its destination are not cued');
   page.turn.end = null;

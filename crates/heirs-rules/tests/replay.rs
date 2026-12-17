@@ -3419,7 +3419,7 @@ fn retreats_agree_in_both_engines() {
     }
 }
 
-/// Rules #destroyed-shipyards where the recorded games rarely go: a Fleet attacks a
+/// Rules #destroyed-shipyards where the recorded games rarely go: two Fleets attack a
 /// Shipyard on a moon, which fights back until it is destroyed and its hex's owner
 /// cleared.
 #[test]
@@ -3444,11 +3444,11 @@ fn a_destroyed_shipyard_agrees_in_both_engines() {
     site["owner"] = json!(enemy);
     site["upgrade"] = json!("starbase");
     site["conquest"] = json!(false);
-    put(state, from, seat, (0, 0, 1));
+    put(state, from, seat, (0, 0, 2));
     let mut both = Both::new(&snapshot);
     both.step(
-        "a Fleet attacks a Shipyard",
-        moving_to("move-900", from, moon, (0, 0, 1)),
+        "two Fleets attack a Shipyard",
+        moving_to("move-900", from, moon, (0, 0, 2)),
     );
     for _ in 0..2 {
         both.step("the attacker commits", committing(FIRE));
@@ -3601,7 +3601,7 @@ fn after_a_constructs_battle_the_turn_goes_on_in_both_engines() {
 /// the JavaScript engine itself, resumed from a dealt table where an enemy Fleet
 /// sits on an empty hex of the seat's home world, against this crate: once with
 /// the seat's own Fleet there too, which with the Shipyard destroys the attacker,
-/// and once with the Shipyard alone, which the attacker destroys.
+/// and once with the Shipyard alone, when both pieces are destroyed.
 #[test]
 fn a_shipyard_built_beside_enemy_ships_is_attacked_in_both_engines() {
     for defended in [true, false] {
@@ -3635,12 +3635,16 @@ fn a_shipyard_built_beside_enemy_ships_is_attacked_in_both_engines() {
             assert_eq!(ended(&both), (Outcome::AttackersGone, Some(seat)));
             assert_eq!(both.ours.site(yard).unwrap().owner, Some(seat));
         } else {
-            // 3 + 1 - 2 hits, twice, destroy the Shipyard's 3 hull.
+            // The Shipyard survives two volleys of 3 + 1 - 2 hits.
             for _ in 0..2 {
                 both.step("the enemy Fleet commits", committing(FIRE));
                 both.step("the Shipyard's owner commits", committing(SCREEN));
             }
-            assert_eq!(ended(&both), (Outcome::AttackerWon, None));
+            assert_eq!(both.ours.site(yard).unwrap().owner, Some(seat));
+            // Three more hits exhaust the Shipyard's seven hull.
+            both.step("the enemy Fleet commits a screen", committing(SCREEN));
+            both.step("the Shipyard's owner commits fire", committing(FIRE));
+            assert_eq!(ended(&both), (Outcome::AttackersGone, None));
             let site = both.ours.site(yard).unwrap();
             assert_eq!((site.owner, site.building), (None, None));
         }

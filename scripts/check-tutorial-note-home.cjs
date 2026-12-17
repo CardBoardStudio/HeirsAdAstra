@@ -38,6 +38,19 @@ const LOOK_FN = `() => {
     rings: document.querySelectorAll('.gr-stage-ring').length, status: document.querySelector('#turn-instruction')?.textContent || '' };
 }`;
 const LOOK = `(${LOOK_FN})()`;
+const SUN = `(() => {
+  const element = document.querySelector('.turn-star');
+  return { original: element === window.__tutorialSun, visible: element.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+    cue: document.body.classList.contains('gr-sun-demo-pulse'),
+    bouncing: element.getAnimations().some(animation => animation.animationName === 'turn-sun-pulse') };
+})()`;
+const openingNote = id => `(() => {
+  const step = galacticReachTutorial.steps[galacticReachTutorial.progress().step];
+  const note = document.querySelector('#gr-coach');
+  const title = note?.querySelector('.gr-coach-title');
+  return step?.id === '${id}' && title?.textContent === step.title &&
+    note.checkVisibility({ visibilityProperty: true }) && Boolean(note.querySelector('[data-coach=next]'));
+})()`;
 
 async function main() {
   const chrome = findChrome();
@@ -55,6 +68,17 @@ async function main() {
     const point = await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 30) }; })()`);
     assert(point, `Nothing to point at: ${selector}`);
     for (const [x, y] of [[point.x, point.y - 120], [point.x, point.y]]) await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 });
+  };
+  const clickAt = async selector => {
+    const point = await evaluate(`(() => {
+      const target = document.querySelector(${JSON.stringify(selector)});
+      if (!target || target.disabled) return null;
+      const rect = target.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      return target.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+    })()`);
+    assert(point, `No reachable click target: ${selector}`);
+    for (const type of ['mousePressed', 'mouseReleased']) await browser.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
   };
   const press = action => evaluate(`(() => { const b = document.querySelector('#gr-coach [data-coach="${action}"]'); if (!b || b.disabled) throw new Error('No ${action} on the note'); b.click(); })()`);
   // Watches the note for a while: it must stay at home, with the same text, Next and labels.
@@ -99,31 +123,65 @@ async function main() {
       await browser.navigate(`${origin}/galactic-reach/rulebook.html`);
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
-      await evaluate('document.fonts.ready.then(() => true)');
-      for (const id of ['briefing', 'track', 'rival-colonies', 'action-turns', 'turn-sun', 'mat']) {
-        await wait(`(() => {
-          const step = galacticReachTutorial.steps[galacticReachTutorial.progress().step];
-          const title = document.querySelector('#gr-coach .gr-coach-title');
-          return step?.id === '${id}' && title?.textContent === step.title &&
-            Boolean(document.querySelector('#gr-coach [data-coach=next]'));
-        })()`, `${name}: ${id} dialogue`);
+      await evaluate(`document.fonts.ready.then(() => { window.__tutorialSun = document.querySelector('.turn-star'); return true; })`);
+      const steadySun = { original: true, visible: true, cue: false, bouncing: false };
+      const sunDemo = { ...steadySun, cue: true, bouncing: !reduced };
+      for (const id of ['briefing', 'rival-colonies', 'action-turns', 'opening-cards', 'opening-build', 'opening-market', 'turn-sun', 'overview-complete', 'mat']) {
+        await wait(openingNote(id), `${name}: ${id} dialogue`);
         const look = await evaluate(LOOK);
-        if (id === 'rival-colonies') {
-          assert.equal(look.goals.length, 21, `${name}: all three rival planets are marked`);
-          assert(look.note.left <= 16 && look.note.top >= height / 2, `${name}: dialogue is in the lower left`);
-          for (const goal of look.goals)
-            assert(look.note.right <= goal.left || look.note.left >= goal.right || look.note.bottom <= goal.top || look.note.top >= goal.bottom, `${name}: the dialogue clears every rival Colony`);
-        } else {
-          checkHome(look, `${name} ${id}`, width);
-          if (id === 'track') assert.equal(look.goals.length, 7, `${name}: all of your home planet is marked`);
-        }
-        if (id === 'track' || id === 'mat') {
+        checkHome(look, `${name} ${id}`, width);
+        assert.deepEqual(await evaluate(SUN), id === 'turn-sun' ? sunDemo : steadySun, `${name}: ${id} shows the original sun with motion only in its own lesson`);
+        if (id === 'rival-colonies') assert.equal(look.goals.length, 28, `${name}: all four starting planets are marked`);
+        if (id === 'rival-colonies' || id === 'mat') {
           const reading = await hold(`${name} ${id}`, 3000, look.note);
-          assert.equal(reading.labels.length, 0, `${name}: all ${id} labels are shown`);
+          const labels = id === 'rival-colonies' ? ['Your Colony'] : [];
+          assert.deepEqual(reading.labels.map(label => label.text), labels, `${name}: the ${id} callouts are shown`);
+        }
+        if (id === 'opening-cards') {
+          const cue = await evaluate(`(() => {
+            const pointer = document.querySelector('.gr-coach-pointer:popover-open')?.getBoundingClientRect();
+            const targets = [...document.querySelectorAll('#hand-row > .game-card[data-order="construct"]')].map(card => {
+              const rect = card.getBoundingClientRect();
+              const next = card.nextElementSibling?.getBoundingClientRect();
+              const right = next && next.left > rect.left && next.left < rect.right ? next.left : rect.right;
+              return { x: (rect.left + right) / 2, y: rect.top - 4 };
+            });
+            return { pointer: pointer ? { x: pointer.left + pointer.width / 2, y: pointer.bottom } : null,
+              targets, actionCue: Boolean(document.querySelector('#hand-row .gr-coach-card-cue')) };
+          })()`);
+          assert(!cue.actionCue && cue.pointer && cue.targets.some(({ x, y }) => Math.abs(x - cue.pointer.x) < 10 && Math.abs(y - cue.pointer.y) < 12),
+            `${name}: the pointer indicates a Construct without inviting card play: ${JSON.stringify(cue)}`);
+          await clickAt('#gr-coach [data-coach="next"]');
+          continue;
+        }
+        if (id === 'opening-market') {
+          const closed = `document.querySelector('#market-handle').getAttribute('aria-expanded') === 'false' && document.documentElement.classList.contains('market-closed')`;
+          const settled = `!document.documentElement.classList.contains('market-moving')`;
+          assert(await evaluate(closed), `${name}: the tutorial leaves the Market closed until asked`);
+          await clickAt('#market-handle');
+          await wait(`document.querySelector('#market-handle').getAttribute('aria-expanded') === 'true' && document.documentElement.classList.contains('market-full') && ${settled}`, `${name}: Market opens on click`);
+          assert(await evaluate(`document.querySelector('#market-row .game-card').checkVisibility({ visibilityProperty: true })`), `${name}: opening the Market shows cards`);
+          await clickAt('#market-handle');
+          await wait(`${closed} && ${settled}`, `${name}: Market closes on click`);
+          assert.equal((await evaluate(LOOK)).step, id, `${name}: opening and closing the Market leaves the note in place`);
+        }
+        if (id === 'turn-sun') {
+          await clickAt('#stepper-round');
+          assert.deepEqual(await evaluate(SUN), steadySun, `${name}: the sun stays visible and settles after a real click`);
+          assert.equal((await evaluate(LOOK)).step, id, `${name}: stopping the sun leaves the note in place`);
+        }
+        if (id === 'overview-complete') {
+          await clickAt('#gr-coach [data-coach="back"]');
+          await wait(openingNote('turn-sun'), `${name}: Back returns to the sun lesson`);
+          assert.deepEqual(await evaluate(SUN), sunDemo, `${name}: revisiting the lesson restarts the sun cue`);
+          await clickAt('#gr-coach [data-coach="next"]');
+          await wait(openingNote(id), `${name}: Next leaves the sun lesson`);
+          assert.deepEqual(await evaluate(SUN), steadySun, `${name}: leaving the sun lesson stops the cue`);
         }
         await press('next');
       }
       await wait(`document.querySelector('.gr-coach-card-cue') && galacticReachTutorial.progress().stepId === 'first-construct'`, `${name}: the first card cue`);
+      assert.deepEqual(await evaluate(SUN), steadySun, `${name}: the hands-on lesson keeps the original sun steady`);
       await pointAt('.gr-coach-card-cue');
       const first = await evaluate(LOOK);
       checkHome(first, name, width);

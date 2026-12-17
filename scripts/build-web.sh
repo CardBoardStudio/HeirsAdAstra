@@ -275,6 +275,13 @@ for asset in app.js adapter.js index.html styles.css rulebook.html rulebook.css 
 done
 cp prototypes/galactic-reach/table.js dist/galactic-reach/rules/38.43/table.js
 
+# Preserve the exact 39.44 Playtest 2026-11-16 browser and shared-table engine.
+mkdir -p dist/galactic-reach/rules/39.44
+for asset in app.js adapter.js index.html styles.css rulebook.html rulebook.css replay.js playtest-notes.js playtest-notes.css shared.js cards.html icons.js rules-data.js; do
+  cp "crates/galactic-reach/rules/v39-$asset" "dist/galactic-reach/rules/39.44/$asset"
+done
+cp prototypes/galactic-reach/table.js dist/galactic-reach/rules/39.44/table.js
+
 # Testnet seat (Nido + zero-knowledge private draws) for the current tabletop.
 # The Docker image builds it in its own Node stage and sets SKIP_ZK_SEAT=1 here.
 if [ -z "${SKIP_ZK_SEAT:-}" ]; then

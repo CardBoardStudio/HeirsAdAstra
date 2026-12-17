@@ -16,7 +16,10 @@
   // comparing notes work on the words, never on the drawn symbols. A symbol never wraps away from
   // the word or number it belongs to ("3" and its Prestige symbol stay on one line).
   const glued = html => html.replace(/\S*[★◈]\S*/g, word => `<span class="gr-coach-word">${word}</span>`);
-  const rich = text => globalThis.heirsIcons ? globalThis.heirsIcons.glyphs(glued(esc(text))) : esc(text);
+  const rich = text => esc(text).split(/\*\*([^*\n]+)\*\*/g).map((part, index) => {
+    const markup = globalThis.heirsIcons ? globalThis.heirsIcons.glyphs(glued(part)) : part;
+    return index % 2 ? `<strong>${markup}</strong>` : markup;
+  }).join('');
   const setText = (el, text) => { el.dataset.raw = text; el.innerHTML = rich(text); };
   const rawText = el => el.dataset.raw ?? el.textContent;
   // Where each resource comes from, in the words of the rulebook's #resources and #trade.
@@ -384,6 +387,7 @@
     }
     box.classList.toggle('in-dialog', host !== document.body);
     if (host === document.body) box.setAttribute('popover', 'manual'); else box.removeAttribute('popover');
+    box.toggleAttribute('data-turn-controls', Boolean(tip.showTurnControls));
     box.classList.toggle('quiet', Boolean(tip.quiet));
     const key = JSON.stringify([tip.id, tip.title, tip.text, tip.step, tip.aside || '']);
     if (key !== lastKey) {
@@ -417,7 +421,7 @@
     pendingShow = host === document.body ? tip.show || null : null;
     // A destination the note names (a world to reach, a window's settings) gets a quieter dashed ring of its own.
     for (const mark of (tip.marks || []).filter(here)) { mark.classList.add('gr-coach-goal'); targeted.push(mark); }
-    box.classList.toggle('free', Boolean(tip.free || tip.dock));
+    box.classList.toggle('free', Boolean(tip.free || tip.dock || tip.dockCorner));
     if (host !== document.body) {
       box.style.left = box.style.top = box.style.width = ''; box.dataset.side = 'inline'; box.classList.remove('docked'); placePointer(null);
       // A note must not push the window's own buttons (a battle's tactics) off screen: shorten it.
@@ -439,9 +443,10 @@
       }
       return;
     }
-    currentDock = tip.dockCorner ? 'corner' : tip.dock;
+    const roomForCorner = matchMedia('(min-width: 600px) and (min-height: 600px)').matches;
+    currentDock = roomForCorner && tip.dockCorner || tip.dock;
     currentHold = Boolean(tip.hold);
-    box.classList.toggle('docked', Boolean(tip.dock && noteHome()));
+    box.classList.toggle('docked', Boolean(currentDock && (currentDock === 'right' || noteHome())));
     position(box, anchor);
   }
 
@@ -522,6 +527,15 @@
     ghostAnimation?.cancel(); ghostAnimation = null; ghostKey = '';
   }
   const pad = (r, n) => ({ left: r.left - n, top: r.top - n, right: r.right + n, bottom: r.bottom + n, width: r.width + 2 * n, height: r.height + 2 * n });
+  function spotlightBounds(element) {
+    const bounds = element.getBoundingClientRect();
+    if (!element.matches('body.gr-sun-demo-pulse .turn-star') || reducedMotion()) return bounds;
+    // The sun grows from the top-right corner. Leave room for its whole pulse between renders.
+    const scale = Number(getComputedStyle(element).getPropertyValue('--turn-sun-pulse-scale')) || 1;
+    const width = element.offsetWidth * scale, height = element.offsetHeight * scale;
+    const { right, top } = bounds;
+    return { left: right - width, top, right, bottom: top + height, width, height };
+  }
   // A callout's label, on the given side of its part (a raised label, 'top' lifted by `lift` px, sits
   // above a crowded row).
   const labelStyle = (r, side, W, lift = 0) => side === 'left' ? `right:${Math.round(W - r.left + 6)}px;top:${Math.round(r.top + r.height / 2)}px;transform:translateY(-50%)`
@@ -544,18 +558,18 @@
     // Spotlight: dim everything except the named parts, the note and what it points at.
     const lit = currentShow.spotlight.length ? [...currentShow.spotlight, ...currentShow.callouts.map(c => c.el), coach, currentAnchor].filter(el => el && shown(el)) : [];
     stage.classList.toggle('dimmed', lit.length > 0);
-    stage.querySelector('.gr-stage-holes').innerHTML = lit.map(el => { const r = pad(el.getBoundingClientRect(), 6); return `<rect x="${r.left}" y="${r.top}" width="${r.width}" height="${r.height}" rx="10" fill="black"></rect>`; }).join('');
+    stage.querySelector('.gr-stage-holes').innerHTML = lit.map(el => { const r = pad(spotlightBounds(el), 6); return `<rect x="${r.left}" y="${r.top}" width="${r.width}" height="${r.height}" rx="10" fill="black"></rect>`; }).join('');
     // Callouts: a ring around each part and a short label. Your own games label one part at a time
     // (the current one is lit; every part keeps its ring). Learn to play labels every part at once.
     const rings = [], labels = [];
+    const willem = !document.body.classList.contains('background-stars');
     currentShow.callouts.forEach((c, i) => {
       const r = pad(c.el.getBoundingClientRect(), 3), active = currentShow.together || i === activeCallout % currentShow.callouts.length;
       rings.push(`<rect class="gr-stage-ring${active ? ' active' : ''}" x="${r.left}" y="${r.top}" width="${r.width}" height="${r.height}" rx="8"></rect>`);
-      if (active) labels.push({ r, market: !document.body.classList.contains('background-stars') && c.el.closest('#market-row, #upgrade-market, .relic-row'), side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
+      if (active) labels.push({ r, market: willem ? c.el.closest('#market-row, #upgrade-market, .relic-row') : null, side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
     });
     stage.querySelector('.gr-stage-rings').innerHTML = rings.join('');
     const layer = stage.querySelector('.gr-stage-labels');
-    const willem = !document.body.classList.contains('background-stars');
     const handCards = willem ? $$('#hand-row > .game-card').filter(shown).map(card => card.getBoundingClientRect()) : [];
     layer.innerHTML = labels.map(l => `<span class="gr-stage-label active" style="${labelStyle(l.r, l.side, W)}">${rich(l.label)}</span>`).join('');
     // Keep a label out of the note and the card faces it points to. If adjacent
@@ -608,7 +622,7 @@
     if (supplyMoving()) { if (box.dataset.placed !== lastKey) box.style.visibility = 'hidden'; return; }
     box.style.visibility = ''; box.dataset.placed = lastKey;
     // Recheck the desktop dialogue space as the table settles.
-    if (box.classList.contains('free') && !box.classList.contains('in-dialog')) box.classList.toggle('docked', Boolean(currentDock && noteHome()));
+    if (box.classList.contains('free') && !box.classList.contains('in-dialog')) box.classList.toggle('docked', Boolean(currentDock && (currentDock === 'right' || noteHome())));
     // A note that holds its place (a walkthrough step seen again with Back) stays where it was,
     // kept on screen, and points at nothing. A note at home is already in its place.
     if (currentHold && box.style.top && !box.classList.contains('docked')) {
@@ -631,14 +645,32 @@
   }
   function positionBox(box, anchor, extraAvoid = currentAvoid, { besideOnly = false } = {}) {
     const margin = 10, gap = 14, vw = innerWidth, vh = innerHeight;
+    if (box.classList.contains('docked') && currentDock === 'right') {
+      const inset = Math.max(24, Math.round(vw * .06));
+      const width = Math.min(340, vw - 2 * inset);
+      box.style.width = `${width}px`;
+      box.querySelector('[data-coach="more"]').hidden = true;
+      const height = box.offsetHeight;
+      const handTop = $('#hand-row')?.getBoundingClientRect().top || vh;
+      const left = vw - width - inset;
+      let top = Math.max(margin, Math.min(handTop, vh - inset) - height - gap);
+      const marked = extraAvoid.map(el => el.getBoundingClientRect());
+      for (const rect of marked.sort((a, b) => b.top - a.top)) {
+        if (rect.right > left && rect.left < left + width && rect.bottom > top && rect.top < top + height) {
+          top = Math.max(margin, rect.top - height - gap);
+        }
+      }
+      box.style.left = `${left}px`;
+      box.style.top = `${Math.round(top)}px`;
+      box.dataset.side = 'none';
+      return;
+    }
     const dock = box.classList.contains('docked') ? noteHome() : null;
     if (dock) {
-      const corner = currentDock === 'corner';
-      box.style.width = `${Math.round(corner ? Math.min(340, dock.width) : dock.width)}px`;
+      box.style.width = `${Math.round(dock.width)}px`;
       box.querySelector('[data-coach="more"]').hidden = true;
-      const handTop = $('#hand-row')?.getBoundingClientRect().top || vh;
-      box.style.left = `${Math.round(corner ? margin : dock.left)}px`;
-      box.style.top = `${Math.round(corner ? Math.max(margin, handTop - box.offsetHeight - margin) : dock.top)}px`;
+      box.style.left = `${Math.round(dock.left)}px`;
+      box.style.top = `${Math.round(dock.top)}px`;
       box.dataset.side = 'none';
       return;
     }
@@ -758,6 +790,14 @@
     lastPiles = now;
   }
 
+  function setSunDemo(active) {
+    const classes = document.body.classList;
+    // Entering the lesson re-arms the cue. Rerenders during the lesson leave it alone.
+    if (classes.contains('gr-sun-demo') === active) return;
+    classes.toggle('gr-sun-demo', active);
+    classes.toggle('gr-sun-demo-pulse', active);
+  }
+
   function update() {
     frame = 0;
     if (!port) return;
@@ -785,11 +825,12 @@
         }
       }
     } catch (error) { console.error('Guidance could not read the table.', error); tip = null; }
+    setSunDemo(Boolean(tutorial?.active && tip?.demonstrateSun));
     tip = drawerTip(tip);
     keepCardInHand(tip);
     const stepKey = tip?.bringIntoView ? JSON.stringify([tip.id, tip.step]) : '';
     const lit = tip?.anchor;
-    const cardCue = Boolean(tutorial?.active && lit?.matches('#hand-row > .game-card'));
+    const cardCue = Boolean(tutorial?.active && !tip?.noPulse && lit?.matches('#hand-row > .game-card'));
     document.body.classList.toggle('gr-card-guidance', cardCue);
     if (stepKey && stepKey !== broughtKey && lit && shown(lit)) { broughtKey = stepKey; bringIntoView(lit); }
     if (tip) {
@@ -1000,6 +1041,7 @@
       touch.corner.click();
     }, true);
     document.addEventListener('click', event => {
+      if (event.isTrusted) document.body.classList.remove('gr-sun-demo-pulse');
       if(swallowCornerClick&&event.detail!==0){swallowCornerClick=false;event.preventDefault();event.stopImmediatePropagation();return;}
       setTimeout(schedule, 0);
     }, true);

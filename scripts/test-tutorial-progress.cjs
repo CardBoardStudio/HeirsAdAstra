@@ -10,8 +10,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/tutorial.js'), 'utf8');
 const PROGRESS = 'galactic-reach-tutorial-progress-v1';
 const RULES = /const RULES = '([^']+)'/.exec(source)[1];
-const PRACTICE = ['galactic-reach-tutorial-save-v39', 'galactic-reach-tutorial-history-v39', 'galactic-reach-tutorial-turn-history-v39'];
-const GUEST = ['galactic-reach-save-v39', 'galactic-reach-history-v39', 'galactic-reach-turn-history-v39', 'galactic-reach-guide-v1'];
+const PRACTICE = ['galactic-reach-tutorial-save-v40', 'galactic-reach-tutorial-history-v40', 'galactic-reach-tutorial-turn-history-v40'];
+const GUEST = ['galactic-reach-save-v40', 'galactic-reach-history-v40', 'galactic-reach-turn-history-v40', 'galactic-reach-guide-v1'];
 
 // localStorage keeps its entries as own enumerable keys: tutorial.js lists them with Object.keys.
 function storage(entries, { blocked = false } = {}) {
@@ -121,8 +121,8 @@ assert.equal(open({ entries: {}, blocked: true }).context.galacticReachTutorial.
 {
   const page = open({ entries: practice({ step: 12, stepId: 'shipyard-aim' }) });
   page.fire('storage', { key: PROGRESS, newValue: JSON.stringify({ step: 13 }) });
-  page.fire('storage', { key: 'galactic-reach-tutorial-save-v39', newValue: null });
-  page.fire('storage', { key: 'galactic-reach-save-v39', newValue: null });
+  page.fire('storage', { key: 'galactic-reach-tutorial-save-v40', newValue: null });
+  page.fire('storage', { key: 'galactic-reach-save-v40', newValue: null });
   assert.equal(page.reloads(), 0);
   page.fire('storage', { key: PROGRESS, newValue: null });
   assert.equal(page.reloads(), 1);
@@ -210,14 +210,16 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
   Object.assign(state, { phase: 'buy' });
   assert.match(step('excavate').text(state), /Choose Finish Buy to draw a fresh hand/);
 }
-// Bank trading is introduced alongside the resource tracker without spending resources.
+// The overview previews resources. The detailed tracker introduction begins the next lesson.
 {
   const { page, step } = roundTable({ hand: [], resources: {} });
   const mat = step('mat');
   assert.equal(mat.info, true);
   assert.match(mat.text({ players: [{ resources: { matter: 1 } }] }), /The rate is 4 for 1/);
-  const steps = page.context.galacticReachTutorial.steps;
-  assert.equal(steps[steps.findIndex(item => item.id === 'mat') + 1].id, 'first-construct');
+  const { lessons, steps } = page.context.galacticReachTutorial;
+  assert.equal(lessons[0].title, 'Game Overview');
+  assert.equal(lessons[0].steps.map(item => item.id).join(' '), 'briefing rival-colonies action-turns opening-cards opening-build opening-market turn-sun overview-complete');
+  assert.equal(lessons[1].steps.slice(0, 2).map(item => item.id).join(' '), 'mat first-construct');
   assert(!steps.some(item => item.id === 'trash'), 'the player is never required to trash a card');
 }
 // The smallest table the opening action lessons read: a home Colony with an empty Data hex beside it, your
@@ -241,10 +243,10 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
 // ring, goal ring or ghost drag invites it again. The note holds its place, says it is a look back,
 // and offers the way back to the current step. Next walks forward to it without staging anything.
 {
-  const track = stepIndex('build-overview');
-  const page = open({ entries: practice({ step: track, stepId: 'build-overview' }) });
+  const current = stepIndex('home');
+  const page = open({ entries: practice({ step: current, stepId: 'home' }) });
   const tutorial = page.context.galacticReachTutorial, port = table(page);
-  assert.equal(tutorial.tip(port, null).id, 'build-overview');
+  assert.equal(tutorial.tip(port, null).id, 'home');
   for (const id of ['convert-construct', 'convert-second-move', 'first-construct']) {
     tutorial.coachAction('back');
     const tip = tutorial.tip(port, null);
@@ -255,26 +257,33 @@ const lit = tip => ['anchor', 'marks', 'show', 'followCallouts', 'revealOnInspec
     assert.match(tip.aside, /Looking back/, id);
     assert.deepEqual([...tip.buttons.map(b => b.action)], ['back', 'next', 'resume', 'exit', 'skip'], id);
   }
-  for (const id of ['convert-second-move', 'convert-construct', 'build-overview']) {
+  for (const id of ['convert-second-move', 'convert-construct', 'home']) {
     tutorial.coachAction('next');
     assert.equal(tutorial.tip(port, null).id, id);
-    assert.equal(tutorial.progress().step, track, 'Next through review never re-enters a finished step');
+    assert.equal(tutorial.progress().step, current, 'Next through review never re-enters a finished step');
   }
-  assert.equal(tutorial.progress().view, track);
+  assert.equal(tutorial.progress().view, current);
   assert.equal(port.stagings, 0, 'Next through review stages nothing again');
   assert.equal(JSON.stringify(tutorial.progress().staged), JSON.stringify({ 'first-construct': true }));
   // Return to current step goes straight back from any earlier step.
   tutorial.coachAction('back'); tutorial.coachAction('back');
   tutorial.coachAction('resume');
-  assert.equal(tutorial.tip(port, null).id, 'build-overview');
+  assert.equal(tutorial.tip(port, null).id, 'home');
   assert.equal(port.stagings, 0);
 }
 // Reloading while reviewing returns to the current step, not the one being looked at.
 for (const navigation of ['reload', 'back_forward', 'navigate']) {
-  const track = stepIndex('track');
-  const page = open({ entries: practice({ step: track, stepId: 'track', view: 1 }), navigation });
-  assert.equal(page.context.galacticReachTutorial.progress().view, track, navigation);
-  assert.equal(page.context.galacticReachTutorial.tip(table(page), null).id, 'track', navigation);
+  const current = stepIndex('rival-colonies');
+  const page = open({ entries: practice({ step: current, stepId: 'rival-colonies', view: 0 }), navigation });
+  assert.equal(page.context.galacticReachTutorial.progress().view, current, navigation);
+  assert.equal(page.context.galacticReachTutorial.tip(table(page), null).id, 'rival-colonies', navigation);
+}
+// Retired opening notes resume at their replacements without replaying completed conversions.
+for (const [step, stepId, becomes] of [[1, 'track', 'rival-colonies'], [9, 'build-overview', 'home']]) {
+  const page = open({ entries: practice({ step, stepId }) });
+  const tutorial = page.context.galacticReachTutorial;
+  assert.equal(tutorial.tip(table(page), null).id, becomes);
+  assert.equal(tutorial.progress().stepId, becomes);
 }
 // Doing the current step's action while looking back still counts: the review ends at the step it reaches.
 {

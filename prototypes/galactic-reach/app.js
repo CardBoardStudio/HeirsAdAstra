@@ -19,8 +19,8 @@ function createGalacticReach(options = {}) {
   }
   const clearTimeout = headless ? () => {} : globalThis.clearTimeout.bind(globalThis);
 
-  const SAVE_FORMAT_VERSION = 39;
-  const RULES_REVISION = 44;
+  const SAVE_FORMAT_VERSION = 40;
+  const RULES_REVISION = 45;
   // A dev build of main names its own rules in channel.js (docs/release.md#dev-channel).
   // Its saves get their own keys and are stamped with those rules, so a later dev
   // revision never reads them. Headless engines and released pages have no channel.
@@ -160,7 +160,7 @@ function createGalacticReach(options = {}) {
     fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to {fleet_limit} Fleets on the map, with at most {fleets_per_hex} on one hex.',
     colony: 'Claims a seven-hex world. Colonies must occupy the world’s center hex.',
     harvester: 'Produces {harvester_yield} of its hex’s resource per round. Buildings have no upgrades.',
-    starbase: 'Commissions ships and defends its hex with 3 attack and 3 hull. Cannot be upgraded.',
+    starbase: `Commissions ships and defends its hex with ${SHIP_STATS.fleet.power} attack and ${SHIP_STATS.fleet.hull} hull. Cannot move or be upgraded.`,
   };
   // Each piece's name, one and many (a Shipyard is a starbase in saved state).
   const LEGEND_NAMES = { settler: 'Settler', explorer: 'Archaeologist', fleet: 'Fleet', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
@@ -615,7 +615,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Eclipse Regalia",
     "affinity": "Military",
-    "text": "Before the first tactic commitments, take one unused enemy tactic for this battle. Only you may use that copy; ownership returns after battle.",
+    "text": "Before the first tactic commitments, take one enemy tactic for this battle. Only you may use that copy; ownership returns after battle.",
     "relicAbility": "eclipse",
     "order": "special",
     "battleRelic": true,
@@ -3350,7 +3350,7 @@ function createGalacticReach(options = {}) {
       for (let i=0;i<fleet[type];i+=1) pieces.push({ type, hull: defending ? SHIP_STATS[type].defendingHull || SHIP_STATS[type].hull : SHIP_STATS[type].hull, power: SHIP_STATS[type].power, damage: 0 });
     });
     if (includeStarbase) {
-      pieces.push({ type:'starbase', hull:3, power:3, damage:0 });
+      pieces.push({ type:'starbase', hull:SHIP_STATS.fleet.hull, power:SHIP_STATS.fleet.power, damage:0 });
     }
     return pieces;
   }
@@ -4124,7 +4124,7 @@ function createGalacticReach(options = {}) {
     let wins=0,losses=0;
     for (const a of sequences) for (const d of sequences) {
       const own=pieces(attacking,false),other=pieces(defending,true);
-      if (yard) other.push({type:'starbase',power:3,hull:3,damage:0});
+      if (yard) other.push({type:'starbase',power:SHIP_STATS.fleet.power,hull:SHIP_STATS.fleet.hull,damage:0});
       for (let volley=0;volley<3&&combatPower(own)&&combatPower(other);volley++) {
         const out=Math.max(0,combatPower(own)+(a[volley]?0:1)-(d[volley]?2:0));
         const incoming=Math.max(0,combatPower(other)+(d[volley]?0:1)-(a[volley]?2:0));
@@ -6708,16 +6708,16 @@ function createGalacticReach(options = {}) {
 
   // Board edges: the round's phases and the primary action.
   // Rules #round: the next hand is drawn at cleanup, so there is no separate Draw step.
-  const STEPPER_PHASES = ['production','operations','buy','cleanup'];
+  const PLAYER_PHASES = ['operations', 'buy'];
+  const ROUND_PHASES = ['production', ...PLAYER_PHASES, 'cleanup'];
   function renderBoardEdges() {
     $('#stepper-round').textContent = `Round ${state.round}`;
     const steps = $('#phase-stepper-steps');
     const maxUI = document.body?.classList?.contains('background-stars');
-    const phases = maxUI ? STEPPER_PHASES : STEPPER_PHASES.slice(1);
-    // Production and cleanup are the automatic steps between player turns.
-    const current = !maxUI && state.phase === 'production' ? 'cleanup' : state.phase;
-    steps.style?.setProperty('--round-step', String(Math.max(0, phases.indexOf(current))));
-    steps.innerHTML = phases.map(phase => `<li class="${phase===current?'current':''}" ${phase===current?'aria-current="step"':''}>${!maxUI && phase === 'cleanup' ? 'Upkeep' : phaseLabel(phase)}</li>`).join('');
+    const phases = maxUI ? ROUND_PHASES : PLAYER_PHASES;
+    const current = phases.indexOf(state.phase);
+    steps.style?.setProperty('--round-step', String(Math.max(0, current)));
+    steps.innerHTML = phases.map((phase, index) => `<li${index === current ? ' class="current" aria-current="step"' : ''}>${phaseLabel(phase)}</li>`).join('');
   }
   function renderBoardPrimary() {
     const primary = $('#board-primary');
@@ -7121,7 +7121,7 @@ function createGalacticReach(options = {}) {
     const choosing=!replayMode && !state.pendingCombat && state.phase==='operations' && state.activePlayer===ME && state.actionMode==='excavate';
     row.innerHTML=state.relicRow.map(relic=>{
       const allowed=choosing && excavate(ME,state.selected,state.actionCardId,relic.id,true);
-      return `<div>${cardMarkup(relic,'relic-row')}${choosing?`<button class="button button-primary" data-excavate-relic="${relic.id}" ${allowed?'':'disabled'}>Choose ${esc(ALL_CARDS[relic.key].name)}</button>`:''}</div>`;
+      return `<div>${cardMarkup(relic,'relic-row')}${choosing?`<button class="button button-primary" data-excavate-relic="${relic.id}" ${allowed?'':'disabled'} aria-label="Choose ${esc(ALL_CARDS[relic.key].name)}">Choose</button>`:''}</div>`;
     }).join('') || '<p class="muted">All alien relic cards have been recovered.</p>';
     const relicDeck=replayMode?state.relicDeckCount:state.relicDeck.length;
     $('#relic-deck-count').textContent=`${relicDeck} in deck`;

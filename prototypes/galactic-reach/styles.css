@@ -4734,6 +4734,7 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
    The turn prompt conveys the same information to screen readers. */
 .turn-star { display: none; }
 body:not(.background-stars) .turn-star {
+  --turn-sun-pulse-scale: 2;
   position: fixed; top: 0; right: 0; z-index: 4; display: block;
   width: var(--turn-sun-size); height: var(--turn-sun-size); border-bottom-left-radius: 100%; pointer-events: none;
   transform-origin: top right;
@@ -4753,10 +4754,12 @@ body:not(.background-stars) .turn-star::before {
 @media (max-width: 599px), (max-height: 599px) {
   body:not(.background-stars) { --turn-sun-size: clamp(48px, 14vmin, 68px); }
 }
-body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star { animation: turn-sun-pulse 1.6s ease-in-out infinite; }
-@keyframes turn-sun-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(2); } }
+body:not(.background-stars):is(.my-turn.turn-sun-pulse:not(.tutorial-mode), .gr-sun-demo-pulse) .turn-star {
+  animation: turn-sun-pulse 1.6s ease-in-out infinite;
+}
+@keyframes turn-sun-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(var(--turn-sun-pulse-scale)); } }
 @media (prefers-reduced-motion: reduce) {
-  body.my-turn.turn-sun-pulse:not(.background-stars) .turn-star {
+  body:not(.background-stars):is(.my-turn.turn-sun-pulse:not(.tutorial-mode), .gr-sun-demo-pulse) .turn-star {
     animation: none; box-shadow: 0 0 20px 6px #ffe7a6;
   }
 }
@@ -5074,15 +5077,16 @@ body:not(.background-stars) #hand-row > .face-card > .card-symbols:not(.corner-b
   }
   :root body:not(.background-stars) #stepper-round { font-size: 17px !important; line-height: 1.15; text-align: center; }
   :root body:not(.background-stars) #phase-stepper-steps {
-    position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, 1fr);
+    position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(2, 1fr);
     gap: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important;
     text-align: center;
   }
   :root body:not(.background-stars) #phase-stepper-steps::before {
-    content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: calc(100% / 3);
-    border-radius: 4px; background: #324c71;
+    content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: 50%;
+    border-radius: 4px; background: #324c71; visibility: hidden;
     transform: translateX(calc(var(--round-step, 0) * 100%)); transition: transform .2s ease;
   }
+  :root body:not(.background-stars) #phase-stepper-steps:has(> li.current)::before { visibility: visible; }
   :root body:not(.background-stars) #phase-stepper-steps > li {
     padding: 3px 6px !important; border: 0; background: none !important; font-size: 10px !important;
   }
@@ -5122,4 +5126,32 @@ body:not(.background-stars) :is(#prestige-track .prestige-race, #map-legend-corn
 }
 #map-legend-corner .legend-disclosure > summary:is(:hover, :focus-visible) {
   border-color: var(--table-panel-accent);
+}
+
+/* Keep the reward control with its expanded card and keep the whole slot above its neighbours. */
+.relic-row [data-excavate-relic] {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 600px) and (min-height: 600px) {
+  .relic-row > div:has(> [data-excavate-relic]):is(:hover, :focus-within) { z-index: 41; }
+  .relic-row > div > .button[data-excavate-relic] { z-index: 41; }
+  .relic-row > div:has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] {
+    width: max(calc(100% - 8px), calc(var(--face-raise, 250px) - 16px));
+    left: 50%;
+    right: auto;
+    translate: -50%;
+    min-height: 32px !important;
+    font-size: 14px !important;
+  }
+  .relic-row > div:nth-child(3n + 1):has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] { left: 4px; translate: none; }
+  .relic-row > div:nth-child(3n):has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] { left: auto; right: 4px; translate: none; }
+  :is(#max-bank-dialog, .market-choice-dialog) .relic-row > div:has(> [data-excavate-relic]) > .game-card { flex: 1; }
+}
+@media (hover: hover) and (min-width: 600px) and (min-height: 600px) {
+  :is(#max-bank-dialog, .market-choice-dialog) .relic-row > div:has(> [data-excavate-relic]):is(:hover, :focus-within) {
+    position: relative;
+    scale: 1.04;
+  }
 }

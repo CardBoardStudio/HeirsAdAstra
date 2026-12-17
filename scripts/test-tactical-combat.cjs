@@ -211,13 +211,22 @@ for(const defended of [false,true]){
  assert.deepEqual([b.attackerId,b.defenderId,b.origin],[1,0,'1,0'],'The enemy Fleet attacks from the hex');
  assert.deepEqual(plain(b.defenderPieces.map(p=>p.type)),defended?['fleet','starbase']:['starbase']);
  assert.equal(s.pendingBuildOrder?.playerId,0,'The Construct waits for the battle');
- stays(g);volley(g);assert(!s.pendingCombat);assert.equal(s.lastCombat.attackerId,1);
+ const yard=b.defenderPieces.find(p=>p.type==='starbase');
+ assert.deepEqual([yard.power,yard.hull],[3,7],'The stationary Shipyard fights with Fleet stats');
+ stays(g);
+ if(defended)volley(g);
+ else {
+  for(let i=0;i<2;i++)volley(g,'concentratedFire','defensiveScreen');
+  assert.equal(yard.damage,4,'The Shipyard survives its first four hits');
+  volley(g,'defensiveScreen','concentratedFire');
+ }
+ assert(!s.pendingCombat);assert.equal(s.lastCombat.attackerId,1);
  if(defended){
   assert.equal(s.planets['1,0'].upgrade,'starbase');assert.equal(s.planets['1,0'].owner,0);
   assert(!s.fleets['1,0'][1],'3 + 3 + 1 hits destroy the attacking Fleet');assert.equal(s.lastCombat.prestigeWinner,0);
  } else {
-  assert.equal(s.planets['1,0'].upgrade,null,'3 + 1 hits destroy the Shipyard');assert.equal(s.planets['1,0'].owner,null);
-  assert.equal(s.fleets['1,0'][1].fleet,1);assert.equal(s.lastCombat.prestigeWinner,null);
+  assert.equal(s.planets['1,0'].upgrade,null,'Seven hits destroy the Shipyard');assert.equal(s.planets['1,0'].owner,null);
+  assert(!s.fleets['1,0']?.[1],'The final volley also destroys the attacker');assert.equal(s.lastCombat.prestigeWinner,null);
  }
  assert.equal(s.activePlayer,0,'The turn goes on');assert(!s.pendingBuildOrder);
  assert(s.players[0].inPlay.some(c=>c.id==='yard-construct'));

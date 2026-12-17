@@ -361,6 +361,16 @@
     max-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 64px);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
   }
+  :root .tutorial-mode .gr-coach[data-turn-controls]:not(.in-dialog) {
+    width: min(420px, calc(100vw - var(--rail) - var(--safe-r) - 20px)) !important;
+    max-height: calc(100dvh - var(--safe-t) - 54px - var(--hand) - 10px);
+    pointer-events: auto;
+  }
+  :root .tutorial-mode.background-stars .gr-coach[data-turn-controls]:not(.in-dialog) {
+    /* Max’s note starts below the banks, and its turn buttons sit above the bottom tabs. */
+    max-height: calc(100dvh - 110px - var(--safe-b) - var(--tabs-h) - 58px);
+  }
+  :root .tutorial-mode .gr-coach[data-turn-controls]:not(.in-dialog) > .gr-coach-text { align-self: stretch; }
   :root .tutorial-mode .gr-coach:not(.in-dialog):has([data-coach="next"]) .gr-coach-text { grid-row: 2; min-height: 0; overflow-y: auto; }
   :root .tutorial-mode .gr-coach:not(.in-dialog):has([data-coach="next"]) .gr-coach-aside { grid-row: 3; }
   :root .tutorial-mode .gr-coach:not(.in-dialog):has([data-coach="next"]) .gr-coach-actions { grid-row: 4; }
