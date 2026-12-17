@@ -4754,12 +4754,12 @@ body:not(.background-stars) .turn-star::before {
 @media (max-width: 599px), (max-height: 599px) {
   body:not(.background-stars) { --turn-sun-size: clamp(48px, 14vmin, 68px); }
 }
-body:not(.background-stars):is(.my-turn.turn-sun-pulse:not(.gr-sun-demo), .gr-sun-demo-pulse) .turn-star {
+body:not(.background-stars):is(.my-turn.turn-sun-pulse:not(.tutorial-mode), .gr-sun-demo-pulse) .turn-star {
   animation: turn-sun-pulse 1.6s ease-in-out infinite;
 }
 @keyframes turn-sun-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(var(--turn-sun-pulse-scale)); } }
 @media (prefers-reduced-motion: reduce) {
-  body:not(.background-stars):is(.my-turn.turn-sun-pulse:not(.gr-sun-demo), .gr-sun-demo-pulse) .turn-star {
+  body:not(.background-stars):is(.my-turn.turn-sun-pulse:not(.tutorial-mode), .gr-sun-demo-pulse) .turn-star {
     animation: none; box-shadow: 0 0 20px 6px #ffe7a6;
   }
 }
