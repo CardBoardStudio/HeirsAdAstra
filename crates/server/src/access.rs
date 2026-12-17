@@ -446,6 +446,77 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn administrator_link_makes_one_nido_account_an_administrator() {
+        let a = app(None);
+        grant_admin(&a, &wallet(1)).unwrap();
+        let host = nido_session(&a, 1);
+        // A recovery-key administrator is refused at the gate.
+        let (key_id, key_holder) = recovery_session(&a);
+        a.store
+            .0
+            .lock()
+            .unwrap()
+            .execute("INSERT INTO account_roles VALUES(?,'admin')", [&key_id])
+            .unwrap();
+        assert_eq!(
+            call(
+                &a,
+                "POST",
+                "/api/admin/invites/admin",
+                &key_holder,
+                json!({"label":"Deputy"})
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
+        let (s, _, link) = call(
+            &a,
+            "POST",
+            "/api/admin/invites/admin",
+            &host,
+            json!({"label":"Deputy"}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        let accept = |cookie: String| {
+            let a = a.clone();
+            let body = json!({"token":token(&link)});
+            async move {
+                call(&a, "POST", "/api/invites/accept", &cookie, body)
+                    .await
+                    .0
+            }
+        };
+        assert_eq!(accept(String::new()).await, StatusCode::UNAUTHORIZED);
+        assert_eq!(accept(key_holder).await, StatusCode::FORBIDDEN);
+        let deputy = nido_session(&a, 4);
+        assert_refused(&a, &deputy, StatusCode::FORBIDDEN).await;
+        assert_eq!(accept(deputy.clone()).await, StatusCode::OK);
+        assert_eq!(
+            call(&a, "GET", "/api/admin/invites", &deputy, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        let late = nido_session(&a, 5);
+        assert_eq!(accept(late.clone()).await, StatusCode::BAD_REQUEST);
+        assert_refused(&a, &late, StatusCode::FORBIDDEN).await;
+        // Revoking a claimed administrator link does not remove the role.
+        let revoke = format!("/api/admin/invites/{}/revoke", link["id"].as_str().unwrap());
+        assert_eq!(
+            call(&a, "POST", &revoke, &host, json!({})).await.0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            call(&a, "GET", "/api/admin/invites", &deputy, json!({}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+    }
+
+    #[tokio::test]
     async fn bootstrap_link_admits_one_nido_admin_then_closes() {
         let a = app(None);
         let setup = invites::bootstrap(&a).unwrap();
