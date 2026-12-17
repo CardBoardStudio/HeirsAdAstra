@@ -18,7 +18,7 @@ for(const kind of ['world','moon']){
  const [q,r]=coord.split(',').map(Number),source=kind==='world'?home.center:`${q+1},${r}`;
  Object.assign(g.s.planets[coord],{owner:1,upgrade:'starbase',hasColony:false});
  const others=Object.fromEntries(Object.entries(g.s.planets).filter(([at])=>at!==coord).map(([at,p])=>[at,p.owner]));
- g.s.fleets[source]={0:{fleet:1,settler:0,explorer:0}};g.s.players[0].hand=[{id:'rebuild',key:'construct',starter:true}];
+ g.s.fleets[source]={0:{fleet:2,settler:0,explorer:0}};g.s.players[0].hand=[{id:'rebuild',key:'construct',starter:true}];
  assert(g.e.executeMove(0,source,coord,{moveGroup:'ships'}));assert(g.s.pendingCombat);finish(g);
  assert.equal(g.s.planets[coord].owner,null,kind+' Shipyard destruction clears its hex owner');assert.equal(g.s.planets[coord].upgrade,null);
  assert.deepEqual(plain(Object.fromEntries(Object.entries(g.s.planets).filter(([at])=>at!==coord).map(([at,p])=>[at,p.owner]))),others,'Other claims, including Colonies, stay unchanged');
@@ -32,14 +32,13 @@ for(const kind of ['world','moon']){
 // Even a mutual wipe clears the destroyed Shipyard's owner.
 {
  const g=game(),home=g.s.clusters.find(c=>g.s.planets[c.center].hasColony&&g.s.planets[c.center].owner===0),coord=home.coords.find(c=>c!==home.center);
- Object.assign(g.s.planets[coord],{owner:1,upgrade:'starbase',hasColony:false});g.s.fleets[home.center]={0:{settler:1,explorer:0,fleet:0}};
- g.s.players[0].military=[{id:'rail',key:'railBattery'}];assert(g.e.executeMove(0,home.center,coord,{moveGroup:'ships'}));
- while(g.s.pendingCombat?.stage==='escape')assert(g.e.applyCombatAction(g.e.combatActor(),{type:'combat_stay'}));
- assert(g.e.applyCombatAction(0,{type:'combat_tactic',tactic:'railBattery'}));assert(g.e.applyCombatAction(1,{type:'combat_tactic',tactic:'concentratedFire'}));
+ Object.assign(g.s.planets[coord],{owner:1,upgrade:'starbase',hasColony:false});g.s.fleets[home.center]={0:{settler:0,explorer:0,fleet:1}};
+ assert(g.e.executeMove(0,home.center,coord,{moveGroup:'ships'}));
+ finish(g);
  assert(!g.s.pendingCombat);assert(!g.s.fleets[coord]);assert.equal(g.s.planets[coord].owner,null);assert.equal(g.s.planets[coord].upgrade,null);
 }
 // A surviving Shipyard and unrelated owned terrain never lose their claims.
-for(const [upgrade,pieces] of [['starbase',[{type:'starbase',hull:3,damage:2}]],['harvester',[{type:'fleet',hull:7,damage:7}]], [null,[{type:'fleet',hull:7,damage:7}]]]){
+for(const [upgrade,pieces] of [['starbase',[{type:'starbase',hull:7,damage:6}]],['harvester',[{type:'fleet',hull:7,damage:7}]], [null,[{type:'fleet',hull:7,damage:7}]]]){
  const g=game(),coord=g.s.clusters[0].coords[1];Object.assign(g.s.planets[coord],{owner:1,upgrade});g.e.syncCombatPieces(1,coord,pieces);assert.equal(g.s.planets[coord].owner,1);assert.equal(g.s.planets[coord].upgrade,upgrade);
 }
 console.log('Destroyed Shipyards: world/moon combat, cleared claims across reload, normal paid rebuilding, mutual wipe, surviving yards and unrelated claims passed.');

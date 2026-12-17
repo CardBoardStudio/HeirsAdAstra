@@ -160,7 +160,7 @@ function createGalacticReach(options = {}) {
     fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to {fleet_limit} Fleets on the map, with at most {fleets_per_hex} on one hex.',
     colony: 'Claims a seven-hex world. Colonies must occupy the world’s center hex.',
     harvester: 'Produces {harvester_yield} of its hex’s resource per round. Buildings have no upgrades.',
-    starbase: 'Commissions ships and defends its hex with 3 attack and 3 hull. Cannot be upgraded.',
+    starbase: `Commissions ships and defends its hex with ${SHIP_STATS.fleet.power} attack and ${SHIP_STATS.fleet.hull} hull. Cannot move or be upgraded.`,
   };
   // Each piece's name, one and many (a Shipyard is a starbase in saved state).
   const LEGEND_NAMES = { settler: 'Settler', explorer: 'Archaeologist', fleet: 'Fleet', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
@@ -3350,7 +3350,7 @@ function createGalacticReach(options = {}) {
       for (let i=0;i<fleet[type];i+=1) pieces.push({ type, hull: defending ? SHIP_STATS[type].defendingHull || SHIP_STATS[type].hull : SHIP_STATS[type].hull, power: SHIP_STATS[type].power, damage: 0 });
     });
     if (includeStarbase) {
-      pieces.push({ type:'starbase', hull:3, power:3, damage:0 });
+      pieces.push({ type:'starbase', hull:SHIP_STATS.fleet.hull, power:SHIP_STATS.fleet.power, damage:0 });
     }
     return pieces;
   }
@@ -4124,7 +4124,7 @@ function createGalacticReach(options = {}) {
     let wins=0,losses=0;
     for (const a of sequences) for (const d of sequences) {
       const own=pieces(attacking,false),other=pieces(defending,true);
-      if (yard) other.push({type:'starbase',power:3,hull:3,damage:0});
+      if (yard) other.push({type:'starbase',power:SHIP_STATS.fleet.power,hull:SHIP_STATS.fleet.hull,damage:0});
       for (let volley=0;volley<3&&combatPower(own)&&combatPower(other);volley++) {
         const out=Math.max(0,combatPower(own)+(a[volley]?0:1)-(d[volley]?2:0));
         const incoming=Math.max(0,combatPower(other)+(d[volley]?0:1)-(a[volley]?2:0));
