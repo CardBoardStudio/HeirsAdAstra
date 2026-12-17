@@ -48,12 +48,21 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   const [welcome, scoring, winning] = step.text({ victoryTarget: 30 }).split('\n\n');
   assert.match(welcome, /^Your goal is to earn \*\*Prestige \(victory points\)\*\*.*Catan.*Dune: Imperium.*explore the solar system/);
   assert.match(scoring, /founding Colonies.*excavating relics \(we’ll explain what those are later\).*decisive battles.*cards that award Prestige/);
+  assert.match(scoring, /Prestige tracker in the upper left\.$/);
   assert.match(winning, /30 Prestige.*At the end of a round, if anyone has reached 30, the highest score wins/);
   assert.match(step.text({ victoryTarget: 40 }), /reached 40, the highest score wins/);
   assert.doesNotMatch(open({ stepId: 'rival-colonies' }).step.text(), /\bleft\b|\bright\b/);
-  assert.match(open({ stepId: 'opening-cards' }).step.text(), /We’ll look at the details of the resource tracker later/);
+  const cards = open({ stepId: 'opening-cards' }).step;
+  assert.match(cards.text(), /play a \*\*Construct\*\* card and pay its resource cost/);
+  assert.match(cards.text(), /your tracker \(the box on the right\).*We’ll look at the details of the resource tracker later/);
+  assert.match(open({ stepId: 'opening-build' }).step.text(), /^The building and unit legend tells you what you can build\./);
+  const market = open({ stepId: 'opening-market' }).step;
+  assert.match(market.text(), /Click \*\*Market\*\* now if you’d like a look. We’ll explain how it works later/);
+  assert.equal(market.show, undefined, 'previewing Market does not request the market drawer');
   const sun = open({ stepId: 'turn-sun' }).step;
+  assert.equal(sun.demonstrateSun, true);
   assert.match(sun.text(), /^The sun in the top-right bounces to get your attention.*Willem’s ADHD.*first click or tap/);
+  assert.match(open({ stepId: 'overview-complete' }).step.text(), /next lessons show you how to play step by step, starting with resources/);
 }
 
 // The round briefing teaches the two controls. The first flight teaches the Move limit.

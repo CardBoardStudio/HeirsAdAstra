@@ -56,6 +56,17 @@ async function main() {
     assert(point, `Nothing to point at: ${selector}`);
     for (const [x, y] of [[point.x, point.y - 120], [point.x, point.y]]) await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 });
   };
+  const clickAt = async selector => {
+    const point = await evaluate(`(() => {
+      const target = document.querySelector(${JSON.stringify(selector)});
+      if (!target || target.disabled) return null;
+      const rect = target.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      return target.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+    })()`);
+    assert(point, `No reachable click target: ${selector}`);
+    for (const type of ['mousePressed', 'mouseReleased']) await browser.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+  };
   const press = action => evaluate(`(() => { const b = document.querySelector('#gr-coach [data-coach="${action}"]'); if (!b || b.disabled) throw new Error('No ${action} on the note'); b.click(); })()`);
   // Watches the note for a while: it must stay at home, with the same text, Next and labels.
   function checkHome(look, name, width) {
@@ -99,8 +110,8 @@ async function main() {
       await browser.navigate(`${origin}/galactic-reach/rulebook.html`);
       await evaluate('localStorage.clear()');
       await browser.navigate(`${origin}/galactic-reach/?tutorial=1`);
-      await evaluate('document.fonts.ready.then(() => true)');
-      for (const id of ['briefing', 'rival-colonies', 'action-turns', 'opening-cards', 'opening-build', 'opening-market', 'turn-sun', 'mat']) {
+      await evaluate(`document.fonts.ready.then(() => { window.__tutorialSun = document.querySelector('.turn-star'); return true; })`);
+      for (const id of ['briefing', 'rival-colonies', 'action-turns', 'opening-cards', 'opening-build', 'opening-market', 'turn-sun', 'overview-complete', 'mat']) {
         await wait(`(() => {
           const step = galacticReachTutorial.steps[galacticReachTutorial.progress().step];
           const note = document.querySelector('#gr-coach');
@@ -115,6 +126,45 @@ async function main() {
           const reading = await hold(`${name} ${id}`, 3000, look.note);
           const labels = id === 'rival-colonies' ? ['Your Colony'] : [];
           assert.deepEqual(reading.labels.map(label => label.text), labels, `${name}: the ${id} callouts are shown`);
+        }
+        if (id === 'opening-cards') {
+          const cue = await evaluate(`(() => {
+            const pointer = document.querySelector('.gr-coach-pointer:popover-open')?.getBoundingClientRect();
+            const targets = [...document.querySelectorAll('#hand-row > .game-card[data-order="construct"]')].map(card => {
+              const rect = card.getBoundingClientRect();
+              const next = card.nextElementSibling?.getBoundingClientRect();
+              const right = next && next.left > rect.left && next.left < rect.right ? next.left : rect.right;
+              return { x: (rect.left + right) / 2, y: rect.top - 4 };
+            });
+            return { pointer: pointer ? { x: pointer.left + pointer.width / 2, y: pointer.bottom } : null,
+              targets, actionCue: Boolean(document.querySelector('#hand-row .gr-coach-card-cue')) };
+          })()`);
+          assert(!cue.actionCue && cue.pointer && cue.targets.some(({ x, y }) => Math.abs(x - cue.pointer.x) < 10 && Math.abs(y - cue.pointer.y) < 12),
+            `${name}: the pointer indicates a Construct without inviting card play: ${JSON.stringify(cue)}`);
+          await clickAt('#gr-coach [data-coach="next"]');
+          continue;
+        }
+        if (id === 'opening-market') {
+          const closed = `document.querySelector('#market-handle').getAttribute('aria-expanded') === 'false' && document.documentElement.classList.contains('market-closed')`;
+          const settled = `!document.documentElement.classList.contains('market-moving')`;
+          assert(await evaluate(closed), `${name}: the tutorial leaves the Market closed until asked`);
+          await clickAt('#market-handle');
+          await wait(`document.querySelector('#market-handle').getAttribute('aria-expanded') === 'true' && document.documentElement.classList.contains('market-full') && ${settled}`, `${name}: Market opens on click`);
+          assert(await evaluate(`document.querySelector('#market-row .game-card').checkVisibility({ visibilityProperty: true })`), `${name}: opening the Market shows cards`);
+          await clickAt('#market-handle');
+          await wait(`${closed} && ${settled}`, `${name}: Market closes on click`);
+          assert.equal((await evaluate(LOOK)).step, id, `${name}: opening and closing the Market leaves the note in place`);
+        }
+        if (id === 'turn-sun') {
+          const sun = `(() => {
+            const element = document.querySelector('.turn-star');
+            return { original: element === window.__tutorialSun, visible: element.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+              bouncing: element.getAnimations().some(animation => animation.animationName === 'turn-sun-pulse') };
+          })()`;
+          assert.deepEqual(await evaluate(sun), { original: true, visible: true, bouncing: !reduced }, `${name}: the sun respects the motion preference on entry`);
+          await clickAt('#stepper-round');
+          assert.deepEqual(await evaluate(sun), { original: true, visible: true, bouncing: false }, `${name}: the sun stays visible and settles after a real click`);
+          assert.equal((await evaluate(LOOK)).step, id, `${name}: stopping the sun leaves the note in place`);
         }
         await press('next');
       }

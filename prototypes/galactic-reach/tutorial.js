@@ -381,7 +381,7 @@
   }
 
   const LESSONS = [
-    { id: 'briefing', title: 'First expedition', steps: [
+    { id: 'briefing', title: 'Game Overview', steps: [
       { id: 'briefing', title: 'Welcome to Heirs Ad Astra', rule: 'victory', info: true,
         prepare: s => {
           onlyHand(s, ['move', 'move', 'construct', 'construct', 'construct']);
@@ -394,7 +394,7 @@
           const goal = state.victoryTarget || 30;
           return [
             'Your goal is to earn **Prestige (victory points)**. To do that, you’ll harvest resources like in Catan, build your deck like in Dune: Imperium, and gradually explore the solar system as you compete with your opponents.',
-            'You can earn Prestige by founding Colonies, excavating relics (we’ll explain what those are later), winning decisive battles with your Fleets, or getting cards that award Prestige directly.',
+            'You can earn Prestige by founding Colonies, excavating relics (we’ll explain what those are later), winning decisive battles with your Fleets, or getting cards that award Prestige directly. It’s all tracked in the Prestige tracker in the upper left.',
             `Aim for **${goal} Prestige**. At the end of a round, if anyone has reached ${goal}, the highest score wins.`,
           ].join('\n\n');
         },
@@ -413,18 +413,21 @@
         ].join('\n\n'),
         anchor: () => globalThis.galacticReachGuide.firstShown('#board-primary[data-target="pass-button"]', '#pass-button'),
         show: () => ({ spotlight: [$('#tutorial-end-turn'), $('#phase-stepper')] }) },
-      { id: 'opening-cards', title: 'Your cards and resources', rule: 'player-mat', info: true,
-        text: () => 'You’ll do most things by playing cards from your hand at the bottom of the board. To build something, for example, you’ll play a card and pay its resource cost.\n\nThe colors on the planet hexes match the four resources on your tracker. It shows how much **Matter, Energy, Life, and Data** you have. We’ll look at the details of the resource tracker later.',
+      { id: 'opening-cards', title: 'Your cards and resources', rule: 'player-mat', info: true, noPulse: true,
+        text: () => 'You’ll do most things by playing cards from your hand at the bottom of the board. To build something, you’ll play a **Construct** card and pay its resource cost.\n\nThe colors on the planet hexes match the four resources on your tracker (the box on the right). It shows how much **Matter, Energy, Life, and Data** you have. We’ll look at the details of the resource tracker later.',
+        anchor: hand('construct'),
         show: state => ({ spotlight: [$('#hand-row'), $('#resource-grid'), ...homeHexes(state)] }) },
       { id: 'opening-build', title: 'What you can build', rule: 'building', info: true,
-        text: () => '**Colonies** give you a foothold on new worlds. **Harvesters** produce more resources. **Shipyards** let you build units.\n\nSend **Settlers** to found new Colonies, **Archaeologists** to find and excavate relics, and **Fleets** to fight battles.',
+        text: () => 'The building and unit legend tells you what you can build. **Colonies** give you a foothold on new worlds. **Harvesters** produce more resources. **Shipyards** let you build units.\n\nSend **Settlers** to found new Colonies, **Archaeologists** to find and excavate relics, and **Fleets** to fight battles.',
         show: () => ({ spotlight: [$('#map-legend-corner')] }) },
-      { id: 'opening-market', title: 'Buy new cards', rule: 'buy', info: true,
-        text: () => 'You can also spend your resources to improve your deck. When you draw the cards you bought in later rounds, they give you more ways to build, explore, and earn Prestige.',
-        show: () => ({ spotlight: [dials() ? $('#market-row') : $('#max-bank-nav [data-card-bank="market"]')] }) },
-      { id: 'turn-sun', title: 'The bouncing sun', rule: 'shared-board', info: true,
+      { id: 'opening-market', title: 'Buy new cards', rule: 'buy', info: true, noPulse: true,
+        text: () => 'You can also spend your resources to improve your deck. When you draw the cards you bought in later rounds, they give you more ways to build, explore, and earn Prestige.\n\nClick **Market** now if you’d like a look. We’ll explain how it works later.',
+        anchor: () => globalThis.galacticReachGuide.firstShown('#max-bank-nav [data-card-bank="market"]') || marketHandle() },
+      { id: 'turn-sun', title: 'The bouncing sun', rule: 'shared-board', info: true, demonstrateSun: true,
         text: () => 'The sun in the top-right bounces to get your attention when it’s your turn. We made it extra bouncy for Willem’s ADHD. It settles after your first click or tap.',
         show: () => ({ spotlight: [$('.turn-star')] }) },
+      { id: 'overview-complete', title: 'Game overview complete', rule: 'learn-to-play', info: true,
+        text: () => 'You’ve seen how the game fits together. The next lessons show you how to play step by step, starting with resources.' },
     ] },
     { id: 'resources', title: 'Resources', steps: [
       { id: 'mat', title: 'Read the resource tracker', rule: 'player-mat', info: true,
@@ -856,7 +859,7 @@
     if (stray) return {
       id: `${step.id}-stray`, eyebrow: `Lesson ${step.lessonIndex + 1} of ${LESSONS.length} · ${step.lesson.title}`, title: titleOf(step, state),
       text: `Close this window (Close, Done or Escape) to continue: ${typeof step.text === 'function' ? step.text(state, port) : step.text}`,
-      rule: step.rule, inDialog: `#${stray.id}`, anchor: null,
+      rule: step.rule, inDialog: `#${stray.id}`, anchor: null, demonstrateSun: step.demonstrateSun,
       buttons: [{ action: 'back', label: 'Back', disabled: progress.view === 0 }, { action: 'exit', label: 'Exit tutorial', quiet: true },
         ...(step.lessonIndex < LESSONS.length - 1 ? [{ action: 'skip', label: 'Skip lesson', link: true }] : [])]
     };
@@ -930,7 +933,7 @@
     const rivalsActing = !step.info && state.activePlayer > 0 && !state.pendingCombat;
     return {
       id: step.id, step: `${progress.step}:${progress.view}`, dockCorner: step.dockCorner, eyebrow, title: titleOf(step, state), text, rule: endTurn ? 'round' : step.rule, aside: !reviewing && !openDialog ? note : '',
-      orderCorner: step.orderCorner, showTurnControls: step.showTurnControls, noPulse: step.showTurnControls,
+      orderCorner: step.orderCorner, showTurnControls: step.showTurnControls, noPulse: step.noPulse || step.showTurnControls, demonstrateSun: step.demonstrateSun,
       bringIntoView: !reviewing,
       inDialog: openDialog || step.dialog || null, anchor: rivalsActing ? null : anchor, show: openDialog || step.dialog || endTurn || rivalsActing ? null : (() => { try { return step.show?.(state, port) || null; } catch { return null; } })(), avoid: [hexAt(step.aimAt?.(state, port))], marks: (() => { try { return rivalsActing ? [] : (win ? win.marks?.(state, port) : step.marks?.(state, port)) || []; } catch { return []; } })(),
       lit: (() => { try { return (win ? win.lit?.(state, port) : step.lit?.(state, port)) || []; } catch { return []; } })(), progress: { lessons: LESSONS.length, current: step.lessonIndex, finishedLessons: STEPS[progress.step]?.lessonIndex ?? LESSONS.length },
