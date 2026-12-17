@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(globalThis.location?.search || '');
-  const RULES = 'galactic-reach/39.44';
+  const RULES = 'galactic-reach/40.45';
   const CHECKPOINT = 'galactic-reach-tutorial-checkpoint-';
   const PROGRESS = 'galactic-reach-tutorial-progress-v1';
   if (params.get('tutorial') !== '1') {
