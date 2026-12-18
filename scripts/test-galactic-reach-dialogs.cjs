@@ -1144,7 +1144,7 @@ test('Map legend: its prices and limits are the rules crate\'s, in both interfac
   assert.match(legendRow(standard.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="3 Matter, 2 Energy"/);
   assert.match(standard.dom.element('symbol-legend').innerHTML, /up to 12 Fleets on the map/);
   const max = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed, backgroundStars: true });
-  assert.match(max.dom.element('map-legend-corner').innerHTML, /<b>Fleet<\/b><\/span><\/th><td>3<\/td><td>2<\/td><td><\/td><td><\/td><\/tr>/);
+  assert.match(max.dom.element('map-legend-corner').innerHTML, /<b>Fleet<\/b><\/button><\/th><td>3<\/td><td>2<\/td><td><\/td><td><\/td><\/tr>/);
   assert.match(max.dom.element('symbol-legend').innerHTML, /up to 12 Fleets on the map/);
 });
 test('Rules data: the engine plays with the rules crate\'s prices and limits', () => {
@@ -1334,6 +1334,45 @@ test('Shared-table Probe uses private server availability and warns after the fi
  Object.values(state.planets).filter(p=>p.special==='relic').forEach(p=>{p.relicClaimed=true;});game.sync(view());
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='network-probe'&&b.dataset.orderMode==='probe').click();
  assert.equal(game.dom.toasts().at(-1),'No relics remain. Your card and action are kept.');assert.equal(sent.filter(batch=>batch[0].type==='probe').length,1);
+});
+test('Shared excavation keeps a pressed reward through another seat’s update', () => {
+  const context = vm.createContext({});
+  vm.runInContext(adapterSource + source, context);
+  let engine;
+  const createAdapter = context.createGalacticAdapter;
+  context.createGalacticAdapter = port => { engine = port; return createAdapter(port); };
+  const adapter = context.createGalacticReach({headless:true, random:seededRandom(1729)});
+  const state = engine.state, seat = 1;
+  const coord = Object.keys(state.planets).find(key => state.planets[key].special === 'relic');
+  const cluster = state.clusters[state.planets[coord].cluster];
+  cluster.scannedBy = [seat];
+  state.fleets[coord] = {[seat]:{settler:0, explorer:1, fleet:0}};
+  Object.assign(state, {phase:'operations', activePlayer:seat, turnStage:'prep', selected:null});
+  state.players[seat].hand = [{id:'shared-dig', key:'probe'}, {id:'keep-turn', key:'construct'}];
+  state.players[seat].resources = {matter:0, energy:1, biomass:0, data:3};
+  let seq = 0;
+  const view = () => JSON.parse(JSON.stringify({seq:++seq, state:adapter.privateState(seat), hints:adapter.hints(seat)}));
+  const sent = [];
+  const network = {seat, rules:adapter.rulesVersion, busy:()=>false, initial:view(), act:intents=>{sent.push(JSON.parse(JSON.stringify(intents))); return true;}};
+  const game = boot(createStorage(), 1729, undefined, {network});
+  game.dom.lastQuery('[data-order-card]').find(b => b.dataset.orderCard === 'shared-dig' && b.dataset.orderMode === 'excavate').click();
+  game.dom.hex(coord).click();
+  const reward = game.dom.lastQuery('[data-excavate-relic]').find(button => !button.disabled);
+  assert(reward, 'The non-host seat can choose a reward from its private view');
+  state.players[2].resources.matter += 1;
+  game.sync(view());
+  assert.equal(game.dom.lastQuery('[data-excavate-relic]').find(button => button.dataset.excavateRelic === reward.dataset.excavateRelic), reward,
+    'An unrelated update preserves the button between press and release');
+  reward.click();
+  const command = sent.find(([action]) => action.type === 'excavate')?.[0];
+  assert.deepEqual(command, {type:'excavate', card:'shared-dig', coord, relic:reward.dataset.excavateRelic});
+  const legal = adapter.legalActions(seat).find(action => action.type === command.type && action.card === command.card && action.coord === command.coord && action.relic === command.relic);
+  assert(legal);
+  adapter.applyAction(seat, legal);
+  game.sync(view());
+  assert(state.players[seat].discard.some(card => card.id === command.relic));
+  assert.equal(state.planets[coord].relicClaimed, true);
+  assert.equal(state.players[seat].resources.data, 0);
 });
 test('Probe UI locates a relic privately and unlocated excavation never redirects to rewards',()=>{
   const {storage,coord}=excavationStorage({affordable:true}),state=JSON.parse(storage.getItem(SAVE_KEY));

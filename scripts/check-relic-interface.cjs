@@ -114,6 +114,31 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
    }
    if(Math.min(width,height)>=600){
     for(const stars of [false,true]){
+     await load('board',stars);
+     const legend = '#map-legend-corner .legend-piece-help';
+     const descriptions = ['colony', 'harvester', 'starbase', 'settler', 'explorer', 'fleet', 'excavate'];
+     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${legend}')].map(button=>button.dataset.piece).sort()`), descriptions.sort());
+     const shown = await evaluate(`document.querySelector('${legend}')?.checkVisibility()`);
+     if (shown) {
+      const button = `${legend}[data-piece="excavate"]`;
+      if (touch) await pointer(button, true);
+      else {
+       const point = await evaluate(`(() => { const r=document.querySelector('${button}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}; })()`);
+       await b.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
+      }
+      await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Excavate'");
+      assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /2 Prestige/);
+      if (touch) await pointer('#close-piece-info', true);
+      else {
+       await b.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:width/2, y:8});
+       await wait("!document.querySelector('#piece-popover:popover-open')");
+       await evaluate(`document.querySelector('${legend}[data-piece="starbase"]').focus()`);
+       await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Shipyard'");
+       assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /3 attack and 7 hull/);
+      }
+     } else {
+      assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /Play Excavate with an Archaeologist/);
+     }
      await load('choose-reward',stars);
      await wait('document.querySelector("[data-excavate-relic]:enabled")?.checkVisibility()');
      const buttons='[data-excavate-relic]:enabled';

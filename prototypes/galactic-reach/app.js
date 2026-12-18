@@ -5406,19 +5406,27 @@ function createGalacticReach(options = {}) {
       tip: LEGEND_TOOLTIPS[type].replace(/\{(\w+)\}/g, (_, name) => rules.numbers[name]) }));
   }
 
+  const excavationLegend = () => ({
+    type: 'excavate', label: 'Excavate', cost: EXCAVATION_COST,
+    tip: 'Play Excavate with an Archaeologist on a relic you have located. Choose one face-up relic for your discard pile and gain 2 Prestige. Remove one Archaeologist and trash Excavate.',
+  });
+  const legendIcon = type => type === 'excavate'
+    ? icon('excavate', { className: 'board-glyph legend-icon' }) : BOARD_ICONS[type];
+  const legendName = ({type, label}) => `<button type="button" class="legend-cost-name legend-piece-help" data-piece="${type}" aria-controls="piece-popover" aria-expanded="false">${legendIcon(type)}<b>${label}</b></button>`;
+
   // A unit's or building's information (rules #shared-board), in place of a map key: its symbol,
   // name and owner, its price as the legend prints it, and what it does. An Archaeologist's adds
   // Excavate's price, which it pays at a relic site (rules #excavation). Every symbol in it is as
   // large as a board hex (--piece-symbol). Prices and numbers come from the rules crate, like the
   // legend's (legendPieces).
-  const PIECE_VERBS = { settler: 'Commission', explorer: 'Commission', fleet: 'Commission', colony: 'Colonize', harvester: 'Build', starbase: 'Build' };
+  const PIECE_VERBS = { settler: 'Commission', explorer: 'Commission', fleet: 'Commission', colony: 'Colonize', harvester: 'Build', starbase: 'Build', excavate: 'Excavate' };
   function pieceInfo(type, owner = null, count = 1) {
-    const piece = legendPieces().find(entry => entry.type === type);
+    const piece = type === 'excavate' ? excavationLegend() : legendPieces().find(entry => entry.type === type);
     if (!piece) return null;
     const prices = [[PIECE_VERBS[type], piece.cost], ...(type === 'explorer' ? [['Excavate', EXCAVATION_COST]] : [])];
     return {
       title: count > 1 ? `${count} ${PIECE_PLURALS[type]}` : piece.label,
-      symbol: boardGlyph(type, false),
+      symbol: type === 'excavate' ? legendIcon(type) : boardGlyph(type, false),
       owner: owner === null || !state.players[owner] ? '' : state.players[owner].name,
       color: owner === null || !state.players[owner] ? '' : playerColor(owner),
       prices: prices.map(([word, cost]) => `<div class="piece-price" data-price="${word.toLowerCase()}"><span class="piece-price-word">${word}</span>${costClusters(cost)}</div>`).join(''),
@@ -5516,10 +5524,35 @@ function createGalacticReach(options = {}) {
       if (from) { event.stopPropagation(); event.preventDefault(); if (from.isConnected) from.focus?.(); }
     }, true);
     document.addEventListener('pointerdown', event => {
-      if (!piecePinned || box.contains(event.target) || event.target?.closest?.('.scan-piece[data-piece]')) return;
+      if (!piecePinned || box.contains(event.target) || event.target?.closest?.('.scan-piece[data-piece], .legend-piece-help')) return;
       hidePieceInfo();
     }, true);
-    scan.addEventListener('toggle', () => { if (!scan.matches(':popover-open')) hidePieceInfo(); });
+    scan.addEventListener('toggle', () => { if (!scan.matches(':popover-open') && !piecePinned?.matches?.('.legend-piece-help')) hidePieceInfo(); });
+    const legend = $('#map-legend-corner');
+    const legendButton = event => event.target?.closest?.('.legend-piece-help');
+    legend?.addEventListener('pointerover', event => {
+      const button = legendButton(event);
+      if (button && event.pointerType === 'mouse' && !event.buttons && !piecePinned && !button.contains(event.relatedTarget)) showPieceInfo(button, button, false);
+    });
+    legend?.addEventListener('pointerout', event => {
+      const button = legendButton(event);
+      if (button && !piecePinned && !button.contains(event.relatedTarget)) hidePieceInfo();
+    });
+    legend?.addEventListener('focusin', event => {
+      const button = legendButton(event);
+      if (button?.matches(':focus-visible') && !piecePinned && !box.contains(event.relatedTarget)) showPieceInfo(button, button, false);
+    });
+    legend?.addEventListener('focusout', event => {
+      if (legendButton(event) && !piecePinned) hidePieceInfo();
+    });
+    legend?.addEventListener('click', event => {
+      const button = legendButton(event);
+      if (!button) return;
+      if (piecePinned === button) { hidePieceInfo(); return; }
+      hidePieceInfo();
+      showPieceInfo(button, button, true);
+      if (event.detail === 0) $('#close-piece-info')?.focus?.();
+    });
     globalThis.addEventListener?.('galactic-reach-themechange', hidePieceInfo);
     window.addEventListener('resize', hidePieceInfo);
   }
@@ -5530,13 +5563,13 @@ function createGalacticReach(options = {}) {
     // A short key beside the map, with each piece's price and the Excavate cost, so the board
     // teaches itself without opening the Map key (which keeps the full descriptions).
     const corner = $('#map-legend-corner');
-    const costRow = (icon, label, cost) => `<tr><th scope="row"><span class="legend-cost-name">${icon}<b>${label}</b></span></th>${RESOURCES.map(resource => `<td>${cost?.[resource] || ''}</td>`).join('')}</tr>`;
+    const costRow = piece => `<tr><th scope="row">${legendName(piece)}</th>${RESOURCES.map(resource => `<td>${piece.cost?.[resource] || ''}</td>`).join('')}</tr>`;
     if (corner) corner.innerHTML = `<table class="legend-cost-table" aria-label="Resource costs"><thead><tr><th scope="col">Build</th>${RESOURCES.map(resource => `<th scope="col" aria-label="${RESOURCE_NAMES[resource]}"><span class="legend-res ${resource}">${resourceDot(resource)}<span class="legend-resource-name">${RESOURCE_NAMES[resource]}</span><span class="legend-resource-short" aria-hidden="true">${RESOURCE_NAMES[resource][0]}</span></span></th>`).join('')}</tr></thead><tbody>`
-      + pieces.map(({ type, label, cost }) => costRow(BOARD_ICONS[type], label, cost)).join('')
-      + costRow(icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST)
+      + pieces.map(costRow).join('')
+      + costRow(excavationLegend())
       + `</tbody></table><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Buildings &amp; units</strong>${pieces.map(({ type, label, cost, tip }) =>
-      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-cost">${resourceDots(cost)}</span><span class="symbol-legend-description">${tip}</span></span>`
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Buildings &amp; units</strong>${[...pieces, excavationLegend()].map(({ type, label, cost, tip }) =>
+      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${type === 'excavate' ? legendIcon(type) : boardGlyph(type, false)}${label}</span><span class="symbol-legend-cost">${resourceDots(cost)}</span><span class="symbol-legend-description">${tip}</span></span>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }
 
@@ -5550,25 +5583,26 @@ function createGalacticReach(options = {}) {
     // costs (an upright tablet has no corner key), then the full descriptions.
     const corner = $('#map-legend-corner');
     // One printed resource symbol per unit paid, by the card corners' rule (rules #card-corners).
-    const costRow = (kind, icon, label, cost) => `<div class="legend-cost-row" data-cost-kind="${kind}"><dt class="legend-cost-name">${icon}<b>${label}</b></dt><dd>${costClusters(cost)}</dd></div>`;
+    const costRow = (piece, interactive) => `<div class="legend-cost-row" data-cost-kind="${piece.type}"><dt>${interactive ? legendName(piece) : `<span class="legend-cost-name">${legendIcon(piece.type)}<b>${piece.label}</b></span>`}</dt><dd>${costClusters(piece.cost)}</dd></div>`;
     const piece = Object.fromEntries(pieces.map(entry => [entry.type, entry]));
     const section = (key, title, rows) => `<div class="legend-section" data-legend-section="${key}">${title ? `<strong class="legend-section-title">${title}</strong>` : ''}<dl class="legend-cost-list" aria-label="${title || 'Excavate'}: costs">${rows}</dl></div>`;
-    const rows = types => types.map(type => costRow(type, BOARD_ICONS[type], piece[type].label, piece[type].cost)).join('');
-    // Excavate is one price: its row is its section's heading.
-    const costList = section('buildings', 'Buildings', rows(['colony', 'harvester', 'starbase']))
-      + section('units', 'Units', rows(['settler', 'explorer', 'fleet']))
-      + section('excavate', '', costRow('excavate', icon('excavate', { className: 'board-glyph legend-icon' }), 'Excavate', EXCAVATION_COST));
+    const costList = interactive => {
+      const rows = types => types.map(type => costRow(piece[type], interactive)).join('');
+      return section('buildings', 'Buildings', rows(['colony', 'harvester', 'starbase']))
+        + section('units', 'Units', rows(['settler', 'explorer', 'fleet']))
+        + section('excavate', '', costRow(excavationLegend(), interactive));
+    };
     const resourceKey = `<div class="legend-section legend-resource-key" data-legend-section="resources" role="list" aria-label="Resources">${RESOURCES.map(resource => `<span class="legend-resource ${resource}" role="listitem" style="--resource:var(--${resource})">${resourceDot(resource, '', true)}<span>${RESOURCE_NAMES[resource]}</span></span>`).join('')}</div>`;
     if (corner) {
       const opened = corner.querySelector?.('.legend-disclosure')?.open;
-      corner.innerHTML = resourceKey + costList + `<details class="legend-disclosure"${opened ? ' open' : ''}><summary>Symbol legend</summary><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span></details>`;
+      corner.innerHTML = resourceKey + costList(true) + `<details class="legend-disclosure"${opened ? ' open' : ''}><summary>Symbol legend</summary><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span></details>`;
       corner.querySelector?.('.legend-disclosure')?.addEventListener('toggle', () => {
         stackLeft();
         fitMap();
       });
     }
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList}<strong class="legend-heading">Buildings &amp; units</strong>${pieces.map(({ type, label, tip }) =>
-      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList(false)}<strong class="legend-heading">Buildings &amp; units</strong>${[...pieces, excavationLegend()].map(({ type, label, tip }) =>
+      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${type === 'excavate' ? legendIcon(type) : boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }
 
@@ -7116,13 +7150,21 @@ function createGalacticReach(options = {}) {
 
   function renderOverflow() {}
 
+  let relicRowMarkup = null;
   function renderRelicRow() {
     const row=$('#relic-row');
     const choosing=!replayMode && !state.pendingCombat && state.phase==='operations' && state.activePlayer===ME && state.actionMode==='excavate';
-    row.innerHTML=state.relicRow.map(relic=>{
+    const markup=state.relicRow.map(relic=>{
       const allowed=choosing && excavate(ME,state.selected,state.actionCardId,relic.id,true);
       return `<div>${cardMarkup(relic,'relic-row')}${choosing?`<button class="button button-primary" data-excavate-relic="${relic.id}" ${allowed?'':'disabled'} aria-label="Choose ${esc(ALL_CARDS[relic.key].name)}">Choose</button>`:''}</div>`;
     }).join('') || '<p class="muted">All alien relic cards have been recovered.</p>';
+    // Other players can send updates while you press Choose. Keep the same controls
+    // mounted as long as the displayed rewards and their legality have not changed.
+    if (markup !== relicRowMarkup) {
+      row.innerHTML=markup;
+      relicRowMarkup=markup;
+      $$('[data-excavate-relic]').forEach(button=>button.addEventListener('click',()=>contextExcavate(state.selected,button.dataset.excavateRelic)));
+    }
     const relicDeck=replayMode?state.relicDeckCount:state.relicDeck.length;
     $('#relic-deck-count').textContent=`${relicDeck} in deck`;
     $('#relic-deck-count').dataset.count=relicDeck;
@@ -7130,7 +7172,6 @@ function createGalacticReach(options = {}) {
     $('#cancel-excavate').hidden=!choosing;
     const site=state.planets[state.selected],atSite=site?.special==='relic' && relicKnown(state.clusters[site.cluster],viewSeat) && !site.relicClaimed && getFleet(state.selected,ME)?.explorer;
     $('#relic-row-help').textContent=!choosing?'Browse the shared rewards anytime. Use Excavate with your Archaeologist at a relic site to choose one.':!atSite?'Use Probe to locate a relic, then select its hex containing your Archaeologist. Choose a reward here.':!canAfford(state.players[ME],EXCAVATION_COST)?'You need 1 Energy and 3 Data. Convert cards from your hand on the board; your order stays selected.':'Choose one reward into discard. Pay 1 Energy and 3 Data; consume one Archaeologist, trash Excavate, and gain 2 Prestige.';
-    $$('[data-excavate-relic]').forEach(button=>button.addEventListener('click',()=>contextExcavate(state.selected,button.dataset.excavateRelic)));
   }
 
   // Card feel (card-feel.js) animates what changed between renders, so it sees the table
