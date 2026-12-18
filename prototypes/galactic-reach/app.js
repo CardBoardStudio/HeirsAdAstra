@@ -5540,7 +5540,7 @@ function createGalacticReach(options = {}) {
     });
     legend?.addEventListener('focusin', event => {
       const button = legendButton(event);
-      if (button?.matches(':focus-visible') && !piecePinned) showPieceInfo(button, button, false);
+      if (button?.matches(':focus-visible') && !piecePinned && !box.contains(event.relatedTarget)) showPieceInfo(button, button, false);
     });
     legend?.addEventListener('focusout', event => {
       if (legendButton(event) && !piecePinned) hidePieceInfo();

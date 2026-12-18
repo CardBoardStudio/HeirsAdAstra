@@ -3267,7 +3267,7 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
 :is(#map-legend-corner, #symbol-legend) .legend-cost-row + .legend-cost-row { border-top: 1px solid #d9bd8030; }
 :is(#map-legend-corner, #symbol-legend) .legend-cost-row dd { margin: 0; }
 :is(#map-legend-corner, #symbol-legend) .legend-cost-name { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
-#map-legend-corner .legend-piece-help { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: help; }
+#map-legend-corner .legend-piece-help { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: help; pointer-events: auto; }
 #map-legend-corner .legend-piece-help:is(:hover, :focus-visible) b { text-decoration: underline; }
 :is(#map-legend-corner, #symbol-legend) .legend-cost-name :is(.board-glyph, .legend-icon) { flex: none; width: 1.05em; height: 1.05em; font-size: inherit; text-align: center; }
 :is(#map-legend-corner, #symbol-legend) .legend-cost-name .legend-icon { color: var(--gold); line-height: 1.05em; }
