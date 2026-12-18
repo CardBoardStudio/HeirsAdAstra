@@ -2,6 +2,12 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 40.45 · save-compatible update
+
+<!-- release after 67cd779c762170e20d43f745db1e819f35f427a1 -->
+Save-compatible release: games in progress continue.
+- **Show legend help and keep shared relic choices clickable**: Inspect buildings, units and Excavate from the map legend. In a shared game, unrelated table updates leave the active excavation reward buttons ready to choose. [Legend](rulebook.html#piece-info) · [Excavate](rulebook.html#excavation).
+
 ## 40.45 · Playtest 2026-12-16
 
 <!-- release after 70c7832f8bc0c9f6075c262a93b4b7cd78427b09 -->
