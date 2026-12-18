@@ -29,12 +29,16 @@ fn status(revoked: bool, uses: u32, max_uses: u32, expires: u64, now: u64) -> &'
     }
 }
 
-/// How an account came to this server. A bootstrap link outranks a member
-/// link; `admin-grant` is the host CLI, which leaves no claim behind.
-fn joined(id: &str, admin: bool, roles: &[&str]) -> &'static str {
-    if roles.contains(&"admin") {
+/// How an account came to this server, from the invitations it claimed as
+/// (role, created by an administrator). The host's setup link outranks an
+/// administrator link, which outranks a member link; `admin-grant` is the host
+/// CLI, which leaves no claim behind.
+fn joined(id: &str, admin: bool, claims: &[(&str, bool)]) -> &'static str {
+    if claims.contains(&("admin", false)) {
         "bootstrap"
-    } else if !roles.is_empty() {
+    } else if claims.contains(&("admin", true)) {
+        "admin-invitation"
+    } else if !claims.is_empty() {
         "invitation"
     } else if admin {
         "admin-grant"
@@ -61,9 +65,10 @@ fn overview_json(db: &Connection, invite_only: bool) -> ApiResult<serde_json::Va
     {
         let mut query = db
             .prepare(
-                "SELECT c.invitation_id,c.account_id,a.name,c.claimed,i.label,i.role
+                "SELECT c.invitation_id,c.account_id,a.name,c.claimed,i.label,i.role,i.created_by,b.name
                  FROM invitation_claims c JOIN invitations i ON i.id=c.invitation_id
-                 LEFT JOIN accounts a ON a.id=c.account_id ORDER BY c.claimed,c.rowid",
+                 LEFT JOIN accounts a ON a.id=c.account_id
+                 LEFT JOIN accounts b ON b.id=i.created_by ORDER BY c.claimed,c.rowid",
             )
             .map_err(internal)?;
         let rows = query
@@ -77,15 +82,18 @@ fn overview_json(db: &Connection, invite_only: bool) -> ApiResult<serde_json::Va
                     },
                     r.get::<_, String>(4)?,
                     r.get::<_, String>(5)?,
+                    r.get::<_, Option<String>>(6)?,
+                    r.get::<_, Option<String>>(7)?,
                 ))
             })
             .map_err(internal)?;
         for row in rows {
-            let (claim, label, role) = row.map_err(internal)?;
+            let (claim, label, role, by_id, by_name) = row.map_err(internal)?;
+            let created_by = by_id.map(|id| json!({"id": id, "name": by_name}));
             claims_by_account
                 .entry(claim.account_id.clone())
                 .or_default()
-                .push(json!({"invitation_id":claim.invitation_id,"label":label,"role":role,"claimed":claim.claimed}));
+                .push(json!({"invitation_id":claim.invitation_id,"label":label,"role":role,"created_by":created_by,"claimed":claim.claimed}));
             claims_by_invite
                 .entry(claim.invitation_id.clone())
                 .or_default()
@@ -174,8 +182,11 @@ fn overview_json(db: &Connection, invite_only: bool) -> ApiResult<serde_json::Va
         let (id, name, created, admin, sessions, last_seen, solo, shared, invited) =
             row.map_err(internal)?;
         let claims = claims_by_account.remove(&id).unwrap_or_default();
-        let roles: Vec<&str> = claims.iter().filter_map(|c| c["role"].as_str()).collect();
-        let joined = joined(&id, admin, &roles);
+        let kinds: Vec<(&str, bool)> = claims
+            .iter()
+            .filter_map(|c| Some((c["role"].as_str()?, !c["created_by"].is_null())))
+            .collect();
+        let joined = joined(&id, admin, &kinds);
         let sign_in = sign_in(&id);
         // Mirrors access::standing; on an open host every signed-in account plays.
         let has_access = !invite_only || (sign_in == "nido" && (admin || invited));
@@ -453,6 +464,41 @@ mod tests {
         for secret in secrets {
             assert!(!body.contains(&secret), "overview leaked {secret}");
         }
+    }
+
+    #[tokio::test]
+    async fn overview_shows_who_created_an_administrator_link() {
+        let a = app(false);
+        let setup = invites::bootstrap(&a).unwrap();
+        let (host, _) = register(&a, "Host", &token(&setup)).await;
+        let (_, _, link) = call(
+            &a,
+            "POST",
+            "/api/admin/invites/admin",
+            &host,
+            json!({"label":"Deputy"}),
+        )
+        .await;
+        register(&a, "Dee", &token(&link)).await;
+        let (_, _, o) = call(&a, "GET", "/api/admin/overview", &host, json!({})).await;
+        let dee = account(&o, "Dee");
+        assert_eq!(
+            (dee["joined"].clone(), dee["admin"].clone()),
+            (json!("admin-invitation"), json!(true))
+        );
+        assert_eq!(dee["invitations"][0]["created_by"]["name"], "Host");
+        assert_eq!(account(&o, "Host")["joined"], "bootstrap");
+        assert!(account(&o, "Host")["invitations"][0]["created_by"].is_null());
+        let listed = &o["invitations"][0];
+        assert_eq!(
+            (listed["role"].clone(), listed["created_by"]["name"].clone()),
+            (json!("admin"), json!("Host"))
+        );
+        assert_eq!(
+            o["totals"]["links_created"], 0,
+            "seat totals count member links"
+        );
+        assert_eq!(o["totals"]["admins"], 2);
     }
 
     #[test]

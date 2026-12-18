@@ -44,6 +44,8 @@ Everything else is refused, including the game pages, rulebooks, game APIs, and 
 2. The visitor opens the link (`/#invite/<token>`), chooses **Continue with Nido**, approves the sign-in message in Nido, and returns to the link to **Accept invitation**.
 3. To remove access, revoke the link in **Invitations**.
 
+**Adding an administrator.** Under **Add an administrator** in **Invitations**, an administrator creates an administrator link (`POST /api/admin/invites/admin`). It works for one person, expires after 24 hours, and makes whoever accepts it an administrator. Like a member link, it is shown once and only its hash is stored, and accepting it takes the same steps; the button reads **Become administrator**. Only an administrator can create one: never a development or preview identity, and on an invite-only host never a recovery-key session either. A temporary identity can never accept one. It is listed in **Invitations** as an **Administrator link** and can be revoked there until it is used. Revoking it after it is used does not remove the administrator role. The link also stops working if the administrator who created it is no longer one, and an account that is already an administrator cannot use it up.
+
 **Shared-table links** (`/?game=galactic-reach#lobby/<table>/<invite>`) go through the same steps. A table link seats someone at a table; it does not admit them to the server. A visitor who signs in with only a table link is asked for an invitation. The landing page remembers the table in that browser and returns to it after they accept.
 
 ## Admin dashboard
@@ -51,8 +53,8 @@ Everything else is refused, including the game pages, rulebooks, game APIs, and 
 **Members** in the sidebar (administrators only, `GET /api/admin/overview`) is a read-only view of what the server already stores:
 
 - **Totals:** member links created and still active, people accepted out of seats offered, accounts, administrators and accounts with an active session.
-- **Invitation links:** every link, including the one-time setup link, with its creator, created and expiry dates, uses accepted out of allowed, status (revoked, else used up, else expired, else active) and each account that claimed it with when.
-- **Accounts:** every person's display name, account id (shortened, with a copy button), how they joined (invitation link, administrator setup link, `grant-admin`, direct sign-in on an open host, or a temporary identity), when the account was created, active sessions, last seen, tables they own or sit at, administrator flag, and whether this host currently admits them.
+- **Invitation links:** every link, including administrator links and the one-time setup link, with its creator, created and expiry dates, uses accepted out of allowed, status (revoked, else used up, else expired, else active) and each account that claimed it with when.
+- **Accounts:** every person's display name, account id (shortened, with a copy button), how they joined (invitation link, administrator link with who created it, administrator setup link, `grant-admin`, direct sign-in on an open host, or a temporary identity), when the account was created, active sessions, last seen, tables they own or sit at, administrator flag, and whether this host currently admits them.
 
 Search, filter and sort happen in the browser. Each list shows the newest 1,000 rows. **Last seen** is the last time the server rechecked one of the account's Nido sessions, at most once a minute while it is in use; the server records no sign-in time, so other sign-in methods show only their session count, and an expired session leaves no trace. The response never includes token or key hashes, recovery keys, Nido public keys or signatures. Creating and revoking links stays on **Invitations**; the dashboard adds no new actions.
 
@@ -79,6 +81,8 @@ docker exec drawing-board-dev drawing-board bootstrap-admin
 ```
 
 This prints `https://<origin>/#invite/<token>`. Open it, sign in with Nido, and choose **Set up administrator**. The link works once, expires after 24 hours, and grants administrator access to whoever claims it first. It is printed only to your terminal, never logged by the server, and never listed in **Invitations**. After it is claimed, the token is dead and `bootstrap-admin` refuses to issue another, because an administrator exists. Running it again before anyone claims it revokes the earlier link.
+
+**Later administrators.** Once an administrator exists, they can add others with an [administrator link](#inviting-people) from **Invitations**, without a shell on the host. `grant-admin` still works too.
 
 ## Security on a public origin
 

@@ -318,7 +318,7 @@ function adminView() {
   if (!profile?.is_admin) return head("HOST TOOLS", "Administrator access", "Sign in with the administrator account to manage invitations.");
   const status = i => i.revoked ? "Revoked" : i.expires * 1000 <= Date.now() ? "Expired" : i.uses >= i.max_uses ? "Used" : "Active";
   return head("BRING PEOPLE TO THE TABLE", "Invite your next player.", "Create a link, share it privately, and keep track of the seats you’ve offered.") +
-    `<div class="split"><section class="panel"><h2>Create an invitation</h2><form id="invite-form"><label for="invite-label">Who is it for?</label><input id="invite-label" name="label" maxlength="80" required placeholder="Friday game night"><label for="invite-days">Expires in</label><select id="invite-days" name="days"><option value="1">24 hours</option><option value="7" selected>7 days</option><option value="30">30 days</option></select><label for="invite-uses">Number of people</label><input id="invite-uses" name="max_uses" type="number" min="1" max="20" value="1" required><button class="primary">Create invite link →</button><p class="form-note">Invites create player accounts. They never grant administrator access. Copy the link when it appears; it is shown once.</p></form></section><section class="panel"><h2>Your invitations</h2>${invitations.length ? invitations.map(i => `<article class="invitation-row"><strong>${esc(i.label)}</strong><p>${i.uses}/${i.max_uses} people · ${status(i)}<br>Expires ${new Date(i.expires*1000).toLocaleDateString()} · Created by ${esc(i.created_by)}</p>${status(i)==="Active" ? `<button class="secondary" data-revoke-invite="${esc(i.id)}">Revoke link</button>` : ""}</article>`).join("") : '<p>No invitations yet. Create your first link.</p>'}</section></div>`;
+    `<div class="split"><section class="panel"><h2>Create an invitation</h2><form id="invite-form"><label for="invite-label">Who is it for?</label><input id="invite-label" name="label" maxlength="80" required placeholder="Friday game night"><label for="invite-days">Expires in</label><select id="invite-days" name="days"><option value="1">24 hours</option><option value="7" selected>7 days</option><option value="30">30 days</option></select><label for="invite-uses">Number of people</label><input id="invite-uses" name="max_uses" type="number" min="1" max="20" value="1" required><button class="primary">Create invite link →</button><p class="form-note">These links admit players. They never grant administrator access. Copy the link when it appears; it is shown once.</p></form><hr class="divider"><h2>Add an administrator</h2><form id="admin-invite-form"><label for="admin-invite-label">Who is it for?</label><input id="admin-invite-label" name="label" maxlength="80" required placeholder="Your co-host"><button class="primary">Create administrator link →</button><p class="form-note">Works for one person and expires in 24 hours. Whoever accepts it becomes an administrator who can invite and revoke, so send it only to them. It is shown once.</p></form></section><section class="panel"><h2>Your invitations</h2>${invitations.length ? invitations.map(i => `<article class="invitation-row"><strong>${esc(i.label)}</strong>${i.role === "admin" ? ' <span class="dash-pill admin">Administrator link</span>' : ""}<p>${i.uses}/${i.max_uses} people · ${status(i)}<br>Expires ${new Date(i.expires*1000).toLocaleDateString()} · Created by ${esc(i.created_by)}</p>${status(i)==="Active" ? `<button class="secondary" data-revoke-invite="${esc(i.id)}">Revoke link</button>` : ""}</article>`).join("") : '<p>No invitations yet. Create your first link.</p>'}</section></div>`;
 }
 // Members dashboard (docs/invite-only.md#admin-dashboard): read-only; invitations
 // are still created and revoked on the Invitations page.
@@ -330,10 +330,10 @@ function ago(t) {
   return s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
 }
 const shortId = (id) => { const [kind, rest = ""] = id.split(/:(.*)/s); return rest.length > 14 ? `${kind}:${rest.slice(0, 6)}…${rest.slice(-4)}` : id; };
-const JOINED = {invitation:"Invitation link", "admin-grant":"Admin grant (host CLI)", bootstrap:"Setup link", direct:"Direct sign-in", temporary:"Temporary identity"};
+const JOINED = {invitation:"Invitation link", "admin-invitation":"Administrator link", "admin-grant":"Admin grant (host CLI)", bootstrap:"Setup link", direct:"Direct sign-in", temporary:"Temporary identity"};
 const SIGN_IN = {nido:"Nido wallet", "recovery-key":"Recovery key", preview:"Preview", development:"Development"};
 const LINK_STATUS = {active:"Active", "used-up":"Used up", expired:"Expired", revoked:"Revoked"};
-const PEOPLE_FILTERS = {all:"All accounts", admin:"Administrators", invitation:"Joined by invitation", "admin-grant":"Admin grant", "no-access":"No access", "signed-in":"Signed in now"};
+const PEOPLE_FILTERS = {all:"All accounts", admin:"Administrators", invitation:"Joined by invitation", "admin-invitation":"Administrator link", "admin-grant":"Admin grant", "no-access":"No access", "signed-in":"Signed in now"};
 const PEOPLE_SORTS = {newest:"Newest first", oldest:"Oldest first", name:"Name", seen:"Last seen", tables:"Most tables"};
 const LINK_FILTERS = {all:"All links", active:"Active", "used-up":"Used up", expired:"Expired", revoked:"Revoked"};
 const LINK_SORTS = {newest:"Newest first", oldest:"Oldest first", accepted:"Most accepted", expires:"Expires soonest"};
@@ -343,14 +343,16 @@ function peopleRows() {
   const q = people.q.trim().toLowerCase();
   const rows = overview.accounts.filter(a =>
     has(q, a.name, a.id, ...a.invitations.map(i => i.label)) &&
-    ({all:true, admin:a.admin, invitation:a.joined === "invitation", "admin-grant":a.joined === "admin-grant", "no-access":!a.has_access, "signed-in":a.active_sessions > 0})[people.filter]);
+    ({all:true, admin:a.admin, invitation:a.joined === "invitation", "admin-invitation":a.joined === "admin-invitation", "admin-grant":a.joined === "admin-grant", "no-access":!a.has_access, "signed-in":a.active_sessions > 0})[people.filter]);
   const by = {newest:(x, y) => y.created - x.created, oldest:(x, y) => x.created - y.created, name:(x, y) => x.name.localeCompare(y.name), seen:(x, y) => (y.last_seen ?? 0) - (x.last_seen ?? 0) || y.active_sessions - x.active_sessions, tables:(x, y) => (y.solo_tables + y.shared_tables) - (x.solo_tables + x.shared_tables)}[people.sort];
   rows.sort(by);
   if (!rows.length) return `<tr><td colspan="6" class="dash-empty">No accounts match.</td></tr>`;
   return rows.map(a => {
-    const via = a.invitations[0];
+    // An administrator link names who created it.
+    const via = a.joined === "admin-invitation" ? a.invitations.find(i => i.role === "admin" && i.created_by) : a.invitations[0];
+    const by = via?.created_by && via.role === "admin" ? ` · by ${esc(via.created_by.name ?? shortId(via.created_by.id))}` : "";
     return `<tr><td><div class="dash-who"><strong>${esc(a.name)}</strong><span class="dash-id"><code title="${esc(a.id)}">${esc(shortId(a.id))}</code><button class="dash-copy" type="button" data-copy="${esc(a.id)}" aria-label="Copy account id for ${esc(a.name)}">Copy</button></span></div></td>` +
-      `<td>${esc(JOINED[a.joined] ?? a.joined)}<small>${via ? `${esc(via.label)} · ${stamp(via.claimed)}` : esc(SIGN_IN[a.sign_in] ?? a.sign_in)}</small></td>` +
+      `<td>${esc(JOINED[a.joined] ?? a.joined)}<small>${via ? `${esc(via.label)}${by} · ${stamp(via.claimed)}` : esc(SIGN_IN[a.sign_in] ?? a.sign_in)}</small></td>` +
       `<td>${day(a.created)}<small>${esc(SIGN_IN[a.sign_in] ?? a.sign_in)}</small></td>` +
       `<td>${a.last_seen ? ago(a.last_seen) : a.active_sessions ? "Signed in" : "—"}<small>${a.active_sessions} active session${a.active_sessions === 1 ? "" : "s"}</small></td>` +
       `<td>${a.solo_tables} own<small>${a.shared_tables} shared</small></td>` +
@@ -364,7 +366,7 @@ function linkRows() {
   const by = {newest:(x, y) => y.created - x.created, oldest:(x, y) => x.created - y.created, accepted:(x, y) => y.uses - x.uses, expires:(x, y) => x.expires - y.expires}[links.sort];
   rows.sort(by);
   if (!rows.length) return `<tr><td colspan="5" class="dash-empty">No invitation links match.</td></tr>`;
-  return rows.map(i => `<tr><td><strong>${esc(i.label)}</strong><small>${i.role === "admin" ? "Administrator setup link · host" : `By ${esc(i.created_by?.name ?? "Host")}`}</small></td>` +
+  return rows.map(i => `<tr><td><strong>${esc(i.label)}</strong><small>${i.role === "admin" ? (i.created_by ? `Administrator link · by ${esc(i.created_by.name ?? "Host")}` : "Administrator setup link · host") : `By ${esc(i.created_by?.name ?? "Host")}`}</small></td>` +
     `<td>${day(i.created)}<small>${i.expires * 1000 <= Date.now() ? "Expired" : "Expires"} ${day(i.expires)}</small></td>` +
     `<td><span class="dash-uses">${i.uses}/${i.max_uses}</span><span class="dash-meter" aria-hidden="true"><i style="width:${Math.round(100 * i.uses / Math.max(1, i.max_uses))}%"></i></span></td>` +
     `<td><span class="dash-pill ${i.status}">${LINK_STATUS[i.status] ?? esc(i.status)}</span></td>` +
@@ -426,14 +428,15 @@ function gateView() {
   const intro = head("INVITE ONLY", "This playtest server is invite-only.", "Members sign in with a Nido wallet. An administrator’s invitation link admits a new member.");
   if (!session.user) return intro + `<section class="panel">${offered}<p>Sign in with Nido${invitation ? " to accept this invitation" : ""}. You’ll approve a sign-in message in Nido.</p>${signIn}</section>`;
   if (!session.user.nido) return intro + `<section class="panel"><p>You’re signed in as ${esc(session.user.name)}, which isn’t a Nido account. This server admits Nido accounts only.</p>${signOut}</section>`;
-  if (invitation) return intro + `<section class="panel">${offered}<p>Accept as ${esc(session.user.name)}${invitation.role === "admin" ? " to become the host administrator" : ""}.</p><button class="primary" id="accept-invite">${invitation.role === "admin" ? "Set up administrator" : "Accept invitation"} →</button></section>`;
+  if (invitation) return intro + `<section class="panel">${offered}<p>Accept as ${esc(session.user.name)}${invitation.role === "admin" ? invitation.setup ? " to become the host administrator" : " to become an administrator" : ""}.</p><button class="primary" id="accept-invite">${acceptLabel()} →</button></section>`;
   return intro + `<section class="panel">${offered}<p>You’re signed in with Nido as ${esc(session.user.name)}, but this account has no invitation. Ask an administrator for an invitation link and open it in this browser.${page() === "lobby" ? " You’ll come back to this table after you accept it." : ""}</p>${signOut}</section>`;
 }
+const acceptLabel = () => invitation.role !== "admin" ? "Accept invitation" : invitation.setup ? "Set up administrator" : "Become administrator";
 function inviteView() {
   if (!invitation) return head("YOUR INVITATION", "This link is unavailable.", esc(inviteError || "Ask the host for a new invitation.")) + '<a class="secondary" href="#account">Go to your account</a>';
   const admin = invitation.role === "admin";
-  return head(admin ? "HOST SETUP" : "A SEAT IS WAITING", esc(invitation.label), admin ? "Accept this one-time link to become the host administrator." : "Create a player account or sign in to accept your invitation.") +
-    (profile ? `<section class="panel"><h2>Continue as ${esc(profile.name)}</h2><p>${admin ? "This account will be able to create and revoke invitations." : "Your existing account will stay with you."}</p><button class="primary" id="accept-invite" ${profile.development ? "disabled" : ""}>${admin ? "Set up administrator" : "Accept invitation"} →</button>${profile.development ? '<p class="hint">Sign out and use a persistent account first.</p>' : ""}</section>` :
+  return head(admin ? invitation.setup ? "HOST SETUP" : "ADMINISTRATOR INVITATION" : "A SEAT IS WAITING", esc(invitation.label), admin ? `Accept this one-time link to become ${invitation.setup ? "the host administrator" : "an administrator of this server"}.` : "Create a player account or sign in to accept your invitation.") +
+    (profile ? `<section class="panel"><h2>Continue as ${esc(profile.name)}</h2><p>${admin ? "This account will be able to create and revoke invitations." : "Your existing account will stay with you."}</p><button class="primary" id="accept-invite" ${profile.development ? "disabled" : ""}>${acceptLabel()} →</button>${profile.development ? '<p class="hint">Sign out and use a persistent account first.</p>' : ""}</section>` :
     `<div class="cards"><section class="panel"><h2>Create an account</h2><form id="invite-register-form"><label for="invite-name">Display name</label><input id="invite-name" name="name" maxlength="32" autocomplete="nickname" required><button class="primary">Accept and create account →</button><p class="form-note">You’ll receive a private recovery key. Save it to return to your tables.</p></form>${session.nido_available ? `<hr class="divider"><a class="secondary" href="/api/auth/nido?return_to=${encodeURIComponent('/#invite/'+inviteToken())}">Continue with Nido ↗</a>` : ""}</section><section class="panel"><h2>Already have an account?</h2><form id="login-form"><label for="recovery-key">Private recovery key</label><input id="recovery-key" name="recovery_key" type="password" autocomplete="current-password" required><button class="primary">Sign in →</button></form></section></div>`);
 }
 function showKey(key) {
@@ -518,11 +521,21 @@ function bind() {
     try { await navigator.clipboard.writeText($("#lobby-invite-link").value); $("#copy-lobby-invite").textContent = "Copied"; }
     catch { $("#lobby-invite-link").select(); }
   });
-  onForm("#invite-form", async body => {
-    const result = await api("/api/admin/invites", {...body, days:Number(body.days),max_uses:Number(body.max_uses)});
-    $("#new-invite").value = result.url;
+  const showInvite = (url, admin) => {
+    $("#invite-title").textContent = admin ? "Add an administrator." : "Share a seat at the table.";
+    $("#invite-note").textContent = admin
+      ? "Copy this link now. It is shown once. It makes one person an administrator within 24 hours; until then you can revoke it from Invitations."
+      : "Copy this link now. It is shown once; you can revoke it from Invitations.";
+    $("#new-invite").value = url;
     $("#copy-invite").textContent = "Copy link";
     $("#invite-dialog").showModal();
+  };
+  onForm("#invite-form", async body => {
+    const result = await api("/api/admin/invites", {...body, days:Number(body.days),max_uses:Number(body.max_uses)});
+    showInvite(result.url, false);
+  });
+  onForm("#admin-invite-form", async body => {
+    showInvite((await api("/api/admin/invites/admin", body)).url, true);
   });
   onForm("#invite-register-form", async body => {
     const result = await api("/api/accounts/register", {...body,invite_token:inviteToken()});
