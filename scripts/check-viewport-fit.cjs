@@ -196,11 +196,11 @@ function relicPurchaseState(kind) {
   ];
   return state;
 }
-function parallelBuyState() {
+function parallelBuyState(empty = false) {
   const {adapter,engine,state}=freshEngine(1729,{parallelTurns:true,controllers:['human','human','human','human']});
   const holder=state.players[0];
-  holder.hand=[card('keepersArchive',{id:'relic-purchase-test'})];
-  holder.resources={matter:3,energy:1,biomass:1,data:0};
+  holder.hand=empty?[]:[card('keepersArchive',{id:'relic-purchase-test'})];
+  holder.resources=empty?{matter:0,energy:0,biomass:0,data:0}:{matter:3,energy:1,biomass:1,data:0};
   const candidates=new Set(state.market.keys());
   for(const [key,id] of [['worldEngine','can-discount'],['phaseLance','cannot-discount']]) {
     const index=[...candidates].find(index=>engine.marketTier(state.market[index].key)===engine.marketTier(key));
@@ -277,6 +277,7 @@ const longNames = byTier.flatMap(row => [...row].sort((a, b) => b.name.length - 
 const CASES = [
   ...(source.includes('function startParallelSet()')?[
     { name: 'parallel, choose a turn', save: null, expect:'parallelChoice', guidanceOff:true, devices:'tablet' },
+    { name: 'parallel, unaffordable market', save:parallelBuyState(true), expect:'emptyBuyMarket', guidanceOff:true, devices:'tablet', sizes:['1280x720','1180x820','820x1180'] },
     { name: 'parallel, Keeper opens Buy market', save:parallelBuyState(), click:['[data-order-card="relic-purchase-test"]'], expect:'keeperMarket', guidanceOff:true, devices:'tablet' },
   ]:[]),
   { name: 'operations, cumulative player clocks', save: {...operationsState(['move','construct','move','construct']),turnClock:{elapsedMs:[65000,125000,0,3601000],activeSeat:0,startedAt:Date.now()}}, expect:'turnClocks', devices:true },
@@ -1264,6 +1265,23 @@ async function runCase(browser, origin, testCase, viewport) {
     return [];
   })()`));
   if (testCase.expect === 'parallelChoice') {
+    const picker='#parallel-turn-dialog';
+    const reopen='#reopen-turn-choice';
+    if (testCase.device) {
+      if (!await tap('#close-turn-choice')) problems.push('could not tap Close turn choices');
+    } else {
+      await browser.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+      await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    }
+    if (!await browser.evaluate(`!document.querySelector('${picker}').open && !document.querySelector('${reopen}').hidden`))
+      problems.push('closing the chooser did not let the player inspect the table');
+    if (testCase.device) {
+      if (!await tap(reopen)) problems.push('could not tap Choose your turn');
+    } else {
+      await browser.evaluate(`document.querySelector('${reopen}').click()`);
+    }
+    if (!await browser.evaluate(`document.querySelector('${picker}').open && document.querySelector('#parallel-turn-help').textContent==='Round 1, Turn 1'`))
+      problems.push('reopening the turn picker did not show the current round and turn');
     if (testCase.device) {
       if (!await tap('[data-parallel-choice="0"]')) problems.push('could not tap an Action choice');
     } else {
@@ -1276,6 +1294,13 @@ async function runCase(browser, origin, testCase, viewport) {
       problems.push('the Action choice did not commit');
     }
   }
+  if (testCase.expect === 'emptyBuyMarket') problems.push(...await browser.evaluate(`(() => {
+    const row=document.querySelector('#market-row'), notice=document.querySelector('#market-empty-notice');
+    return !notice.hidden && notice.getBoundingClientRect().width && row.getBoundingClientRect().width &&
+      row.classList.contains('no-affordable-market') && row.querySelector('.game-card') &&
+      getComputedStyle(row).filter.includes('grayscale')
+      ? [] : ['the unaffordable Buy turn must keep its muted market and notice visible'];
+  })()`));
   if (testCase.expect === 'keeperMarket') problems.push(...await browser.evaluate(`(() => {
     const market=document.querySelector('#market-panel'), help=document.querySelector('#keeper-market-help');
     const eligible=market.querySelector('[data-card-id="can-discount"]'), ineligible=market.querySelector('[data-card-id="cannot-discount"]');

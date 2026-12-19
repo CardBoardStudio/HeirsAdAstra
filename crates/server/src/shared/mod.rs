@@ -173,6 +173,20 @@ struct Live {
     turn_clock: TurnClock,
 }
 impl Live {
+    fn advance_clock(&mut self) {
+        let active = self.engine.active_seat();
+        if self.table.parallel_turns {
+            let seats = self
+                .engine
+                .undo_mark()
+                .ok()
+                .and_then(|mark| serde_json::from_value(mark["clockSeats"].clone()).ok());
+            self.turn_clock.advance_seats(active, seats, now_ms());
+        } else {
+            self.turn_clock.advance(active, now_ms());
+        }
+    }
+
     /// Find the seat's Undo window according to the table's pinned rules.
     fn undo_window(&self, seat: usize, is_host: bool) -> Result<UndoWindow, String> {
         if self.table.status == "finished" {
@@ -459,6 +473,7 @@ fn fold(
     }
     if !timing_recorded {
         live.turn_clock = TurnClock::new(live.engine.active_seat(), now_ms());
+        live.advance_clock();
     }
     Ok(live)
 }
@@ -550,7 +565,7 @@ impl Tables {
         let outcome = (|| {
             let live = self.live.get_mut(id).ok_or(Refusal::NotFound)?;
             events.extend(live.take_fresh().map_err(broken)?);
-            live.turn_clock.advance(live.engine.active_seat(), now_ms());
+            live.advance_clock();
             // Keep a reused shuffle's public commitment byte-for-byte intact.
             // Normal timing belongs to the decision; a fresh deal has only shuffles.
             let clock_event = events
@@ -828,9 +843,7 @@ impl Tables {
         })?;
         let mut rolled_back = rolled_back;
         rolled_back.turn_clock = current_clock;
-        rolled_back
-            .turn_clock
-            .advance(rolled_back.engine.active_seat(), now_ms());
+        rolled_back.advance_clock();
         event.public["turnClock"] = json!(rolled_back.turn_clock);
         let head = self
             .log

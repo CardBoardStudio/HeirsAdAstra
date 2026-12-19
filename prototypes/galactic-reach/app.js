@@ -917,7 +917,7 @@ function createGalacticReach(options = {}) {
   function turnTimeMs(id,now=options.clockNow?.()??Date.now()) {
     const clock=state.turnClock;if(!clock)return 0;
     const since=network?clockReceivedAt:clock.startedAt;
-    return (clock.elapsedMs[id]||0)+(!replayMode&&clock.activeSeat===id?Math.max(0,now-since):0);
+    return (clock.elapsedMs[id]||0)+(!replayMode&&(clock.activeSeats??[clock.activeSeat]).includes(id)?Math.max(0,now-since):0);
   }
   function formatTurnTime(ms) {
     const seconds=Math.floor(Math.max(0,ms)/1000),minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
@@ -931,7 +931,7 @@ function createGalacticReach(options = {}) {
     $$('[data-turn-clock]').forEach(node=>{
       const id=Number(node.dataset.turnClock),time=formatTurnTime(turnTimeMs(id));
       node.textContent=time;node.setAttribute('datetime',`PT${Math.floor(turnTimeMs(id)/1000)}S`);node.setAttribute('aria-label',`${state.players[id].name}: ${time} total turn time`);
-      node.classList.toggle('running',!replayMode&&state.turnClock?.activeSeat===id);
+      node.classList.toggle('running',!replayMode&&(state.turnClock?.activeSeats??[state.turnClock?.activeSeat]).includes(id));
     });
   }
   function queueTurnAutomation() {
@@ -2155,7 +2155,7 @@ function createGalacticReach(options = {}) {
     const previous=state.parallelTurns;
     const emptyLanes=previous.round===state.round?previous.emptyLanes:{};
     state.parallelTurns={
-      serial, round:state.round, emptyLanes, foundedOwners:{}, choices:{}, contexts:{}, moves:[], buys:[], waits:{}, nextWait:0, rewards:[],
+      serial, round:state.round, number:previous.round===state.round?(previous.number||1)+1:1, emptyLanes, foundedOwners:{}, choices:{}, contexts:{}, moves:[], buys:[], waits:{}, nextWait:0, rewards:[],
       colonyOwners:Object.fromEntries(Object.values(state.planets).filter(p=>p.hasColony).map(p=>[p.cluster,p.owner]))
     };
     state.phase='choose';
@@ -6121,7 +6121,9 @@ function createGalacticReach(options = {}) {
     }).join('');
     // Each lane starts with its faction's name (the first word; the full name on hover and in the
     // standings table's row header for screen readers).
-    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${turnClockMarkup(id)}</button>`).join('');
+    const progress=state.parallelTurns;
+    const laneLabels={action:'ACT',move:'MOVE',buy:'BUY'};
+    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${progress?.done?.[id]?' turn-done':''}${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${progress?.revealed&&laneLabels[progress.choices[id]]?`<span class="turn-lane">${laneLabels[progress.choices[id]]}</span>`:''}${turnClockMarkup(id)}</button>`).join('');
     // In Willem’s UI the source counts follow the race lanes in the same panel.
     const goal = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span>`, line = `<div class="prestige-line">${ticks}${lanes}</div>`, sources = standingsTable(tag);
     $('#prestige-track').innerHTML = SCORE_ONE_CARD.includes(scoreboardLayout) && !maxUI
@@ -6748,6 +6750,9 @@ function createGalacticReach(options = {}) {
 
   function renderMarket() {
     const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME;
+    const empty=!!state.parallelTurns&&humanBuy&&serverHints.marketAvailable===false;
+    $('#market-empty-notice').hidden=!empty;
+    $('#market-row').classList.toggle('no-affordable-market',empty);
     const me0=state.players[ME], keeper=keeperMarketActive();
     const keeperOffers=new Set(keeper?availableRelicChoices().map(action=>action.purchase):[]);
     $('#keeper-market-help').hidden=!keeper;
@@ -7099,6 +7104,7 @@ function createGalacticReach(options = {}) {
     else if(state.phase==='buy')instruction=humanTurn?'Buy now, upgrade or trash cards, then finish to let remaining factions continue.':otherHuman?`${state.players[state.activePlayer].name} is shopping the market…`:'Computer rival is shopping the market…';
     else instruction='Resolving automatic bookkeeping…';
     const parallel=state.parallelTurns;
+    document.body.classList.toggle('parallel-play',!!parallel);
     if(parallel) {
       const status=parallel.status;
       instruction=status==='action'?'Play non-movement actions, then end your turn.'
@@ -7504,15 +7510,27 @@ function createGalacticReach(options = {}) {
       inPlay: player.inPlay.length, military: player.military?.length||0, producers };
   }
 
+  let dismissedChoiceSet=null;
+  function dismissTurnChoice() {
+    dismissedChoiceSet=state.parallelTurns.serial;
+    $('#parallel-turn-dialog').close();
+    renderParallelChoice();
+    $('#reopen-turn-choice').focus();
+  }
+
   function renderParallelChoice() {
     const dialog=$('#parallel-turn-dialog');
     if(!dialog)return;
     const commands=!replayMode&&!network?.initial?.watching
       ?(serverHints.parallel||[]).filter(action=>action.type!=='end_turn'):[];
-    if(!commands.length){if(dialog.open)dialog.close();return;}
-    const choosing=commands[0].type==='choose_turn';
+    const choosing=commands[0]?.type==='choose_turn';
+    const deferred=choosing&&dismissedChoiceSet===state.parallelTurns?.serial;
+    $('#reopen-turn-choice').hidden=!deferred;
+    if(!commands.length||deferred){if(dialog.open)dialog.close();return;}
+    $('#close-turn-choice').hidden=!choosing;
     dialog.classList.toggle('turn-picker',choosing);
     $('#parallel-turn-help').hidden=!choosing;
+    if(choosing)$('#parallel-turn-help').textContent=`Round ${state.round}, Turn ${state.parallelTurns.number||1}`;
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
     const labels={action:'Action',move:'Move',buy:'End Round & Buy'};
     const choices=$('#parallel-turn-choices');
@@ -8652,7 +8670,12 @@ function createGalacticReach(options = {}) {
     $('#export-game-report').addEventListener('click',()=>downloadGameReport());
     $('#close-prestige').addEventListener('click',()=>$('#prestige-dialog').close());
     $('#undo-turn-button').addEventListener('click',()=>undoLastTurn());
-    $('#parallel-turn-dialog')?.addEventListener('cancel',event=>event.preventDefault());
+    $('#parallel-turn-dialog')?.addEventListener('cancel',event=>{
+      event.preventDefault();
+      if(state.parallelTurns?.status==='choose')dismissTurnChoice();
+    });
+    $('#close-turn-choice').addEventListener('click',dismissTurnChoice);
+    $('#reopen-turn-choice').addEventListener('click',()=>{dismissedChoiceSet=null;renderParallelChoice();});
     $('#rules-button').addEventListener('click',()=>{
       if(state.parallelTurns) {
         $('#quick-turn-rule').textContent='Secretly choose Action, Move, or End Round & Buy. Reveal together. Play Action turns in parallel and take Move and Buy turns in separate ordered queues.';
@@ -9051,7 +9074,7 @@ function createGalacticReach(options = {}) {
   }
 
   function makeLocalParallelTable(saved) {
-    let authority, seed, initial, checkpoint, checkpointSeed, serial, seq=0, timer, events=[];
+    let authority, seed, initial, checkpoint, checkpointSeed, serial, seq=0, timer, events=[], turnClock;
     const create = resume => createGalacticReach({
       headless:true, parallelTurns:true, browserPolicy:true, controllers:['human','ai','ai','ai'],
       lineup:newGameSettings.lineup, homeOrder:newGameSettings.homeOrder,
@@ -9066,13 +9089,23 @@ function createGalacticReach(options = {}) {
         checkpointSeed=seed;
       }
     }
+    function sampleClock() {
+      const now=options.clockNow?.()??Date.now();
+      turnClock??={elapsedMs:[0,0,0,0],activeSeats:[],startedAt:now};
+      const at=Math.max(now,turnClock.startedAt);
+      for(const id of turnClock.activeSeats||[])turnClock.elapsedMs[id]+=at-turnClock.startedAt;
+      turnClock.startedAt=at;
+      turnClock.activeSeats=authority.undoMark().clockSeats;
+    }
     function view() {
-      return {seq,state:authority.privateState(0),hints:authority.hints(0),
+      sampleClock();
+      return {seq,state:{...authority.privateState(0),turnClock:clone(turnClock)},hints:authority.hints(0),
         undo:{host:true,available:authority.snapshotState().state.winner===null&&events.some(event=>event.serial===serial)}};
     }
     function persist() {
       const snapshot=authority.snapshotState();
-      const saved={...snapshot.state,...(CHANNEL?{devRules:RULES_ID}:{}),parallelLocal:{
+      sampleClock();
+      const saved={...snapshot.state,turnClock,...(CHANNEL?{devRules:RULES_ID}:{}),parallelLocal:{
         turnSerial:snapshot.turnSerial,cardSerial:snapshot.cardSerial,seed,initial,checkpoint,checkpointSeed,events
       }};
       const turnHistory={pending:null,undo:null};
@@ -9105,7 +9138,7 @@ function createGalacticReach(options = {}) {
     }
     function fresh() {
       seed=Math.floor(random()*2**32);
-      checkpoint=null;serial=null;events=[];
+      checkpoint=null;serial=null;events=[];turnClock=null;
       newGameSettings.homeOrder ||= rollHomeOrder();
       newGameSettings.lineup ||= rollLineup();
       authority=create();
@@ -9116,6 +9149,8 @@ function createGalacticReach(options = {}) {
       const {parallelLocal:runtime,...position}=saved;
       if(position.devRules&&position.devRules!==RULES_ID)throw new Error('This save belongs to another playtest.');
       ({seed,initial,checkpoint,checkpointSeed,events}=runtime);
+      turnClock=position.turnClock;
+      if(turnClock)turnClock.startedAt=options.clockNow?.()??Date.now();
       authority=create({state:position,turnSerial:runtime.turnSerial,cardSerial:runtime.cardSerial});
       serial=position.parallelTurns.serial;
       rememberSet();

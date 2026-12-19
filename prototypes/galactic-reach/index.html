@@ -363,7 +363,7 @@
             <div class="basic-market" id="basic-market"></div>
             <div class="market-cards">
               <div class="market-tier-labels"></div>
-              <div class="card-row market-row" id="market-row"></div>
+              <div class="card-row market-row" id="market-row"></div><p id="market-empty-notice" role="status" hidden>Nothing available to buy</p>
             </div>
           </div>
           <div class="tab-panel" id="relics-panel" data-panel="relics" role="tabpanel" aria-labelledby="relics-tab" tabindex="0" hidden>
@@ -375,7 +375,9 @@
         </div>
       </section>
     </section>
-  <dialog id="parallel-turn-dialog" aria-labelledby="parallel-turn-title" style="--turn-choice-image: url('card-art/turn-choice-art.jpg')">
+  <button type="button" class="button" id="reopen-turn-choice" aria-haspopup="dialog" aria-controls="parallel-turn-dialog" hidden>Choose your turn</button>
+  <dialog id="parallel-turn-dialog" aria-labelledby="parallel-turn-title" aria-describedby="parallel-turn-help" style="--turn-choice-image: url('card-art/turn-choice-art.jpg')">
+    <button type="button" class="button button-ghost" id="close-turn-choice" aria-label="Close turn choices" hidden>×</button>
     <h2 id="parallel-turn-title">Choose your turn</h2>
     <p id="parallel-turn-help" hidden>Choices are revealed together.</p>
     <div id="parallel-turn-choices" class="dialog-actions"></div>
