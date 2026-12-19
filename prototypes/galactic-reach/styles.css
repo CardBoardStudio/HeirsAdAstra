@@ -5207,7 +5207,7 @@ body:not(.background-stars) .hex.probe-reveal::before {
 .turn-choice-tile > span:last-child { padding-inline: 5px; }
 .turn-choice-art {
   align-self: stretch;
-  background-image: url("card-art/turn-choice-art.jpg");
+  background-image: var(--turn-choice-image);
   background-size: 472% 320%;
   background-position: var(--tile-art-x) 51%;
 }
