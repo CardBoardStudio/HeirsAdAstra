@@ -37,6 +37,9 @@ pub struct Table {
     /// Paired games require manual Pass and Finish Buy in the browser.
     #[serde(default)]
     pub committed_only: bool,
+    /// Experiment tables retain their dealt scheduling model across reloads.
+    #[serde(default)]
+    pub parallel_turns: bool,
 }
 
 /// What happened, in log order:
@@ -67,6 +70,9 @@ pub struct Event {
 pub trait TableLog: Send + Sync {
     fn create(&self, table: &Table) -> Result<(), String>;
     fn table(&self, id: &str) -> Result<Option<Table>, String>;
+    fn host(&self, _id: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
     /// Tables where `account` holds a seat, newest first.
     fn tables_for(&self, account: &str) -> Result<Vec<Table>, String>;
     /// Appends `events` after `head` (the caller's last seen sequence number) in
@@ -128,6 +134,15 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
             "ALTER TABLE gr_shared_tables ADD COLUMN committed_only INTEGER NOT NULL DEFAULT 0;",
         )?;
     }
+    let has_parallel_turns = db
+        .prepare("PRAGMA table_info(gr_shared_tables)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .any(|column| column.as_deref() == Ok("parallel_turns"));
+    if !has_parallel_turns {
+        db.execute_batch(
+            "ALTER TABLE gr_shared_tables ADD COLUMN parallel_turns INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
     Ok(())
 }
 
@@ -156,7 +171,7 @@ fn seats(db: &Connection, id: &str) -> Result<Vec<Seat>, String> {
 fn load(db: &Connection, id: &str) -> Result<Option<Table>, String> {
     let row = db
         .query_row(
-            "SELECT name,rules,authority,status,victory_target,committed_only FROM gr_shared_tables WHERE id=?",
+            "SELECT name,rules,authority,status,victory_target,committed_only,parallel_turns FROM gr_shared_tables WHERE id=?",
             [id],
             |r| {
                 Ok((
@@ -166,12 +181,15 @@ fn load(db: &Connection, id: &str) -> Result<Option<Table>, String> {
                     r.get::<_, String>(3)?,
                     r.get::<_, u32>(4)?,
                     r.get::<_, bool>(5)?,
+                    r.get::<_, bool>(6)?,
                 ))
             },
         )
         .optional()
         .map_err(sql)?;
-    let Some((name, rules, authority, status, victory_target, committed_only)) = row else {
+    let Some((name, rules, authority, status, victory_target, committed_only, parallel_turns)) =
+        row
+    else {
         return Ok(None);
     };
     Ok(Some(Table {
@@ -183,6 +201,7 @@ fn load(db: &Connection, id: &str) -> Result<Option<Table>, String> {
         seats: seats(db, id)?,
         victory_target,
         committed_only,
+        parallel_turns,
     }))
 }
 /// Domain-separated chain: each event commits to its predecessor. Checked
@@ -206,8 +225,8 @@ impl TableLog for SqliteTableLog {
         let tx = db.transaction().map_err(sql)?;
         let now = crate::now();
         tx.execute(
-            "INSERT INTO gr_shared_tables(id,name,rules,authority,status,created,updated,victory_target,committed_only) VALUES(?,?,?,?,?,?,?,?,?)",
-            params![table.id, table.name, table.rules, table.authority, table.status, now, now, table.victory_target, table.committed_only],
+            "INSERT INTO gr_shared_tables(id,name,rules,authority,status,created,updated,victory_target,committed_only,parallel_turns) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            params![table.id, table.name, table.rules, table.authority, table.status, now, now, table.victory_target, table.committed_only, table.parallel_turns],
         )
         .map_err(sql)?;
         for seat in &table.seats {
@@ -222,6 +241,14 @@ impl TableLog for SqliteTableLog {
     fn table(&self, id: &str) -> Result<Option<Table>, String> {
         let db = self.0.0.lock().map_err(sql)?;
         load(&db, id)
+    }
+    fn host(&self, id: &str) -> Result<Option<String>, String> {
+        let db = self.0.0.lock().map_err(sql)?;
+        db.query_row("SELECT owner_id FROM solo_tables WHERE id=?", [id], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(sql)
     }
     fn tables_for(&self, account: &str) -> Result<Vec<Table>, String> {
         let db = self.0.0.lock().map_err(sql)?;

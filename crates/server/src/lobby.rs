@@ -432,6 +432,7 @@ pub async fn start(
                 seats,
                 victory_target: lobby.victory_target,
                 committed_only: false,
+                parallel_turns: true,
             })
             .await?;
     }

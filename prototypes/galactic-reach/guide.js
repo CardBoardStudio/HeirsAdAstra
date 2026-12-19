@@ -70,7 +70,11 @@
       for (const card of player.hand) {
         const def = port.cards[card.key];
         if (!def?.order || def.reaction || def.buyEffect) continue;
-        if (def.order === 'special') { playable.push({ card, def, targets: [], kind: 'special' }); continue; }
+        if (def.order === 'special') {
+          const movement=['compass','horizon','gravity'].includes(def.relicAbility);
+          if(state.parallelTurns&&(def.relicAbility==='keepers'||def.relicAbility==='hourglass'
+            ||movement!==(state.parallelTurns.status==='move')))continue;
+          playable.push({ card, def, targets: [], kind: 'special' }); continue; }
         const targets = coords.filter(coord => port.ordersAt(coord, card.id).length);
         if (targets.length) playable.push({ card, def, targets, kind: port.ordersAt(targets[0], card.id)[0].type });
       }
@@ -94,7 +98,7 @@
   const anyHand = c => c.player.hand.find(card => port.cards[card.key].order === 'colonize');
   const EXPLAINERS = [
     { id: 'welcome', when: c => c.ops && c.state.round === 1 && c.state.turnStage === 'prep', title: 'Welcome, commander', rule: 'start',
-      text: () => `Race to ${port.victoryTarget()}★. Each turn, play one card's order or pass.`,
+      text: c => `Race to ${port.victoryTarget()}★. ${c.state.parallelTurns?'Choose Action, Move, or End Round & Buy before each set of turns.':"Each turn, play one card’s order or pass."}`,
       anchor: () => firstShown('[data-score-player="0"]'), show: () => ({ callouts: [{ el: firstShown('[data-score-player="0"]'), label: 'You: 3★ from your Colony', side: 'right' }] }),
       buttons: [{ action: 'learn', label: walkthroughInProgress() ? "Resume Max's tutorial" : "Max's tutorial", primary: true }] },
     { id: 'hand-lifetime', when: c => c.ops && prefs.seen.welcome, title: 'This round’s hand', rule: 'cleanup-draw',
@@ -251,6 +255,7 @@
       }
       const first = convertFirst(c);
       if (first) return first;
+      if(c.state.parallelTurns)return { title:'Nothing left to play',text:'End this turn, then choose again with the table.',anchor:turnButton() };
       return { title: 'Nothing left to play', text: 'No order can be used now: choose Pass & buy.', anchor: turnButton(), show: { callouts: [{ el: turnButton(), label: 'Ends your turns this round', side: 'left' }] } };
     }
     if (c.buy) {

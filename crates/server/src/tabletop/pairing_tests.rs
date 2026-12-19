@@ -265,7 +265,7 @@ async fn guest_approval_scopes_private_hands_and_reconnects_without_accounts() {
     assert_eq!(view(&app, &id, &renewed).await.2["seat"], guest["seat"]);
     let host_view = view(&app, &id, &host_phone).await.2;
     let seat = host_view["seat"].as_u64().unwrap() as usize;
-    let action = json!({"seq":host_view["seq"],"actions":[{"type":"resource","card":host_view["state"]["players"][seat]["hand"][0]["id"]}]});
+    let action = json!({"seq":host_view["seq"],"actions":[{"type":"choose_turn","lane":"action"}]});
     let accepted = scoped(&app, &id, "act", &host_phone, action.clone()).await;
     assert_eq!(accepted.0, StatusCode::OK, "{}", accepted.2);
     let head = accepted.2["view"]["seq"].clone();
@@ -281,7 +281,7 @@ async fn guest_approval_scopes_private_hands_and_reconnects_without_accounts() {
     assert_eq!(
         undone.2["view"]["state"]["players"][seat]["hand"],
         host_view["state"]["players"][seat]["hand"],
-        "Undo restores the converted card to the paired player's hand"
+        "Undo restores the paired player's hand at the secret choice"
     );
     let stale = scoped(&app, &id, "undo", &host_phone, json!({"seq":head})).await;
     assert_eq!(stale.0, StatusCode::CONFLICT, "{}", stale.2);
@@ -620,14 +620,12 @@ async fn optional_board_waits_without_taking_a_seat_and_keeps_player_cookies() {
         StatusCode::OK
     );
     assert_eq!(board_view(both.clone()).await.0, StatusCode::UNAUTHORIZED);
-    let seat = before["seat"].as_u64().unwrap() as usize;
-    let card = &before["state"]["players"][seat]["hand"][0]["id"];
     let result = scoped(
         &app,
         &id,
         "act",
         &both,
-        json!({"seq":before["seq"],"actions":[{"type":"resource","card":card}]}),
+        json!({"seq":before["seq"],"actions":[{"type":"choose_turn","lane":"action"}]}),
     )
     .await;
     assert_eq!(

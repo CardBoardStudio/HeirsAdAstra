@@ -8,7 +8,7 @@ function game(resume){
  let e,seed=73,calls=0;const f=c.createGalacticAdapter;c.createGalacticAdapter=x=>{e=x;return f(x);};
  const a=c.createGalacticReach({headless:true,resume,random:()=>{calls++;return ((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);}}),s=e.state,p=s.players[0];
  if(!resume){s.phase='operations';s.activePlayer=0;s.players.forEach(p=>{p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];p.resources={matter:20,energy:20,biomass:20,data:20};p.resourceLimits={matter:40,energy:40,biomass:40,data:40};});}
- return {e,a,s,p,calls:()=>calls};
+ return {e,a,s,p,experimentRelics:c.createGalacticReach({catalog:true}).RELIC_CARDS,calls:()=>calls};
 }
 const eligible=[{id:'move-I',key:'move',starter:true},{id:'construct-I',key:'construct',starter:true,level:1}];
 const forbidden=[
@@ -30,8 +30,8 @@ const forbidden=[
  for(const card of [...g.s.market,...Object.values(g.s.marketDecks).flat(),...g.s.relicRow,...g.s.relicDeck])assert(!removed.includes(card.key));
  assert.equal(g.s.market.length+Object.values(g.s.marketDecks).flat().length,58);assert.equal(g.s.relicRow.length+g.s.relicDeck.length,16);
  const book=fs.readFileSync(path.join(root,'prototypes/galactic-reach/rulebook.html'),'utf8');
- for(const key of removed)assert(!book.includes(`data-card="${key}"`));
-  for(const [key,d] of Object.entries({...g.e.MARKET_CARDS,...g.e.RELIC_CARDS})){
+ for(const key of [...removed,'hourglassOfTwoSuns'])assert(!book.includes(`data-card="${key}"`));
+  for(const [key,d] of Object.entries({...g.e.MARKET_CARDS,...g.experimentRelics})){
    const row=book.match(new RegExp(`<tr data-card="${key}">[\\s\\S]*?</tr>`));assert(row,key);
    assert.equal((row[0].match(/<(?:td|th)(?:\s|>)/g)||[]).length,d.kind==='Alien Relic'?3:d.military?5:6,`${key}: reference table columns match`);
   }

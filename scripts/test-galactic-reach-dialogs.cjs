@@ -2155,6 +2155,28 @@ test('paired and ordinary tables automatically pass and finish Buy once per auth
  assert.deepEqual(ordinary,[[{type:'pass'}]],'ordinary shared tables retain automatic Pass');
 });
 
+test('Parallel solo choices stay private and host Undo restores the set across reload',()=>{
+ const storage=createStorage(), options={parallelTurns:true,storage};
+ const game=boot(storage,1729,undefined,options);
+ assert(game.dialog('parallel-turn').open);
+ const before=game.saved().parallelLocal.checkpoint.state;
+ const select=game.dom.lastQuery('[data-parallel-choice]');
+ assert.equal(select.length,3);
+ select[0].click();
+ game.settle();
+ const played=game.saved();
+ assert.equal(played.parallelTurns.serial,before.parallelTurns.serial);
+ assert.equal(played.parallelTurns.choices[0],'action');
+ assert(!game.dialog('parallel-turn').open);
+ const resumed=boot(storage,1729,undefined,options);
+ resumed.click('undo-turn-button');
+ assert(resumed.dialog('parallel-turn').open);
+ const after=resumed.saved();
+ assert.equal(after.round,before.round);
+ assert.deepEqual(after.players[0].resources,before.players[0].resources);
+ assert.equal(after.parallelTurns.choices[0],undefined);
+});
+
 for (const { name, body } of tests) {
   try {
     body();
