@@ -125,9 +125,10 @@ async function sized(browser, label, sizes) {
     await wait(board, "document.querySelector('#status')?.textContent.includes('revoked')");
     await device(host, 'game');
     await wait(host, "document.querySelector('.app-shell') && !document.querySelector('.app-shell').inert");
-    await wait(host, `fetch('${scoped('seat')}').then(r=>r.json()).then(v=>v.seats[v.active]?.human)`);
+    await wait(host, `fetch('${scoped('seat')}').then(r=>r.json()).then(v=>v.hints?.parallel?.some(a=>a.type==='choose_turn'))`);
     const view = await request(host, scoped('seat'));
-    const result = await request(host, scoped('act'), {seq:view.seq, actions:[{type:'resource',card:view.state.players[view.seat].hand[0].id}]});
+    const choice = view.hints.parallel.find(action => action.type === 'choose_turn' && action.lane === 'action');
+    const result = await request(host, scoped('act'), {seq:view.seq, actions:[choice]});
     assert(result.view.seq > view.seq, 'play continues after public displays are revoked');
     await host.send('Page.reload');
     await wait(host, "document.querySelector('.app-shell') && !document.querySelector('.app-shell').inert");
