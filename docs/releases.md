@@ -2,6 +2,17 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 42.47 · Playtest 2026-12-19
+
+<!-- release after db508ea41cd02d0852bc5c85dd429e92a2cc75d5 -->
+Rules-changing release: start a new game. Unfinished 41.46 games and tables keep the archived 41.46 Playtest 2026-12-19 engine.
+- **Align the supply controls and match the turn pulse**: Market and Relics sit above the resource tracker. Guidance sits in the upper-right corner, and the minimized chooser pulses with your hand. [Parallel turns](rulebook.html#parallel-turns-experiment).
+- **Make the minimized turn chooser easier to find**: The Choose your turn button is larger and sits in open space beside the board. [Parallel turns](rulebook.html#parallel-turns-experiment).
+- **Play parallel Action, Move and Buy turns** (rules change): Choose your turn in secret, then play in parallel. The experiment changes landing and excavation timing, gives the host whole-set Undo, and revises Keepers’ Archive, Hourglass of Two Suns and when new military cards can fight. [Round and timing rules](rulebook.html#parallel-turns-experiment).
+- **Make parallel turns easier to follow**: Inspect the table before committing to a turn, watch each player’s clock and turn status, and see why the market has no available purchase. [Parallel turns](rulebook.html#parallel-turns-experiment).
+- **Make the minimized turn chooser easier to spot**: The minimized Choose your turn button sits higher and a little farther left. It pulses gently when your motion preferences allow it. [Parallel turns](rulebook.html#parallel-turns-experiment).
+- **Illustrate the turn chooser**: The secret turn chooser now uses three illustrated portrait buttons. Hosts can find Undo Turn in the game menu. [Parallel turn timing](rulebook.html#parallel-turns-experiment).
+
 ## 41.46 · Playtest 2026-12-19
 
 <!-- release after 7b2dfb6052f45dc6bddd415cb33cb37c06a2d204 -->

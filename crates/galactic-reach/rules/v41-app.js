@@ -1,0 +1,8732 @@
+// Browser UI and authoritative adapter share these exact rules.
+'use strict';
+function createGalacticReach(options = {}) {
+  // Catalog mode (card gallery) never touches the DOM, timers or storage.
+  const headless = options.headless === true || options.catalog === true;
+  // Replay viewer: the live table's renderers over recorded observer states. No rules run.
+  const replayMode = options.replay === true;
+  // Presentation only: card stock, motion, the inspect view and drag-to-play (card-feel.js).
+  const cardFeel = headless || replayMode ? null : globalThis.galacticReachCardFeel || null;
+  // Presentation only: on-table guidance and the Learn to play coach marks (guide.js).
+  const guide = headless || replayMode ? null : globalThis.galacticReachGuide || null;
+  const developmentMode = !headless && !replayMode &&
+    (/^(localhost|127\.0\.0\.1)$/.test(globalThis.location?.hostname || '') || /^drawing-board-pr-\d+(?:-[a-z0-9]+)?\.onrender\.com$/.test(globalThis.location?.hostname || '')) &&
+    new URLSearchParams(globalThis.location?.search || '').get('dev')==='1';
+  let revealEntireMap = false;
+  let storage = options.storage;
+  if (!headless && !storage) {
+    try { storage = globalThis.localStorage; } catch (_) {}
+  }
+  const clearTimeout = headless ? () => {} : globalThis.clearTimeout.bind(globalThis);
+
+  const SAVE_FORMAT_VERSION = 41;
+  const RULES_REVISION = 46;
+  // A dev build of main names its own rules in channel.js (docs/release.md#dev-channel).
+  // Its saves get their own keys and are stamped with those rules, so a later dev
+  // revision never reads them. Headless engines and released pages have no channel.
+  const CHANNEL = !headless && globalThis.galacticReachChannel?.channel === 'dev' ? globalThis.galacticReachChannel : null;
+  const BASE_RULES_ID = `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`;
+  const RULES_ID = CHANNEL?.rules || BASE_RULES_ID;
+  const KEY_SUFFIX = CHANNEL ? `-${RULES_ID.split('/').pop()}` : '';
+  // The Learn to play walkthrough (tutorial.js) keeps its game under its own keys, so starting,
+  // replaying or leaving a lesson never touches the guest save (docs/rules/tutorial.md).
+  const TUTORIAL = !headless && !replayMode && options.tutorial === true;
+  if (TUTORIAL && options.tutorialRules !== BASE_RULES_ID) {
+    const required = options.tutorialRules?.split('/').pop();
+    const message = `This tutorial needs ${required ? `Heirs Ad Astra ${required}` : 'a different version of Heirs Ad Astra'}. This table uses ${SAVE_FORMAT_VERSION}.${RULES_REVISION}. Return home to open the current game.`;
+    globalThis.galacticReachLoading?.fail(message);
+    throw new Error(message);
+  }
+  const random = TUTORIAL ? options.tutorialRandom.next : options.random || Math.random;
+  const KEY_BASE = TUTORIAL ? 'galactic-reach-tutorial' : 'galactic-reach';
+  const SAVE_KEY = `${KEY_BASE}-save-v${SAVE_FORMAT_VERSION}${KEY_SUFFIX}`;
+  const TURN_HISTORY_KEY = `${KEY_BASE}-turn-history-v${SAVE_FORMAT_VERSION}${KEY_SUFFIX}`;
+  const HISTORY_KEY = `${KEY_BASE}-history-v${SAVE_FORMAT_VERSION}${KEY_SUFFIX}`;
+  // table.js seeds a server save under exactly these keys (createGalacticReach.storageKeys).
+  if (options.storageKeys === true) return {save:SAVE_KEY,turnHistory:TURN_HISTORY_KEY,history:HISTORY_KEY};
+  if (CHANNEL && typeof document !== 'undefined') document.querySelectorAll('.rules-badge').forEach(badge => { badge.textContent = CHANNEL.label; });
+  const COLONY_LIFE_COST = 3;
+  // The most any resource's limit may reach (rulebook #storage-pile).
+  const MAX_RESOURCE_LIMIT = 16;
+  const MAX_FLEETS_PER_GROUP = 5;
+  const RESOURCES = ['matter', 'energy', 'biomass', 'data'];
+  const RESOURCE_NAMES = { matter: 'Matter', energy: 'Energy', biomass: 'Life', data: 'Data' };
+  // Every symbol is one of the twenty in icons.js, the set's one source. Symbols drawn under 24 px
+  // use its small rendering (solid joins, fuller stars); larger ones its ghost lines. A headless
+  // engine (the server, the test harness) has no icon set and draws none.
+  const ICON_SET = globalThis.heirsIcons || null;
+  // icons.js carries both interfaces' symbols, including static slots and text glyphs.
+  const icon = (name, options = {}) => ICON_SET?.svg(name, { small: true, ...options }) || '';
+  const RESOURCE_DETAILS = {
+    matter: { purpose: 'Build ships and structures', icon: icon('matter') },
+    energy: { purpose: 'Fund fleets and card purchases', icon: icon('energy') },
+    biomass: { purpose: 'Found colonies and sustain growth', icon: icon('life') },
+    data: { purpose: 'Research, buy, and upgrade cards', icon: icon('data') }
+  };
+  // A card's corner tab sizes its symbols (rules #card-corners), so they carry both renderings.
+  const CORNER_RESOURCE_ICONS = { matter: icon('matter', { small: 'auto' }), energy: icon('energy', { small: 'auto' }), biomass: icon('life', { small: 'auto' }), data: icon('data', { small: 'auto' }) };
+  const PLAYER_COLORS = ['#55d9f4', '#ff9f6e', '#a58cff', '#f2cf66'];
+  const PLAYER_NAMES = ['You', 'Ember Directorate', 'Violet Assembly', 'Helios Compact'];
+  const STRATEGY_NAMES = { military: 'Military', militaryFocused: 'Military Focused', economy: 'Economy', expansion: 'Expansion', maxbot: 'MaxBot' };
+  const DEFAULT_BOT_PROFILES = ['militaryFocused', 'economy', 'expansion'];
+  function validBotProfiles(profiles) {
+    return Array.isArray(profiles) && profiles.length===3 && profiles.every(profile=>Object.hasOwn(STRATEGY_NAMES,profile));
+  }
+  function configuredBotProfiles() {
+    if(validBotProfiles(newGameSettings.botProfiles))return newGameSettings.botProfiles;
+    if(validBotProfiles(options.botProfiles))return options.botProfiles;
+    // Keep explicit legacy setup options usable; saved games retain their actual profiles.
+    return [(newGameSettings.militaryFocused??options.militaryFocused??true)?'militaryFocused':'military',
+      (newGameSettings.maxbot??options.maxbot)?'maxbot':'economy','expansion'];
+  }
+  // Rules #setup: in a solo game the three rival factions are dealt to seats 1-3 at random.
+  // Home order maps these logical seats to physical homes. A lineup lists the
+  // rival (1-3, by its default seat) in seats 1, 2 and 3; headless games keep [1,2,3].
+  const DEFAULT_LINEUP = [1, 2, 3];
+  function validLineup(lineup) {
+    return Array.isArray(lineup) && lineup.length === 3 && [1,2,3].every(n => lineup.includes(n));
+  }
+  function rollLineup() {
+    const lineup = [...DEFAULT_LINEUP];
+    for (let i = lineup.length - 1; i > 0; i -= 1) { const j = Math.floor(random() * (i + 1)); [lineup[i], lineup[j]] = [lineup[j], lineup[i]]; }
+    return lineup;
+  }
+  const DEFAULT_HOME_ORDER = [0,1,2,3];
+  function validHomeOrder(order) {
+    return Array.isArray(order) && order.length===4 && DEFAULT_HOME_ORDER.every(n=>order.includes(n));
+  }
+  function rollHomeOrder() {
+    const order=[...DEFAULT_HOME_ORDER];
+    for(let i=order.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+    return order;
+  }
+  function neighborSeat(homeOrder=DEFAULT_HOME_ORDER) {
+    return homeOrder.indexOf(homeOrder[0]^1);
+  }
+  function lineupText(lineup, homeOrder=DEFAULT_HOME_ORDER, profiles=configuredBotProfiles()) {
+    const neighbor=neighborSeat(homeOrder);
+    const seats=[neighbor,...[1,2,3].filter(id=>id!==neighbor)];
+    const [near,...far]=seats.map(id=>{const n=lineup[id-1],strategy=profiles[n-1];return `${strategy==='maxbot'?'MaxBot':options.names?.[id]||PLAYER_NAMES[n]} (${STRATEGY_NAMES[strategy]})`;});
+    return {neighbor:near,far:far.join(' and ')};
+  }
+  const BOARD_RADIUS = 10;
+  const PORTAL_MOVEMENT_COST = 2;
+  // Straight-across reflection: lower-left (q,r) meets upper-right (r,q).
+  const PORTAL_PAIRS = [...Array.from({length:5},(_,i)=>[-10,6+i]),...Array.from({length:4},(_,i)=>[-9+i,10])]
+    .map(([q,r])=>[`${q},${r}`,`${r},${q}`]);
+  const CORNER_PORTAL_LINKS = Object.fromEntries(PORTAL_PAIRS.flatMap(([a,b])=>[[a,b],[b,a]]));
+  const HOME_STARTS = [
+    { cluster: 0, owner: 0, colonySector: 0, inwardSector: 1 },
+    { cluster: 1, owner: 1, colonySector: 0, inwardSector: 6 },
+    { cluster: 2, owner: 2, colonySector: 0, inwardSector: 4 },
+    { cluster: 3, owner: 3, colonySector: 0, inwardSector: 3 }
+  ];
+  const HOME_CLUSTER_OWNERS = HOME_STARTS.map(({ cluster, owner }) => [cluster, owner]);
+  const RELIC_SECTORS = [[4,2],[5,5],[6,1],[7,4],[8,6],[9,3],[10,2],[11,5],[12,0]];
+  const SHIP_STATS = {
+    settler: { name: 'Settler', move: 1, power: 1, hull: 2, defendingHull: 4, cost: {"matter": 1, "biomass": 2} },
+    explorer: { name: 'Archaeologist', move: 3, power: 1, hull: 1, civilian: true, cost: { energy: 1, data: 2 } },
+    fleet: { name: 'Fleet', move: 2, power: 3, hull: 7, cost: {"matter": 2, "energy": 2} },
+  };
+  const BASIC_TACTICS = {
+    concentratedFire: { name: 'Concentrated Fire', attack: 1, shield: 0, text: '+1 hit.' },
+    defensiveScreen: { name: 'Defensive Screen', attack: 0, shield: 2, text: 'Prevent 2 hits.' },
+  };
+  const BASIC_TACTIC_HAND = { concentratedFire: 2, defensiveScreen: 2 };
+  const STRUCTURES = {
+    harvester: { name: 'Harvester', code: 'H', cost: { matter: 1, energy: 1, data: 1 } },
+    starbase: { name: 'Shipyard', code: 'S', cost: {"matter": 2, "energy": 2, "data": 1} },
+  };
+  const STORAGE_UPGRADE = { capacity: 4 };
+  // Rules #storage-allocation: capacity is a card. The table shares one pile of Capacity
+  // Modules in the Upgrades tray. A played module joins its owner's permanent Storage pile,
+  // and a module always costs 1 of each resource.
+  const CAPACITY_SUPPLY = 20;
+  const SUPPLY_CARDS = {
+    capacityModule: { code: 'U01', name: 'Capacity Module', kind: 'Capacity', accent: 'var(--gold)', order: 'special', tag: 'capacityModule', supply: true, effect: { allocate: STORAGE_UPGRADE.capacity, store: true }, text: 'Add 4 capacity points, split as you choose among your resource limits, then put this card in your Storage pile.' }
+  };
+  // 32.37: a Harvester hex produces 2 of its resource (31.36 and earlier: 1).
+  const HARVESTER_YIELD = 2;
+  // Base Prestige from each source (rules #victory).
+  const COLONY_PRESTIGE = 3;
+  const EXCAVATED_RELIC_PRESTIGE = 2;
+  const COMBAT_VICTORY_PRESTIGE = 1;
+  const RELIC_STORAGE_POINTS = 4;
+  const EXCAVATION_COST = {"energy": 1, "data": 3};
+  // A {name} in these descriptions is one of the rules' numbers, filled in by legendPieces.
+  const LEGEND_TOOLTIPS = {
+    settler: 'Colony ship. Base movement 1; Move II adds 1. It has 1 attack and 2 hull (4 while defending), reveals worlds by entering them, and is required to colonize. Commission at a Shipyard to receive a Colonize card.',
+    explorer: 'Archaeologist: 1 attack, 1 hull. Before the first volley, pay 1 Energy per Archaeologist to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Commission at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic, pay 1 Energy and 3 Data, and choose a relic card. Consume one Archaeologist and trash Excavate.',
+    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to {fleet_limit} Fleets on the map, with at most {fleets_per_hex} on one hex.',
+    colony: 'Claims a seven-hex world. Colonies must occupy the world’s center hex.',
+    harvester: 'Produces {harvester_yield} of its hex’s resource per round. Buildings have no upgrades.',
+    starbase: `Commissions ships and defends its hex with ${SHIP_STATS.fleet.power} attack and ${SHIP_STATS.fleet.hull} hull. Cannot move or be upgraded.`,
+  };
+  // Each piece's name, one and many (a Shipyard is a starbase in saved state).
+  const LEGEND_NAMES = { settler: 'Settler', explorer: 'Archaeologist', fleet: 'Fleet', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
+  const PIECE_PLURALS = { settler: 'Settlers', explorer: 'Archaeologists', fleet: 'Fleets', colony: 'Colonies', harvester: 'Harvesters', starbase: 'Shipyards' };
+  // Units and buildings by their game keys (a Shipyard is a starbase in saved state).
+  const BOARD_ICON_NAMES = { settler: 'settler', explorer: 'explorer', fleet: 'fleet', colony: 'colony', harvester: 'harvester', starbase: 'shipyard' };
+  const boardGlyph = (type, small = true) => icon(BOARD_ICON_NAMES[type], { small, className: 'board-glyph' });
+  const BOARD_ICONS = Object.fromEntries(Object.keys(BOARD_ICON_NAMES).map(type => [type, boardGlyph(type)]));
+  // The cards a unit's commission brings (rules #building): each names its unit in your hand.
+  const UNIT_CARDS = { colonize: 'settler', probe: 'explorer', excavate: 'explorer' };
+  // A relic site on the map and in the reports: Excavate's diamond.
+  const RELIC_ICON = icon('excavate');
+  // Prestige beside a number ("30★" in the rules' shorthand): the Prestige symbol, named for screen readers.
+  const PRESTIGE_MARK = ICON_SET ? ICON_SET.glyphs('★') : '';
+  const DIRECTIONS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+
+  const BASIC_CARDS = {
+    colonize: { name: 'Colonize', kind: 'Basic', accent: 'var(--biomass)', order: 'colonize', text: `Pay ${COLONY_LIFE_COST} Life and consume a Settler on a world’s center hex to establish a Colony, then permanently trash Colonize. A capture costs 1 Life and also needs a Fleet.` },
+    construct: { name: 'Construct', kind: 'Basic', accent: 'var(--matter)', resource: { matter: 1 }, order: 'construct', text: 'Build on any empty planet hex adjacent to your Colony, or commission one ship.', cost: { matter: 1, data: 1 } },
+    move: { name: 'Move', kind: 'Basic', accent: 'var(--energy)', resource: { energy: 1 }, order: 'move', text: 'Move chosen combat ships or Archaeologists at the slowest chosen speed. Crossing the corner portal costs 2 movement.', cost: { energy: 1, data: 1 } },
+    probe: { name: 'Probe / Excavate', kind: 'Basic', accent: 'var(--data)', order: 'probe', text: 'Probe: from your Archaeologist, locate the nearest remaining relic you don’t already know. Keep this card; if none remain unknown, keep your action too. Excavate: at a located site, pay 1 Energy and 3 Data; gain a relic into discard and 2 Prestige. Consume the Archaeologist and trash this card.' },
+    excavate: { name: 'Excavate', kind: 'Basic', accent: 'var(--data)', order: 'excavate', text: 'At your Archaeologist’s located relic, pay 1 Energy and 3 Data. Choose a relic card into discard and gain 2 Prestige. Remove the relic and trash this card; consume one Archaeologist.' }
+  };
+
+  // Basic cards are not for sale. Cheap supplies draw-two and exchange designs.
+  // Tiered market (rules #market): three decks by a card's total price, each with three
+  // face-up slots, listed in table order (the relic row lies above Expensive).
+  const MARKET_TIERS = [
+    { id: 'expensive', name: 'Breakthroughs', tagline: 'High-cost game changers', minPrice: 8 },
+    { id: 'medium', name: 'Enhancements', tagline: 'Mid-cost boosts', minPrice: 6 },
+    { id: 'cheap', name: 'Utilities', tagline: 'Low-cost draw and trade', minPrice: 0 }
+  ];
+  const MARKET_TIER_SLOTS = 3;
+  const MARKET_SIZE = MARKET_TIERS.length * MARKET_TIER_SLOTS;
+  const MARKET_COPIES = 2;
+  const STARTING_LIMIT = 4;
+  const DEFAULT_VICTORY_TARGET = 30;
+  const VICTORY_TARGET_CHOICES = [20, 30, 40, 50, 60];
+
+  // Normal-deck market cards (codes N01-N29). Field meanings:
+  // range/pathfinder/assault: Move bonuses; buildDiscount 'each'|'free', buildGain and secondBuild
+  // (an optional full-price build after the first, like Construct II): Construct;
+  // colonyCost/keepSettler/colonyPrestige: Colonize; effect: one-step special order;
+  // buyEffect: Buy-turn card; gainPrestige: permanent Prestige when you buy it.
+  const ADVANCED_CARDS = {
+    ionThrusters: { code: 'N01', name: 'Ion Thrusters', kind: 'Movement', accent: 'var(--energy)', cost: { energy: 5 }, order: 'move', tag: 'ionThrusters', range: 2, text: 'Move one group with +2 range.' },
+    slipstreamCharts: { code: 'N02', name: 'Slipstream Charts', kind: 'Movement', accent: 'var(--energy)', cost: { data: 5 }, order: 'move', tag: 'slipstreamCharts', range: 3, pathfinder: true, text: 'Move one group with +3 range. It cannot enter hostile hexes.' },
+    strikeVector: { code: 'N03', name: 'Strike Vector', kind: 'Movement', accent: 'var(--energy)', cost: {"matter": 1, "energy": 4}, order: 'move', tag: 'strikeVector', range: 1, assault: 2, text: 'Move one group with +1 range. If it attacks, add 2 hits to the first volley.' },
+    foldSpaceGate: { code: 'N04', name: 'Fold-Space Gate', kind: 'Movement', accent: 'var(--energy)', cost: {"energy": 6, "data": 1}, order: 'move', tag: 'foldSpaceGate', range: 5, text: 'Move one group with +5 range.' },
+    prefabYards: { code: 'N05', name: 'Prefab Yards', kind: 'Industry', accent: 'var(--matter)', cost: {"matter": 4}, order: 'construct', tag: 'prefabYards', buildDiscount: 'each', secondBuild: true, text: 'Build or commission once, paying 1 less of each resource in its cost; then you may build once more at full price.' },
+    worldEngine: { code: 'N07', name: 'World Engine', kind: 'Industry', accent: 'var(--matter)', cost: {"matter": 6, "energy": 1, "biomass": 1}, order: 'construct', tag: 'worldEngine', buildDiscount: 'free', orderDraw: 1, text: 'Build or commission once at no resource cost, then draw one card.' },
+    seedArk: { code: 'N08', name: 'Seed Ark', kind: 'Expansion', accent: 'var(--biomass)', cost: {"biomass": 4}, order: 'colonize', tag: 'seedArk', colonyCost: 1, text: 'Colonize with a Settler for 1 Life. The Settler is consumed; Seed Ark stays in your deck.' },
+    colonyPods: { code: 'N09', name: 'Colony Pods', kind: 'Expansion', accent: 'var(--biomass)', cost: {"energy": 1, "biomass": 4}, order: 'colonize', tag: 'colonyPods', colonyCost: 1, keepSettler: true, text: 'Colonize for 1 Life without consuming the Settler.' },
+    genesisCharter: { code: 'N10', name: 'Genesis Charter', kind: 'Expansion', accent: 'var(--biomass)', cost: { matter: 2, biomass: 8, data: 1 }, order: 'colonize', tag: 'genesisCharter', colonyCost: 0, keepSettler: true, colonyPrestige: 2, text: 'Colonize for 0 Life without consuming the Settler, and gain 2 permanent Prestige.' },
+    strategyCore: { code: 'N16', name: 'Strategy Core', kind: 'Deckcraft', accent: 'var(--data)', cost: { energy: 1, data: 5 }, order: 'special', tag: 'strategyCore', effect: { draw: 3 }, text: 'Draw three cards.' },
+    archivePurge: { code: 'N17', name: 'Archive Purge', kind: 'Deckcraft', accent: 'var(--data)', cost: { biomass: 1, data: 5 }, order: 'special', tag: 'archivePurge', effect: { trashStarters: 2, draw: 1 }, text: 'Choose up to two level I starter cards in your discard pile and trash them permanently, then draw one card.' },
+    commandNexus: { code: 'N18', name: 'Command Nexus', kind: 'Deckcraft', accent: 'var(--data)', cost: { energy: 2, data: 6 }, order: 'special', tag: 'commandNexus', effect: { draw: 4 }, text: 'Draw four cards.' },
+    cargoExpansion: { code: 'N19', name: 'Cargo Expansion', kind: 'Capacity', accent: 'var(--gold)', cost: {"matter": 1, "biomass": 5}, order: 'special', tag: 'cargoExpansion', effect: { limits: { matter: 2, energy: 2, biomass: 2, data: 2 }, trashSelf: true }, text: 'Permanently raise each resource limit by 2, then trash this card.' },
+    hyperspaceVaults: { code: 'N20', name: 'Hyperspace Vaults', kind: 'Capacity', accent: 'var(--gold)', cost: { matter: 2, energy: 1, data: 6 }, order: 'special', tag: 'hyperspaceVaults', effect: { limits: { matter: 2, energy: 2, biomass: 2, data: 2 }, draw: 1 }, text: 'Permanently raise each resource limit by 2, then draw one card.' },
+    procurementHub: { code: 'N21', name: 'Procurement Hub', kind: 'Buy', accent: 'var(--gold)', cost: {"biomass": 1, "data": 4}, buyEffect: 'hubDiscount', text: 'Buy turn: your next purchase this Buy costs 1 less of each resource in its cost.' },
+    tradeSyndicate: { code: 'N22', name: 'Trade Syndicate', kind: 'Buy', accent: 'var(--gold)', cost: {"energy": 4, "data": 1}, buyEffect: 'discountEach', text: 'Buy turn: your next purchase this Buy costs 1 less of each resource in its cost.' },
+    monumentOfAccord: { code: 'N23', name: 'Monument of Accord', kind: 'Wonder', accent: 'var(--gold)', cost: { matter: 6, biomass: 2, data: 2 }, gainPrestige: 3, text: 'When bought, gain 3 permanent Prestige. This card enters discard and has no effect in hand; trash it later to remove it from your deck.' },
+    dysonLattice: { code: 'N25', name: 'Dyson Lattice', kind: 'Wonder', accent: 'var(--gold)', cost: { matter: 4, energy: 8, data: 2 }, gainPrestige: 5, text: 'When bought, gain 5 permanent Prestige. This card enters discard and has no effect in hand; trash it later to remove it from your deck.' },
+    ascendancyCodex: { code: 'N26', name: 'Ascendancy Codex', kind: 'Prestige', accent: 'var(--gold)', cost: { energy: 2, biomass: 4, data: 8 }, order: 'special', tag: 'ascendancyCodex', effect: { prestige: 2, draw: 1 }, text: 'Gain 2 permanent Prestige, then draw one card.' },
+    signalRelay: { code:'N27', name:'Signal Relay', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "energy": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    surveyNetwork: { code:'N28', name:'Survey Network', kind:'Deckcraft', accent:'var(--data)', cost:{"energy": 1, "biomass": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    tacticalBriefing: { code:'N29', name:'Tactical Briefing', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "data": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    logisticsBriefing: { code:'N33', name:'Logistics Briefing', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 2, "energy": 1}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    livingArchives: { code:'N34', name:'Living Archives', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "biomass": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
+    exchangeProtocol: { code:'N30', name:'Exchange Protocol', kind:'Exchange', accent:'var(--gold)', cost:{"matter": 2, "biomass": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
+    barterNetwork: { code:'N31', name:'Barter Network', kind:'Exchange', accent:'var(--gold)', cost:{"biomass": 2, "data": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
+    clearingHouse: { code:'N32', name:'Clearing House', kind:'Exchange', accent:'var(--gold)', cost:{"energy": 1, "data": 2}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
+  };
+
+  // Military-deck market cards (codes M01-M10). Buying one adds it to your military deck,
+  // never your normal deck. Each battle your tactic hand is the four basic tactics plus
+  // every military card you own; each card is usable once per battle.
+  const MARKET_MILITARY = {
+    railBattery: { code: 'M01', name: 'Rail Battery', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 5 }, attack: 2, shield: 0, text: '+2 hits this volley.' },
+    deflectorGrid: { code: 'M02', name: 'Deflector Grid', kind: 'Military', military: true, accent: 'var(--red)', cost: { energy: 5 }, attack: 0, shield: 3, text: 'Prevent 3 hits this volley.' },
+    flakScreen: { code: 'M03', name: 'Flak Screen', kind: 'Military', military: true, accent: 'var(--red)', cost: {"matter": 1, "biomass": 5}, attack: 1, shield: 2, text: '+1 hit and prevent 2 hits this volley.' },
+    torpedoSpread: { code: 'M05', name: 'Torpedo Spread', kind: 'Military', military: true, accent: 'var(--red)', cost: { energy: 5, data: 1 }, attack: 3, shield: 0, text: '+3 hits this volley.' },
+    hardlightBulwark: { code: 'M06', name: 'Hardlight Bulwark', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 5, energy: 1 }, attack: 0, shield: 5, text: 'Prevent 5 hits this volley.' },
+    phaseLance: { code: 'M07', name: 'Phase Lance', kind: 'Military', military: true, accent: 'var(--red)', cost: { energy: 6, data: 2 }, attack: 2, shield: 0, pierce: true, text: '+2 hits this volley. The opponent’s shields prevent none of your hits.' },
+    novaBarrage: { code: 'M08', name: 'Nova Barrage', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 3, energy: 7 }, attack: 5, shield: 0, text: '+5 hits this volley.' },
+    aegisLattice: { code: 'M09', name: 'Aegis Lattice', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 7, energy: 2 }, attack: 0, shield: 8, text: 'Prevent 8 hits this volley.' },
+    victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 1, energy: 2, data: 6 }, attack: 2, shield: 0, victoryPrestige: 2, text: '+2 hits this volley. If your side wins a decisive combat victory against at least one enemy Fleet, gain 2 more permanent Prestige.' }
+  };
+  const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge'];
+  const MARKET_CARDS = Object.fromEntries(Object.entries({ ...ADVANCED_CARDS, ...MARKET_MILITARY }).filter(([key]) => !RETIRED_MARKET_KEYS.includes(key)));
+  // Expensive wins at total 8+; requiring five of one resource raises a card to Moderate.
+  function marketTier(key) {
+    const price = Object.values(MARKET_CARDS[key]?.cost || {}).reduce((sum, n) => sum + n, 0);
+    if (price < 8 && Object.values(MARKET_CARDS[key]?.cost || {}).some(n => n >= 5)) return 'medium';
+    return MARKET_TIERS.find(tier => price >= tier.minPrice).id;
+  }
+  const MILITARY_CARDS = { ...BASIC_TACTICS, ...MARKET_MILITARY };
+  const CARD_BY_TAG = {}; // Filled after the full card catalog below.
+
+  const RETIRED_RELIC_CARDS = {
+    "phaseShearDrive": {
+        "kind": "Alien Relic",
+        "accent": "var(--gold)",
+        "name": "Phase-Shear Drive",
+        "affinity": "Exploration",
+        "order": "move",
+        "tag": "alienPhase",
+        "text": "Move one group with +3 range. Hostile hexes still stop movement.",
+        "lore": "Its makers folded distance into a crystal."
+    },
+    "firstDawnEchoes": {
+        "kind": "Alien Relic",
+        "accent": "var(--gold)",
+        "name": "Echoes of the First Dawn",
+        "affinity": "Exploration",
+        "order": "special",
+        "tag": "alienEchoes",
+        "text": "Draw three cards into your hand.",
+        "lore": "A vanished civilization speaks in possible futures."
+    },
+    "omniscientChorus": {
+        "kind": "Alien Relic",
+        "accent": "var(--gold)",
+        "name": "Omniscient Chorus",
+        "affinity": "Exploration",
+        "order": "special",
+        "tag": "alienSignals",
+        "text": "Privately locate every remaining relic, then draw one card. A located signal does not reveal a hidden moon; other players do not see your private signals.",
+        "lore": "Twelve dead moons hum the same coordinates."
+    },
+    "obeliskOfAnnihilation": {
+        "kind": "Alien Relic",
+        "accent": "var(--gold)",
+        "name": "Obelisk of Annihilation",
+        "affinity": "Military",
+        "order": "move",
+        "tag": "alienAssault",
+        "text": "Move one group with +2 range. A battle you initiate with a Fleet gains +2 hits in its first volley.",
+        "lore": "Its shadow arrives before its light."
+    },
+    "aegisOfSilentArchitects": {
+        "kind": "Alien Relic",
+        "accent": "var(--gold)",
+        "name": "Aegis of the Silent Architects",
+        "affinity": "Military",
+        "reaction": "prevent",
+        "strength": 4,
+        "text": "Automatic reaction: prevent up to 4 incoming hits in your next combat volley.",
+        "lore": "An impossible wall built by hands that never existed."
+    },
+    "warSongOfHollowStars": {
+        "kind": "Alien Relic",
+        "accent": "var(--gold)",
+        "name": "War-Song of the Hollow Stars",
+        "affinity": "Military",
+        "reaction": "targeting",
+        "strength": 3,
+        "requiresFleet": true,
+        "text": "Automatic reaction: with a surviving Fleet, add 3 hits to your next combat volley.",
+        "lore": "The weapon is the song. Your fleet is its instrument."
+    },
+};
+
+  Object.assign(RETIRED_RELIC_CARDS, {
+  "starfarersCompass": {
+    "kind": "Alien Relic",
+    "name": "Starfarer’s Compass",
+    "affinity": "Exploration",
+    "accent": "var(--gold)",
+    "order": "move",
+    "tag": "starfarersCompass",
+    "text": "Move one group with +2 range, avoiding hostile hexes.",
+    "lore": "A fragment of the civilizations that came before.",
+    "range": 2,
+    "pathfinder": true
+  },
+  "horizonSail": {
+    "kind": "Alien Relic",
+    "name": "Horizon Sail",
+    "affinity": "Exploration",
+    "accent": "var(--gold)",
+    "order": "move",
+    "tag": "horizonSail",
+    "text": "Move one group with +4 range.",
+    "lore": "A fragment of the civilizations that came before.",
+    "range": 4
+  },
+  "memoryPrism": {
+    "kind": "Alien Relic",
+    "name": "Memory Prism",
+    "affinity": "Exploration",
+    "accent": "var(--gold)",
+    "order": "special",
+    "tag": "memoryPrism",
+    "text": "Draw four cards.",
+    "lore": "A fragment of the civilizations that came before.",
+    "effect": {
+      "draw": 4
+    }
+  },
+  "archiveOfTides": {
+    "kind": "Alien Relic",
+    "name": "Archive of Tides",
+    "affinity": "Exploration",
+    "accent": "var(--gold)",
+    "order": "special",
+    "tag": "archiveOfTides",
+    "text": "Trash up to two level I starters from discard, then draw two cards.",
+    "lore": "A fragment of the civilizations that came before.",
+    "effect": {
+      "trashStarters": 2,
+      "draw": 2
+    }
+  },
+  "stellarCrucible": {
+    "kind": "Alien Relic",
+    "name": "Stellar Crucible",
+    "affinity": "Settlement",
+    "accent": "var(--gold)",
+    "order": "construct",
+    "tag": "stellarCrucible",
+    "text": "Build or commission one ship or structure at no resource cost.",
+    "lore": "A fragment of the civilizations that came before.",
+    "buildDiscount": "free"
+  },
+  "evergreenArk": {
+    "kind": "Alien Relic",
+    "name": "Evergreen Ark",
+    "affinity": "Settlement",
+    "accent": "var(--gold)",
+    "order": "colonize",
+    "tag": "evergreenArk",
+    "text": "Found or capture a Colony for zero Life without consuming the Settler.",
+    "lore": "A fragment of the civilizations that came before.",
+    "colonyCost": 0,
+    "keepSettler": true
+  },
+  "foldedWarehouse": {
+    "kind": "Alien Relic",
+    "name": "Folded Warehouse",
+    "affinity": "Settlement",
+    "accent": "var(--gold)",
+    "order": "special",
+    "tag": "foldedWarehouse",
+    "text": "Increase all resource capacities by 1 (maximum 20 each), then draw two cards.",
+    "lore": "A fragment of the civilizations that came before.",
+    "effect": {
+      "limits": {
+        "matter": 1,
+        "energy": 1,
+        "biomass": 1,
+        "data": 1
+      },
+      "draw": 2
+    }
+  },
+  "cinderDrive": {
+    "kind": "Alien Relic",
+    "name": "Cinder Drive",
+    "affinity": "Military",
+    "accent": "var(--gold)",
+    "order": "move",
+    "tag": "cinderDrive",
+    "text": "Move one group with +1 range; add 3 hits to an attacking first volley.",
+    "lore": "A fragment of the civilizations that came before.",
+    "range": 1,
+    "assault": 3
+  },
+  "keepersArchive": {
+    "kind": "Alien Relic",
+    "name": "Keepers’ Archive",
+    "affinity": "Exploration",
+    "accent": "var(--gold)",
+    "order": "special",
+    "tag": "keepersArchive",
+    "text": "Raise your Data limit by 2, then draw three cards.",
+    "lore": "A fragment of the civilizations that came before.",
+    "effect": {
+      "limits": {
+        "data": 2
+      },
+      "draw": 3
+    }
+  }
+});
+
+  // Active sixteen-card deck. Retired definitions remain readable for historical card receipts.
+  const RELIC_CARDS = {
+  "firstDawnEchoes": {
+    "code": "R02",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Echoes of the First Dawn",
+    "affinity": "Exploration",
+    "text": "Return up to two other cards from your In play pile to your hand.",
+    "relicAbility": "echoes",
+    "order": "special"
+  },
+  "omniscientChorus": {
+    "code": "R03",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Omniscient Chorus",
+    "affinity": "Exploration",
+    "text": "Privately locate every remaining relic, draw one card, then permanently trash this card. Located signals do not reveal hidden moons.",
+    "order": "special",
+    "tag": "alienSignals"
+  },
+  "warSongOfHollowStars": {
+    "code": "R06",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "War-Song of the Hollow Stars",
+    "affinity": "Military",
+    "text": "Play during battle, before committing your tactic. Recover one of your tactics used in this battle so you may choose it again.",
+    "relicAbility": "warsong",
+    "order": "special",
+    "battleRelic": true
+  },
+  "starfarersCompass": {
+    "code": "R07",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Starfarer’s Compass",
+    "affinity": "Exploration",
+    "text": "Move a chosen Archaeologist group directly to a remaining relic site you have located, regardless of distance. A hostile destination starts combat.",
+    "relicAbility": "compass",
+    "order": "special"
+  },
+  "horizonSail": {
+    "code": "R08",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Horizon Sail",
+    "affinity": "Military",
+    "text": "Summon a chosen friendly ship group from within six hexes to your ships, Colony or Shipyard. You may also play it when attacked, before escapes, to reinforce your defense.",
+    "relicAbility": "horizon",
+    "order": "special"
+  },
+  "foldedWarehouse": {
+    "code": "R13",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Folded Warehouse",
+    "affinity": "Settlement",
+    "text": "Increase all resource capacities by 1 (maximum 20 each), then draw two cards.",
+    "order": "special",
+    "tag": "foldedWarehouse",
+    "effect": {
+      "limits": {
+        "matter": 1,
+        "energy": 1,
+        "biomass": 1,
+        "data": 1
+      },
+      "draw": 2
+    }
+  },
+  "keepersArchive": {
+    "code": "R15",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Keepers’ Archive",
+    "affinity": "Settlement",
+    "text": "During Operations, buy one face-up market card for two fewer resources total. Choose which resource costs to reduce; no cost goes below zero. The card enters discard normally.",
+    "relicAbility": "keepers",
+    "order": "special"
+  },
+  "prismaticReservoir": {
+    "code": "R16",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Prismatic Reservoir",
+    "affinity": "Settlement",
+    "text": "Redistribute your existing capacity between resource limits. Keep the same total; no limit may fall below 4 or the resources you hold.",
+    "relicAbility": "reservoir",
+    "order": "special",
+    "newRelic": true
+  },
+  "hourglassOfTwoSuns": {
+    "code": "R17",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Hourglass of Two Suns",
+    "affinity": "Exploration",
+    "text": "Immediately play two other Operations cards before play passes. Once per round; you may give up the extra actions by passing.",
+    "relicAbility": "hourglass",
+    "order": "special",
+    "newRelic": true
+  },
+  "crownOfTheUsurper": {
+    "code": "R18",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Crown of the Usurper",
+    "affinity": "Military",
+    "text": "Before escapes, either side may take one enemy Fleet. It fights for you and stays yours if it survives. Requires room below five Fleets here and ten in your faction.",
+    "relicAbility": "crown",
+    "order": "special",
+    "battleRelic": true,
+    "newRelic": true
+  },
+  "phoenixCrucible": {
+    "code": "R19",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Phoenix Crucible",
+    "affinity": "Military",
+    "text": "After battle, rebuild up to three ships you lost in that battle at one friendly, enemy-free Shipyard, for free. Component limits apply. Restored ships grant no bundled cards.",
+    "relicAbility": "phoenix",
+    "order": "special",
+    "battleRelic": true,
+    "newRelic": true
+  },
+  "worldseed": {
+    "code": "R20",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Worldseed",
+    "affinity": "Settlement",
+    "text": "Found a Colony at an unoccupied neutral world center without a Settler. Pay the normal 3 Life Colony cost.",
+    "relicAbility": "worldseed",
+    "order": "special",
+    "newRelic": true
+  },
+  "theSilentHour": {
+    "code": "R21",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "The Silent Hour",
+    "affinity": "Military",
+    "text": "Play during battle before committing your tactic. Prevent all damage to your side for that volley; your side attacks normally.",
+    "relicAbility": "silent",
+    "order": "special",
+    "battleRelic": true,
+    "newRelic": true
+  },
+  "gravityScepter": {
+    "code": "R22",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Gravity Scepter",
+    "affinity": "Military",
+    "text": "Summon any chosen ships from one enemy group up to three hexes to an empty hex or your ships, with no building. Leave unchosen ships behind. Landing on your ships starts combat: they attack, you defend. This ignores routes and never changes ship ownership.",
+    "relicAbility": "gravity",
+    "order": "special",
+    "newRelic": true
+  },
+  "eclipseRegalia": {
+    "code": "R23",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Eclipse Regalia",
+    "affinity": "Military",
+    "text": "Before the first tactic commitments, take one enemy tactic for this battle. Only you may use that copy; ownership returns after battle.",
+    "relicAbility": "eclipse",
+    "order": "special",
+    "battleRelic": true,
+    "newRelic": true
+  },
+  "oracleOfTheUnmade": {
+    "code": "R24",
+    "kind": "Alien Relic",
+    "accent": "var(--gold)",
+    "name": "Oracle of the Unmade",
+    "affinity": "Exploration",
+    "text": "Search any market tier’s remaining deck and buy one card at normal cost. A normal card enters your hand immediately; a military card joins your military deck normally.",
+    "relicAbility": "oracle",
+    "order": "special",
+    "newRelic": true
+  }
+};
+  Object.assign(CARD_BY_TAG,Object.fromEntries([...Object.values(ADVANCED_CARDS),...Object.values(RETIRED_RELIC_CARDS),...Object.values(RELIC_CARDS)].filter(def=>def.tag).map(def=>[def.tag,def])));
+  const ALL_CARDS = { ...BASIC_CARDS, ...ADVANCED_CARDS, ...MARKET_MILITARY, ...SUPPLY_CARDS, ...RETIRED_RELIC_CARDS, ...RELIC_CARDS };
+
+  // The card vocabulary: one symbol per idea that recurs in card text (a Miss is a Shield).
+  // Card text and the keys draw them small; in a card corner the tab sizes them (styles.css).
+  const vocabIcon = (name, kind = '') => `<span class="vocab-icon${kind ? ` vocab-${kind}` : ''}" aria-hidden="true">${icon(name, { small: 'auto' })}</span>`;
+  const VOCAB_ICONS = {
+    prestige: vocabIcon('prestige', 'star'),
+    draw: vocabIcon('draw'),
+    hit: vocabIcon('hit', 'hit'),
+    miss: vocabIcon('shield', 'miss'),
+    colonize: vocabIcon('colonize'),
+    build: vocabIcon('build'),
+    move: vocabIcon('move', 'move'),
+    limit: vocabIcon('limit', 'limit'),
+    trade: vocabIcon('trade'),
+    excavate: vocabIcon('excavate'),
+    probe: vocabIcon('explorer'),
+  };
+  const VOCAB_LABELS = [['prestige','Prestige'],['draw','Draw a card'],['move','Move'],['hit','Hit'],['miss','Miss'],['limit','Limit'],['colonize','Colonize'],['build','Build']];
+  const COUNT_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+  // Card corners (rules #card-corners). Top left: what the card does, as its symbols only;
+  // top right: what it converts to, or its price. One symbol per unit, as the map key prints
+  // prices; four or more of one symbol print once with their number, so a corner never overflows.
+  const CORNER_REPEAT_MAX = 3;
+  function cornerRepeat(symbol, count) {
+    return count <= CORNER_REPEAT_MAX ? symbol.repeat(count) : `${symbol}<b class="corner-count">${count}</b>`;
+  }
+  // Print each resource's symbols together in resource order. Four or more print once with their
+  // number. The amounts are the accessible name.
+  function costClusters(cost) {
+    const present = RESOURCES.filter(resource => cost?.[resource] > 0);
+    const label = present.map(resource => `${cost[resource]} ${RESOURCE_NAMES[resource]}`).join(', ');
+    return `<span class="cost-clusters" role="img" aria-label="${label}">${present.map(resource => `<span class="cost-cluster ${resource}" data-count="${Math.min(cost[resource], CORNER_REPEAT_MAX + 1)}" title="${cost[resource]} ${RESOURCE_NAMES[resource]}">${cornerRepeat(resourceDot(resource), cost[resource])}</span>`).join('')}</span>`;
+  }
+  // The card's effect values, read from its data (never from its text): the order first, then
+  // what comes with it. A card with no value that has a symbol returns none.
+  function cardEffectParts(definition, card = {}) {
+    const level = card.level === 3 ? 3 : card.upgraded ? 2 : 1, effect = definition.effect || {}, parts = [];
+    const add = (key, count, label) => { if (count > 0) parts.push({ key, count, label }); };
+    if (definition.order === 'construct') { const n = definition.secondBuild || level > 1 ? 2 : 1; add('build', n, n > 1 ? `Build up to ${n}` : 'Build 1'); }
+    if (definition.order === 'move') { const range = (definition.range || 0) + (level > 1 ? 1 : 0); add('move', 1 + range, range ? `Move 1 group, +${range} range` : 'Move 1 group'); }
+    if (definition.order === 'colonize') { add('colonize', 1, 'Colonize'); if (level > 1) add('build', 1, 'then build 1'); }
+    add('hit', definition.attack, `+${definition.attack} ${definition.attack === 1 ? 'hit' : 'hits'}`);
+    add('miss', definition.shield, `prevent ${definition.shield} ${definition.shield === 1 ? 'hit' : 'hits'}`);
+    const limit = definition===RELIC_CARDS.foldedWarehouse?0:Math.max(0, ...Object.values(effect.limits || {}));
+    add('limit', limit, `+${limit} to each resource limit`);
+    const prestige = effect.prestige || definition.colonyPrestige || definition.gainPrestige || 0;
+    add('prestige', prestige, `${prestige} Prestige`);
+    const draw = (effect.draw || 0) + (definition.orderDraw || 0) + (level === 3 ? 1 : 0);
+    add('draw', draw, `draw ${draw}`);
+    return parts;
+  }
+  function cardEffectLabel(parts) {
+    const text = parts.map(part => part.label).join(', ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  // #hand-types: sort only the view, never the saved hand or an effect's input order.
+  function sortedHand(hand) {
+    const types=['Movement','Industry','Expansion','Exploration','Deckcraft','Exchange','Capacity','Prestige','Buy','Alien Relic'];
+    const type=def=>def.kind==='Alien Relic'?def.kind:({move:'Movement',construct:'Industry',colonize:'Expansion',probe:'Exploration',excavate:'Exploration'}[def.order]||({Wonder:'Prestige'}[def.kind]||def.kind));
+    return [...hand].sort((a,b)=>{
+      const x=ALL_CARDS[a.key],y=ALL_CARDS[b.key],xt=type(x),yt=type(y);
+      return types.indexOf(xt)-types.indexOf(yt)
+        || (xt==='Deckcraft'?(x.effect?.draw||0)-(y.effect?.draw||0):0)
+        || x.name.localeCompare(y.name) || starterLevel(a)-starterLevel(b);
+    });
+  }
+  function cardSymbolGroups(parts) {
+    return parts.map(part => `<span class="corner-group">${cornerRepeat(VOCAB_ICONS[part.key], part.count)}</span>`).join('');
+  }
+  // How many symbols wide a corner is (a number counts as most of one, a gap between groups as a
+  // quarter), so a hand card's corner tab can size its symbols to fit the card (styles.css).
+  function cornerGlyphs(parts) {
+    return +(parts.reduce((n, part) => n + (part.count <= CORNER_REPEAT_MAX ? part.count : 1.7), 0) + (parts.length - 1) * .25).toFixed(2);
+  }
+  // Hand-only cues for effects that the printed number-and-symbol headline cannot express.
+  const HAND_RELIC_CUES = {
+    firstDawnEchoes: ['draw', 'Return cards from In play'],
+    omniscientChorus: ['excavate', 'Locate every relic and draw'],
+    warSongOfHollowStars: ['hit', 'Recover a used tactic'],
+    starfarersCompass: ['move', 'Jump an Archaeologist group to a relic'],
+    horizonSail: ['move', 'Summon a friendly group'],
+    keepersArchive: ['trade', 'Buy with a discount during Operations'],
+    prismaticReservoir: ['limit', 'Redistribute your storage limits'],
+    hourglassOfTwoSuns: ['draw', 'Play two more Operations cards'],
+    crownOfTheUsurper: ['hit', 'Take one enemy Fleet'],
+    phoenixCrucible: ['build', 'Rebuild ships after battle'],
+    worldseed: ['colonize', 'Found a Colony without a Settler'],
+    theSilentHour: ['miss', 'Prevent all damage this volley'],
+    gravityScepter: ['move', 'Summon an enemy group'],
+    eclipseRegalia: ['hit', 'Take an enemy tactic for this battle'],
+    oracleOfTheUnmade: ['trade', 'Search a market tier and buy'],
+  };
+  function handEffectParts(definition, card) {
+    const parts = cardEffectParts(definition, card);
+    if (parts.length) return parts;
+    if (definition.effect?.allocate) return [{ key: 'limit', count: definition.effect.allocate, label: `Split ${definition.effect.allocate} capacity points` }];
+    const cue = HAND_RELIC_CUES[card.key] || (
+      definition.order === 'probe' ? ['excavate', 'Probe or excavate a relic'] :
+      definition.order === 'excavate' ? ['excavate', 'Excavate a relic'] :
+      definition.effect?.bankRate ? ['trade', 'Trade at 2:1'] :
+      definition.buyEffect ? ['trade', 'Discount your next purchase'] : ['prestige', definition.text]
+    );
+    return [{ key: cue[0], count: 1, label: cue[1] }];
+  }
+  function cardSymbols(definition, card = {}, parts = cardEffectParts(definition, card)) {
+    if (!parts.length) return '';
+    const label = esc(cardEffectLabel(parts));
+    return `<span class="card-symbols" role="img" aria-label="${label}" title="${label}" style="--glyphs:${cornerGlyphs(parts)}">${cardSymbolGroups(parts)}</span>`;
+  }
+  // A hand card's corner button says what it does under its symbols (rulebook #card-corners), in the
+  // words of the button's own name; screen readers hear that name, so the words are hidden from them.
+  const cornerLabel = words => `<span class="corner-label" aria-hidden="true">${words}</span>`;
+  // The top-right corner's resources: one symbol per unit, the amount in the accessible name.
+  function cornerDots(amounts, prefix = '', marks = {}) {
+    const present = RESOURCES.filter(resource => amounts?.[resource]);
+    // Market prices keep their "; " list (they may carry a limit note); other amounts read as a list.
+    const label = (prefix ? prefix + ' ' : '') + present.map(resource => `${amounts[resource]} ${RESOURCE_NAMES[resource]}${marks[resource]?.label || ''}`).join(Object.keys(marks).length ? '; ' : ', ');
+    const repeat = n => n > 1 && n <= CORNER_REPEAT_MAX ? ` data-repeat="${n}"` : '';
+    const chips = present.map(resource => `<span class="resource-chip ${resource} ${marks[resource]?.mark || ''}"${repeat(amounts[resource])} title="${marks[resource]?.title || `${amounts[resource]} ${RESOURCE_NAMES[resource]}`}">${cornerRepeat(resourceDot(resource, '', true), amounts[resource])}${marks[resource]?.icon || ''}</span>`).join('');
+    return `<span class="resource-dots corner-dots" role="img" aria-label="${label}">${chips}</span>`;
+  }
+
+  // One Max card face for the market, relic choices and gallery. Callers supply art and price
+  // markup; the gallery has no live position, affordability marks or purchasing controls.
+  function maxCardFace(def, {name=def.name, text=def.text, illustration='', costMarkup='', note=''} = {}) {
+    return `<span class="card-type">${def.code?def.code+' · ':''}${def.military?'Military deck':def.kind}</span><span class="card-name">${name}</span>${def.resource?`<span class="card-gain" title="Converts for">${eachResourceGain(def.resource)?`<span class="gain-each">${eachResourceGain(def.resource)} each</span>`:resourceDots(def.resource)}</span>`:''}${illustration}<span class="card-effect">${resourceText(text)}</span><span class="card-icons" aria-hidden="true">${iconText(text)}</span><span class="card-footer"><small>${costMarkup?'Buy':'In play'}</small>${costMarkup}</span>${note?`<span class="card-limit-note">${esc(note)}</span>`:''}`;
+  }
+
+  // ---- The card face (rules #card-face): the printed card, the same wherever a whole card shows.
+  // Its picture fills the card; a shade over its foot carries the name, the description and a
+  // footer (convert and type left, price right). card-face.css lays it out on a 63 x 88 mm sheet.
+  // Symbols appear only inside the description; the hand's corner buttons are a separate layer.
+  // A picture that fails to load is asked for once more by a fresh address; if that fails too (or
+  // the card has no picture yet), the picture leaves and the face shows its emblem and its words.
+  if (typeof globalThis.document?.addEventListener === 'function' && !document.cardFaceArtWatch) {
+    document.cardFaceArtWatch = true;
+    document.addEventListener('error', event => {
+      const picture = event.target;
+      if (!picture?.matches?.('img.cf-art')) return;
+      if (!picture.dataset.retried) {
+        picture.dataset.retried = 'true';
+        const retry = new URL(picture.src);
+        retry.searchParams.set('retry', '1');
+        picture.src = retry.href;
+        return;
+      }
+      picture.remove();
+    }, true);
+  }
+  const FACE_ART_KEYS = new Map(Object.entries({ ...ALL_CARDS, ...BASIC_TACTICS }).map(([key, def]) => [def, key]));
+  // The headline: the card's effect values (the corners' symbols) as one line, each with its number.
+  function faceHeadline(parts) {
+    const sym = key => `<span class="cf-sym">${VOCAB_ICONS[key]}</span>`;
+    return parts.map(({ key, count }) => key === 'move' ? `${sym('move')}${count > 1 ? `+${count - 1}` : ''}`
+      : key === 'build' ? `${sym('build')}${count > 1 ? ` up to ${count}` : ''}`
+      : key === 'colonize' ? sym('colonize')
+      : key === 'miss' ? `${count}${sym('miss')}` : `+${count}${sym(key)}`).join('<span class="cf-sep" aria-hidden="true">·</span>');
+  }
+  // The description: two choices on one card ("Probe: … Excavate: …") read as two with an "or"
+  // rule between them; any other text is one block. The symbols are iconText's, keeping every rules
+  // word ("this volley", "permanent", "then") that the hand's shorter symbol lines leave out.
+  // A first sentence that only repeats the headline in symbols ("+2 hits this volley.") is left to
+  // the headline, except its rules words, which open the description ("This volley."); the rest of
+  // the text follows unchanged.
+  const FACE_KEPT_WORDS = [[/\bthis volley\b/i, 'This volley.'], [/\bpermanent Prestige\b/i, 'Permanent @prestige@.']];
+  function faceText(text, parts = []) {
+    const words = shown => iconText(shown, true);
+    const choices = String(text).match(/^(Probe): (.+?) (Excavate): (.+)$/);
+    if (!choices) {
+      const [first, ...rest] = String(text).split(/(?<=\.) /), tokens = iconTokens(first);
+      const said = [...tokens.matchAll(/(\d+) @(\w+)@/g)].map(([, n, key]) => `${n}${key}`).sort().join();
+      const repeats = parts.length && !/[a-z]/i.test(tokens.replace(/@\w+@/g, '').replace(/\band\b/g, '')) && said === parts.map(part => `${part.count}${part.key}`).sort().join();
+      const shown = repeats ? [...FACE_KEPT_WORDS.filter(([kept]) => kept.test(first)).map(([, line]) => line), ...rest].join(' ') : text;
+      return shown ? `<span class="cf-small">${words(shown)}</span>` : '';
+    }
+    return `<span class="cf-small"><b>${choices[1]}:</b> ${words(choices[2])}</span><span class="cf-or">or</span><span class="cf-small"><b>${choices[3]}:</b> ${words(choices[4])}</span>`;
+  }
+  // A price as one disc per resource, its count on a badge when more than one (rules #card-face).
+  // marks: per resource { mark: 'short'|'locked', title } for a market price you cannot pay yet.
+  function facePrice(cost, marks = {}) {
+    const present = RESOURCES.filter(resource => cost?.[resource] > 0);
+    if (!present.length) return '<span class="cf-price"></span>';
+    const label = present.map(resource => `${cost[resource]} ${RESOURCE_NAMES[resource]}${marks[resource]?.label || ''}`).join(', ');
+    return `<span class="cf-price" role="img" aria-label="Price: ${label}">${present.map(resource => `<span class="cf-disc ${resource}${marks[resource]?.mark ? ` ${marks[resource].mark}` : ''}" title="${marks[resource]?.title || `${cost[resource]} ${RESOURCE_NAMES[resource]}`}">${CORNER_RESOURCE_ICONS[resource]}${cost[resource] > 1 ? `<b class="cf-count">${cost[resource]}</b>` : ''}</span>`).join('')}</span>`;
+  }
+  // A price of N of any one resource you choose (an upgrade, the Trash pile): one disc of all four
+  // colours with its count, read as "N of any one" (rules #buy).
+  function faceAnyPrice(count, per = '') {
+    return `<span class="cf-price cf-price-any" role="img" aria-label="Price: ${count} of any one resource${per ? ` ${per}` : ''}"><span class="cf-any" aria-hidden="true">any one</span><span class="cf-disc any" title="${count} of any one resource${per ? ` ${per}` : ''}"><b class="cf-count">${count}</b></span></span>`;
+  }
+  const faceEsc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // definition: the card's design; card: the copy (its level, whether it converts).
+  // price: the price to show (default the printed market price; none for cards not for sale).
+  // convert: the resource it converts to (default: a level I starter's).
+  // art: false where the art manifest says the card has no picture yet (the gallery knows).
+  // anyPrice: instead of a price, that many of any one resource (an upgrade offer).
+  function cardFace(definition, card = {}, { price, priceMarks = {}, anyPrice = 0, convert, hidden = false, art = true, note = '' } = {}) {
+    // The gallery passes a copy of the design carrying its key.
+    const key = !art ? '' : FACE_ART_KEYS.get(definition) || (FACE_ART_KEYS.has(ALL_CARDS[definition.key] || BASIC_TACTICS[definition.key]) ? definition.key : '');
+    const level = starterLevel(card);
+    const levelMark = level === 3 ? ' III' : level === 2 ? ' II' : '';
+    const text = definition.text + (levelMark ? ` ${levelMark.trim()}: ${upgradedOrderText(card)}${level === 3 && card.key !== 'construct' ? ' Draw one card when using the order.' : ''}` : '');
+    const parts = cardEffectParts(definition, card);
+    const shownPrice = price !== undefined ? price : /^[NM]\d/.test(definition.code || '') ? definition.cost : null;
+    // A copy converts by its own level (a design in the gallery shows what its level I converts to).
+    const gain = convert !== undefined ? convert : card.key ? (canConvertCard(card) ? conversionGain(card) : null) : definition.resource || null;
+    const gainResource = RESOURCES.find(resource => gain?.[resource]);
+    const type = definition.military ? 'Military' : definition.kind || '', small = faceText(text, parts);
+    const motif = definition.military || definition.affinity === 'Military' ? 'fleet' : { move: 'fleet', construct: 'starbase', colonize: 'colony', probe: 'explorer', excavate: 'harvester' }[definition.order] || (definition.affinity === 'Settlement' || definition.kind === 'Expansion' ? 'colony' : 'starbase');
+    // hidden: the card around it already names and reads the card for screen readers.
+    return `<span class="card-face" style="--face-accent:${definition.accent || 'var(--gold)'}"${key ? ` data-art="${key}"` : ''}${hidden ? ' aria-hidden="true"' : ''}><span class="cf-sheet">`
+      + `<span class="cf-backdrop" aria-hidden="true">${boardGlyph(motif, false)}</span>`
+      + (key ? `<img class="cf-art" src="card-art/${key}.webp" alt="" loading="lazy" decoding="async" draggable="false">` : '')
+      + `<span class="cf-shade"><span class="cf-name">${definition.name}${levelMark}</span>`
+      + `<span class="cf-text" aria-hidden="true">${parts.length ? `<span class="cf-headline">${faceHeadline(parts)}</span>` : ''}${parts.length && small ? '<span class="cf-rule"></span>' : ''}${small}</span>`
+      + `<span class="sr-only cf-said">${faceEsc(text)}</span>`
+      + `<span class="cf-foot"><span class="cf-left"><span class="cf-convert${gainResource ? ` ${gainResource}` : ''}"${gainResource ? ` role="img" aria-label="Converts to ${gain[gainResource]} ${RESOURCE_NAMES[gainResource]}" title="Converts to ${gain[gainResource]} ${RESOURCE_NAMES[gainResource]}"` : ''}>${gainResource ? CORNER_RESOURCE_ICONS[gainResource] : ''}</span><span class="cf-type">${faceEsc(type)}</span></span>${anyPrice ? faceAnyPrice(anyPrice) : facePrice(shownPrice, priceMarks)}</span>`
+      + `</span><span class="cf-frame" aria-hidden="true"></span>${note ? `<span class="card-limit-note">${faceEsc(note)}</span>` : ''}</span></span>`;
+  }
+
+  // Each picture's focal point (card-art/manifest.json "focus": [x, y], fractions of the picture;
+  // default the centre). The face shows a 63:88 crop of a wider picture: this places the crop so
+  // the focal point sits as near its middle as the picture allows, as CSS for every face.
+  function cardArtFocusCss(manifest) {
+    const place = (focus, picture, box) => Math.min(100, Math.max(0, picture === box ? 50 : (focus * picture - box / 2) / (picture - box) * 100));
+    return Object.entries(manifest?.cards || {}).filter(([, work]) => Array.isArray(work.focus)).map(([key, work]) => {
+      const [w, h] = work.crop?.output || [2, 1], scale = Math.max(63 / w, 88 / h);
+      return `.card-face[data-art="${key}"] .cf-art { --focus-x: ${place(work.focus[0], w * scale, 63).toFixed(1)}%; --focus-y: ${place(work.focus[1], h * scale, 88).toFixed(1)}%; }`;
+    }).join('\n');
+  }
+  function loadCardArtFocus() {
+    if (!globalThis.document?.head || !globalThis.fetch || document.querySelector('#card-art-focus')) return;
+    fetch('card-art/manifest.json').then(response => response.ok ? response.json() : null).then(manifest => {
+      const style = document.createElement('style'); style.id = 'card-art-focus'; style.textContent = cardArtFocusCss(manifest); document.head.append(style);
+    }).catch(() => { /* Every picture keeps its centred crop. */ });
+  }
+
+  // Card data only, for the card gallery page: no galaxy, state, timers or storage.
+  if (options.catalog === true) return {
+    rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS,
+    MARKET_SIZE, MARKET_COPIES, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
+    // Shared, state-free presentation for the gallery's costs and card descriptions.
+    resourceDots, iconText, maxCardFace, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS, sortedHand
+  };
+
+
+  let cardSerial = 1;
+  // Table settings chosen when a game is created (rules #victory). Saved in state.
+  let newGameSettings = { ...(options.newGameSettings || {}) };
+  // Counts turn starts in this session (not saved). A shared table uses it to keep
+  // Undo inside the current turn; replaying the table log reproduces it exactly.
+  let turnSerial = 0;
+  let state;
+  const bankSelection = { give: null, get: null };
+  let storageAllocationDraft = null;
+  let newGameLineup = null;
+  let newGameHomeOrder = null;
+  let archivePurgeCardId = null;
+  let aiTimer = null;
+  let automaticTimer = null;
+  let clockReceivedAt = 0;
+  function turnClockSeat() {
+    if(state.winner!==null||state.pendingCombatReport||!['operations','buy'].includes(state.phase))return null;
+    if(state.pendingCombat)return combatActor();
+    if(state.pendingRelic)return state.pendingRelic.playerId;
+    const overflow=overflowPlayer();
+    return overflow>=0?overflow:state.activePlayer;
+  }
+  function advanceTurnClock(now=options.clockNow?.()??Date.now()) {
+    const clock=state.turnClock||{elapsedMs:[0,0,0,0],activeSeat:null,startedAt:now};
+    const at=Math.max(now,clock.startedAt);
+    if(Number.isInteger(clock.activeSeat)&&clock.activeSeat>=0&&clock.activeSeat<4)
+      clock.elapsedMs[clock.activeSeat]+=Math.max(0,at-clock.startedAt);
+    clock.activeSeat=turnClockSeat();clock.startedAt=at;state.turnClock=clock;
+    return clock;
+  }
+  function turnTimeMs(id,now=options.clockNow?.()??Date.now()) {
+    const clock=state.turnClock;if(!clock)return 0;
+    const since=network?clockReceivedAt:clock.startedAt;
+    return (clock.elapsedMs[id]||0)+(!replayMode&&clock.activeSeat===id?Math.max(0,now-since):0);
+  }
+  function formatTurnTime(ms) {
+    const seconds=Math.floor(Math.max(0,ms)/1000),minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
+    return hours?`${hours}:${String(minutes%60).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`:`${minutes}:${String(seconds%60).padStart(2,'0')}`;
+  }
+  function turnClockMarkup(id,place='name') {
+    return `<time id="turn-clock-${place}-${id}" class="turn-clock" data-turn-clock="${id}" aria-live="off" title="Cumulative time making turn and combat choices">${formatTurnTime(turnTimeMs(id))}</time>`;
+  }
+  function tickTurnClocks() {
+    if(!state)return;
+    $$('[data-turn-clock]').forEach(node=>{
+      const id=Number(node.dataset.turnClock),time=formatTurnTime(turnTimeMs(id));
+      node.textContent=time;node.setAttribute('datetime',`PT${Math.floor(turnTimeMs(id)/1000)}S`);node.setAttribute('aria-label',`${state.players[id].name}: ${time} total turn time`);
+      node.classList.toggle('running',!replayMode&&state.turnClock?.activeSeat===id);
+    });
+  }
+  function queueTurnAutomation() {
+    if(headless||replayMode||network)return;
+    clearTimeout(automaticTimer);
+    automaticTimer=setTimeout(()=>{
+      automaticTimer=null;
+      if(!autoPassIfHandEmpty())autoSkipBuy();
+    },0);
+  }
+  let displayingCombatReport = false;
+  let turnHistory = { pending: null, undo: null };
+  // Browser-only notice for turns the interface finished on the player's behalf
+  // (empty hand, or a Buy turn with no possible choice). It stays visible until the
+  // player completes their next turn. Rules and legal actions are unchanged.
+  let autoNotice = '', autoTurn = false;
+  let gameHistory = null;
+  let historyPosition = null;
+  let historySaveFailed = false;
+  let moonLayoutChoices = null;
+  // A shared table's browser is a client of the server's table service: it renders
+  // its seat's private view and sends that seat's choices. No rule runs here.
+  const network = !headless && !replayMode ? options.network || null : null;
+  // The seat this browser plays: always 0 for solo play and the headless engine.
+  const ME = network ? network.seat : 0;
+  // Whose command panels (resources, hand) are shown. Live play shows ME.
+  let viewSeat = ME;
+
+  const $ = (selector) => document.querySelector(selector);
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const $$ = (selector) => [...document.querySelectorAll(selector)];
+  const coordKey = (q, r) => `${q},${r}`;
+  const parseCoord = (key) => key.split(',').map(Number);
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+
+  function makeCard(key, starter = false) {
+    return { key, id: `${key}-${cardSerial++}`, starter, upgraded: false };
+  }
+
+  // At a shared table every shuffle comes from the table's hidden-information
+  // authority (options.shuffle returns a permutation of 0..n-1), so the table log
+  // records it. Solo play and the arena draw from `random` exactly as before.
+  function shuffled(array, purpose = 'shuffle') {
+    if (options.shuffle) {
+      const order = options.shuffle(array.length, purpose);
+      if (!Array.isArray(order) || order.length !== array.length || new Set(order).size !== array.length || order.some(i => !Number.isInteger(i) || i < 0 || i >= array.length))
+        throw new Error('The table authority returned an invalid shuffle.');
+      return order.map(i => array[i]);
+    }
+    const copy = [...array];
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  function randomizedMoonPositions(worlds, homes) {
+    // Enumerate the bounded legal space once. Sampling it needs no random retries,
+    // including when tests supply a constant RNG. The chosen positions alone save.
+    const moonDistance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]),Math.abs(a[0]+a[1]-b[0]-b[1]));
+    if (!moonLayoutChoices) {
+      const pools = homes.map(()=>[]);
+      for (let q=-BOARD_RADIUS;q<=BOARD_RADIUS;q++) for (let r=-BOARD_RADIUS;r<=BOARD_RADIUS;r++) {
+        const key=coordKey(q,r);
+        if (!boardHas(key) || worlds.some(([a,b])=>moonDistance([q,r],[a,b])<3)) continue;
+        const distances=homes.map(([a,b])=>moonDistance([q,r],[a,b])), nearest=Math.min(...distances);
+        if (nearest<4 || nearest>7 || distances.filter(d=>d===nearest).length!==1) continue;
+        pools[distances.indexOf(nearest)].push({point:[q,r],distance:nearest});
+      }
+      moonLayoutChoices=[];
+      const choose=(picked,distances)=>{
+        if (picked.length===4) {
+          const nearest=picked.map((p,i)=>Math.min(...picked.filter((_,j)=>j!==i).map(other=>moonDistance(p,other))));
+          const q=picked.reduce((sum,p)=>sum+p[0],0),r=picked.reduce((sum,p)=>sum+p[1],0);
+          if (Math.max(...nearest)-Math.min(...nearest)>2 || Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))>8) return;
+          moonLayoutChoices.push([...picked]);return;
+        }
+        for (const {point,distance} of pools[picked.length]) {
+          const nextDistances=[...distances,distance];
+          if (Math.max(...nextDistances)-Math.min(...nextDistances)>1 || picked.some(other=>moonDistance(point,other)<6)) continue;
+          choose([...picked,point],nextDistances);
+        }
+      };
+      choose([],[]);
+      if (!moonLayoutChoices.length) throw new Error('The approved world layout has no balanced moon placements.');
+    }
+    const choice=options.shuffle ? shuffled(moonLayoutChoices.map((_,i)=>i),'moon-layout')[0] : Math.floor(random()*moonLayoutChoices.length);
+    return moonLayoutChoices[choice].map(point=>[...point]);
+  }
+
+  function centralTerrainPositions() {
+    const slots=[[8,-8],[-8,8],[6,-3],[3,-6],[-3,-3],[-6,3],[-3,6],[3,3]], edge=BOARD_RADIUS-1;
+    const homes=[[-edge,0],[0,-edge],[edge,0],[0,edge]];
+    return {worlds:[...shuffled(slots,'world-positions'),[0,0]],moons:randomizedMoonPositions([...homes,...slots,[0,0]],homes)};
+  }
+
+  function generateGalaxy(homeOrder=DEFAULT_HOME_ORDER) {
+    // Seven-hex home worlds touch the rim; first AI Shipyards use the inward Energy hex.
+    const edge = BOARD_RADIUS - 1;
+    const physicalHomes = [[-edge,0],[0,-edge],[edge,0],[0,edge]];
+    const homeCenters = homeOrder.map(slot=>physicalHomes[slot]);
+    const layout = centralTerrainPositions();
+    const centers = [...homeCenters, ...layout.worlds];
+    const names = ['Asterion','Borealis','Cygnus','Draco','Erebus','Fornax','Gemini','Helios','Icarus','Juno','Kepler','Lyra','Meridian'];
+    const homes = new Map(HOME_CLUSTER_OWNERS);
+    const relicSectors = new Map(RELIC_SECTORS);
+    const resourceCycle = ['matter','energy','biomass','data'];
+    const numerals = ['I','II','III','IV','V','VI','VII'];
+    const planets = {};
+    const clusters = [];
+    centers.forEach(([q,r], clusterIndex) => {
+      const coords = [[q,r], ...DIRECTIONS.map(([dq,dr]) => [q+dq,r+dr])];
+      const homeOwner = homes.has(clusterIndex) ? homes.get(clusterIndex) : null;
+      const originalStart = HOME_STARTS.find(start => start.cluster === clusterIndex);
+      const homeStart = originalStart && {...originalStart,inwardSector:HOME_STARTS[homeOrder[clusterIndex]].inwardSector};
+      const types = homeOwner !== null
+        ? ['matter','energy','biomass','data','matter','energy','data']
+        : shuffled(Array.from({ length: 7 }, (_, index) => resourceCycle[(clusterIndex * 2 + index) % 4]),`world-sectors:${clusterIndex}`);
+      if (homeStart && types[homeStart.inwardSector] !== 'energy') {
+        const energySector = types.findIndex((type,index) => type === 'energy' && index !== homeStart.colonySector);
+        [types[homeStart.inwardSector],types[energySector]] = [types[energySector],types[homeStart.inwardSector]];
+      }
+      clusters.push({
+        id: clusterIndex, kind: 'world', name: names[clusterIndex], center: coordKey(q,r),
+        coords: coords.map(([cq,cr]) => coordKey(cq,cr)),
+        scannedBy: homeOwner === null ? [] : [0,1,2,3], revealedBy: homeOwner === null ? [] : [0,1,2,3]
+      });
+      coords.forEach(([cq,cr], planetIndex) => {
+        const isHomeColony = Boolean(homeStart && planetIndex === homeStart.colonySector);
+        const owner = isHomeColony ? homeOwner : null;
+        const type = types[planetIndex];
+        planets[coordKey(cq,cr)] = {
+          q: cq, r: cr, cluster: clusterIndex, name: `${names[clusterIndex]} ${numerals[planetIndex]}`,
+          type, special: relicSectors.get(clusterIndex) === planetIndex ? 'relic' : null,
+          owner, originalFounder: isHomeColony ? owner : null, hasColony: isHomeColony,
+          upgrade: null, upgradeLevel: 0,
+          relicClaimed: false, conquest: owner !== null ? false : null
+        };
+      });
+    });
+    layout.moons.forEach(([q,r],index)=>{
+      const key=coordKey(q,r), id=clusters.length, name=`Moon ${index+1}`;
+      clusters.push({id,kind:'moon',name,center:key,coords:[key],scannedBy:[],revealedBy:[]});
+      planets[key]={q,r,cluster:id,name,type:'moon',special:'relic',owner:null,originalFounder:null,
+        hasColony:false,upgrade:null,upgradeLevel:0,relicClaimed:false,conquest:null};
+    });
+    return { planets, clusters, homes };
+  }
+
+  function createPlayer(index, lineup = DEFAULT_LINEUP) {
+    const deck = [];
+    for (let i = 0; i < 3; i += 1) deck.push(makeCard('move',true), makeCard('construct',true));
+    const faction = index === 0 ? 0 : lineup[index - 1];
+    const strategy=index===0?'human':configuredBotProfiles()[faction-1];
+    return {
+      id: index, name: strategy==='maxbot'?'MaxBot':options.names?.[index] || PLAYER_NAMES[faction], color: PLAYER_COLORS[faction], strategy,
+      resources: { matter: 0, energy: 0, biomass: 2, data: 2 }, deck: shuffled(deck,`deck:${index}`), discard: [], hand: [], inPlay: [],
+      resourceLimits: { matter:4, energy:4, biomass:4, data:4 }, storageUpgrades: 0, storagePurchases: 0, storage: [], initialShipyardCoord: null, cardsPurchased: 0, relicsExcavated: 0, combatVictories: 0, passed: false, tradeUsed: false, bought: 0,
+      buyDiscountEach: 0, buyHubDiscounts: 0, bankExchangeResources: [], buyStartDiscardIds: [], buyStartInPlayIds: [], buyStartHandIds: [], combatBonus: 0, military: [], cardPrestige: 0,
+      tradesWith: [0,0,0,0], ...(options.controllers ? {controller: options.controllers[index]} : {})
+    };
+  }
+
+  function newState() {
+    cardSerial = 1;
+    // Solo positions are shuffled; authority/simulation defaults and the practice game stay fixed.
+    const solo = !headless && !network && !replayMode && !TUTORIAL;
+    const homeOrder = validHomeOrder(options.homeOrder) ? [...options.homeOrder]
+      : validHomeOrder(newGameSettings.homeOrder) ? [...newGameSettings.homeOrder]
+      : solo ? rollHomeOrder() : DEFAULT_HOME_ORDER;
+    const galaxy = generateGalaxy(homeOrder);
+    // The rival lineup is dealt after the map, so a solo game's galaxy is unchanged by it.
+    const lineup = validLineup(options.lineup) ? options.lineup : validLineup(newGameSettings.lineup) ? newGameSettings.lineup
+      : headless || options.names ? DEFAULT_LINEUP : rollLineup();
+    const players = [0,1,2,3].map(index => createPlayer(index, lineup));
+    const fleets = {};
+    // Rules #market: one shuffled deck per price tier, each mixing normal-deck and military cards.
+    const marketDecks = Object.fromEntries(MARKET_TIERS.map(tier => [tier.id, shuffled(Object.keys(MARKET_CARDS).filter(key => marketTier(key) === tier.id)
+      .flatMap(key => Array.from({ length: MARKET_COPIES }, () => makeCard(key))), `market-deck:${tier.id}`)]));
+    const target = Number(options.victoryTarget ?? newGameSettings.victoryTarget);
+    const relicDeck = shuffled(Object.keys(RELIC_CARDS).map(key=>makeCard(key)),'relic-deck');
+    const relicRow = [relicDeck.pop(),relicDeck.pop(),relicDeck.pop()];
+    // Rules #setup: each faction draws its opening five before Round 1 Production.
+    players.forEach(player => drawCards(player, 5));
+    const initial = {
+      version: SAVE_FORMAT_VERSION, round: 1, phase: 'production', firstPlayer: 0, activePlayer: 0, players,
+      ...(solo || validHomeOrder(options.homeOrder) ? {homeOrder:[...homeOrder]} : {}),
+      portalLinks: {...CORNER_PORTAL_LINKS}, planets: galaxy.planets, clusters: galaxy.clusters, fleets, marketDecks, market: [], capacitySupply: CAPACITY_SUPPLY,
+      selected: null, actionMode: null, actionCardId: null, actionOptions: {}, moveSource: null, reachable: [],
+      turnStage: 'waiting', operationsTurn: null, log: [], winner: null,
+      lastCombat: null, pendingCombat: null, pendingMove: null, pendingCombatReport: null, relicDeck, relicRow,
+      tradeOffers: [], nextTradeOfferId: 1, pendingColonyBuild: null, pendingConstruct: null, pendingConsortium: null,
+      visibilityRevision: 4, rulesRevision: RULES_REVISION, convertOnBuyPass: true, ...(CHANNEL ? {devRules: RULES_ID} : {}),
+      victoryTarget: VICTORY_TARGET_CHOICES.includes(target) ? target : DEFAULT_VICTORY_TARGET
+    };
+    if (!headless) {
+      gameHistory = {format:1, rulesVersion:`galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, complete:true, initialState:clone(initial), events:[]};
+      historyPosition = auditPosition(initial);
+    }
+    return initial;
+  }
+
+  // The append-only audit is outside state: undo snapshots and arena observations
+  // must not duplicate the whole history or reveal private cards to policies.
+  function auditPosition(position = state) {
+    return {
+      round:position.round, phase:position.phase, activePlayer:position.activePlayer, winner:position.winner, operationsTurn:clone(position.operationsTurn||null), turnClock:clone(position.turnClock||null),
+      players:position.players.map(player=>({
+        resources:clone(player.resources), resourceLimits:clone(player.resourceLimits), prestige:prestigeBreakdown(player.id,position), storageUpgrades:player.storageUpgrades, storagePurchases:player.storagePurchases,
+        cardsPurchased:player.cardsPurchased, relicsExcavated:player.relicsExcavated, combatVictories:player.combatVictories, cardPrestige:player.cardPrestige, cardPrestigeSources:clone(player.cardPrestigeSources||{}), military:clone(player.military),
+        passed:player.passed, bought:player.bought, bankExchangeResources:[...(player.bankExchangeResources||[])],
+        hand:clone(player.hand), deck:clone(player.deck), discard:clone(player.discard), inPlay:clone(player.inPlay)
+      })),
+      planets:clone(position.planets), clusters:clone(position.clusters), fleets:clone(position.fleets),
+      market:clone(position.market), relicRow:clone(position.relicRow), tradeOffers:clone(position.tradeOffers),
+      pendingConstruct:clone(position.pendingConstruct || null), lastCombat:clone(position.lastCombat)
+    };
+  }
+
+  function auditChanges(before, after, path = [], changes = []) {
+    if (JSON.stringify(before) === JSON.stringify(after)) return changes;
+    if (before && after && typeof before === 'object' && typeof after === 'object' && !Array.isArray(before) && !Array.isArray(after)) {
+      for (const key of new Set([...Object.keys(before),...Object.keys(after)])) auditChanges(before[key],after[key],[...path,key],changes);
+    } else if (path.length === 1 && path[0] === 'players') {
+      after.forEach((player,id)=>auditChanges(before[id],player,[...path,String(id)],changes));
+    } else changes.push({path,before:before ?? null,after:after ?? null});
+    return changes;
+  }
+
+  function appendHistory(text, detail = {}) {
+    if (headless || replayMode || !gameHistory) return;
+    const position = auditPosition();
+    const changes = auditChanges(historyPosition,position);
+    if (!text && !changes.length) return;
+    const actor = detail.actor ?? state.players.find(player=>text?.startsWith(player.name) || (player.id===ME && text?.startsWith('You ')))?.id ?? null;
+    gameHistory.events.push({seq:gameHistory.events.length+1,round:state.round,phase:state.phase,actor,
+      kind:detail.kind || (text?'event':'position'),text:text || 'Position updated.',changes,...detail});
+    historyPosition = position;
+  }
+
+  function stateSignature(position, version = 2) {
+    // Detect an interrupted two-key write or a different game's history. This is
+    // an integrity marker, not a security primitive or a seed for the game RNG.
+    let hash = 2166136261;
+    // Account storage may reorder object keys. Array order (including decks)
+    // still matters. Version 1 remains readable for existing browser histories.
+    const canonical = value=>Array.isArray(value)?value.map(canonical):value && typeof value==='object'
+      ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])) : value;
+    const text = JSON.stringify(version===1?position:canonical(position));
+    for (let n=0;n<text.length;n++) hash = Math.imul(hash ^ text.charCodeAt(n),16777619) >>> 0;
+    return `${text.length}:${hash.toString(16)}`;
+  }
+
+  function loadGameHistory() {
+    let saved;
+    try { saved = JSON.parse(storage.getItem(HISTORY_KEY) || 'null'); } catch (_) {}
+    const rulesVersion = `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`;
+    if (saved?.format===1 && saved.rulesVersion===rulesVersion && saved.stateSignature===stateSignature(state,saved.signatureVersion || 1) && Array.isArray(saved.events)) {
+      gameHistory = saved;
+    } else {
+      for (const snapshot of [turnHistory.pending,turnHistory.undo]) if (snapshot) snapshot.historyCursor = null;
+      gameHistory = {format:1,rulesVersion,complete:false,initialState:null,
+        coverageNote:'Full history was unavailable for this position. Only retained messages and subsequent events are included.',
+        events:[...state.log].reverse().map((text,index)=>({seq:index+1,round:Number(/^R(\d+)/.exec(text)?.[1]) || null,phase:null,actor:null,kind:'retained',text,changes:[]}))};
+    }
+    historyPosition = auditPosition();
+  }
+
+  // Keep the practice generator and serials in the same position as the cards they produced.
+  function captureTutorialRuntime() {
+    if (TUTORIAL) state.tutorialRuntime = { random: options.tutorialRandom.snapshot(), cardSerial, turnSerial };
+  }
+
+  function restoreTutorialRuntime() {
+    const runtime = state.tutorialRuntime;
+    options.tutorialRandom.restore(runtime.random);
+    cardSerial = runtime.cardSerial;
+    turnSerial = runtime.turnSerial;
+  }
+
+  function saveGame() {
+    if(!replayMode&&!network&&(!headless||options.clockNow))advanceTurnClock();
+    if (headless || replayMode || network) return;
+    captureTutorialRuntime();
+    appendHistory();
+    gameHistory.signatureVersion = 2;
+    gameHistory.stateSignature = stateSignature(state);
+    historySaveFailed = false;
+    try {
+      storage.setItem(HISTORY_KEY,JSON.stringify(gameHistory));
+      storage.setItem(TURN_HISTORY_KEY,JSON.stringify(turnHistory));
+      storage.setItem(SAVE_KEY,JSON.stringify(state));
+    } catch (_) { historySaveFailed = true; }
+    options.onSave?.({state,turnHistory,gameHistory});
+    $$('[data-faction-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.factionPlayer))));
+    renderHistoryStatus();
+  }
+
+  function saveTurnHistory() {
+    saveGame();
+  }
+
+  function renderHistoryStatus() {
+    if (headless || replayMode) return;
+    $('#history-status').textContent = historySaveFailed
+      ? 'Browser save unavailable. Keep this page open and export a report to keep your history.'
+      : gameHistory?.complete ? 'Full history retained from setup.' : 'Partial history: earlier actions are unavailable.';
+  }
+
+  function createGameReport() {
+    // A report is a read-only snapshot. Pending deltas belong in this copy only.
+    const history = clone(gameHistory);
+    const changes = auditChanges(historyPosition,auditPosition());
+    if (changes.length) history.events.push({seq:history.events.length+1,round:state.round,phase:state.phase,actor:null,kind:'position',text:'Current position at export.',changes});
+    history.signatureVersion = 2;
+    history.stateSignature = stateSignature(state);
+    const changeText = change=>{
+      const path=change.path;
+      if (path[0]==='players' && path[2]==='resources') {
+        const delta=change.after-change.before;
+        return `${state.players[Number(path[1])].name}: ${delta>=0?'+':''}${delta} ${RESOURCE_NAMES[path[3]]}`;
+      }
+      if (path[0]==='players' && path[2]==='prestige' && path[3]==='total') return `${state.players[Number(path[1])].name}: ${change.after-change.before>=0?'+':''}${change.after-change.before} Prestige (${change.after} total)`;
+      return '';
+    };
+    return {
+      reportFormat:'galactic-reach-game-report/1', rulesVersion:history.rulesVersion,
+      round:state.round, phase:state.phase, activePlayer:state.activePlayer, winner:state.winner,
+      coverage:{complete:history.complete,note:history.coverageNote || 'History retained from setup.',events:history.events.length},
+      factions:state.players.map(player=>({id:player.id,name:player.name,controller:player.id===ME?'human':'computer',
+        botProfile:player.id===ME?null:{strategy:player.strategy,implementation:'browser-ai',rulesVersion:history.rulesVersion},
+        resources:clone(player.resources),resourceLimits:clone(player.resourceLimits),capacity:playerCapacity(player.id),points:prestigeBreakdown(player.id),
+        cards:{hand:player.hand.length,deck:player.deck.length,discard:player.discard.length,inPlay:player.inPlay.length,purchased:player.cardsPurchased || 0}})),
+      save:{state:clone(state),turnHistory:clone(turnHistory),gameHistory:history},
+      logText:[history.complete?'Complete history from setup.':history.coverageNote,...history.events.map(event=>`#${event.seq} R${event.round ?? '?'} ${event.phase || ''} · ${event.text}${event.kind==='undo'?(Number.isInteger(event.undone.from)?` [rolls back #${event.undone.from}–#${event.undone.to}]`:' [earlier event range unavailable]'):''}${event.changes.map(changeText).filter(Boolean).map(text=>' | '+text).join('')}`)].join('\n')
+    };
+  }
+
+  function downloadGameReport() {
+    if (headless || replayMode) return;
+    const report = createGameReport();
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+    const link = document.createElement('a');
+    link.href = url; link.download = `galactic-reach-${SAVE_FORMAT_VERSION}.${RULES_REVISION}-round-${state.round}-report.json`;
+    link.click();
+    globalThis.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+
+  function loadTurnHistory() {
+    try {
+      const raw = storage.getItem(TURN_HISTORY_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        turnHistory.pending = parsed.pending || null;
+        turnHistory.undo = parsed.undo || null;
+      }
+    } catch (_) {
+      turnHistory = { pending: null, undo: null };
+    }
+  }
+
+  function clearTurnHistory() {
+    turnHistory = { pending: null, undo: null };
+    try { storage.removeItem(TURN_HISTORY_KEY); } catch (_) {}
+  }
+
+  function captureHumanTurn(label) {
+    if (headless) return;
+    captureTutorialRuntime();
+    turnHistory.pending = { state: clone(state), cardSerial, label, historyCursor:gameHistory?.events.length || 0 };
+    saveTurnHistory();
+  }
+
+  function completeHumanTurn() {
+    if (!autoTurn) autoNotice = '';
+    if (!turnHistory.pending) return;
+    turnHistory.undo = turnHistory.pending;
+    turnHistory.pending = null;
+    saveTurnHistory();
+  }
+
+  function undoLastTurn() {
+    if (TUTORIAL) return; // Use the tutorial’s Back button to rewind the lesson and the table together.
+    if (!turnHistory.undo || state.pendingConstruct || state.pendingCombatReport || state.pendingCombat || state.pendingMove || overflowPlayer()>=0) return;
+    const snapshot = turnHistory.undo;
+    const clock=state.turnClock;
+    clearTimeout(aiTimer);
+    clearTimeout(automaticTimer);
+    const lastEvent = gameHistory.events.length;
+    state = clone(snapshot.state);
+    if(clock)state.turnClock=clock;
+    if (TUTORIAL) restoreTutorialRuntime();
+    else cardSerial = snapshot.cardSerial;
+    turnHistory.undo = null;
+    const knownRange = Number.isInteger(snapshot.historyCursor) && snapshot.historyCursor < lastEvent;
+    appendHistory(`${snapshot.label} restored with Undo.`,{kind:'undo',actor:0,undone:knownRange?{from:snapshot.historyCursor+1,to:lastEvent}:{from:null,to:null,reason:'Earlier event range unavailable.'}});
+    turnHistory.pending = { state: clone(state), cardSerial, label: snapshot.label, historyCursor:gameHistory.events.length };
+    saveTurnHistory();
+    const messageDialog = $('#message-dialog');
+    if (messageDialog.open) messageDialog.close();
+    $('#trade-response').textContent = '';
+    saveGame();
+    render();
+    toast(`${snapshot.label} restored.`);
+  }
+
+  // A save this engine will not resume is left untouched; the reason goes to the console,
+  // because the page itself only says the save could not be loaded.
+  function rejectSave(reason) {
+    globalThis.console?.warn?.(`Heirs Ad Astra did not load the save at ${SAVE_KEY}: ${reason}`);
+    return false;
+  }
+
+  function loadGame() {
+    try {
+      const raw = storage.getItem(SAVE_KEY);
+      if (!raw) return options.requireSave ? rejectSave('no save under this key') : false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || parsed.version !== SAVE_FORMAT_VERSION || parsed.rulesRevision !== RULES_REVISION)
+        return rejectSave(`it was dealt with rules ${parsed?.version}.${parsed?.rulesRevision}, not ${SAVE_FORMAT_VERSION}.${RULES_REVISION}`);
+      if (CHANNEL && parsed.devRules !== RULES_ID) return rejectSave(`it was dealt with dev rules ${parsed.devRules || '(none)'}, not ${RULES_ID}`);
+      if (TUTORIAL) {
+        const runtime = parsed.tutorialRuntime;
+        if (parsed.tutorialRules !== options.tutorialRules || !runtime ||
+            !Number.isInteger(runtime.random) || runtime.random < 0 || runtime.random > 0xffffffff ||
+            !Number.isSafeInteger(runtime.cardSerial) || runtime.cardSerial < 1 ||
+            !Number.isSafeInteger(runtime.turnSerial) || runtime.turnSerial < 0)
+          return rejectSave('the practice scenario has been updated');
+      }
+      // A save from before the tiered market has one market deck; it belongs to the earlier rules.
+      if (!parsed.marketDecks) return rejectSave('it has no tiered market decks');
+      if (!Array.isArray(parsed.players) || parsed.players.length!==4 || parsed.players.some(p=>!p.resourceLimits || RESOURCES.some(r=>!Number.isSafeInteger(p.resourceLimits[r])||p.resourceLimits[r]<4))) return rejectSave('its players or resource limits are malformed');
+      state = parsed;
+      if (!Number.isInteger(state.capacitySupply)) state.capacitySupply = CAPACITY_SUPPLY;
+      state.players.forEach(p => { if (!Array.isArray(p.storage)) p.storage = []; });
+      loadGameHistory();
+      if (TUTORIAL) restoreTutorialRuntime();
+      else cardSerial = Math.max(1, ...state.players.flatMap(p => [...p.deck, ...p.discard, ...p.hand, ...p.inPlay, ...(p.storage || [])].map(c => Number(String(c.id).split('-').pop()) || 0)), ...state.market.map(c => Number(String(c.id).split('-').pop()) || 0)) + 1;
+      if (!state.visibilityRevision) {
+        const everyone = [0,1,2,3];
+        HOME_CLUSTER_OWNERS.forEach(([clusterIndex]) => {
+          state.clusters[clusterIndex].scannedBy = [...everyone];
+          state.clusters[clusterIndex].revealedBy = [...everyone];
+        });
+        state.clusters.forEach(cluster => {
+          if (cluster.revealedBy?.length) cluster.revealedBy = [...everyone];
+        });
+        state.visibilityRevision = 4;
+        clearTurnHistory();
+        saveGame();
+      }
+      return true;
+    } catch (error) { return rejectSave(`it could not be read (${error?.message || error})`); }
+  }
+
+  function logEvent(text) {
+    state.log.unshift(`R${state.round} · ${text}`);
+    state.log = state.log.slice(0, 80);
+    appendHistory(text);
+  }
+
+  function getFleet(coord, player) {
+    return state.fleets[coord]?.[player] || null;
+  }
+
+  function ensureFleet(coord, player) {
+    state.fleets[coord] = state.fleets[coord] || {};
+    state.fleets[coord][player] = state.fleets[coord][player] || { settler: 0, explorer: 0, fleet: 0 };
+    if (state.fleets[coord][player].explorer === undefined) state.fleets[coord][player].explorer = 0;
+    return state.fleets[coord][player];
+  }
+
+  function fleetCount(fleet) {
+    return fleet ? (fleet.settler || 0) + (fleet.explorer || 0) + (fleet.fleet || 0) : 0;
+  }
+
+  // Rules #movement: five Fleets per faction per hex; civilians use no Fleet places.
+  // A stationary Move removes and returns the same ships, rather than adding them twice.
+  function canJoinFleet(coord, playerId, units, source = null) {
+    return (getFleet(coord,playerId)?.fleet || 0) + (source===coord ? 0 : units?.fleet || 0) <= MAX_FLEETS_PER_GROUP;
+  }
+
+  function fleetPower(fleet) {
+    return fleet ? (fleet.settler || 0) + (fleet.explorer || 0) + (fleet.fleet || 0) * 3 : 0;
+  }
+
+  function fleetMove(fleet) {
+    if (!fleet || !fleetCount(fleet)) return 0;
+    return Math.min(...Object.entries(SHIP_STATS)
+      .filter(([type]) => fleet[type] > 0).map(([,ship]) => ship.move));
+  }
+
+  function combatShipCount(fleet) {
+    return fleet ? (fleet.settler || 0) + (fleet.fleet || 0) : 0;
+  }
+
+  function fleetControllersAt(coord) {
+    return Object.entries(state.fleets[coord] || {})
+      .filter(([,fleet]) => combatShipCount(fleet) > 0)
+      .map(([playerId]) => Number(playerId));
+  }
+
+  // Rules #resources: an owned planet hex produces 1; in 32.37 a Harvester hex produces 2.
+  function ownerProductionAmount(planet) {
+    return planet.type==='moon' ? 0 : planet.upgrade==='harvester' ? HARVESTER_YIELD : 1;
+  }
+
+  function fleetGroup(fleet, group = 'all') {
+    if (!fleet) return null;
+    if (group === 'explorer') return { settler: 0, explorer: fleet.explorer || 0, fleet: 0 };
+    if (group === 'ships') return { settler: fleet.settler || 0, explorer: 0, fleet: fleet.fleet || 0 };
+    return clone(fleet);
+  }
+
+  // Rules #movement (33.38): a Move order moves any chosen units of one faction on one hex.
+  // `units` counts each type; without it, `moveGroup` names the whole group (all combat
+  // ships, or the Archaeologist team). Ordinary orders keep those groups separate; Gravity
+  // Scepter can displace a mixed subset.
+  function moveSelection(fleet, options = {}) {
+    if (!fleet) return null;
+    const requested = options.units || fleetGroup(fleet, options.moveGroup || (combatShipCount(fleet) ? 'ships' : 'explorer'));
+    const chosen = { settler: 0, explorer: 0, fleet: 0 };
+    for (const type of Object.keys(SHIP_STATS)) {
+      const amount = requested[type] ?? 0;
+      if (!Number.isInteger(amount) || amount < 0 || amount > (fleet[type] || 0)) return null;
+      chosen[type] = amount;
+    }
+    if (!fleetCount(chosen) || (chosen.explorer && combatShipCount(chosen) && !options.relicDisplacement)) return null;
+    return chosen;
+  }
+
+  // A Move order is named by what it moves: Archaeologists travel apart from the rest, and the other
+  // group is named for the Settlers and Fleets actually in it.
+  function moveOrderLabel(units) {
+    if (units?.explorer && !units.settler && !units.fleet) return 'Move Archaeologists';
+    if (units?.settler && !units.fleet) return 'Move Settlers';
+    if (units?.fleet && !units.settler) return 'Move Fleets';
+    return 'Move Settlers & Fleets';
+  }
+
+  function formatFleet(fleet) {
+    if (!fleet || !fleetCount(fleet)) return 'No ships';
+    const parts = [];
+    if (fleet.settler) parts.push(`${fleet.settler} Settler${fleet.settler === 1 ? '' : 's'}`);
+    if (fleet.explorer) parts.push(`${fleet.explorer} Archaeologist${fleet.explorer === 1 ? '' : 's'}`);
+    if (fleet.fleet) parts.push(`${fleet.fleet} Fleet${fleet.fleet === 1 ? '' : 's'}`);
+    return parts.join(', ');
+  }
+
+  function resourceLimits(playerId) {
+    return state.players[playerId].resourceLimits;
+  }
+
+  // This sum is report information, never a shared storage allowance.
+  function playerCapacity(playerId) {
+    return RESOURCES.reduce((sum,r)=>sum+resourceLimits(playerId)[r],0);
+  }
+
+  function resourceExcess(playerId, resources = state.players[playerId].resources) {
+    return Object.fromEntries(RESOURCES.map(r=>[r,Math.max(0,resources[r]-resourceLimits(playerId)[r])]));
+  }
+
+  function totalResourceExcess(playerId) {
+    return RESOURCES.reduce((sum,r)=>sum+resourceExcess(playerId)[r],0);
+  }
+
+  function storageAllocations(points = STORAGE_UPGRADE.capacity) {
+    const options=[];
+    for(let matter=0;matter<=points;matter++) for(let energy=0;energy<=points-matter;energy++) for(let biomass=0;biomass<=points-matter-energy;biomass++) options.push({matter,energy,biomass,data:points-matter-energy-biomass});
+    return options;
+  }
+
+  function validStorageAllocation(allocation, points = STORAGE_UPGRADE.capacity) {
+    return allocation && typeof allocation==='object' && !Array.isArray(allocation)
+      && Object.keys(allocation).every(r=>RESOURCES.includes(r))
+      && RESOURCES.every(r=>Number.isInteger(allocation[r])&&allocation[r]>=0&&allocation[r]<=points)
+      && RESOURCES.reduce((sum,r)=>sum+allocation[r],0)===points;
+  }
+
+  function capacityPoints(playerId, points) {
+    return Math.min(points, RESOURCES.reduce((n,r)=>n+Math.max(0,MAX_RESOURCE_LIMIT-resourceLimits(playerId)[r]),0));
+  }
+  function validCapacityAllocation(playerId, allocation, points) {
+    return validStorageAllocation(allocation,capacityPoints(playerId,points))
+      && RESOURCES.every(r=>allocation[r]<=Math.max(0,MAX_RESOURCE_LIMIT-resourceLimits(playerId)[r]));
+  }
+  function capacityAllocations(playerId, points) {
+    return storageAllocations(capacityPoints(playerId,points)).filter(a=>validCapacityAllocation(playerId,a,points));
+  }
+  function addStorageCapacity(playerId, allocation) {
+    RESOURCES.forEach(r=>{resourceLimits(playerId)[r]+=Math.min(allocation[r]||0,Math.max(0,MAX_RESOURCE_LIMIT-resourceLimits(playerId)[r]));});
+  }
+  function awardCardPrestige(playerId, key, amount) {
+    if (!amount) return;
+    const p=state.players[playerId];
+    p.cardPrestige=(p.cardPrestige||0)+amount;
+    p.cardPrestigeSources ||= {};
+    p.cardPrestigeSources[key]=(p.cardPrestigeSources[key]||0)+amount;
+  }
+
+  function totalResources(player) {
+    return RESOURCES.reduce((sum, resource) => sum + player.resources[resource], 0);
+  }
+
+  function canAfford(player, cost, discountData = 0, discountMatter = 0, discountEnergy = 0) {
+    return RESOURCES.every(resource => {
+      let required = cost[resource] || 0;
+      if (resource === 'data') required = Math.max(0, required - discountData);
+      if (resource === 'matter') required = Math.max(0, required - discountMatter);
+      if (resource === 'energy') required = Math.max(0, required - discountEnergy);
+      return player.resources[resource] >= required;
+    });
+  }
+
+  function payCost(player, cost, discountData = 0, discountMatter = 0, discountEnergy = 0) {
+    if (!canAfford(player, cost, discountData, discountMatter, discountEnergy)) return false;
+    RESOURCES.forEach(resource => {
+      let required = cost[resource] || 0;
+      if (resource === 'data') required = Math.max(0, required - discountData);
+      if (resource === 'matter') required = Math.max(0, required - discountMatter);
+      if (resource === 'energy') required = Math.max(0, required - discountEnergy);
+      player.resources[resource] -= required;
+    });
+    return true;
+  }
+
+  function resourceDot(resource, className = '', corner = false) {
+    return `<span class="resource-symbol ${resource} ${className}" aria-hidden="true">${corner ? CORNER_RESOURCE_ICONS[resource] : RESOURCE_DETAILS[resource].icon}</span>`;
+  }
+
+  function resourceDots(cost) {
+    const present = RESOURCES.filter(resource => cost?.[resource]);
+    if (!present.length) return '<span class="resource-free">Free</span>';
+    const label = present.map(resource => `${cost[resource]} ${RESOURCE_NAMES[resource]}`).join(', ');
+    const chips = present.map(resource => `<span class="resource-chip ${resource}" title="${cost[resource]} ${RESOURCE_NAMES[resource]}">${resourceDot(resource)}<strong>${cost[resource]}</strong></span>`).join('');
+    return `<span class="resource-dots" role="img" aria-label="${label}">${chips}</span>`;
+  }
+
+  // A card's effect in the vocabulary: the same sentence with its recurring ideas as glyphs.
+  function iconText(text, keepRulesWords = false) {
+    return resourceText(iconTokens(text, keepRulesWords)).replace(/@(prestige|draw|hit|miss|build|colonize|move|limit)@/g, (m, key) => VOCAB_ICONS[key]);
+  }
+  // The same sentence with each recurring idea as an @key@ token, before any markup.
+  // keepRulesWords (the printed card face): keep the words the symbols do not say: a hit's
+  // "this volley", Prestige's "permanent", a draw's "then" and the whole no-effect sentence.
+  function iconTokens(text, keepRulesWords = false) {
+    const count = word => COUNT_WORDS[String(word).toLowerCase()] || word, kept = words => keepRulesWords && words ? words : '';
+    return String(text)
+      .replace(/This card enters discard and has no effect in hand; trash it later to remove it from your deck\./g, m => keepRulesWords ? m : 'No effect in hand.')
+      .replace(/When bought, gain (\d+) permanent Prestige\./g, (m, n) => `On purchase: +${n} ${kept('permanent ')}@prestige@.`)
+      .replace(/\bgain (\d+) (more )?permanent Prestige/gi, (m, n, more) => `+${n} ${kept(more)}${kept('permanent ')}@prestige@`)
+      .replace(/\bgain (\d+) Prestige/gi, (m, n) => `+${n} @prestige@`)
+      .replace(/\b(then )?draws? (one|two|three|four|five|\d+) cards?/gi, (m, then, w) => `${kept(then)}+${count(w)} @draw@`)
+      .replace(/\bdraw (one|two|three|\d+)\b(?! card)/gi, (m, w) => `+${count(w)} @draw@`)
+      .replace(/\+(\d+) movement\b/gi, (m, n) => `+${n} @move@`)
+      .replace(/\bBuild up to (two|three|\d+)(?: ships or structures)?/g, (m, w) => `@build@ up to ${count(w)}`)
+      .replace(/\badd (\d+) hits/gi, (m, n) => `+${n} @hit@`)
+      .replace(/\+(\d+) hits?( this volley)?/gi, (m, n, volley) => `+${n} @hit@${kept(volley)}`)
+      .replace(/\bprevent (\d+) hits?( this volley)?/gi, (m, n, volley) => `${n} @miss@${kept(volley)}`)
+      .replace(/\bMove (one|\d+) groups?/g, (m, w) => `@move@ ${count(w)} group`)
+      .replace(/\braise each resource limit by (\d+)/gi, (m, n) => `+${n} @limit@ on each resource`)
+      .replace(/\bRaise your (Matter|Energy|Life|Data) limit by (\d+)/g, (m, r, n) => `+${n} ${r} @limit@`)
+      .replace(/\bamong your resource limits\b/g, 'among your @limit@')
+      .replace(/\bBuild or commission\b/g, '@build@')
+      .replace(/\bColonize\b/g, '@colonize@');
+  }
+
+  function resourceText(text) {
+    return String(text).replace(/\b(Matter|Energy|Life|Data)\b/g, match => {
+      const resource = RESOURCES.find(resource => RESOURCE_NAMES[resource] === match);
+      return `<span class="inline-resource" role="img" aria-label="${match}" title="${match}">${resourceDot(resource)}</span>`;
+    });
+  }
+
+  function addResources(player, gain, aiReserve = null) {
+    const result = {added:{},lost:{},totalAdded:0,totalLost:0};
+    for (const resource of RESOURCES) {
+      const amount=Math.max(0,Number(gain?.[resource])||0);
+      if (!amount) continue;
+      const collected=player.resources[resource]+amount;
+      const lost=Math.max(0,collected-resourceLimits(player.id)[resource]);
+      player.resources[resource]=collected-lost;
+      result.added[resource]=amount;result.totalAdded+=amount;
+      if(lost){result.lost[resource]=lost;result.totalLost+=lost;}
+    }
+    if(result.totalLost) logEvent(`${player.name} automatically discarded ${RESOURCES.filter(r=>result.lost[r]).map(r=>`${result.lost[r]} ${RESOURCE_NAMES[r]}`).join(', ')} above the resource limits.`);
+    return result;
+  }
+
+  // Current gains settle immediately. Retain these API hooks for shared viewers.
+  function overflowPlayer() { return -1; }
+  function discardOverflow() { return false; }
+
+  function resourceGainTotal(gain) {
+    return RESOURCES.reduce((sum,resource) => sum + Math.max(0,Number(gain?.[resource]) || 0),0);
+  }
+
+  function remainingResourceCapacity(playerId) {
+    return RESOURCES.reduce((sum,r)=>sum+Math.max(0,resourceLimits(playerId)[r]-state.players[playerId].resources[r]),0);
+  }
+
+  function trimResourcesToCapacity(playerId, reserve = null) {
+    const player = state.players[playerId];
+    const amounts=aiOverflowAmounts(player.resources,resourceLimits(playerId),reserve || aiReserves(playerId));
+    const removed=RESOURCES.reduce((n,r)=>n+amounts[r],0);
+    RESOURCES.forEach(r=>player.resources[r]-=amounts[r]);
+    return removed;
+  }
+
+  function overflowNote(result) {
+    return result.totalLost ? ` ${result.totalLost} overflow resource${result.totalLost === 1 ? '' : 's'} were lost.` : '';
+  }
+
+  function movementRange(fleet, cardOrOptions = {}) {
+    const tag = cardOrOptions.tag || ALL_CARDS[cardOrOptions.key]?.tag;
+    return fleetMove(fleet) + (cardOrOptions.upgraded ? 1 : 0) + (tag === 'alienPhase' ? 3 : tag === 'alienAssault' ? 2 : CARD_BY_TAG[tag]?.range || 0);
+  }
+
+  // Move cards that cannot enter hostile hexes (Slipstream Charts).
+  function avoidsHostile(tag) {
+    return Boolean(CARD_BY_TAG[tag]?.pathfinder);
+  }
+
+  // One-line headlines for the hand's card tops; the full printed text stays on the raised card.
+  const CARD_HEADLINES = {
+    move: ['Move 1 group', 'Move 1 group · +1 range'],
+    construct: ['Build or commission 1', 'Build up to 2'],
+    colonize: ['Found a Colony', 'Found a Colony · +1 building'],
+    probe: ['Locate or dig a relic', 'Locate or dig a relic'],
+    excavate: ['Dig a relic · +2 Prestige', 'Dig a relic · +2 Prestige']
+  };
+  function cardHeadline(card) { const line = CARD_HEADLINES[card.key]?.[card.upgraded ? 1 : 0] || ''; return line && starterLevel(card) === 3 ? `${line} · draw 1` : line; }
+
+  function upgradedOrderText(card) {
+    if(card.key==='construct'&&card.starter&&starterLevel(card)===3)return 'Build up to two at full cost and draw one after the first, or draw one without building.';
+    return {move:'+1 movement on this order.',construct:'Build up to two ships or structures at full cost; the second is optional.',colonize:'After colonizing, optionally pay for one adjacent building.'}[card.key] || '';
+  }
+
+  // resource: 'each' (every type in the cost -1) or 'free' (no cost), as printed on the
+  // Construct card used. A single resource type is the archived Construct II discount.
+  function discountedCost(cost, resource = null) {
+    const result={...cost};
+    if (resource==='free') return {};
+    if (resource==='each') RESOURCES.forEach(r=>{ if (result[r]) result[r]=Math.max(0,result[r]-1); });
+    if (RESOURCES.includes(resource) && result[resource]) result[resource]=Math.max(0,result[resource]-1);
+    return result;
+  }
+
+  // The discount a Construct card allows: only its printed one (Prefab Yards, Orbital Foundry, World Engine).
+  function buildDiscountOptions(card) {
+    return [ALL_CARDS[card.key].buildDiscount || null];
+  }
+
+  function constructionCost(playerId, coord, kind, resource = null, fullCost = false) {
+    const base=SHIP_STATS[kind]?.cost || STRUCTURES[kind]?.cost || {};
+    return discountedCost(base,resource);
+  }
+
+  function constructAt(playerId, coord, kind, resource = null, dryRun = false, fullCost = false) {
+    if (state.pendingCombat) return false;
+    // 31.36: only a Construct card's printed discount ('each' or 'free') may reduce a cost.
+    if (resource!==null && !['each','free'].includes(resource)) return false;
+    if (STRUCTURES[kind]) return buildUpgrade(playerId,coord,kind,0,dryRun,resource,fullCost);
+    if (SHIP_STATS[kind]) return buildShip(playerId,coord,kind,0,dryRun,resource);
+    return false;
+  }
+
+
+
+  function canSecondConstruct(playerId, coord, kind) {
+    return state.pendingConstruct?.playerId===playerId && state.activePlayer===playerId
+      && state.phase==='operations' && state.winner===null && !state.pendingCombat
+      && constructAt(playerId,coord,kind,null,true);
+  }
+
+  function finishConstruct(playerId, coord = null, kind = null) {
+    if (coord !== null && !tutorialAllows(playerId, 'build', { coord, kind })) return false;
+    if(state.pendingCombat || state.pendingConstruct?.playerId!==playerId || state.activePlayer!==playerId || state.phase!=='operations')return false;
+    if(coord!==null && (!canSecondConstruct(playerId,coord,kind)||!constructAt(playerId,coord,kind)))return false;
+    const message=coord===null?`${state.players[playerId].name} finished ${pendingBuildName()} after one build.`:`${state.players[playerId].name} completed ${pendingBuildName()} with ${STRUCTURES[kind]?.name||SHIP_STATS[kind].name} at ${nameForCoord(coord)}.`;
+    state.pendingConstruct=null;
+    if(state.pendingCombat){state.pendingBuildOrder={playerId,message};render();saveGame();return true;}
+    completeAction(playerId,message);return true;
+  }
+
+  // Construct II and market Construct cards printed with a second build (Prefab Yards,
+  // Orbital Foundry) open one optional full-price build after the first (rules #construct-two-builds).
+  function offersSecondBuild(card) {
+    return card.key==='construct' ? !!card.upgraded : !!ALL_CARDS[card.key]?.secondBuild;
+  }
+  function secondBuildName(card) {
+    return card.key==='construct' ? `Construct ${card.level===3?'III':'II'}` : ALL_CARDS[card.key].name;
+  }
+  function pendingBuildName() {
+    return state.pendingConstruct?.cardName || 'Construct II';
+  }
+
+  function performConstructOrder(playerId, coord, kind, card) {
+    if (!tutorialAllows(playerId, 'build', { coord, kind, card })) return false;
+    if(state.pendingCombat || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium
+      || state.phase!=='operations' || state.activePlayer!==playerId || state.winner!==null
+      || !state.players[playerId].hand.some(c=>c.id===card?.id) || ALL_CARDS[card.key]?.order!=='construct')return false;
+    const discount=ALL_CARDS[card.key].buildDiscount||null;
+    if(!constructAt(playerId,coord,kind,discount))return false;
+    applyBuildBonus(playerId,card);
+    removeHandCard(state.players[playerId],card.id);
+    drawStarterBonus(playerId,card);
+    logEvent(`${state.players[playerId].name} built ${STRUCTURES[kind]?.name||SHIP_STATS[kind].name} at ${nameForCoord(coord)}.`);
+    if(offersSecondBuild(card)) {
+      const cardName=secondBuildName(card);
+      clearAction();state.pendingConstruct={playerId,cardId:card.id,cardName};
+      state.turnStage='construct-again';state.actionMode='construct';state.actionOptions={cardName};
+      logEvent(`${state.players[playerId].name} may pay for one more build with ${cardName}, or finish after one.`);
+      if(state.pendingCombat)state.pendingBuildOrder={playerId,second:true};
+      render();saveGame();return true;
+    }
+    if(state.pendingCombat){state.pendingBuildOrder={playerId,second:false};render();saveGame();return true;}
+    completeAction(playerId);return true;
+  }
+
+  // #construct-three-draw: this is an alternative to the whole build order.
+  function canConstructDraw(playerId, cardId) {
+    const player=state.players[playerId],card=player?.hand.find(c=>c.id===cardId);
+    return !!card && card.key==='construct' && card.starter && starterLevel(card)===3
+      && state.phase==='operations' && state.activePlayer===playerId && !player.passed && state.winner===null
+      && !state.pendingCombat && !state.pendingCombatReport && !state.pendingMove && !state.pendingConstruct
+      && !state.pendingColonyBuild && !state.pendingConsortium && overflowPlayer()<0;
+  }
+
+  function useConstructDraw(playerId, cardId) {
+    if (TUTORIAL && playerId === ME) return false;
+    if(!canConstructDraw(playerId,cardId))return false;
+    const player=state.players[playerId],card=removeHandCard(player,cardId),before=player.hand.length;
+    drawStarterBonus(playerId,card);
+    const drawn=player.hand.length-before;
+    completeAction(playerId,`${player.name} played Construct III without building and drew ${drawn} card${drawn===1?'':'s'}.`);
+    return true;
+  }
+
+  // #seed-ark-choice: commit the card before drawing; this replaces colonizing.
+  function canOrderDraw(playerId, cardId) {
+    const player=state.players[playerId],card=player?.hand.find(c=>c.id===cardId);
+    return !!card && card.key==='seedArk' && ALL_CARDS[card.key].fallbackDraw>0
+      && state.phase==='operations' && state.activePlayer===playerId && !player.passed && state.winner===null
+      && !state.pendingCombat && !state.pendingCombatReport && !state.pendingMove && !state.pendingConstruct
+      && !state.pendingColonyBuild && !state.pendingConsortium && overflowPlayer()<0;
+  }
+
+  function useOrderDraw(playerId, cardId) {
+    if (TUTORIAL && playerId === ME) return false;
+    if(!canOrderDraw(playerId,cardId))return false;
+    const player=state.players[playerId],card=removeHandCard(player,cardId),before=player.hand.length;
+    drawCards(player,ALL_CARDS[card.key].fallbackDraw);
+    const drawn=player.hand.length-before;
+    completeAction(playerId,`${player.name} played ${ALL_CARDS[card.key].name} to draw ${drawn} card${drawn===1?'':'s'} instead of colonizing.`);
+    return true;
+  }
+
+  function aiSecondConstruct(playerId) {
+    const p=state.players[playerId],build=chooseAiBuild(playerId);
+    if(build&&aiUseResources(p,null,constructionCost(playerId,build.coord,build.kind))&&finishConstruct(playerId,build.coord,build.kind))return;
+    finishConstruct(playerId);
+  }
+
+  function canColonyBuild(playerId, coord, kind) {
+    const pending=state.pendingColonyBuild;
+    return !!pending && pending.playerId===playerId && state.activePlayer===playerId && state.phase==='operations'
+      && state.winner===null && !!STRUCTURES[kind]
+      && adjacentKeys(pending.colony).includes(coord) && canBuildStructureAt(playerId,coord)
+      && constructAt(playerId,coord,kind,null,true,true);
+  }
+
+  function finishColonyBuild(playerId, coord = null, kind = null) {
+    if (state.pendingColonyBuild?.playerId!==playerId || state.activePlayer!==playerId || state.phase!=='operations') return false;
+    if (coord!==null) {
+      if (!canColonyBuild(playerId,coord,kind) || !constructAt(playerId,coord,kind,null,false,true)) return false;
+      logEvent(`${state.players[playerId].name} paid for an additional ${STRUCTURES[kind].name} after colonizing.`);
+    }
+    state.pendingColonyBuild=null;
+    const message=coord===null?`${state.players[playerId].name} finished colonizing without an additional building.`:null;
+    if(state.pendingCombat){state.pendingBuildOrder={playerId,message};render();saveGame();return true;}
+    completeAction(playerId,message);
+    return true;
+  }
+
+  function aiColonyBuild(playerId) {
+    const colony=state.pendingColonyBuild?.colony;
+    if (!colony) return;
+    if(state.players[playerId].strategy==='militaryFocused') {
+      for(const build of aiFocusedMilitaryBuildOptions(playerId).sort((a,b)=>b.score-a.score))
+        if(canColonyBuild(playerId,build.coord,build.kind)){finishColonyBuild(playerId,build.coord,build.kind);return;}
+      finishColonyBuild(playerId);return;
+    }
+    const kinds=state.players[playerId].strategy==='military'?['starbase','harvester']:['harvester','starbase'];
+    for (const kind of kinds) for (const coord of adjacentKeys(colony)) if (canColonyBuild(playerId,coord,kind)) { finishColonyBuild(playerId,coord,kind); return; }
+    finishColonyBuild(playerId);
+  }
+
+  function applyColonizeOrder(playerId, coord, card) {
+    if (!tutorialAllows(playerId, 'colonize', { coord, card })) return false;
+    if (state.pendingConstruct || !card || !state.players[playerId].hand.some(c=>c.id===card.id)) return false;
+    if (!colonizePlanet(playerId,coord,{tag:ALL_CARDS[card.key].tag})) return false;
+    removeHandCard(state.players[playerId],card.id,card.key==='colonize'?'trash':'inPlay');
+    if (card.key==='colonize') logEvent(`${state.players[playerId].name} permanently trashed the used Colonize card.`);
+    if (!card.upgraded) { completeAction(playerId,`${state.players[playerId].name} completed a colonization operation.`); return true; }
+    clearAction();
+    state.pendingColonyBuild={playerId,colony:coord};
+    state.turnStage='bonus-build'; state.actionMode='colony-build';
+    state.reachable=adjacentKeys(coord).filter(key=>canBuildStructureAt(playerId,key));
+    logEvent(`${state.players[playerId].name} may build once beside its new Colony at full cost.`);
+    render(); saveGame();
+    if (!headless && playerId!==ME) aiColonyBuild(playerId);
+    return true;
+  }
+
+  function canConvertCard(card) {
+    return card?.starter===true && ['move','construct'].includes(card.key)
+      && !card.upgraded && (card.level===undefined || card.level===1);
+  }
+
+  function cardResources(card) {
+    return canConvertCard(card) ? { ...BASIC_CARDS[card.key].resource } : {};
+  }
+
+  function clusterForCoord(key) {
+    const planet = state.planets[key];
+    return planet ? state.clusters[planet.cluster] : null;
+  }
+
+  function isColonySite(coord) {
+    const planet = state.planets[coord];
+    return Boolean(planet && planet.type!=='moon' && state.clusters[planet.cluster]?.center === coord);
+  }
+
+  function clusterRevealed(cluster, playerId = 0) {
+    return Boolean(cluster?.revealedBy?.includes(playerId));
+  }
+
+  function clusterKnown(cluster, playerId = 0) {
+    return Boolean(cluster && (cluster.kind!=='moon' || clusterRevealed(cluster,playerId)));
+  }
+
+  function relicKnown(cluster, playerId = 0) {
+    return clusterScanned(cluster,playerId);
+  }
+
+  function clusterScanned(cluster, playerId = 0) {
+    return Boolean(cluster?.scannedBy?.includes(playerId));
+  }
+
+  function revealClusterAt(key, playerId) {
+    const cluster = clusterForCoord(key);
+    if (!cluster) return;
+    if (!cluster.revealedBy.includes(playerId)) {
+      cluster.revealedBy = [0,1,2,3];
+      logEvent(`${state.players[playerId].name} surveyed ${cluster.kind==='moon'?'the moon':'the seven sectors of'} ${cluster.name}. Relic locations remain hidden until located.`);
+    }
+  }
+
+  function adjacentKeys(key) {
+    const [q,r] = parseCoord(key);
+    return DIRECTIONS.map(([dq,dr]) => coordKey(q+dq,r+dr)).filter(k => boardHas(k));
+  }
+
+  function movementNeighbors(key) {
+    return adjacentKeys(key);
+  }
+
+  function boardHas(key) {
+    const [q,r] = parseCoord(key);
+    return q >= -BOARD_RADIUS && q <= BOARD_RADIUS && r >= -BOARD_RADIUS && r <= BOARD_RADIUS && q + r >= -BOARD_RADIUS && q + r <= BOARD_RADIUS;
+  }
+
+  function hostileAt(coord, player) {
+    const planet = state.planets[coord];
+    if (planet?.upgrade==='starbase' && planet.owner!==null && planet.owner!==player) return true;
+    const fleets = state.fleets[coord] || {};
+    return Object.entries(fleets).some(([owner, fleet]) => Number(owner) !== player && fleetCount(fleet));
+  }
+
+  function portalExit(coord) { return state.portalLinks?.[coord] || null; }
+  function movementEdges(coord, playerId = null) {
+    const physical=playerId===null?movementNeighbors(coord):aiMovementNeighbors(coord,playerId);
+    const edges=physical.map(coord=>({coord,cost:1,portal:false})),exit=portalExit(coord);
+    if(exit)edges.push({coord:exit,cost:PORTAL_MOVEMENT_COST,portal:true});
+    return edges;
+  }
+
+  // Positive integer costs: buckets settle the cheapest route before expanding it.
+  // A cost-2 portal must never become a one-step shortcut or hide a cheaper route.
+  function travelSearch(source, edges, range=Infinity, canEnter=()=>true, canLeave=()=>true) {
+    const routes=new Map([[source,{cost:0,previous:null,portals:0}]]),buckets=[[source]];
+    for(let cost=0;cost<buckets.length&&cost<=range;cost++) for(const current of buckets[cost]||[]) {
+      const route=routes.get(current);
+      if(route.cost!==cost||!canLeave(current))continue;
+      for(const edge of edges(current)) {
+        const nextCost=cost+edge.cost;
+        if(nextCost>range||!canEnter(edge.coord)||routes.get(edge.coord)?.cost<=nextCost)continue;
+        routes.set(edge.coord,{cost:nextCost,previous:current,portals:route.portals+(edge.portal?1:0)});
+        (buckets[nextCost]??=[]).push(edge.coord);
+      }
+    }
+    return routes;
+  }
+  function movementRoutes(source,player,range,cannotAttack=false) {
+    return travelSearch(source,movementEdges,range,next=>!cannotAttack||!hostileAt(next,player),current=>current===source||!hostileAt(current,player));
+  }
+  function reachableFrom(source,player,range,cannotAttack=false,movingFleet=null) {
+    const moving=movingFleet || fleetGroup(getFleet(source,player),'ships');
+    return [...movementRoutes(source,player,range,cannotAttack).keys()].filter(at=>canJoinFleet(at,player,moving,source));
+  }
+  // Public travel distance for planning only. Probe keeps ordinary hex distance.
+  let travelMetricLinks=null,travelMetricCache=new Map();
+  function travelDistance(a,b) {
+    if(travelMetricLinks!==state.portalLinks){travelMetricLinks=state.portalLinks;travelMetricCache.clear();}
+    const pair=[a,b].sort().join("|");if(travelMetricCache.has(pair))return travelMetricCache.get(pair);
+    let best=hexDistance(a,b);
+    for(const [entry,exit] of Object.entries(state.portalLinks||{}))best=Math.min(best,hexDistance(a,entry)+PORTAL_MOVEMENT_COST+hexDistance(exit,b));
+    travelMetricCache.set(pair,best);return best;
+  }
+
+  // Every newly acquired card enters discard; draws and returns of owned cards
+  // are separate operations and keep their normal printed timing.
+  function gainCard(player, card) {
+    player.discard.push(card);
+  }
+
+  function drawCards(player, amount, source = null) {
+    const arrange = TUTORIAL && player.id === ME && source
+      ? count => options.tutorialArrangeDraw?.(state, player, count, source)
+      : null;
+    if (player.deck.length) arrange?.(amount);
+    for (let i = 0; i < amount; i += 1) {
+      if (!player.deck.length && player.discard.length) {
+        player.deck = shuffled(player.discard,`deck:${player.id}`);
+        player.discard = [];
+        arrange?.(amount - i);
+      }
+      if (!player.deck.length) break;
+      player.hand.push(player.deck.pop());
+    }
+  }
+
+  function removeHandCard(player, cardId, destination = 'inPlay') {
+    const index = player.hand.findIndex(c => c.id === cardId);
+    if (index < 0) return null;
+    const [card] = player.hand.splice(index, 1);
+    if (destination === 'inPlay') player.inPlay.push(card);
+    else if (destination === 'discard') player.discard.push(card);
+    return card;
+  }
+
+  // Rules #market: the face-up market lists Expensive, Moderate, then Cheap cards, three slots
+  // each. Each tier refills only from its own deck; an empty deck leaves its slots empty.
+  function fillMarket() {
+    MARKET_TIERS.forEach(tier => {
+      const deck = state.marketDecks[tier.id];
+      while (deck.length && state.market.filter(card => marketTier(card.key) === tier.id).length < MARKET_TIER_SLOTS) {
+        const order = MARKET_TIERS.indexOf(tier);
+        const at = state.market.filter(card => MARKET_TIERS.findIndex(t => t.id === marketTier(card.key)) <= order).length;
+        state.market.splice(at, 0, deck.pop());
+      }
+    });
+  }
+
+  function catalogMarketEnabled() { return options.headless === true && options.simulationCatalogMarket === true && !network && !replayMode; }
+  function marketOffers() {
+    if (!catalogMarketEnabled()) return state.market;
+    const supply=[...state.market,...Object.values(state.marketDecks).flat()];
+    return Object.keys(MARKET_CARDS).map(key=>supply.find(card=>card.key===key)).filter(Boolean);
+  }
+  function marketCopiesRemaining(key) { return [...state.market,...Object.values(state.marketDecks).flat()].filter(card=>card.key===key).length; }
+
+  function controlledPlanets(playerId) {
+    return Object.entries(state.planets).filter(([,p]) => p.owner === playerId);
+  }
+
+  function colonyPlanets(playerId) {
+    return controlledPlanets(playerId).filter(([,planet]) => planet.hasColony);
+  }
+
+  function hasBuilding(planet) {
+    return Boolean(planet && (planet.hasColony || planet.upgrade));
+  }
+
+  function clusterHasColony(playerId, clusterId) {
+    return colonyPlanets(playerId).some(([,planet]) => planet.cluster === clusterId);
+  }
+
+  function canClaimStructureHex(playerId, coord) {
+    const planet = state.planets[coord];
+    if (!planet || planet.owner !== null || hasBuilding(planet) || !clusterHasColony(playerId,planet.cluster)) return false;
+    return adjacentKeys(coord).some(neighbor => state.planets[neighbor]?.cluster === planet.cluster && state.planets[neighbor]?.owner === playerId);
+  }
+
+  function canBuildStructureAt(playerId, coord, kind = null) {
+    const planet = state.planets[coord];
+    if (!planet) return false;
+    if (planet.type==='moon') return clusterKnown(state.clusters[planet.cluster],playerId) && !!fleetCount(getFleet(coord,playerId)) && planet.owner===null && !hasBuilding(planet) && !hostileAt(coord,playerId);
+    // #building: a captured world permits paid Harvester replacement, not free transfer.
+    if (planet.owner !== null && planet.owner !== playerId && planet.upgrade==='harvester'
+      && !planet.hasColony && clusterHasColony(playerId,planet.cluster)) return kind===null || kind==='harvester';
+    return (planet.owner === playerId && !hasBuilding(planet)) || canClaimStructureHex(playerId,coord);
+  }
+
+
+
+  function strongestFleet(playerId) {
+    let best = 0;
+    Object.values(state.fleets).forEach(group => { best = Math.max(best, fleetPower(group[playerId])); });
+    return best;
+  }
+
+  function prestigeBreakdown(playerId, position = state) {
+    const colonies = COLONY_PRESTIGE * Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony).length;
+    const expansionBonus = 0;
+    const relics = EXCAVATED_RELIC_PRESTIGE * (position.players[playerId].relicsExcavated || 0);
+    const combat = COMBAT_VICTORY_PRESTIGE * (position.players[playerId].combatVictories || 0);
+    const cards = position.players[playerId].cardPrestige || 0;
+    // Rules #victory: only qualifying victories are stored in combatVictories.
+    return {colonies,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
+  }
+
+  function victoryTarget(position = state) {
+    return position?.victoryTarget || 40; // Legacy saves without a target retain their original goal.
+  }
+
+  // A purchase's price after this Buy turn's discounts: one pending Procurement Hub
+  // discount (rules #buy), plus a `discountEach` Buy card's. No printed card uses
+  // `discountEach` since Trade Syndicate left the market; card-evolution study cards do.
+  // Each discount is 1 of each resource.
+  function purchaseDiscount(player) {
+    return (player.buyDiscountEach > 0 ? 1 : 0) + ((player.buyHubDiscounts || 0) > 0 ? 1 : 0);
+  }
+  function purchaseCost(player, key) {
+    const cost = { ...(ALL_CARDS[key]?.cost || {}) }, discount = purchaseDiscount(player);
+    if (discount > 0) RESOURCES.forEach(r => { if (cost[r]) cost[r] = Math.max(0, cost[r] - discount); });
+    return cost;
+  }
+
+  function calculatePrestige(playerId) {
+    return prestigeBreakdown(playerId).total;
+  }
+
+  function excavatedRelicCount(playerId) {
+    return state.players[playerId].relicsExcavated || 0;
+  }
+
+  function homeCoord(playerId) {
+    const start = HOME_STARTS.find(({ owner }) => owner === playerId);
+    return start ? state.clusters[start.cluster].coords[start.colonySector] : null;
+  }
+
+  function canLaunchExplorer(playerId, coord) {
+    const planet = state.planets[coord];
+    if (!planet || planet.owner !== playerId) return false;
+    return planet.upgrade === 'starbase';
+  }
+
+
+
+
+
+  function produceAll() {
+    const gains = state.players.map(()=>({ matter: 0, energy: 0, biomass: 0, data: 0 }));
+    state.players.forEach((player, playerId) => {
+      controlledPlanets(playerId).forEach(([,planet]) => {
+        if (!RESOURCES.includes(planet.type)) return;
+        gains[playerId][planet.type] += ownerProductionAmount(planet);
+      });
+    });
+    Object.entries(state.planets).forEach(([coord,planet]) => {
+      fleetControllersAt(coord).forEach(playerId => {
+        if (RESOURCES.includes(planet.type)) gains[playerId][planet.type] += 1;
+      });
+    });
+    const overflow = state.players.map((player,playerId)=>addResources(player,gains[playerId])).reduce((sum,result)=>sum+result.totalLost,0);
+    logEvent(`Controlled planets produced normally; every combat fleet on a planet hex also secured 1 local resource.${overflow ? ` ${overflow} overflow resource${overflow === 1 ? '' : 's'} were lost.` : ''}`);
+  }
+
+  function resetRoundFlags() {
+    state.players.forEach(player => {
+      player.passed = false;
+      player.tradeUsed = false;
+      player.bought = 0;
+      player.buyDiscountEach = 0;
+      player.buyHubDiscounts = 0;
+      player.buyStartDiscardIds = [];
+      player.buyStartInPlayIds = [];
+      player.buyStartHandIds = [];
+      player.combatBonus = 0;
+    });
+  }
+
+  function beginRound() {
+    clearTimeout(aiTimer);
+    resetRoundFlags();
+    state.phase = 'production';
+    state.activePlayer = state.firstPlayer;
+    state.turnStage = 'waiting';
+    produceAll();
+    state.phase = 'operations';
+    state.activePlayer = state.firstPlayer;
+    startOperationsTurn();
+  }
+
+  function startOperationsTurn() {
+    turnSerial += 1;
+    clearAction();
+    if (state.players.every(player => player.passed)) {
+      logEvent('All factions have passed. Operations are complete.');
+      cleanupRound();
+      return;
+    }
+    let guard = 0;
+    while (state.players[state.activePlayer].passed && guard < 4) {
+      state.activePlayer = (state.activePlayer + 1) % 4;
+      guard += 1;
+    }
+    state.turnStage = state.activePlayer === ME ? 'prep' : 'ai';
+    // JSON null means no normal action limit; Hourglass bonus turns allow one card.
+    state.operationsTurn = {playerId:state.activePlayer, used:0, limit:state.chainedActions?.playerId===state.activePlayer?1:null, serial:turnSerial};
+    appendHistory(`${state.players[state.activePlayer].name} began an Operations turn.`,{kind:'turn',actor:state.activePlayer});
+    if (state.activePlayer === ME) {
+      captureHumanTurn(`Operations turn in Round ${state.round}`);
+      if (!headless) switchTab('hand');
+    }
+    render();
+    saveGame();
+    if (state.activePlayer === ME && autoPassIfHandEmpty()) return;
+    if (state.activePlayer !== ME) scheduleAiTurn('operations', runAiOperation, 650);
+  }
+
+  function operationsUsed(playerId, position=state) {
+    return position.operationsTurn?.playerId===playerId?position.operationsTurn.used:0;
+  }
+  function movementOperation(definition) {
+    return definition?.order==='move'||['compass','horizon','gravity'].includes(definition?.relicAbility);
+  }
+  function operationAllowed(playerId, movement=false, position=state) {
+    const used=operationsUsed(playerId,position),limit=position.operationsTurn?.playerId===playerId?position.operationsTurn.limit:null;
+    return (limit===null||used<limit)&&(!movement||used===0);
+  }
+  function canEndOperationsTurn(playerId) {
+    return state.phase==='operations'&&state.activePlayer===playerId&&state.winner===null&&operationsUsed(playerId)>0
+      &&!state.pendingCombat&&!state.pendingMove&&!state.pendingCombatReport&&!state.pendingRelic&&!state.pendingConstruct&&!state.pendingColonyBuild&&!state.pendingConsortium;
+  }
+  function endOperationsTurn(playerId) {
+    if (!autoTurn && !tutorialAllows(playerId, 'end-turn')) return false;
+    if(!canEndOperationsTurn(playerId))return false;
+    const used=operationsUsed(playerId);
+    logEvent(`${state.players[playerId].name} ended its Operations turn after ${used===1?'one action':`${used} actions`}.`);
+    if(playerId===ME)completeHumanTurn();
+    clearAction();nextOperationsPlayer();return true;
+  }
+  function automaticTurnAction() {
+    return network?serverHints.auto||null:globalThis.createGalacticAdapter(headlessPort()).automaticTurnAction(ME);
+  }
+  // The authority distinguishes a dead hand from a Move held for the next turn.
+  function autoPassIfHandEmpty() {
+    if (headless || replayMode || options.paused?.() || state.phase !== 'operations' || state.activePlayer !== ME || !['prep','action'].includes(state.turnStage)) return false;
+    const player = state.players[ME];
+    if (player.passed || state.pendingCombat || state.pendingCombatReport || state.pendingRelic || state.pendingMove || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer() >= 0 || state.winner !== null) return false;
+    const action=automaticTurnAction();
+    if(!action||!['pass','end_turn'].includes(action.type))return false;
+    autoTurn = true;
+    try {
+      if(action.type==='end_turn'){
+        autoNotice='Movement waits for your next turn.';toast(autoNotice);return endOperationsTurn(ME);
+      }
+      autoNotice = player.hand.length?'No playable cards: moved to Buy.':'No cards left: moved to Buy.';
+      logEvent(player.hand.length?'You had no playable cards, so the table passed you to Buy.':'You had no cards left, so the table passed you to Buy.');
+      return passOperations(ME);
+    } finally { autoTurn = false; }
+  }
+
+  // True when the player's Buy turn offers any choice besides finishing: a card to buy,
+  // a starter to upgrade, a Buy effect, a card to trash, capacity, or a bank exchange.
+  // Mirrors the Buy section of the adapter's legal actions.
+  function humanBuyHasChoice(playerId=ME) {
+    const player = state.players[playerId];
+    if (marketOffers().some(card => canAfford(player, purchaseCost(player, card.key)))) return true;
+    if ([...player.hand,...player.discard,...player.inPlay].some(card=>card.starter&&starterLevel(card)<3&&RESOURCES.some(r=>player.resources[r]>=upgradePrice(card)))) return true;
+    if(player.hand.some(canConvertCard)&&canManageResources(playerId))return true;
+    if (player.hand.some(card => ALL_CARDS[card.key].buyEffect || canPlayExchange(playerId,card.id))) return true;
+    if (RESOURCES.some(resource => player.resources[resource] >= 3) && trashEligibleCards(player).length) return true;
+    if (canBuyCapacity(playerId)) return true;
+    // Exchanges must lead to an actual payment; a pointless exchange is not a purchase.
+    const goals=marketOffers().map(card=>purchaseCost(player,card.key));
+    if(state.capacitySupply>0&&capacityPoints(playerId,1)>0)goals.push(storageUpgradeCost(playerId));
+    for(const card of [...player.hand,...player.discard,...player.inPlay])if(card.starter&&starterLevel(card)<3)
+      goals.push(...RESOURCES.map(r=>({[r]:upgradePrice(card)})));
+    if(trashEligibleCards(player).length)goals.push(...RESOURCES.map(r=>({[r]:3})));
+    return goals.some(cost=>bankPlanForCost(player,cost)!==null);
+  }
+
+  function autoSkipBuy() {
+    if (TUTORIAL) {
+      const step = globalThis.galacticReachTutorial?.progress?.().stepId;
+      if (step?.startsWith('buy-overview-') || ['harvester-build-life', 'convert-rest', 'opening-buy', 'first-archives', 'finish-buy'].includes(step)) return false;
+    }
+    if (headless || replayMode || options.paused?.() || state.phase !== 'buy' || state.activePlayer !== ME || overflowPlayer() >= 0 || state.pendingCombat || state.pendingCombatReport || state.pendingRelic || state.winner !== null || (network?automaticTurnAction()?.type!=='finish_buy':humanBuyHasChoice())) return false;
+    const wasAuto = autoTurn;
+    autoTurn = true;
+    try {
+      autoNotice = `${autoNotice ? autoNotice + ' ' : ''}Nothing affordable: Buy finished automatically.`;
+      // A payment belongs to this Buy turn's Undo. An untouched Buy keeps the
+      // Operations snapshot that led here instead of replacing it with a no-op.
+      if(turnHistory.pending&&JSON.stringify(state.players[ME])!==JSON.stringify(turnHistory.pending.state.players[ME]))completeHumanTurn();
+      else {turnHistory.pending = null;saveTurnHistory();}
+      logEvent('You had nothing to buy, upgrade, trash or fund, so Buy finished automatically.');
+      toast(autoNotice);
+      nextBuyPlayer();
+      return true;
+    } finally { autoTurn = wasAuto; }
+  }
+
+  function scheduleAiTurn(phase, action, delay) {
+    if (headless || state.pendingCombat || state.pendingCombatReport) return;
+    clearTimeout(aiTimer);
+    if (overflowPlayer() >= 0) return;
+    const expectedPlayer = state.activePlayer;
+    if (TUTORIAL) delay = Math.min(delay, 350);
+    aiTimer = setTimeout(() => {
+      aiTimer = null;
+      if (state.pendingCombat || state.pendingCombatReport || overflowPlayer() >= 0 || options.paused?.() || state.phase !== phase || state.activePlayer !== expectedPlayer || state.winner !== null) return;
+      try {
+        action();
+      } catch (error) {
+        console.error(`AI ${phase} turn failed for player ${expectedPlayer}.`, error);
+        if (phase === 'operations') {
+          logEvent(`${state.players[expectedPlayer].name} could not complete an action and passed.`);
+          passOperations(expectedPlayer);
+        } else {
+          logEvent(`${state.players[expectedPlayer].name} could not complete its Buy turn.`);
+          nextBuyPlayer();
+        }
+      }
+    }, delay);
+  }
+
+  function nextOperationsPlayer() {
+    const chain=state.chainedActions;
+    if(chain?.playerId===state.activePlayer&&chain.remaining>1){chain.remaining--;startOperationsTurn();return;}
+    state.chainedActions=null;
+    state.activePlayer = (state.activePlayer + 1) % 4;
+    startOperationsTurn();
+  }
+
+  function passOperations(playerId) {
+    if (!autoTurn && !tutorialAllows(playerId, 'pass')) return false;
+    if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== playerId || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium) return false;
+    const player = state.players[playerId];
+    if (!player || player.passed) return false;
+    if (state.convertOnBuyPass) {
+      for (const card of [...player.hand]) convertCard(playerId, card.id);
+    }
+    if (playerId === ME) completeHumanTurn();
+    if(state.chainedActions?.playerId===playerId)state.chainedActions=null;
+    player.passed = true;
+    logEvent(`${player.name} passed for the rest of Operations.`);
+    if (playerId === ME) toast(autoTurn ? autoNotice : 'You passed. Take your Buy turn now.');
+    if (state.players.every(p => p.passed)) expireTrades();
+    startBuyPhase();
+    return true;
+  }
+
+  function clearAction() {
+    if(typeof relicMapDraft!=='undefined')relicMapDraft=null;
+    state.actionMode = null;
+    state.actionCardId = null;
+    state.actionOptions = {};
+    state.moveSource = null;
+    state.reachable = [];
+  }
+
+  function completeAction(playerId, message, movement=false) {
+    if (state.pendingCombat || state.pendingMove) return;
+    state.pendingColonyBuild = null;
+    state.pendingConstruct = null;
+    if (message) logEvent(message);
+    clearAction();
+    if(state.operationsTurn?.playerId!==playerId)state.operationsTurn={playerId,used:0,limit:null,serial:turnSerial};
+    const turn=state.operationsTurn;turn.used++;
+    if(playerId===ME&&turnHistory.pending){turnHistory.undo=clone(turnHistory.pending);saveTurnHistory();}
+    if(movement||(turn.limit!==null&&turn.used>=turn.limit)||state.chainedActions?.remaining===3){
+      if(playerId===ME)completeHumanTurn();
+      if(playerId===ME)state.turnStage='waiting';
+      saveGame();nextOperationsPlayer();return;
+    }
+    state.turnStage=playerId===ME?'prep':'ai';render();saveGame();
+    if(playerId===ME&&autoPassIfHandEmpty())return;
+    if(playerId!==ME)scheduleAiTurn('operations',runAiOperation,650);
+  }
+
+  function conversionGain(card) {
+    return cardResources(card);
+  }
+
+  function canConvertCards() {
+    return canManageResources(ME);
+  }
+
+  function convertAllResources() {
+    if (TUTORIAL) return;
+    if (!canConvertCards()) return;
+    const player = state.players[ME];
+    let converted = 0;
+    for (const card of [...player.hand]) {
+      if (playResourceMode(card.id, false)) converted++;
+      if (overflowPlayer() >= 0) break;
+    }
+    if(state.phase==='operations'&&state.activePlayer===ME)autoPassIfHandEmpty();
+    toast(`Converted ${converted} card${converted === 1 ? '' : 's'}.`);
+    render();
+    saveGame();
+  }
+
+  function convertCard(playerId,cardId) {
+    if (!canManageResources(playerId)) return false;
+    const player=state.players[playerId],card=player.hand.find(c=>c.id===cardId);
+    if (!canConvertCard(card)) return false;
+    const gain=conversionGain(card);
+    removeHandCard(player,cardId);
+    addResources(player,gain);
+    logEvent(`${player.name} converted ${ALL_CARDS[card.key].name} into resources.`);
+    queueTurnAutomation();
+    return true;
+  }
+  function drawStarterBonus(playerId,card) {
+    // Called only after committing an order, before any draw can reshuffle it.
+    const amount=card?.starter&&card.level===3?1:ALL_CARDS[card?.key]?.orderDraw||0;
+    if(amount)drawCards(state.players[playerId],amount);
+  }
+  function starterLevel(card) { return card.level===3?3:card.upgraded?2:1; }
+  function upgradePrice(card) { return starterLevel(card)===1?2:3; }
+  function playResourceMode(cardId, refresh = true) {
+    if (!tutorialAllows(ME, 'convert', { card: state.players[ME].hand.find(card => card.id === cardId) })) return false;
+    const player = state.players[ME];
+    if (!canConvertCards()) return false;
+    const card = player.hand.find(item => item.id === cardId);
+    if (!canConvertCard(card)) return false;
+    const definition = ALL_CARDS[card.key];
+    const gain = conversionGain(card);
+    const canceledSelectedOrder = state.actionCardId === cardId;
+    if (canceledSelectedOrder) clearAction();
+    if (!convertCard(ME,cardId)) return false;
+    if(canceledSelectedOrder)logEvent('The selected order was canceled by conversion.');
+    if (refresh) {
+      if(state.phase==='operations'&&state.activePlayer===ME)autoPassIfHandEmpty();
+      if (canceledSelectedOrder) toast('Order canceled and card converted to resources.');
+      render();
+      saveGame();
+    }
+    return true;
+  }
+
+  function playOrder(cardId, mode = null) {
+    if (!tutorialAllows(ME, 'order', { card: state.players[ME].hand.find(card => card.id === cardId), kind: mode })) return;
+    const player = state.players[ME];
+    if (state.phase === 'buy' && canPlayExchange(ME,cardId)) {
+      const exchange=player.hand.find(card=>card.id===cardId);
+      resolveHumanSpecial(exchange,ALL_CARDS[exchange.key],ME);return;
+    }
+    if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== ME || !['prep','action'].includes(state.turnStage)) return;
+    const card = player.hand.find(item => item.id === cardId);
+    if (!card) return;
+    if (state.actionCardId === cardId && state.actionMode && (!mode || state.actionMode===mode)) {
+      clearAction();
+      toast('Order canceled. Choose another order, trade, or pass.');
+      render();
+      saveGame();
+      return;
+    }
+    relicMapDraft=null;relicChoiceCard=null;
+    const baseDefinition = ALL_CARDS[card.key];
+    const definition = card.key==='probe' && mode==='excavate' ? {...baseDefinition,order:'excavate'} : baseDefinition;
+    if(!operationAllowed(ME,movementOperation(definition))){toast('Movement must be your only action. End this turn to keep it for your next turn.');return;}
+    if (definition.reaction || definition.buyEffect) { toast('That card waits for its printed timing.'); return; }
+    state.turnStage = 'action';
+
+    if (definition.order === 'special') {
+      resolveHumanSpecial(card, definition);
+      return;
+    }
+    state.actionMode = definition.order;
+    state.actionCardId = cardId;
+    state.actionOptions = { tag: definition.tag || null, cardName: definition.name, upgraded: !!card.upgraded, discountResource: definition.order==='construct' ? definition.buildDiscount || null : null };
+    state.moveSource = null;
+    state.reachable = [];
+    if (definition.order==='probe') {
+      const origins=Object.keys(state.fleets).filter(coord=>getFleet(coord,ME)?.explorer);
+      const status=network ? state.probeStatus : probeStatus(ME);
+      if (origins.length && ['all_discovered','none_remaining'].includes(status)) {clearAction();toast(probeUnavailableMessage());render();return;}
+      const origin=origins.includes(state.selected)?state.selected:origins.length===1?origins[0]:null;
+      if (origin) {
+        if (!probeRelic(ME,origin,cardId)) {clearAction();toast(probeUnavailableMessage());render();}
+        return;
+      }
+    }
+    if (definition.order==='excavate') openExcavationRewards();
+    toast(definition.order === 'move' ? 'Select a hex with your units. Untick any you want to leave behind.' : definition.order === 'construct' ? 'Select an empty planet hex adjacent to your Colony, an existing structure, or a Shipyard.' : definition.order === 'probe' ? 'Select one of your Archaeologists anywhere on the map to locate its closest undiscovered relic.' : definition.order === 'excavate' ? 'Select your Archaeologist’s located relic site, then choose a reward in the Relics tab.' : 'Select an eligible planet containing your Settler.');
+    render();
+    saveGame();
+  }
+
+  function hexDistance(a,b) {
+    const [aq,ar]=parseCoord(a); const [bq,br]=parseCoord(b);
+    return (Math.abs(aq-bq)+Math.abs(ar-br)+Math.abs((aq+ar)-(bq+br)))/2;
+  }
+
+  function relicCoordInCluster(cluster) {
+    return cluster?.coords.find(coord => state.planets[coord]?.special === 'relic') || null;
+  }
+
+  function nearestUnscannedRelicCluster(playerId, revealWorld = false) {
+    const origins=[...new Set([
+      ...controlledPlanets(playerId).map(([coord])=>coord),
+      ...Object.entries(state.fleets).filter(([,group])=>fleetCount(group[playerId])).map(([coord])=>coord)
+    ])];
+    return state.clusters.filter(cluster=>(!revealWorld||cluster.kind!=='moon')&&relicCoordInCluster(cluster)&&!relicKnown(cluster,playerId)).sort((a,b)=>{
+      const da=Math.min(...origins.map(origin=>hexDistance(origin,revealWorld?a.center:relicCoordInCluster(a)||a.center)));
+      const db=Math.min(...origins.map(origin=>hexDistance(origin,revealWorld?b.center:relicCoordInCluster(b)||b.center)));
+      return da-db||a.id-b.id;
+    })[0]||null;
+  }
+
+  // Canonical relic commands: UI, shared authority and browser rivals use these same choices.
+  const RELIC_SHIP_CAPS = {settler:8, explorer:5, fleet:10};
+  function relicGroups(fleet, mixed = false) {
+    const groups=[];
+    if(mixed) {
+      for(let settler=fleet?.settler||0;settler>=0;settler--)for(let ships=fleet?.fleet||0;ships>=0;ships--)for(let explorer=fleet?.explorer||0;explorer>=0;explorer--)
+        if(settler+ships+explorer)groups.push({settler,explorer,fleet:ships});
+      return groups;
+    }
+    for(let settler=fleet?.settler||0;settler>=0;settler--)for(let ships=fleet?.fleet||0;ships>=0;ships--)
+      if(settler+ships)groups.push({settler,explorer:0,fleet:ships});
+    for(let explorer=fleet?.explorer||0;explorer>0;explorer--)groups.push({settler:0,explorer,fleet:0});
+    return groups;
+  }
+  function sameRelicCommand(a,b) {
+    const stable=x=>x&&typeof x==='object'?(Array.isArray(x)?x.map(stable):Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])]))):x;
+    return JSON.stringify(stable(a))===JSON.stringify(stable(b));
+  }
+  function relicOperations(seat, cardId=null, allowFutureMovement=false) {
+    const p=state.players[seat];
+    if(!p||p.passed||state.winner!==null||state.phase!=='operations'||state.activePlayer!==seat||state.pendingCombat||state.pendingRelic||state.pendingConstruct||state.pendingColonyBuild||state.pendingConsortium||overflowPlayer()>=0)return [];
+    const actions=[], coords=Object.keys(state.planets);
+    for(const card of p.hand) {
+      if(cardId&&card.id!==cardId)continue;
+      const def=ALL_CARDS[card.key],ability=def?.relicAbility;
+      if(!ability||def.battleRelic)continue;
+      if(!allowFutureMovement&&!operationAllowed(seat,movementOperation(def)))continue;
+      const add=choice=>actions.push({type:'relic',card:card.id,ability,...choice});
+      if(ability==='echoes') {
+        const ids=p.inPlay.filter(c=>c.id!==card.id).map(c=>c.id).sort();
+        add({cards:[]});
+        ids.forEach((id,i)=>{add({cards:[id]});ids.slice(i+1).forEach(other=>add({cards:[id,other]}));});
+      } else if(ability==='hourglass') {
+        if(p.hourglassRound!==state.round)add({});
+      } else if(ability==='reservoir') {
+        if(RESOURCES.some(r=>resourceLimits(seat)[r]>Math.max(STARTING_LIMIT,p.resources[r])))add({});
+      } else if(ability==='keepers'||ability==='oracle') {
+        const offers=ability==='keepers'?state.market:Object.values(state.marketDecks).flat();
+        // Sort before deduplication: neither command order nor ids expose deck order.
+        const distinct=[...offers].filter(c=>MARKET_CARDS[c.key]).sort((a,b)=>a.key.localeCompare(b.key)||a.id.localeCompare(b.id)).filter((c,i,a)=>!i||a[i-1].key!==c.key);
+        for(const offer of distinct) {
+          const cost=purchaseCost(p,offer.key);
+          const discounts=ability==='keepers'?storageAllocations(Math.min(2,RESOURCES.reduce((n,r)=>n+(cost[r]||0),0))):[Object.fromEntries(RESOURCES.map(r=>[r,0]))];
+          for(const discount of discounts)if(RESOURCES.every(r=>discount[r]<=(cost[r]||0))&&canAfford(p,Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)-discount[r]]))))add({purchase:offer.id,key:offer.key,discount});
+        }
+      } else if(ability==='worldseed') {
+        if(canAfford(p,{biomass:COLONY_LIFE_COST}))for(const coord of coords) {
+          const planet=state.planets[coord];
+          if(isColonySite(coord)&&planet.owner===null&&!hasBuilding(planet)&&!Object.values(state.fleets[coord]||{}).some(fleetCount))add({destination:coord});
+        }
+      } else if(ability==='compass'||ability==='horizon') {
+        const destinations=ability==='compass'?remainingRelicSites().filter(site=>relicKnown(site.cluster,seat)).map(site=>site.coord)
+          :coords.filter(at=>!hostileAt(at,seat)&&(fleetCount(getFleet(at,seat))||state.planets[at].owner===seat&&(state.planets[at].hasColony||state.planets[at].upgrade==='starbase')));
+        for(const [source,group] of Object.entries(state.fleets))for(const units of relicGroups(group[seat])) {
+          if(ability==='compass'&&!units.explorer)continue;
+          for(const destination of destinations)if(source!==destination&&(ability==='compass'||hexDistance(source,destination)<=6)&&canJoinFleet(destination,seat,units,source))add({source,destination,units});
+        }
+      } else if(ability==='gravity') {
+        for(const [source,group] of Object.entries(state.fleets))for(const [owner,fleet] of Object.entries(group)) {
+          if(+owner===seat||!fleetCount(fleet))continue;
+          // Include ordinary space, not just the terrain entries in state.planets.
+          const [q,r]=parseCoord(source),destinations=[];
+          for(let dq=-3;dq<=3;dq++)for(let dr=-3;dr<=3;dr++) {
+            const at=coordKey(q+dq,r+dr);
+            if(at!==source&&boardHas(at)&&hexDistance(source,at)<=3&&!hasBuilding(state.planets[at])&&!Object.entries(state.fleets[at]||{}).some(([owner,fleet])=>+owner!==seat&&fleetCount(fleet)))destinations.push(at);
+          }
+          for(const destination of destinations)
+            for(const units of relicGroups(fleet,true))if(canJoinFleet(destination,+owner,units,source))add({owner:+owner,source,destination,units});
+        }
+      }
+    }
+    return actions;
+  }
+  function relicDraftActions(seat) {
+    const draft=state.pendingRelic,p=state.players[seat];
+    if(!draft||draft.playerId!==seat)return [];
+    const actions=[{type:'relic_cancel'}];
+    if(!p.hand.some(c=>c.id===draft.card)||!draft.limits||Object.keys(draft.limits).length!==RESOURCES.length
+      ||!RESOURCES.every(r=>Number.isSafeInteger(draft.limits[r])&&draft.limits[r]>=Math.max(STARTING_LIMIT,p.resources[r])&&draft.limits[r]<=MAX_RESOURCE_LIMIT)
+      ||RESOURCES.reduce((sum,r)=>sum+draft.limits[r],0)!==playerCapacity(seat))return actions;
+    actions.unshift({type:'relic_confirm'});
+    for(const giveType of RESOURCES)for(const getType of RESOURCES)if(giveType!==getType) {
+      const max=Math.min(draft.limits[giveType]-Math.max(STARTING_LIMIT,p.resources[giveType]),MAX_RESOURCE_LIMIT-draft.limits[getType]);
+      for(let amount=1;amount<=max;amount++)actions.push({type:'relic_shift',giveType,getType,amount});
+    }
+    return actions;
+  }
+  function acquireRelicPurchase(seat,action) {
+    const p=state.players[seat],pool=action.ability==='keepers'?state.market:state.marketDecks[marketTier(action.key)];
+    const index=pool.findIndex(c=>c.id===action.purchase),[card]=pool.splice(index,1),def=ALL_CARDS[card.key];
+    const cost=purchaseCost(p,card.key);
+    payCost(p,Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)-action.discount[r]])));
+    if(action.ability==='keepers')fillMarket();
+    if(def.military)p.military.push(card);else if(action.ability==='oracle')p.hand.push(card);else gainCard(p,card);
+    p.cardsPurchased=(p.cardsPurchased||0)+1;p.bought++;
+    p.buyDiscountEach=0;if(p.buyHubDiscounts>0)p.buyHubDiscounts--;
+    if(def.gainPrestige)awardCardPrestige(seat,card.key,def.gainPrestige);
+    logEvent(`${p.name} acquired ${def.name} with ${ALL_CARDS[p.inPlay[p.inPlay.length-1]?.key]?.name||'a relic'}.`);
+  }
+  function applyRelicAction(seat,action) {
+    if (TUTORIAL && seat === ME && action.type !== 'relic_cancel') return false;
+    const draft=state.pendingRelic;
+    const choices=draft?relicDraftActions(seat):relicOperations(seat);
+    if(!choices.some(a=>sameRelicCommand(a,action)))return false;
+    const p=state.players[seat];
+    if(draft) {
+      if(action.type==='relic_shift') {draft.limits[action.giveType]-=action.amount;draft.limits[action.getType]+=action.amount;render();saveGame();return true;}
+      state.pendingRelic=null;
+      if(action.type==='relic_cancel'){render();saveGame();return true;}
+      p.resourceLimits=clone(draft.limits);removeHandCard(p,draft.card);
+      completeAction(seat,`${p.name} redistributed its capacity with Prismatic Reservoir.`);render();return true;
+    }
+    const card=p.hand.find(c=>c.id===action.card),def=ALL_CARDS[card.key];
+    if(action.ability==='reservoir'){state.pendingRelic={playerId:seat,card:card.id,limits:clone(resourceLimits(seat))};clearAction();render();saveGame();return true;}
+    removeHandCard(p,card.id);
+    if(action.ability==='echoes')for(const id of action.cards){const at=p.inPlay.findIndex(c=>c.id===id);p.hand.push(...p.inPlay.splice(at,1));}
+    else if(action.ability==='hourglass'){p.hourglassRound=state.round;state.chainedActions={playerId:seat,remaining:3};}
+    else if(action.ability==='keepers'||action.ability==='oracle')acquireRelicPurchase(seat,action);
+    else if(action.ability==='worldseed') {
+      payCost(p,{biomass:COLONY_LIFE_COST});
+      Object.assign(state.planets[action.destination],{owner:seat,originalFounder:seat,hasColony:true,conquest:false});
+      revealClusterAt(action.destination,seat);
+    } else if(action.ability==='gravity') {
+      state.pendingMove={playerId:seat,source:action.source,destination:action.destination,cardId:card.id,message:`${p.name} used ${def.name} to summon enemy ships.`};
+      executeMove(action.owner,action.source,action.destination,{units:action.units,relicDisplacement:true});
+      finishMoveOrder();render();saveGame();return true;
+    } else if(action.ability==='compass'||action.ability==='horizon') {
+      state.pendingMove={playerId:seat,source:action.source,destination:action.destination,cardId:card.id,message:`${p.name} used ${def.name} to bring ${formatFleet(action.units)} to ${nameForCoord(action.destination)}.`};
+      executeMove(seat,action.source,action.destination,{units:action.units,moveGroup:action.units.explorer?'explorer':'ships',tag:def.tag});
+      finishMoveOrder();render();saveGame();return true;
+    }
+    completeAction(seat,`${p.name} used ${def.name}.`);render();saveGame();return true;
+  }
+  function battleRelicActions(seat) {
+    const b=state.pendingCombat,side=combatSide(seat),p=state.players[seat];
+    if(!b||!side||!p)return [];
+    const other=side==='attacker'?'defender':'attacker',actions=[];
+    for(const card of p.hand) {
+      const ability=ALL_CARDS[card.key]?.relicAbility;
+      const add=choice=>actions.push({type:'combat_relic',card:card.id,ability,...choice});
+      if(b.stage==='opening'&&!b.relicDone?.[side]) {
+        if(ability==='crown'&&canPlaceShip(seat,'fleet')&&canJoinFleet(b.coord,seat,{fleet:1})&&aliveCombatPieces(b[`${other}Pieces`]).some(piece=>piece.type==='fleet'))add({});
+        if(ability==='eclipse')for(const tactic of Object.keys(b.hands[other]).sort())if(b.hands[other][tactic]>0)add({tactic});
+        if(ability==='horizon'&&side==='defender')for(const [source,group] of Object.entries(state.fleets))if(source!==b.coord&&hexDistance(source,b.coord)<=6)
+          for(const units of relicGroups(group[seat]))if(canJoinFleet(b.coord,seat,units,source))add({source,units});
+      } else if(b.stage==='tactic'&&b.commitments[side]===null) {
+        if(ability==='warsong')for(const tactic of [...new Set(b.used[side])].sort())add({tactic});
+        if(ability==='silent'&&!b.silent?.[side])add({});
+      } else if(b.stage==='aftermath'&&!b.aftermathDone?.[side]&&ability==='phoenix') {
+        const lost=Object.fromEntries(Object.keys(SHIP_STATS).map(type=>[type,b[`${side}Pieces`].filter(piece=>piece.type===type&&piece.damage>=piece.hull).length]));
+        const available=type=>Math.min(3,lost[type],RELIC_SHIP_CAPS[type]-countPlacedShips(seat,type));
+        for(const [destination,planet] of Object.entries(state.planets))if(planet.owner===seat&&planet.upgrade==='starbase'&&!hostileAt(destination,seat))
+          for(let fleet=0;fleet<=available('fleet');fleet++)for(let explorer=0;explorer<=available('explorer');explorer++)for(let settler=0;settler<=available('settler');settler++)
+            if(fleet+explorer+settler>0&&fleet+explorer+settler<=3&&canJoinFleet(destination,seat,{fleet}))add({destination,units:{settler,explorer,fleet}});
+      }
+    }
+    return actions;
+  }
+  function advanceBattleRelics() {
+    const b=state.pendingCombat;if(!b)return;
+    const field=b.stage==='opening'?'relicDone':b.stage==='aftermath'?'aftermathDone':null;
+    if(!field)return;
+    b[field] ||= {attacker:false,defender:false};
+    for(const side of ['attacker','defender'])if(!battleRelicActions(b[`${side}Id`]).length)b[field][side]=true;
+    if(b[field].attacker&&b[field].defender) {
+      if(b.stage==='opening'){if(!aliveCombatPieces(b.attackerPieces).length||!aliveCombatPieces(b.defenderPieces).length)finishCombat();else {b.stage='escape';advanceCombatEscapes();}}else finalizeCombat();
+    }
+  }
+  function useBattleRelic(seat,action) {
+    const b=state.pendingCombat,side=combatSide(seat),other=side==='attacker'?'defender':'attacker';
+    if(!battleRelicActions(seat).some(a=>sameRelicCommand(a,action)))return false;
+    const p=state.players[seat],card=removeHandCard(p,action.card),def=ALL_CARDS[card.key];
+    if(action.ability==='crown') {
+      const at=b[`${other}Pieces`].findIndex(piece=>piece.type==='fleet'&&piece.damage<piece.hull);
+      b[`${side}Pieces`].push(b[`${other}Pieces`].splice(at,1)[0]);
+      syncCombatPieces(b[`${other}Id`],b.coord,b[`${other}Pieces`]);syncCombatPieces(seat,b.coord,b[`${side}Pieces`]);
+    } else if(action.ability==='eclipse') {b.hands[other][action.tactic]--;b.hands[side][action.tactic]=(b.hands[side][action.tactic]||0)+1;}
+    else if(action.ability==='warsong') {b.used[side].splice(b.used[side].indexOf(action.tactic),1);b.hands[side][action.tactic]=(b.hands[side][action.tactic]||0)+1;}
+    else if(action.ability==='silent'){b.silent ||= {};b.silent[side]=true;}
+    else if(action.ability==='horizon') {
+      const origin=getFleet(action.source,seat);
+      for(const type of Object.keys(SHIP_STATS)){origin[type]-=action.units[type];for(let i=0;i<action.units[type];i++)b[`${side}Pieces`].push({type,hull:SHIP_STATS[type].defendingHull||SHIP_STATS[type].hull,power:SHIP_STATS[type].power,damage:0});}
+      if(!fleetCount(origin)){delete state.fleets[action.source][seat];if(!Object.keys(state.fleets[action.source]).length)delete state.fleets[action.source];}
+      syncCombatPieces(seat,b.coord,b[`${side}Pieces`]);
+    } else if(action.ability==='phoenix') {
+      const fleet=ensureFleet(action.destination,seat);for(const type of Object.keys(SHIP_STATS))fleet[type]+=action.units[type];
+      b.aftermathDone[side]=true;
+    }
+    b.summary.push(`${p.name} played ${def.name}${action.tactic?` (${MILITARY_CARDS[action.tactic].name})`:''}.`);
+    appendHistory(b.summary[b.summary.length-1],{kind:'combat-relic',actor:seat,action:clone(action),coordinate:b.coord});
+    advanceBattleRelics();
+    return true;
+  }
+  function relicActionLabel(action) {
+    const p=state.players[ME],def=action.card&&ALL_CARDS[p?.hand.find(c=>c.id===action.card)?.key];
+    const at=coord=>`${nameForCoord(coord)} (${coord})`;
+    if(action.type==='relic_shift')return `Move ${action.amount} capacity: ${RESOURCE_NAMES[action.giveType]} → ${RESOURCE_NAMES[action.getType]}`;
+    if(action.type==='relic_confirm')return 'Confirm capacity redistribution';
+    if(action.type==='relic_cancel')return 'Cancel redistribution';
+    const title=def?.name||'Relic';
+    if(action.cards)return `${title}: ${action.cards.length?action.cards.map(id=>{const c=p.inPlay.find(c=>c.id===id);return `${ALL_CARDS[c.key].name}${c.starter&&starterLevel(c)>1?starterLevel(c)===3?' III':' II':''}`;}).join(' + '):'return no cards'}`;
+    if(action.purchase){const cost=purchaseCost(p,action.key);return `${title}: ${ALL_CARDS[action.key].name} · pay ${RESOURCES.filter(r=>(cost[r]||0)>action.discount[r]).map(r=>`${cost[r]-action.discount[r]} ${RESOURCE_NAMES[r]}`).join(' + ')||'nothing'}${action.ability==='keepers'?` · reduce ${RESOURCES.filter(r=>action.discount[r]).map(r=>`${action.discount[r]} ${RESOURCE_NAMES[r]}`).join(' + ')}`:''}`;}
+    if(action.tactic)return `${title}: ${MILITARY_CARDS[action.tactic].name}`;
+    if(action.source)return `${title}: ${action.units?formatFleet(action.units):state.players[action.owner].name} from ${at(action.source)}${action.destination?` → ${at(action.destination)}`:' → this battle'}`;
+    if(action.destination)return `${title}: ${action.units?formatFleet(action.units)+' → ':''}${at(action.destination)}`;
+    return title;
+  }
+
+  function relicDraftPotential(seat,limits) {
+    const p=state.players[seat],income=aiIncome(seat),target=aiTargetCard(seat),cost=target?purchaseCost(p,target.key):{};
+    return RESOURCES.reduce((n,r)=>n+Math.min(limits[r],Math.max(STARTING_LIMIT,p.resources[r],Math.min(income[r]*2,12),cost[r]||0))*4,0);
+  }
+  function relicAiValue(seat,a) {
+    const p=state.players[seat];
+    if(a.type==='relic_shift') {
+      const limits=state.pendingRelic.limits,next={...limits,[a.giveType]:limits[a.giveType]-a.amount,[a.getType]:limits[a.getType]+a.amount};
+      return relicDraftPotential(seat,next)-relicDraftPotential(seat,limits);
+    }
+    if(a.type==='relic_confirm')return .1;
+    if(a.type==='relic_cancel')return -1;
+    if(a.ability==='echoes')return a.cards.reduce((n,id)=>{const c=p.inPlay.find(c=>c.id===id),d=ALL_CARDS[c.key];return n+(d.relicAbility?12:d.effect?.draw?d.effect.draw*4:d.order==='colonize'?countPlacedShips(seat,'settler')?12:0:d.order==='construct'?8:d.order==='move'?6:1)+(starterLevel(c)===3?3:0);},0);
+    if(a.ability==='worldseed')return p.strategy==='militaryFocused'&&aiFocusedMilitaryWorlds(seat).forward?0:65-aiThreat(seat,{settler:0,explorer:0,fleet:0},a.destination)*25;
+    if(a.ability==='hourglass')return p.hand.filter(c=>c.id!==a.card&&ALL_CARDS[c.key].order&&!ALL_CARDS[c.key].battleRelic).length>=2?30:0;
+    if(a.ability==='keepers'||a.ability==='oracle')return aiCardUtility(seat,a.key)-Object.values(ALL_CARDS[a.key].cost).reduce((n,x)=>n+x,0)*1.5+(a.ability==='keepers'?5:2);
+    if(a.ability==='compass')return state.planets[a.source]?.special==='relic'&&relicKnown(state.clusters[state.planets[a.source].cluster],seat)?0:42-a.units.explorer;
+    if(a.ability==='horizon') {
+      const sourceThreat=aiThreat(seat,a.units,a.source),destinationThreat=aiThreat(seat,a.units,a.destination);
+      return (sourceThreat-destinationThreat)*25+(state.planets[a.destination].hasColony?3:0)-hexDistance(a.source,a.destination)*.1;
+    }
+    if(a.ability==='gravity') {
+      const homes=colonyPlanets(seat).map(([at])=>at),distance=at=>Math.min(...homes.map(home=>hexDistance(at,home)),20);
+      return Math.max(0,distance(a.destination)-distance(a.source))*5;
+    }
+    if(a.ability==='reservoir') {
+      const limits=resourceLimits(seat),before=relicDraftPotential(seat,limits);
+      for(const give of RESOURCES)for(const get of RESOURCES)if(give!==get&&limits[give]>Math.max(STARTING_LIMIT,p.resources[give]))
+        if(relicDraftPotential(seat,{...limits,[give]:limits[give]-1,[get]:limits[get]+1})>before)return 12;
+    }
+    return 0;
+  }
+  function runAiRelic(seat,draft=false) {
+    const actions=draft?relicDraftActions(seat):relicOperations(seat);
+    let best=null,value=0;
+    for(const a of actions){const score=relicAiValue(seat,a);if(score>value){best=a;value=score;}}
+    if(!best||!applyRelicAction(seat,best))return false;
+    // Reservoir drafts are several decisions within one action. Local rivals
+    // need another timer after opening or shifting, just like headless callers.
+    if(state.pendingRelic?.playerId===seat&&seat!==ME)scheduleAiTurn('operations',runAiOperation,650);
+    return true;
+  }
+
+  let relicChoiceCard=null,relicChoiceBattle=false,relicChoiceChosen=false,reservoirCommitting=false;
+  let relicCardPick=null,relicCardReturns=[],relicCardPayment=null;
+  let relicMapDraft=null;
+  function relicMapTargets() {
+    if(!relicMapDraft)return [];
+    if(['phoenix','worldseed'].includes(relicMapDraft.ability))return [...new Set(availableRelicChoices().filter(a=>a.card===relicChoiceCard).map(a=>a.destination))];
+    const d=relicMapDraft,first=d.ability==='horizon'?'destination':'source',second=first==='source'?'destination':'source';
+    const actions=availableRelicChoices();
+    return [...new Set(actions.filter(a=>!d.anchor||a[first]===d.anchor).map(a=>a[d.anchor?second:first]))];
+  }
+  function chooseRelicMapHex(coord) {
+    const d=relicMapDraft;if(!d)return false;
+    if(!relicMapTargets().includes(coord)){toast('Choose a highlighted hex.');return true;}
+    if(['phoenix','worldseed'].includes(d.ability)){d.anchor=coord;d.choice=null;}
+    else if(!d.anchor)d.anchor=coord;else d.target=coord;
+    render();return true;
+  }
+  function renderRelicMap() {
+    let panel=$('#relic-map-controls');
+    if(!panel){panel=document.createElement('section');panel.id='relic-map-controls';panel.className='relic-map-controls';panel.setAttribute('aria-label','Relic map targeting');$('.board-stage').appendChild(panel);}
+    panel.hidden=!relicMapDraft;
+    if(!relicMapDraft)return;
+    if(relicMapDraft.ability==='phoenix'){renderPhoenixMap(panel);return;}
+    if(relicMapDraft.ability==='worldseed'){renderWorldseedMap(panel);return;}
+    const d=relicMapDraft,first=d.ability==='horizon'?'destination':'source',second=first==='source'?'destination':'source';
+    const card=state.players[ME].hand.find(c=>c.id===relicChoiceCard);
+    const actions=availableRelicChoices().filter(a=>(!d.anchor||a[first]===d.anchor)&&(!d.target||a[second]===d.target));
+    if(!card||!actions.length){relicMapDraft=null;relicChoiceCard=null;panel.hidden=true;return;}
+    const help=!d.anchor?d.ability==='compass'?'Choose your Archaeologist group.':d.ability==='gravity'?'Choose a highlighted enemy ship hex.':'Choose the receiving host.':!d.target?d.ability==='compass'?'Choose a highlighted located relic site.':d.ability==='gravity'?'Choose a highlighted destination within three hexes.':'Choose the highlighted group to summon.':'Choose how many ships to move, then confirm.';
+    panel.innerHTML=`<strong>${esc(ALL_CARDS[card.key].name)}</strong><span role="status">${help}</span>${d.target?`<select id="relic-map-units" aria-label="Ships to move">${actions.map((a,i)=>`<option value="${i}">${esc(a.units?formatFleet(a.units):formatFleet(getFleet(a.source,a.owner)))}</option>`).join('')}</select><button type="button" class="button button-primary" id="relic-map-confirm">Confirm move</button>`:''}<button type="button" class="button" id="relic-map-reset">Choose again</button><button type="button" class="button" id="relic-map-cancel">Cancel</button>`;
+    $('#relic-map-reset').onclick=()=>{d.anchor=null;d.target=null;render();};
+    $('#relic-map-cancel').onclick=()=>{relicMapDraft=null;relicChoiceCard=null;clearAction();render();};
+    if(d.target)$('#relic-map-confirm').onclick=()=>{const chosen=actions[Number($('#relic-map-units').value)];if(!chosen)return;relicMapDraft=null;relicChoiceCard=null;clearAction();applyRelicAction(ME,chosen);render();};
+    if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
+  }
+  function renderWorldseedMap(panel) {
+    const d=relicMapDraft,actions=availableRelicChoices().filter(a=>a.card===relicChoiceCard);
+    if(!actions.length){relicMapDraft=null;relicChoiceCard=null;panel.hidden=true;return;}
+    if(d.anchor&&!actions.some(a=>a.destination===d.anchor))d.anchor=null;
+    panel.innerHTML=`<strong>Worldseed</strong><span role="status">${d.anchor?`Colonize ${esc(nameForCoord(d.anchor))} (${esc(d.anchor)}) for ${COLONY_LIFE_COST} Life.`:'Choose a highlighted neutral world on the map.'}</span>${d.anchor?'<button type="button" class="button button-primary" id="relic-map-confirm">Found colony</button><button type="button" class="button" id="relic-map-reset">Choose another world</button>':''}<button type="button" class="button" id="relic-map-cancel">Cancel</button>`;
+    $('#relic-map-cancel').onclick=()=>{relicMapDraft=null;relicChoiceCard=null;clearAction();render();};
+    if(d.anchor){
+      $('#relic-map-reset').onclick=()=>{d.anchor=null;render();};
+      $('#relic-map-confirm').onclick=()=>{
+        const chosen=availableRelicChoices().find(a=>a.card===relicChoiceCard&&a.destination===d.anchor);
+        if(!chosen){d.anchor=null;render();return;}
+        relicMapDraft=null;relicChoiceCard=null;clearAction();applyRelicAction(ME,chosen);render();
+      };
+    }
+    if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
+  }
+  function renderPhoenixMap(panel) {
+    const d=relicMapDraft;
+    const actions=availableRelicChoices().filter(a=>a.card===relicChoiceCard&&(!d.anchor||a.destination===d.anchor))
+      .sort((a,b)=>fleetCount(b.units)-fleetCount(a.units)||(b.units.fleet-a.units.fleet)||(b.units.settler-a.units.settler));
+    if(!actions.length){relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;panel.hidden=true;return;}
+    const selected=Math.max(0,actions.findIndex(a=>sameRelicCommand(a,d.choice)));
+    panel.innerHTML=`<strong>Phoenix Crucible · After battle</strong><span role="status">${d.anchor?`Rebuild at ${esc(nameForCoord(d.anchor))} (${esc(d.anchor)}). Choose ships, then confirm.`:'Battle finished. Pick a glowing friendly Shipyard hex to rebuild your lost ships.'}</span>${d.anchor?`<label for="relic-map-units">Ships to rebuild</label><select id="relic-map-units" aria-label="Ships to rebuild">${actions.map((a,i)=>`<option value="${i}" ${i===selected?'selected':''}>${esc(formatFleet(a.units))}</option>`).join('')}</select><button type="button" class="button button-primary" id="relic-map-confirm">Rebuild ships</button><button type="button" class="button" id="relic-map-reset">Choose another hex</button>`:''}<button type="button" class="button" id="phoenix-skip">Skip recovery · keep card</button>`;
+    const clear=()=>{relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;};
+    $('#phoenix-skip').onclick=()=>{clear();applyCombatAction(ME,{type:'combat_continue'});};
+    if(d.anchor){
+      $('#relic-map-units').onchange=()=>{d.choice=actions[Number($('#relic-map-units').value)];};
+      $('#relic-map-reset').onclick=()=>{d.anchor=null;d.choice=null;render();};
+      $('#relic-map-confirm').onclick=()=>{const chosen=actions[Number($('#relic-map-units').value)];if(chosen){clear();applyCombatAction(ME,chosen);}};
+    }
+    if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
+  }
+  function relicCardMode(cardId) {
+    if(replayMode||state.phase!=='operations'||state.activePlayer!==ME||!canManageResources(ME))return null;
+    const card=state.players[ME].hand.find(c=>c.id===cardId),ability=card&&ALL_CARDS[card.key].relicAbility;
+    return ['oracle','keepers','echoes'].includes(ability)?ability:null;
+  }
+  function keeperMarketActive() {
+    return relicCardMode(relicChoiceCard)==='keepers' && !document.body?.classList?.contains('background-stars');
+  }
+  function finishKeeperPurchase(action) {
+    relicChoiceCard=null;
+    relicChoiceBattle=false;
+    if($('#keeper-payment-dialog').open)$('#keeper-payment-dialog').close();
+    needMarket('keeper-archive',null);
+    if(!applyRelicAction(ME,action)||network)renderMarket();
+  }
+  const keeperDiscountKey = action => RESOURCES.map(resource=>action.discount[resource]).join(',');
+  function chooseKeeperOffer(id) {
+    const plans=availableRelicChoices().filter(action=>action.purchase===id);
+    if(plans.length===1){finishKeeperPurchase(plans[0]);return;}
+    if(!plans.length)return;
+    const dialog=$('#keeper-payment-dialog'), options=$('#keeper-payment-options');
+    dialog.dataset.offer=id;
+    $('#keeper-payment-card').textContent=ALL_CARDS[plans[0].key].name;
+    options.innerHTML=plans.map(plan=>`<option value="${keeperDiscountKey(plan)}">${esc(relicActionLabel(plan).replace(/^.*? · pay /,'Pay '))}</option>`).join('');
+    options.value=keeperDiscountKey(plans[0]);
+    if(!dialog.open)dialog.showModal();
+  }
+  function closeRelicCards() {
+    const dialog=$('#relic-card-dialog');
+    if(dialog?.open){dialog.dataset.card='';dialog.close();}
+  }
+  function relicCardAction(mode,actions) {
+    if(mode==='echoes') {
+      const ids=state.players[ME].inPlay.map(c=>c.id).filter(id=>relicCardReturns.includes(id)).sort();
+      return actions.find(a=>a.cards&&a.cards.length===ids.length&&a.cards.every((id,i)=>id===ids[i]));
+    }
+    return actions.find((a,i)=>a.key===relicCardPick&&(mode==='oracle'||i===relicCardPayment));
+  }
+  function updateRelicCardSelection() {
+    const mode=relicCardMode(relicChoiceCard),actions=availableRelicChoices();
+    if(!mode)return;
+    const payment=$('#relic-card-payment'),paymentLabel=$('#relic-card-payment-label');
+    paymentLabel.hidden=mode!=='keepers'||!relicCardPick;
+    if(!paymentLabel.hidden) {
+      const plans=actions.map((a,i)=>({a,i})).filter(({a})=>a.key===relicCardPick);
+      if(!plans.some(({i})=>i===relicCardPayment))relicCardPayment=plans[0]?.i??null;
+      payment.innerHTML=plans.map(({a,i})=>`<option value="${i}">${esc(relicActionLabel(a).replace(/^.*? · pay /,'Pay '))}</option>`).join('');
+      payment.value=String(relicCardPayment);
+    }
+    const action=relicCardAction(mode,actions);
+    $('#relic-card-dialog').querySelectorAll('[data-relic-card]').forEach(button=>{
+      const chosen=mode==='echoes'?relicCardReturns.includes(button.dataset.relicCard):button.dataset.relicCard===relicCardPick;
+      button.setAttribute('aria-pressed',String(chosen));
+      button.classList.toggle('card-choice-selected',chosen);
+      if(mode==='echoes')button.disabled=!chosen&&relicCardReturns.length>=2;
+    });
+    $('#relic-card-confirm').disabled=!action;
+    $('#relic-card-confirm').textContent=mode==='echoes'?`Return ${relicCardReturns.length} card${relicCardReturns.length===1?'':'s'}`:action?`Buy ${ALL_CARDS[action.key].name}`:'Choose a card';
+    $('#relic-card-status').textContent=mode==='echoes'?`${relicCardReturns.length} of 2 selected`:action?relicActionLabel(action):'Select a card, then confirm its purchase. Printed prices stay unchanged.';
+  }
+  function renderRelicCards(mode,actions) {
+    const dialog=$('#relic-card-dialog'),player=state.players[ME],card=player.hand.find(c=>c.id===relicChoiceCard);
+    const oldPositions=new Map([...dialog.querySelectorAll('.card-choice-row')].map(row=>[row.dataset.row,row.scrollLeft]));
+    dialog.dataset.card=relicChoiceCard;dialog.dataset.mode=mode;
+    $('#relic-card-title').textContent=ALL_CARDS[card.key].name;
+    $('#relic-card-help').textContent=mode==='oracle'?'Browse designs with a copy left in a market deck. Buy one at normal cost; normal cards enter your hand.':mode==='keepers'?'Choose a face-up market card, then choose how to reduce its price by two.':'Select up to two other cards In play to return to your hand.';
+    const offers=mode==='oracle'?(network?state.oracleMarketKeys||[]:[...new Set(Object.values(state.marketDecks).flat().map(c=>c.key))].sort()).filter(key=>MARKET_CARDS[key]).map(key=>({key})):mode==='keepers'?[...new Map(state.market.map(c=>[c.key,c])).values()]:player.inPlay.filter(c=>c.id!==relicChoiceCard);
+    const tiers=mode==='echoes'?[{id:'in-play',name:'In play'}]:MARKET_TIERS;
+    $('#relic-card-options').innerHTML=tiers.map(tier=>{
+      const cards=offers.filter(c=>mode==='echoes'||marketTier(c.key)===tier.id);
+      const markup=cards.map(c=>{
+        const cost=mode==='echoes'?null:purchaseCost(player,c.key);
+        const legal=actions.filter(a=>mode==='echoes'?a.cards?.includes(c.id):a.key===c.key);
+        const enabled=mode==='echoes'||legal.length>0,reason=cost?marketBlockReason(player,cost,true):{};
+        const why=enabled?'':reason.card||'No copy remains in the eligible market supply.';
+        return marketCardMarkup(c,tier,cost,enabled,why,`data-relic-card="${esc(mode==='echoes'?c.id:c.key)}" aria-pressed="false"`);
+      }).join('')||'<p class="card-choice-empty">No cards here.</p>';
+      const name=tier.name,id=`relic-cards-${tier.id}`;
+      return `<section class="card-choice-tier" aria-label="${name} cards"><span class="card-choice-tier-label">${name}</span><button type="button" class="button card-choice-page" data-card-page="-1" data-card-row="${tier.id}" aria-label="Previous ${name} cards" aria-controls="${id}">‹</button><div class="card-choice-row" data-row="${tier.id}" id="${id}" tabindex="0" role="group" aria-label="${name}: ${cards.length} cards">${markup}</div><button type="button" class="button card-choice-page" data-card-page="1" data-card-row="${tier.id}" aria-label="Next ${name} cards" aria-controls="${id}">›</button></section>`;
+    }).join('');
+    $$('[data-relic-card]').forEach(button=>button.addEventListener('click',()=>{
+      if(mode==='echoes') {
+        const id=button.dataset.relicCard;
+        relicCardReturns=relicCardReturns.includes(id)?relicCardReturns.filter(v=>v!==id):relicCardReturns.length<2?[...relicCardReturns,id]:relicCardReturns;
+      } else {relicCardPick=button.dataset.relicCard;relicCardPayment=null;}
+      updateRelicCardSelection();
+    }));
+    const rows=[...dialog.querySelectorAll('.card-choice-row')];
+    const syncPages=()=>dialog.querySelectorAll('[data-card-page]').forEach(button=>{
+      const row=rows.find(r=>r.dataset.row===button.dataset.cardRow);
+      button.disabled=Number(button.dataset.cardPage)<0?row.scrollLeft<=1:row.scrollLeft+row.clientWidth>=row.scrollWidth-1;
+    });
+    dialog.querySelectorAll('[data-card-page]').forEach(button=>button.addEventListener('click',()=>{
+      const row=rows.find(r=>r.dataset.row===button.dataset.cardRow);
+      row.scrollBy({left:Number(button.dataset.cardPage)*(row.clientWidth+12),behavior:'smooth'});
+    }));
+    rows.forEach(row=>{row.scrollLeft=oldPositions.get(row.dataset.row)||0;row.addEventListener('scroll',syncPages);});
+    updateRelicCardSelection();if(!dialog.open)dialog.showModal();if(typeof requestAnimationFrame==='function')requestAnimationFrame(syncPages);
+  }
+  function availableRelicChoices() {
+    if(relicChoiceBattle)return combatActions(ME).filter(a=>a.type==='combat_relic');
+    const actions=network?(serverHints.relics||[]):state.pendingRelic?relicDraftActions(ME):relicOperations(ME);
+    return state.pendingRelic?actions:actions.filter(a=>a.card===relicChoiceCard);
+  }
+  function openRelicChoice(cardId=null,battle=false) {
+    relicChoiceCard=cardId;relicChoiceBattle=battle;relicChoiceChosen=false;
+    relicCardPick=null;relicCardReturns=[];relicCardPayment=null;relicMapDraft=null;
+    const input=$('#relic-choice-filter');if(input)input.value='';
+    if(!availableRelicChoices().length&&!relicCardMode(cardId)){relicChoiceCard=null;relicChoiceBattle=false;toast('No eligible choice for this relic right now.');return;}
+    renderRelicChoice();
+  }
+  function renderRelicChoice() {
+    if(headless||replayMode)return;
+    const dialog=$('#relic-action-dialog');if(!dialog)return;
+    const recovery=state.pendingCombat?.stage==='aftermath'?combatActions(ME).find(a=>a.ability==='phoenix'):null;
+    if(recovery){
+      relicChoiceBattle=true;relicChoiceCard=recovery.card;
+      if(relicMapDraft?.ability!=='phoenix')relicMapDraft={ability:'phoenix',anchor:null,choice:null};
+      if(dialog.open)dialog.close();closeRelicCards();renderRelicMap();renderBoard();return;
+    }
+    if(relicMapDraft?.ability==='phoenix'){relicMapDraft=null;relicChoiceCard=null;relicChoiceBattle=false;}
+    if(state.pendingRelic?.playerId===ME){relicChoiceCard=state.pendingRelic.card;relicChoiceBattle=false;}
+    if(!keeperMarketActive())needMarket('keeper-archive',null);
+    if(!relicChoiceBattle&&!relicChoiceCard){relicMapDraft=null;renderRelicMap();if(dialog.open)dialog.close();closeRelicCards();return;}
+    const actions=availableRelicChoices();
+    const mapCard=state.players[ME].hand.find(c=>c.id===relicChoiceCard),mapAbility=mapCard&&ALL_CARDS[mapCard.key].relicAbility;
+    if(!relicChoiceBattle&&['compass','horizon','gravity','worldseed'].includes(mapAbility)) {
+      if(dialog.open)dialog.close();closeRelicCards();
+      if(!relicMapDraft)relicMapDraft={ability:mapAbility,anchor:null,target:null};
+      renderRelicMap();renderBoard();return;
+    }
+    relicMapDraft=null;renderRelicMap();
+    if(keeperMarketActive()){
+      if(dialog.open)dialog.close();
+      closeRelicCards();
+      switchTab('market');
+      needMarket('keeper-archive','market');
+      renderMarket();
+      return;
+    }
+    const cardMode=!relicChoiceBattle&&relicCardMode(relicChoiceCard);
+    if(cardMode){if(dialog.open)dialog.close();renderRelicCards(cardMode,actions);return;}
+    closeRelicCards();
+    if(!actions.length){relicChoiceCard=null;relicChoiceBattle=false;if(dialog.open)dialog.close();if(storageAllocationDraft?.redistribute)$('#storage-allocation-dialog').close();return;}
+    const card=state.players[ME].hand.find(c=>c.id===relicChoiceCard),def=card&&ALL_CARDS[card.key];
+    if(!relicChoiceBattle&&def?.relicAbility==='reservoir') {
+      if(dialog.open)dialog.close();
+      if(!reservoirCommitting) {
+        if(storageAllocationDraft?.cardId===card.id&&storageAllocationDraft.redistribute)updateStorageAllocation();
+        else openStorageAllocation(card.id);
+      }
+      return;
+    }
+    if(storageAllocationDraft?.redistribute){storageAllocationDraft=null;$('#storage-allocation-dialog').close();}
+    $('#relic-choice-title').textContent=relicChoiceBattle?'Play a battle relic':def?.name||'Choose a relic action';
+    $('#relic-choice-help').textContent=state.pendingRelic?`Capacity draft: ${RESOURCES.map(r=>`${RESOURCE_NAMES[r]} ${state.pendingRelic.limits[r]}`).join(' · ')}. Confirm to play the card, or cancel to keep it.`:def?.text||'Choose a held relic and its target. This does not replace your normal tactic.';
+    const filter=$('#relic-choice-filter').value.toLowerCase(),select=$('#relic-choice-options'),previous=relicChoiceChosen?select.value:'';
+    select.innerHTML=actions.map((a,index)=>({a,index,label:relicActionLabel(a).replace(def?`${def.name}: `:'\u0000','')})).filter(x=>x.label.toLowerCase().includes(filter)||state.pendingRelic&&['relic_confirm','relic_cancel'].includes(x.a.type)).map(x=>`<option value="${x.index}">${esc(x.label)}</option>`).join('');
+    select.selectedIndex=-1;
+    if(previous&&[...select.options].some(o=>o.value===previous))select.value=previous;
+    else if(actions.length===1&&select.options.length)select.selectedIndex=0;
+    $('#relic-choice-confirm').disabled=select.selectedIndex<0;
+    $('#relic-choice-confirm').textContent=state.pendingRelic?'Apply choice':'Play relic';
+    $('#relic-choice-cancel').textContent=state.pendingRelic?'Cancel redistribution':'Cancel';
+    renderRelicChoiceDetail();
+    if(!dialog.open)dialog.showModal();
+  }
+  function renderRelicChoiceDetail() {
+    const select=$('#relic-choice-options'),detail=$('#relic-choice-detail'),a=select.selectedIndex<0?null:availableRelicChoices()[Number(select.value)];
+    $('#relic-choice-confirm').disabled=!a;
+    detail.hidden=!a?.purchase&&!a?.tactic;
+    if(a?.purchase){const cost=purchaseCost(state.players[ME],a.key);detail.innerHTML=`<strong>${esc(ALL_CARDS[a.key].name)}</strong> · Pay ${resourceDots(Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)-a.discount[r]])))}<br>${esc(ALL_CARDS[a.key].text)}`;}
+    else if(a?.tactic)detail.textContent=MILITARY_CARDS[a.tactic].text;
+    else detail.textContent='';
+  }
+  function cancelRelicChoice() {
+    const draft=state.pendingRelic?.playerId===ME, keeper=keeperMarketActive();
+    relicChoiceCard=null;relicChoiceBattle=false;$('#relic-action-dialog').close();closeRelicCards();
+    if(keeper){
+      if($('#keeper-payment-dialog').open)$('#keeper-payment-dialog').close();
+      needMarket('keeper-archive',null);renderMarket();
+    }
+    if(draft)applyRelicAction(ME,{type:'relic_cancel'});
+  }
+
+  function resolveAlienSpecial(playerId, card, definition, allocation = null) {
+    const player = state.players[playerId];
+    if (!['alienSurvey','alienEchoes','alienSignals','alienLoom','alienWorldweaver','alienCradle'].includes(definition.tag) || !player.hand.some(c=>c.id===card.id)) return false;
+    if (definition.tag==='alienCradle' && !validCapacityAllocation(playerId,allocation,RELIC_STORAGE_POINTS)) {
+      if (!headless && playerId===ME && canManageResources(ME)) openStorageAllocation(card.id);
+      return false;
+    }
+    if (!removeHandCard(player,card.id,definition.tag==='alienSignals'?'trash':'inPlay')) return false;
+    if (definition.tag === 'alienSurvey') {
+      for (let i=0;i<2;i++) {
+        const world=nearestUnscannedRelicCluster(playerId,true);
+        if (world) world.scannedBy=[0,1,2,3];
+      }
+    } else if (definition.tag === 'alienEchoes') drawCards(player,3);
+    else if (definition.tag === 'alienSignals') {
+      state.clusters.forEach(world=>{
+        const coord=relicCoordInCluster(world);
+        if (coord && !state.planets[coord].relicClaimed && !world.scannedBy.includes(playerId)) world.scannedBy.push(playerId);
+      });
+      drawCards(player,1);
+    } else if (definition.tag === 'alienLoom') { addResources(player,{matter:4,biomass:2}); drawCards(player,1); }
+    else if (definition.tag === 'alienWorldweaver') {
+      const planets=controlledPlanets(playerId).filter(([,planet])=>RESOURCES.includes(planet.type)).slice(0,2);
+      const gains={};
+      planets.forEach(([,planet])=>{gains[planet.type]=(gains[planet.type]||0)+1;});
+      addResources(player,gains);drawCards(player,1);
+    } else if (definition.tag === 'alienCradle') {
+      addStorageCapacity(playerId,allocation);player.storageUpgrades+=1;addResources(player,{biomass:2});drawCards(player,1);
+    } else return false;
+    completeAction(playerId,`${player.name} awakened ${definition.name}.`);
+    return true;
+  }
+
+  // Archive Purge (rules #cards): the level I starters in your discard pile it may trash.
+  function archivePurgeTargets(playerId) {
+    return state.players[playerId].discard.filter(c=>c.starter && !c.upgraded);
+  }
+  // Every legal Archive Purge choice: up to `max` of those cards, listed in discard order
+  // so one choice has exactly one spelling (shared tables match commands field by field).
+  function archivePurgeChoices(playerId, max = 2) {
+    const ids = archivePurgeTargets(playerId).map(c=>c.id), choices = [[]];
+    const extend = (start, picked) => {
+      if (picked.length >= max) return;
+      for (let i = start; i < ids.length; i += 1) { const next = [...picked, ids[i]]; choices.push(next); extend(i + 1, next); }
+    };
+    extend(0, []);
+    return choices;
+  }
+  function validArchivePurgeChoice(playerId, trash, max = 2) {
+    if (!Array.isArray(trash) || trash.length > max) return false;
+    const ids = archivePurgeTargets(playerId).map(c=>c.id), at = trash.map(id=>ids.indexOf(id));
+    return at.every((index, i) => index >= 0 && (i === 0 || index > at[i - 1]));
+  }
+  // Rival choice: trash only surplus starters, keeping at least 3 Move-order and
+  // 2 Construct-order cards across all piles (Move and Construct are not sold).
+  function aiArchivePurgeChoice(playerId, max = 2) {
+    const keep = { move: 3, construct: 2 }, owned = { move: aiOrderCount(playerId,'move'), construct: aiOrderCount(playerId,'construct') };
+    const trash = [];
+    for (const card of archivePurgeTargets(playerId)) {
+      if (trash.length >= max) break;
+      if (keep[card.key] !== undefined && owned[card.key] > keep[card.key]) { trash.push(card.id); owned[card.key] -= 1; }
+    }
+    return trash;
+  }
+
+  // One-step special orders of the 31.36 market (rules #cards). Order: limits, trash,
+  // production, gains, Prestige, then draws. Archive Purge's trash is the only choice:
+  // `choice` lists the chosen discard card ids.
+  // #exchange-orders: held exchange cards may also play during their owner's Buy.
+  function canPlayExchange(playerId, cardId) {
+    const player=state.players[playerId],card=player?.hand.find(c=>c.id===cardId);
+    return Boolean(card && ALL_CARDS[card.key]?.effect?.bankRate && state.activePlayer===playerId
+      && canManageResources(playerId) && !state.pendingConstruct && !state.pendingColonyBuild && !state.pendingMove
+      && (state.phase==='buy' || state.phase==='operations'&&!player.passed));
+  }
+
+  function resolveCardEffect(playerId, card, definition, choice = null) {
+    const player = state.players[playerId], effect = definition.effect;
+    if (state.pendingCombat || !player.hand.some(c=>c.id===card.id)) return false;
+    if(effect.bankRate && !canPlayExchange(playerId,card.id))return false;
+    if(effect.bankRate && !RESOURCES.includes(choice)) { if(!headless&&playerId===ME)openExchangeResource(card.id);return false; }
+    if (effect.trashStarters && !validArchivePurgeChoice(playerId,choice,effect.trashStarters)) {
+      if (!headless && playerId===ME) openArchivePurge(card.id);
+      return false;
+    }
+    // Capacity Module (rules #storage-allocation): `choice` is the chosen split of its points.
+    if (effect.allocate && !validCapacityAllocation(playerId,choice,effect.allocate)) {
+      if (!headless && playerId===ME && canManageResources(ME)) openStorageAllocation(card.id);
+      return false;
+    }
+    const played = removeHandCard(player,card.id,effect.trashSelf||effect.store?'trash':'inPlay');
+    // Capacity Module: the card and its chosen split stay in the permanent Storage pile.
+    if (effect.store) player.storage.push({...played, allocation: {...choice}});
+    const notes = [];
+    if(effect.bankRate){player.bankExchangeResources=[...new Set([...(player.bankExchangeResources||[]),choice])];notes.push(`enabled 2:1 ${RESOURCE_NAMES[choice]} bank exchanges until its Buy ends`);}
+    if (effect.allocate) { addStorageCapacity(playerId,choice); player.storageUpgrades += 1; notes.push(`added ${RESOURCES.reduce((n,r)=>n+choice[r],0)} capacity points (${RESOURCES.filter(r=>choice[r]).map(r=>`+${choice[r]} ${RESOURCE_NAMES[r]}`).join(', ')}) and stored the card`); }
+    if (effect.limits) { addStorageCapacity(playerId,effect.limits); notes.push(`raised its limits (${RESOURCES.filter(r=>effect.limits[r]).map(r=>`+${effect.limits[r]} ${RESOURCE_NAMES[r]}`).join(', ')})`); }
+    if (effect.trashStarters) {
+      const targets = choice.map(id=>player.discard.find(c=>c.id===id));
+      targets.forEach(target=>player.discard.splice(player.discard.indexOf(target),1));
+      notes.push(targets.length ? `trashed ${targets.map(c=>ALL_CARDS[c.key].name).join(' and ')}` : 'trashed no starter');
+    }
+    if (effect.produce) { const gain = aiIncome(playerId); addResources(player,gain); notes.push('collected its round production again'); }
+    if (effect.gain) addResources(player,effect.gain);
+    if (effect.prestige) { awardCardPrestige(playerId,card.key,effect.prestige); notes.push(`gained ${effect.prestige} permanent Prestige`); }
+    if (effect.draw) drawCards(player, effect.draw, card.key === 'livingArchives' ? 'archives' : null);
+    const message=`${player.name} used ${definition.name}${notes.length ? ` and ${notes.join(', ')}` : ''}.`;
+    if (effect.bankRate && state.phase==='buy') { logEvent(message);render();saveGame(); }
+    else completeAction(playerId,message);
+    return true;
+  }
+
+  // Construct cards with a printed bonus (Orbital Foundry) pay it after a successful build.
+  function applyBuildBonus(playerId, card) {
+    const gain = card && ALL_CARDS[card.key]?.buildGain;
+    if (gain) addResources(state.players[playerId],gain);
+  }
+
+  function resolveHumanSpecial(card, definition, playerId = 0, allocation = null) {
+    if (!tutorialAllows(playerId, 'special', { card, units: allocation })) return false;
+    if(definition.relicAbility){if(!headless&&playerId===ME)openRelicChoice(card.id);return false;}
+    if (state.pendingCombat) return false;
+    const player = state.players[playerId];
+    if (definition.effect) return resolveCardEffect(playerId,card,definition,allocation);
+    if (definition.kind === 'Alien Relic') return resolveAlienSpecial(playerId,card,definition,allocation);
+    if (!['surge','foresight','brokerage','uplink','bankTrade'].includes(definition.tag) || !player.hand.some(c=>c.id===card.id)) return false;
+    if (definition.tag !== 'bankTrade') removeHandCard(player,card.id);
+    if (definition.tag === 'surge') {
+      const byCluster = new Map();
+      controlledPlanets(playerId).forEach(([key,planet]) => {
+          if (!byCluster.has(planet.cluster)) byCluster.set(planet.cluster, []);
+        byCluster.get(planet.cluster).push(planet);
+      });
+      const best = [...byCluster.values()].sort((a,b) => b.length - a.length)[0] || [];
+      const gain = {};
+      best.slice(0,3).forEach(planet => { gain[planet.type] = (gain[planet.type] || 0) + 1; });
+      const result = addResources(player,gain);
+      completeAction(playerId, `${player.name} used Industrial Surge on ${Math.min(3,best.length)} planets.${overflowNote(result)}`);
+    } else if (definition.tag === 'foresight') {
+      drawCards(player, 3);
+      if (player.hand.length) player.discard.push(player.hand.shift());
+      completeAction(playerId, `${player.name} used Tactical Foresight to reshape ${playerId===ME&&!headless?'your':'its'} hand.`);
+    } else if (definition.tag === 'brokerage') {
+      const trashTarget = player.discard.find(c => BASIC_CARDS[c.key]);
+      if (trashTarget) player.discard.splice(player.discard.indexOf(trashTarget),1);
+      drawCards(player,2);
+      completeAction(playerId, `${player.name} used Data Brokerage${trashTarget ? ` and removed ${ALL_CARDS[trashTarget.key].name}` : ''}.`);
+    } else if (definition.tag === 'uplink') {
+      const basic = player.discard.find(c => BASIC_CARDS[c.key]);
+      if (basic) {
+        player.discard.splice(player.discard.indexOf(basic),1);
+        player.hand.push(basic);
+      }
+      completeAction(playerId, `${player.name} activated Command Uplink${basic ? ` and recovered ${ALL_CARDS[basic.key].name}` : ''}.`);
+    } else if (definition.tag === 'bankTrade') {
+      if (state.pendingConsortium || state.phase !== 'operations' || state.activePlayer !== playerId || !player.hand.some(c=>c.id===card.id)) return false;
+      clearAction();
+      state.pendingConsortium = { playerId, cardId: card.id, trades: 0 };
+      state.turnStage = 'consortium';
+      render(); saveGame(); renderConsortium();
+      return true;
+    }
+  }
+
+  function consortiumPending(playerId) {
+    const pending = state.pendingConsortium;
+    return !replayMode && state.winner === null && state.phase === 'operations' && state.activePlayer === playerId
+      && pending?.playerId === playerId && (pending.trades ? state.players[playerId].inPlay : state.players[playerId].hand).some(c=>c.id===pending.cardId && c.key==='tradeConsortium') ? pending : null;
+  }
+
+  function canConsortiumGain(playerId, resource) {
+    const pending = consortiumPending(playerId);
+    return Boolean(pending && pending.trades === 0 && RESOURCES.includes(resource));
+  }
+
+  function canConsortiumExchange(playerId, giveType, getType) {
+    const pending = consortiumPending(playerId);
+    return Boolean(pending && pending.trades < 2 && RESOURCES.includes(giveType) && RESOURCES.includes(getType)
+      && giveType !== getType && state.players[playerId].resources[giveType] >= 2);
+  }
+
+  function finishConsortium(playerId, cancel = false) {
+    const pending = consortiumPending(playerId);
+    if (!pending || (cancel ? pending.trades !== 0 : pending.trades === 0)) return false;
+    state.pendingConsortium = null;
+    if (!headless && $('#consortium-dialog').open) $('#consortium-dialog').close();
+    if (cancel) { state.turnStage = playerId === ME ? 'prep' : 'ai'; render(); saveGame(); }
+    else { completeAction(playerId,`${state.players[playerId].name} finished Trade Consortium.`); }
+    return true;
+  }
+
+  function consortiumGain(playerId, resource) {
+    if (!canConsortiumGain(playerId,resource)) return false;
+    removeHandCard(state.players[playerId],state.pendingConsortium.cardId);
+    addResources(state.players[playerId],{[resource]:1});
+    logEvent(`${state.players[playerId].name} used Trade Consortium to gain 1 ${RESOURCE_NAMES[resource]}.`);
+    // The first successful choice commits the card before resolving its effect.
+    state.pendingConsortium.trades = 1;
+    return finishConsortium(playerId);
+  }
+
+  function consortiumExchange(playerId, giveType, getType) {
+    if (!canConsortiumExchange(playerId,giveType,getType)) return false;
+    const player = state.players[playerId];
+    if (state.pendingConsortium.trades === 0) removeHandCard(player,state.pendingConsortium.cardId);
+    player.resources[giveType] -= 2; addResources(player,{[getType]:1});
+    state.pendingConsortium.trades++;
+    logEvent(`${player.name} used Trade Consortium: 2 ${RESOURCE_NAMES[giveType]} → 1 ${RESOURCE_NAMES[getType]}.`);
+    if (state.pendingConsortium.trades === 2) finishConsortium(playerId);
+    else { render(); saveGame(); renderConsortium(); }
+    return true;
+  }
+
+  function renderConsortium() {
+    if (headless || replayMode || !consortiumPending(ME)) return;
+    const pending = state.pendingConsortium;
+    $('#consortium-status').textContent = pending.trades ? 'One exchange complete. Choose a second exchange, or finish your order.' : 'Choose one resource to gain, OR make up to two exchanges. Nothing changes until you choose.';
+    $('#consortium-gains').innerHTML = RESOURCES.map(resource=>`<button type="button" class="button" data-consortium-gain="${resource}" ${canConsortiumGain(ME,resource)?'':'disabled'}>Gain ${resourceDots({[resource]:1})}</button>`).join('');
+    $$('[data-consortium-gain]').forEach(button=>button.addEventListener('click',()=>consortiumGain(ME,button.dataset.consortiumGain)));
+    const give = $('#consortium-give').value, get = $('#consortium-get').value;
+    $('#consortium-exchange-preview').innerHTML = `${resourceDots({[give]:2})} → ${resourceDots({[get]:1})}`;
+    $('#consortium-exchange-button').disabled = !canConsortiumExchange(ME,give,get);
+    $('#consortium-finish').hidden = pending.trades === 0;
+    $('#consortium-cancel').hidden = pending.trades !== 0;
+    if (!$('#consortium-dialog').open) $('#consortium-dialog').showModal();
+  }
+
+  function runAiConsortium() {
+    const id = state.activePlayer, player = state.players[id];
+    if (!consortiumPending(id)) return;
+    const scarce = [...RESOURCES].sort((a,b)=>player.resources[a]-player.resources[b])[0];
+    if (canConsortiumGain(id,scarce)) consortiumGain(id,scarce);
+    else {
+      const give = [...RESOURCES].sort((a,b)=>player.resources[b]-player.resources[a]).find(type=>canConsortiumExchange(id,type,scarce));
+      if (give) { consortiumExchange(id,give,scarce); if (consortiumPending(id)) finishConsortium(id); }
+      else finishConsortium(id,state.pendingConsortium.trades===0);
+    }
+  }
+
+  function openExcavationRewards() {
+    const site=state.planets[state.selected];
+    if (headless || replayMode || state.pendingCombat || state.phase!=='operations' || state.activePlayer!==ME || state.actionMode!=='excavate'
+      || !site || site.special!=='relic' || site.relicClaimed || !relicKnown(state.clusters[site.cluster],ME) || !getFleet(state.selected,ME)?.explorer) return false;
+    switchTab('relics');
+    globalThis.galacticReachMaxUI?.requestRelics?.();
+    const scan=$('#sector-popover');
+    if (scan.matches(':popover-open')) scan.hidePopover();
+    $('#console').scrollIntoView?.({block:'nearest'});
+    return true;
+  }
+
+  function humanSelectHex(key) {
+    if(relicMapDraft)return chooseRelicMapHex(key);
+    state.selected = key;
+    if (state.phase === 'operations' && state.activePlayer === ME && state.turnStage === 'action' && state.actionMode) {
+      if (state.actionMode === 'move') handleHumanMoveSelection(key);
+      else if (state.actionMode === 'probe' && !probeRelic(ME,key,state.actionCardId)) toast(getFleet(key,ME)?.explorer ? probeUnavailableMessage() : 'Select your Archaeologist’s hex. Probe can locate a relic from empty space, a home world or a Shipyard.');
+    }
+    const opened=openExcavationRewards();
+    render();
+    saveGame();
+    return opened;
+  }
+
+  function handleHumanMoveSelection(key) {
+    if (state.moveSource && state.reachable.includes(key)) {
+      const card=state.players[ME].hand.find(c=>c.id===state.actionCardId);
+      performMoveOrder(ME,state.moveSource,key,card,state.actionOptions);
+      return;
+    }
+    if (state.moveSource===key) return;
+    // Rules #movement: selecting one of your hexes chooses it as the source, with every
+    // combat ship ticked (or the Archaeologist team when no combat ship is there).
+    if (!fleetCount(getFleet(key,ME))) {
+      toast(state.moveSource ? 'That destination is outside the chosen units’ range.' : 'Select a hex containing one of your fleets.');
+      return;
+    }
+    prepareHumanMove(key);
+  }
+
+  // Ticks `units` (counts per type, or a whole 'ships'/'explorer' group; default: all
+  // combat ships, else the Archaeologist team)
+  // at `key` and highlights where they can reach at the slowest chosen unit's speed.
+  function prepareHumanMove(key, units = null) {
+    if (!tutorialAllows(ME, 'move-source', { coord: key })) return false;
+    if (!operationAllowed(ME,true)||state.pendingCombat) return false;
+    const fleet = getFleet(key,ME);
+    const moving = moveSelection(fleet,typeof units === 'string' ? {moveGroup:units} : units ? {units} : {});
+    if (!moving) return false;
+    state.moveSource = key;
+    state.actionOptions.units = moving;
+    state.actionOptions.moveGroup = moving.explorer ? 'explorer' : 'ships';
+    const range = movementRange(moving,state.actionOptions);
+    state.reachable = reachableFrom(key,ME,range,avoidsHostile(state.actionOptions.tag),moving);
+    toast(`${formatFleet(moving)} has ${range} movement. Portal crossing costs 2. Select a highlighted destination, or untick units in Sector Scan.`);
+    render();
+    return true;
+  }
+
+  // Ticks or unticks one unit type's count in the chosen group. Choosing an Archaeologist
+  // clears the combat ships and vice versa: Archaeologists travel as their own team.
+  function setMoveUnits(type, amount) {
+    const fleet=getFleet(state.moveSource,ME), current=state.actionOptions.units;
+    if (!fleet || !current || !SHIP_STATS[type]) return false;
+    const active=document.activeElement;
+    const focusSelector=active?.dataset?.moveUnit===type ? `[data-move-unit="${type}"]` : active?.dataset?.moveCount===type ? `[data-move-count="${type}"]` : null;
+    const restoreFocus=()=>{if(focusSelector)document.querySelector(focusSelector)?.focus();};
+    const next={...current,[type]:Math.max(0,Math.min(fleet[type]||0,amount))};
+    if (type==='explorer' && next.explorer) { next.settler=0; next.fleet=0; }
+    if (type!=='explorer' && next[type]) next.explorer=0;
+    if (!fleetCount(next)) { toast('Keep at least one unit ticked, or cancel the order.'); render(); restoreFocus(); return false; }
+    const prepared=prepareHumanMove(state.moveSource,next);
+    restoreFocus();
+    return prepared;
+  }
+
+  // Sector Scan checklist: one row per unit type at the chosen source. The box ticks the
+  // whole type; with several units of a type, the number sets how many of them move.
+  function moveUnitPicker(key) {
+    const fleet=getFleet(key,ME), chosen=state.actionOptions.units;
+    if (!fleet || !chosen) return null;
+    const box=document.createElement('fieldset');
+    box.className='move-picker';
+    const range=movementRange(chosen,state.actionOptions);
+    box.innerHTML=`<legend>Units moving · speed ${range}</legend><p class="muted">Untick units to leave them here. The group moves at its slowest chosen unit’s speed. Archaeologists travel as their own team.</p>`;
+    for (const type of Object.keys(SHIP_STATS)) {
+      const total=fleet[type]||0;
+      if (!total) continue;
+      const row=document.createElement('div');
+      row.className='move-picker-row';
+      const label=document.createElement('label');
+      const tick=document.createElement('input');
+      tick.type='checkbox';
+      tick.checked=chosen[type]>0;
+      tick.dataset.moveUnit=type;
+      tick.addEventListener('change',()=>setMoveUnits(type,tick.checked?total:0));
+      label.append(tick,` ${SHIP_STATS[type].name}${total===1?'':'s'} · speed ${SHIP_STATS[type].move}`);
+      row.appendChild(label);
+      if (total>1) {
+        // A select commits on choice; a number field would wait for blur and lose a quick map click.
+        const count=document.createElement('select');
+        for (let n=1;n<=total;n++) count.add(new Option(String(n),String(n),false,n===(chosen[type]||total)));
+        count.disabled=!chosen[type];
+        count.dataset.moveCount=type;
+        count.setAttribute('aria-label',`${SHIP_STATS[type].name}s moving, of ${total}`);
+        count.addEventListener('change',()=>setMoveUnits(type,Number(count.value)));
+        const of=document.createElement('span');
+        of.className='muted'; of.textContent=`of ${total}`;
+        row.append(count,of);
+      }
+      box.appendChild(row);
+    }
+    return box;
+  }
+
+  function discardActionCard(playerId) {
+    const player = state.players[playerId];
+    if (state.actionCardId) removeHandCard(player,state.actionCardId);
+  }
+
+  function nameForCoord(key) {
+    return state.planets[key]?.name || 'empty space';
+  }
+
+  function executeMove(playerId, source, destination, options = {}) {
+    const sourceFleet = getFleet(source,playerId);
+    const sourceSnapshot = options.units ? moveSelection(sourceFleet,options) : fleetGroup(sourceFleet,options.moveGroup || 'all');
+    if (!sourceSnapshot) return false;
+    if (state.pendingCombat || !sourceFleet || !fleetCount(sourceSnapshot) || !canJoinFleet(destination,playerId,sourceSnapshot,source)) return false;
+    Object.keys(SHIP_STATS).forEach(type => { sourceFleet[type] = Math.max(0,(sourceFleet[type] || 0) - (sourceSnapshot[type] || 0)); });
+    if (!fleetCount(sourceFleet)) {
+      delete state.fleets[source][playerId];
+      if (!Object.keys(state.fleets[source]).length) delete state.fleets[source];
+    }
+    const target = ensureFleet(destination,playerId);
+    Object.keys(sourceSnapshot).forEach(type => { target[type] += sourceSnapshot[type]; });
+    if (fleetCount(sourceSnapshot)) revealClusterAt(destination,playerId);
+    if (hostileAt(destination,playerId)) resolveCombat(playerId,destination,source,options);
+    return true;
+  }
+
+  function combatPieces(playerId, coord, includeStarbase, defending = false) {
+    const pieces = [];
+    const fleet = getFleet(coord,playerId);
+    if (fleet) Object.keys(SHIP_STATS).forEach(type => {
+      for (let i=0;i<fleet[type];i+=1) pieces.push({ type, hull: defending ? SHIP_STATS[type].defendingHull || SHIP_STATS[type].hull : SHIP_STATS[type].hull, power: SHIP_STATS[type].power, damage: 0 });
+    });
+    if (includeStarbase) {
+      pieces.push({ type:'starbase', hull:SHIP_STATS.fleet.hull, power:SHIP_STATS.fleet.power, damage:0 });
+    }
+    return pieces;
+  }
+
+  function findDefender(coord, attacker) {
+    const fleets = state.fleets[coord] || {};
+    const fleetOwner = Object.keys(fleets).map(Number).find(owner => owner !== attacker && fleetCount(fleets[owner]));
+    if (fleetOwner !== undefined) return fleetOwner;
+    const planet = state.planets[coord];
+    return planet?.upgrade==='starbase' && planet.owner!==null && planet.owner!==attacker ? planet.owner : null;
+  }
+
+  function aliveCombatPieces(pieces) {
+    return pieces.filter(piece => piece.damage < piece.hull);
+  }
+
+  function combatPower(pieces) {
+    return aliveCombatPieces(pieces).reduce((sum,piece) => sum + (piece.power || 0),0);
+  }
+
+  function useReaction(playerId, reaction, pieces = null) {
+    const player = state.players[playerId];
+    const index = player.hand.findIndex(card => {
+      const definition = ALL_CARDS[card.key];
+      return definition.reaction === reaction && (!definition.requiresFleet || pieces?.some(p=>p.type==='fleet' && p.damage<p.hull));
+    });
+    if (index < 0) return null;
+    const card = removeHandCard(player,player.hand[index].id);
+    return ALL_CARDS[card.key];
+  }
+
+  function reactionStrength(playerId, reaction, fallback, pieces) {
+    const definition=useReaction(playerId,reaction,pieces);
+    return definition ? definition.strength || fallback : 0;
+  }
+
+  function applyCombatHits(pieces, hits) {
+    const order = { fleet:0, settler:1, explorer:2, starbase:3 };
+    const destroyed = [];
+    for (let i=0;i<hits;i+=1) {
+      const alive = aliveCombatPieces(pieces).sort((a,b) => order[a.type]-order[b.type] || (a.hull-a.damage)-(b.hull-b.damage));
+      if (!alive.length) break;
+      alive[0].damage += 1;
+      if (alive[0].damage >= alive[0].hull) destroyed.push(alive[0]);
+    }
+    return destroyed;
+  }
+
+  function syncCombatPieces(playerId, coord, pieces) {
+    const fleet = ensureFleet(coord,playerId);
+    for (const type of Object.keys(SHIP_STATS)) fleet[type] = pieces.filter(p=>p.type===type && p.damage<p.hull).length;
+    if (!fleetCount(fleet)) {
+      delete state.fleets[coord][playerId];
+      if (!Object.keys(state.fleets[coord]).length) delete state.fleets[coord];
+    }
+    const planet = state.planets[coord];
+    if (planet && planet.owner === playerId && planet.upgrade === 'starbase' && pieces.some(p=>p.type==='starbase') && !pieces.some(p => p.type === 'starbase' && p.damage < p.hull)) {
+      planet.upgrade = null;
+      planet.owner = null; // #destroyed-shipyards: ordinary claim/build rules apply again.
+    }
+  }
+
+  function findRetreat(coord, playerId, preferred = null) {
+    const survivors=getFleet(coord,playerId);
+    const legal=key=>adjacentKeys(coord).includes(key) && !hostileAt(key,playerId) && canJoinFleet(key,playerId,survivors);
+    if (preferred && legal(preferred)) return preferred;
+    return adjacentKeys(coord).find(legal) || null;
+  }
+
+  function retreatFleet(coord, destination, playerId) {
+    const fleet = getFleet(coord,playerId);
+    if (!fleet || !destination || !adjacentKeys(coord).includes(destination) || hostileAt(destination,playerId) || !canJoinFleet(destination,playerId,fleet)) return false;
+    const target = ensureFleet(destination,playerId);
+    Object.keys(SHIP_STATS).forEach(type => { target[type] += fleet[type]; });
+    delete state.fleets[coord][playerId];
+    if (!Object.keys(state.fleets[coord]).length) delete state.fleets[coord];
+    revealClusterAt(destination,playerId);
+    return true;
+  }
+
+  function combatActor() {
+    const battle=state.pendingCombat;
+    if (!battle) return null;
+    if(battle.stage==='opening'||battle.stage==='aftermath'){const field=battle.stage==='opening'?'relicDone':'aftermathDone';const side=['attacker','defender'].find(side=>!battle[field]?.[side]);return side?battle[`${side}Id`]:null;}
+    for (const side of ['attacker','defender']) {
+      if (battle.stage==='escape' ? !battle.escapeDone[side] : battle.commitments[side]===null) return battle[`${side}Id`];
+    }
+    return null;
+  }
+
+  function combatSide(seat) {
+    const battle=state.pendingCombat;
+    return battle && (seat===battle.attackerId?'attacker':seat===battle.defenderId?'defender':null);
+  }
+
+  // The only combat information supplied to policies and live observations. In
+  // particular, a pending opponent commitment is never copied into this view.
+  function combatView(seat) {
+    const battle=state.pendingCombat;
+    if (!battle) return null;
+    const own=combatSide(seat);
+    return clone({coord:battle.coord,origin:battle.origin,stage:battle.stage,volley:battle.volley+1,actor:combatActor(),side:own,
+      attackerId:battle.attackerId,defenderId:battle.defenderId,tag:battle.options.tag || null,
+      sides:Object.fromEntries(['attacker','defender'].map(side=>[side,{
+        playerId:battle[`${side}Id`],pieces:battle[`${side}Pieces`],used:battle.used[side],available:battle.hands[side],
+        remaining:Object.values(battle.hands[side]).reduce((sum,n)=>sum+n,0),committed:battle.commitments[side]!==null,
+        escapeDone:battle.escapeDone[side],...(side===own?{hand:battle.hands[side],choice:battle.commitments[side]}:{})
+      }])),summary:battle.summary,volleys:battle.volleys});
+  }
+
+  function combatEscapeActions(seat,side) {
+    const battle=state.pendingCombat,actions=[];
+    const explorers=aliveCombatPieces(battle[`${side}Pieces`]).filter(p=>p.type==='explorer').length;
+    for (const destination of adjacentKeys(battle.coord)) {
+      if (hostileAt(destination,seat)) continue;
+      const max=Math.min(explorers,state.players[seat].resources.energy);
+      for (let amount=1;amount<=max;amount++) actions.push({type:'combat_escape',destination,amount});
+    }
+    return actions;
+  }
+
+  // #explorer-escape: a side with no paid escape has no decision to make.
+  // Advance in the authority, before either a local UI or a shared observer sees it.
+  function advanceCombatEscapes() {
+    const battle=state.pendingCombat;
+    if(battle?.stage!=='escape')return;
+    for(const side of ['attacker','defender']) {
+      if(!battle.escapeDone[side]&&!combatEscapeActions(battle[`${side}Id`],side).length)battle.escapeDone[side]=true;
+      if(!battle.escapeDone[side])break;
+    }
+    if(battle.escapeDone.attacker&&battle.escapeDone.defender)battle.stage='tactic';
+  }
+
+  function combatActions(seat) {
+    const battle=state.pendingCombat, side=combatSide(seat);
+    if (!battle || !side) return [];
+    if (battle.stage==='tactic' ? battle.commitments[side]!==null : combatActor()!==seat) return [];
+    if(battle.stage==='opening'||battle.stage==='aftermath')return [...battleRelicActions(seat),{type:'combat_continue'}];
+    if (battle.stage==='tactic') return [...battleRelicActions(seat),...Object.keys(MILITARY_CARDS).filter(key=>battle.hands[side][key]>0).map(tactic=>({type:'combat_tactic',tactic}))];
+    return [{type:'combat_stay'},...combatEscapeActions(seat,side)];
+  }
+
+  function finishMoveOrder() {
+    const pending=state.pendingMove;
+    if (!pending || state.pendingCombat) return;
+    state.pendingMove=null;
+    completeAction(pending.playerId,pending.message,true);
+  }
+
+  function finishCombat() {
+    const b=state.pendingCombat;
+    if (!b) return;
+    if(b.resolved){advanceBattleRelics();return;}
+    const {attackerId,defenderId,coord,origin}=b, planet=state.planets[coord];
+    syncCombatPieces(attackerId,coord,b.attackerPieces);
+    syncCombatPieces(defenderId,coord,b.defenderPieces);
+    let outcome;
+    const attackers=fleetCount(getFleet(coord,attackerId));
+    const defenders=aliveCombatPieces(b.defenderPieces).length;
+    if (!attackers) outcome=attackerId===ME&&!headless?'You have no attacking ships left on the hex.':`${state.players[attackerId].name} has no attacking ships left on the hex.`;
+    else if (!defenders) {
+      outcome=`${state.players[attackerId].name} won the battle.`;
+    } else {
+      const retreat=findRetreat(coord,attackerId,origin);
+      if (retreatFleet(coord,retreat,attackerId)) outcome=`${state.players[attackerId].name} retreated to ${nameForCoord(retreat)}.`;
+      else {
+        b.destroyedCount+=attackers;
+        b.attackerPieces.forEach(piece=>{piece.damage=piece.hull;});
+        syncCombatPieces(attackerId,coord,b.attackerPieces);
+        outcome=`${attackerId===ME&&!headless?'You could not retreat, and your':`${state.players[attackerId].name} could not retreat, and its`} ${attackers} surviving ship${attackers===1?' was':'s were'} destroyed.`;
+      }
+    }
+    let prestigeWinner=null;
+    const survivingAttackers=aliveCombatPieces(b.attackerPieces).length;
+    const survivingDefenders=aliveCombatPieces(b.defenderPieces).length;
+    const winnerSide=survivingAttackers && !survivingDefenders ? 'attacker' : survivingDefenders && !survivingAttackers ? 'defender' : null;
+    if (winnerSide) {
+      const loserSide=winnerSide==='attacker'?'defender':'attacker';
+      const enemyUnits=b[`${loserSide}Pieces`].filter(piece=>SHIP_STATS[piece.type]);
+      if (enemyUnits.some(piece=>piece.type==='fleet') && enemyUnits.every(piece=>piece.damage>=piece.hull) && b.escapedUnits?.[loserSide]===0) {
+        prestigeWinner=b[`${winnerSide}Id`];
+        const player=state.players[prestigeWinner];
+        player.combatVictories=(player.combatVictories||0)+1;
+        b.summary.push(`${player.name} gained ${COMBAT_VICTORY_PRESTIGE} Prestige for destroying all opposing units without an enemy escape or retreat.`);
+      }
+    }
+    // Military-deck cards with after-battle effects (Boarding Marines, Victory Doctrine).
+    for (const side of ['attacker','defender']) {
+      const player=state.players[b[`${side}Id`]];
+      for (const key of b.played?.[side]||b.used[side]) {
+        const tactic=MILITARY_CARDS[key];
+        if (tactic.loot) { addResources(player,tactic.loot); b.summary.push(`${player.name} gained ${RESOURCES.filter(r=>tactic.loot[r]).map(r=>`${tactic.loot[r]} ${RESOURCE_NAMES[r]}`).join(' and ')} from ${tactic.name}.`); }
+        if (tactic.victoryPrestige && prestigeWinner===b[`${side}Id`]) { awardCardPrestige(b[`${side}Id`],key,tactic.victoryPrestige); b.summary.push(`${player.name} gained ${tactic.victoryPrestige} more Prestige from ${tactic.name}.`); }
+      }
+    }
+    if (b.destroyedCount) for (const id of [attackerId,defenderId]) {
+      const salvage=useReaction(id,'salvage');
+      if (salvage) addResources(state.players[id],{matter:Math.min(salvage.salvageCap||3,b.destroyedCount),data:salvage.bonusData||0});
+    }
+    b.resolved=true;b.outcome=outcome;b.prestigeWinner=prestigeWinner;b.stage='aftermath';b.aftermathDone={attacker:false,defender:false};
+    advanceBattleRelics();
+    if(state.pendingCombat){render();saveGame();scheduleCombatAi();}
+  }
+
+  function finalizeCombat() {
+    const b=state.pendingCombat;if(!b)return;
+    const {attackerId,defenderId,coord,outcome,prestigeWinner}=b;
+    state.lastCombat={attackerId,defenderId,coord,summary:b.summary,volleys:b.volleys,outcome,prestigeWinner,system:'secret-fixed-hand'};
+    state.pendingCombat=null;
+    if (!headless && (attackerId===ME || defenderId===ME)) state.pendingCombatReport=state.lastCombat;
+    logEvent(`${state.players[attackerId].name} attacked ${state.players[defenderId].name} at ${nameForCoord(coord)}. ${outcome}`);
+    if (prestigeWinner!==null) logEvent(`${state.players[prestigeWinner].name} gained ${COMBAT_VICTORY_PRESTIGE} Prestige for a decisive combat victory.`);
+    if (!headless && $('#combat-dialog').open) $('#combat-dialog').close();
+    finishMoveOrder();
+    if(state.pendingBuildOrder){const pending=state.pendingBuildOrder;state.pendingBuildOrder=null;if(!pending.second)completeAction(pending.playerId,pending.message);else state.turnStage=pending.playerId===ME?'construct-again':'ai';}
+    render();saveGame();
+    // Resume an optional second build after a rival-versus-rival commissioning battle.
+    // Human battles resume after the report; headless callers drive their own decisions.
+    if(!headless && state.pendingConstruct && state.activePlayer!==ME && !state.pendingCombatReport) scheduleAiTurn('operations',runAiOperation,650);
+  }
+
+  function resolveCombatVolley() {
+    const b=state.pendingCombat, sides=['attacker','defender'];
+    const results={};
+    // Read all pre-volley survivors and reactions before applying either damage.
+    for (const side of sides) {
+      const pieces=b[`${side}Pieces`], id=b[`${side}Id`], key=b.commitments[side], tactic=MILITARY_CARDS[key];
+      b.played ||= {attacker:[...b.used.attacker],defender:[...b.used.defender]};
+      b.hands[side][key]--;b.used[side].push(key);b.played[side].push(key);
+      const base=combatPower(pieces), reaction=reactionStrength(id,'targeting',1,pieces);
+      const order=side==='attacker' && b.volley===0 ? b.options.tag==='alienAssault' && aliveCombatPieces(pieces).some(p=>p.type==='fleet') ? 2 : CARD_BY_TAG[b.options.tag]?.assault||0:0;
+      results[side]={tactic:key,base,bonus:tactic.attack+reaction+order,shields:tactic.shield+reactionStrength(id,'prevent',2,pieces),pierce:!!tactic.pierce};
+    }
+    // Phase Lance: the opponent's shields prevent none of this side's hits.
+    results.attacker.damage=Math.max(0,results.attacker.base+results.attacker.bonus-(results.attacker.pierce?0:results.defender.shields));
+    results.defender.damage=Math.max(0,results.defender.base+results.defender.bonus-(results.defender.pierce?0:results.attacker.shields));
+    for(const side of sides)if(b.silent?.[side]){const r=results[side==='attacker'?'defender':'attacker'];r.preventedByRelic=r.damage;r.damage=0;}
+    b.silent={};
+    b.destroyedCount+=applyCombatHits(b.attackerPieces,results.defender.damage).length+applyCombatHits(b.defenderPieces,results.attacker.damage).length;
+    const number=b.volley+1;
+    b.volleys.push({number,...results});
+    b.summary.push(`Volley ${number}: ${sides.map(side=>{const r=results[side],enemy=results[side==='attacker'?'defender':'attacker'];return `${state.players[b[`${side}Id`]].name} revealed ${MILITARY_CARDS[r.tactic].name}: ${r.base} base + ${r.bonus} bonus − ${r.pierce?`0 shields (pierced ${enemy.shields})`:`${enemy.shields} shields`} = ${r.damage} damage${r.preventedByRelic?` (${r.preventedByRelic} prevented by The Silent Hour)`: ''}`;}).join('; ')}.`);
+    b.volley++;
+    syncCombatPieces(b.attackerId,b.coord,b.attackerPieces);syncCombatPieces(b.defenderId,b.coord,b.defenderPieces);
+    appendHistory(b.summary[b.summary.length-1],{kind:'combat-volley',coordinate:b.coord,volley:number,results:clone(results)});
+    if (!aliveCombatPieces(b.attackerPieces).length || !aliveCombatPieces(b.defenderPieces).length || b.volley>=3) {finishCombat();return;}
+    if (b.options.tag!=='overdrive' && combatPower(b.attackerPieces)<combatPower(b.defenderPieces)*.55 && useReaction(b.attackerId,'jump')) {
+      b.destroyedCount+=applyCombatHits(b.attackerPieces,1).length;
+      b.summary.push(`${state.players[b.attackerId].name} made an Emergency Jump and suffered one extra hit.`);
+      finishCombat();return;
+    }
+    b.commitments={attacker:null,defender:null};
+  }
+
+  function applyCombatAction(seat,action) {
+    if (!tutorialAllows(seat, 'tactic')) return false;
+    const match=combatActions(seat).find(legal=>sameRelicCommand(legal,action));
+    if (!match) return false;
+    const b=state.pendingCombat, side=combatSide(seat);
+    if(action.type==='combat_relic'){useBattleRelic(seat,action);render();saveGame();scheduleCombatAi();return true;}
+    if(action.type==='combat_continue'){b[b.stage==='opening'?'relicDone':'aftermathDone'][side]=true;advanceBattleRelics();render();saveGame();scheduleCombatAi();return true;}
+    appendHistory(`${state.players[seat].name} chose ${action.type==='combat_tactic'?MILITARY_CARDS[action.tactic].name:action.type==='combat_escape'?'Archaeologist escape':'to stay for combat'}.`,{kind:'combat-choice',actor:seat,action:clone(action),coordinate:b.coord,volley:b.volley+1});
+    if (action.type==='combat_tactic') {
+      b.commitments[side]=action.tactic;
+      if (b.commitments.attacker!==null && b.commitments.defender!==null) resolveCombatVolley();
+    } else {
+      if (action.type==='combat_escape') {
+        state.players[seat].resources.energy-=action.amount;
+        if (b.escapedUnits) b.escapedUnits[side]+=action.amount;
+        let count=action.amount;
+        b[`${side}Pieces`]=b[`${side}Pieces`].filter(piece=>!(piece.type==='explorer' && count-->0));
+        const destination=ensureFleet(action.destination,seat);destination.explorer+=action.amount;
+        syncCombatPieces(seat,b.coord,b[`${side}Pieces`]);revealClusterAt(action.destination,seat);
+        b.summary.push(`${state.players[seat].name} paid ${action.amount} Energy to escape with ${action.amount} Archaeologist${action.amount===1?'':'s'} to ${nameForCoord(action.destination)}.`);
+      }
+      b.escapeDone[side]=true;
+      if (!aliveCombatPieces(b.attackerPieces).length || !aliveCombatPieces(b.defenderPieces).length) finishCombat();
+      else advanceCombatEscapes();
+    }
+    render();saveGame();scheduleCombatAi();
+    return true;
+  }
+
+  // This chooser accepts the same sanitized view as an external policy. It
+  // cannot consult a hidden opponent commitment, regular hand, or draw order.
+  function chooseCombatAction(view,actions) {
+    if (!view || !actions.length) return null;
+    const me=view.sides[view.side],enemy=view.sides[view.side==='attacker'?'defender':'attacker'];
+    const alive=side=>side.pieces.filter(p=>p.damage<p.hull), power=side=>alive(side).reduce((n,p)=>n+p.power,0), hull=side=>alive(side).reduce((n,p)=>n+p.hull-p.damage,0);
+    const relics=actions.filter(a=>a.type==='combat_relic');
+    const weight=t=>{const c=MILITARY_CARDS[t];return (c?.attack||0)+(c?.shield||0)*.85+(c?.pierce?3:0)+(c?.victoryPrestige||0);};
+    const worth=a=>a.ability==='crown'?30:a.ability==='horizon'||a.ability==='phoenix'?Object.entries(a.units).reduce((n,[type,count])=>n+count*(type==='fleet'?10:type==='settler'?5:3),0):a.ability==='eclipse'?weight(a.tactic)*2:a.ability==='silent'?power(enemy)>0?20:0:a.ability==='warsong'?weight(a.tactic)-Math.max(0,...actions.filter(x=>x.type==='combat_tactic').map(x=>weight(x.tactic))):0;
+    const bestRelic=relics.sort((a,b)=>worth(b)-worth(a))[0];
+    if(bestRelic&&worth(bestRelic)>0)return bestRelic;
+    if(view.stage==='opening'||view.stage==='aftermath')return actions.find(a=>a.type==='combat_continue');
+    actions=actions.filter(a=>a.type!=='combat_relic');
+    if (view.stage==='escape') {
+      const exits=actions.filter(a=>a.type==='combat_escape');
+      if (exits.length && (power(enemy)>=hull(me) || alive(me).every(p=>p.type==='explorer'))) return exits.sort((a,b)=>b.amount-a.amount)[0];
+      return actions.find(a=>a.type==='combat_stay');
+    }
+    const score=action=>{
+      const card=MILITARY_CARDS[action.tactic];
+      const enemyFire=2-enemy.used.filter(key=>key==='concentratedFire').length, enemyScreen=2-enemy.used.filter(key=>key==='defensiveScreen').length;
+      const probability=enemyFire/(enemyFire+enemyScreen), shield=(1-probability)*2;
+      const dealt=Math.max(0,power(me)+card.attack-(card.pierce?0:shield)), received=Math.max(0,power(enemy)+probability-card.shield);
+      const focused=state.players[me.playerId]?.strategy==='militaryFocused';
+      const enemyBonus=Math.max(1,...Object.entries(enemy.available||{}).filter(([,count])=>count>0).map(([key])=>MILITARY_CARDS[key]?.attack||0));
+      const combatReward=focused&&power(me)>=power(enemy)&&hull(me)>power(enemy)+enemyBonus?(card.victoryPrestige||0)*FOCUSED_MILITARY_POLICY.doctrinePlay:0;
+      return dealt-received*.75+(dealt>=hull(enemy)?8:0)-(received>=hull(me)?10:0)+(view.volley===3 && view.side==='defender'?card.shield:0)+combatReward;
+    };
+    return [...actions].sort((a,b)=>score(b)-score(a))[0];
+  }
+
+  function runAiCombat(seat) {
+    if (seat===null || seat===ME) return;
+    const action=chooseCombatAction(combatView(seat),combatActions(seat));
+    if (action) applyCombatAction(seat,action);
+  }
+
+  function scheduleCombatAi() {
+    if (headless || !state.pendingCombat) return;
+    clearTimeout(aiTimer);
+    const battle=state.pendingCombat,stage=battle.stage,volley=battle.volley;
+    const seat=stage==='tactic'
+      ? [battle.attackerId,battle.defenderId].find(id=>id!==ME&&battle.commitments[combatSide(id)]===null) ?? null
+      : combatActor();
+    if (seat===ME || seat===null) return;
+    aiTimer=setTimeout(()=>{
+      aiTimer=null;
+      if (options.paused?.()) {scheduleCombatAi();return;}
+      if (state.pendingCombat!==battle || battle.stage!==stage || battle.volley!==volley) return;
+      runAiCombat(seat);
+    },600);
+  }
+
+  // Rules #combat: the four basic tactics plus every card in the faction's military deck.
+  function tacticHand(playerId) {
+    const hand = { ...BASIC_TACTIC_HAND };
+    for (const card of state.players[playerId].military || []) hand[card.key] = (hand[card.key] || 0) + 1;
+    return hand;
+  }
+
+  function resolveCombat(attackerId, coord, origin, options = {}, defenderId = findDefender(coord,attackerId)) {
+    if (defenderId === null || state.pendingCombat) return;
+    const planet=state.planets[coord];
+    state.pendingCombat={attackerId,defenderId,coord,origin,options:clone(options),
+      attackerPieces:combatPieces(attackerId,coord,false),
+      defenderPieces:combatPieces(defenderId,coord,Boolean(planet && planet.owner===defenderId && planet.upgrade==='starbase'),true),
+      hands:{attacker:tacticHand(attackerId),defender:tacticHand(defenderId)},
+      used:{attacker:[],defender:[]},commitments:{attacker:null,defender:null},escapeDone:{attacker:false,defender:false},escapedUnits:{attacker:0,defender:0},
+      stage:'opening',relicDone:{attacker:false,defender:false},volley:0,summary:[],volleys:[],destroyedCount:0};
+    advanceBattleRelics();
+    if (!state.pendingCombat)return;
+    if (!state.pendingCombat.attackerPieces.length || !state.pendingCombat.defenderPieces.length) finishCombat();
+    else {render();saveGame();scheduleCombatAi();}
+  }
+
+  function performMoveOrder(playerId,source,destination,card,options={}) {
+    if(!operationAllowed(playerId,true))return false;
+    if (state.pendingConstruct || state.pendingCombat || state.pendingMove || state.phase!=='operations' || state.activePlayer!==playerId || overflowPlayer()>=0 || !state.players[playerId].hand.some(c=>c.id===card?.id) || ALL_CARDS[card.key].order!=='move') return false;
+    const moving=moveSelection(getFleet(source,playerId),options);
+    if (!moving) return false;
+    if (!tutorialAllows(playerId, 'move', { source, coord: destination, card, units: moving })) return false;
+    const route=movementRoutes(source,playerId,movementRange(moving,card),avoidsHostile(options.tag)).get(destination);
+    if(!route)return false;
+    state.pendingMove={playerId,source,destination,cardId:card.id,movementCost:route.cost,portalCrossings:route.portals,message:source===destination?`${state.players[playerId].name} spent Move to stay at ${nameForCoord(source)}${hostileAt(source,playerId)?' and fight again':''}.`:`${state.players[playerId].name} moved ${formatFleet(moving)} from ${nameForCoord(source)} to ${nameForCoord(destination)}${route.portals?' via the corner portal (2 movement to cross)':''}.`};
+    removeHandCard(state.players[playerId],card.id);
+    drawStarterBonus(playerId,card);
+    executeMove(playerId,source,destination,{...options,units:moving});
+    finishMoveOrder();
+    return true;
+  }
+
+  // Life price and Settler use of a colonize order (rules #orders, #cards).
+  function colonyTerms(tag, capture) {
+    const def = CARD_BY_TAG[tag];
+    if (tag === 'alienGenesis') return { biomass: 0, keepSettler: true, prestige: 0 };
+    if (def) return { biomass: Math.min(def.colonyCost ?? COLONY_LIFE_COST, capture ? 1 : COLONY_LIFE_COST), keepSettler: !!def.keepSettler, prestige: def.colonyPrestige || 0 };
+    return { biomass: capture ? 1 : COLONY_LIFE_COST, keepSettler: false, prestige: 0 };
+  }
+
+  // A capture's escort (rules #combat): at least one of your Fleets on the enemy center.
+  function captureFleetAt(coord, playerId) {
+    return (getFleet(coord,playerId)?.fleet || 0) > 0;
+  }
+
+  // Whether your Settler and Fleet here could capture this enemy Colony center.
+  function canCaptureAt(coord, playerId) {
+    const planet = state.planets[coord];
+    return !!planet && isColonySite(coord) && planet.owner !== null && planet.owner !== playerId
+      && !hostileAt(coord,playerId) && getFleet(coord,playerId)?.settler > 0 && captureFleetAt(coord,playerId);
+  }
+
+  function colonizePlanet(playerId, coord, options = {}, dryRun = false) {
+    const player = state.players[playerId];
+    const planet = state.planets[coord];
+    const fleet = getFleet(coord,playerId);
+    if (!planet || !fleet || fleet.settler < 1 || !isColonySite(coord)) return false;
+    const capture = planet.owner !== null && planet.owner !== playerId && !hostileAt(coord,playerId);
+    if (planet.owner !== null && !capture) return false;
+    // Rules #combat: a capture also needs one of your Fleets on the center; the Fleet stays.
+    if (capture && !captureFleetAt(coord,playerId)) return false;
+    if (planet.owner === null && hasBuilding(planet)) return false;
+    const terms = colonyTerms(options.tag, capture);
+    const cost = { biomass: terms.biomass };
+    if (!canAfford(player,cost)) return false;
+    if (dryRun) return true;
+    payCost(player,cost);
+    if (!terms.keepSettler) fleet.settler -= 1;
+    if (terms.prestige) { awardCardPrestige(playerId,Object.keys(ALL_CARDS).find(key=>ALL_CARDS[key]===CARD_BY_TAG[options.tag]),terms.prestige); logEvent(`${player.name} gained ${terms.prestige} permanent Prestige from ${CARD_BY_TAG[options.tag].name}.`); }
+    if (!fleetCount(fleet)) {
+      delete state.fleets[coord][playerId];
+      if (!Object.keys(state.fleets[coord]).length) delete state.fleets[coord];
+    }
+    if (capture) {
+      planet.owner = playerId;
+      if (options.tag === 'alienGenesis') addResources(player,{matter:2});
+      planet.hasColony = true;
+      planet.upgrade = null;
+      planet.upgradeLevel = 0;
+      planet.conquest = true;
+      logEvent(`${player.name} captured ${planet.name}.`);
+    } else {
+      planet.owner = playerId;
+      planet.originalFounder = playerId;
+      if (options.tag === 'alienGenesis') addResources(player,{matter:2});
+      planet.hasColony = true;
+      planet.conquest = false;
+      logEvent(`${player.name} colonized ${planet.name}.`);
+    }
+    return true;
+  }
+
+  function countPlacedShips(playerId,type) {
+    return Object.values(state.fleets).reduce((sum,group)=>sum+(group[playerId]?.[type]||0),0);
+  }
+
+  function canPlaceShip(playerId,type) {
+    const limits = { settler:8, explorer:5, fleet:10 };
+    return countPlacedShips(playerId,type) < limits[type];
+  }
+
+  function buildUpgrade(playerId, coord, type, discountMatter = 0, dryRun = false, discountResource = null, fullCost = false) {
+    if (!STRUCTURES[type]) return false;
+    const player = state.players[playerId];
+    const planet = state.planets[coord];
+    if (!planet || (planet.type==='moon' && type!=='starbase')) return false;
+    if (!canBuildStructureAt(playerId,coord,type)) return false;
+    const cost = discountedCost(STRUCTURES[type].cost,discountResource);
+    if (!canAfford(player,cost,0,discountMatter)) return false;
+    if (dryRun) return true;
+    payCost(player,cost,0,discountMatter);
+    if (planet.owner !== playerId) {
+      planet.owner = playerId;
+      planet.originalFounder = null;
+      planet.conquest = false;
+    }
+    planet.hasColony = false;
+    planet.upgrade = type;
+    planet.upgradeLevel = 1;
+    if (type==='starbase' && !player.initialShipyardCoord) player.initialShipyardCoord=coord;
+    // Rules #building: enemy ships on the hex attack a new Shipyard at once; it defends.
+    if (type==='starbase' && hostileAt(coord,playerId)) resolveCombat(findDefender(coord,playerId),coord,coord,{},playerId);
+    return true;
+  }
+
+  function remainingRelicSites() {
+    return state.clusters.map(cluster=>({cluster,coord:relicCoordInCluster(cluster)}))
+      .filter(site=>site.coord&&!state.planets[site.coord].relicClaimed);
+  }
+
+  function probeStatus(playerId) {
+    const sites=remainingRelicSites();
+    if (!sites.length) return 'none_remaining';
+    return sites.some(site=>!relicKnown(site.cluster,playerId)) ? 'available' : 'all_discovered';
+  }
+
+  function probeUnavailableMessage(playerId = ME) {
+    const status=network ? state.probeStatus : probeStatus(playerId);
+    return status==='all_discovered' ? 'You have already discovered all remaining relics. Your card and action are kept.'
+      : status==='none_remaining' ? 'No relics remain. Your card and action are kept.'
+      : 'No new relic can be located right now. Your card and action are kept.';
+  }
+
+  function nearestProbeRelic(playerId, source) {
+    return remainingRelicSites().filter(site=>!relicKnown(site.cluster,playerId))
+      .sort((a,b)=>hexDistance(source,a.coord)-hexDistance(source,b.coord)||a.cluster.id-b.cluster.id)[0]||null;
+  }
+
+  let probePulse = null, probePulseTimer = null;
+  function pulseProbeSite(coord) {
+    clearTimeout(probePulseTimer);
+    probePulse = coord;
+    probePulseTimer = setTimeout(() => {
+      probePulse = null;
+      $('.hex.probe-reveal')?.classList.remove('probe-reveal');
+    }, 2800);
+  }
+
+  function probeRelic(playerId, coord, cardId, dryRun = false) {
+    if (!dryRun && !tutorialAllows(playerId, 'probe', { coord, card: state.players[playerId].hand.find(card => card.id === cardId) })) return false;
+    const player=state.players[playerId];
+    if (!player?.hand.some(c=>c.id===cardId&&c.key==='probe') || !boardHas(coord) || !getFleet(coord,playerId)?.explorer
+      || player.passed || state.phase!=='operations' || state.activePlayer!==playerId || state.winner!==null || state.pendingCombat
+      || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer()>=0) return false;
+    const site=nearestProbeRelic(playerId,coord);
+    if (!site) { if(!dryRun&&!headless&&playerId===ME)toast(probeUnavailableMessage(playerId)); return false; }
+    if (dryRun) return true;
+    if(!site.cluster.scannedBy.includes(playerId))site.cluster.scannedBy.push(playerId);
+    // 36.41 #orders: Probe keeps the combined card in play; only excavation trashes it.
+    removeHandCard(player,cardId);
+    if (!headless && playerId===ME) pulseProbeSite(site.coord);
+    completeAction(playerId,`${player.name} used Probe from an Archaeologist to privately locate its closest undiscovered relic. The combined card stays in play until cleanup.`);
+    if (!headless&&playerId===ME) toast(`Relic signal located at ${site.coord}.${probeStatus(playerId)==='all_discovered' ? ' You have now discovered all remaining relics.' : ''}`);
+    return true;
+  }
+
+  function excavate(playerId, coord, cardId, relicId, dryRun = false) {
+    if (!dryRun && !tutorialAllows(playerId, 'excavate', { coord, card: state.players[playerId].hand.find(card => card.id === cardId) })) return false;
+    const player=state.players[playerId], planet=state.planets[coord];
+    const card=player?.hand.find(item=>item.id===cardId && ['probe','excavate'].includes(item.key));
+    const index=state.relicRow.findIndex(item=>item.id===relicId);
+    if (!card || index<0 || state.phase!=='operations' || state.activePlayer!==playerId || state.winner!==null
+      || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer()>=0
+      || !planet || planet.special!=='relic' || planet.relicClaimed || !relicKnown(state.clusters[planet.cluster],playerId) || !getFleet(coord,playerId)?.explorer
+      || !canAfford(player,EXCAVATION_COST)) return false;
+    if (dryRun) return true;
+    payCost(player,EXCAVATION_COST);
+    const fleet=getFleet(coord,playerId);
+    fleet.explorer-=1;
+    if (!fleetCount(fleet)) {
+      delete state.fleets[coord][playerId];
+      if (!Object.keys(state.fleets[coord]).length) delete state.fleets[coord];
+    }
+    const [relic]=state.relicRow.splice(index,1);
+    gainCard(player,relic);
+    if (state.relicDeck.length) state.relicRow.splice(index,0,state.relicDeck.pop());
+    planet.special=null; planet.relicClaimed=true;
+    player.relicsExcavated+=1;
+    removeHandCard(player,cardId,'trash');
+    completeAction(playerId,`${player.name} excavated a relic at ${planet.name}, chose ${ALL_CARDS[relic.key].name} for discard, and gained 2 Prestige. One Archaeologist was consumed and Excavate was trashed.`);
+    return true;
+  }
+
+  function contextExcavate(coord, relicId) {
+    if (state.pendingCombat) return;
+    if (state.actionMode!=='excavate') return;
+    if (!excavate(ME,coord,state.actionCardId,relicId)) toast('Excavation needs your Archaeologist, an available relic card, and 1 Energy, 3 Data.');
+  }
+
+  function buildShip(playerId, coord, type, discountEnergy = 0, dryRun = false, discountResource = null) {
+    const player = state.players[playerId];
+    const planet = state.planets[coord];
+    const fleet = getFleet(coord,playerId);
+    if (!planet || planet.owner !== playerId) return false;
+    if (type === 'explorer' ? !canLaunchExplorer(playerId,coord) : planet.upgrade !== 'starbase') return false;
+    if (!canPlaceShip(playerId,type) || !canJoinFleet(coord,playerId,{[type]:1}) || !canAfford(player,discountedCost(SHIP_STATS[type].cost,discountResource),0,0,discountEnergy)) return false;
+    if (dryRun) return true;
+    payCost(player,discountedCost(SHIP_STATS[type].cost,discountResource),0,0,discountEnergy);
+    ensureFleet(coord,playerId)[type] += 1;
+    // 36.41: an Archaeologist brings one combined Probe / Excavate card.
+    const bundled=type==='settler'?['colonize']:type==='explorer'?['probe']:[];
+    for (const key of bundled) gainCard(player,makeCard(key));
+    if (hostileAt(coord,playerId)) resolveCombat(playerId,coord,coord);
+    if (bundled.length) logEvent(`${player.name} commissioned ${SHIP_STATS[type].name} and gained ${bundled.map(key=>BASIC_CARDS[key].name).join(' and ')} in discard.`);
+    return true;
+  }
+
+  function contextBuild(kind, coord) {
+    if (state.pendingCombat || state.actionMode!=='construct' || state.activePlayer!==ME)return;
+    if(state.pendingConstruct) {if(!finishConstruct(ME,coord,kind))toast('That second build is not legal or affordable.');return;}
+    const card=state.players[ME].hand.find(c=>c.id===state.actionCardId);
+    if(!performConstructOrder(ME,coord,kind,card))toast('That build is not legal or affordable.');
+  }
+
+  function contextColonize(coord) {
+    if (state.pendingCombat) return;
+    if (state.actionMode !== 'colonize' || state.activePlayer !== ME) return;
+    const card=state.players[ME].hand.find(c=>c.id===state.actionCardId);
+    if (!applyColonizeOrder(ME,coord,card)) toast('You need an eligible Settler on the world’s center hex and the required resources.');
+  }
+
+
+
+  // `reserve` (rivals only) steers give-types away from funds kept for the next unit; it never blocks a plan.
+  function bankPlanForCost(player, cost, reserve = {}) {
+    const resources = {...player.resources}, plan = [];
+    if (RESOURCES.some(r=>(cost[r]||0)>player.resourceLimits[r])) return null;
+    const spare = type => resources[type] - (cost[type] || 0);
+    for (const getType of RESOURCES) {
+      while (resources[getType] < (cost[getType] || 0)) {
+        const givers = [...RESOURCES].filter(type => type !== getType && spare(type) >= bankTradeRate(player.id,type));
+        const keepsReserve = givers.filter(type => spare(type) - (reserve[type] || 0) >= bankTradeRate(player.id,type));
+        const giveType = (keepsReserve.length ? keepsReserve : givers)
+          .sort((a,b) => bankTradeRate(player.id,a)-bankTradeRate(player.id,b) || spare(b) - (reserve[b] || 0) - (spare(a) - (reserve[a] || 0)) || spare(b) - spare(a))[0];
+        if (!giveType) return null;
+        resources[giveType] -= bankTradeRate(player.id,giveType); resources[getType]++;
+        plan.push({giveType,getType});
+      }
+    }
+    return plan;
+  }
+
+  function aiCards(playerId) {
+    const p=state.players[playerId];
+    // Order inside an owned pile never participates in a policy decision.
+    return [...p.hand,...p.deck,...p.discard,...p.inPlay];
+  }
+
+  function aiCompareCoords(a, b, playerId) {
+    const [hq,hr]=parseCoord(aiHomeCluster(playerId)?.center||'-9,0');
+    const orient=key=>{const [q,r]=parseCoord(key);return hq<0?[q,r]:hr<0?[r,q]:hq>0?[-q,-r]:[-r,-q];};
+    const [aq,ar]=orient(a),[bq,br]=orient(b);return aq-bq||ar-br;
+  }
+
+  function aiOrderCount(playerId, order) {
+    return aiCards(playerId).filter(c=>ALL_CARDS[c.key].order===order).length;
+  }
+
+  function aiRelicsRemain() {
+    return state.relicRow.length>0;
+  }
+
+  function aiInvestmentHorizon() {
+    const leader=Math.max(...state.players.map((_,id)=>calculatePrestige(id)));
+    const pace=Math.max(2,(leader-3)/Math.max(1,state.round-1));
+    return Math.max(0,Math.min(6,Math.ceil((victoryTarget()-leader)/pace)));
+  }
+
+  // Protect a concrete scoring/defense opportunity, rather than reserving a full
+  // excavation payment indefinitely for an Archaeologist many turns from any known site.
+  function aiNearbySettlement(playerId) {
+    const p=state.players[playerId],orders=aiCards(playerId).filter(c=>ALL_CARDS[c.key].order==='colonize');
+    if(!orders.length)return null;
+    const cost={biomass:Math.min(...orders.map(c=>colonyTerms(ALL_CARDS[c.key].tag,false).biomass))};
+    const cards=p.hand.filter(c=>ALL_CARDS[c.key].order==='move'),routes=new Map();
+    for(const [source,groups] of Object.entries(state.fleets))if(groups[playerId]?.settler){
+      const ships=fleetGroup(groups[playerId],'ships');
+      for(const world of state.clusters.filter(c=>c.kind==='world'&&state.planets[c.center].owner===null&&!hasBuilding(state.planets[c.center]))){
+        if(aiThreat(playerId,ships,world.center,source)>.3)continue;
+        if(source===world.center)return cost;
+        for(const card of cards){
+          const range=movementRange(ships,card);
+          if(travelDistance(source,world.center)>range)continue;
+          const path=aiPath(source,world.center,playerId,ships,avoidsHostile(ALL_CARDS[card.key].tag),range,routes);
+          if(path&&pathMovementCost(source,path)<=range)return cost;
+        }
+      }
+    }
+    return null;
+  }
+
+  function aiImmediateProtection(playerId) {
+    const p=state.players[playerId],keep={matter:0,energy:0,biomass:0,data:0};
+    if(p.strategy==='militaryFocused') {
+      Object.assign(keep,aiFocusedMilitaryBuildCost(playerId));
+      if(findColonizeTarget(playerId)||FOCUSED_MILITARY_POLICY.reserveOpening&&!aiFocusedMilitaryWorlds(playerId).forward&&countPlacedShips(playerId,'settler'))keep.biomass=COLONY_LIFE_COST;
+      return keep;
+    }
+    const colony=findColonizeTarget(playerId);
+    if(colony&&aiCards(playerId).some(c=>ALL_CARDS[c.key].order==='colonize'))keep.biomass=state.planets[colony].owner===null?COLONY_LIFE_COST:1;
+    const nearby=aiNearbySettlement(playerId);
+    if(nearby)keep.biomass=Math.max(keep.biomass,nearby.biomass);
+    if(Object.entries(state.planets).some(([coord,planet])=>planet.special==='relic'&&!planet.relicClaimed&&getFleet(coord,playerId)?.explorer&&relicKnown(state.clusters[planet.cluster],playerId)))Object.assign(keep,EXCAVATION_COST,{biomass:keep.biomass});
+    if(aiColonyDefense(playerId).some(d=>d.needed>0))RESOURCES.forEach(r=>{keep[r]=Math.max(keep[r],SHIP_STATS.fleet.cost[r]||0);});
+    if(!controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase'))Object.assign(keep,STRUCTURES.starbase.cost);
+    return keep;
+  }
+
+  function aiStorageProtection(playerId) {
+    if(state.players[playerId].strategy==='militaryFocused')return aiImmediateProtection(playerId);
+    if (!controlledPlanets(playerId).some(([,p])=>p.upgrade==='starbase')) return {...STRUCTURES.starbase.cost};
+    const settlers=countPlacedShips(playerId,'settler'),explorers=countPlacedShips(playerId,'explorer');
+    if (!settlers&&!explorers) return {...SHIP_STATS.settler.cost};
+    return {matter:explorers?(EXCAVATION_COST.matter||0):0,energy:explorers?(EXCAVATION_COST.energy||0):0,biomass:settlers?COLONY_LIFE_COST:0,data:explorers?(EXCAVATION_COST.data||0):0};
+  }
+
+  function aiStorageBudget(playerId, extraGain = {}) {
+    const leader=Math.max(...state.players.map((_,id)=>calculatePrestige(id)));
+    if (leader>=victoryTarget()) return null;
+    const cost=storageUpgradeCost(playerId),income=aiIncome(playerId),limits=resourceLimits(playerId);
+    const production=RESOURCES.reduce((n,r)=>n+income[r],0);
+    const pressure=RESOURCES.reduce((n,r)=>n+Math.max(0,state.players[playerId].resources[r]+income[r]+(extraGain[r]||0)-limits[r]),0);
+    const horizon=Math.min(4,Math.max(1,Math.ceil((victoryTarget()-leader)/4)));
+    const value=Math.min(STORAGE_UPGRADE.capacity,pressure)*horizon;
+    if (value<=RESOURCES.reduce((n,r)=>n+cost[r],0)) return null;
+    return {cost,protection:aiStorageProtection(playerId),production,pressure,horizon,value};
+  }
+
+  function aiReserves(playerId) {
+    const yards=controlledPlanets(playerId).some(([,p])=>p.upgrade==='starbase');
+    const base=state.players[playerId].strategy==='militaryFocused'?aiImmediateProtection(playerId):yards?{matter:2,energy:2,biomass:countPlacedShips(playerId,'settler')?COLONY_LIFE_COST:(SHIP_STATS.settler.cost.biomass||0),data:aiRelicsRemain()?(EXCAVATION_COST.data||0):1}:{matter:6,energy:2,biomass:SHIP_STATS.settler.cost.biomass||0,data:1};
+    // Save toward the target market card, up to current limits (31.36 Capacity Cards).
+    const target=yards&&state.market?aiTargetCard(playerId):null;
+    if (target) {
+      const cost=ALL_CARDS[target.key].cost,limits=resourceLimits(playerId),needsRoom=RESOURCES.some(r=>(cost[r]||0)>limits[r]);
+      const price=storageUpgradeCost(playerId).matter;
+      RESOURCES.forEach(r=>{base[r]=Math.min(limits[r],Math.max(base[r]||0,cost[r]||0,needsRoom?price:0));});
+    }
+    const plan=aiStorageBudget(playerId);
+    if (!plan) return Object.fromEntries(RESOURCES.map(r=>[r,Math.min(base[r]||0,resourceLimits(playerId)[r])]));
+    const desired=Object.fromEntries(RESOURCES.map(r=>[r,plan.cost[r]+(plan.protection[r]||0)]));
+    const reserve=Object.fromEntries(RESOURCES.map(r=>[r,Math.max(base[r],desired[r])]));
+    if (RESOURCES.every(r=>reserve[r]<=resourceLimits(playerId)[r])) return reserve;
+    if (RESOURCES.every(r=>desired[r]<=resourceLimits(playerId)[r])) return desired;
+    return Object.fromEntries(RESOURCES.map(r=>[r,Math.min(base[r]||0,resourceLimits(playerId)[r])]));
+  }
+
+  function aiStorageAllocation(playerId, points, extraGain = {}, payment = {}) {
+    const player=state.players[playerId],limits=resourceLimits(playerId),income=aiIncome(playerId),protection=aiStorageProtection(playerId);
+    const allocation=Object.fromEntries(RESOURCES.map(r=>[r,0]));
+    const nextPrice=storageUpgradeCost(playerId).matter;
+    for(let n=0;n<capacityPoints(playerId,points);n++) {
+      const score=r=>{
+        const limit=limits[r]+allocation[r],need=player.resources[r]-(payment[r]||0)+(extraGain[r]||0)+income[r]*2-limit;
+        const nextPayment=Math.max(0,nextPrice+(protection[r]||0)-limit);
+        return (nextPayment>0?100:0)+Math.min(1,Math.max(0,need))*10+income[r]/(limit+1)+1/(limit+1);
+      };
+      const resource=RESOURCES.filter(r=>limits[r]+allocation[r]<MAX_RESOURCE_LIMIT).sort((a,b)=>score(b)-score(a)||RESOURCES.indexOf(a)-RESOURCES.indexOf(b))[0];allocation[resource]++;
+    }
+    return allocation;
+  }
+
+  function aiOverflowAmounts(resources, limits) {
+    return Object.fromEntries(RESOURCES.map(r=>[r,Math.max(0,resources[r]-limits[r])]));
+  }
+
+  function aiFundingPlan(player, exceptCardId, desiredCost) {
+    const limits=resourceLimits(player.id);
+    if (RESOURCES.some(r=>(desiredCost[r]||0)>limits[r])) return null;
+    const cards=player.hand.filter(c=>c.id!==exceptCardId&&canConvertCard(c)),gains=cards.map(conversionGain);
+    const retention=cards.map(card=>{
+      const def=ALL_CARDS[card.key],order=def.order;
+      if (def.effect?.draw>=2) return 8;
+      if (card.starter && starterLevel(card)===3) return 1;
+      if (order==='colonize'&&findColonizeTarget(player.id))return 6;
+      if (order==='excavate'||order==='probe')return 3;
+      if (order==='move'&&cards.filter(c=>ALL_CARDS[c.key].order==='move').length===1)return 2;
+      return 0;
+    });
+    let frontier=[{funds:{...player.resources},available:cards.map((_,i)=>i),steps:[],penalty:0}];
+    const seen=new Set();
+    const key=node=>RESOURCES.map(r=>node.funds[r]).join(',')+'|'+node.available.join(',');
+    const rank=node=>RESOURCES.reduce((n,r)=>n+Math.max(0,(desiredCost[r]||0)-node.funds[r]),0)*20+node.penalty+node.steps.length*.1;
+    for(let depth=0;depth<=cards.length+8 && frontier.length;depth++) {
+      const next=[];
+      for(const node of frontier) {
+        if (canAfford({resources:node.funds},desiredCost)) return {steps:node.steps,cards:node.steps.filter(s=>s.type==='convert').map(s=>s.card),bank:node.steps.filter(s=>s.type==='bank')};
+        for(const index of node.available) {
+          const funds={...node.funds};RESOURCES.forEach(r=>funds[r]=Math.min(limits[r],funds[r]+(gains[index][r]||0)));
+          if(RESOURCES.every(r=>funds[r]===node.funds[r]))continue;
+          const candidate={funds,available:node.available.filter(i=>i!==index),steps:[...node.steps,{type:'convert',card:cards[index].id}],penalty:node.penalty+retention[index]};
+          const marker=key(candidate);if(!seen.has(marker)){seen.add(marker);next.push(candidate);}
+        }
+        for(const giveType of RESOURCES) if(node.funds[giveType]>=bankTradeRate(player.id,giveType)) for(const getType of RESOURCES) {
+          if(getType===giveType||node.funds[getType]>=(desiredCost[getType]||0)||node.funds[getType]>=limits[getType])continue;
+          const funds={...node.funds,[giveType]:node.funds[giveType]-bankTradeRate(player.id,giveType),[getType]:node.funds[getType]+1};
+          const candidate={funds,available:node.available,steps:[...node.steps,{type:'bank',giveType,getType}],penalty:node.penalty+bankTradeRate(player.id,giveType)/8};
+          const marker=key(candidate);if(!seen.has(marker)){seen.add(marker);next.push(candidate);}
+        }
+      }
+      frontier=next.sort((a,b)=>rank(a)-rank(b)).slice(0,48);
+    }
+    return null;
+  }
+
+  function aiIncome(playerId) {
+    const income=Object.fromEntries(RESOURCES.map(r=>[r,0]));
+    for (const [coord,p] of Object.entries(state.planets)) if (RESOURCES.includes(p.type)) {
+      if (p.owner===playerId) income[p.type]+=ownerProductionAmount(p);
+      if (fleetControllersAt(coord).includes(playerId)) income[p.type]++;
+    }
+    return income;
+  }
+
+  // Enumerate the six legal three-volley sequences from the fixed four-card hand.
+  // This uses public base pieces only: reactions and enemy commitments stay private.
+  const aiBattleCache = new Map();
+  function aiBattleEstimate(attacking, defending, yard = false) {
+    const key = JSON.stringify([attacking.settler||0,attacking.explorer||0,attacking.fleet||0,defending.settler||0,defending.explorer||0,defending.fleet||0,yard]);
+    if (aiBattleCache.has(key)) return aiBattleCache.get(key);
+    const pieces=(group,defense)=>Object.keys(SHIP_STATS).flatMap(type=>Array.from({length:group[type]||0},()=>({type,power:SHIP_STATS[type].power,hull:defense?(SHIP_STATS[type].defendingHull||SHIP_STATS[type].hull):SHIP_STATS[type].hull,damage:0})));
+    const sequences=[[0,0,1],[0,1,0],[0,1,1],[1,0,0],[1,0,1],[1,1,0]]; // 0=Fire, 1=Screen.
+    let wins=0,losses=0;
+    for (const a of sequences) for (const d of sequences) {
+      const own=pieces(attacking,false),other=pieces(defending,true);
+      if (yard) other.push({type:'starbase',power:SHIP_STATS.fleet.power,hull:SHIP_STATS.fleet.hull,damage:0});
+      for (let volley=0;volley<3&&combatPower(own)&&combatPower(other);volley++) {
+        const out=Math.max(0,combatPower(own)+(a[volley]?0:1)-(d[volley]?2:0));
+        const incoming=Math.max(0,combatPower(other)+(d[volley]?0:1)-(a[volley]?2:0));
+        applyCombatHits(other,out);applyCombatHits(own,incoming);
+      }
+      if (combatPower(own)>0 && !combatPower(other)) wins++;
+      if (!combatPower(own)) losses++;
+    }
+    const result={win:wins/36,loss:losses/36};aiBattleCache.set(key,result);return result;
+  }
+
+  function aiCanFight(playerId, moving, target) {
+    const defender=findDefender(target,playerId);
+    if (defender===null) return true;
+    const other=state.fleets[target]?.[defender]||{},p=state.planets[target];
+    const yard=p?.owner===defender&&p.upgrade==='starbase';
+    const estimate=aiBattleEstimate(moving,other,yard);
+    // A Settler needs an escort that reliably survives; avoid speculative attacks.
+    return estimate.win>=.85 && estimate.loss===0;
+  }
+
+  function aiThreat(playerId, moving, destination, source = null, range = 3) {
+    const own={...moving},standing=destination===source?{}:state.fleets[destination]?.[playerId]||{};
+    for (const type of Object.keys(SHIP_STATS)) own[type]=(own[type]||0)+(standing[type]||0);
+    const p=state.planets[destination],yard=p?.owner===playerId&&p.upgrade==='starbase';
+    let risk=0;
+    for (const [at,groups] of Object.entries(state.fleets)) for (const [owner,enemy] of Object.entries(groups)) {
+      if (+owner===playerId || !enemy.fleet) continue;
+      // Move II is public card content, but an opponent's current hand is not.
+      // An enemy Fleet can leave its slower Settlers behind; the caller supplies a public-card range assumption.
+      if (travelDistance(at,destination)>range) continue;
+      const attacker=fleetGroup(enemy,'ships'),estimate=aiBattleEstimate(attacker,own,yard);
+      risk=Math.max(risk,estimate.win);
+    }
+    return risk;
+  }
+
+  // Public approaches to Colony centers, rather than only enemies near a Shipyard.
+  function aiColonyDefense(playerId) {
+    return colonyPlanets(playerId).map(([coord])=>{
+      let attackers=0;
+      for (const [at,groups] of Object.entries(state.fleets)) for (const [owner,enemy] of Object.entries(groups)) {
+        if (+owner!==playerId && enemy.fleet && travelDistance(at,coord)<=3) attackers=Math.max(attackers,enemy.fleet);
+      }
+      const guards=state.fleets[coord]?.[playerId]?.fleet||0;
+      return {coord,attackers,guards,needed:attackers?Math.max(0,attackers+1-guards):0};
+    });
+  }
+
+  function aiPath(source,goal,playerId,moving,cannotAttack,maxStep=Infinity,routeCache=null) {
+    // A route tree covers every destination for this exact group and movement rule.
+    // The caller owns the cache for one unchanged decision, never across actions.
+    const cacheKey=routeCache&&JSON.stringify([source,playerId,...Object.keys(SHIP_STATS).map(type=>moving[type]||0),Boolean(cannotAttack),maxStep]);
+    let routes=routeCache?.get(cacheKey);
+    if(!routes){
+      routes=travelSearch(source,coord=>movementEdges(coord,playerId).filter(edge=>edge.cost<=maxStep),Infinity,
+        next=>!hostileAt(next,playerId)||!cannotAttack&&aiCanFight(playerId,moving,next));
+      routeCache?.set(cacheKey,routes);
+    }
+    if(!routes.has(goal))return null;
+    const path=[];for(let at=goal;at!==source;at=routes.get(at).previous)path.unshift(at);
+    return path;
+  }
+  function pathMovementCost(source,path) {
+    let cost=0,previous=source;
+    for(const next of path){cost+=portalExit(previous)===next?PORTAL_MOVEMENT_COST:1;previous=next;}
+    return cost;
+  }
+
+  function aiStockpile(playerId) {
+    const p=state.players[playerId];
+    const before=new Set(p.hand.map(c=>c.id));
+    for (const card of p.hand.filter(canConvertCard)) {
+      let reserve=aiReserves(playerId);
+      const gain=conversionGain(card),def=ALL_CARDS[card.key];
+      if (def.reaction || def.buyEffect) continue;
+      if (!RESOURCES.some(r=>(gain[r]||0)>0&&p.resources[r]<reserve[r])) continue;
+      aiManageStorage(playerId,gain);reserve=aiReserves(playerId);
+      convertCard(playerId,card.id);
+      if (overflowPlayer()===playerId) discardOverflow(playerId,aiOverflowAmounts(p.resources,resourceLimits(playerId),reserve));
+    }
+    return p.hand.some(c=>!before.has(c.id));
+  }
+
+  // A concrete trade from held stock; production arriving next round cannot fund it.
+  // Public/own information only. A goal is legal except for its payment; no state is changed.
+  function aiTradeGoals(playerId) {
+    const p=state.players[playerId],goals=[];
+    if(!p||state.activePlayer!==playerId||state.winner!==null||state.pendingCombat||state.pendingCombatReport||state.pendingMove||state.pendingColonyBuild||state.pendingConsortium)return goals;
+    if(state.phase==='operations'&&!p.passed&&!state.pendingConstruct){
+      for(const [coord,planet] of Object.entries(state.planets)){
+        const group=getFleet(coord,playerId);if(!group)continue;
+        const capture=planet.owner!==null&&planet.owner!==playerId&&!hostileAt(coord,playerId);
+        if(group.settler&&isColonySite(coord)&&(p.strategy!=='militaryFocused'||!aiFocusedMilitaryWorlds(playerId).forward&&!capture)&&(planet.owner===null&&!hasBuilding(planet)||capture&&captureFleetAt(coord,playerId))){
+          for(const card of p.hand.filter(c=>ALL_CARDS[c.key].order==='colonize')){
+            const terms=colonyTerms(ALL_CARDS[card.key].tag,capture);
+            goals.push({kind:'colonize',coord,key:card.key,cost:{biomass:terms.biomass},priority:150+terms.prestige*3});
+          }
+        }
+        if(group.explorer&&relicKnown(state.clusters[planet.cluster],playerId)&&planet.special==='relic'&&!planet.relicClaimed&&state.relicRow.length&&p.hand.some(c=>['probe','excavate'].includes(c.key)))goals.push({kind:'excavate',coord,cost:{...EXCAVATION_COST},priority:145});
+      }
+    }
+    if(state.phase==='operations'&&!p.passed&&(state.pendingConstruct||aiConstructCard(p))){
+      const investment=aiBuyInvestment(playerId),settlement=aiNearbySettlement(playerId);
+      for(const build of chooseAiBuild(playerId,true).filter(b=>b.score>=28))goals.push({kind:'build',build:build.kind,coord:build.coord,cost:build.cost,keep:build.urgent?undefined:investment?.cost||settlement||undefined,priority:85+Math.min(85,build.score)*.3});
+    }
+    if(state.pendingConstruct)return goals;
+    if(controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')){
+      const keep=aiImmediateProtection(playerId),savings=aiBuyInvestment(playerId);
+      for(const card of marketOffers()){
+        const value=aiBuyValue(playerId,card.key),def=ALL_CARDS[card.key];
+        const protection=savings?.saving&&savings.key!==card.key?Object.fromEntries(RESOURCES.map(r=>[r,Math.max(keep[r]||0,savings.cost[r]||0)])):keep;
+        goals.push({kind:'market',key:card.key,utility:value,cost:purchaseCost(p,card.key),keep:protection,priority:70+Math.min(60,value)*.25+(def.gainPrestige||0)*4});
+      }
+      if(state.capacitySupply>0&&!aiUnplayedModules(playerId)&&aiInvestmentHorizon()>=3&&(aiStorageBudget(playerId)||(()=>{const target=aiTargetCard(playerId);return target&&RESOURCES.some(r=>(purchaseCost(p,target.key)[r]||0)>resourceLimits(playerId)[r]);})()))goals.push({kind:'capacity',cost:storageUpgradeCost(playerId),keep:savings?.saving?savings.cost:keep,priority:80});
+    }
+    return goals;
+  }
+
+  function aiGoalTradePlan(playerId) {
+    const p=state.players[playerId],limits=resourceLimits(playerId),income=aiIncome(playerId),rates=Object.fromEntries(RESOURCES.map(r=>[r,bankTradeRate(playerId,r)]));
+    const canEnable=p.hand.some(c=>canPlayExchange(playerId,c.id));
+    let best=null;
+    for(const goal of aiTradeGoals(playerId)){
+      if(goal.kind==='market'&&goal.utility<18)continue;
+      const budget=Object.fromEntries(RESOURCES.map(r=>[r,(goal.cost[r]||0)+((goal.cost[r]||0)>0?(goal.keep?.[r]||0):Math.min(goal.keep?.[r]||0,p.resources[r]))]));
+      if(RESOURCES.some(r=>budget[r]>limits[r]))continue;
+      for(const enable of [null,...(canEnable?RESOURCES.filter(r=>rates[r]>2):[])]){
+        const funds={...p.resources},plan=[],trial={...rates,...(enable?{[enable]:2}:{})};let lost=0;
+        for(const get of RESOURCES){
+          while(funds[get]<budget[get]){
+            const give=RESOURCES.filter(r=>r!==get&&funds[r]-budget[r]>=trial[r]).sort((a,b)=>trial[a]-trial[b]||Math.max(0,funds[b]+income[b]-limits[b])-Math.max(0,funds[a]+income[a]-limits[a])||funds[b]-budget[b]-(funds[a]-budget[a]))[0];
+            if(!give)break;
+            funds[give]-=trial[give];funds[get]++;lost+=trial[give]-1;plan.push({giveType:give,getType:get});
+          }
+        }
+        if(RESOURCES.some(r=>funds[r]<budget[r])||enable&&!plan.some(t=>t.giveType===enable))continue;
+        const score=goal.priority-lost*1.5-plan.length*2-(enable?3:0);
+        if(!best||score>best.score)best={goal,score,enable,steps:plan};
+      }
+    }
+    return best;
+  }
+
+  function aiExchangeResource(playerId) {
+    return aiGoalTradePlan(playerId)?.enable||null;
+  }
+  function aiTryExchange(playerId) {
+    const card=state.players[playerId].hand.find(c=>ALL_CARDS[c.key].effect?.bankRate),resource=card&&aiExchangeResource(playerId);
+    return Boolean(resource&&resolveHumanSpecial(card,ALL_CARDS[card.key],playerId,resource));
+  }
+
+  function maxBotLate(playerId) {
+    return state.players[playerId].strategy==='maxbot' && (state.round>=10
+      || Math.max(...state.players.map((_,id)=>calculatePrestige(id)))>=victoryTarget()*.65);
+  }
+
+  function maxBotWarehouse(playerId) {
+    return aiCards(playerId).some(c=>c.key==='foldedWarehouse');
+  }
+
+  function aiCardUtility(playerId, key) {
+    const p=state.players[playerId],def=ALL_CARDS[key],cards=aiCards(playerId),effect=def.effect||{};
+    const horizon=Math.max(1,Math.min(5,Math.ceil((victoryTarget()-Math.max(...state.players.map((_,id)=>calculatePrestige(id))))/5)));
+    const fallbackDraw=def.fallbackDraw||0,draw=Math.max(effect.draw||def.orderDraw||(def.tag==='alienEchoes'?3:0),fallbackDraw),fleets=countPlacedShips(playerId,'fleet');
+    const acquisition=Math.min(1,Math.max(0,horizon-Math.ceil(p.deck.length/5))/horizon);
+    const drawValue=acquisition*draw*(7+Math.min(cards.length,18)*.25)*Math.min(1,horizon/2);
+    let value=6+(def.gainPrestige||0)*9+(effect.prestige||0)*Math.min(4,horizon)*8;
+    value+=drawValue;
+    if(effect.bankRate){const income=aiIncome(playerId);value-=cards.filter(c=>ALL_CARDS[c.key].effect?.bankRate).length*10;value+=Math.max(...RESOURCES.map(r=>RESOURCES.some(get=>get!==r&&p.resources[get]+income[get]*2<resourceLimits(playerId)[get])?Math.min(3,Math.max(0,Math.min(resourceLimits(playerId)[r],p.resources[r]+income[r]*2)-2)/2):0))*4*Math.min(3,horizon*5/Math.max(5,cards.length));}
+    if (effect.limits) value+=RESOURCES.reduce((n,r)=>n+Math.min(2,effect.limits[r]||0),0)*1.5;
+    if (def.order==='construct') value+=aiOrderCount(playerId,'construct')<3?15:5;
+    if (def.order==='move') value+=countPlacedShips(playerId,'settler')+countPlacedShips(playerId,'explorer')+fleets?aiOrderCount(playerId,'move')<4?12:3:0;
+    const uses=Math.min(3,horizon*5/Math.max(5,cards.length));
+    if(def.order==='move')value+=(def.range||0)*2+(fleets?Math.min(4,def.assault||0)*2:0);
+    if(def.order==='construct'&&def.buildDiscount)value+=(def.buildDiscount==='free'?8:6)*uses*acquisition+(def.secondBuild?3:0);
+    if (def.order==='colonize') {
+      const opportunities=state.clusters.some(c=>c.kind==='world'&&state.planets[c.center].owner!==playerId);
+      let colonyValue=!opportunities||!countPlacedShips(playerId,'settler')?-15:Math.max(0,16-aiOrderCount(playerId,'colonize')*8);
+      if(opportunities&&countPlacedShips(playerId,'settler'))colonyValue+=((def.keepSettler?6:0)+Math.max(0,COLONY_LIFE_COST-(def.colonyCost??COLONY_LIFE_COST))*2+(def.colonyPrestige||0)*6)*uses;
+      value+=fallbackDraw?Math.max(0,colonyValue-drawValue):colonyValue;
+    }
+    if(def.buyEffect&&horizon>1){const saving=Math.max(0,...marketOffers().filter(c=>c.key!==key&&!ALL_CARDS[c.key].buyEffect).map(c=>RESOURCES.filter(r=>(ALL_CARDS[c.key].cost[r]||0)>0).length));value+=saving*Math.min(3,(horizon-1)*5/Math.max(5,cards.length))*2;}
+    if(effect.limits){const income=aiIncome(playerId),limits=resourceLimits(playerId);value+=RESOURCES.reduce((n,r)=>n+Math.min(effect.limits[r]||0,Math.max(0,p.resources[r]+income[r]*horizon-limits[r]))*2,0)*acquisition;}
+    if(effect.trashSelf)value+=4*acquisition;
+    if(def.tag==='alienSignals'&&aiRelicsRemain())value+=24;
+    if(def.relicAbility){const bonus={echoes:28,warsong:fleets?28:8,compass:countPlacedShips(playerId,'explorer')&&aiRelicsRemain()?28:2,horizon:fleets?24:8,keepers:28,reservoir:12,hourglass:28,crown:fleets?40:12,phoenix:fleets?32:8,worldseed:state.clusters.some(c=>c.kind==='world'&&state.planets[c.center].owner===null)?45:0,silent:fleets?35:8,gravity:24,eclipse:fleets?32:8,oracle:32};value+=(bonus[def.relicAbility]||0)*acquisition;}
+    if (def.military) {
+      if (!fleets && !(p.strategy==='militaryFocused'&&aiFocusedMilitaryWorlds(playerId).forward)) return -20;
+      const power=c=>(c.attack||0)+(c.shield||0)*.8+(c.pierce?2:0)+(c.victoryPrestige||0)*1.5;
+      const current=p.military.map(c=>power(ALL_CARDS[c.key])).sort((a,b)=>b-a);
+      const improvement=power(def)-(current[2]||1);
+      value=10+improvement*5+(['military','militaryFocused'].includes(p.strategy)?4:0);
+      if (current.length>=3&&improvement<=0) value-=18;
+    } else {
+      const owned=cards.filter(c=>c.key===key).length;
+      value-=owned*(draw>=2?9:12);
+      if (!draw&&!def.gainPrestige) value-=Math.max(0,cards.length-10)*1.3;
+      if (horizon===1&&!def.gainPrestige) value-=15;
+    }
+    if(p.strategy==='maxbot') {
+      if(key==='foldedWarehouse'&&!maxBotWarehouse(playerId))value+=80;
+      if(def.gainPrestige)value+=maxBotLate(playerId)?30:5;
+      if(effect.draw>=2 && cards.filter(c=>ALL_CARDS[c.key].effect?.draw>=2).length>=2)value-=20;
+      if(effect.bankRate && cards.some(c=>ALL_CARDS[c.key].effect?.bankRate))value-=25;
+    }
+    return value;
+  }
+
+  // Value useful effects and opportunity cost, not a high price in itself.
+  function aiBuyValue(playerId, key) {
+    const p=state.players[playerId],def=ALL_CARDS[key];
+    if (!def?.cost || !controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')) return -1;
+    const income=aiIncome(playerId),limits=resourceLimits(playerId);
+    let value=aiCardUtility(playerId,key);
+    if(p.strategy==='militaryFocused') {
+      const effect=def.effect||{};
+      if(def.gainPrestige||effect.prestige||def.colonyPrestige)return -1;
+      if(!(def.military||Math.max(effect.draw||0,def.fallbackDraw||0)>=2||effect.bankRate||effect.allocate||effect.limits||['move','construct'].includes(def.order)))return -1;
+      value+=def.military?12:effect.draw>=2?12:effect.bankRate?14:['move','construct'].includes(def.order)?8:0;
+      if(key==='victoryDoctrine'&&countPlacedShips(playerId,'fleet')>=2&&!p.military.some(c=>c.key===key))value+=FOCUSED_MILITARY_POLICY.doctrineBuy;
+    }
+    value-=RESOURCES.reduce((n,r)=>n+(def.cost[r]||0)*(.5+1/(income[r]+1))+Math.max(0,(def.cost[r]||0)-limits[r])*3,0);
+    const favored={market:['Economy','Capacity','Deckcraft','Buy','Industry'],military:['Military','Movement'],militaryFocused:['Military','Movement'],economy:['Economy','Capacity','Deckcraft','Buy','Industry'],expansion:['Expansion','Movement','Capacity']}[p.strategy]||[];
+    if (favored.includes(def.kind)) value+=3;
+    return value;
+  }
+
+  // The market card a rival is saving toward: its best-valued card, if any is worth buying.
+  function aiTargetCard(playerId) {
+    const p=state.players[playerId],income=aiIncome(playerId),limits=resourceLimits(playerId);
+    return marketOffers().map(card=>{
+      const cost=purchaseCost(p,card.key),room=RESOURCES.reduce((n,r)=>n+Math.max(0,(cost[r]||0)-limits[r]),0);
+      const saving=Math.max(...RESOURCES.map(r=>Math.max(0,(cost[r]||0)-p.resources[r])/Math.max(.5,income[r])));
+      const delay=saving+(room?Math.ceil(room/4)*2:0);
+      return {card,score:aiBuyValue(playerId,card.key)/(1+delay*.55)};
+    }).filter(x=>x.score>0)
+      .sort((a,b)=>b.score-a.score||a.card.id.localeCompare(b.card.id))[0]?.card||null;
+  }
+
+  // Rules #rival-cards: during its own Buy a rival buys a Capacity Module toward the limits
+  // its target card needs, unless it already holds an unplayed one.
+  function aiCapacityForTarget(playerId) {
+    const target=aiTargetCard(playerId);
+    if (!target || aiUnplayedModules(playerId) || aiInvestmentHorizon()<3) return false;
+    const cost=purchaseCost(state.players[playerId],target.key),limits=resourceLimits(playerId);
+    if (!RESOURCES.some(r=>(cost[r]||0)>limits[r])) return false;
+    const p=state.players[playerId],moduleCost=storageUpgradeCost(playerId),keep=aiImmediateProtection(playerId);
+    return RESOURCES.every(r=>p.resources[r]-(moduleCost[r]||0)>=Math.min(keep[r]||0,p.resources[r]))&&buyCapacity(playerId);
+  }
+
+  // #rival-cards: keep an already-payable investment through discretionary builds.
+  // Recompute from held stock, public offers and our unordered cards each decision.
+  function aiBuyInvestment(playerId) {
+    const p=state.players[playerId];
+    if(!controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')
+      ||!aiCards(playerId).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2)
+      ||p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(playerId).forward)return null;
+    const keep=aiImmediateProtection(playerId);
+    const budget=cost=>Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)+Math.min(keep[r]||0,p.resources[r])]));
+    const card=marketOffers().map(card=>({key:card.key,score:aiBuyValue(playerId,card.key),cost:purchaseCost(p,card.key)}))
+      .filter(c=>c.score>=18&&canAfford(p,budget(c.cost))).sort((a,b)=>b.score-a.score)[0];
+    if(card)return {key:card.key,cost:budget(card.cost)};
+    const target=aiTargetCard(playerId),cost=storageUpgradeCost(playerId);
+    if(target&&aiBuyValue(playerId,target.key)>=18&&aiInvestmentHorizon()>=3
+      &&state.capacitySupply>0&&!aiUnplayedModules(playerId)
+      &&RESOURCES.some(r=>(purchaseCost(p,target.key)[r]||0)>resourceLimits(playerId)[r])
+      &&canAfford(p,budget(cost)))return {key:'capacityModule',cost:budget(cost)};
+    // A partial payment used to disappear into routine builds/upgrades every round.
+    // Forecast one production to choose a goal; reserve only stock actually held.
+    if(target&&aiBuyValue(playerId,target.key)>=18) {
+      const price=purchaseCost(p,target.key),required=budget(price),income=aiIncome(playerId),limits=resourceLimits(playerId);
+      const delay=ALL_CARDS[target.key].gainPrestige?1:2+Math.ceil(p.deck.length/5);
+      if(aiInvestmentHorizon()>=delay&&RESOURCES.some(r=>Math.min(p.resources[r],price[r]||0)>0)
+        &&RESOURCES.every(r=>required[r]<=limits[r]&&p.resources[r]+income[r]>=required[r])) {
+        return {key:target.key,cost:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(p.resources[r],required[r])])),saving:true};
+      }
+    }
+    return null;
+  }
+
+  function aiUseResources(player, exceptCardId, desiredCost = {}) {
+    const plan=aiFundingPlan(player,exceptCardId,desiredCost);
+    if (!plan) return false;
+    for (const step of plan.steps) {
+      if(step.type==='bank') {if(!bankTrade(player.id,step.giveType,step.getType))return false;continue;}
+      const card=player.hand.find(c=>c.id===step.card);
+      convertCard(player.id,card.id);
+    }
+    return canAfford(player,desiredCost);
+  }
+
+  function findColonizeTarget(playerId) {
+    const military=state.players[playerId].strategy==='militaryFocused';
+    if(military&&aiFocusedMilitaryWorlds(playerId).forward)return null;
+    return Object.keys(state.planets).find(coord => {
+      const planet = state.planets[coord];
+      const fleet = getFleet(coord,playerId);
+      if(military&&planet.owner!==null)return false;
+      return isColonySite(coord) && fleet?.settler > 0 && ((planet.owner === null && !hasBuilding(planet)) || canCaptureAt(coord,playerId));
+    }) || null;
+  }
+
+  function aiHomeCluster(playerId) {
+    // The original home stays fixed through conquest and is independent of seat order.
+    return state.clusters.slice(0,4).find(cluster=>state.planets[cluster.center]?.originalFounder===playerId)
+      || state.clusters[HOME_STARTS.find(start=>start.owner===playerId)?.cluster];
+  }
+
+  function aiInitialShipyard(playerId) {
+    return aiHomeCluster(playerId)?.coords.slice(1).sort((a,b)=>hexDistance(a,'0,0')-hexDistance(b,'0,0'))[0];
+  }
+
+  // Fixed browser-policy parameters, also frozen with each simulation candidate.
+  const FOCUSED_MILITARY_POLICY = Object.freeze({"minRaid":2,"maxRaid":5,"margin":0,"preferFullGroup":true,"earlyRaidUntil":null,"distancePenalty":8,"countPenalty":0,"maxRisk":1,"productionFloor":0,"doctrineBuy":0,"doctrinePlay":6,"leaderPressure":0.15,"rallyScore":80,"returnScore":75,"openingEconomy":105,"reserveOpening":true,"openingMoves":2,"moveBeforeSettler":true,"deferOpeningBuys":true,"immediateSmallRaid":true,"enemyRange":3,"escapePenalty":40});
+
+  // #military-focused-rival: founding the second Colony ends expansion permanently.
+  // originalFounder survives conquest, so this plan needs no hidden policy state.
+  function aiFocusedMilitaryWorlds(playerId) {
+    const home=aiHomeCluster(playerId);
+    const forward=state.clusters.find(c=>c.kind==='world'&&c.id!==home?.id&&state.planets[c.center].hasColony
+      &&(state.planets[c.center].originalFounder===playerId||state.planets[c.center].owner===playerId));
+    return {home,forward};
+  }
+
+  function aiFocusedMilitaryBuildOptions(playerId) {
+    const {home,forward}=aiFocusedMilitaryWorlds(playerId),options=[],income=aiIncome(playerId);
+    const yards=controlledPlanets(playerId).filter(([,p])=>p.upgrade==='starbase');
+    for(const world of [home,forward].filter(Boolean)) {
+      if(state.planets[world.center].owner!==playerId)continue;
+      const yard=yards.find(([,p])=>p.cluster===world.id);
+      const site=!yard&&world.coords.filter(coord=>canBuildStructureAt(playerId,coord,'starbase'))
+        .sort((a,b)=>hexDistance(a,'0,0')-hexDistance(b,'0,0')||aiCompareCoords(a,b,playerId))[0];
+      if(site)options.push({kind:'starbase',coord:site,score:100,urgent:true});
+      for(const coord of world.coords)if(coord!==site&&canBuildStructureAt(playerId,coord,'harvester')) {
+        const resource=state.planets[coord].type;
+        const supply=forward&&['matter','energy'].includes(resource)&&income[resource]<FOCUSED_MILITARY_POLICY.productionFloor;
+        const opening=!forward&&FOCUSED_MILITARY_POLICY.openingEconomy&&['data','biomass'].includes(resource)&&income[resource]===0;
+        options.push({kind:'harvester',coord,score:opening?FOCUSED_MILITARY_POLICY.openingEconomy+(resource==='data'?1:0):!forward?25:supply?74:income[resource]===0?72:50+Math.max(0,4-income[resource])*3,urgent:Boolean(opening)});
+      }
+      if(!yard)continue;
+      if(!forward&&!countPlacedShips(playerId,'settler')&&canPlaceShip(playerId,'settler'))options.push({kind:'settler',coord:yard[0],score:90,urgent:true});
+      if(world===forward&&canPlaceShip(playerId,'fleet')&&canJoinFleet(yard[0],playerId,{fleet:1})){
+        const urgent=aiColonyDefense(playerId).some(d=>d.needed>0&&travelDistance(yard[0],d.coord)<=6&&(state.fleets[yard[0]]?.[playerId]?.fleet||0)<d.attackers+1);
+        options.push({kind:'fleet',coord:yard[0],score:68,urgent});
+      }
+    }
+    return options;
+  }
+
+  function aiFocusedMilitaryBuildCost(playerId) {
+    // Purchase protection covers actual opening/defense needs. A routine future
+    // Fleet is not a second bill added on top of the held card payment.
+    const build=aiFocusedMilitaryBuildOptions(playerId).filter(b=>b.urgent).sort((a,b)=>b.score-a.score)[0];
+    return build?{...(SHIP_STATS[build.kind]?.cost||STRUCTURES[build.kind].cost)}:{};
+  }
+
+  function aiMovementNeighbors(coord, playerId) {
+    const home=aiHomeCluster(playerId);
+    const [hq,hr]=parseCoord(home?.center || ['-1,0','0,-1','1,0','0,1'][playerId]);
+    const physical=hq<0?0:hr<0?1:hq>0?2:3;
+    const transform=([q,r])=>physical===0?[q,r]:physical===1?[r,q]:physical===2?[-q,-r]:[-r,-q];
+    const [q,r]=parseCoord(coord);
+    return DIRECTIONS.map(transform).map(([dq,dr])=>coordKey(q+dq,r+dr)).filter(boardHas);
+  }
+
+  // Best Construct card in hand: a free build, then -1 of each (with a second build), then Construct II.
+  function aiConstructCard(player) {
+    const rank=c=>({free:3,each:2}[ALL_CARDS[c.key].buildDiscount]||0)+(c.upgraded?1:0)+(c.key==='construct'&&c.starter&&starterLevel(c)===3?.1:0);
+    return player.hand.filter(c=>ALL_CARDS[c.key].order==='construct').sort((a,b)=>rank(b)-rank(a))[0]||null;
+  }
+
+  function chooseAiBuild(playerId, goalsOnly = false) {
+    const p=state.players[playerId],military=p.strategy==='military'||maxBotLate(playerId),economy=['economy','market','maxbot'].includes(p.strategy),expansion=['expansion','maxbot'].includes(p.strategy),maxbot=p.strategy==='maxbot';
+    const yards=controlledPlanets(playerId).filter(([,p])=>p.upgrade==='starbase'),income=aiIncome(playerId);
+    const horizon=aiInvestmentHorizon(),limits=resourceLimits(playerId);
+    const targets={matter:Math.min(limits.matter,5),energy:Math.min(limits.energy,4),biomass:Math.min(limits.biomass,expansion?4:3),data:Math.min(limits.data,aiRelicsRemain()?4:3)},options=[];
+    if(maxbot)for(const r of RESOURCES)targets[r]=Math.min(limits[r],r==='biomass'?6:8);
+    const settlers=countPlacedShips(playerId,'settler'),explorers=countPlacedShips(playerId,'explorer'),fleets=countPlacedShips(playerId,'fleet');
+    const defense=aiColonyDefense(playerId),enemyFleets=Math.max(0,...Object.values(state.fleets).flatMap(g=>Object.entries(g).filter(([id])=>+id!==playerId).map(([,f])=>f.fleet||0)));
+    const colonyGoals=state.clusters.some(c=>c.kind==='world' && state.planets[c.center].owner!==playerId);
+    if(p.strategy==='militaryFocused')options.push(...aiFocusedMilitaryBuildOptions(playerId));
+    else {
+    for (const [coord,planet] of Object.entries(state.planets)) if (canBuildStructureAt(playerId,coord)) {
+      const shortage=Math.max(0,targets[planet.type]-income[planet.type]);
+      const useful=Math.min(planet.owner===playerId?1:HARVESTER_YIELD,Math.max(0,targets[planet.type]-income[planet.type]));
+      const payback=useful*Math.max(0,horizon-1);
+      options.push({kind:'harvester',coord,score:planet.type==='data'&&!income.data&&state.round<=2?53:shortage&&payback>=3?(maxbot?28:10)+shortage*(maxbot?3:7)+(economy?4:0):maxbot?-1:1});
+      const localYard=maxbot&&clusterHasColony(playerId,planet.cluster)&&!yards.some(([,yard])=>yard.cluster===planet.cluster);
+      const forward=yards.length<2 && colonyPlanets(playerId).some(([center])=>state.planets[center].cluster===planet.cluster) && yards.every(([y])=>hexDistance(y,coord)>6);
+      if (canBuildStructureAt(playerId,coord,'starbase')) options.push({kind:'starbase',coord,score:!yards.length?50+(!p.initialShipyardCoord&&coord===aiInitialShipyard(playerId)? .1:0):localYard?58:forward?military?15:10:0,urgent:!yards.length});
+    }
+    for (const [coord] of yards) {
+      const group=state.fleets[coord]?.[playerId]||{};
+      if (canPlaceShip(playerId,'settler') && !group.settler && colonyGoals && settlers<(expansion?2:1)) options.push({kind:'settler',coord,score:settlers?22:32+(expansion?3:0)});
+      if (aiRelicsRemain() && canPlaceShip(playerId,'explorer') && !group.explorer && explorers<1) options.push({kind:'explorer',coord,score:maxbot&&!maxBotWarehouse(playerId)?48:28+(economy?2:0)});
+      const urgent=defense.filter(d=>d.needed>0&&travelDistance(coord,d.coord)<=6).sort((a,b)=>travelDistance(coord,a.coord)-travelDistance(coord,b.coord))[0];
+      const desired=maxbot&&maxBotLate(playerId)?8:military?5:enemyFleets?Math.min(3,colonyPlanets(playerId).length):0;
+      const alreadyStaging=urgent&&(group.fleet||0)>=urgent.attackers+1;
+      if (canPlaceShip(playerId,'fleet') && canJoinFleet(coord,playerId,{fleet:1}) && (urgent&&!alreadyStaging||fleets<desired)) options.push({kind:'fleet',coord,score:urgent&&!alreadyStaging?85-travelDistance(coord,urgent.coord)*3:military?30:27,urgent:Boolean(urgent&&!alreadyStaging)});
+    }
+    }
+    const card=aiConstructCard(p),fundingByCost=new Map();
+    if(goalsOnly)return options.map(build=>({...build,cost:constructionCost(playerId,build.coord,build.kind,!state.pendingConstruct&&card?ALL_CARDS[card.key].buildDiscount||null:null)}));
+    for (const build of options) {
+      build.discount=!state.pendingConstruct&&card?ALL_CARDS[card.key].buildDiscount||null:null;build.cost=constructionCost(playerId,build.coord,build.kind,build.discount);
+      // Player, hand, excluded order, stock and limits stay fixed in this decision.
+      const costKey=RESOURCES.map(r=>build.cost[r]||0).join(',');
+      if(!fundingByCost.has(costKey))fundingByCost.set(costKey,aiFundingPlan(p,state.pendingConstruct?null:card?.id,build.cost));
+      build.funding=fundingByCost.get(costKey);
+    }
+    const investment=aiBuyInvestment(playerId),settlement=aiNearbySettlement(playerId);
+    const keepsInvestment=build=>{
+      if(!investment&&!settlement||build.urgent||!build.funding)return true;
+      const funds={...p.resources};
+      for(const step of build.funding.steps) {
+        if(step.type==='bank'){funds[step.giveType]-=bankTradeRate(playerId,step.giveType);funds[step.getType]++;}
+        else {const gain=conversionGain(p.hand.find(c=>c.id===step.card));RESOURCES.forEach(r=>{funds[r]=Math.min(limits[r],funds[r]+(gain[r]||0));});}
+      }
+      RESOURCES.forEach(r=>{funds[r]-=build.cost[r]||0;});
+      const payment={...(investment?.cost||{})};
+      if(settlement)payment.biomass=Math.max(payment.biomass||0,Math.min(p.resources.biomass,settlement.biomass));
+      return canAfford({resources:funds},payment);
+    };
+    const ranked=options.filter(b=>b.score>2&&keepsInvestment(b)).sort((a,b)=>b.score-a.score||aiCompareCoords(a.coord,b.coord,playerId));
+    return (!yards.length?ranked[0]:ranked.find(b=>b.funding)||ranked[0])||null;
+  }
+
+  function nearestGoal(source, playerId, military) {
+    const queue = [source];
+    const came = new Map([[source,null]]);
+    let goal = null;
+    while (queue.length && !goal) {
+      const current = queue.shift();
+      const planet = state.planets[current];
+      if (current !== source && planet && (military ? planet.owner !== null && planet.owner !== playerId : isColonySite(current) && planet.owner === null && !hasBuilding(planet))) { goal = current; break; }
+      for (const next of aiMovementNeighbors(current,playerId)) if (!came.has(next)) { came.set(next,current); queue.push(next); }
+    }
+    if (!goal) return null;
+    const path = [goal];
+    while (came.get(path[0]) && came.get(path[0]) !== source) path.unshift(came.get(path[0]));
+    return path;
+  }
+
+  function pathToCoord(source, goal, playerId) {
+    const queue = [source];
+    const came = new Map([[source,null]]);
+    while (queue.length && !came.has(goal)) {
+      const current = queue.shift();
+      for (const next of aiMovementNeighbors(current,playerId)) if (!came.has(next)) { came.set(next,current); queue.push(next); }
+    }
+    if (!came.has(goal)) return null;
+    const path = [goal];
+    while (came.get(path[0]) && came.get(path[0]) !== source) path.unshift(came.get(path[0]));
+    return path;
+  }
+
+  function aiLeaderPressure(playerId, owner) {
+    if(owner===null||owner===undefined||owner===playerId)return 0;
+    const top=Math.max(...state.players.map((_,id)=>calculatePrestige(id)));
+    return top>calculatePrestige(playerId)&&calculatePrestige(+owner)===top?24:0;
+  }
+
+  function aiFocusedMilitaryMoves(playerId, card, groups, add) {
+    const policy=FOCUSED_MILITARY_POLICY,{forward}=aiFocusedMilitaryWorlds(playerId),cannotAttack=avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag);
+    const yard=forward&&controlledPlanets(playerId).find(([,p])=>p.cluster===forward.id&&p.upgrade==='starbase')?.[0];
+    // Pick one rendezvous for incomplete groups; reciprocal merge plans would chase
+    // each other. Small groups may still take a safe scoring fight before rallying.
+    const partial=groups.filter(([,g])=>g[playerId].fleet%policy.maxRaid).sort((a,b)=>b[1][playerId].fleet%policy.maxRaid-a[1][playerId].fleet%policy.maxRaid
+      ||(yard?travelDistance(a[0],yard)-travelDistance(b[0],yard):0)||aiCompareCoords(a[0],b[0],playerId));
+    const rally=partial[0]?.[0];
+    for(const [source,g] of groups) {
+      const f=g[playerId];
+      if(!forward&&f.settler&&!(isColonySite(source)&&state.planets[source].owner===null&&!hasBuilding(state.planets[source]))) {
+        for(const world of state.clusters.filter(c=>c.kind==='world'&&state.planets[c.center].owner===null&&!hasBuilding(state.planets[c.center])))
+          add(source,{settler:f.settler,explorer:0,fleet:0},world.center,120,'ships',true);
+      }
+      const fleets=f.fleet||0;
+      const minimum=policy.earlyRaidUntil===null||state.round<=policy.earlyRaidUntil?policy.minRaid:5;
+      const opportunityMinimum=policy.opportunisticMin??Infinity;
+      if(fleets>=Math.min(minimum,opportunityMinimum)) {
+        for(const [at,other] of Object.entries(state.fleets)) {
+          const defender=findDefender(at,playerId),enemy=defender===null?null:other[defender];
+          if(!enemy||!fleetCount(enemy))continue;
+          const opportunity=fleets>=opportunityMinimum&&(enemy.fleet||0)<=(policy.opportunisticEnemyFleets??0)
+            &&(policy.opportunisticDistance===undefined||travelDistance(source,at)<=policy.opportunisticDistance);
+          const targetMinimum=opportunity?Math.min(minimum,opportunityMinimum):minimum;
+          if(fleets<targetMinimum)continue;
+          const planet=state.planets[at],yardDefense=planet?.owner===defender&&planet.upgrade==='starbase';
+          const escape=enemy.explorer&&state.players[defender].resources.energy>=1&&adjacentKeys(at).some(next=>!hostileAt(next,defender));
+          const maximum=Math.min(fleets,policy.maxRaid),tried=new Set();
+          for(let n=policy.preferFullGroup?maximum:targetMinimum;n<=maximum;n++) {
+            const count=Math.min(maximum,n+policy.margin);if(tried.has(count))continue;tried.add(count);
+            const hunters={settler:0,explorer:0,fleet:count};
+            if(count<5&&policy.immediateSmallRaid&&travelDistance(source,at)>movementRange(hunters,card))continue;
+            if(!aiCanFight(playerId,hunters,at))continue;
+            const turns=Math.ceil(travelDistance(source,at)/movementRange(hunters,card));
+            // #military-focused-rival: civilians alone cannot earn combat Prestige.
+            const objective=enemy.fleet?24:-12*Math.max(1,turns);
+            const value=125+objective-fleetPower(enemy)*4-(yardDefense?12:0)-(escape?(policy.escapePenalty??40):0)-turns*policy.distancePenalty-count*policy.countPenalty;
+            if(add(source,hunters,at,value,'ships',cannotAttack,policy.maxRisk,count<5&&policy.immediateSmallRaid))break;
+          }
+        }
+      }
+      const spare=fleets%policy.maxRaid;
+      if(!spare)continue;
+      if(rally&&rally!==source) {
+        const waiting=state.fleets[rally][playerId].fleet%policy.maxRaid;
+        add(source,{settler:0,explorer:0,fleet:Math.min(spare,policy.maxRaid-waiting)},rally,policy.rallyScore,'ships',true);
+      } else if(partial.length===1&&yard&&source!==yard) {
+        add(source,{settler:0,explorer:0,fleet:spare},yard,policy.returnScore,'ships',true);
+      }
+    }
+  }
+
+  function chooseAiMove(playerId, card = {}, routeCache = new Map()) {
+    if(!operationAllowed(playerId,true))return null;
+    const p=state.players[playerId],military=p.strategy==='military'||maxBotLate(playerId),expansion=['expansion','maxbot'].includes(p.strategy),economy=['economy','market','maxbot'].includes(p.strategy);
+    const groups=Object.entries(state.fleets).filter(([,g])=>fleetCount(g[playerId]));
+    const targets=[],defense=aiColonyDefense(playerId);
+    const add=(source,moving,goal,value,moveGroup,cannotAttack,maxRisk=Infinity,immediateOnly=false)=>{
+      if (source===goal) return;
+      // A leader owning and occupying the same hex is one target, not two bonuses.
+      value+=moveGroup==='ships'?(p.strategy==='militaryFocused'?FOCUSED_MILITARY_POLICY.leaderPressure:1)*Math.max(aiLeaderPressure(playerId,state.planets[goal]?.owner),0,...Object.keys(state.fleets[goal]||{}).map(owner=>aiLeaderPressure(playerId,+owner))):0;
+      const range=movementRange(moving,card),path=aiPath(source,goal,playerId,moving,cannotAttack,range,routeCache);
+      if (!path?.length) return;
+      const segment=[];let spent=0,previous=source;
+      for(const at of path){const cost=portalExit(previous)===at?PORTAL_MOVEMENT_COST:1;if(spent+cost>range)break;segment.push(at);spent+=cost;previous=at;if(hostileAt(at,playerId))break;}
+      if(!segment.length)return;
+      while(segment.length&&!canJoinFleet(segment.at(-1),playerId,moving,source))segment.pop();
+      if(!segment.length)return;
+      const destination=segment[segment.length-1],pathCost=pathMovementCost(source,path);
+      if(immediateOnly&&(pathCost>range||destination!==goal))return;
+      const threatRange=p.strategy==='militaryFocused'?(FOCUSED_MILITARY_POLICY.enemyRange||3):3;
+      const risk=moveGroup==='ships'?aiThreat(playerId,moving,destination,source,threatRange):0;
+      const current=moveGroup==='ships'?aiThreat(playerId,moving,source,source,threatRange):0;
+      if(risk>maxRisk)return;
+      if (moving.settler && risk>.6 && risk>=current) return;
+      const home=defense.find(d=>d.coord===source&&d.attackers),remaining=(state.fleets[source]?.[playerId]?.fleet||0)-(moving.fleet||0);
+      const abandon=home&&remaining<home.attackers+1&&home.guards>=home.attackers+1?80:0;
+      const target={source,destination,moveGroup,units:fleetGroup(moving,moveGroup),score:value-2*Math.ceil(pathCost/range)+(pathCost<=range?4:0)-risk*(moving.settler?55:35)-abandon,goal};
+      targets.push(target);return target;
+    };
+    if(p.strategy==='militaryFocused')aiFocusedMilitaryMoves(playerId,card,groups,add);
+    else for (const [source,g] of groups) {
+      const f=g[playerId],ships=fleetGroup(f,'ships'),explorers=fleetGroup(f,'explorer');
+      // 33.38 #movement: Fleets may leave their Settlers behind, but only Settlers that are
+      // safe on their own; with no Settler here the hunters are simply all the Fleets.
+      const settlersSafe=f.settler && f.fleet && aiThreat(playerId,{settler:f.settler,explorer:0,fleet:0},source,source)<=.3;
+      // 34.39 #combat: on an enemy center this group can capture, one Fleet stays with the Settler.
+      const guard=f.settler && canCaptureAt(source,playerId) ? 1 : 0;
+      const hunters=f.fleet>guard && (!f.settler || guard || settlersSafe) ? {settler:0,explorer:0,fleet:f.fleet-guard} : null;
+      const danger=aiThreat(playerId,ships,source,source);
+      if (f.fleet) for (const d of defense.filter(d=>d.needed&&d.coord!==source)) {
+        const held=defense.find(x=>x.coord===source&&x.attackers),spare=held?Math.max(0,f.fleet-held.attackers-1):f.fleet;
+        if (!spare) continue;
+        const reinforcing={settler:0,explorer:0,fleet:Math.min(spare,d.needed)};
+        // Use the retreat threshold on the combined defense too. Sending the same
+        // insufficient force back after withdrawing only wastes another Move.
+        if(aiThreat(playerId,reinforcing,d.coord,source)>.6)continue;
+        add(source,reinforcing,d.coord,100,'ships',false);
+      }
+      if (fleetCount(ships) && danger>.6) {
+        // Retreat is a normal Move. Prefer a defended hex or merging with allies.
+        for (const destination of reachableFrom(source,playerId,movementRange(ships,card),false,ships)) {
+          if (hostileAt(destination,playerId) || aiThreat(playerId,ships,destination,source)>=danger-.3) continue;
+          const allied=state.fleets[destination]?.[playerId]?.fleet||0;
+          const owned=state.planets[destination]?.owner===playerId;
+          add(source,ships,destination,63+allied*3+(owned?3:0),'ships',true);
+        }
+      }
+      if (hunters) for (const [at,other] of groups) {
+        const ally=other[playerId];
+        if (at===source || !(ally.fleet||ally.settler)) continue;
+        const enemies=Object.entries(state.fleets).flatMap(([coord,fs])=>Object.entries(fs).filter(([id,x])=>+id!==playerId&&x.fleet).map(([,x])=>({coord,fleet:x.fleet})));
+        const needsMass=enemies.some(x=>x.fleet>=(f.fleet||0));
+        const escort=ally.settler && aiThreat(playerId,ally,at,at)>.3;
+        if (escort || needsMass && ally.fleet && !ally.settler) add(source,hunters,at,escort?52:military?39:32,'ships',true);
+      }
+      if (f.settler && !(isColonySite(source) && (state.planets[source].owner===null||canCaptureAt(source,playerId)))) {
+        for (const c of state.clusters.filter(c=>c.kind==='world')) {
+          const planet=state.planets[c.center];
+          if (planet.owner===playerId || planet.owner===null&&hasBuilding(planet)) continue;
+          const capture=planet.owner!==null;
+          // A capture needs a Fleet on the center too: one moving with the Settler or already waiting there.
+          if (capture && !ships.fleet && !captureFleetAt(c.center,playerId)) continue;
+          if (capture && !military && !aiLeaderPressure(playerId,planet.owner)&&calculatePrestige(planet.owner)<victoryTarget()*.8 && state.clusters.some(w=>w.kind==='world'&&state.planets[w.center].owner===null)) continue;
+          if (groups.some(([at,other])=>at!==source&&other[playerId].settler&&travelDistance(at,c.center)<travelDistance(source,c.center))) continue;
+          const plan=add(source,ships,c.center,42+(expansion?5:0)+(capture?military?8:2:0),'ships',avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag));
+          if(plan){
+            const path=aiPath(source,c.center,playerId,ships,avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag),movementRange(ships,card),routeCache);
+            const turns=Math.ceil(pathMovementCost(source,path)/movementRange(ships,card));
+            plan.colonyCapture=capture;
+            if(capture)plan.score-=4*Math.max(0,turns-1);
+            else if(plan.destination===c.center&&aiThreat(playerId,ships,c.center,source)<=.3){
+              const income=aiIncome(playerId),limits=resourceLimits(playerId);
+              const forecast={...p,resources:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(limits[r],p.resources[r]+income[r])]))};
+              // This forecast chooses a route only; actual actions still pay from stock.
+              plan.readySettlement=p.hand.some(order=>ALL_CARDS[order.key].order==='colonize'&&aiFundingPlan(forecast,card.id,{biomass:colonyTerms(ALL_CARDS[order.key].tag,false).biomass}));
+            }
+          }
+        }
+      } else if (hunters) {
+        for (const [at,other] of Object.entries(state.fleets)) {
+          const enemy=Object.entries(other).find(([id,fleet])=>+id!==playerId&&fleetCount(fleet));if (!enemy) continue;
+          const [owner,fleet]=enemy,canEscape=fleet.explorer && state.players[owner].resources.energy>=fleet.explorer;
+          if (canEscape || !aiCanFight(playerId,hunters,at)) continue;
+          add(source,hunters,at,military?39:29,'ships',avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag));
+        }
+        if (countPlacedShips(playerId,'settler')) for (const c of state.clusters.filter(c=>c.kind==='world'&&state.planets[c.center].owner!==null&&state.planets[c.center].owner!==playerId&&state.planets[c.center].occupiedBy!==playerId)) {
+          add(source,hunters,c.center,military?26:22,'ships',avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag));
+        }
+      }
+      if (f.explorer && aiRelicsRemain()) {
+        const here=state.planets[source];
+        if (here?.special==='relic' && relicKnown(state.clusters[here.cluster],playerId)) continue;
+        const known=state.clusters.filter(c=>relicKnown(c,playerId)).map(relicCoordInCluster).filter(Boolean);
+        const goals=known;
+        for (const goal of goals) {
+          if (groups.some(([at,other])=>at!==source&&other[playerId].explorer&&travelDistance(at,goal)<travelDistance(source,goal))) continue;
+          add(source,explorers,goal,known.length?(p.strategy==='maxbot'&&!maxBotWarehouse(playerId)?56:economy?44:39):29,'explorer',true);
+        }
+
+      }
+    }
+    const readySettlement=targets.some(t=>t.readySettlement&&t.score>0);
+    return targets.filter(t=>t.score>0&&(!readySettlement||!t.colonyCapture||t.destination===t.goal)).sort((a,b)=>b.score-a.score||aiCompareCoords(a.source,b.source,playerId)||aiCompareCoords(a.goal,b.goal,playerId))[0]||null;
+  }
+
+  function aiPlayCard(player, card) {
+    removeHandCard(player,card.id);
+  }
+
+  // The practice rivals build at home using their own cards and resources, then hand off the turn.
+  // Keeping them on their starting worlds leaves the guided neutral world and relic route open.
+  function runTutorialRivalOperation(id) {
+    if (canEndOperationsTurn(id)) return endOperationsTurn(id);
+    const player = state.players[id], home = aiHomeCluster(id);
+    const construct = player.hand.find(card => card.key === 'construct');
+    if (home && construct) {
+      const kinds = home.coords.some(coord => state.planets[coord].upgrade === 'harvester')
+        ? ['starbase', 'harvester'] : ['harvester'];
+      for (const kind of kinds) {
+        if (kind === 'starbase' && home.coords.some(coord => state.planets[coord].upgrade === kind)) continue;
+        const cost = STRUCTURES[kind].cost;
+        const site = home.coords.find(coord => canBuildStructureAt(id, coord, kind));
+        if (site && aiUseResources(player, construct.id, cost) && performConstructOrder(id, site, kind, construct)) return;
+      }
+    }
+    return passOperations(id);
+  }
+
+  function runAiOperation() {
+    if (!headless || options.browserPolicy !== true) {
+      if (state.pendingCombat || state.phase !== 'operations' || state.activePlayer === ME || state.winner !== null) return;
+    } else if (state.pendingCombat || state.phase !== 'operations' || state.winner !== null) return;
+    if (overflowPlayer()>=0) return;
+    if (TUTORIAL) { runTutorialRivalOperation(state.activePlayer); return; }
+    if (state.pendingRelic) {runAiRelic(state.activePlayer,true);return;}
+    if (state.pendingConsortium) {runAiConsortium();return;}
+    if (state.pendingConstruct) {aiSecondConstruct(state.activePlayer);return;}
+    if (state.pendingColonyBuild) {aiColonyBuild(state.activePlayer);return;}
+    const id=state.activePlayer,p=state.players[id];
+    aiManageStorage(id);
+    if(aiTryExchange(id))return;
+    const colonyRank=c=>{const t=colonyTerms(ALL_CARDS[c.key].tag,false);return (t.keepSettler?10:0)+t.prestige*3-t.biomass;};
+    const colonize=p.hand.filter(c=>ALL_CARDS[c.key].order==='colonize').sort((a,b)=>colonyRank(b)-colonyRank(a))[0];
+    const target=findColonizeTarget(id);
+    if (colonize&&target) {
+      const cost={biomass:colonyTerms(ALL_CARDS[colonize.key].tag,state.planets[target].owner!==null).biomass};
+      if (aiUseResources(p,colonize.id,cost)&&applyColonizeOrder(id,target,colonize)) return;
+    }
+    // Pure-gain orders first: permanent Prestige, permanent capacity, and big draws.
+    const boost=(p.strategy==='maxbot'&&p.hand.find(c=>c.key==='foldedWarehouse'))||p.hand.find(c=>{const effect=ALL_CARDS[c.key].effect;return effect&&(effect.prestige||effect.limits||effect.allocate||effect.draw>=2);});
+    if (boost&&resolveCardEffect(id,boost,ALL_CARDS[boost.key],ALL_CARDS[boost.key].effect.allocate?aiModuleAllocation(id,ALL_CARDS[boost.key].effect.allocate):null)) return;
+    const excavation=p.hand.find(c=>['probe','excavate'].includes(c.key));
+    if (excavation) {
+      const site=Object.entries(state.planets).find(([coord,planet])=>planet.special==='relic'&&state.fleets[coord]?.[id]?.explorer&&relicKnown(state.clusters[planet.cluster],id));
+      if (site&&state.relicRow.length&&aiUseResources(p,excavation.id,EXCAVATION_COST)) {
+        const affinity=p.strategy==='military'?'Military':p.strategy==='expansion'?'Exploration':'Settlement';
+        const value=c=>aiCardUtility(id,c.key)+(RELIC_CARDS[c.key].affinity===affinity?3:0);
+        const reward=[...state.relicRow].sort((a,b)=>value(b)-value(a)||a.id.localeCompare(b.id))[0];
+        if (excavate(id,site[0],excavation.id,reward.id)) return;
+      }
+    }
+    const probe=p.hand.find(c=>c.key==='probe');
+    if (probe) {
+      const origin=Object.keys(state.fleets).sort((a,b)=>aiCompareCoords(a,b,id)).find(coord=>probeRelic(id,coord,probe.id,true)&&!state.clusters.some(c=>relicKnown(c,id)&&relicCoordInCluster(c)));
+      if (origin && probeRelic(id,origin,probe.id)) return;
+    }
+    if(runAiRelic(id))return;
+    aiRespondToTrades(id);
+    // These caches end before any card, payment or order changes the position.
+    const moveCards=p.hand.filter(c=>ALL_CARDS[c.key].order==='move'),movePlans=new Map(),routeCache=new Map();
+    const moves=moveCards.map(card=>{
+      const key=JSON.stringify([card.key,Boolean(card.upgraded),card.tag||null]);
+      if(!movePlans.has(key))movePlans.set(key,chooseAiMove(id,card,routeCache));
+      return {card,move:movePlans.get(key)};
+    }).filter(x=>x.move).sort((a,b)=>b.move.score-a.move.score),best=moves[0];
+    const construct=aiConstructCard(p),build=construct&&chooseAiBuild(id);
+    const moveNow=()=>best&&performMoveOrder(id,best.move.source,best.move.destination,best.card,{tag:ALL_CARDS[best.card.key].tag,moveGroup:best.move.moveGroup,units:best.move.units});
+    if (best&&(!build?.funding||best.move.score>=build.score)&&moveNow()) return;
+    if (build&&aiUseResources(p,construct.id,constructionCost(id,build.coord,build.kind,build.discount))&&performConstructOrder(id,build.coord,build.kind,construct)) {if(state.pendingConstruct)aiSecondConstruct(id);return;}
+    if (best&&p.hand.some(c=>c.id===best.card.id)&&moveNow()) return;
+    const special=p.hand.find(c=>!ALL_CARDS[c.key].relicAbility&&!ALL_CARDS[c.key].effect?.bankRate && ALL_CARDS[c.key].order==='special' && (RELIC_CARDS[c.key]||ALL_CARDS[c.key].effect));
+    if (special) {
+      if (ALL_CARDS[special.key].tag==='surge') {
+        // Preserve the recorded AI-specific Surge effect while changing policy.
+        const gain={};controlledPlanets(id).filter(([,p])=>true).slice(0,3).forEach(([,planet])=>{gain[planet.type]=(gain[planet.type]||0)+1;});
+        const result=addResources(p,gain);aiPlayCard(p,special);completeAction(id,`${p.name} triggered an Industrial Surge.${overflowNote(result)}`);
+      } else {const def=ALL_CARDS[special.key];resolveHumanSpecial(special,def,id,def.tag==='alienCradle'?aiStorageAllocation(id,RELIC_STORAGE_POINTS,{biomass:2}):def.effect?.allocate?aiModuleAllocation(id,def.effect.allocate):def.effect?.trashStarters?aiArchivePurgeChoice(id,def.effect.trashStarters):null);if (state.pendingConsortium)runAiConsortium();}
+      return;
+    }
+    const alternateDraw=p.hand.find(c=>canOrderDraw(id,c.id));
+    if(alternateDraw && p.deck.length+p.discard.length>0 && useOrderDraw(id,alternateDraw.id))return;
+    // Use the draw-only order after useful builds and movement, then reassess next turn.
+    const drawOnly=p.hand.find(c=>canConstructDraw(id,c.id));
+    if(drawOnly && p.deck.length+p.discard.length>0 && useConstructDraw(id,drawOnly.id))return;
+    if (aiStockpile(id)) {runAiOperation();return;}
+    aiManageStorage(id);
+    if (aiOfferTrade(id)) return;
+    if(canEndOperationsTurn(id))endOperationsTurn(id);else passOperations(id);
+  }
+
+  function startBuyPhase() {
+    state.phase = 'buy';
+    const player = state.players[state.activePlayer];
+    player.buyStartDiscardIds = player.discard.map(card => card.id);
+    player.buyStartInPlayIds = player.inPlay.map(card => card.id);
+    player.buyStartHandIds = player.hand.map(card => card.id);
+    clearAction();
+    startBuyTurn();
+  }
+
+  function startBuyTurn() {
+    turnSerial += 1;
+    const player = state.players[state.activePlayer];
+    state.turnStage = state.activePlayer === ME ? 'buy' : 'ai-buy';
+    appendHistory(`${player.name} began a Buy turn.`,{kind:'turn',actor:state.activePlayer});
+    if (state.activePlayer === ME) {
+      captureHumanTurn(`Buy turn in Round ${state.round}`);
+      if (!headless) switchTab('market');
+    }
+    render();
+    saveGame();
+    if (state.activePlayer === ME && autoSkipBuy()) return;
+    if (state.activePlayer !== ME) scheduleAiTurn('buy', runAiBuy, 550);
+  }
+
+  function nextBuyPlayer() {
+    if (state.phase !== 'buy' || overflowPlayer() >= 0) return;
+    state.players[state.activePlayer].bankExchangeResources=[];
+    state.phase = 'operations';
+    nextOperationsPlayer();
+  }
+
+  function buyCard(playerId, source, indexOrKey) {
+    if (!tutorialAllows(playerId, 'buy', { kind: source === 'market' ? state.market[indexOrKey]?.key : indexOrKey })) return false;
+    const player = state.players[playerId];
+    // 31.36: basic cards are not sold. Besides the market, the Upgrades tray sells Capacity Modules.
+    if (source === 'capacity') return indexOrKey === 'capacityModule' && buyCapacity(playerId);
+    if (!['market','catalog'].includes(source) || source==='catalog'&&!catalogMarketEnabled() || state.phase !== 'buy' || state.activePlayer !== playerId) return false;
+    const card = source==='catalog'?marketOffers().find(c=>c.key===indexOrKey):state.market[indexOrKey];
+    if (!card) return false;
+    const definition = ALL_CARDS[card.key];
+    if (!payCost(player,purchaseCost(player,card.key))) return false;
+    // Rules #market: the bought slot refills in place from its own tier's deck, or stays empty.
+    const refill = state.marketDecks[marketTier(card.key)], visible=state.market.findIndex(c=>c.id===card.id);
+    if (visible>=0) { if (refill.length) state.market.splice(visible,1,refill.pop()); else state.market.splice(visible,1); }
+    else { const at=refill.findIndex(c=>c.id===card.id); if(at<0)throw Error('Catalog stock changed');refill.splice(at,1); }
+    // Rules #buy: a military card joins your military deck; any other card enters discard.
+    if (definition.military) player.military.push(card);
+    else gainCard(player,card);
+    player.bought += 1;
+    player.cardsPurchased = (player.cardsPurchased || 0) + 1;
+    player.buyDiscountEach = 0;
+    if (player.buyHubDiscounts > 0) player.buyHubDiscounts -= 1;
+    if (definition.gainPrestige) awardCardPrestige(playerId,card.key,definition.gainPrestige);
+    logEvent(`${player.name} acquired ${definition.name}${definition.military ? ' for its military deck' : ''}${definition.gainPrestige ? ` and gained ${definition.gainPrestige} permanent Prestige` : ''}.`);
+    queueTurnAutomation();
+    return true;
+  }
+
+  function applyBuyEffect(player, definition) {
+    // #buy: purchases are unlimited; Procurement Hub discounts one purchase.
+    if (definition.buyEffect === 'hubDiscount') player.buyHubDiscounts = (player.buyHubDiscounts || 0) + 1;
+    if (definition.buyEffect === 'discountEach') player.buyDiscountEach = 1;
+  }
+
+  function useBuyEffect(cardId, playerId = 0) {
+    if (TUTORIAL && playerId === ME) return false;
+    const player = state.players[playerId];
+    const card = player.hand.find(c=>c.id===cardId);
+    const definition = card && ALL_CARDS[card.key];
+    if (!definition?.buyEffect || state.phase !== 'buy' || state.activePlayer !== playerId) return;
+    applyBuyEffect(player, definition);
+    removeHandCard(player,card.id);
+    logEvent(`${player.name} activated ${definition.name} during Buy.`);
+    queueTurnAutomation();
+    render(); saveGame();
+  }
+
+  // Rules #buy: trash a card that was in your hand, discard or in play when your Buy turn
+  // began and is still there. Cards gained, drawn, discarded or put in play during this
+  // Buy are ineligible. Saves from before hand trashing have no buyStartHandIds.
+  const TRASH_PILES = ['discard','inPlay','hand'];
+  const BUY_START_IDS = { discard: 'buyStartDiscardIds', inPlay: 'buyStartInPlayIds', hand: 'buyStartHandIds' };
+  function trashEligible(player, card, pile) {
+    return (player[BUY_START_IDS[pile]] || []).includes(card.id);
+  }
+  function trashEligibleCards(player) {
+    return TRASH_PILES.flatMap(pile => player[pile].filter(card => trashEligible(player, card, pile)));
+  }
+  function decommission(playerId, cardId, resource) {
+    if (TUTORIAL && playerId === ME) return false;
+    const player = state.players[playerId];
+    if (!player || overflowPlayer() >= 0 || !RESOURCES.includes(resource) || state.phase !== 'buy' || state.activePlayer !== playerId || player.resources[resource] < 3) return false;
+    const pile = TRASH_PILES.find(name => player[name].some(card => card.id === cardId && trashEligible(player, card, name)));
+    if (!pile) return false;
+    const index = player[pile].findIndex(card => card.id === cardId);
+    const [card] = player[pile].splice(index, 1);
+    player.resources[resource] -= 3;
+    logEvent(`${player.name} trashed ${ALL_CARDS[card.key].name} for 3 ${RESOURCE_NAMES[resource]}.`);
+    queueTurnAutomation();
+    return true;
+  }
+
+  function upgradeStarter(playerId,cardId,resource) {
+    const player=state.players[playerId];
+    if(!canManageResources(playerId)||state.activePlayer!==playerId||state.phase!=='buy'||!RESOURCES.includes(resource))return false;
+    const card=[...player.hand,...player.discard,...player.inPlay].find(c=>c.id===cardId);
+    if(!card?.starter||!['move','construct'].includes(card.key)||starterLevel(card)>=3||player.resources[resource]<upgradePrice(card))return false;
+    if (!tutorialAllows(playerId, 'upgrade', { card, kind: card.key })) return false;
+    const price=upgradePrice(card),level=starterLevel(card)+1;
+    player.resources[resource]-=price;card.upgraded=true;card.level=level;
+    logEvent(`${player.name} upgraded ${ALL_CARDS[card.key].name} to level ${level===3?'III':'II'} for ${price} ${RESOURCE_NAMES[resource]}.`);
+    queueTurnAutomation();
+    return true;
+  }
+
+  function runAiBuy() {
+    if (TUTORIAL) { nextBuyPlayer(); return; }
+    const id=state.activePlayer,p=state.players[id];
+    while (aiTryExchange(id)) {}
+    const reserve=aiReserves(id);
+    for (const card of p.hand.filter(c=>ALL_CARDS[c.key].buyEffect)) {applyBuyEffect(p,ALL_CARDS[card.key]);removeHandCard(p,card.id);logEvent(`${p.name} activated ${ALL_CARDS[card.key].name} during Buy.`);}
+    const surplus=()=>[...RESOURCES].sort((a,b)=>(p.resources[b]-reserve[b])-(p.resources[a]-reserve[a]));
+    const yard=controlledPlanets(id).some(([,p])=>p.upgrade==='starbase');
+    // Upgrade the real current level, including II -> III in hand, discard or play.
+    const immediate=aiImmediateProtection(id);
+    const preservesPayment=choice=>{
+      if (!choice.bank) return false;
+      const funds={...p.resources},cost=purchaseCost(p,choice.key);
+      for (const trade of choice.bank) {funds[trade.giveType]-=bankTradeRate(id,trade.giveType);funds[trade.getType]+=1;}
+      const savings=aiBuyInvestment(id);
+      const keep=savings?.saving&&savings.key!==choice.key?savings.cost:immediate;
+      return RESOURCES.every(r=>funds[r]-(cost[r]||0)>=Math.min(keep[r]||0,p.resources[r]));
+    };
+    const marketChoices=()=>marketOffers().map((card,index)=>({source:catalogMarketEnabled()?'catalog':'market',index,key:card.key})).map(x=>({...x,score:aiBuyValue(id,x.key),bank:bankPlanForCost(p,purchaseCost(p,x.key),immediate)})).filter(x=>x.score>0&&preservesPayment(x)).sort((a,b)=>b.score-a.score||a.bank.length-b.bank.length);
+    const purchase=choice=>choice&&choice.bank.every(t=>bankTrade(id,t.giveType,t.getType))&&buyCard(id,choice.source,choice.source==='catalog'?choice.key:choice.index);
+    const horizon=victoryTarget()-Math.max(...state.players.map((_,i)=>calculatePrestige(i)));
+    const early=marketChoices()[0];
+    const established=aiCards(id).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2);
+    const openingMoveNeeded=()=>p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(id).forward
+      &&(FOCUSED_MILITARY_POLICY.moveBeforeSettler||countPlacedShips(id,'settler')>0)
+      &&aiCards(id).filter(c=>c.starter&&c.key==='move'&&starterLevel(c)>=2).length<FOCUSED_MILITARY_POLICY.openingMoves;
+    if(yard&&early&&established&&early.score>=18&&!(p.strategy==='militaryFocused'&&FOCUSED_MILITARY_POLICY.deferOpeningBuys&&openingMoveNeeded()))purchase(early);
+    if(established&&!openingMoveNeeded())aiCapacityForTarget(id);
+    for(let n=0;yard&&n<(p.strategy==='maxbot'?2:4)&&horizon>3;n++) {
+      const savings=aiBuyInvestment(id),keep=savings?.saving?savings.cost:immediate;
+      const candidates=[...p.hand,...p.discard,...p.inPlay].filter(c=>c.starter&&starterLevel(c)<3);
+      const rank=c=>openingMoveNeeded()&&c.key==='move'&&starterLevel(c)===1&&aiCards(id).some(c=>c.key==='construct'&&c.upgraded)?60:starterLevel(c)===2?40:c.key==='construct'&&!aiCards(id).some(c=>c.key==='construct'&&c.upgraded)?45:c.key==='construct'?25:20;
+      const upgrade=candidates.sort((a,b)=>rank(b)-rank(a)||a.id.localeCompare(b.id)).find(c=>RESOURCES.some(r=>p.resources[r]>=upgradePrice(c)+(keep[r]||0)));
+      if(!upgrade)break;
+      const resource=surplus().find(r=>p.resources[r]>=upgradePrice(upgrade)+(keep[r]||0));
+      if(!upgradeStarter(id,upgrade.id,resource))break;
+    }
+    // 31.36: then raise the limits the target market card needs (cheap starter upgrades come first).
+    aiCapacityForTarget(id);
+    while(state.market.length){while(aiTryExchange(id)){}const choice=marketChoices()[0];if(!purchase(choice))break;}
+    for (let n=0;n<2;n++) {
+      const cards=aiCards(id),moves=aiOrderCount(id,'move'),constructs=aiOrderCount(id,'construct'),colonize=aiOrderCount(id,'colonize'),excavateCount=aiOrderCount(id,'excavate');
+      // #buy: trash candidates are cards in discard, in play or in hand when Buy began.
+      const removable=trashEligibleCards(p).find(c=>BASIC_CARDS[c.key]&&!c.upgraded&&(c.key==='construct'?constructs>2:c.key==='move'?moves>6:c.key==='colonize'?colonize>Math.max(2,countPlacedShips(id,'settler')+1):c.key==='excavate'?!aiRelicsRemain()||excavateCount>Math.max(1,countPlacedShips(id,'explorer')+1):c.key==='probe'?!aiRelicsRemain()||aiOrderCount(id,'probe')>Math.max(1,countPlacedShips(id,'explorer')+1):false));
+      const give=surplus().find(r=>p.resources[r]>=reserve[r]+3);
+      if (!removable||!give||cards.length<=8) break;
+      if (!decommission(id,removable.id,give)) break;
+    }
+    aiManageStorage(id);nextBuyPlayer();
+  }
+
+  function finishHumanBuy() {
+    if (!tutorialAllows(ME, 'finish-buy')) return;
+    if (state.phase !== 'buy' || state.activePlayer !== ME || overflowPlayer() >= 0) return;
+    completeHumanTurn();
+    nextBuyPlayer();
+  }
+
+  function cleanupRound() {
+    state.phase = 'cleanup';
+    state.players.forEach(player => {
+      player.discard.push(...player.hand,...player.inPlay);
+      player.hand = [];
+      player.inPlay = [];
+    });
+    finishRound();
+  }
+
+
+
+  // The resource directive must be answered before the round can end, so a closed or
+  // reloaded dialog reopens instead of leaving the game parked in that phase.
+  function resumePendingChoice() {
+    if (state.winner !== null) return;
+    renderCombat();scheduleCombatAi();
+    renderOverflow();
+    if (overflowPlayer() < 0 && state.pendingConsortium) renderConsortium();
+    queueTurnAutomation();
+  }
+
+
+
+  // Rules #round: the next hand is drawn during Cleanup, so the step reads "Cleanup & draw".
+  function phaseLabel(phase) {
+    if (phase === 'cleanup' && state.winner === null) return 'Cleanup & draw';
+    return phase[0].toUpperCase()+phase.slice(1);
+  }
+
+  function victoryTitle() {
+    const name = state.players[state.winner].name;
+    return name === 'You' ? 'You win' : `${name} wins`;
+  }
+
+  function finishRound() {
+    state.phase = 'cleanup';
+    const contenders = state.players.map((_,id)=>({id,prestige:calculatePrestige(id),colonies:colonyPlanets(id).length,resources:totalResources(state.players[id])})).filter(p=>p.prestige>=victoryTarget()).sort((a,b)=>b.prestige-a.prestige||b.colonies-a.colonies||b.resources-a.resources);
+    if (contenders.length) {
+      state.winner = contenders[0].id;
+      logEvent(`${state.players[state.winner].name} won with ${contenders[0].prestige} Prestige at the end of Round ${state.round}.`);
+      render(); saveGame();
+      showMessage('GAME COMPLETE',victoryTitle(),`${contenders[0].prestige} Prestige (target ${victoryTarget()}) · ${contenders[0].colonies} Colonies · ${contenders[0].resources} stored resources. Rate the cards you played in the Card gallery (header) so the next set improves.`);
+      return;
+    }
+    // Rules #round, Cleanup & draw: only a continuing game deals the next hands.
+    state.players.forEach(player => drawCards(player, 5, 'round'));
+    logEvent('Every faction drew its next five cards.');
+    state.round += 1;
+    state.firstPlayer = (state.firstPlayer + 1) % 4;
+    logEvent(`Round ${state.round-1} ended. The first-player marker rotated.`);
+    beginRound();
+  }
+
+  function canManageResources(playerId) {
+    if (state.pendingCombat || state.pendingRelic || state.pendingCombatReport || replayMode || overflowPlayer() >= 0 || state.pendingConsortium || state.winner !== null || !state.players[playerId]) return false;
+    if (state.phase === 'buy') return true;
+    return state.phase === 'operations' && (state.activePlayer!==playerId || headless || playerId!==ME || ['prep','action','bonus-build','construct-again'].includes(state.turnStage));
+  }
+
+  function storageUpgradeCost(playerId) {
+    // Rules #capacity-module: every module costs 1 of each, regardless of stored modules.
+    const price = 1;
+    return Object.fromEntries(RESOURCES.map(resource => [resource,price]));
+  }
+
+  // Rules #storage-allocation: buy a Capacity Module on your own Buy turn. Market
+  // discounts neither apply to it nor get used by it, and it never refills the market.
+  function canBuyCapacity(playerId) {
+    const player = state.players[playerId];
+    return !!player && capacityPoints(playerId,1)>0 && state.phase === 'buy' && state.activePlayer === playerId && !replayMode && overflowPlayer() < 0
+      && !state.pendingCombat && state.winner === null && (state.capacitySupply || 0) > 0 && canAfford(player,storageUpgradeCost(playerId));
+  }
+
+  function buyCapacity(playerId) {
+    if (!canBuyCapacity(playerId)) return false;
+    const player = state.players[playerId];
+    payCost(player,storageUpgradeCost(playerId));
+    state.capacitySupply -= 1;
+    gainCard(player,makeCard('capacityModule'));
+    player.storagePurchases = (player.storagePurchases || 0) + 1;
+    player.bought += 1;
+    player.cardsPurchased = (player.cardsPurchased || 0) + 1;
+    logEvent(`${player.name} bought a Capacity Module (${state.capacitySupply} left in the pile).`);
+    queueTurnAutomation();
+    return true;
+  }
+
+  // Capacity Modules a rival owns but has not played yet (hand, deck or discard).
+  function aiUnplayedModules(playerId) {
+    const player = state.players[playerId];
+    return [...player.hand,...player.deck,...player.discard].filter(card=>card.key==='capacityModule').length;
+  }
+
+  // A rival buys one Capacity Module when its storage plan is worthwhile and it holds no
+  // unplayed module; it plays the module from hand during Operations (runAiOperation).
+  function aiManageStorage(playerId, extraGain = {}) {
+    if (!canBuyCapacity(playerId) || aiUnplayedModules(playerId)) return false;
+    const plan=aiStorageBudget(playerId,extraGain),player=state.players[playerId];
+    const savings=plan&&aiBuyInvestment(playerId);
+    if (!plan || !RESOURCES.every(r=>player.resources[r]-plan.cost[r]>=Math.min(player.resources[r],Math.max(plan.protection[r]||0,savings?.saving?savings.cost[r]||0:0)))) return false;
+    return buyCapacity(playerId);
+  }
+
+  // Where a rival puts a played module's points: first toward the limits its target
+  // market card needs, then by its usual storage pressure.
+  function aiModuleAllocation(playerId, points = STORAGE_UPGRADE.capacity) {
+    const target=aiTargetCard(playerId),cost=target?purchaseCost(state.players[playerId],target.key):{},limits=resourceLimits(playerId),income=aiIncome(playerId);
+    const score=a=>RESOURCES.reduce((n,r)=>n+Math.min(a[r],Math.max(0,(cost[r]||0)-limits[r]))*20+Math.min(a[r],Math.max(0,state.players[playerId].resources[r]+income[r]*2-limits[r]))*3,0);
+    return capacityAllocations(playerId,points).sort((a,b)=>score(b)-score(a))[0];
+  }
+
+  function discardResources(playerId, resource, amount) {
+    if (TUTORIAL && playerId === ME) return false;
+    if (state.activePlayer!==playerId || !canManageResources(playerId) || !RESOURCES.includes(resource) || !Number.isInteger(amount) || amount < 1) return false;
+    const player = state.players[playerId];
+    if (amount > player.resources[resource]) return false;
+    player.resources[resource] -= amount;
+    queueTurnAutomation();
+    logEvent(`${player.name} discarded ${amount} ${RESOURCE_NAMES[resource]} to free storage.`);
+    render(); saveGame();
+    return true;
+  }
+
+  function bankTradeRate(playerId, resource) { return (state.players[playerId]?.bankExchangeResources||[]).includes(resource)?2:4; }
+
+  function canBankTrade(playerId, giveType, getType) {
+    return canManageResources(playerId) && RESOURCES.includes(giveType) && RESOURCES.includes(getType)
+      && giveType !== getType && state.players[playerId].resources[giveType] >= bankTradeRate(playerId,giveType);
+  }
+
+  function bankTrade(playerId, giveType, getType) {
+    if (TUTORIAL && playerId === ME) return false;
+    if (!canBankTrade(playerId, giveType, getType)) return false;
+    const player = state.players[playerId];
+    // Each resource has its own limit; this gain may need an overflow choice.
+    const rate=bankTradeRate(playerId,giveType);
+    player.resources[giveType] -= rate;
+    addResources(player,{[getType]:1});
+    logEvent(`${player.name} exchanged ${rate} ${RESOURCE_NAMES[giveType]} for 1 ${RESOURCE_NAMES[getType]} with the bank.`);
+    queueTurnAutomation();
+    render(); saveGame();
+    return true;
+  }
+
+  function canOfferTrade(playerId, terms) {
+    const p = state.players[playerId];
+    return !state.pendingCombat && !state.pendingRelic && state.chainedActions?.playerId!==playerId && !!p && state.winner === null && state.phase === 'operations' && state.activePlayer === playerId
+      && !p.passed && !p.tradeUsed && !state.pendingConstruct && !state.pendingColonyBuild && !state.pendingConsortium && (headless || playerId !== ME || ['prep','action'].includes(state.turnStage))
+      && RESOURCES.includes(terms.giveType) && RESOURCES.includes(terms.getType) && terms.giveType !== terms.getType
+      && [terms.giveAmount,terms.getAmount].every(n=>Number.isInteger(n) && n>=1 && n<=5)
+      && p.resources[terms.giveType] >= terms.giveAmount
+      && state.players.some(other=>other.id!==playerId && !other.passed);
+  }
+
+  function offerTrade(playerId, terms) {
+    if (TUTORIAL && playerId === ME) return false;
+    if (!canOfferTrade(playerId,terms)) return false;
+    const offer = {id:state.nextTradeOfferId++,from:playerId,round:state.round,status:'open',
+      giveType:terms.giveType,giveAmount:terms.giveAmount,getType:terms.getType,getAmount:terms.getAmount,
+      responses:state.players.map(p=>p.id===playerId?'author':p.passed?'passed':'pending')};
+    state.tradeOffers.push(offer);
+    state.tradeOffers = state.tradeOffers.slice(-40);
+    state.players[playerId].tradeUsed = true;
+    completeAction(playerId,`${state.players[playerId].name} offered ${offer.giveAmount} ${RESOURCE_NAMES[offer.giveType]} for ${offer.getAmount} ${RESOURCE_NAMES[offer.getType]} to all factions.`);
+    return true;
+  }
+
+  function tradeResponseAllowed(playerId, offer) {
+    return !state.pendingCombat && !state.pendingConsortium && !!offer && state.winner === null && state.phase === 'operations' && state.activePlayer === playerId
+      && offer.status === 'open' && offer.round === state.round && offer.from !== playerId
+      && offer.responses[playerId] === 'pending' && !state.players[playerId].passed;
+  }
+
+  function tradeBlockReason(playerId, offer) {
+    if (!tradeResponseAllowed(playerId,offer)) return 'Respond during your Operations turn.';
+    const from=state.players[offer.from], to=state.players[playerId];
+    if (from.resources[offer.giveType]<offer.giveAmount) return 'The offering faction no longer has those resources.';
+    if (to.resources[offer.getType]<offer.getAmount) return `You need ${offer.getAmount} ${RESOURCE_NAMES[offer.getType]} to accept.`;
+    const fromAfter={...from.resources,[offer.giveType]:from.resources[offer.giveType]-offer.giveAmount,[offer.getType]:from.resources[offer.getType]+offer.getAmount};
+    const toAfter={...to.resources,[offer.getType]:to.resources[offer.getType]-offer.getAmount,[offer.giveType]:to.resources[offer.giveType]+offer.giveAmount};
+    if (RESOURCES.some(r=>resourceExcess(offer.from,fromAfter)[r]>0||resourceExcess(playerId,toAfter)[r]>0)) return 'The exchange would exceed a resource’s storage limit.';
+    return '';
+  }
+
+  function respondTrade(playerId, id, response) {
+    if (TUTORIAL && playerId === ME) return false;
+    const offer=state.tradeOffers.find(o=>o.id===id);
+    if (!tradeResponseAllowed(playerId,offer) || !['accept','reject'].includes(response)) return false;
+    if (response==='accept') {
+      if (tradeBlockReason(playerId,offer)) return false;
+      const from=state.players[offer.from], to=state.players[playerId];
+      // Recheck live balances, then settle once before any rendering or turn changes.
+      from.resources[offer.giveType]-=offer.giveAmount; to.resources[offer.giveType]+=offer.giveAmount;
+      to.resources[offer.getType]-=offer.getAmount; from.resources[offer.getType]+=offer.getAmount;
+      offer.status='accepted'; offer.acceptedBy=playerId;
+      from.tradesWith[playerId]++; to.tradesWith[offer.from]++;
+      logEvent(`${to.name} accepted ${from.name}’s open offer.`);
+    } else {
+      logEvent(`${state.players[playerId].name} rejected ${state.players[offer.from].name}’s offer.`);
+    }
+    offer.responses[playerId]=response==='accept'?'accepted':'rejected';
+    if (offer.status==='open' && !offer.responses.includes('pending')) offer.status='rejected';
+    queueTurnAutomation();
+    render(); saveGame();
+    return true;
+  }
+
+  function cancelTrade(playerId, id) {
+    if (TUTORIAL && playerId === ME) return false;
+    if (state.pendingCombat) return false;
+    const offer=state.tradeOffers.find(o=>o.id===id);
+    if (state.pendingConsortium || !offer || offer.from!==playerId || offer.status!=='open' || state.activePlayer!==playerId || state.phase!=='operations') return false;
+    offer.status='withdrawn'; logEvent(`${state.players[playerId].name} withdrew an offer.`);
+    render(); saveGame(); return true;
+  }
+
+  function expireTrades() {
+    for (const offer of state.tradeOffers) if (offer.status==='open') offer.status='expired';
+  }
+
+  function aiRespondToTrades(id) {
+    for (const offer of state.tradeOffers) {
+      if (!tradeResponseAllowed(id,offer)) continue;
+      const p=state.players[id];
+      const fair=offer.giveAmount*(p.resources[offer.giveType]<2?1.45:1)>=offer.getAmount*(p.resources[offer.getType]<2?1.4:1);
+      respondTrade(id,offer.id,!tradeBlockReason(id,offer)&&fair?'accept':'reject');
+    }
+  }
+
+  function aiOfferTrade(id) {
+    const p=state.players[id];
+    const giveType=RESOURCES.find(r=>p.resources[r]>=3);
+    const getType=RESOURCES.find(r=>p.resources[r]<2 && state.players.some(o=>o.id!==id && !o.passed && o.resources[r]>=2));
+    return giveType && getType && offerTrade(id,{giveType,getType,giveAmount:1,getAmount:1});
+  }
+
+  function submitTrade(event) {
+    event.preventDefault();
+    const terms={giveType:$('#trade-give-type').value,getType:$('#trade-get-type').value,
+      giveAmount:Number($('#trade-give-amount').value),getAmount:Number($('#trade-get-amount').value)};
+    $('#trade-response').textContent=offerTrade(ME,terms)
+      ?'Offer published. Other factions can respond on their turns. First acceptance completes the trade.'
+      :'Choose different resources and whole amounts from 1 to 5 that you can supply. Publish during your action, once per round.';
+  }
+
+  function showMessage(kicker,title,body) {
+    if (headless) return;
+    $('#message-kicker').textContent = kicker;
+    $('#message-title').textContent = title;
+    $('#message-body').textContent = body;
+    const dialog = $('#message-dialog');
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function toast(message, cost = null, suffix = '') {
+    if (headless) return;
+    const existing = document.querySelector('.toast');
+    if (existing) existing.remove();
+    const node = document.createElement('div');
+    node.className = 'toast';
+    node.setAttribute('role','status');
+    if (cost) node.innerHTML = `<span>${message}</span>${resourceDots(cost)}${suffix ? `<span>${suffix}</span>` : ''}`;
+    else node.textContent = message;
+    document.body.appendChild(node);
+    setTimeout(()=>node.remove(),2600);
+  }
+
+  // Pieces on the map are small; a battle draws them at 28-42 px, with ghost lines (small = false).
+  // A piece on the map names its type, owner and count for its information (pieceInfo).
+  function boardIcon(type, count = 1, small = true, owner = null) {
+    // Hex labels already announce each unit's type and quantity. Keep the
+    // separate visual badges from concatenating into a false label like "22".
+    const piece = owner === null ? '' : ` data-piece="${type}" data-owner="${owner}" data-count="${count}"`;
+    return `<span class="board-icon"${piece} aria-hidden="true">${boardGlyph(type, small)}${count > 1 ? `<b class="board-icon-count" data-count="${count}"></b>` : ''}</span>`;
+  }
+
+  function fleetSymbolsAt(key) {
+    return Object.entries(state.fleets[key] || {}).filter(([,fleet]) => fleetCount(fleet)).map(([owner,fleet]) => {
+      const symbols = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => boardIcon(type,fleet[type],true,Number(owner))).join('');
+      return `<span class="hex-fleet-group" style="--fleet-owner:${playerColor(Number(owner))}">${symbols}</span>`;
+    }).join('');
+  }
+
+  function fleetAriaAt(key) {
+    return Object.entries(state.fleets[key] || {}).filter(([,fleet]) => fleetCount(fleet)).map(([owner,fleet]) => {
+      const ships = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => `${fleet[type]} ${SHIP_STATS[type].name}${fleet[type] === 1 ? '' : 's'}`).join(', ');
+      return `${state.players[Number(owner)].name}: ${ships}`;
+    }).join('; ');
+  }
+
+  function buildingSymbols(planet) {
+    if (!planet) return '';
+    if (planet.hasColony) return boardIcon('colony', 1, true, planet.owner);
+    if (planet.upgrade) return boardIcon(planet.upgrade, 1, true, planet.owner);
+    return '';
+  }
+
+  function playerColor(playerId) {
+    return state.players[playerId]?.color||PLAYER_COLORS[playerId];
+  }
+
+  // The Sector Scan names what a hex holds with the map's own glyphs and owner colours, one
+  // symbol per fact that matters; each carries its words as a tooltip and accessible name.
+  const PORTAL_GLYPH = '<svg class="board-glyph" viewBox="0 0 100 116" aria-hidden="true" focusable="false"><polygon points="50,3 97,30 97,86 50,113 3,86 3,30" stroke-width="10"></polygon></svg>';
+  // A fact whose pieces are buttons (their information, pieceInfo) is a group rather than a picture.
+  function scanSymbol(label, html, className, owner = null, role = 'img') {
+    const color = owner === null ? '' : ` style="--scan-owner:${playerColor(owner)}"`;
+    return `<span class="scan-symbol ${className}" role="${role}" aria-label="${esc(label)}" title="${esc(label)}"${color}>${html}</span>`;
+  }
+  // In the shared interface each unit and building in the scan is a button that shows its
+  // information (rules #shared-board); Max's UI keeps its symbols.
+  const piecesAreButtons = () => !globalThis.document?.body?.classList?.contains('background-stars');
+  function scanPiece(type, owner, count, inner, className) {
+    if (!piecesAreButtons()) return `<span class="${className}">${inner}</span>`;
+    const name = count > 1 ? `${count} ${PIECE_PLURALS[type] || LEGEND_NAMES[type]}` : LEGEND_NAMES[type];
+    return `<button type="button" class="${className} scan-piece" data-piece="${type}" data-owner="${owner}" data-count="${count}" aria-label="${esc(`${name}: price and details`)}" title="${esc(`${name}: price and details`)}" aria-controls="piece-popover" aria-expanded="false">${inner}</button>`;
+  }
+  function scanFleetSymbols(key) {
+    return Object.entries(state.fleets[key] || {}).filter(([,fleet]) => fleetCount(fleet)).map(([owner,fleet]) => {
+      const ships = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => scanPiece(type, Number(owner), fleet[type], `${BOARD_ICONS[type]}${fleet[type] > 1 ? `<b>${fleet[type]}</b>` : ''}`, 'scan-ship')).join('');
+      return scanSymbol(`${state.players[owner].name}: ${formatFleet(fleet)}`, ships, 'scan-fleet', Number(owner), piecesAreButtons() ? 'group' : 'img');
+    }).join('');
+  }
+  // Facts for a charted planet: its owner, then its building, or else that a Colony may be founded here.
+  function scanPlanetSymbols(key, planet) {
+    const parts = [];
+    if (planet.owner !== null) parts.push(scanSymbol(`Owner: ${state.players[planet.owner].name}`, '<i></i>', 'scan-owner', planet.owner));
+    if (hasBuilding(planet)) {
+      const type = planet.hasColony ? 'colony' : planet.upgrade;
+      const buttons = piecesAreButtons();
+      parts.push(scanSymbol(buildingLabel(planet), buttons ? scanPiece(type, planet.owner, 1, BOARD_ICONS[type], 'scan-building-piece') : buildingSymbols(planet), 'scan-building', planet.owner, buttons ? 'group' : 'img'));
+    }
+    else if (isColonySite(key)) parts.push(scanSymbol('Colony site: a Settler can found a Colony here', VOCAB_ICONS.colonize, 'scan-site'));
+    return parts.join('');
+  }
+
+  // A planet's territory belongs to whoever holds its center: the Colony on a
+  // world, or the building on a moon. Neutral planets have no territory.
+  function territoryOwner(cluster) {
+    return cluster ? state.planets[cluster.center]?.owner ?? null : null;
+  }
+
+  // Edge i of a pointy-top hex faces DIRECTIONS[i], in the 100×115.47 hex box.
+  const HEX_EDGES = [[100,28.87,100,86.6],[50,0,100,28.87],[0,28.87,50,0],[0,86.6,0,28.87],[50,115.47,0,86.6],[100,86.6,50,115.47]];
+  const TERRITORY_SVG = `<svg class="territory-edge" viewBox="0 0 100 115.47" preserveAspectRatio="none" aria-hidden="true" focusable="false">${HEX_EDGES.map(([x1,y1,x2,y2],i)=>`<line class="territory-casing" data-edge="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`).join('')}${HEX_EDGES.map(([x1,y1,x2,y2],i)=>`<line class="territory-line" data-edge="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`).join('')}</svg>`;
+
+  const TERRITORY_SWATCH = `<span class="territory-swatch" aria-hidden="true">${PLAYER_COLORS.map(color=>`<i style="--territory:${color}"></i>`).join('')}</span>`;
+
+  function territoryEdges(key, cluster) {
+    const [q,r] = key.split(',').map(Number);
+    return DIRECTIONS.map(([dq,dr]) => state.planets[coordKey(q+dq,r+dr)]?.cluster !== cluster.id);
+  }
+
+  function buildingLabel(planet) {
+    if (planet.hasColony) return 'Colony';
+    if (planet.upgrade === 'starbase') return 'Shipyard';
+    if (planet.upgrade) return STRUCTURES[planet.upgrade].name;
+    return 'Open site';
+  }
+
+  // The map legend's pieces, each with its price and its description, whose {name}s are filled
+  // with the rules' numbers. Both come from the rules crate: rules-data.js, which
+  // `cargo run -p heirs-rules -- --interface` writes from crates/heirs-rules/src/rules.rs (#220).
+  // An engine run without the page's rules data (a test harness, the card gallery) shows its own
+  // values instead; test-galactic-reach-dialogs.cjs checks that the two agree.
+  const LEGEND_PIECES = [
+    ['colony',LEGEND_NAMES.colony,'Colonize'],['harvester',LEGEND_NAMES.harvester,'BuildHarvester'],['starbase',LEGEND_NAMES.starbase,'BuildShipyard'],
+    ['settler',LEGEND_NAMES.settler,'CommissionSettler'],['explorer',LEGEND_NAMES.explorer,'CommissionExplorer'],['fleet',LEGEND_NAMES.fleet,'CommissionFleet']
+  ];
+  function legendRules() {
+    const data = globalThis.heirsRules;
+    if (data?.orders && data?.numbers) return data;
+    const cost = type => type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
+    return { numbers: { fleet_limit: RELIC_SHIP_CAPS.fleet, fleets_per_hex: MAX_FLEETS_PER_GROUP, harvester_yield: HARVESTER_YIELD },
+      orders: Object.fromEntries(LEGEND_PIECES.map(([type,,order]) => [order, { cost: cost(type) }])) };
+  }
+  function legendPieces() {
+    const rules = legendRules();
+    return LEGEND_PIECES.map(([type, label, order]) => ({ type, label, cost: rules.orders[order].cost,
+      tip: LEGEND_TOOLTIPS[type].replace(/\{(\w+)\}/g, (_, name) => rules.numbers[name]) }));
+  }
+
+  const excavationLegend = () => ({
+    type: 'excavate', label: 'Excavate', cost: EXCAVATION_COST,
+    tip: 'Play Excavate with an Archaeologist on a relic you have located. Choose one face-up relic for your discard pile and gain 2 Prestige. Remove one Archaeologist and trash Excavate.',
+  });
+  const legendIcon = type => type === 'excavate'
+    ? icon('excavate', { className: 'board-glyph legend-icon' }) : BOARD_ICONS[type];
+  const legendName = ({type, label}) => `<button type="button" class="legend-cost-name legend-piece-help" data-piece="${type}" aria-controls="piece-popover" aria-expanded="false">${legendIcon(type)}<b>${label}</b></button>`;
+
+  // A unit's or building's information (rules #shared-board), in place of a map key: its symbol,
+  // name and owner, its price as the legend prints it, and what it does. An Archaeologist's adds
+  // Excavate's price, which it pays at a relic site (rules #excavation). Every symbol in it is as
+  // large as a board hex (--piece-symbol). Prices and numbers come from the rules crate, like the
+  // legend's (legendPieces).
+  const PIECE_VERBS = { settler: 'Commission', explorer: 'Commission', fleet: 'Commission', colony: 'Colonize', harvester: 'Build', starbase: 'Build', excavate: 'Excavate' };
+  function pieceInfo(type, owner = null, count = 1) {
+    const piece = type === 'excavate' ? excavationLegend() : legendPieces().find(entry => entry.type === type);
+    if (!piece) return null;
+    const prices = [[PIECE_VERBS[type], piece.cost], ...(type === 'explorer' ? [['Excavate', EXCAVATION_COST]] : [])];
+    return {
+      title: count > 1 ? `${count} ${PIECE_PLURALS[type]}` : piece.label,
+      symbol: type === 'excavate' ? legendIcon(type) : boardGlyph(type, false),
+      owner: owner === null || !state.players[owner] ? '' : state.players[owner].name,
+      color: owner === null || !state.players[owner] ? '' : playerColor(owner),
+      prices: prices.map(([word, cost]) => `<div class="piece-price" data-price="${word.toLowerCase()}"><span class="piece-price-word">${word}</span>${costClusters(cost)}</div>`).join(''),
+      text: piece.tip,
+    };
+  }
+  // Pointing at a piece on the map shows its information beside the hex; it goes when the pointer
+  // leaves the piece, and the pointer passes through it. Choosing a piece in the Sector Scan (a
+  // click or a tap, on every device) shows it beside the scan until Close, Escape, a click elsewhere
+  // or the scan closing. The board's own clicks are untouched: a hex still selects, moves, builds
+  // and commissions. Max's UI keeps its Map key instead.
+  let pieceHoverTimer = 0, piecePinned = null;
+  function showPieceInfo(source, anchor, pinned) {
+    const box = $('#piece-popover');
+    if (!box?.showPopover || !source?.dataset) return;
+    const owner = source.dataset.owner === undefined || source.dataset.owner === '' || source.dataset.owner === 'null' ? null : Number(source.dataset.owner);
+    const info = pieceInfo(source.dataset.piece, owner, Number(source.dataset.count) || 1);
+    if (!info) return;
+    $('#piece-symbol').innerHTML = info.symbol;
+    $('#piece-title').textContent = info.title;
+    $('#piece-owner').textContent = info.owner;
+    $('#piece-prices').innerHTML = info.prices;
+    $('#piece-text').textContent = info.text;
+    box.style.setProperty('--piece-owner', info.color || '#f7f0dd');
+    // As large as a hex as the map draws it now, whole pixels up.
+    const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.().height || 32;
+    box.style.setProperty('--piece-symbol', `${Math.ceil(hex)}px`);
+    box.classList.toggle('pinned', Boolean(pinned));
+    box.dataset.piece = source.dataset.piece;
+    box.dataset.owner = source.dataset.owner ?? '';
+    $$('#sector-popover .scan-piece[aria-expanded="true"]').forEach(button => button.setAttribute('aria-expanded', 'false'));
+    if (pinned) source.setAttribute('aria-expanded', 'true');
+    piecePinned = pinned ? source : null;
+    // Chosen in the Sector Scan, it lives inside the scan, so a click on it (Close) is a click in the
+    // scan and leaves the scan open; pointed at on the map, it lives on the page.
+    const home = pinned ? source.closest('#sector-popover') || document.body : document.body;
+    if (box.parentElement !== home) { if (box.matches(':popover-open')) box.hidePopover(); home.append(box); }
+    if (!box.matches(':popover-open')) box.showPopover();
+    // Placed once, beside what it describes and never over it or the key beside the map; it does
+    // not move while it is shown.
+    globalThis.galacticReachGuide?.anchorBubble?.(box, anchor, $$('#map-legend-corner, #hand-row > .game-card.cf-plays-here, #board-primary:not([hidden]), #gr-coach:not([hidden]), .toast'));
+  }
+  function hidePieceInfo() {
+    clearTimeout(pieceHoverTimer);
+    piecePinned?.setAttribute?.('aria-expanded', 'false');
+    piecePinned = null;
+    const box = $('#piece-popover');
+    if (box?.matches?.(':popover-open')) box.hidePopover();
+  }
+  function setupPieceInfo() {
+    const board = $('#galaxy-board'), box = $('#piece-popover'), scan = $('#sector-popover');
+    if (!board?.addEventListener || !box || !scan) return;
+    const hovering = event => event.pointerType === 'mouse' && !event.buttons && piecesAreButtons() && !piecePinned;
+    // The pieces let the pointer through to their hex (the hex takes every click), and a crowded
+    // hex draws them small, so the piece pointed at is the one whose symbol is nearest the pointer.
+    const pieceAt = event => {
+      let best = null, near = Infinity;
+      for (const piece of event.target?.closest?.('.hex')?.querySelectorAll?.('.hex-pieces [data-piece]') || []) {
+        const r = piece.getBoundingClientRect(), d = Math.hypot(event.clientX - (r.left + r.right) / 2, event.clientY - (r.top + r.bottom) / 2);
+        if (d < near) { near = d; best = piece; }
+      }
+      return best;
+    };
+    let pointed = null;
+    board.addEventListener('pointermove', event => {
+      if (!hovering(event)) return;
+      const piece = pieceAt(event) || null;
+      if (piece === pointed) return;
+      pointed = piece;
+      clearTimeout(pieceHoverTimer);
+      if (!piece) { hidePieceInfo(); return; }
+      if (box.matches(':popover-open') && box.dataset.anchor === piece.closest('.hex')?.dataset.coord && box.dataset.piece === piece.dataset.piece && box.dataset.owner === piece.dataset.owner) return;
+      pieceHoverTimer = setTimeout(() => {
+        if (!piece.isConnected) return;
+        box.dataset.anchor = piece.closest('.hex')?.dataset.coord || '';
+        showPieceInfo(piece, piece.closest('.hex') || piece, false);
+      }, 150);
+    });
+    board.addEventListener('pointerleave', () => { pointed = null; if (!piecePinned) hidePieceInfo(); });
+    // A press on the board is a move, a build or a hex's scan: the label steps aside for it.
+    board.addEventListener('pointerdown', () => { if (!piecePinned) hidePieceInfo(); });
+    scan.addEventListener('click', event => {
+      const button = event.target?.closest?.('.scan-piece[data-piece]');
+      if (!button) return;
+      if (piecePinned && piecePinned.dataset.piece === button.dataset.piece && piecePinned.dataset.owner === button.dataset.owner && box.matches(':popover-open')) { hidePieceInfo(); return; }
+      box.dataset.anchor = '';
+      showPieceInfo(button, button, true);
+      if (event.detail === 0) $('#close-piece-info')?.focus?.();
+    });
+    $('#close-piece-info')?.addEventListener('click', () => { const from = piecePinned; hidePieceInfo(); if (from?.isConnected) from.focus?.(); });
+    // Escape closes it first, before the scan beside it.
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !box.matches(':popover-open')) return;
+      const from = piecePinned; hidePieceInfo();
+      if (from) { event.stopPropagation(); event.preventDefault(); if (from.isConnected) from.focus?.(); }
+    }, true);
+    document.addEventListener('pointerdown', event => {
+      if (!piecePinned || box.contains(event.target) || event.target?.closest?.('.scan-piece[data-piece], .legend-piece-help')) return;
+      hidePieceInfo();
+    }, true);
+    scan.addEventListener('toggle', () => { if (!scan.matches(':popover-open') && !piecePinned?.matches?.('.legend-piece-help')) hidePieceInfo(); });
+    const legend = $('#map-legend-corner');
+    const legendButton = event => event.target?.closest?.('.legend-piece-help');
+    legend?.addEventListener('pointerover', event => {
+      const button = legendButton(event);
+      if (button && event.pointerType === 'mouse' && !event.buttons && !piecePinned && !button.contains(event.relatedTarget)) showPieceInfo(button, button, false);
+    });
+    legend?.addEventListener('pointerout', event => {
+      const button = legendButton(event);
+      if (button && !piecePinned && !button.contains(event.relatedTarget)) hidePieceInfo();
+    });
+    legend?.addEventListener('focusin', event => {
+      const button = legendButton(event);
+      if (button?.matches(':focus-visible') && !piecePinned && !box.contains(event.relatedTarget)) showPieceInfo(button, button, false);
+    });
+    legend?.addEventListener('focusout', event => {
+      if (legendButton(event) && !piecePinned) hidePieceInfo();
+    });
+    legend?.addEventListener('click', event => {
+      const button = legendButton(event);
+      if (!button) return;
+      if (piecePinned === button) { hidePieceInfo(); return; }
+      hidePieceInfo();
+      showPieceInfo(button, button, true);
+      if (event.detail === 0) $('#close-piece-info')?.focus?.();
+    });
+    globalThis.addEventListener?.('galactic-reach-themechange', hidePieceInfo);
+    window.addEventListener('resize', hidePieceInfo);
+  }
+
+  // Max's legend: the same pieces and prices as a table beside the map, and each piece's price in
+  // the Map key. Only the markup differs from the standard legend below.
+  function renderMaxSymbolLegend(pieces) {
+    // A short key beside the map, with each piece's price and the Excavate cost, so the board
+    // teaches itself without opening the Map key (which keeps the full descriptions).
+    const corner = $('#map-legend-corner');
+    const costRow = piece => `<tr><th scope="row">${legendName(piece)}</th>${RESOURCES.map(resource => `<td>${piece.cost?.[resource] || ''}</td>`).join('')}</tr>`;
+    if (corner) corner.innerHTML = `<table class="legend-cost-table" aria-label="Resource costs"><thead><tr><th scope="col">Build</th>${RESOURCES.map(resource => `<th scope="col" aria-label="${RESOURCE_NAMES[resource]}"><span class="legend-res ${resource}">${resourceDot(resource)}<span class="legend-resource-name">${RESOURCE_NAMES[resource]}</span><span class="legend-resource-short" aria-hidden="true">${RESOURCE_NAMES[resource][0]}</span></span></th>`).join('')}</tr></thead><tbody>`
+      + pieces.map(costRow).join('')
+      + costRow(excavationLegend())
+      + `</tbody></table><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Buildings &amp; units</strong>${[...pieces, excavationLegend()].map(({ type, label, cost, tip }) =>
+      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${type === 'excavate' ? legendIcon(type) : boardGlyph(type, false)}${label}</span><span class="symbol-legend-cost">${resourceDots(cost)}</span><span class="symbol-legend-description">${tip}</span></span>`
+    ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
+  }
+
+  function renderSymbolLegend() {
+    $('#resource-legend').innerHTML = `<strong class="legend-heading">Map key</strong>${RESOURCES.map(resource=>`<span>${resourceDot(resource)}${RESOURCE_NAMES[resource]}</span>`).join('')}<span>${TERRITORY_SWATCH}Owner’s colour rings each held planet and marks its buildings</span><span>${RELIC_ICON}Located relic</span><span>● Gray moon · no production</span><span>Worlds are public · Moons and relics start hidden</span>`;
+    const pieces = legendPieces();
+    if(globalThis.document?.body?.classList?.contains('background-stars'))return renderMaxSymbolLegend(pieces);
+    // A short key beside the map, so the board teaches itself without opening the Map key: the four
+    // resources, each symbol in its colour with its name, then each piece's price in three sections,
+    // Buildings, Units and Excavate, then the card icons. The Map key dialog opens with the same
+    // costs (an upright tablet has no corner key), then the full descriptions.
+    const corner = $('#map-legend-corner');
+    // One printed resource symbol per unit paid, by the card corners' rule (rules #card-corners).
+    const costRow = (piece, interactive) => `<div class="legend-cost-row" data-cost-kind="${piece.type}"><dt>${interactive ? legendName(piece) : `<span class="legend-cost-name">${legendIcon(piece.type)}<b>${piece.label}</b></span>`}</dt><dd>${costClusters(piece.cost)}</dd></div>`;
+    const piece = Object.fromEntries(pieces.map(entry => [entry.type, entry]));
+    const section = (key, title, rows) => `<div class="legend-section" data-legend-section="${key}">${title ? `<strong class="legend-section-title">${title}</strong>` : ''}<dl class="legend-cost-list" aria-label="${title || 'Excavate'}: costs">${rows}</dl></div>`;
+    const costList = interactive => {
+      const rows = types => types.map(type => costRow(piece[type], interactive)).join('');
+      return section('buildings', 'Buildings', rows(['colony', 'harvester', 'starbase']))
+        + section('units', 'Units', rows(['settler', 'explorer', 'fleet']))
+        + section('excavate', '', costRow(excavationLegend(), interactive));
+    };
+    const resourceKey = `<div class="legend-section legend-resource-key" data-legend-section="resources" role="list" aria-label="Resources">${RESOURCES.map(resource => `<span class="legend-resource ${resource}" role="listitem" style="--resource:var(--${resource})">${resourceDot(resource, '', true)}<span>${RESOURCE_NAMES[resource]}</span></span>`).join('')}</div>`;
+    if (corner) {
+      const opened = corner.querySelector?.('.legend-disclosure')?.open;
+      corner.innerHTML = resourceKey + costList(true) + `<details class="legend-disclosure"${opened ? ' open' : ''}><summary>Symbol legend</summary><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span></details>`;
+      corner.querySelector?.('.legend-disclosure')?.addEventListener('toggle', () => {
+        stackLeft();
+        fitMap();
+      });
+    }
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList(false)}<strong class="legend-heading">Buildings &amp; units</strong>${[...pieces, excavationLegend()].map(({ type, label, tip }) =>
+      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${type === 'excavate' ? legendIcon(type) : boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
+    ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
+  }
+
+  // Replays reveal every faction's information, so fog never applies there.
+  function knownToViewer(cluster) {
+    return replayMode || revealEntireMap || clusterKnown(cluster,viewSeat);
+  }
+
+  function relicKnownToViewer(planet) {
+    return Boolean(planet?.special==='relic' && (replayMode || revealEntireMap || relicKnown(state.clusters[planet.cluster],viewSeat)));
+  }
+
+  function selectHex(key) {
+    if (!replayMode) return humanSelectHex(key);
+    state.selected = key;
+    options.onSelect?.(key);
+    render();
+  }
+
+  function renderBoard() {
+    const board = $('#galaxy-board');
+    const relicTargets=new Set(relicMapTargets());
+    const willem = !document.body?.classList?.contains('background-stars');
+    const buildWorlds = new Set();
+    if (willem && !replayMode && state.activePlayer === ME && !state.pendingCombat) {
+      if (state.pendingColonyBuild?.playerId === ME) {
+        for (const coord of state.reachable) buildWorlds.add(state.planets[coord]?.cluster);
+      } else if (state.pendingConstruct?.playerId === ME) {
+        const kinds = [...Object.keys(STRUCTURES).filter(kind => kind !== 'colony'), ...Object.keys(SHIP_STATS)];
+        for (const [coord, planet] of Object.entries(state.planets)) {
+          if (kinds.some(kind => canSecondConstruct(ME, coord, kind))) buildWorlds.add(planet.cluster);
+        }
+      }
+    }
+    if (!board.dataset.built) {
+      board.style.setProperty('--hex-width', `${100/(BOARD_RADIUS*2+1)}%`);
+      board.style.setProperty('--row-overlap', `${-100/(BOARD_RADIUS*2+1)*Math.sqrt(3)/8}%`);
+      for (let r=-BOARD_RADIUS;r<=BOARD_RADIUS;r+=1) {
+        const row = document.createElement('div'); row.className = 'map-row';
+        const qMin = Math.max(-BOARD_RADIUS,-BOARD_RADIUS-r); const qMax = Math.min(BOARD_RADIUS,BOARD_RADIUS-r);
+        const rowScreenX = qMin + r/2;
+        row.style.transform = `translateX(${((rowScreenX+BOARD_RADIUS)/(BOARD_RADIUS*2+1))*100}%)`;
+        for (let q=qMin;q<=qMax;q+=1) {
+          const key = coordKey(q,r);
+          const button = document.createElement('button');
+          button.type='button'; button.className='hex'; button.dataset.coord=key;
+          button.addEventListener('click',event=>{if(!selectHex(key))showSectorScan(event.detail===0);});
+          // Pointing at (or focusing) a hex raises the hand cards that could start an order there.
+          button.addEventListener('pointerenter',()=>pointAtHex(key));
+          button.addEventListener('focus',()=>pointAtHex(key));
+          button.addEventListener('pointerleave',()=>pointAtHex(null,key));
+          button.addEventListener('blur',()=>pointAtHex(null,key));
+          button.innerHTML=TERRITORY_SVG+'<svg class="portal-ring" viewBox="0 0 100 116" aria-hidden="true" focusable="false"><polygon class="portal-ring-base" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon><polygon class="portal-ring-line" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon></svg><span class="hex-pieces"><span class="hex-fleets"></span><span class="hex-buildings"></span><span class="special"></span></span>';
+          row.appendChild(button);
+        }
+        board.appendChild(row);
+      }
+      board.dataset.built='1';
+    }
+    $$('.hex').forEach(hex => {
+      const key = hex.dataset.coord;
+      const planet = state.planets[key];
+      const cluster = planet ? state.clusters[planet.cluster] : null;
+      const known = knownToViewer(cluster);
+      const relicSignal = relicKnownToViewer(planet);
+      const terrain = planet && known ? planet.type : relicSignal ? 'fog scanned relic-signal' : 'space';
+      const pulse = relicSignal && viewSeat===ME && key===probePulse;
+      hex.className = `hex ${terrain}${pulse ? ' probe-reveal' : ''}`;
+      if (portalExit(key)) hex.classList.add('portal-entry');
+      if (state.selected && portalExit(state.selected)===key) hex.classList.add('portal-pair');
+      if (state.selected === key) hex.classList.add('selected');
+      if (state.moveSource === key) hex.classList.add('source');
+      const buildWorld = Boolean(known && planet && buildWorlds.has(planet.cluster));
+      hex.classList.toggle('build-world', buildWorld);
+      if (known && planet) hex.dataset.world = planet.cluster;
+      else delete hex.dataset.world;
+      if (relicMapDraft ? relicTargets.has(key) : state.reachable.includes(key) && !buildWorld) hex.classList.add('target');
+      if(relicMapDraft?.ability==='phoenix'&&relicTargets.has(key))hex.classList.add('phoenix-target');
+      const fleets = hex.querySelector('.hex-fleets'); const buildings = hex.querySelector('.hex-buildings'); const special = hex.querySelector('.special');
+      const shipMarkers=Object.values(state.fleets[key]||{}).reduce((n,fleet)=>n+Object.keys(SHIP_STATS).filter(type=>fleet[type]>0).length,0);
+      const markers=shipMarkers+(planet&&known&&hasBuilding(planet)?1:0)+(relicSignal?1:0);
+      const columns=markers<=1?1:markers<=4?2:Math.ceil(Math.sqrt(markers));
+      hex.dataset.markers=String(markers);
+      hex.style.setProperty('--marker-columns',columns);
+      hex.style.setProperty('--marker-rows',Math.ceil(markers/columns)||1);
+      const territory = known ? territoryOwner(cluster) : null;
+      const edges = known && cluster && (willem || territory !== null) ? territoryEdges(key,cluster) : [];
+      hex.classList.toggle('territory',territory !== null);
+      hex.style.setProperty('--territory',territory === null ? '' : playerColor(territory));
+      hex.querySelectorAll('.territory-edge line').forEach(line => line.classList.toggle('outer',Boolean(edges[Number(line.dataset.edge)])));
+      const builder = known && hasBuilding(planet) && planet.owner !== null ? planet.owner : null;
+      buildings.classList.toggle('owned',builder !== null);
+      buildings.style.setProperty('--building-owner',builder === null ? '' : playerColor(builder));
+      fleets.innerHTML = fleetSymbolsAt(key);
+      if (planet) {
+        buildings.innerHTML = known ? buildingSymbols(planet) : '';
+        special.innerHTML = relicSignal ? `<span class="hex-relic${planet.relicClaimed ? ' relic-claimed' : ''}">${RELIC_ICON}</span>` : '';
+        const buildingText = hasBuilding(planet) ? `, ${buildingLabel(planet)}` : '';
+        const fleetText = fleetAriaAt(key);
+        hex.setAttribute('aria-label',known?`${planet.name}, ${planet.type}, ${planet.owner===null?'unclaimed':state.players[planet.owner].name}${buildingText}${fleetText ? `, fleet ${fleetText}` : ''}${relicSignal?', relic site':''}`:relicSignal?`Alien relic signal at ${key}; surrounding terrain unknown${fleetText?', fleet '+fleetText:''}`:`Space ${key}${fleetText?', fleet '+fleetText:''}`);
+      } else {
+        buildings.innerHTML = ''; special.textContent='';
+        const fleetText = fleetAriaAt(key);
+        hex.setAttribute('aria-label',`Space ${key}${fleetText?', fleet '+fleetText:''}`);
+      }
+      if (portalExit(key)) hex.setAttribute('aria-label',hex.getAttribute('aria-label')+`, corner portal to ${portalExit(key)}, crossing costs 2 movement`);
+      hex.querySelectorAll('.hex-pieces .board-icon').forEach((piece,index)=>{piece.dataset.markerRow=String(Math.floor(index/columns));});
+    });
+  }
+
+  const STRATEGY_DESCRIPTIONS = {
+    militaryFocused: 'Builds a two-world economy, gathers groups of up to five Fleets, and hunts favourable battles. It does not commission Archaeologists or expand beyond its second Colony.',
+    military: 'Builds and gathers Fleets, defends its Colonies, and seeks favourable battles and captures while still pursuing other scoring opportunities.',
+    economy: 'Favours production, capacity and useful market cards while taking Colony, relic and other scoring opportunities.',
+    expansion: 'Favours Settlers, new Colonies and captures, supported by the movement and resources needed to reach them.',
+    maxbot: 'Prioritises reusable capacity and Harvesters, then Colonies and Shipyards, turning to attacks and quick Prestige as the game nears its target.'
+  };
+  function showPrestigeBreakdown(playerId) {
+    const points = prestigeBreakdown(playerId);
+    $('#prestige-title').textContent = `${state.players[playerId].name} · ${points.total} Prestige`;
+    const player = state.players[playerId], colonies = colonyPlanets(playerId).length;
+    const human=player.controller==='human'||(!player.controller&&player.strategy==='human');
+    $('#faction-profile-name').textContent=human?'Human player':`${STRATEGY_NAMES[player.strategy]||player.strategy||'Unknown profile'} bot`;
+    $('#faction-profile-description').textContent=human?'This faction is controlled by a person.':STRATEGY_DESCRIPTIONS[player.strategy]||'This table records no description for this computer profile.';
+    $('#prestige-stats').textContent = `${state.activePlayer===playerId && state.winner===null ? 'Acting' : player.passed ? 'Passed' : 'Ready'} · ${colonies} ${colonies===1?'colony':'colonies'} · ${player.cardsPurchased||0} cards bought · ${strongestFleet(playerId)} fleet power`;
+    $('#prestige-breakdown').innerHTML = [
+      [`Colonies · ${COLONY_PRESTIGE} each`,points.colonies],
+      [`Excavated relics · ${EXCAVATED_RELIC_PRESTIGE} each`,points.relics],[`Decisive combat victories · ${COMBAT_VICTORY_PRESTIGE} each`,points.combat],['Card Prestige',points.cards]
+    ].map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('') +
+      Object.entries(player.cardPrestigeSources||{}).map(([key,value])=>`<div class="prestige-card-source"><dt>${esc(ALL_CARDS[key]?.name||key)}</dt><dd>${value}</dd></div>`).join('') +
+      (points.cards>Object.values(player.cardPrestigeSources||{}).reduce((n,v)=>n+v,0)?`<div class="prestige-card-source"><dt>Earlier card awards (not recorded)</dt><dd>${points.cards-Object.values(player.cardPrestigeSources||{}).reduce((n,v)=>n+v,0)}</dd></div>`:'');
+    const dialog = $('#prestige-dialog');
+    if (!dialog.open) dialog.showModal();
+  }
+
+  // The standings beside the race (public information only, rules #shared-board): one row per
+  // faction, level with its lane, under one row of icon headings.
+  const STANDINGS_COLUMNS = [
+    ['settler', 'Settlers', 'Settlers on the map: move 1, colonize and capture', () => BOARD_ICONS.settler],
+    ['explorer', 'Archaeologists', 'Archaeologists on the map: move 3, probe and excavate relics', () => BOARD_ICONS.explorer],
+    ['fleet', 'Fleets', 'Fleets on the map: move 2, 3 attack and 7 hull each', () => BOARD_ICONS.fleet],
+    ['power', 'Strongest fleet power', 'Strongest fleet power: the most attack the faction has together on one hex', () => VOCAB_ICONS.hit],
+    ['colony', 'Colonies', 'Colonies: 3 Prestige each', () => BOARD_ICONS.colony],
+    ['harvester', 'Harvesters', 'Harvesters: each produces 2 of its hex’s resource per round', () => BOARD_ICONS.harvester],
+    ['starbase', 'Shipyards', 'Shipyards: commission ships and defend their hex', () => BOARD_ICONS.starbase],
+    ['relics', 'Excavated relics', 'Excavated relics: 2 Prestige each', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
+    ['cards', 'Cards bought', 'Cards bought from the market (normal and military)', () => VOCAB_ICONS.draw],
+  ];
+  function standingsRow(id) {
+    const units = { settler: 0, explorer: 0, fleet: 0 };
+    Object.values(state.fleets).forEach(group => Object.keys(units).forEach(type => { units[type] += group[id]?.[type] || 0; }));
+    const owned = Object.values(state.planets).filter(planet => planet.owner === id);
+    return { ...units, power: strongestFleet(id), colony: owned.filter(planet => planet.hasColony).length,
+      harvester: owned.filter(planet => planet.upgrade === 'harvester').length, starbase: owned.filter(planet => planet.upgrade === 'starbase').length,
+      relics: excavatedRelicCount(id), cards: state.players[id].cardsPurchased || 0 };
+  }
+  // The shared interface's score card shows only where each faction's Prestige comes from (rules
+  // #victory), one column per source; Max's UI keeps the public counts above.
+  const SCORE_SOURCE_COLUMNS = [
+    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony, `${COLONY_PRESTIGE} per Colony you hold`],
+    ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`, `${EXCAVATED_RELIC_PRESTIGE} per relic you excavate`],
+    ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit, `${COMBAT_VICTORY_PRESTIGE} per decisive victory`],
+    ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw, 'amount shown on each card'],
+  ];
+  // Where a row of symbols does not fit beside the board, the table wraps into two bands (see
+  // fitMap), each a table of its own with a row per faction. The layouts that hold the sources in the
+  // race's card (renderScoreboard) are SCORE_ONE_CARD.
+  let scoreboardLayout = 'side';
+  const SCORE_ONE_CARD = ['side', 'stack'];
+  const STANDINGS_BANDS = [STANDINGS_COLUMNS.slice(0, 5), STANDINGS_COLUMNS.slice(5)];
+  const SCORE_SOURCE_BANDS = [SCORE_SOURCE_COLUMNS.slice(0, 2), SCORE_SOURCE_COLUMNS.slice(2)];
+  function standingsTable(tag) {
+    if (!globalThis.document?.body?.classList?.contains('background-stars')) return scoreSourcesTable(tag);
+    const rows = state.players.map((player, id) => [player, id, standingsRow(id)]);
+    const band = (columns, clocks) => {
+      const head = columns.map(([key, label, help, icon]) => `<span role="columnheader" class="standings-head" data-col="${key}" title="${esc(help)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
+      const body = rows.map(([player, id, row]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => `<span role="cell" class="standings-cell${row[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${row[key]} ${esc(label.toLowerCase())}">${row[key]}</span>`).join('')}</div>`).join('');
+      return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
+    };
+    if (scoreboardLayout.endsWith('bands')) return `<div class="standings-stats" data-bands="2">${STANDINGS_BANDS.map((columns, i) => `<div class="standings-band" role="table" aria-label="Standings ${i + 1} of 2: ${esc(columns.map(([, label]) => label.toLowerCase()).join(', '))} per faction" style="--stat-cols:${columns.length}">${band(columns, i === 0)}</div>`).join('')}</div>`;
+    return `<div class="standings-stats" role="table" aria-label="Standings: units, worlds, relics and cards bought per faction" style="--stat-cols:${STANDINGS_COLUMNS.length}">${band(STANDINGS_COLUMNS, true)}</div>`;
+  }
+  // The score card's table: a row per faction, its Prestige from each source (prestigeBreakdown).
+  function scoreSourcesTable(tag) {
+    const rows = state.players.map((player, id) => [player, id, prestigeBreakdown(id)]);
+    const band = (columns, clocks) => {
+      const head = columns.map(([key, label, icon, rate]) => {
+        const tooltip = rate ? `${label} · ${rate}` : label;
+        return `<span role="columnheader" class="standings-head tooltip-anchor" tabindex="0" data-col="${key}" data-tooltip="${esc(tooltip)}" aria-label="${esc(tooltip)}">${icon()}</span>`;
+      }).join('');
+      const body = rows.map(([player, id, points]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => `<span role="cell" class="standings-cell${points[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${points[key]} ${esc(label)}">${points[key]}</span>`).join('')}</div>`).join('');
+      return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
+    };
+    const name = columns => columns.map(([, label]) => label.replace(/^Prestige from /, '').toLowerCase()).join(', ');
+    if (scoreboardLayout.endsWith('bands')) return `<div class="standings-stats score-sources" data-bands="2">${SCORE_SOURCE_BANDS.map((columns, i) => `<div class="standings-band" role="table" aria-label="Prestige by source ${i + 1} of 2: ${esc(name(columns))} per faction" style="--stat-cols:${columns.length}">${band(columns, i === 0)}</div>`).join('')}</div>`;
+    return `<div class="standings-stats score-sources" role="table" aria-label="Prestige by source: ${esc(name(SCORE_SOURCE_COLUMNS))} per faction" style="--stat-cols:${SCORE_SOURCE_COLUMNS.length}">${band(SCORE_SOURCE_COLUMNS, true)}</div>`;
+  }
+
+  // The race to the Prestige goal: one lane per faction, in seat order, so every marker sits exactly
+  // at its score. Each marker opens that faction's point breakdown; pointing at it or focusing it
+  // shows an overview of its points and stats. The acting faction's marker glows.
+  function renderScoreboard() {
+    const target = victoryTarget();
+    const maxUI = document.body?.classList?.contains('background-stars');
+    const ticks = maxUI ? [1,2,3].map(step => Math.round(target * step / 4)).map(value => `<span class="prestige-tick" style="--at:${value / target * 100}%"><span>${value}</span></span>`).join('') : '';
+    const tag = (player,id) => id===ME && !replayMode ? 'You' : player.name.split(/\s+/).filter(Boolean).map(word => word[0]).join('').slice(0,3).toUpperCase();
+    const lanes = state.players.map((player,id) => {
+      const active = state.activePlayer===id && state.winner===null;
+      const status = active ? 'Acting' : player.passed ? 'Passed' : 'Ready';
+      const elo = state.replayElo?.[id];
+      const eloText = elo ? ` · Elo ${Math.round(elo.before)} → ${Math.round(elo.after)} (${elo.after>=elo.before?'+':''}${(elo.after-elo.before).toFixed(1)})` : '';
+      const colonies = colonyPlanets(id).length, breakdown = prestigeBreakdown(id), points = breakdown.total, at = Math.min(100, points / target * 100);
+      const sources = [['Colonies', breakdown.colonies], ['Relics', breakdown.relics], ['Battles', breakdown.combat], ['Cards', breakdown.cards]];
+      const overview = `<div class="score-overview" id="score-overview-${id}" role="tooltip"><strong class="score-overview-title"><span>${esc(player.name)} <i>${status}</i></span><b>${points} of ${target}${PRESTIGE_MARK}</b></strong><dl>${sources.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}${PRESTIGE_MARK}</dd></div>`).join('')}</dl><p>${colonies} ${colonies===1?'colony':'colonies'} · ${player.cardsPurchased||0} cards bought · ${strongestFleet(id)} fleet power${eloText}</p></div>`;
+      const label = `${esc(player.name)}, ${status}: ${points} of ${target} Prestige. Show point breakdown`;
+      return `<div class="prestige-lane${at>70?' flip':''}" style="--player:${player.color};--at:${at}%"><button type="button" class="prestige-marker${active?' acting':''}${replayMode&&id===viewSeat?' viewing':''}" data-score-player="${id}" aria-label="${label}" aria-describedby="score-overview-${id}" aria-haspopup="dialog"><b>${points}</b><span class="prestige-name">${esc(tag(player,id))}</span></button>${overview}</div>`;
+    }).join('');
+    // Each lane starts with its faction's name (the first word; the full name on hover and in the
+    // standings table's row header for screen readers).
+    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${turnClockMarkup(id)}</button>`).join('');
+    // In Willem’s UI the source counts follow the race lanes in the same panel.
+    const goal = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span>`, line = `<div class="prestige-line">${ticks}${lanes}</div>`, sources = standingsTable(tag);
+    $('#prestige-track').innerHTML = SCORE_ONE_CARD.includes(scoreboardLayout) && !maxUI
+      ? `<div class="prestige-race">${goal}<div class="prestige-names">${names}</div>${line}${sources}</div>`
+      : `<div class="prestige-race">${goal}<div class="prestige-names">${names}</div>${line}</div>${sources}`;
+    $('.app-shell')?.style.setProperty('--lanes', state.players.length);
+    $$('[data-score-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.scorePlayer))));
+    $$('[data-faction-player]').forEach(button=>button.addEventListener('click',()=>showPrestigeBreakdown(Number(button.dataset.factionPlayer))));
+    renderHistoryStatus();
+    tickTurnClocks();
+  }
+
+  function renderResourceTools() {
+    $('#resource-tools').hidden = replayMode;
+    if (replayMode) return;
+    const enabled = canManageResources(ME);
+    const player = state.players[ME];
+    $('#resource-tools-help').textContent = enabled ? 'Trade with the bank during Operations or Buy, including off turn.' : 'Available during Operations or Buy, including off turn.';
+    for (const side of ['give','get']) for (const resource of RESOURCES) {
+      const button = $(`#bank-${side}-${resource}`);
+      button.disabled = !enabled;
+      button.setAttribute('aria-pressed', String(bankSelection[side] === resource));
+      button.setAttribute('aria-label',`${side==='give'?'Give '+bankTradeRate(ME,resource):'Receive 1'} ${RESOURCE_NAMES[resource]}`);
+    }
+    const {give,get} = bankSelection,rate=bankTradeRate(ME,give);
+    $('#bank-give-rate').textContent=`Give ${rate}`;
+    $('#bank-exchange-preview').innerHTML = give && get
+      ? `${resourceDots({[give]:rate})}<span aria-hidden="true">→</span>${resourceDots({[get]:1})}${give===get?'<span>Choose two different resources.</span>':enabled&&player.resources[give]<rate?`<span>You need ${rate} ${RESOURCE_NAMES[give]}.</span>`:''}`
+      : '<span>Choose one resource on each side.</span>';
+    $('#bank-exchange-button').disabled = !canBankTrade(ME,give,get);
+  }
+
+
+  // Both themes share one bank control and the same values. Willem's UI shows the resource card
+  // (resourceCard); Max's UI keeps its star-background mat. Switching backgrounds draws the table
+  // again (wireUi), so each theme renders its own markup.
+  const MAT_SLOTS = 20; // Max's mat: the hidden classic track includes zero; star columns show 1 to MAX_RESOURCE_LIMIT.
+  // Max's star columns: a dashed guide after every fifth circle below the limit (5, 10 and 15).
+  const MAX_GUIDES = Array.from({ length: Math.ceil(MAX_RESOURCE_LIMIT / 5) - 1 }, (_, i) => 5 * (i + 1));
+  const matSeen = {};
+  let matPick = null;
+
+  // The resource card (rulebook #player-mat): one clock face per resource. A ring of DIAL_SCALE small
+  // hexes, the most any limit may reach, counts clockwise from 1 at twelve o'clock. A fine circle runs through their centres. Filled hexes are the
+  // stock; outlined ones are next round's production up to the limit; faint ones are the room left,
+  // so the limit is where they end. Past the limit there are no hexes, since nothing can be stored
+  // there, except production that would pass it: crossed-out hexes show how much
+  // will not arrive. Each resource's name runs up the left of its dial. No other number is
+  // printed; the face's accessible name carries the exact values.
+  const DIAL_SCALE = MAX_RESOURCE_LIMIT;
+  const DIAL_BAND = 32; // CSS px from the symbol's box to the face's edge and the ring
+  const DIAL_HEX = 6.72; // corner radius, shared by all clock positions
+  let cardSymbol = 48; // the symbol's box in CSS px: at least a board hex (sizeResourceCard)
+  const dialSize = () => cardSymbol + 2 * DIAL_BAND;
+  function dialOverflowCross(x, y, radius) {
+    return `<path class="dial-overflow-cross" d="M${x - radius} ${y - radius}L${x + radius} ${y + radius}M${x + radius} ${y - radius}L${x - radius} ${y + radius}"/>`;
+  }
+  function resourceDial(resource, have, cap, rate, size) {
+    const c = size / 2, gain = Math.min(cap, have + rate), beyond = Math.min(DIAL_SCALE, have + rate), f = n => +n.toFixed(2);
+    const at = (radius, v) => { const a = (2 * (v - 1) / DIAL_SCALE - 0.5) * Math.PI; return [c + radius * Math.cos(a), c + radius * Math.sin(a)]; };
+    const radius = c - 8;
+    let hexes = '', holes = '';
+    for (let v = 1; v <= Math.max(have, cap, beyond); v++) {
+      const [x, y] = at(radius, v);
+      const points = [0, 1, 2, 3, 4, 5].map(k => { const a = (k / 3 - 0.5) * Math.PI; return `${f(x + DIAL_HEX * Math.cos(a))},${f(y + DIAL_HEX * Math.sin(a))}`; }).join(' ');
+      const part = v <= have ? 'now' : v <= gain ? 'gain' : v <= cap ? 'room' : 'beyond';
+      // Named ends, for guidance callouts: the last stock hex, the last gained hex and the limit.
+      const names = [v === have && 'now', v > have && v === gain && 'gain', v === cap && 'limit'].filter(Boolean).join(' ');
+      if (part !== 'beyond') holes += `M${points}Z`;
+      hexes += `<polygon class="dial-${part}"${names ? ` data-dial="${names}"` : ''} points="${points}"/>`;
+      if (part === 'beyond') hexes += dialOverflowCross(f(x), f(y), 3);
+    }
+    return `<svg class="resource-dial" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false"><defs><mask id="dial-guide-${resource}"><rect width="${size}" height="${size}" fill="#fff"/><path d="${holes}" fill="#000"/></mask></defs><g mask="url(#dial-guide-${resource})"><circle class="dial-track" cx="${c}" cy="${c}" r="${radius}"/><path class="dial-crosshair" d="M8 ${c}H${size - 8}M${c} 8V${size - 8}"/></g>${hexes}</svg>`;
+  }
+  // Each face is a tap and drag target for a bank trade (setupMatTrades) when the seat is yours.
+  function resourceCard(player, limits, production, mine) {
+    const size = dialSize();
+    const legend = [['now', 'Stored'], ['room', 'Room left'], ['gain', 'Next gain'], ['beyond', 'Overflow']];
+    const key = `<div class="dial-legend" role="group" aria-label="Resource clock key">${legend.map(([kind, label]) => `<span><svg class="dial-swatch" viewBox="0 0 24 24" aria-hidden="true"><polygon class="dial-${kind}" points="12,2 21,7 21,17 12,22 3,17 3,7"/>${kind === 'beyond' ? dialOverflowCross(12, 12, 4) : ''}</svg>${label}</span>`).join('')}</div>`;
+    return key + RESOURCES.map(resource => {
+      const have = player.resources[resource], cap = limits[resource], next = production[resource];
+      const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
+      const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
+      const trade = mine ? `<button type="button" class="resource-face-trade" data-mat-trade="${resource}" aria-label="${label}. Trade ${bankTradeRate(ME,resource)} ${RESOURCE_NAMES[resource]} with the bank: choose this, then the resource to receive, or Discard"></button>` : '';
+      return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}"><span class="dial-name" aria-hidden="true">${RESOURCE_NAMES[resource]}</span>${resourceDial(resource, have, cap, next, size)}${resourceDot(resource, '', true)}${trade}</article>`;
+    }).join('');
+  }
+  // A face's symbol is at least as tall as a board hex, rounded up to a whole pixel, and the face
+  // adds the band around it. fitMap passes the hex: on the landscape table the hex of the largest
+  // map its region could hold, so the card's own footprint (the map is fitted around it) never
+  // feeds back into its size; elsewhere the hex as drawn, whose size does not depend on the card.
+  // A new size draws the faces again; otherwise nothing is measured or drawn here.
+  function sizeResourceCard(hex) {
+    const root = globalThis.document?.documentElement?.style;
+    if (!(hex > 0) || !root) return;
+    const symbol = Math.ceil(hex - 0.01);
+    // Under 24 px on screen a symbol shows its small rendering (icons.js), whatever its box's CSS size.
+    globalThis.document.documentElement.classList.toggle('card-small-symbols', symbol * (Number(root.getPropertyValue('--table-zoom')) || 1) <= 24);
+    if (symbol === cardSymbol && root.getPropertyValue('--card-symbol')) return;
+    cardSymbol = symbol;
+    root.setProperty('--card-symbol', `${symbol}px`);
+    root.setProperty('--card-face', `${dialSize()}px`);
+    root.setProperty('--card-symbol-share', String(symbol / dialSize()));
+    if (!document.body?.classList?.contains('background-stars')) renderResources();
+  }
+  function positionMaxResourceGuides() {
+    const grid=$('#resource-grid'),lines=grid?.querySelectorAll('.max-resource-dividers i'),cols=grid?.querySelectorAll('.resource-box');
+    if(!lines?.length||!cols?.length)return;
+    const overlay=grid.querySelector('.max-resource-dividers'),box=overlay.getBoundingClientRect(),scale=box.width/overlay.offsetWidth;if(!scale)return;
+    // Measure the slots, not a resource's temporary scale-in animation.
+    const slot=dot=>{if(!dot?.offsetParent)return null;const parent=dot.offsetParent.getBoundingClientRect(),left=parent.left+dot.offsetLeft*scale,top=parent.top+dot.offsetTop*scale;return {left,top,right:left+dot.offsetWidth*scale,bottom:top+dot.offsetHeight*scale};};
+    const dots=cols[0].querySelectorAll('.mat-stars.mat-stock > i'),first=slot(dots[0]),last=slot(cols[cols.length-1].querySelector('.mat-stars.mat-stock > i'));
+    if(!first||!last)return;
+    MAX_GUIDES.forEach((n,i)=>{const lower=slot(dots[n-1]),upper=slot(dots[n]);if(!lower||!upper||!lines[i])return;
+      Object.assign(lines[i].style,{left:`${(first.left-box.left)/scale}px`,width:`${(last.right-first.left)/scale}px`,top:`${((lower.top+upper.bottom)/2-box.top)/scale}px`});});
+  }
+  // Fonts and the table fit can settle after the first paint. Follow the columns'
+  // final size so the guides retain the same inset on both sides.
+  const maxResourceGuideResize = typeof ResizeObserver === 'function' ? new ResizeObserver(positionMaxResourceGuides) : null;
+  function renderResources() {
+    maxResourceGuideResize?.disconnect();
+    const player = state.players[viewSeat];
+    const production = aiIncome(viewSeat);
+    const stored = totalResources(player);
+    renderResourceTools();
+    if (replayMode) $('#command-eyebrow').textContent = `${player.name.toUpperCase()} · COMMAND`;
+    $('#capacity-value').textContent = `${stored} stored · four separate limits`;
+    const limits = resourceLimits(viewSeat);
+    const before = matSeen[viewSeat] || {};
+    const mine = !replayMode && viewSeat === ME;
+    const maxUI = globalThis.document?.body?.classList?.contains('background-stars');
+    $('#resource-grid').classList?.toggle('resource-card', !maxUI);
+    if (maxUI) renderMaxMat(player, limits, production, mine, before);
+    else $('#resource-grid').innerHTML = resourceCard(player, limits, production, mine);
+    matSeen[viewSeat] = Object.fromEntries(RESOURCES.map(resource => [resource, { have: player.resources[resource], cap: limits[resource], next: production[resource] }]));
+  }
+  // Max's star-background mat, unchanged. Its hidden classic track has slots 1 to MAT_SLOTS; at
+  // zero the piece is off the mat. Every fifth slot has a brighter rim; a value past the track
+  // stays on the last slot and is printed beside it.
+  function renderMaxMat(player, limits, production, mine, before) {
+    const pips = (value, from, extra = () => '') => Array.from({ length: MAT_SLOTS }, (_, index) => {
+      const i = index + 1;
+      return `<i class="${i === Math.min(value, MAT_SLOTS) ? `full${value !== from ? ' new' : ''}` : ''}${i % 5 === 0 ? ' five' : ''}${extra(i)}"></i>`;
+    }).join('') + (value > MAT_SLOTS ? `<b class="mat-lap">${value}</b>` : '');
+    $('#resource-grid').innerHTML = `<div class="mat-head mat-classic" aria-hidden="true"><span class="mat-key rate"><i></i>Rate</span><span class="mat-key now"><i></i>Now</span><span class="mat-key cap"><i></i>Capacity</span></div><div class="mat-head ring-key mat-stars" aria-hidden="true"><span class="mat-key production"><i></i>Production</span><span class="mat-key now"><i></i>Available</span><span class="mat-key unavailable"><i></i>Unavailable</span>${mine ? '<span class="mat-hint">Drag one resource onto another to trade at its current bank rate</span>' : ''}</div>` + RESOURCES.map(resource => {
+      const have = player.resources[resource], cap = limits[resource], next = production[resource];
+      const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
+      const was = before[resource] || { have, cap, next };
+      const capAt = Math.min(cap, MAT_SLOTS), capFrom = Math.min(was.cap, MAT_SLOTS);
+      const classicRow = pips(have, was.have, i => `${i === capAt ? ` cap${capAt !== capFrom ? ' moved' : ''}` : i > cap ? (i === Math.min(have, MAT_SLOTS) ? ' over' : ' shut') : ''}`);
+      const ringRow = Array.from({ length: MAX_RESOURCE_LIMIT }, (_, i) => `<i aria-hidden="true" class="${MAX_GUIDES.includes(i + 1)?'five ':''}${i < have ? 'full' : ''}${i < have && i >= was.have ? ' new' : ''}${i < next ? ' producing' : ''}${i >= cap ? (i < have ? ' over' : ' shut') : ''}"></i>`).join('')
+        + (Math.max(have, cap, next) > MAT_SLOTS + 1 ? `<b class="mat-lap" aria-hidden="true">${have}/${cap} · +${next}</b>` : '');
+      const nowRow = `<span class="mat-classic mat-stock" aria-hidden="true">${classicRow}</span><span class="mat-stars mat-stock" aria-hidden="true">${ringRow}</span>`;
+      const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
+      return `
+      <article class="resource-box ${resource} mat-rings${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}"${fill?` data-fill="${fill}"`:''} aria-label="${label}${fill==='over-cap'?', above the limit':fill==='at-cap'?', full':fill==='will-cap'?', next round would pass the limit':''}">
+        ${resourceDot(resource, '', true)}
+        <span class="resource-name">${RESOURCE_NAMES[resource]}</span>
+        <span class="mat-pips rate mat-classic" aria-hidden="true">${pips(next, was.next)}</span>
+        <span class="resource-production" aria-hidden="true">+${next}</span>
+        ${mine ? `<button type="button" class="mat-pips now" data-mat-trade="${resource}" aria-label="${label}. Trade ${bankTradeRate(ME,resource)} ${RESOURCE_NAMES[resource]} with the bank: choose this, then the resource to receive, or Discard">${nowRow}</button>` : `<span class="mat-pips now" aria-hidden="true">${nowRow}</span>`}
+        <strong class="resource-amount" aria-hidden="true">${have}</strong><span class="resource-limit" aria-hidden="true">/${cap}</span>
+      </article>`;
+    }).join('');
+    $('#resource-grid').insertAdjacentHTML('beforeend',`<span class="max-resource-dividers" aria-hidden="true">${'<i></i>'.repeat(MAX_GUIDES.length)}</span>`);
+    $('#resource-grid').style?.setProperty?.('--max-rows', String(MAX_RESOURCE_LIMIT));
+    [$('#resource-grid'),...$('#resource-grid').querySelectorAll('.mat-pips.now')].forEach(el=>maxResourceGuideResize?.observe(el));
+    globalThis.requestAnimationFrame?.(positionMaxResourceGuides);
+  }
+
+  function availableContextOrders(coord, onlyCard = null) {
+    if (state.pendingCombat || replayMode || state.winner !== null || state.phase !== 'operations' || state.activePlayer !== ME
+      || !['prep','action'].includes(state.turnStage) || state.pendingColonyBuild || state.pendingConstruct) return [];
+    const planet = state.planets[coord], fleet = getFleet(coord,ME);
+    const known = planet && clusterKnown(state.clusters[planet.cluster],ME);
+    const relicSignal = planet?.special === 'relic' && relicKnown(state.clusters[planet.cluster],ME);
+    const orders = [], seen = new Set();
+    for (const card of state.players[ME].hand.filter(item => !onlyCard || item.id === onlyCard)) {
+      const def = ALL_CARDS[card.key], signature = `${card.key}:${starterLevel(card)}`;
+      if (seen.has(signature)||!operationAllowed(ME,movementOperation(def))) continue;
+      seen.add(signature);
+      const name = `${def.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}`;
+      const add = (type,label,group=null) => orders.push({card:card.id,type,group,label:label===name?name:`${label} · ${name}`,action:label,name});
+      if (def.order === 'move' && fleetCount(fleet)) {
+        for (const group of ['ships','explorer']) {
+          const moving = fleetGroup(fleet,group);
+          if (fleetCount(moving) && reachableFrom(coord,ME,movementRange(moving,card),avoidsHostile(def.tag),moving).length)
+            add('move',moveOrderLabel(moving),group);
+        }
+      }
+      const canRecoverHere = relicSignal && !planet.relicClaimed && fleet?.explorer > 0;
+      const canBuildHere = known && (canBuildStructureAt(ME,coord)
+        || canLaunchExplorer(ME,coord) || planet.owner === ME && planet.upgrade === 'starbase');
+      if (def.order === 'construct' && canBuildHere) add('construct',globalThis.document?.body?.classList?.contains('background-stars')?'Build / commission':name);
+      if (['probe','excavate'].includes(def.order) && canRecoverHere) add('excavate','Excavate relic','excavate');
+      if (def.order === 'probe' && probeRelic(ME,coord,card.id,true)) add('probe','Probe nearest relic','probe');
+      if (known && def.order === 'colonize' && isColonySite(coord) && fleet?.settler > 0
+        && (planet.owner === null && !hasBuilding(planet) || canCaptureAt(coord,ME)))
+        add('colonize',planet.owner === null ? 'Found Colony' : 'Capture Colony');
+    }
+    return orders;
+  }
+
+  function startContextOrder(cardId, coord, group = null) {
+    const order = availableContextOrders(coord,cardId).find(item => item.group === group);
+    if (!order) return false;
+    state.selected = coord;
+    if (state.actionCardId !== cardId || state.actionMode!==order.type) playOrder(cardId,order.type);
+    if (state.actionCardId !== cardId || !state.actionMode) return false;
+    if (order.type === 'move') prepareHumanMove(coord,group);
+    if (order.type === 'excavate') openExcavationRewards();
+    if (order.type === 'probe') probeRelic(ME,coord,cardId);
+    render(); saveGame();
+    return true;
+  }
+
+  function renderContextOrders(actions, coord) {
+    const maxUI = document.body.classList.contains('background-stars');
+    if (state.actionMode && !maxUI) return;
+    const orders = availableContextOrders(coord);
+    if (!orders.length) {
+      if (network?.tabletop) {
+        const note=document.createElement('p'); note.className='tabletop-requirement';
+        note.textContent=state.activePlayer!==ME || state.phase!=='operations'
+          ? 'Inspect and plan now. Choose map orders on your Operations turn.'
+          : 'No order in your hand starts here. Choose a sector with your units or an eligible building site.';
+        actions.appendChild(note);
+      }
+      return;
+    }
+    if (state.actionMode) {
+      actions.appendChild(actionButton('Choose another order',()=>{const excavation=state.actionMode==='excavate';clearAction();if(excavation)switchTab('hand');render();saveGame();}));
+      return;
+    }
+    const list = document.createElement('div');
+    list.className = 'context-order-list';
+    const title = document.createElement('strong');
+    title.textContent = 'Orders from your hand';
+    list.appendChild(title);
+    const hand = state.players[ME].hand;
+    for (const order of orders) {
+      // The card's own picture beside what it does here; choosing it starts the order exactly as
+      // Use order or a drag would. Pointing at it raises that card in your hand.
+      const def = ALL_CARDS[hand.find(card => card.id === order.card)?.key];
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'button scan-order'; button.dataset.scanOrderCard = order.card;
+      button.setAttribute('aria-label', order.label);
+      if (def?.accent) button.style.setProperty('--card-accent', def.accent);
+      button.innerHTML = `<span class="scan-order-art">${def ? cardIllustration(def) : ''}</span><span class="scan-order-text"><strong>${esc(order.action)}</strong>${order.name===order.action?'':`<small>${esc(order.name)}</small>`}</span>`;
+      button.addEventListener('click', () => startContextOrder(order.card, coord, order.group));
+      for (const type of ['pointerenter', 'focus']) button.addEventListener(type, () => { pointedOrderCard = order.card; syncPlaysHere(); });
+      for (const type of ['pointerleave', 'blur']) button.addEventListener(type, () => { if (pointedOrderCard === order.card) { pointedOrderCard = null; syncPlaysHere(); } });
+      list.appendChild(button);
+    }
+    actions.appendChild(list);
+  }
+
+  // The board teaches what to play: while you point at, focus or choose a hex, the hand cards whose
+  // order can start there rise and glow, as a card does while it aims at hexes (Use order or a
+  // drag). Pointing at one of the Sector Scan's orders narrows it to that card. Presentation only.
+  let pointedHex = null, pointedOrderCard = null;
+  function pointAtHex(key, leaving = null) {
+    if (leaving && pointedHex !== leaving) return;
+    pointedHex = key;
+    syncPlaysHere();
+  }
+  function syncPlaysHere() {
+    if (headless) return;
+    const scanOpen = $('#sector-popover')?.matches?.(':popover-open');
+    const coord = pointedHex || (scanOpen ? state.selected : null);
+    const busy = state.actionMode || state.pendingMove || document.body.classList.contains('cf-drag-active') || document.body.classList.contains('cf-aim-active');
+    const ids = new Set();
+    if (coord && !busy) {
+      if (pointedOrderCard && scanOpen && coord === state.selected) ids.add(pointedOrderCard);
+      else for (const card of state.players[ME].hand) if (availableContextOrders(coord, card.id).length) ids.add(card.id);
+    }
+    for (const card of $$('#hand-row > .game-card')) card.classList.toggle('cf-plays-here', ids.has(card.dataset.cardId));
+  }
+
+  function renderInspector() {
+    const key = state.selected;
+    const title = $('#inspect-title'); const scanKind = $('#inspect-kind'); const detail = $('#inspect-detail'); const facts = $('#inspect-facts'); const actions = $('#context-actions');
+    actions.innerHTML=''; scanKind.innerHTML=''; detail.textContent=''; facts.innerHTML='';
+    const close = $('#close-sector-scan');
+    const closeLabel = scanCanCancelOrder() ? 'Cancel order' : 'Close';
+    close.setAttribute('aria-label',closeLabel);
+    close.title=`${closeLabel} (Esc)`;
+    const discount=!replayMode&&state.actionMode==='construct'&&!state.pendingConstruct?state.actionOptions.discountResource??null:null;
+    const buildButton=(label,kind)=>actionButton(label,()=>contextBuild(kind,key),constructAt(ME,key,kind,discount,true),constructionCost(ME,key,kind,discount));
+    if (!key) { title.textContent='Select a hex'; detail.textContent='Choose a planet or space hex to inspect fleets, control, and possible actions.'; return; }
+    renderContextOrders(actions,key);
+    const actualPlanet = state.planets[key];
+    const planet = actualPlanet && (knownToViewer(state.clusters[actualPlanet.cluster]) || relicKnownToViewer(actualPlanet)) ? actualPlanet : null;
+    const exit=portalExit(key),portalFact=exit?scanSymbol(`Corner portal: aligned exit ${exit}, crossing costs 2 movement`,PORTAL_GLYPH,'scan-portal'):'';
+    const relicFact=planet&&relicKnownToViewer(planet)?scanSymbol(knownToViewer(state.clusters[planet.cluster])?'Relic site: available':'Relic site: located privately, available',RELIC_ICON,'scan-relic'):'';
+    if (planet && !knownToViewer(state.clusters[planet.cluster])) {
+      title.textContent = 'Alien relic signal';
+      detail.textContent = 'The surrounding terrain remains unknown.';
+      facts.innerHTML = relicFact+scanFleetSymbols(key)+portalFact;
+      return;
+    }
+    if (planet) {
+      title.textContent=planet.name;
+      const kindLabel=planet.type==='moon'?'Gray moon: no production':`${RESOURCE_NAMES[planet.type]} world`;
+      scanKind.innerHTML=`<span class="scan-kind-symbol" role="img" aria-label="${kindLabel}" title="${kindLabel}">${planet.type==='moon'?'<b class="scan-moon" aria-hidden="true">●</b>':resourceDot(planet.type,'resource-dot-large')}</span>`;
+      facts.innerHTML=scanPlanetSymbols(key,planet)+relicFact;
+    } else {
+      // Uncharted terrain reads as space too, so the scan never reveals a hidden moon.
+      title.textContent='Empty Space';
+    }
+    facts.innerHTML+=scanFleetSymbols(key)+portalFact;
+    if (replayMode) {
+      // Recorded decisions replace the live action buttons.
+      const pending = state.pendingColonyBuild;
+      const notes = [];
+      if (pending && state.reachable.includes(key)) notes.push(['Colonize II', `${esc(state.players[pending.playerId].name)} may build here at full cost`]);
+      if (state.replayDecision?.coords?.includes(key)) notes.push(['This decision', esc(state.replayDecision.text)]);
+      if (state.lastCombat?.coord === key) notes.push(['Last combat', esc(state.lastCombat.outcome)]);
+      detail.insertAdjacentHTML('beforeend', notes.map(([label,text])=>`<div class="fact"><span>${label}</span><strong>${text}</strong></div>`).join(''));
+      return;
+    }
+    if(state.pendingConstruct?.playerId===ME) actions.appendChild(actionButton('Finish after one build',()=>finishConstruct(ME)));
+    if(state.pendingColonyBuild?.playerId===ME) {
+      for(const kind of Object.keys(STRUCTURES)) {
+        if(adjacentKeys(state.pendingColonyBuild.colony).includes(key) && canBuildStructureAt(ME,key))
+          actions.appendChild(actionButton(`Build ${STRUCTURES[kind].name}`,()=>finishColonyBuild(ME,key,kind),canColonyBuild(ME,key,kind),constructionCost(ME,key,kind,null,true)));
+      }
+      actions.appendChild(actionButton('Finish without building',()=>finishColonyBuild(ME)));
+    }
+    if (!state.pendingCombat && state.phase==='operations' && state.activePlayer===ME && ['action','construct-again'].includes(state.turnStage)) {
+      if (state.actionMode==='move' && state.moveSource===key) {
+        const picker=moveUnitPicker(key);
+        if (picker) actions.appendChild(picker);
+        if (hostileAt(key,ME)) actions.appendChild(actionButton('Fight again here · use Move',()=>humanSelectHex(key),state.reachable.includes(key)));
+        if (exit&&state.reachable.includes(exit)) actions.appendChild(actionButton('Cross portal · 2 movement',()=>{
+          humanSelectHex(exit);
+          $(`.hex[data-coord="${exit}"]`)?.scrollIntoView?.({block:'center',inline:'center'});
+          if(!state.pendingCombat)showSectorScan(true);
+        }));
+      }
+      if (state.actionMode==='construct' && planet) {
+        if (canBuildStructureAt(ME,key)) Object.keys(STRUCTURES).filter(kind=>canBuildStructureAt(ME,key,kind)).forEach(kind=>actions.appendChild(buildButton(`Build ${STRUCTURES[kind].name}`,kind)));
+        // Commissioning heads the hex card (rules #building): "Commission", then one button per
+        // ship, named for the unit with its symbol and price; the card it brings is in its name.
+        const ships=['settler','explorer','fleet'].filter(kind=>kind==='explorer'?canLaunchExplorer(ME,key):planet.upgrade==='starbase');
+        if (ships.length) {
+          const group=document.createElement('div'); group.className='commission-group'; group.setAttribute('role','group'); group.setAttribute('aria-label','Commission');
+          const title=document.createElement('strong'); title.className='commission-title'; title.textContent='Commission'; title.setAttribute('aria-hidden','true'); group.appendChild(title);
+          for (const kind of ships) {
+            const button=buildButton(SHIP_STATS[kind].name,kind); button.classList.add('commission-unit');
+            const cost=constructionCost(ME,key,kind,discount), price=RESOURCES.filter(r=>cost?.[r]).map(r=>`${cost[r]} ${RESOURCE_NAMES[r]}`).join(', ');
+            button.setAttribute('aria-label',`Commission ${SHIP_STATS[kind].name}${kind==='settler'?' + Colonize':kind==='explorer'?' + Probe / Excavate':''}: ${price||'free'}`);
+            button.insertAdjacentHTML('afterbegin',boardGlyph(kind,false));
+            group.appendChild(button);
+          }
+          if (typeof actions.prepend==='function') actions.prepend(group); else actions.appendChild(group);
+        }
+      }
+
+      if (state.actionMode==='colonize' && planet) {
+        const capture=planet.owner!==null&&planet.owner!==ME&&!hostileAt(key,ME);
+        const eligible=isColonySite(key)&&((planet.owner===null&&!hasBuilding(planet))||capture&&captureFleetAt(key,ME))&&getFleet(key,ME)?.settler>0;
+        const colonizeCost={ biomass: colonyTerms(state.actionOptions.tag,capture).biomass };
+        if (eligible) actions.appendChild(actionButton(capture?'Capture planet':'Found Colony',()=>contextColonize(key),state.players[ME].resources.biomass>=colonizeCost.biomass,colonizeCost));
+      }
+    }
+  }
+
+  function actionButton(label,handler,enabled=true,cost=null) {
+    const button=document.createElement('button'); button.type='button'; button.className='button'; button.innerHTML=cost?`<span>${label}</span>${resourceDots(cost)}`:label; button.disabled=!enabled;
+    if (network?.tabletop && !enabled && cost) {
+      const missing=RESOURCES.filter(r=>(cost[r]||0)>state.players[ME].resources[r]).map(r=>`${cost[r]-state.players[ME].resources[r]} ${RESOURCE_NAMES[r]}`);
+      const note=document.createElement('small'); note.className='tabletop-requirement';
+      note.textContent=missing.length?`Need ${missing.join(', ')}`:'Requires an eligible site or unit.';
+      button.appendChild(note);button.title=note.textContent;
+    }
+    button.addEventListener('click',handler); return button;
+  }
+
+
+
+  // The comms feed reads at a glance: who acted (faction colour), what kind of event (icon),
+  // resource and Prestige amounts as chips, and a divider per round. The full sentence stays
+  // in the entry for screen readers and on hover.
+  // Comms feed: one drawn symbol per kind of event (checked in order), so entries read at a glance.
+  const LOG_KINDS = [
+    ['production', /produced|production|harvest/i],
+    ['battle', /attack|battle|combat|destroy|captured|retreat|escape|volley/i],
+    ['trade', /trade|offer|exchanged|bank/i],
+    ['upgrade', /upgraded/i],
+    ['trash', /trash|decommission/i],
+    ['buy', /bought|acquired|purchase|activated .* during Buy/i],
+    ['convert', /converted|discarded .*(Matter|Energy|Life|Biomass|Data)|to free storage/i],
+    ['relic', /relic|excavat|probe|surveyed|located/i],
+    ['colonize', /coloniz|colony/i],
+    ['build', /built|commission|shipyard|starbase|build/i],
+    ['move', /moved|move|jump|portal/i],
+    ['draw', /drew|draw/i],
+    ['prestige', /prestige|won with/i],
+    ['pass', /passed|could not/i],
+  ];
+  // Kinds of event that are one of the twenty symbols draw that symbol; the rest keep a line drawing.
+  const LOG_STAR_ICONS = { battle: 'hit', trade: 'trade', relic: 'excavate', colonize: 'colonize', build: 'build', move: 'move', draw: 'draw', prestige: 'prestige' };
+  const LOG_ICONS = {
+    production: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M6 18l2.1-2.1M15.9 8.1 18 6"/>',
+    upgrade: '<path d="M6 13l6-6 6 6M6 19l6-6 6 6"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
+    buy: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 8v8M8 12h8"/>',
+    convert: '<path d="M19 9a7.5 7.5 0 0 0-13.4-2M5 15a7.5 7.5 0 0 0 13.4 2"/><path d="M5.6 3v4h4M18.4 21v-4h-4"/>',
+    pass: '<path d="M9 5v14M15 5v14"/>',
+    event: '<circle cx="12" cy="12" r="3.5"/>',
+  };
+  const logIcon = kind => LOG_STAR_ICONS[kind] && ICON_SET ? icon(LOG_STAR_ICONS[kind]) : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LOG_ICONS[kind] || LOG_ICONS.event}</svg>`;
+  const LOG_RESOURCE = { Matter:'matter', Energy:'energy', Life:'biomass', Biomass:'biomass', Data:'data' };
+  function logVisual(text) {
+    return esc(text)
+      .replace(/(\d+) (?:permanent )?Prestige/g, (_, n) => `<span class="log-prestige">${n}${PRESTIGE_MARK}</span>`)
+      .replace(/(\d+) (Matter|Energy|Life|Biomass|Data)\b/g, (_, n, name) => `<span class="log-res ${LOG_RESOURCE[name]}">${resourceDot(LOG_RESOURCE[name])}<b>${n}</b></span>`);
+  }
+  // On the table the log is a small card of the latest LOG_RECENT entries until it is opened.
+  const LOG_RECENT = 3;
+  function renderLog() {
+    const parts = [];
+    let lastRound = null;
+    state.log.slice(0,18).forEach((item,index) => {
+      const match = /^R(\d+) · ([\s\S]*)$/.exec(item), round = match ? match[1] : null, text = match ? match[2] : item;
+      // A wide table shows two more entries (log-more) on the comms card.
+      const recent = index < LOG_RECENT ? ' log-recent' : index < LOG_RECENT + 2 ? ' log-recent log-more' : '';
+      if (round && round !== lastRound) { parts.push(`<li class="log-round${recent}" aria-hidden="true"><span>Round ${round}</span></li>`); lastRound = round; }
+      const player = state.players.find(candidate => text.startsWith(candidate.name) && !/^[\p{L}\p{N}]/u.test(text.slice(candidate.name.length)));
+      const [kind] = LOG_KINDS.find(([,pattern]) => pattern.test(text)) || ['event'];
+      const who = player ? `<span class="log-who" style="--player:${player.color}">${esc(player.name.split(/\s+/).filter(Boolean).map(word => word[0]).join('').slice(0,3).toUpperCase())}</span>` : '<span class="log-who log-table">✦</span>';
+      parts.push(`<li class="log-entry log-kind-${kind}${index===0?' log-latest':''}${recent}"><span class="sr-only">${esc(item)}</span><span class="log-line" aria-hidden="true">${who}<span class="log-icon">${logIcon(kind)}</span><span class="log-text">${logVisual(player ? text.slice(player.name.length).trimStart() : text)}</span></span></li>`);
+    });
+    $('#game-log').innerHTML = parts.join('');
+  }
+
+  // Printed emblems reuse the board's unit vocabulary. They are decorative;
+  // the card text and existing action buttons remain the source of its effect.
+  // Each card design shows one public-domain artwork from the National Gallery of Art
+  // (card-art/<card key>.webp; card-art/manifest.json and the card gallery credit them).
+  // Like the emblem, the picture never changes what a card does (rulebook #card-art).
+  function cardIllustration(definition) {
+    const motif = definition.kind === 'Military' || definition.affinity === 'Military' ? 'fleet'
+      : {move:'fleet',construct:'starbase',colonize:'colony',probe:'explorer',excavate:'harvester'}[definition.order]
+      || (definition.kind === 'Expansion' || definition.affinity === 'Settlement' ? 'colony' : 'starbase');
+    const art = FACE_ART_KEYS.get(definition);
+    if (art) return `<span class="card-art has-picture" aria-hidden="true"><img class="card-picture" src="card-art/${art}.webp" alt="" loading="lazy" decoding="async" draggable="false"><span class="card-emblem">${BOARD_ICONS[motif]}</span></span>`;
+    return `<span class="card-art" aria-hidden="true"><span class="card-orbit"></span>${boardGlyph(motif, false)}<span class="card-registration">HEIRS AD ASTRA</span></span>`;
+  }
+
+  function maxCardMarkup(card, location) {
+    const definition=ALL_CARDS[card.key];
+    const isHumanOps=!replayMode&&state.phase==='operations'&&state.activePlayer===ME;
+    const canResource=location==='hand'&&canConvertCards()&&canConvertCard(card);
+    const canStoreCard=overflowPlayer()<0;
+    const buyExchange=location==='hand'&&state.phase==='buy'&&canPlayExchange(ME,card.id);
+    const canOrder=location==='hand'&&(isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&(buyExchange||operationAllowed(ME,movementOperation(definition)));
+    const isSelectedOrder=canOrder&&state.actionCardId===card.id&&Boolean(state.actionMode);
+    const canBuyEffect=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&definition.buyEffect;
+    const canTrash=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&card.id&&trashEligible(state.players[ME],card,'hand');
+    return `<article class="game-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${location==='hand'&&definition.order?` data-order="${definition.order}"`:''}><span class="card-type">${definition.code?definition.code+' · ':''}${definition.kind}${definition.affinity?' · '+definition.affinity:''}${card.starter?' · STARTER':''}</span><span class="card-name">${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}</span>${cardHeadline(card)?`<span class="card-headline"><span aria-hidden="true">${iconText(cardHeadline(card))}</span><span class="sr-only">${cardHeadline(card)}</span></span>`:''}${cardIllustration(definition)}${definition.lore?`<span class="card-lore">${esc(definition.lore)}</span>`:''}<span class="card-effect">${resourceText(definition.text)}${card.upgraded?` ${starterLevel(card)===3?'III':'II'}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:''}</span><div class="card-footer"><span>${canConvertCard(card)?`<small>Convert</small>${resourceDots(conversionGain(card))}`:card.starter&&card.upgraded&&location==='hand'?`<span class="level-badge" title="Level ${starterLevel(card)===3?'III':'II'} starter: upgraded starters do not convert">${starterLevel(card)===3?'III':'II'}</span>`:''}</span></div>${location==='hand'?`<div class="card-buttons">${canResource?`<button class="button" data-resource-card="${card.id}" ${canStoreCard?'aria-label="Convert to resources"':`disabled title="Choose excess resources first"`}>${canStoreCard?'Convert<span class="label-detail"> to resources</span>':`Choose discards first`}</button>`:''}${canOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyExchange?'Use 2:1':card.key==='probe'?'Probe':card.key==='seedArk'&&definition.fallbackDraw?'Colonize':'Use order'}</button>${canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}</div>`:''}</article>`;
+
+  }
+
+  function cardMarkup(card, location) {
+    if(globalThis.document?.body?.classList?.contains('background-stars'))return maxCardMarkup(card, location);
+    const definition=ALL_CARDS[card.key];
+    const isHumanOps=!replayMode&&state.phase==='operations'&&state.activePlayer===ME;
+    const canResource=location==='hand'&&canConvertCards()&&canConvertCard(card);
+    const canStoreCard=overflowPlayer()<0;
+    const buyExchange=location==='hand'&&state.phase==='buy'&&canPlayExchange(ME,card.id);
+    const canOrder=location==='hand'&&(isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&(buyExchange||operationAllowed(ME,movementOperation(definition)));
+    const isSelectedOrder=canOrder&&state.actionCardId===card.id&&Boolean(state.actionMode);
+    const canBuyEffect=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&definition.buyEffect;
+    const canTrash=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&card.id&&trashEligible(state.players[ME],card,'hand');
+    // The order uses the right tab. Probe / Excavate has a separate left Probe
+    // tab where other cards normally show their conversion.
+    const inHand=location==='hand', probe=card.key==='probe';
+    const parts=inHand ? handEffectParts(definition,card) : cardEffectParts(definition,card);
+    const effectLabel=cardEffectLabel(parts);
+    const orderTab=inHand && !definition.battleRelic && !definition.reaction && (definition.order || definition.buyEffect);
+    const orderCorner=(side, words, label, symbols, enabled, mode='')=>{
+      const pressed=isSelectedOrder && (!mode || mode===state.actionMode);
+      const action=definition.buyEffect ? `data-buy-effect="${card.id}"` : `data-order-card="${card.id}"${mode ? ` data-order-mode="${mode}"` : ''}`;
+      const caption=pressed ? (mode ? `Cancel ${words}` : 'Cancel order') : words;
+      const hint=esc(`${caption}: ${label}${enabled ? '' : ' (not now)'}`);
+      return `<button type="button" class="${side==='right'?'card-symbols':'card-footer'} corner-button order-corner${pressed?' pressed':''}" style="--glyphs:${cornerGlyphs(symbols)}" ${enabled?action:'disabled'} aria-pressed="${pressed}" aria-label="${hint}" title="${hint}">${cardSymbolGroups(symbols)}${cornerLabel(caption)}</button>`;
+    };
+    const effectCorner=!orderTab ? cardSymbols(definition,card,parts) : probe
+      ? orderCorner('right','Excavate','Excavate a relic',parts,canOrder,'excavate')
+      : orderCorner('right',definition.buyEffect?'Use in Buy':buyExchange?'Use 2:1':card.key==='excavate'?'Excavate':'Use order',effectLabel,parts,canOrder||canBuyEffect);
+    const gain=canConvertCard(card)?conversionGain(card):null, gainText=gain?RESOURCES.filter(r=>gain[r]).map(r=>`${gain[r]} ${RESOURCE_NAMES[r]}`).join(', '):'';
+    const gainTab=gain?RESOURCES.filter(r=>gain[r]).map(r=>` tab-${r}`).join(''):'';
+    const convertCorner=probe&&inHand ? orderCorner('left','Probe','Locate a relic',[{key:'probe',count:1}],canOrder,'probe')
+      : !gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`
+      :inHand?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (not now)" title="Convert to ${gainText} (not now)">${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
+    const textButtons=!inHand?'':`${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
+    // A resting card shows its name, art and effect cue. Raising it reveals its full face.
+    const name=`${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}`;
+    const said=`${definition.text}${card.upgraded?` ${starterLevel(card)===3?'III':'II'}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:''}`;
+    // A unit's card (Colonize for a Settler, Probe / Excavate and Excavate for an Archaeologist) names its
+    // unit in the hand, with the unit's symbol, and keeps its order buttons on top, where a resting
+    // card shows them (rules #card-corners): otherwise such a card shows little or nothing.
+    const unit=inHand?UNIT_CARDS[card.key]:null;
+    const unitName=unit?`<span class="unit-name" aria-hidden="true">${boardGlyph(unit,false)}<b>${SHIP_STATS[unit].name}</b></span>`:'';
+    return `<article class="game-card face-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}${parts.length?' has-symbols':''}${gain?' has-corner-dots':''}${textButtons?' has-buttons':''}${unit?' unit-card':''}${inHand&&(orderTab||gain)?' right-order':''}${probe&&inHand?' probe-card':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${inHand&&definition.order?` data-order="${definition.order}"`:''}${unit?` data-unit="${unit}"`:''}>${inHand?`${convertCorner}${effectCorner}<span class="hand-card-name" aria-hidden="true">${esc(name)}</span>`:''}${unitName}<span class="card-name sr-only">${name}${unit?` (${SHIP_STATS[unit].name})`:''}</span><span class="card-said sr-only">${esc(said)}</span>${cardFace(definition,card,{hidden:true})}${textButtons?`<div class="card-buttons">${textButtons}</div>`:''}</article>`;
+
+  }
+
+  function deckContents(player) {
+    const groups=new Map();
+    for (const card of player.deck) {
+      const key=`${card.key}:${starterLevel(card)}:${card.starter?1:0}`;
+      if (!groups.has(key)) groups.set(key,{key:card.key,upgraded:!!card.upgraded,level:starterLevel(card),starter:!!card.starter,count:0});
+      groups.get(key).count++;
+    }
+    return [...groups.values()].sort((a,b)=>{
+      const an=ALL_CARDS[a.key].name, bn=ALL_CARDS[b.key].name;
+      return (an<bn?-1:an>bn?1:0) || Number(a.upgraded)-Number(b.upgraded) || Number(b.starter)-Number(a.starter);
+    });
+  }
+
+  function renderDeck() {
+    const player=state.players[viewSeat];
+    $('#deck-button').disabled=replayMode;
+    $('#deck-button').title=replayMode?'Replays record deck size only.':'Inspect remaining cards without revealing draw order.';
+    if (replayMode) return;
+    $('#deck-dialog-count').textContent=player.deck.length;
+    $('#deck-row').innerHTML=deckContents(player).map(group=>`<div class="deck-card-group"><strong class="deck-card-count">${group.count}×</strong>${cardMarkup(group,'deck')}</div>`).join('') || '<p class="muted discard-empty">Your draw pile is empty. Discarded cards shuffle in when you next need to draw.</p>';
+  }
+
+  // A pile looks like a stack of cards: its edge thickens with the count; discard and in
+  // play show their top card face up (a replay knows only the discard's size: face down).
+  function renderPile(pile, count, top) {
+    const button = $(`#${pile}-button`);
+    button.style.setProperty('--depth', `${Math.min(6, Math.ceil(count / 3))}px`);
+    button.dataset.empty = String(!count);
+    const face = button.querySelector('.pile-card');
+    if (!face) return;
+    const definition = top && ALL_CARDS[top.key];
+    face.classList.toggle('face-up', !!definition);
+    face.style.setProperty('--card-accent', definition?.accent || 'transparent');
+    const topName = definition ? `${definition.name}${starterLevel(top)===3?' III':top.upgraded?' II':''}` : '';
+    // Face up, the top card shows its face (rules #card-face); Max's table keeps its name label.
+    face.innerHTML = !topName ? '' : globalThis.document?.body?.classList?.contains('background-stars') ? `<span class="pile-name">${topName}</span>` : cardFace(definition, top, { hidden: true });
+    button.dataset.title ||= button.title;
+    button.title = topName ? `${button.dataset.title}. Top card: ${topName}.` : button.dataset.title;
+  }
+
+  function renderHand() {
+    const player=state.players[viewSeat];
+    // Replays record pile sizes, not the order or contents of deck and discard.
+    const discardCount=replayMode?player.discardCount:player.discard.length;
+    $('#hand-title').dataset.count=player.hand.length;
+    $('#deck-count').textContent=replayMode?player.deckCount:player.deck.length;
+    renderDeck();
+    $('#hand-pile-count').textContent=player.hand.length;
+    $('#discard-count').textContent=discardCount;
+    $('#in-play-count').textContent=player.inPlay.length;
+    // Rules #storage-allocation: the permanent Storage pile beside the mat.
+    const stored=player.storage||[];
+    $('#storage-pile-count').textContent=stored.length;
+    $('#storage-pile').setAttribute('aria-label',`Storage pile: ${stored.length} Capacity Module${stored.length===1?'':'s'}`);
+    $('#storage-pile').title=stored.length?`Storage pile: ${stored.map(c=>RESOURCES.filter(r=>c.allocation?.[r]).map(r=>`+${c.allocation[r]} ${RESOURCE_NAMES[r]}`).join(', ')).join(' · ')}. Never reshuffled; the next Capacity Module costs 1 of each resource.`:'Storage pile: played Capacity Modules stay here. Your next one costs 1 of each resource.';
+    renderPile('deck', replayMode?player.deckCount:player.deck.length, null);
+    renderPile('discard', discardCount, replayMode?null:player.discard.at(-1));
+    renderPile('in-play', player.inPlay.length, player.inPlay.at(-1));
+    $('#in-play-dialog-count').textContent=player.inPlay.length;
+    $('#in-play-row').innerHTML=player.inPlay.length?player.inPlay.map(card=>cardMarkup(card,'inPlay')).join(''):'<p class="muted discard-empty">No cards in play. Used cards stay here until the shared round cleanup.</p>';
+    $('#discard-dialog-count').textContent=discardCount;
+    $('#hand-row').innerHTML=player.hand.length?sortedHand(player.hand).map(card=>cardMarkup(card,'hand')).join(''):`<p class="muted">${replayMode?`${esc(player.name)}’s hand is empty.`:'Your hand is empty.'}</p>`;
+    $('#discard-row').innerHTML=replayMode?'<p class="muted discard-empty">Replays record discard pile size, not its cards.</p>':player.discard.length?[...player.discard].reverse().map(card=>cardMarkup(card,'discard')).join(''):'<p class="muted discard-empty">Your discard pile is empty.</p>';
+    $$('[data-resource-card]').forEach(button=>button.addEventListener('click',()=>playResourceMode(button.dataset.resourceCard)));
+    $$('[data-order-card]').forEach(button=>button.addEventListener('click',()=>{
+      playOrder(button.dataset.orderCard,button.dataset.orderMode);
+      if (['move','construct','colonize','probe'].includes(state.actionMode)) $('#table-board')?.scrollIntoView?.({block:'start'});
+    }));
+    $$('[data-construct-draw]').forEach(button=>button.addEventListener('click',()=>useConstructDraw(ME,button.dataset.constructDraw)));
+    $$('[data-order-draw]').forEach(button=>button.addEventListener('click',()=>useOrderDraw(ME,button.dataset.orderDraw)));
+    $$('[data-buy-effect]').forEach(button=>button.addEventListener('click',()=>useBuyEffect(button.dataset.buyEffect,ME)));
+    $$('[data-trash-hand]').forEach(button=>button.addEventListener('click',()=>$('#open-trash').click()));
+    const prep=state.phase==='operations'&&state.activePlayer===ME&&state.turnStage==='prep';
+    const convertAll = $('#convert-all-button');
+    // Shown only when it can do something: you may convert now and hold a level I starter.
+    convertAll.hidden = !canConvertCards() || !player.hand.some(canConvertCard);
+    convertAll.disabled = convertAll.hidden;
+    convertAll.innerHTML = `<span>Convert all</span><span class="conversion-symbols" aria-hidden="true">${['matter','energy'].map(resource => resourceDot(resource)).join('')}</span>`;
+    $('#finish-construct').hidden=replayMode || !state.pendingConstruct || state.activePlayer!==ME;
+    $('#skip-colony-build').hidden=replayMode || !state.pendingColonyBuild || state.activePlayer!==ME;
+    if (replayMode) {
+      $('#hand-title').textContent=`${player.name}’s hand`;
+      $('#hand-help').textContent=state.pendingColonyBuild?.playerId===viewSeat?'Colonize II: this faction may build once beside its new Colony at full cost, or finish without building.':'Every card this faction holds at this decision. Upgraded starter cards are marked II.';
+      return;
+    }
+    $('#hand-help').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: choose a second full-cost build, convert cards if needed, or finish after one.`:state.pendingColonyBuild&&state.activePlayer===ME?'Colonize II: choose an adjacent hex for one building at full cost, convert cards if needed, or finish without building.':prep?'Use an order directly on a card, or convert cards for resources.':state.turnStage==='action'&&state.actionMode?`${state.actionOptions.cardName||'Order'} selected. You may still convert cards, cancel it, trade, or pass.`:state.turnStage==='action'?'Convert cards as needed, play one order card, make a Trade action, or pass.':'Keep Buy cards for your Buy turn and reactions for later attacks. Used cards stay in play; remaining hands and cards in play are discarded at shared round cleanup, then everyone draws five.';
+    if(state.phase==='operations'&&state.activePlayer===ME&&['prep','action'].includes(state.turnStage)&&!state.actionMode&&!state.pendingConstruct&&!state.pendingColonyBuild)$('#hand-help').textContent=state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':operationsUsed(ME)?'Keep playing non-movement actions, choose End turn, or End round & buy.':'Play any number of non-movement actions, or one movement alone. Conversions and bank exchanges are free.';
+  }
+
+  // The Market and card-selection prompts share the same printed card and cost marks.
+  function maxMarketCardMarkup(card,tier,cost,enabled,why,attributes='') {
+    const def=ALL_CARDS[card.key],player=state.players[ME],disabled=!enabled;
+    const level=card.starter&&starterLevel(card)>1?` ${starterLevel(card)===3?'III':'II'}`:'';
+    const text=def.text+(level?` ${level.trim()}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:'');
+    const note=cost?marketBlockReason(player,cost,true).note:'';
+    return `<button type="button" class="game-card ${def.military?'military-market-card':''} ${disabled?'unavailable':''}" style="--card-accent:${def.accent}" ${attributes} ${disabled?`disabled title="${esc(why)}"`:''} aria-label="${esc(tier.name)}: ${esc(def.code||'')} ${esc(def.name+level)}${def.military?', military deck':''}${disabled?`. Unavailable: ${esc(why)}`:''}">${maxCardFace(def,{name:def.name+level,text,illustration:cardIllustration(def),costMarkup:cost?maxMarketCostDots(player,cost):'',note})}</button>`;
+  }
+
+  function marketCardMarkup(card,tier,cost,enabled,why,attributes='') {
+    if(globalThis.document?.body?.classList?.contains('background-stars'))return maxMarketCardMarkup(card,tier,cost,enabled,why,attributes);
+    const def=ALL_CARDS[card.key],player=state.players[ME],disabled=!enabled;
+    const level=card.starter&&starterLevel(card)>1?` ${starterLevel(card)===3?'III':'II'}`:'';
+    const note=disabled ? why : '';
+    // The market shows each card's face (rules #card-face), its price marked where you cannot pay it yet.
+    const limits=cost?resourceLimits(ME):{};
+    const priceMarks=Object.fromEntries(RESOURCES.filter(resource=>cost?.[resource]).map(resource=>{const mark=cost[resource]>limits[resource]?'locked':cost[resource]>player.resources[resource]?'short':'';
+      return [resource,{mark,label:mark==='locked'?`, above your limit of ${limits[resource]}`:'',title:`${cost[resource]} ${RESOURCE_NAMES[resource]}${mark==='locked'?` · your limit is ${limits[resource]}`:mark==='short'?` · you hold ${player.resources[resource]}`:''}`}];}));
+    return `<button type="button" class="game-card face-card ${def.military?'military-market-card':''} ${disabled?'unavailable':''}${cardEffectParts(def,card).length?' has-symbols':''}" style="--card-accent:${def.accent}" ${attributes} ${disabled?'disabled':''} aria-label="${esc(tier.name)}: ${esc(def.code||'')} ${esc(def.name+level)}${def.military?', military deck':''}${cost?`, price ${RESOURCES.filter(r=>cost[r]).map(r=>`${cost[r]} ${RESOURCE_NAMES[r]}${priceMarks[r].label}`).join(', ')}`:''}${disabled?`. Unavailable: ${esc(why)}`:''}"><span class="card-name sr-only">${def.name}${level}</span>${cardFace(def,card,{price:cost||null,priceMarks,hidden:true,note})}</button>`;
+  }
+
+  function renderMarket() {
+    const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME;
+    const me0=state.players[ME], keeper=keeperMarketActive();
+    const keeperOffers=new Set(keeper?availableRelicChoices().map(action=>action.purchase):[]);
+    $('#keeper-market-help').hidden=!keeper;
+    $('#market-help').textContent=replayMode?`${state.players[viewSeat].name} purchased ${state.players[viewSeat].cardsPurchased||0} cards.`:`Buy as many cards as you can afford in your Buy turn${purchaseDiscount(me0)?` (${[me0.buyDiscountEach?'Buy card':'',me0.buyHubDiscounts?'Procurement Hub':''].filter(Boolean).join(' + ')}: ${purchaseDiscount(me0)} less of each resource on your next purchase)`:''}; military cards join your military deck. Starter upgrades are paid separately.`;
+    $('#basic-market').innerHTML='';
+    const labels = $('.market-tier-labels');
+    if (labels) labels.innerHTML = replayMode ? '' : MARKET_TIERS.map((tier, index) =>
+      `<span class="market-tier-label" data-tier="${tier.id}" style="--tier-row: ${index + 1}"><strong class="market-tier-title">${tier.name}</strong><small class="market-tier-tagline">${tier.tagline}</small></span>`
+    ).join('');
+    // Rules #market: three slots per tier, most to least expensive. An exhausted deck shows empty slots.
+    const slots=MARKET_TIERS.flatMap(tier=>{
+      const cards=state.market.map((card,index)=>({card,index,tier})).filter(slot=>marketTier(slot.card.key)===tier.id);
+      return [...cards,...Array.from({length:Math.max(0,MARKET_TIER_SLOTS-cards.length)},()=>({tier}))];
+    });
+    $('#market-row').innerHTML=replayMode?'<p class="muted">Replays record purchases in the game log, not the market row.</p>':slots.map(({card,index,tier})=>{
+      if(!card)return `<div class="game-card unavailable market-empty" data-market-tier="${tier.id}" role="note" aria-label="${tier.name} deck empty: this slot stays empty"><span class="card-type">${tier.name}</span><span class="card-name">Deck empty</span></div>`;
+      const cost=purchaseCost(me0,card.key);
+      const enabled=keeper?keeperOffers.has(card.id):humanBuy&&canAfford(me0,cost);
+      const reason=marketBlockReason(me0,cost,humanBuy);
+      const why=enabled?'':keeper?'No affordable purchase with Keepers’ Archive.':[reason.turn,reason.card].filter(Boolean).join(' ')||'You cannot buy this card now.';
+      return marketCardMarkup(card,{...tier,name:tier.name+' market'},cost,enabled,why,`data-buy-market="${index}" data-market-tier="${tier.id}" data-card-id="${card.id}"`);
+    }).join('');
+    $$('[data-buy-market]').forEach(button=>button.addEventListener('click',()=>{
+      if(keeper){chooseKeeperOffer(button.dataset.cardId);return;}
+      if(buyCard(ME,'market',Number(button.dataset.buyMarket))){render();saveGame();}
+    }));
+    $('#finish-buy-button').hidden=!humanBuy;
+    $('#hand-finish-buy-button').hidden=!humanBuy;
+    for (const id of ['turn-notice','market-notice']) { const notice=$(`#${id}`); notice.hidden=replayMode||!autoNotice; notice.textContent=replayMode?'':autoNotice; }
+    if (replayMode) { $('#decommission-area').innerHTML=''; renderUpgradeOffers(false); return; }
+    const player=state.players[ME];
+    const eligible=trashEligibleCards(player);
+    const selectedResource = $('#trash-resource')?.value;
+    // Keep the chosen payment while it can still pay; otherwise offer one that can.
+    const canPayTrash = resource => player.resources[resource]>=3;
+    const trashResource = RESOURCES.includes(selectedResource) && (canPayTrash(selectedResource) || !RESOURCES.some(canPayTrash)) ? selectedResource : RESOURCES.find(canPayTrash) || 'matter';
+    const trashOptions = RESOURCES.map(resource =>
+      `<option value="${resource}" ${resource===trashResource?'selected':''}>${RESOURCE_NAMES[resource]}</option>`
+    ).join('');
+    const trashButtons = eligible.map(card => {
+      const pile = player.inPlay.includes(card) ? 'in play' : player.hand.includes(card) ? 'in hand' : 'in discard';
+      return `<button type="button" class="trash-card-choice" data-trash="${card.id}" ${canPayTrash(trashResource) ? '' : 'disabled'}>
+        <span class="sr-only">Trash </span>${cardFace(ALL_CARDS[card.key],card,{price:null})}
+        <small>${pile}${card.starter ? ' · starter' : ''}</small>
+      </button>`;
+    }).join('');
+    $('#open-trash').hidden=!humanBuy;
+    $('#open-trash').textContent=`Trash a card${eligible.length?` (${eligible.length} eligible)`:''}`;
+    if (!humanBuy && $('#trash-dialog').open) $('#trash-dialog').close();
+    $('#decommission-area').innerHTML = humanBuy ? `
+      <div class="decommission-list">
+        <label>Pay 3 <select id="trash-resource">${trashOptions}</select></label>
+      </div>
+      ${trashButtons ? `<div class="trash-card-grid">${trashButtons}</div>` : '<p class="muted">No eligible cards in hand, discard or in play</p>'}` : '';
+    $('#trash-resource')?.addEventListener('change',renderMarket);
+    $$('[data-trash]').forEach(button=>button.addEventListener('click',()=>{if(decommission(ME,button.dataset.trash,$('#trash-resource').value)){render();saveGame();}}));
+    renderUpgradeOffers(humanBuy);
+    tierMarket();
+  }
+
+
+  // Why a market card cannot be bought now, read from the same cost, limit and purchase
+  // state the engine's buyCard checks: turn is the shared reason, card is this card's own.
+  // A gain of the same amount of every resource reads as "+1 each" on a compact card top.
+  function eachResourceGain(gain) {
+    const amounts=RESOURCES.map(resource=>gain[resource]||0);
+    return amounts[0]>0 && amounts.every(amount=>amount===amounts[0]) ? amounts[0] : 0;
+  }
+  // Market prices mark each resource you cannot pay yet: a padlock where the price is above
+  // that resource's limit (raise capacity first), a faded chip where you hold too little.
+  const LOCK_ICON = '<svg class="chip-lock" viewBox="0 0 12 14" aria-hidden="true" focusable="false"><path d="M3 6V4.5a3 3 0 0 1 6 0V6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="1" y="6" width="10" height="7.5" rx="1.6" fill="currentColor"/></svg>';
+  function maxMarketCostDots(player,cost) {
+    const present=RESOURCES.filter(resource=>cost?.[resource]);
+    if (!present.length) return resourceDots(cost);
+    const limits=resourceLimits(ME);
+    const mark=resource=>cost[resource]>limits[resource]?'locked':cost[resource]>player.resources[resource]?'short':'';
+    const label=present.map(resource=>`${cost[resource]} ${RESOURCE_NAMES[resource]}${mark(resource)==='locked'?`, above your limit of ${limits[resource]}`:''}`).join('; ');
+    const chips=present.map(resource=>`<span class="resource-chip ${resource} ${mark(resource)}" title="${cost[resource]} ${RESOURCE_NAMES[resource]}${mark(resource)==='locked'?` · your limit is ${limits[resource]}`:mark(resource)==='short'?` · you hold ${player.resources[resource]}`:''}">${resourceDot(resource)}<strong>${cost[resource]}</strong>${mark(resource)==='locked'?LOCK_ICON:''}</span>`).join('');
+    return `<span class="resource-dots" role="img" aria-label="${label}">${chips}</span>`;
+  }
+  function marketCostDots(player,cost) {
+    const present=RESOURCES.filter(resource=>cost?.[resource]);
+    if (!present.length) return resourceDots(cost);
+    const limits=resourceLimits(ME);
+    const mark=resource=>cost[resource]>limits[resource]?'locked':cost[resource]>player.resources[resource]?'short':'';
+    const marks=Object.fromEntries(present.map(resource=>[resource,{mark:mark(resource),label:mark(resource)==='locked'?`, above your limit of ${limits[resource]}`:'',
+      title:`${cost[resource]} ${RESOURCE_NAMES[resource]}${mark(resource)==='locked'?` · your limit is ${limits[resource]}`:mark(resource)==='short'?` · you hold ${player.resources[resource]}`:''}`,icon:mark(resource)==='locked'?LOCK_ICON:''}]));
+    return cornerDots(cost,'',marks);
+  }
+  function marketBlockReason(player,cost,humanBuy) {
+    const limits=resourceLimits(ME);
+    const turn=!humanBuy?'Buy during your Buy turn.':'';
+    const tooSmall=RESOURCES.filter(r=>(cost[r]||0)>limits[r]);
+    const short=RESOURCES.filter(r=>(cost[r]||0)>player.resources[r]);
+    const card=tooSmall.length?`Raise ${tooSmall.map(r=>`${RESOURCE_NAMES[r]} capacity to ${cost[r]}`).join(' and ')}.`
+      :!canAfford(player,cost)&&short.length?`Needs ${short.map(r=>`${cost[r]-player.resources[r]} more ${RESOURCE_NAMES[r]}`).join(' and ')}.`:'';
+    const brief=tooSmall.length?`Limit: ${tooSmall.map(r=>`${RESOURCE_NAMES[r]} ${cost[r]}`).join(', ')}`:card;
+    return {turn,card,note:brief.replace(/\.$/,'')};
+  }
+  // Rules #buy: original starters upgrade from hand, discard or in play during your Buy turn.
+  // Each starter's next level is offered beside the market like a card; choosing it asks
+  // which copy to upgrade and which resource pays. Level I -> II costs 2, II -> III costs 3.
+  let upgradeChoiceKey = null, upgradeChoiceLevel = 2;
+  const UPGRADE_STARTERS = ['move','construct'];
+  const upgradePile = (player,card) => player.hand.includes(card)?'in hand':player.inPlay.includes(card)?'in play':'in discard';
+  function upgradeableStarters(player,key) {
+    return [...player.hand,...player.discard,...player.inPlay].filter(card=>card.key===key&&card.starter&&starterLevel(card)<3);
+  }
+  const LEVEL_NAMES = ['','I','II','III'];
+  // Keep each group of three cards or empty slots beside its label, even when narrow
+  // drawers wrap a tier onto two lines (rules #market-tiers).
+  function tierMarket() {
+    [...($('#market-row')?.children || [])].forEach((card, place) => {
+      const row = MARKET_TIERS.findIndex(tier => tier.id === card.dataset?.marketTier);
+      if (row < 0) return;
+      const slot = place % MARKET_TIER_SLOTS;
+      card.dataset.tier = MARKET_TIERS[row].id;
+      card.style.setProperty('--tier-row', String(row + 1));
+      card.style.setProperty('--tier-span', '4');
+      card.style.setProperty('--tier-column', String(slot + 2));
+      card.style.setProperty('--tier-phone-column', String(slot % 2 + 2));
+      card.style.setProperty('--tier-phone-row', String(row * 2 + Math.floor(slot / 2) + 1));
+      card.style.setProperty('order', String(place));
+    });
+  }
+  function renderUpgradeOffers(humanBuy) {
+    const me=state.players[ME], area=$('#upgrade-market'),maxUI=globalThis.document?.body?.classList?.contains('background-stars');
+    area.hidden=replayMode;
+    if (replayMode) { area.innerHTML=''; return; }
+    area.innerHTML=UPGRADE_STARTERS.flatMap(key=>[2,3].map(level=>{
+      // Level II upgrades a level I copy for 2 of one resource; level III a level II copy for 3.
+      const def=ALL_CARDS[key], ready=upgradeableStarters(me,key).filter(card=>starterLevel(card)===level-1), price=level===2?2:3;
+      const inDeck=me.deck.filter(card=>card.key===key&&card.starter&&starterLevel(card)===level-1).length;
+      const note=[ready.length?`${ready.length} ready`:'',inDeck?`${inDeck} in deck`:''].filter(Boolean).join(' · ')||`No level ${LEVEL_NAMES[level-1]} copy`;
+      const canPay=RESOURCES.some(resource=>me.resources[resource]>=price);
+      const reason=!humanBuy?'Upgrade during your Buy turn.':!ready.length?`No level ${LEVEL_NAMES[level-1]} ${def.name} in hand, discard or in play.`:!canPay?`Needs ${price} of one resource.`:'';
+      // The printed text of the copy you get, in the card vocabulary. A card with no conversion box
+      // cannot convert, so it says nothing about conversion.
+      const copy={key,starter:true,upgraded:true,level}, extraDraw=level===3&&key!=='construct';
+      const label=`Upgrade ${esc(def.name)} to level ${LEVEL_NAMES[level]} for ${price} of one resource; does not use a purchase${reason?`. Unavailable: ${reason}`:''}`;
+      const payChips=RESOURCES.map(resource=>`<span class="pay-chip ${me.resources[resource]>=price?'can':'cannot'}" data-pay="${resource}"${maxUI?'':` title="Pay ${price} ${RESOURCE_NAMES[resource]}"`}>${resourceDot(resource)}</span>`).join('');
+      // Willem's UI: the copy you get, as its printed face with "N of any one" as its price; the pay
+      // chips beside it choose the resource (rules #card-face).
+      if (!maxUI) return `<button class="game-card upgrade-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="${label}"><span class="card-name sr-only">${def.name} ${LEVEL_NAMES[level]}</span>${cardFace(def,copy,{anyPrice:price,hidden:true})}<span class="offer-side"><span class="upgrade-price pay-options" aria-hidden="true">${payChips}</span><span class="offer-note">${note}</span></span></button>`;
+      const effect=iconText(`${upgradedOrderText(copy)}${extraDraw?' Draws one card when used as an order.':''}`);
+      return `<button class="game-card upgrade-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="${label}"><span class="card-name">${def.name} ${LEVEL_NAMES[level]}</span>${cardIllustration(def)}<span class="card-effect">${effect}</span><span class="card-footer"><small>Upgrade</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${price}</strong>${payChips}</span><span class="sr-only">${price} of one resource</span></span><span class="card-limit-note">${note}</span></button>`;
+    })).join('')+capacityOffer(humanBuy)+trashPile(humanBuy);
+    $$('[data-upgrade-offer]').forEach(button=>button.addEventListener('click',event=>openUpgradeChoice(button.dataset.upgradeOffer,event.target.closest?.('.pay-chip.can')?.dataset.pay,Number(button.dataset.upgradeLevel))));
+    $$('[data-capacity-offer]').forEach(button=>button.addEventListener('click',()=>{if(buyCard(ME,'capacity','capacityModule')){render();saveGame();}}));
+    $('[data-trash-pile]')?.addEventListener('click',()=>$('#open-trash')?.click());
+    $$('#upgrade-market > .face-offer').forEach(button=>['pointerenter','focusin'].forEach(type=>button.addEventListener(type,()=>placeRaisedOffer(button))));
+    if ($('#upgrade-dialog').open) renderUpgradeChoice();
+  }
+  // A raised upgrade face grows leftward from its right edge (card-face.css), clear of its pay chips.
+  // Upright it centres on its slot, moved only as far as it must be to stay on screen. The Buy view
+  // may be scaled, so the sizes are the face's own and the screen's are divided by its scale.
+  function placeRaisedOffer(button) {
+    const face=button.querySelector('.card-face');
+    if (!face?.getBoundingClientRect||!face.offsetHeight||!globalThis.innerHeight) return;
+    const box=face.getBoundingClientRect(), scale=box.height/face.offsetHeight||1, margin=8;
+    const raise=parseFloat(getComputedStyle(face).getPropertyValue('--face-raise'))||250;
+    const wide=Math.max(Math.min(face.offsetWidth,face.offsetHeight*63/88),raise), tall=wide*88/63;
+    const onScreen=top=>Math.min(Math.max(top,(margin-box.top)/scale),(innerHeight-margin-box.top)/scale-tall);
+    let top=onScreen((face.offsetHeight-tall)/2), shift=0;
+    // A slot at the window's left edge has no room leftward: the face moves right, over its own chips,
+    // so it rises clear of its slot instead (above it, or below where there is no room above).
+    const spare=box.right-wide*scale-margin;
+    if (spare<0) {
+      const slot=button.getBoundingClientRect();
+      shift=-spare/scale;
+      top=slot.top-6-tall*scale>=margin?(slot.top-6-box.top)/scale-tall:onScreen((slot.bottom+6-box.top)/scale);
+    }
+    button.style.setProperty('--raise-dx',`${Math.round(shift)}px`);
+    button.style.setProperty('--raise-dy',`${Math.round(top)}px`);
+  }
+  // The Trash pile lies with the upgrades: during your Buy turn it opens the trash choice. In
+  // Willem's UI it is a place on the table, not a card: a dashed outline filling its slot beside the
+  // faces, with its price in the faces' form (3 of any one, per card).
+  function trashPile(humanBuy) {
+    const label=($('#open-trash')?.textContent||'Trash a card').replace('Trash a card','').trim();
+    if (!globalThis.document?.body?.classList?.contains('background-stars')) return `<button class="game-card upgrade-offer trash-pile pile-place ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${label?` ${label}`:''}${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="po-face"><span class="po-name">Trash pile</span><span class="po-text">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span><span class="po-foot" aria-hidden="true">${faceAnyPrice(3,'per card')}</span></span></button>`;
+    return `<button class="game-card upgrade-offer trash-pile ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="card-name">Trash pile</span><span class="card-effect">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span></button>`;
+  }
+  // Rules #capacity-module: the shared Capacity Module pile lies with the starter upgrades,
+  // showing the fixed price (1 of each resource). Choosing it buys one.
+  function capacityOffer(humanBuy) {
+    const me=state.players[ME],def=SUPPLY_CARDS.capacityModule,left=state.capacitySupply||0,cost=storageUpgradeCost(ME),stored=(me.storage||[]).length;
+    const reason=!humanBuy?'Buy during your Buy turn.':!left?'The capacity pile is empty.':capacityPoints(ME,1)===0?`All resource capacities are at ${MAX_RESOURCE_LIMIT}.`:!canAfford(me,cost)?`Needs ${cost.matter} of each resource.`:'';
+    // Willem's UI: the module's printed face, its price marked where you hold too little; how many
+    // are left and stored beside it.
+    if (!globalThis.document?.body?.classList?.contains('background-stars')) {
+      const priceMarks=Object.fromEntries(RESOURCES.filter(resource=>cost[resource]).map(resource=>[resource,{mark:me.resources[resource]<cost[resource]?'short':'',title:`${cost[resource]} ${RESOURCE_NAMES[resource]}${me.resources[resource]<cost[resource]?` · you hold ${me.resources[resource]}`:''}`}]));
+      return `<button class="game-card upgrade-offer capacity-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-name sr-only">${def.name}</span>${cardFace(def,{},{price:cost,priceMarks,hidden:true})}<span class="offer-side"><span class="offer-note">${left} left · ${stored} stored</span></span></button>`;
+    }
+    return `<button class="game-card upgrade-offer capacity-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-type">${left} left</span><span class="card-name">${def.name}</span><span class="card-effect">${iconText('Play in Operations: split 4 points among your resource limits, then store this card.')}</span><span class="card-footer"><small>${stored} stored</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${cost.matter}</strong>${RESOURCES.map(resource => `<span class="pay-chip ${me.resources[resource]>=cost[resource]?'can':'cannot'}">${resourceDot(resource)}</span>`).join('')}</span><span class="sr-only">${cost.matter} of each resource</span></span></button>`;
+  }
+  function openUpgradeChoice(key, pay, level = 2) {
+    if (!tutorialAllows(ME, 'upgrade', { kind: key }) || (TUTORIAL && level !== 2)) return;
+    upgradeChoiceKey=key;upgradeChoiceLevel=level;
+    const me=state.players[ME], select=$('#upgrade-resource');
+    $('#upgrade-pile').value='';
+    const price=Math.min(3,...upgradeableStarters(me,key).filter(c=>starterLevel(c)===upgradeChoiceLevel-1).map(upgradePrice));
+    if (RESOURCES.includes(pay) && me.resources[pay]>=price) select.value=pay;
+    if (!RESOURCES.includes(select.value) || me.resources[select.value]<price) select.value=RESOURCES.find(resource=>me.resources[resource]>=price) || 'matter';
+    renderUpgradeChoice();
+    if (!$('#upgrade-dialog').open) $('#upgrade-dialog').showModal();
+  }
+  function renderUpgradeChoice() {
+    const key=upgradeChoiceKey, me=state.players[ME];
+    if (!key) return;
+    const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME;
+    const resource=$('#upgrade-resource').value, name=ALL_CARDS[key].name;
+    const cards=upgradeableStarters(me,key).filter(c=>starterLevel(c)===upgradeChoiceLevel-1);
+    const turnReason=!humanBuy?'Upgrade during your Buy turn.':'';
+    $('#upgrade-dialog-title').textContent=`Upgrade ${name} to ${LEVEL_NAMES[upgradeChoiceLevel]}`;
+    $('#upgrade-dialog-status').textContent=turnReason || `Level ${LEVEL_NAMES[upgradeChoiceLevel-1]} → ${LEVEL_NAMES[upgradeChoiceLevel]} costs ${upgradeChoiceLevel} ${RESOURCE_NAMES[resource]}. Purchases are not affected.`;
+    // Only pile placement can distinguish copies of the same starter and level.
+    const piles = new Map();
+    for (const card of cards) {
+      const pile = upgradePile(me,card);
+      if (!piles.has(pile)) piles.set(pile,card);
+    }
+    const pileSelect = $('#upgrade-pile'), selected = pileSelect.value;
+    const pile = piles.has(selected) ? selected : piles.keys().next().value;
+    pileSelect.innerHTML = [...piles.keys()].map(option=>`<option value="${option}" ${option===pile?'selected':''}>${option}</option>`).join('');
+    const maxUI = document.body.classList.contains('background-stars');
+    $('#upgrade-pile-label').hidden = maxUI || piles.size < 2;
+    const choices = maxUI ? cards : [piles.get(pile)].filter(Boolean);
+    $('#upgrade-options').innerHTML=choices.length ? choices.map(card=>{
+      const level=starterLevel(card), price=upgradePrice(card), short=me.resources[resource]<price;
+      const label=maxUI ? `${name} ${LEVEL_NAMES[level]} → ${LEVEL_NAMES[level+1]} · ${price} ${RESOURCE_NAMES[resource]}` : `Upgrade ${name}`;
+      const location=maxUI || piles.size===1 ? ` <small>${upgradePile(me,card)}</small>` : '';
+      return `<button class="button${maxUI?'':' button-primary'}" type="button" data-upgrade-card="${card.id}" ${turnReason||short?'disabled':''} ${short&&!turnReason?`title="Needs ${price} ${RESOURCE_NAMES[resource]}"`:''}>${label}${location}</button>`;
+    }).join('') : `<p class="muted">No upgradeable ${name} is in your hand, discard or in play.</p>`;
+    $$('[data-upgrade-card]').forEach(button=>button.addEventListener('click',()=>{
+      if (upgradeStarter(ME,button.dataset.upgradeCard,$('#upgrade-resource').value)) { $('#upgrade-dialog').close(); render(); saveGame(); }
+    }));
+  }
+  // Every battle starts with the basic tactics and any military cards the faction bought.
+  function battleSideOf(playerId) {
+    const battle = state.pendingCombat;
+    if (!battle) return null;
+    return battle.attackerId === playerId ? 'attacker' : battle.defenderId === playerId ? 'defender' : null;
+  }
+  function renderMilitaryPile() {
+    const button = $('#military-button');
+    if (!button) return;
+    const player = state.players[viewSeat];
+    const side = battleSideOf(viewSeat), left = side ? state.pendingCombat.hands?.[side] : null;
+    const counts = { ...BASIC_TACTIC_HAND };
+    for (const card of player.military || []) counts[card.key] = (counts[card.key] || 0) + 1;
+    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const unused = left ? Object.values(left).reduce((sum, count) => sum + count, 0) : total;
+    $('#military-count').textContent = unused;
+    renderPile('military', unused, null);
+    button.classList.toggle('in-battle', !!left);
+    const who = replayMode ? `${player.name}’s` : 'Your';
+    button.setAttribute('aria-label', `${who} military deck: ${total} tactics${left ? `, ${unused} unused in this battle` : ''}. Inspect`);
+    $('#military-dialog-count').textContent = total;
+    $('#military-dialog-help').textContent = `${left ? `In this battle: ${unused} of ${total} tactics left. ` : ''}The four starting tactics and any bought military cards. Each can be used once per battle and returns for the next one.`;
+    $('#military-row').innerHTML = Object.entries(counts).map(([key, count]) => {
+      const used = left ? Math.max(0, count - (left[key] || 0)) : 0;
+      const basic = BASIC_TACTICS[key];
+      const face = basic ? `<article class="game-card face-card">${cardFace(basic, {}, { price: null })}</article>` : cardMarkup({ key }, 'military');
+      return `<div class="deck-card-group${used === count ? ' spent' : ''}"><strong class="deck-card-count">${count}×</strong>${face}${used ? `<small class="military-used">${used} used this battle</small>` : ''}</div>`;
+    }).join('');
+  }
+
+  function renderTrade() {
+    ['give','get'].forEach((side,index)=>{
+      const select=$(`#trade-${side}-type`);
+      if (!select.options.length) {
+        select.innerHTML=RESOURCES.map(r=>`<option value="${r}">${RESOURCE_NAMES[r]}</option>`).join('');
+        select.value=RESOURCES[index];
+      }
+    });
+    $('#trade-form').hidden=replayMode;
+    $('#trade-form').querySelector('button').disabled=!(!replayMode&&state.phase==='operations'&&state.activePlayer===ME&&['prep','action'].includes(state.turnStage)&&!state.players[ME].tradeUsed);
+    const offers=state.tradeOffers.filter(o=>o.round===state.round || o.status==='open');
+    $('#trade-offers').innerHTML=offers.length?[...offers].reverse().map(o=>{
+      const canRespond=!replayMode&&tradeResponseAllowed(ME,o), reason=canRespond&&tradeBlockReason(ME,o);
+      const status=o.status==='accepted'?`Accepted by ${esc(state.players[o.acceptedBy].name)}`:o.status==='open'?'Open to all factions':o.status[0].toUpperCase()+o.status.slice(1);
+      return `<article class="trade-offer"><div class="trade-offer-heading"><strong>${esc(state.players[o.from].name)}</strong><span class="offer-status">${status}</span></div>
+        <div class="trade-terms"><span>Offers ${resourceDots({[o.giveType]:o.giveAmount})}</span><span aria-hidden="true">→</span><span>Asks for ${resourceDots({[o.getType]:o.getAmount})}</span></div>
+        <p>${o.responses.map((r,id)=>id===o.from?'':`${esc(state.players[id].name)}: ${r==='pending'&&o.status!=='open'?'no response':r}`).filter(Boolean).join(' · ')}</p>
+        ${canRespond?`<div class="trade-offer-actions"><button class="button button-primary" data-trade-accept="${o.id}" ${reason?'disabled':''}>Accept offer</button><button class="button button-ghost" data-trade-reject="${o.id}">Reject offer</button></div>${reason?`<p>${reason}</p>`:''}`:''}
+        ${!replayMode&&o.from===ME&&o.status==='open'?`<button class="button button-ghost" data-trade-cancel="${o.id}" ${state.activePlayer!==ME?'disabled':''}>Withdraw offer</button>`:''}</article>`;
+    }).join(''):'<p class="muted">No offers this round. Publish one to open negotiations.</p>';
+    for (const response of ['accept','reject','cancel']) $$(`[data-trade-${response}]`).forEach(button=>button.addEventListener('click',()=>{
+      const id=Number(button.getAttribute(`data-trade-${response}`));
+      if (response==='cancel') cancelTrade(ME,id); else respondTrade(ME,id,response);
+    }));
+    const pending=state.tradeOffers.filter(o=>o.status==='open'&&(replayMode||o.from!==ME&&o.responses[ME]==='pending')).length;
+    $('#open-trade').textContent=pending?`Trade (${pending} open)`:'Trade';
+    $('#trade-ledger').innerHTML=state.players.filter(player=>player.id!==viewSeat).map(player=>`<div><span>${esc(player.name)}</span><strong>${state.players[viewSeat].tradesWith[player.id]} completed</strong></div>`).join('');
+  }
+
+  // Board edges: the round's phases and the primary action.
+  // Rules #round: the next hand is drawn at cleanup, so there is no separate Draw step.
+  const PLAYER_PHASES = ['operations', 'buy'];
+  const ROUND_PHASES = ['production', ...PLAYER_PHASES, 'cleanup'];
+  function renderBoardEdges() {
+    $('#stepper-round').textContent = `Round ${state.round}`;
+    const steps = $('#phase-stepper-steps');
+    const maxUI = document.body?.classList?.contains('background-stars');
+    const phases = maxUI ? ROUND_PHASES : PLAYER_PHASES;
+    const current = phases.indexOf(state.phase);
+    steps.style?.setProperty('--round-step', String(Math.max(0, current)));
+    steps.innerHTML = phases.map((phase, index) => `<li${index === current ? ' class="current" aria-current="step"' : ''}>${phaseLabel(phase)}</li>`).join('');
+  }
+  function renderBoardPrimary() {
+    const primary = $('#board-primary');
+    const pass = !$('#pass-button').hidden, finish = !$('#hand-finish-buy-button').hidden, end = !$('#end-turn-button').hidden;
+    primary.hidden = replayMode || !(pass || finish);
+    // Word groups that never break inside, so a narrow layout can stack them (phone.css).
+    primary.innerHTML = end ? '<span class="word">End</span> <span class="word">turn</span>' : pass ? '<span class="word">End round &amp;</span> <span class="word">buy</span>' : '<span class="word">Finish</span> <span class="word">Buy</span>';
+    primary.className = `button board-primary ${pass ? 'button-danger' : 'button-primary'}`;
+    primary.dataset.target = end ? 'end-turn-button' : pass ? 'pass-button' : 'hand-finish-buy-button';
+  }
+
+  let sunTurn = null;
+  function renderHeader() {
+    $('#round-value').textContent=state.round;
+    $('#phase-value').textContent=phaseLabel(state.phase);
+    $('#active-value').textContent=state.winner!==null?'Game over':state.players[state.activePlayer].name;
+    renderBoardEdges();
+    if (replayMode) { renderReplayDecision(); return; }
+    const humanTurn=state.activePlayer===ME&&state.winner===null;
+    // On your turn your hand glows and gently pulses instead of a 'Your turn' banner; the turn title
+    // stays for screen readers.
+    document.body?.classList?.toggle('my-turn', humanTurn && !replayMode);
+    // The serial distinguishes consecutive Operations turns for the same seat.
+    const turn = humanTurn && !network?.initial?.watching && (state.phase === 'operations' || state.phase === 'buy')
+      ? `${state.round}:${state.phase}:${state.operationsTurn?.serial ?? ''}` : null;
+    if (turn !== sunTurn) {
+      sunTurn = turn;
+      document.body?.classList?.toggle('turn-sun-pulse', turn !== null);
+    }
+    const otherHuman=state.players[state.activePlayer]?.controller==='human';
+    $('#turn-dot').style.background=state.players[state.activePlayer]?.color||'var(--cyan)';
+    $('#turn-title').textContent=state.winner!==null?`${state.players[state.winner].name} won`:humanTurn?'Your turn':`${state.players[state.activePlayer].name} is acting`;
+    let instruction='';
+    if(state.phase==='operations')instruction=humanTurn?(state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':state.turnStage==='prep'?operationsUsed(ME)?'Keep playing non-movement actions, or End turn to keep movement for next turn.':'Take any number of non-movement actions, or one movement alone.':'Take any number of non-movement actions, or one movement alone.'):otherHuman?`${state.players[state.activePlayer].name} is choosing an order…`:'Computer rival is evaluating the board…';
+    else if(state.phase==='buy')instruction=humanTurn?'Buy now, upgrade or trash cards, then finish to let remaining factions continue.':otherHuman?`${state.players[state.activePlayer].name} is shopping the market…`:'Computer rival is shopping the market…';
+    else instruction='Resolving automatic bookkeeping…';
+    $('#report-button').hidden=!state.lastCombat || !!state.pendingCombat;
+    $('#turn-instruction').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: build one more thing at full cost, or finish after one.`:state.pendingCombat?'Battle pending: finish escape and secret tactic choices.':state.pendingConsortium?'Choose your Trade Consortium gain or exchanges.':state.pendingColonyBuild?.playerId===ME?'Colonize II: choose an adjacent building at full cost, or finish without building.':instruction;
+    $('#pass-button').hidden=!!state.pendingCombat || !(state.phase==='operations'&&humanTurn&&(state.turnStage==='prep'||state.turnStage==='action'));
+    $('#end-turn-button').hidden=!canEndOperationsTurn(ME)||!humanTurn;
+    $('#pass-rest-button').hidden=$('#end-turn-button').hidden;
+    const undoButton=$('#undo-turn-button');
+    undoButton.disabled=!!state.pendingConstruct || !!state.pendingCombatReport || !!state.pendingCombat || !turnHistory.undo;
+    undoButton.title=turnHistory.undo?`Restore the start of your ${turnHistory.undo.label}`:'Available after you complete a turn';
+    if (network) {
+      // Shared tables: the table service decides how far back this turn can go.
+      undoButton.disabled=!serverUndo.available || network.busy();
+      undoButton.title=serverUndo.available
+        ? (serverUndo.stop ? `Take back your choices since ${serverUndo.stop} (Undo cannot go back past that).` : 'Restore your latest turn and any later bot turns, until another human acts.')
+        : serverUndo.reason || 'Available until another human acts.';
+    }
+  }
+
+  // Names a recorded decision with the same labels as the live table's buttons.
+  // `before` is the replay observer state the decision was made from.
+  function describeDecision(seat, action, before, names) {
+    const place = coord => `${before.planets[coord]?.name || 'Empty space'} (${coord})`;
+    const amount = (n, type) => `${n} ${RESOURCE_NAMES[type]}`;
+    const gains = gain => RESOURCES.filter(type => gain?.[type]).map(type => amount(gain[type],type)).join(', ');
+    const held = before.players[seat]?.hand?.find(card => card.id === action.card);
+    const cardName = (fallback) => held ? `${ALL_CARDS[held.key].name}${held.upgraded ? ' II' : ''}` : ALL_CARDS[action.key]?.name || fallback;
+    const order = `Use order · ${cardName('Order')}`;
+    const offer = before.tradeOffers?.find(o => o.id === action.offer);
+    switch (action.type) {
+      case 'combat_tactic': return {text:`Commit ${MILITARY_CARDS[action.tactic].name}`,coords:[before.pendingCombat?.coord].filter(Boolean)};
+      case 'combat_stay': return {text:'Keep Archaeologists in battle'};
+      case 'combat_escape': return {text:`Pay ${action.amount} Energy: escape with ${action.amount} Archaeologists to ${place(action.destination)}`,coords:[action.destination]};
+      case 'pass': return { text: 'End round & buy' };
+      case 'consortium_gain': return { text: `Trade Consortium · Gain ${amount(1,action.resource)}` };
+      case 'consortium_exchange': return { text: `Trade Consortium · ${amount(2,action.giveType)} → ${amount(1,action.getType)}` };
+      case 'finish_consortium': return { text: 'Finish Trade Consortium after one exchange' };
+      case 'cancel_consortium': return { text: 'Cancel Trade Consortium without using the card' };
+      case 'bank_trade': return { text: `Bank exchange · ${amount((before.players[seat]?.bankExchangeResources||[]).includes(action.giveType)?2:4,action.giveType)} → ${amount(1,action.getType)}` };
+      case 'increase_storage': return { text: `Buy 4 capacity points · ${RESOURCES.filter(r=>action.allocation?.[r]).map(r=>`+${action.allocation[r]} ${RESOURCE_NAMES[r]}`).join(', ')}` };
+      case 'discard_resources': return { text: `Discard ${amount(action.amount,action.resource)} to free storage` };
+      case 'resource': return { text: `Convert to resources · ${cardName('Card')} → ${gains(action.gain)}` };
+      case 'move': return { text: `${order} · ${action.units ? moveOrderLabel(action.units) : action.moveGroup === 'explorer' ? 'Move Archaeologists' : 'Move Settlers & Fleets'} from ${place(action.source)} to ${place(action.destination)}`, coords: [action.source, action.destination], source: action.source };
+      case 'build': {
+        const planet = before.planets[action.coord];
+        const label = STRUCTURES[action.kind] ? `Build ${STRUCTURES[action.kind].name}`
+          : action.kind === 'explorer' ? 'Recruit Archaeologist' : `Commission ${SHIP_STATS[action.kind]?.name || action.kind}`;
+        const discount = action.discountResource === 'free' ? ' · No resource cost' : action.discountResource === 'each' ? ' · −1 of each resource' : '';
+        return { text: `${order} · ${label} at ${place(action.coord)}${discount}`, coords: [action.coord] };
+      }
+      case 'colonize': {
+        const planet = before.planets[action.coord];
+        const capture = planet?.owner !== null && planet?.owner !== undefined && planet.owner !== seat;
+        return { text: `${order} · ${capture ? 'Capture planet' : 'Found Colony'} at ${place(action.coord)}`, coords: [action.coord] };
+      }
+      case 'colony_build': return { text: `Colonize II · Build ${STRUCTURES[action.kind]?.name || action.kind} at ${place(action.coord)} at full cost`, coords: [action.coord] };
+      case 'construct_draw': return {text:'Construct III · Draw 1 without building'};
+      case 'order_draw': return {text:'Seed Ark · Draw 2 instead of colonizing'};
+      case 'finish_construct': return {text:`Finish ${before.pendingConstruct?.cardName||'Construct II'} after one build`};
+      case 'second_build': return {text:`${before.pendingConstruct?.cardName||'Construct II'} second build · ${STRUCTURES[action.kind]?.name||SHIP_STATS[action.kind]?.name} at ${place(action.coord)}`,coords:[action.coord]};
+      case 'finish_colony_build': return { text: 'Colonize II · Finish without building' };
+      case 'probe': return { text: `${order} · Probe ${place(action.coord)} for a private relic location`, coords:[action.coord] };
+      case 'excavate': return { text: `${order} · Excavate at ${place(action.coord)} · Choose ${ALL_CARDS[before.relicRow?.find(card=>card.id===action.relic)?.key]?.name || 'alien relic'}`, coords:[action.coord] };
+      case 'special': return { text: `${order}${action.resource?' · 2:1 '+RESOURCE_NAMES[action.resource]+' until Buy ends':''}${action.allocation?' · '+RESOURCES.filter(r=>action.allocation[r]).map(r=>`+${action.allocation[r]} ${RESOURCE_NAMES[r]} capacity`).join(', '):''}${action.trash?' · Trash '+(action.trash.map(id=>ALL_CARDS[before.players[seat]?.discard?.find(c=>c.id===id)?.key]?.name||'a starter').join(' and ')||'nothing'):''}` };
+      case 'trade_offer': return { text: `Publish open offer · Offers ${amount(action.giveAmount,action.giveType)} → Asks for ${amount(action.getAmount,action.getType)}` };
+      case 'trade_accept': return { text: `Accept offer${offer ? ` from ${names[offer.from]}` : ''}` };
+      case 'trade_reject': return { text: `Reject offer${offer ? ` from ${names[offer.from]}` : ''}` };
+      case 'trade_cancel': return { text: 'Withdraw offer' };
+      case 'buy': return { text: `Buy ${ALL_CARDS[action.key]?.name || 'a card'}${action.source === 'market' ? ' from the market' : ''}` };
+      case 'end_turn': return { text: 'End Operations turn; stay in the round' };
+      case 'finish_buy': return { text: 'Finish Buy' };
+      case 'upgrade': return { text: `Upgrade starter · ${cardName('a starter card')} → II · ${amount(2,action.resource)}` };
+      case 'buy_effect': return { text: `Use in Buy · ${cardName('Card')}` };
+      case 'decommission': { const p = before.players[seat], trashed = [...(p?.hand||[]), ...(p?.discard||[]), ...(p?.inPlay||[])].find(card => card.id === action.card); return { text: `Trash ${trashed ? `${ALL_CARDS[trashed.key].name}${trashed.upgraded ? ' II' : ''}` : 'a card'} · ${amount(3,action.resource)}` }; }
+      case 'discard_overflow': return { text: `Discard excess resources · ${amount(action.amount,action.resource)}` };
+
+      default: return { text: String(action.type || 'Decision') };
+    }
+  }
+
+  // Fills the live state shape from a recorded observer state. Fields replays do not
+  // record (market, deck order, military decks) stay empty and their panels say so.
+  function replayState(view, extra) {
+    const pending = extra.pendingColonyBuild || null;
+    const decision = extra.decision || null;
+    state = {
+      operationsTurn:view.operationsTurn||null,turnClock:view.turnClock||null, round: view.round, phase: view.phase, activePlayer: view.active ?? 0, winner: view.winner ?? null, firstPlayer: 0, victoryTarget: view.victoryTarget,
+      players: view.players.map((p, id) => ({ ...p, id, inPlay:p.inPlay || [], military:p.military || [], name: extra.names[id], color: PLAYER_COLORS[id], cardsPurchased: extra.cardsPurchased[id], tradesWith: extra.tradesWith[id] })),
+      planets: view.planets, clusters: view.clusters, fleets: view.fleets, relicRow: view.relicRow || [], relicDeck: [], relicDeckCount: view.relicDeckCount || 0, pendingConsortium: view.pendingConsortium || null,
+      pendingCombat: view.pendingCombat || null, log: view.log || [], lastCombat: view.lastCombat || null, tradeOffers: view.tradeOffers || [], market: [],
+      selected: extra.selected || null, actionMode: null, actionOptions: {}, turnStage: 'waiting', pendingColonyBuild: pending, pendingConstruct: view.pendingConstruct || extra.pendingConstruct || null,
+      moveSource: decision?.source || null, reachable: [], replayDecision: decision, replayElo: extra.elo || null
+    };
+    if (pending) state.reachable = adjacentKeys(pending.colony).filter(key => canBuildStructureAt(pending.playerId,key));
+    else if (decision?.coords) state.reachable = decision.coords.filter(key => key !== decision.source);
+    return state;
+  }
+
+  function renderReplayDecision() {
+    const decision = state.replayDecision;
+    const seat = decision ? decision.seat : state.activePlayer;
+    $('#turn-dot').style.background = state.players[seat]?.color || 'var(--cyan)';
+    $('#turn-title').textContent = state.winner !== null ? `${state.players[state.winner].name} won` : decision ? state.players[decision.seat].name : 'Opening position';
+    const pending = state.pendingColonyBuild ? ` Colonize II: ${state.players[state.pendingColonyBuild.playerId].name} may build once beside its new Colony at full cost.` : '';
+    $('#turn-instruction').textContent = `${decision ? decision.text : 'Before the first decision.'}${pending}`;
+    $('#pass-button').hidden = true;
+    const report = $('#report-button');
+    report.hidden = !(state.winner !== null || decision?.combat);
+    report.textContent = state.winner !== null ? 'Final standings' : 'Combat report';
+  }
+
+  function showReplayReport() {
+    if (state.winner === null) {
+      const combat = state.lastCombat;
+      if (combat) showMessage('COMBAT REPORT', nameForCoord(combat.coord), [...combat.summary,combat.outcome].join(' '));
+      return;
+    }
+    const standings = state.players.map((player,id) => ({ player, id, prestige: calculatePrestige(id), colonies: colonyPlanets(id).length, resources: totalResources(player) }))
+      .sort((a,b) => b.prestige-a.prestige || b.colonies-a.colonies || b.resources-a.resources);
+    showMessage('GAME COMPLETE', victoryTitle(), standings.map(({player,id,prestige,colonies,resources},rank) => {
+      const elo = state.replayElo?.[id];
+      return `${rank+1}. ${player.name}: ${prestige} Prestige · ${colonies} Colonies · ${resources} stored resources${elo ? ` · Elo ${Math.round(elo.before)} → ${Math.round(elo.after)}` : ''}`;
+    }).join('\n'));
+  }
+
+  function storageAllocationValues() {
+    return Object.fromEntries(RESOURCES.map(r=>{const value=$(`#storage-points-${r}`).value;return [r,value===''?NaN:Number(value)];}));
+  }
+  // Use the existing start/shift/confirm commands, including at shared tables.
+  // This is a different way to choose the same legal redistribution, not a new action.
+  function reservoirCommands(limits) {
+    const pending=state.pendingRelic,p=state.players[ME],base=resourceLimits(ME);
+    if(!RESOURCES.every(r=>Number.isSafeInteger(limits[r])&&limits[r]>=Math.max(STARTING_LIMIT,p.resources[r])&&limits[r]<=MAX_RESOURCE_LIMIT)
+      ||RESOURCES.reduce((n,r)=>n+limits[r]-base[r],0)!==0)return null;
+    const actions=network?(serverHints.relics||[]):pending?relicDraftActions(ME):relicOperations(ME);
+    const commands=[];
+    if(pending) {
+      if(pending.playerId!==ME||pending.card!==storageAllocationDraft?.cardId||!actions.some(a=>a.type==='relic_confirm'))return null;
+    } else {
+      const start=actions.find(a=>a.ability==='reservoir'&&a.card===storageAllocationDraft?.cardId);
+      if(!start)return null;
+      commands.push(start);
+    }
+    const current=pending?.limits||base,remaining=Object.fromEntries(RESOURCES.map(r=>[r,limits[r]-current[r]]));
+    for(const giveType of RESOURCES)for(const getType of RESOURCES) {
+      if(remaining[giveType]>=0||remaining[getType]<=0)continue;
+      const amount=Math.min(-remaining[giveType],remaining[getType]);
+      commands.push({type:'relic_shift',giveType,getType,amount});
+      remaining[giveType]+=amount;remaining[getType]-=amount;
+    }
+    commands.push({type:'relic_confirm'});
+    return commands;
+  }
+  function commitReservoirAllocation(commands) {
+    reservoirCommitting=true;
+    try {
+      for(const command of commands)if(!applyRelicAction(ME,command))return false;
+      return true;
+    } finally {reservoirCommitting=false;render();}
+  }
+  function updateStorageAllocation() {
+    if (!storageAllocationDraft) return;
+    const allocation=storageAllocationValues();
+    const total=RESOURCES.reduce((n,r)=>n+allocation[r],0);
+    if(storageAllocationDraft.redistribute) {
+      const base=storageAllocationDraft.base,limits=Object.fromEntries(RESOURCES.map(r=>[r,base[r]+allocation[r]]));
+      RESOURCES.forEach(r=>{$(`#storage-limit-${r}`).textContent=`Current ${base[r]} → ${Number.isSafeInteger(limits[r])?limits[r]:'—'}`;});
+      const sameBase=RESOURCES.every(r=>base[r]===resourceLimits(ME)[r]);
+      const valid=sameBase&&!!reservoirCommands(limits);
+      $('#storage-allocation-status').textContent=!Number.isSafeInteger(total)?'Enter whole-number changes.':`Net change: ${total>0?'+':''}${total}${valid?' · Balanced':total!==0?' · Must be 0':' · Keep every limit at least 4 and high enough for your resources.'}`;
+      $('#storage-allocation-confirm').disabled=!valid;
+      return;
+    }
+    RESOURCES.forEach(r=>{$(`#storage-limit-${r}`).textContent=`Current ${resourceLimits(ME)[r]} → ${resourceLimits(ME)[r]+(Number.isInteger(allocation[r])&&allocation[r]>=0?allocation[r]:0)}`;});
+    $('#storage-allocation-status').textContent=`${Number.isFinite(total)?total:0} of ${storageAllocationDraft.points} points assigned`;
+    const data = storageAllocationDraft.tutorialData;
+    $('#storage-allocation-confirm').disabled = !validCapacityAllocation(ME, allocation, storageAllocationDraft.points)
+      || (data != null && allocation.data !== data);
+  }
+
+  function openStorageAllocation(cardId = null) {
+    if (headless || replayMode) return false;
+    const card=cardId?state.players[ME].hand.find(c=>c.id===cardId):null;
+    // Rules #storage-allocation: a played Capacity Module or Cradle of Lost Suns chooses a split.
+    const definition=card&&ALL_CARDS[card.key],cradle=definition?.tag==='alienCradle';
+    const redistribute=definition?.relicAbility==='reservoir';
+    if(!canManageResources(ME)&&!(redistribute&&state.pendingRelic?.playerId===ME&&state.pendingRelic.card===cardId))return false;
+    if (state.phase!=='operations'||!card||!(cradle||definition.effect?.allocate||redistribute)) return false;
+    if(redistribute) {
+      const base=clone(resourceLimits(ME)),p=state.players[ME],total=RESOURCES.reduce((n,r)=>n+base[r],0);
+      storageAllocationDraft={cardId,redistribute:true,base};
+      $('#storage-allocation-title').textContent='Redistribute capacity';
+      $('#storage-allocation-help').textContent='Move capacity between resources. Positive and negative changes must add to zero. Keep each limit at least 4 and high enough for the resources you hold.';
+      $('#storage-allocation-cost').textContent=`Prismatic Reservoir · ${total} total capacity · uses your Operations action.`;
+      $('#storage-allocation-confirm').textContent='Play Prismatic Reservoir';
+      $('#storage-allocation-options').innerHTML=RESOURCES.map(r=>{
+        const min=Math.max(STARTING_LIMIT,p.resources[r])-base[r],max=Math.min(MAX_RESOURCE_LIMIT,total-RESOURCES.filter(other=>other!==r).reduce((n,other)=>n+Math.max(STARTING_LIMIT,p.resources[other]),0))-base[r];
+        const value=(state.pendingRelic?.limits[r]??base[r])-base[r];
+        return `<label class="storage-allocation-option" for="storage-points-${r}">${resourceDot(r)}<span>${RESOURCE_NAMES[r]}<small id="storage-limit-${r}"></small></span><input id="storage-points-${r}" aria-label="${RESOURCE_NAMES[r]} capacity change" aria-describedby="storage-limit-${r}" type="number" min="${min}" max="${max}" step="1" value="${value}" required></label>`;
+      }).join('');
+      RESOURCES.forEach(r=>{const input=$(`#storage-points-${r}`);input.value=String((state.pendingRelic?.limits[r]??base[r])-base[r]);input.addEventListener('input',updateStorageAllocation);});
+      updateStorageAllocation();$('#storage-allocation-dialog').showModal();return true;
+    }
+    storageAllocationDraft={cardId,points:capacityPoints(ME,cradle?RELIC_STORAGE_POINTS:definition.effect.allocate)};
+    if (TUTORIAL && card.key === 'capacityModule') storageAllocationDraft.tutorialData = Math.min(4, MAX_RESOURCE_LIMIT - resourceLimits(ME).data);
+    $('#storage-allocation-title').textContent='Allocate capacity';
+    $('#storage-allocation-help').textContent=`Assign all ${storageAllocationDraft.points} points. Each point raises one chosen resource limit by 1. You may put several points into the same resource.`;
+    $('#storage-allocation-cost').innerHTML=cradle?'Cradle of Lost Suns · no resource payment. Gain 2 Life and draw one card after confirming.':'Capacity Module · uses your Operations action. After confirming, the card goes to your Storage pile.';
+    $('#storage-allocation-confirm').textContent=cradle?'Play relic and add capacity':'Play Capacity Module';
+    $('#storage-allocation-options').innerHTML=RESOURCES.map(r=>`<label class="storage-allocation-option" for="storage-points-${r}">${resourceDot(r)}<span>${RESOURCE_NAMES[r]}<small id="storage-limit-${r}"></small></span><input id="storage-points-${r}" aria-label="${RESOURCE_NAMES[r]} capacity points" aria-describedby="storage-limit-${r}" type="number" min="0" max="${Math.min(storageAllocationDraft.points,Math.max(0,MAX_RESOURCE_LIMIT-resourceLimits(ME)[r]))}" step="1" value="0" required></label>`).join('');
+    const options = capacityAllocations(ME, storageAllocationDraft.points);
+    const initial = storageAllocationDraft.tutorialData != null ? {} : options.find(allocation => RESOURCES.every(resource => allocation[resource] === 1)) || options[0];
+    RESOURCES.forEach(r=>{const input=$(`#storage-points-${r}`);input.value=String(initial[r] ?? 0);input.addEventListener('input',updateStorageAllocation);});
+    updateStorageAllocation();$('#storage-allocation-dialog').showModal();return true;
+  }
+
+
+
+  // Rules #solo-seating: name the rival sharing your physical half of the map.
+  function logNeighbor() {
+    const seat=neighborSeat(state.homeOrder||DEFAULT_HOME_ORDER);
+    const [neighbor,...far]=[seat,...[1,2,3].filter(id=>id!==seat)].map(id=>{const p=state.players[id];return `${p.name} (${STRATEGY_NAMES[p.strategy]||p.strategy})`;});
+    logEvent(`Your neighbor this game is ${neighbor}, sharing your half of the map. Across the map: ${far.join(' and ')}.`);
+  }
+
+  // Archive Purge (rules #cards): choose up to two level I starters in your discard pile.
+  // With none to choose, the card resolves at once and only draws.
+  function openExchangeResource(cardId) {
+    const card=state.players[ME].hand.find(c=>c.id===cardId);
+    if(!canPlayExchange(ME,cardId))return false;
+    $('#exchange-resource-options').innerHTML=RESOURCES.map(r=>`<button type="button" class="button" data-exchange-resource="${r}"><span>Give 2 ${RESOURCE_NAMES[r]} for 1 other</span><span class="exchange-resource-icons" aria-hidden="true">${resourceDot(r)}${resourceDot(r)} <b>→ ?</b></span></button>`).join('');
+    $$('[data-exchange-resource]').forEach(button=>button.addEventListener('click',()=>{const resource=button.dataset.exchangeResource;$('#exchange-resource-dialog').close();resolveHumanSpecial(card,ALL_CARDS[card.key],ME,resource);}));
+    $('#exchange-resource-dialog').showModal();return true;
+  }
+  function openArchivePurge(cardId) {
+    if (headless || replayMode) return false;
+    const card=state.players[ME].hand.find(c=>c.id===cardId), max=card&&ALL_CARDS[card.key].effect?.trashStarters;
+    if (!max) return false;
+    const targets=archivePurgeTargets(ME);
+    if (!targets.length) return resolveHumanSpecial(card,ALL_CARDS[card.key],ME,[]);
+    archivePurgeCardId=cardId;
+    $('#archive-purge-options').innerHTML=targets.map((c,i)=>`<label class="archive-purge-option" for="archive-purge-${i}"><input type="checkbox" id="archive-purge-${i}" value="${esc(c.id)}"><span>${esc(ALL_CARDS[c.key].name)}<small>Level I starter · converts for ${RESOURCES.filter(r=>cardResources(c)[r]).map(r=>`${cardResources(c)[r]} ${RESOURCE_NAMES[r]}`).join(', ')}</small></span></label>`).join('');
+    $('#archive-purge-options').querySelectorAll('input').forEach(input=>input.addEventListener('change',()=>updateArchivePurge(max)));
+    updateArchivePurge(max);$('#archive-purge-dialog').showModal();return true;
+  }
+  function archivePurgeSelection() {
+    return [...$('#archive-purge-options').querySelectorAll('input:checked')].map(input=>input.value);
+  }
+  function updateArchivePurge(max) {
+    const chosen=archivePurgeSelection().length;
+    $('#archive-purge-options').querySelectorAll('input').forEach(input=>{input.disabled=!input.checked&&chosen>=max;});
+    $('#archive-purge-status').textContent=chosen?`${chosen} of ${max} chosen.`:`None chosen: Archive Purge will only draw a card. You may choose up to ${max}.`;
+    $('#archive-purge-confirm').textContent=chosen?`Trash ${chosen} and draw`:'Trash none and draw';
+  }
+
+  function renderCombatReport() {
+    if (headless || replayMode || !state.pendingCombatReport || state.pendingCombat || overflowPlayer()>=0) return;
+    const report=state.pendingCombatReport;
+    displayingCombatReport=true;
+    const title = report.prestigeWinner === ME ? `You won the battle · +${COMBAT_VICTORY_PRESTIGE} Prestige`
+      : Number.isInteger(report.prestigeWinner) ? `${state.players[report.prestigeWinner].name} won the battle`
+      : 'Battle ended';
+    showMessage(`COMBAT REPORT · ${nameForCoord(report.coord)}`, title, [report.outcome, ...report.summary].join('\n\n'));
+  }
+
+  function acknowledgeCombatReport() {
+    if (!displayingCombatReport) return;
+    $('#message-details').innerHTML='';
+    $('#message-dialog').classList.remove('battle-report');
+    displayingCombatReport=false;state.pendingCombatReport=null;saveGame();render();
+    queueTurnAutomation();
+    if (state.pendingCombat) scheduleCombatAi();
+    else if (state.activePlayer!==ME && state.phase==='operations') scheduleAiTurn('operations',runAiOperation,650);
+    else if (state.activePlayer!==ME && state.phase==='buy') scheduleAiTurn('buy',runAiBuy,650);
+  }
+
+  // Presentation only (#combat-table). Derive both inventories from the public
+  // military deck and revealed tactics, never from an opponent's pending hand or choice.
+  let combatTableUi = { key: null, tactic: null, inspect: null, escape: 0 };
+  function combatTableInventory(force) {
+    const counts = { ...BASIC_TACTIC_HAND }, used = {};
+    for (const card of state.players[force.playerId].military || []) {
+      if (MILITARY_CARDS[card.key]) counts[card.key] = (counts[card.key] || 0) + 1;
+    }
+    for (const key of force.used) used[key] = (used[key] || 0) + 1;
+    if(force.available)for(const key of new Set([...Object.keys(counts),...Object.keys(force.available)]))counts[key]=(force.available[key]||0)+(used[key]||0);
+    return Object.entries(counts).filter(([,count])=>count>0).map(([key, count]) => ({ key, count, used: used[key] || 0, left: Math.max(0, count - (used[key] || 0)) }));
+  }
+
+  function combatTableUnits(force) {
+    return `<div class="combat-units">${force.pieces.map(piece => {
+      const name = SHIP_STATS[piece.type]?.name || 'Shipyard', hull = Math.max(0, piece.hull - piece.damage), destroyed = hull === 0;
+      const label = `${name}: ${destroyed ? 'destroyed' : `${piece.power} attack, ${hull}/${piece.hull} hull`}`;
+      return `<figure class="combat-unit${destroyed ? ' destroyed' : ''}" aria-label="${esc(label)}">${boardIcon(piece.type, 1, false)}<figcaption><strong>${esc(name)}</strong><span>${destroyed ? 'Destroyed' : `<b>${piece.power}</b> attack · <b>${hull}/${piece.hull}</b> hull`}</span></figcaption><span class="combat-hull" aria-hidden="true"><span style="width:${100 * hull / piece.hull}%"></span></span></figure>`;
+    }).join('') || '<p class="muted">No units remain.</p>'}</div>`;
+  }
+
+  function combatTableCards(force, own, actions) {
+    const inventory = combatTableInventory(force), total = inventory.reduce((n, card) => n + card.count, 0);
+    return `<div class="combat-hand"><div class="combat-hand-heading"><h3>${own ? 'Your tactics' : 'Enemy tactics'}</h3><span>${force.remaining} of ${total} available</span></div><div class="combat-card-row">${inventory.map(card => {
+      const definition = MILITARY_CARDS[card.key], selected = own && (force.committed ? force.choice : combatTableUi.tactic) === card.key;
+      const legal = own && actions.some(action => action.type === 'combat_tactic' && action.tactic === card.key);
+      const stats = [definition.attack ? `+${definition.attack} hit${definition.attack === 1 ? '' : 's'}` : '', definition.shield ? `Block ${definition.shield}` : ''].filter(Boolean).join(' · ');
+      const extra = definition.pierce ? 'Pierces shields' : definition.victoryPrestige ? `Decisive win: +${definition.victoryPrestige} Prestige` : '';
+      const label = `${definition.name}: ${card.left} available, ${card.used} used. ${definition.text}`;
+      return `<button type="button" class="combat-tactic${!card.left ? ' spent' : ''}${selected ? ' selected' : ''}" style="--tactic-accent:${definition.shield && !definition.attack ? 'var(--cyan)' : 'var(--red)'}" ${own ? `data-combat-tactic="${card.key}" aria-pressed="${selected}" ${legal ? '' : 'disabled'}` : `data-combat-inspect="${card.key}"`} aria-label="${esc(label)}"><strong>${esc(definition.name)}</strong><span class="combat-tactic-stats">${esc(stats)}${extra ? ` · ${esc(extra)}` : ''}</span><span class="combat-tactic-count">${card.left} available${card.used ? ` · ${card.used} used` : ''}${selected ? ' · Selected' : ''}</span></button>`;
+    }).join('')}</div></div>`;
+  }
+
+  function combatTableSide(view, side, own, actions) {
+    const force = view.sides[side], player = state.players[force.playerId];
+    const units = `<div class="combat-fleet"><header><div class="combat-faction"><span class="combat-faction-dot" aria-hidden="true"></span><h3>${esc(player.name)}</h3></div><span class="combat-role">${own ? 'You' : 'Enemy'} · ${side === 'attacker' ? 'Attacking' : 'Defending'}</span><span class="combat-power"><b>${combatPower(force.pieces)}</b> base attack</span></header>${combatTableUnits(force)}</div>`;
+    const cards = combatTableCards(force, own, actions);
+    return `<section class="combat-side ${own ? 'combat-own' : 'combat-enemy'}" style="--combat-owner:${playerColor(force.playerId)}" aria-label="${own ? 'Your' : 'Enemy'} forces and tactics">${own ? units + cards : cards + units}</section>`;
+  }
+
+  function renderCombat() {
+    if (headless || replayMode) return;
+    const dialog=$('#combat-dialog'),b=state.pendingCombat;
+    if (!b || (b.attackerId!==ME && b.defenderId!==ME)) {combatTableUi.key=null;if(dialog.open)dialog.close();return;}
+    if(b.stage==='aftermath'){combatTableUi.key=null;if(dialog.open)dialog.close();return;}
+    const view=combatView(ME),actor=combatActor(),actions=combatActions(ME),mine=view.sides[view.side],enemy=view.sides[view.side==='attacker'?'defender':'attacker'];
+    const key = [state.round, b.coord, b.origin, b.attackerId, b.defenderId, b.volley, b.stage].join(':');
+    if (combatTableUi.key !== key) combatTableUi = { key, tactic: null, inspect: null, escape: 0 };
+    if (combatTableUi.tactic && !actions.some(action => action.type==='combat_tactic' && action.tactic===combatTableUi.tactic)) combatTableUi.tactic=null;
+    dialog.classList.add('card-table-battle');
+    dialog.classList.toggle('combat-many-ships',Math.max(mine.pieces.length,enemy.pieces.length)>8);
+    dialog.classList.toggle('combat-dense', Math.max(combatTableInventory(mine).length, combatTableInventory(enemy).length)>6);
+    $('#combat-volley').hidden=false;
+    $('#combat-volley').textContent=view.stage==='opening'?'Opening relics':view.stage==='aftermath'?'After battle':view.stage==='escape'?'Before combat':`Volley ${view.volley} of 3`;
+    $('#combat-title').textContent=`Battle at ${nameForCoord(b.coord)}`;
+    $('#combat-status').textContent=['opening','aftermath'].includes(view.stage)?actor===ME?'Choose a relic or continue.':'Waiting for the other faction’s relic decision.':view.stage==='escape' ? actor===ME?'Escape with Archaeologists or stay and fight.':'Waiting for the enemy’s escape decision.' : mine.committed?'Your tactic is committed. Waiting for the enemy.':'Select a tactic, then commit. Both sides reveal together.';
+    const enemySide=view.side==='attacker'?'defender':'attacker';
+    const commitment=force=>['opening','aftermath'].includes(view.stage)?'Relic decisions':view.stage==='escape'?(force.escapeDone?'Ready':'Escape decision pending'):(force.committed?'Committed · face down':'Not committed');
+    $('#combat-forces').innerHTML=combatTableSide(view,enemySide,false,actions)+`<div class="combat-table-divider"><span>Enemy: ${commitment(enemy)}</span><span>${view.stage==='escape'?'Prepare for combat':'Reveal together'}</span><span>You: ${commitment(mine)}</span></div>`+combatTableSide(view,view.side,true,actions);
+    const inspected=MILITARY_CARDS[combatTableUi.inspect || combatTableUi.tactic];
+    $('#combat-help').textContent=inspected?`${inspected.name}: ${inspected.text}`:view.stage==='tactic'?'Damage is simultaneous. Tap any enemy tactic to read its effect; their committed choice stays hidden.':'Only the chosen Archaeologists escape. Other units stay. Pay 1 Energy for each escaping Archaeologist.';
+    if(['opening','aftermath'].includes(view.stage)&&actions.length){
+      $('#combat-options').innerHTML=`<label class="combat-escape-picker" for="battle-relic-option">Relic action<select id="battle-relic-option">${actions.map((a,i)=>`<option value="${i}">${esc(a.type==='combat_continue'?view.stage==='opening'?'Continue to escapes':'Finish recovery':relicActionLabel(a))}</option>`).join('')}</select></label><button class="button button-primary" id="battle-relic-confirm" type="button">Confirm choice</button>`;
+      $('#battle-relic-confirm').addEventListener('click',()=>{const a=actions[Number($('#battle-relic-option').value)];if(a)applyCombatAction(ME,a);});
+    } else if (view.stage==='escape' && actions.length) {
+      const label=action=>action.type==='combat_stay'?'Stay and fight':`Escape ${action.amount} Archaeologist${action.amount===1?'':'s'} → ${nameForCoord(action.destination)} (${action.destination}) · ${action.amount} Energy`;
+      if (!actions[combatTableUi.escape]) combatTableUi.escape=0;
+      $('#combat-options').innerHTML=`${actions.length>1?`<label class="combat-escape-picker" for="combat-escape-option">Archaeologists<select id="combat-escape-option">${actions.map((action,index)=>`<option value="${index}" ${index===combatTableUi.escape?'selected':''}>${esc(label(action))}</option>`).join('')}</select></label>`:'<span class="combat-action-note">No paid escape is available.</span>'}<button class="button button-primary" type="button" data-combat-action="${combatTableUi.escape}">${actions[combatTableUi.escape].type==='combat_stay'?'Stay and fight':'Confirm escape'}</button>`;
+      if (actions.length>1) $('#combat-escape-option').addEventListener('change',event=>{combatTableUi.escape=Number(event.target.value);renderCombat();$('#combat-escape-option').focus();});
+    } else if (actions.length) {
+      const index=actions.findIndex(action=>action.type==='combat_tactic'&&action.tactic===combatTableUi.tactic);
+      $('#combat-options').innerHTML=`<span class="combat-action-note">${index<0?'Choose one available tactic above.':'Your tactic stays face down until both commit.'}</span><button class="button button-primary" type="button" data-combat-action="${index}" ${index<0?'disabled':''}>${index<0?'Select a tactic':`Commit ${esc(MILITARY_CARDS[combatTableUi.tactic].name)}`}</button>`;
+    } else $('#combat-options').innerHTML='<span class="combat-action-note">Waiting for the other faction. Your choices are saved.</span>';
+    if(view.stage==='tactic')$('#combat-options').insertAdjacentHTML('afterbegin',actions.map((a,i)=>a.type==='combat_relic'?`<button class="button combat-relic-action" type="button" data-combat-action="${i}">${esc(relicActionLabel(a))}</button>`:'').join(''));
+    const historyOpen=$('#combat-history').querySelector('details')?.open;
+    $('#combat-history').innerHTML=view.summary.length?`<details ${historyOpen?'open':''}><summary>Previous volleys (${view.volleys.length})</summary>${view.summary.map(line=>`<p>${esc(line)}</p>`).join('')}</details>`:'';
+    $$('[data-combat-tactic]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.tactic=button.dataset.combatTactic;combatTableUi.inspect=null;renderCombat();$(`[data-combat-tactic="${combatTableUi.tactic}"]`)?.focus();}));
+    $$('[data-combat-inspect]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.inspect=button.dataset.combatInspect;renderCombat();$(`[data-combat-inspect="${combatTableUi.inspect}"]`)?.focus();}));
+    $$('[data-combat-action]').forEach(button=>button.addEventListener('click',()=>{
+      const action=actions[Number(button.dataset.combatAction)];
+      if(action && tutorialAllows(ME, 'tactic')) {button.disabled=true;applyCombatAction(ME,action);}
+    }));
+    // The Sector Scan that started the move must not lie over the battle's tactics.
+    if (!dialog.open) { if ($('#sector-popover')?.matches?.(':popover-open')) $('#sector-popover').hidePopover(); dialog.showModal(); }
+  }
+
+  function renderOverflow() {}
+
+  let relicRowMarkup = null;
+  function renderRelicRow() {
+    const row=$('#relic-row');
+    const choosing=!replayMode && !state.pendingCombat && state.phase==='operations' && state.activePlayer===ME && state.actionMode==='excavate';
+    const markup=state.relicRow.map(relic=>{
+      const allowed=choosing && excavate(ME,state.selected,state.actionCardId,relic.id,true);
+      return `<div>${cardMarkup(relic,'relic-row')}${choosing?`<button class="button button-primary" data-excavate-relic="${relic.id}" ${allowed?'':'disabled'} aria-label="Choose ${esc(ALL_CARDS[relic.key].name)}">Choose</button>`:''}</div>`;
+    }).join('') || '<p class="muted">All alien relic cards have been recovered.</p>';
+    // Other players can send updates while you press Choose. Keep the same controls
+    // mounted as long as the displayed rewards and their legality have not changed.
+    if (markup !== relicRowMarkup) {
+      row.innerHTML=markup;
+      relicRowMarkup=markup;
+      $$('[data-excavate-relic]').forEach(button=>button.addEventListener('click',()=>contextExcavate(state.selected,button.dataset.excavateRelic)));
+    }
+    const relicDeck=replayMode?state.relicDeckCount:state.relicDeck.length;
+    $('#relic-deck-count').textContent=`${relicDeck} in deck`;
+    $('#relic-deck-count').dataset.count=relicDeck;
+    $('#relic-cost').innerHTML=resourceDots(EXCAVATION_COST);
+    $('#cancel-excavate').hidden=!choosing;
+    const site=state.planets[state.selected],atSite=site?.special==='relic' && relicKnown(state.clusters[site.cluster],viewSeat) && !site.relicClaimed && getFleet(state.selected,ME)?.explorer;
+    $('#relic-row-help').textContent=!choosing?'Browse the shared rewards anytime. Use Excavate with your Archaeologist at a relic site to choose one.':!atSite?'Use Probe to locate a relic, then select its hex containing your Archaeologist. Choose a reward here.':!canAfford(state.players[ME],EXCAVATION_COST)?'You need 1 Energy and 3 Data. Convert cards from your hand on the board; your order stays selected.':'Choose one reward into discard. Pay 1 Energy and 3 Data; consume one Archaeologist, trash Excavate, and gain 2 Prestige.';
+  }
+
+  // Card feel (card-feel.js) animates what changed between renders, so it sees the table
+  // just before and just after each one. It never changes the game state itself.
+  function cardFeelView() {
+    const player=state.players[viewSeat];
+    const producers=replayMode?[]:Object.entries(state.planets).filter(([coord,planet])=>RESOURCES.includes(planet.type)
+      && knownToViewer(state.clusters[planet.cluster]) && (planet.owner===viewSeat || fleetControllersAt(coord).includes(viewSeat))).map(([coord,planet])=>({coord,resource:planet.type}));
+    return { replay: replayMode, round: state.round, phase: state.phase, resources: {...player.resources}, limits: resourceLimits(viewSeat),
+      deck: replayMode?player.deckCount:player.deck.length, discard: replayMode?player.discardCount:player.discard.length,
+      inPlay: player.inPlay.length, military: player.military?.length||0, producers };
+  }
+
+  function render() {
+    if (headless) return;
+    fitTable();
+    drawEach({ 'card feel (before)': () => cardFeel?.beforeRender?.() });
+    const targetText=$('#victory-target-text');
+    if (targetText) targetText.textContent=`${victoryTarget()} Prestige`;
+    $('#round-goal').textContent=`${victoryTarget()} Prestige`;
+    // Each part of the table draws on its own: one failing part must never blank the market,
+    // the relics or the turn's buttons. Failures are logged, shown once, and fail the checks.
+    drawEach({renderHeader, renderScoreboard, renderBoard, renderResources, renderInspector, renderLog, renderHand, renderMarket, renderMilitaryPile, renderTrade, renderRelicRow, renderOverflow, renderCombat, renderCombatReport, renderRelicChoice, renderBoardPrimary});
+    drawEach({fitMarket, stackLeft, fitMap});
+    settleFit();
+    drawEach({syncPlaysHere, positionSectorScan, settleSectorScan});
+    drawEach({ 'card feel': () => cardFeel?.rendered?.(cardFeelView()), drawers: followTurnWithDrawer, guide: () => guide?.rendered?.(guidePort()) });
+  }
+
+  // Guidance (guide.js) is presentation only: it reads the table through these questions,
+  // the same ones the hand, Sector Scan and market ask, and never changes the game. Only the
+  // Learn to play walkthrough may stage a lesson's position, under its own save keys.
+  function tutorialAllows(playerId, type, details) {
+    if (!TUTORIAL || playerId !== ME || headless || globalThis.galacticReachTutorial?.allows(state, type, details)) return true;
+    toast('Follow the current tutorial instruction, or choose Back or Skip lesson.');
+    return false;
+  }
+
+  let guidePortCache = null;
+  function guidePort() {
+    if (guidePortCache) return guidePortCache;
+    const me = () => state.players[ME];
+    guidePortCache = {
+      get state() { return state; }, me: ME, tutorial: TUTORIAL, cards: ALL_CARDS, resources: RESOURCES, ships: SHIP_STATS, structures: STRUCTURES,
+      excavationCost: EXCAVATION_COST, colonyCost: COLONY_LIFE_COST, colonyTerms, turnSerial: () => turnSerial,
+      ordersAt: (coord, cardId = null) => availableContextOrders(coord, cardId),
+      canAfford: cost => canAfford(me(), cost), purchaseCost: key => purchaseCost(me(), key),
+      canConvertCards, canConvertCard, canBuyCapacity: () => canBuyCapacity(ME), capacityCost: () => storageUpgradeCost(ME),
+      starterLevel, upgradePrice, canBankTrade: (give, get) => canBankTrade(ME, give, get), overflow: () => overflowPlayer(),
+      limits: () => resourceLimits(ME), maxLimit: MAX_RESOURCE_LIMIT, prestige: id => calculatePrestige(id), prestigeBreakdown, victoryTarget, trashEligible: () => trashEligibleCards(me()),
+      relicKnown: cluster => relicKnown(cluster, ME), clusterKnown: cluster => clusterKnown(cluster, ME), canConstructDraw: card => canConstructDraw(ME, card),
+      captureCheckpoint: TUTORIAL ? () => {
+        captureTutorialRuntime();
+        return { state: clone(state), cursor: gameHistory.events.length, scan: $('#sector-popover').matches(':popover-open') };
+      } : null,
+      restoreCheckpoint: TUTORIAL ? checkpoint => {
+        clearTimeout(aiTimer);
+        clearTimeout(automaticTimer);
+        displayingCombatReport = false;
+        for (const dialog of $$('dialog[open]')) {
+          if (dialog.id !== 'message-dialog' || !checkpoint.state.pendingCombatReport) dialog.close();
+        }
+        const scan = $('#sector-popover');
+        if (scan.matches(':popover-open')) scan.hidePopover();
+        state = clone(checkpoint.state);
+        restoreTutorialRuntime();
+        gameHistory.events.length = Math.min(checkpoint.cursor, gameHistory.events.length);
+        historyPosition = auditPosition();
+        clearTurnHistory();
+        combatTableUi = { key: null, tactic: null, inspect: null, escape: 0 };
+        $('#trade-response').textContent = '';
+        saveGame();
+        render();
+        if (checkpoint.scan && state.selected) showSectorScan();
+        resumePendingChoice();
+        if (state.activePlayer !== ME && state.phase === 'operations') scheduleAiTurn('operations', runAiOperation, 650);
+        if (state.activePlayer !== ME && state.phase === 'buy') scheduleAiTurn('buy', runAiBuy, 550);
+      } : null,
+      stage: TUTORIAL ? (change, message) => {
+        if (state.pendingCombat || state.pendingCombatReport) return false;
+        change({ ...headlessPort(), state, makeCard, ensureFleet, drawCards, logEvent, revealClusterAt, clusterForCoord, homeCoord });
+        if (message) logEvent(message);
+        clearTurnHistory(); saveGame(); render();
+        return true;
+      } : null
+    };
+    return guidePortCache;
+  }
+
+  // Bank trades on the mat: drag from one resource's Now row onto another resource (4 for 1, the
+  // same bankTrade the bank form used). Tap or Enter on a Now row, then on the target, does the
+  // same without dragging. Legality is exactly bankTrade's.
+  function matTradeCheck(give, get) {
+    const me = state.players[ME];
+    if (!canManageResources(ME)) return { ok: false, text: 'Trade with the bank during Operations or Buy' };
+    if (!get || get === give) return { ok: false, text: '' };
+    if (me.resources[give] < bankTradeRate(ME,give)) return { ok: false, text: `Needs ${bankTradeRate(ME,give)} ${RESOURCE_NAMES[give]} (you have ${me.resources[give]})` };
+    const full = me.resources[get] >= resourceLimits(ME)[get];
+    return { ok: canBankTrade(ME, give, get), text: `${bankTradeRate(ME,give)} ${RESOURCE_NAMES[give]} → 1 ${RESOURCE_NAMES[get]}${full ? ` · ${RESOURCE_NAMES[get]} is full, so the 1 would be discarded` : ''}`, warn: full };
+  }
+  function matTradeDo(give, get) {
+    const check = matTradeCheck(give, get);
+    if (!check.ok) { if (check.text) toast(check.text); return false; }
+    return bankTrade(ME, give, get);
+  }
+  function matTargetAt(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    return hit?.closest('#resource-grid .resource-box')?.dataset.resource || null;
+  }
+  function matMarkTargets(give) {
+    $$('#resource-grid .resource-box').forEach(box => {
+      const check = matTradeCheck(give, box.dataset.resource);
+      box.classList.toggle('mat-target', box.dataset.resource !== give && check.ok);
+      box.classList.toggle('mat-blocked', box.dataset.resource !== give && !check.ok);
+    });
+  }
+  function matClear() {
+    $$('#resource-grid .mat-target, #resource-grid .mat-blocked, #resource-grid .mat-hover, #resource-grid .mat-picked').forEach(el => el.classList.remove('mat-target', 'mat-blocked', 'mat-hover', 'mat-picked'));
+    document.querySelector('.mat-trade-label')?.remove();
+    document.querySelector('.mat-trade-ghost')?.remove();
+    matPick = null;
+  }
+  function matLabel(text, x, y) {
+    let label = document.querySelector('.mat-trade-label');
+    if (!label) { label = document.createElement('div'); label.className = 'mat-trade-label'; label.setAttribute('role', 'status'); document.body.append(label); }
+    label.textContent = text; label.hidden = !text;
+    if (x != null) { label.style.left = `${Math.max(8, Math.min(innerWidth - label.offsetWidth - 8, x + 14))}px`; label.style.top = `${Math.max(8, y - 40)}px`; }
+    return label;
+  }
+  function setupMatTrades() {
+    const grid = $('#resource-grid');
+    if (!grid?.addEventListener) return;
+    let press = null, dragging = false;
+    grid.addEventListener('pointerdown', event => {
+      const row = event.target.closest?.('[data-mat-trade]');
+      if (!row || event.button > 0) return;
+      press = { give: row.dataset.matTrade, x: event.clientX, y: event.clientY, id: event.pointerId };
+      dragging = false;
+    });
+    document.addEventListener('pointermove', event => {
+      if (!press || event.pointerId !== press.id) return;
+      if (!dragging && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 8) return;
+      if (!dragging) {
+        dragging = true; matClear(); matPick = press.give;
+        $(`#resource-grid .resource-box[data-resource="${press.give}"]`)?.classList.add('mat-picked');
+        matMarkTargets(press.give);
+        const ghost = document.createElement('div'); ghost.className = 'mat-trade-ghost'; ghost.style.setProperty('--resource', `var(--${press.give})`); ghost.innerHTML = '<i></i>'.repeat(bankTradeRate(ME,press.give)); document.body.append(ghost);
+      }
+      const ghost = document.querySelector('.mat-trade-ghost');
+      if (ghost) ghost.style.transform = `translate(${event.clientX - 14}px, ${event.clientY - 30}px)`;
+      const target = matTargetAt(event.clientX, event.clientY);
+      $$('#resource-grid .mat-hover').forEach(el => el.classList.remove('mat-hover'));
+      (target ? $(`#resource-grid .resource-box[data-resource="${target}"]`) : null)?.classList.add('mat-hover');
+      matLabel(target && target !== press.give ? matTradeCheck(press.give, target).text : '', event.clientX, event.clientY);
+    });
+    const finish = event => {
+      if (!press || event.pointerId !== press.id) return;
+      const give = press.give; press = null;
+      if (!dragging) return;
+      dragging = false;
+      const target = matTargetAt(event.clientX, event.clientY);
+      matClear();
+      if (target && target !== give) matTradeDo(give, target);
+      grid.dataset.dragged = '1';
+    };
+    document.addEventListener('pointerup', finish);
+    document.addEventListener('pointercancel', () => { press = null; if (dragging) { dragging = false; matClear(); } });
+    // Tap or keyboard: choose a Now row, then the resource to receive.
+    grid.addEventListener('click', event => {
+      if (grid.dataset.dragged) { delete grid.dataset.dragged; return; }
+      const row = event.target.closest?.('[data-mat-trade]');
+      // Once a resource is chosen, a tap anywhere on another resource's band receives it.
+      const band = event.target.closest?.('#resource-grid .resource-box');
+      if (!row && matPick && band && band.dataset.resource !== matPick) { const from = matPick; matClear(); matTradeDo(from, band.dataset.resource); return; }
+      if (row) {
+        const give = row.dataset.matTrade;
+        if (!matPick) { matPick = give; row.closest('.resource-box').classList.add('mat-picked'); matMarkTargets(give); matLabel(`Trade from ${RESOURCE_NAMES[give]}: choose the resource to receive`); return; }
+        if (matPick === give) { matClear(); return; }
+        const from = matPick; matClear(); matTradeDo(from, give); return;
+      }
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && matPick) matClear(); });
+  }
+
+  // Phone drawers (Hand, Supply, Mat, Comms, Table). Your Buy turn opens the Supply drawer and
+  // your Operations turn the Hand drawer, once each time the phase changes.
+  const phoneLayout = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 599px), (max-height: 599px)').matches;
+  let drawerPhase = null;
+  // The shared interface's phone rail opens the Supply drawer from two handles, Market and Relics
+  // (data-supply), each on its own panel; Max's UI has one, Supply, with the panels' tabs.
+  const railSupply = button => !globalThis.document?.body?.classList?.contains('background-stars') && button?.dataset?.supply;
+  function pressDrawers() {
+    const name = document.body.dataset.drawer, tab = $('.console-tab.active')?.dataset?.tab;
+    $$('.phone-drawers [data-drawer]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.drawer === name && (!railSupply(button) || railSupply(button) === tab))));
+  }
+  function setDrawer(name, supply) {
+    if (typeof document === 'undefined' || !document.body?.dataset) return;
+    document.body.dataset.drawer = name || '';
+    if (name === 'supply' && supply) switchTab(supply);
+    pressDrawers();
+  }
+  function setupLogCard() {
+    const panel = $('.log-panel'), toggle = $('#log-toggle'), handle = $('#open-comms');
+    if (!panel?.addEventListener || !toggle?.addEventListener || typeof document === 'undefined') return;
+    document.body.classList.add('comms-tab-ready');
+    const show = open => {
+      panel.classList.toggle('open', open);
+      handle?.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.querySelector('small').textContent = open ? 'Show less' : 'Show all';
+    };
+    toggle.addEventListener('click', event => { event.stopPropagation(); show(!panel.classList.contains('open')); });
+    handle?.addEventListener('click', event => { event.stopPropagation(); show(!panel.classList.contains('open')); });
+    panel.addEventListener('click', () => { if (!panel.classList.contains('open')) show(true); });
+    document.addEventListener('click', event => { if (panel.classList.contains('open') && !panel.contains(event.target)) show(false); });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && panel.classList.contains('open')) { show(false); (handle?.getClientRects?.().length ? handle : toggle).focus(); } });
+  }
+  // Trade pulls out from the table's left edge: its handle opens and tucks it back, as do Close
+  // and Escape. It is not modal, so the map stays in play beside it.
+  function setupTradeDrawer() {
+    const drawer = $('#trade-drawer'), handle = $('#open-trade');
+    if (!drawer?.classList || !handle?.addEventListener) return;
+    // Kept dev engines still open #trade-dialog against this shared markup.
+    // Only the current engine moves its controls into the non-modal drawer.
+    const panel = $('#trade-panel'), dialog = $('#trade-dialog');
+    if (panel?.append && dialog?.childNodes) panel.append(...dialog.childNodes);
+    drawer.classList.add('ready');
+    handle.setAttribute('aria-controls', 'trade-panel');
+    handle.removeAttribute?.('aria-haspopup');
+    // The open-offer count can make the vertical Trade tab taller.
+    if (typeof ResizeObserver === 'function') {
+      const sizeCommsGap = () => drawer.style.setProperty('--trade-h', `${handle.getBoundingClientRect().height}px`);
+      new ResizeObserver(sizeCommsGap).observe(handle);
+    }
+    const show = open => {
+      if (open) renderTrade();
+      drawer.classList.toggle('open', open);
+      handle.setAttribute('aria-expanded', String(open));
+    };
+    handle.addEventListener('click', () => show(!drawer.classList.contains('open')));
+    $('#close-trade').addEventListener('click', () => { show(false); handle.focus?.(); });
+    if (typeof document !== 'undefined') document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && drawer.classList.contains('open') && !document.querySelector?.('dialog[open]')) { show(false); handle.focus?.(); }
+    });
+  }
+  function setupPhoneCardSheet() {
+    const row = $('#hand-row');
+    if (!row?.addEventListener || typeof document === 'undefined' || !document.createElement || typeof document.body?.append !== 'function') return;
+    const sheet = document.createElement('div');
+    sheet.className = 'phone-card-sheet'; sheet.hidden = true; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Card');
+    document.body.append(sheet);
+    const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
+    row.addEventListener('click', event => {
+      if (!phoneLayout() || event.target.closest('button')) return;
+      const card = event.target.closest('.game-card');
+      // Learn to play may keep this card in the hand, its lit corner pressable (guide.js keepCardInHand).
+      if (!card || card.classList.contains('gr-card-stays')) return;
+      sheet.innerHTML = `<button type="button" class="phone-card-close" aria-label="Close">×</button>${card.outerHTML}`;
+      sheet.hidden = false;
+      sheet.querySelector('.phone-card-close').focus();
+    });
+    sheet.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button || button.classList.contains('phone-card-close')) { if (button || event.target === sheet) close(); return; }
+      const keys = [...button.attributes].filter(attr => attr.name.startsWith('data-')).map(attr => `[${attr.name}="${CSS.escape(attr.value)}"]`).join('');
+      const original = keys && $(`#hand-row ${keys}`);
+      close();
+      original?.click();
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && !sheet.hidden) close(); });
+  }
+  function followTurnWithDrawer() {
+    const key = `${state.round}:${state.phase}:${state.activePlayer}`;
+    if (phoneLayout() && !replayMode && key !== drawerPhase) {
+      drawerPhase = key;
+      // A drawer a note has open stays open; the hand comes back when the note is over.
+      if (state.activePlayer === ME && state.phase === 'operations') { if (drawerNeeds.size) drawerNeedFrom = 'hand'; else setDrawer('hand'); }
+    }
+    // Choosing a relic for Excavate needs the relics on screen.
+    needMarket('excavate', !replayMode && state.phase === 'operations' && state.activePlayer === ME && state.actionMode === 'excavate' ? 'relics' : null);
+    showMarket();
+  }
+
+  // The market drawer (rules #shared-board). The supply is closed by default. Two handles on the
+  // table's right edge open it as a card laid over the map, which never moves or resizes the map:
+  // Market shows the market and the Upgrades as whole cards ('full'), Relics shows the face-up
+  // relics and what they do ('relics'). The choice stays until you change it. Your Buy turn brings
+  // the market forward (the handle still closes it), and when the turn ends it is back as you left
+  // it. A task outside your Buy turn that needs the supply (choosing a relic for Excavate, a note
+  // about a supply card) opens it while the task lasts, unless you close it yourself. On an upright
+  // table each card is a band laid over the foot of the map (market-drawer.css). On a phone the same
+  // rules move the Market and Relics drawers.
+  const MARKET_VIEWS = ['closed', 'full', 'relics'], MARKET_SHEETS = ['full', 'relics'], MARKET_PREF = 'galactic-reach-market-view', MARKET_MOVE_MS = 200;
+  let marketPref = 'closed', marketBuyKey = null, marketBuyView = null, marketShown = null, marketStep = 0;
+  let phoneMarket = null, phoneMarketFrom = '';
+  const marketNeeds = new Map(), marketDeclined = new Set();
+  if (!headless && typeof window !== 'undefined') try { const saved = window.localStorage?.getItem(MARKET_PREF); if (MARKET_VIEWS.includes(saved)) marketPref = saved; } catch { /* storage blocked: closed */ }
+  const marketDrawerOn = () => !headless && typeof window !== 'undefined' && !!document.documentElement?.classList && tableLayout()
+    && !globalThis.document?.body?.classList?.contains('background-stars');
+  const myBuyTurn = () => !replayMode && state.winner === null && state.phase === 'buy' && state.activePlayer === ME;
+  // need: 'relics' (the Relics card), 'market' (the market) or null (done).
+  function needMarket(reason, need) {
+    if (!need) { if (marketNeeds.delete(reason) | marketDeclined.delete(reason)) showMarket(); return; }
+    if (marketDeclined.has(reason) || marketNeeds.get(reason) === need) return;
+    marketNeeds.set(reason, need);
+    showMarket();
+  }
+  function marketTarget() {
+    const key = myBuyTurn() ? `${state.round}` : null;
+    if (key !== marketBuyKey) { marketBuyKey = key; marketBuyView = key ? 'full' : null; }
+    let view = key ? marketBuyView : marketPref;
+    const needs = [...marketNeeds.values()];
+    if (needs.includes('relics')) view = 'relics';
+    else if (needs.includes('market') && view !== 'full') view = 'full';
+    return view;
+  }
+  // The player's own choice: it outranks any task's need until that task is over.
+  function chooseMarketView(view) {
+    if(view!=='full'&&keeperMarketActive())cancelRelicChoice();
+    for (const reason of marketNeeds.keys()) marketDeclined.add(reason);
+    marketNeeds.clear();
+    if (marketBuyKey) marketBuyView = view;
+    else { marketPref = view; try { window.localStorage?.setItem(MARKET_PREF, view); } catch { /* not kept */ } }
+    showMarket();
+  }
+  function labelMarketHandles(view) {
+    const handle = $('#market-handle'), relics = $('#relics-handle');
+    if (!handle?.setAttribute || !relics?.setAttribute) return;
+    const market = view === 'full';
+    handle.setAttribute('aria-expanded', String(market));
+    handle.setAttribute('aria-label', market ? 'Close the market' : 'Open the market');
+    handle.title = market ? 'Close the market' : marketBuyKey ? 'Open the market: your Buy turn' : 'Open the market';
+    handle.dataset.buying = String(Boolean(marketBuyKey));
+    relics.setAttribute('aria-expanded', String(view === 'relics'));
+    relics.setAttribute('aria-label', view === 'relics' ? 'Close the relics' : 'Open the relics');
+    relics.title = view === 'relics' ? 'Close the relics' : 'Open the relics: what each one does';
+    const gallery=$('#market-gallery');
+    if(gallery)gallery.hidden=!market;
+  }
+  function refitMarketTable() { supplyExtra = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); }
+  function showMarket() {
+    if (typeof document === 'undefined' || !document.documentElement?.classList || !document.body?.classList) return;
+    if (phoneLayout()) followMarketOnPhone();
+    const root = document.documentElement, handles = $('#market-handles');
+    if (!marketDrawerOn()) {
+      if (handles) handles.hidden = true;
+      if (!root.classList.contains('market-drawer')) return;
+      clearTimeout(marketStep);
+      root.classList.remove('market-drawer', 'market-closed', 'market-full', 'market-relics', 'market-in', 'market-out', 'market-moving', 'market-no-column');
+      marketShown = null;
+      refitMarketTable();
+      return;
+    }
+    root.classList.add('market-drawer', 'market-no-column');
+    if (handles) handles.hidden = false;
+    const view = marketTarget();
+    labelMarketHandles(view);
+    if (view === marketShown) return;
+    const from = marketShown;
+    marketShown = view;
+    clearTimeout(marketStep);
+    root.classList.remove('market-in', 'market-out');
+    // The cards lie over the map, so the map stays where it is (fitMap).
+    const place = next => {
+      root.classList.remove('market-closed', 'market-full', 'market-relics');
+      root.classList.add(`market-${next}`);
+      fitMarket(); stackLeft(); fitMap(); settleFit();
+    };
+    // Notes and the guide wait for this: nothing on the table is placed against a moving panel.
+    const settled = () => { root.classList.remove('market-moving', 'market-in', 'market-out'); window.dispatchEvent(new Event('gr-market-settled')); };
+    const still = from === null || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    root.classList.add('market-moving');
+    if (still) { place(view); settled(); return; }
+    if (view === 'closed') {
+      // Roll it back to the edge first (from the clip it has while moving); the column closes, and
+      // the map re-fits, once it has gone.
+      void root.offsetWidth;
+      requestAnimationFrame(() => root.classList.add('market-out'));
+      marketStep = setTimeout(() => { place(view); requestAnimationFrame(() => requestAnimationFrame(settled)); }, MARKET_MOVE_MS + 34);
+      return;
+    }
+    place(view);
+    root.classList.add('market-in');
+    void root.offsetWidth;
+    requestAnimationFrame(() => root.classList.remove('market-in'));
+    marketStep = setTimeout(settled, MARKET_MOVE_MS + 34);
+  }
+  // Phones: your Buy turn opens the Market drawer and its end returns the drawer you had; a task
+  // that needs the supply opens the Market or Relics drawer the same way.
+  function followMarketOnPhone() {
+    if (replayMode) return;
+    const needs = [...marketNeeds.values()], want = myBuyTurn() ? 'buy' : needs.length ? needs.includes('relics') ? 'relics' : 'market' : null;
+    if (want === phoneMarket) return;
+    const was = phoneMarket;
+    phoneMarket = want;
+    // A phone held sideways shows your Buy turn's market wide (phone.css).
+    document.body.classList.toggle('phone-buy', want === 'buy');
+    if (want) {
+      if (!was) phoneMarketFrom = document.body.dataset.drawer || '';
+      setDrawer('supply', want === 'relics' ? 'relics' : 'market');
+    } else if (document.body.dataset.drawer === 'supply') setDrawer(phoneMarketFrom);
+  }
+  // A note about a part in a closed drawer (your mat, the score track, the comms log) opens that
+  // drawer while the note lasts, on a phone held sideways (guide.js); when it is over the drawer
+  // you had comes back. Choosing a drawer yourself ends it.
+  const drawerNeeds = new Map();
+  let drawerNeedFrom = null;
+  function needDrawer(reason, name) {
+    if (typeof document === 'undefined' || !document.body?.dataset) return;
+    if (name) drawerNeeds.set(reason, name); else drawerNeeds.delete(reason);
+    const want = [...drawerNeeds.values()].at(-1) || null;
+    if (want) {
+      if (drawerNeedFrom === null) drawerNeedFrom = document.body.dataset.drawer || '';
+      if (document.body.dataset.drawer !== want) setDrawer(want);
+    } else if (drawerNeedFrom !== null) { setDrawer(drawerNeedFrom); drawerNeedFrom = null; }
+  }
+  function setupMarketDrawer() {
+    const handle = $('#market-handle'), relics = $('#relics-handle');
+    if (!handle?.addEventListener || !relics?.addEventListener || typeof document === 'undefined') return;
+    handle.addEventListener('click', () => chooseMarketView(marketShown === 'full' ? 'closed' : 'full'));
+    relics.addEventListener('click', () => chooseMarketView(marketShown === 'relics' ? 'closed' : 'relics'));
+
+    // Escape from inside the open market (or on its handles) closes it and returns to the handle.
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !marketShown || marketShown === 'closed' || document.querySelector?.('dialog[open]')) return;
+      if (!event.target?.closest?.('#relics-panel, #market-panel, #upgrade-group, #market-handles')) return;
+      const opener = marketShown === 'relics' ? relics : handle;
+      chooseMarketView('closed'); opener.focus?.();
+    });
+    // On a phone, choosing another drawer is the player's own choice too.
+    $$('.phone-drawers [data-drawer]').forEach(button => button.addEventListener('click', () => {
+      drawerNeeds.clear(); drawerNeedFrom = null;
+      if (!phoneMarket || button.dataset.drawer === 'supply') return;
+      for (const reason of marketNeeds.keys()) marketDeclined.add(reason);
+      marketNeeds.clear();
+      phoneMarket = myBuyTurn() ? 'buy' : null;
+    }));
+    window.addEventListener('resize', () => { mapFitFor = null; showMarket(); });
+    globalThis.galacticReachMarket = { need: needMarket, view: () => marketShown, drawer: needDrawer };
+    // Retry a failed image once. If it still fails, keep the card's text and emblem
+    // without a broken-image box. Max's existing fallback stays separate.
+    document.addEventListener('error', event => {
+      const picture = event.target;
+      if (!picture?.matches?.('img.card-picture')) return;
+      if (document.body.classList.contains('background-stars')) {
+        picture.parentElement?.classList.remove('has-picture');
+        return;
+      }
+      if (!picture.dataset.retried) {
+        picture.dataset.retried = 'true';
+        const retry = new URL(picture.src);
+        retry.searchParams.set('retry', '1');
+        picture.src = retry.href;
+        return;
+      }
+      picture.parentElement?.classList.remove('has-picture');
+      picture.remove();
+    }, true);
+  }
+  const renderErrors = [];
+  function drawEach(parts) {
+    const failed = [];
+    for (const [name, draw] of Object.entries(parts)) {
+      try { draw(); } catch (error) { failed.push([name, error]); }
+    }
+    if (!failed.length) return;
+    for (const [name, error] of failed) {
+      console.error(`Heirs Ad Astra could not draw ${name}:`, error);
+      const message = `${name}: ${error?.message || error}`;
+      if (!renderErrors.includes(message)) { renderErrors.push(message); toast(`Part of the table failed to draw (${message}). Please report it with an exported game report.`); }
+    }
+    if (typeof window !== 'undefined') window.galacticReachRenderErrors = renderErrors;
+    // Under Node (the test suites) a drawing failure is still a test failure.
+    if (typeof window === 'undefined' || globalThis.process?.versions?.node) throw failed[0][1];
+  }
+
+  // The desktop table is laid out at one logical size, 1600 units wide by at least 900 tall, and
+  // the whole table is scaled uniformly to the window: every component keeps one physical scale.
+  // A wide window lays the table out 1600 units wide; a squarer one (an iPad in landscape) 1300;
+  // a portrait window (an iPad held upright) 1000, with the table arranged in a column.
+  const tableSize = (width, height) => height > width ? [1000, 1300] : width / height >= 1.55 ? [1600, 900] : [1300, 900];
+  function fitTable() {
+    if (typeof document === 'undefined' || !document.documentElement?.style) return;
+    const root = document.documentElement, shell = document.querySelector('.app-shell');
+    if (!tableLayout() || !shell) { ['--table-zoom','--table-w','--table-h'].forEach(name => root.style.removeProperty(name)); root.classList.remove('table-wide'); return; }
+    // Restoring the green supply after Max’s UI can briefly widen an iPad’s overflow
+    // viewport. Fit to the layout viewport, which keeps the actual device dimensions.
+    const width = root.clientWidth || window.innerWidth, height = Math.max(1, (root.clientHeight || window.innerHeight) - Math.max(0, shell.getBoundingClientRect().top));
+    const [tableW, tableH] = tableSize(width, height);
+    // Wide tables have room for supply cards in real card proportions; squarer ones keep wider
+    // cards so the map stays big.
+    root.classList.toggle('table-wide', tableW === 1600);
+    // The pieces keep their natural size in CSS pixels and only shrink when the window is too
+    // small to hold the table; they never grow to fill a large window. So browser zoom works:
+    // zooming in makes the pieces larger and leaves the map (which fills what is left) smaller,
+    // and zooming out does the reverse.
+    let zoom = Math.min(1, width / tableW, height / tableH), layoutW = width / zoom;
+    const apply = () => {
+      root.style.setProperty('--table-zoom', String(zoom));
+      root.style.setProperty('--table-w', `${layoutW}px`);
+      root.style.setProperty('--table-h', `${height / zoom}px`);
+    };
+    apply();
+    // Whatever the window's shape or the content, the table never runs past the window's width:
+    // if something would, the same layout is scaled down until its widest part fits.
+    for (let pass = 0; pass < 2; pass++) {
+      const wide = shell.scrollWidth;
+      if (!(wide > shell.clientWidth + 1)) break;
+      zoom = Math.min(zoom, width / wide);
+      apply();
+    }
+  }
+
+  // The map fills the space the other pieces leave: on a landscape table it may reach into the
+  // left strip, as long as no hex runs under the Prestige track, the round's phases, the comms
+  // card, the fleets, the map tools or the map key (with any notice over it), which lie in the
+  // hexagon's empty corners.
+  // Hex positions scale with the map's width, so they are measured once and the largest width
+  // that clears every corner piece is found by scanning down from the largest.
+  let fitMapLog = null;
+  let fitMapFrom = 0, mapFitFor = null;
+  // fitMap sizes the map on a landscape table, unless the map is zoomed.
+  const mapFitsTable = () => tableLayout() && (window.matchMedia?.('(orientation: landscape)').matches || globalThis.document?.body?.classList?.contains('background-stars')) && !$('.board-stage.map-zoomed');
+  // Elsewhere the map's size does not depend on the resource card, so a drawn hex sizes the card's
+  // symbols. It is measured once per window size and again when the board changes size (wireUi),
+  // never on every render; a zoomed map keeps the last size.
+  let cardHexFor = '';
+  function measureCardHex() {
+    if (typeof document === 'undefined' || mapFitsTable() || $('.board-stage.map-zoomed')) return;
+    const key = `${window.innerWidth}x${window.innerHeight}`;
+    if (key === cardHexFor) return;
+    const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.();
+    if (!hex?.height) return;
+    cardHexFor = key;
+    sizeResourceCard(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
+    placePhoneCard();
+  }
+  // Where a scrolling map starts, as on a phone, whose board is larger than its window. The theme
+  // says (--map-start in the stylesheets, #220): `centre` puts the board's centre in the middle of
+  // the screen, with equal overhang on both sides, as the table centres its board; it still starts
+  // at the top. Otherwise (Max's UI) the map starts at its top left. Placed once per window and
+  // map-window size, and never again in this window once the player has touched or scrolled the
+  // map. Not while the page is still loading: the theme's class is set when it has loaded
+  // (card-feel.js). Phones play sideways; an upright window keeps the map's top-left start.
+  let mapStartFor = '', mapTouchedIn = '';
+  function placeMapStart() {
+    const region = $('.board-map-region'), board = $('#galaxy-board');
+    if (document.readyState === 'loading' || !window.matchMedia?.('(orientation: landscape)').matches || !region?.getBoundingClientRect || !board?.getBoundingClientRect || $('.board-stage.map-zoomed')) return;
+    if (getComputedStyle(document.body).getPropertyValue('--map-start').trim() !== 'centre') return;
+    const r = region.getBoundingClientRect(), b = board.getBoundingClientRect(), screen = `${window.innerWidth}x${window.innerHeight}`;
+    const key = `${screen} ${Math.round(r.width)}x${Math.round(r.height)}`;
+    if (!b.width || key === mapStartFor || mapTouchedIn === screen) return;
+    mapStartFor = key;
+    region.scrollLeft += (b.left + b.right - window.innerWidth) / 2;
+  }
+  // A sideways phone shows the card's line along the top edge only where it fits between the rail
+  // and both the guidance note's column (measured by .card-room, phone.css) and the map tools;
+  // otherwise the card stays in the Mat drawer (.card-in-drawer). The line's gap and padding are
+  // phone.css's; the faces' size is this file's.
+  function placePhoneCard() {
+    const root = document.documentElement, body = document.body;
+    if (!window.matchMedia?.('(max-height: 599px) and (orientation: landscape)').matches || !body) { root.classList.remove('card-in-drawer'); return; }
+    let room = $('.card-room');
+    if (!room) { room = document.createElement('div'); room.className = 'card-room'; room.setAttribute('aria-hidden', 'true'); body.append(room); }
+    const edge = name => parseFloat(getComputedStyle(body).getPropertyValue(name)) || 0;
+    const scale = edge('--card-scale') || 1;
+    const line = 4 * (dialSize() * scale + edge('--card-label-w')) + 3 * edge('--card-edge-gap') + 2 * edge('--card-edge-pad') + 2 * scale;
+    const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
+    root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
+  }
+  // Your resource card when it stands at the right of the map (Willem's UI on a landscape table,
+  // styles.css): its box on screen, or null where it lies elsewhere (the band, a drawer, Max's UI).
+  function resourceColumn() {
+    if (document.body?.classList?.contains('background-stars') || !window.matchMedia?.('(min-width: 600px) and (min-height: 600px) and (orientation: landscape)').matches) return null;
+    const box = $('#resource-grid.resource-card')?.getBoundingClientRect?.();
+    return box?.width ? box : null;
+  }
+  // The scoreboard's layout follows the board's hex size (--score-symbol, rules #shared-board).
+  // Its icons leave a small gap in their slots. On the table it lies clear of the board and
+  // fits around the map’s corner. The count columns follow the race lanes.
+  // On a narrower display, each faction’s name sits above its lane and counts.
+  const SCOREBOARD_LAYOUTS = SCORE_ONE_CARD;
+  let scoreboardFit = null;
+  function setScoreboard(layout, symbol) {
+    // Unchanged values are left alone: each write restyles the whole table.
+    const root = document.documentElement;
+    if (root.style.getPropertyValue('--score-symbol') !== `${symbol}px`) root.style.setProperty('--score-symbol', `${symbol}px`);
+    if (root.dataset.scoreboard !== layout) root.dataset.scoreboard = layout;
+    if (layout !== scoreboardLayout) { scoreboardLayout = layout; renderScoreboard(); }
+  }
+  // Off the landscape table the board does not make room for the scoreboard: on a portrait table it
+  // lies in the room above the board, its layout the first that keeps clear of every hex and the map
+  // tools; a phone's Table drawer is narrower than a name, the sources and a lane side by side, so it
+  // always shows each name on a line of its own ('stack').
+  function fitScoreboardOffTable() {
+    if (typeof document === 'undefined' || document.body?.classList?.contains('background-stars') || $('.board-stage.map-zoomed')) return;
+    const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.();
+    if (!hex?.height) return;
+    const symbol = Math.ceil(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
+    if (!tableLayout()) { setScoreboard('stack', symbol); return; }
+    const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(h => h.getBoundingClientRect());
+    const tools = [...document.querySelectorAll('.map-tools > :not([hidden]), #guide-switch')].map(e => e.getBoundingClientRect()).filter(r => r.width);
+    const meets = (a, z) => a.left < z.right + 6 && a.right > z.left - 6 && a.top < z.bottom + 6 && a.bottom > z.top - 6;
+    for (const layout of SCOREBOARD_LAYOUTS) {
+      setScoreboard(layout, symbol);
+      const cards = [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(e => e.getBoundingClientRect()).filter(r => r.width);
+      if (!cards.some(card => card.right > window.innerWidth || hexes.some(h => meets(card, h)) || tools.some(t => meets(card, t)))) return;
+    }
+  }
+  function fitMap() {
+    if (typeof document === 'undefined' || !document.documentElement?.style) return;
+    const root = document.documentElement, region = $('.board-map-region'), board = $('#galaxy-board');
+    const landscape = mapFitsTable();
+    if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); fitScoreboardOffTable(); return; }
+    // The market's and the relics' cards lie over the map: it keeps the place it has (see
+    // showMarket), fitted once at the table's current size.
+    const sheet = root.classList.contains('market-drawer') && MARKET_SHEETS.some(view => root.classList.contains(`market-${view}`));
+    const fitKey = r => `${Math.round(r.width)}x${Math.round(r.height)}`;
+    if (sheet && mapFitFor === fitKey(region.getBoundingClientRect())) return;
+    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1;
+    const box = region.getBoundingClientRect(), b = board.getBoundingClientRect();
+    if (!b.width || !box.width) return;
+    const hexes = [...board.querySelectorAll('.hex')].map(hex => { const r = hex.getBoundingClientRect(); return [(r.left - b.left) / b.width, (r.top - b.top) / b.width, (r.right - b.left) / b.width, (r.bottom - b.top) / b.width]; });
+    // The outermost hexes are the ones that meet a panel, so they are tried first: most sizes fail
+    // on the first few hexes instead of after hundreds.
+    hexes.sort((a, z) => Math.hypot(z[0] + z[2] - 1, (z[1] + z[3]) / 2 - b.height / b.width / 2) - Math.hypot(a[0] + a[2] - 1, (a[1] + a[3]) / 2 - b.height / b.width / 2));
+    const ratio = b.height / b.width, gap = 6 * zoom;
+    const hexH = Math.max(...hexes.map(([, top, , bottom]) => bottom - top));
+    const rect = (element, [l, t, r, bottom] = [0, 0, 0, 0]) => { const e = element?.getBoundingClientRect?.(); return e && e.width ? [e.left - l * zoom, e.top - t * zoom, e.right + r * zoom, e.bottom + bottom * zoom] : null; };
+    // Max's UI fits the map around its scoreboard; the shared interface sizes its scoreboard to lie
+    // clear of the map instead (below), so the map is fitted without it.
+    const maxUI = Boolean(document.body?.classList?.contains('background-stars'));
+    // The race line and its goal stick out past the track's box on the right (the counts sit before them).
+    const scoreBlocks = () => maxUI ? [rect($('#prestige-track'), [6, 4, 6, 5]), rect($('.standings-stats'), [0, 4, 6, 5]), rect($('.prestige-line'), [0, 4, 6, 5]), rect($('.prestige-track-goal'), [0, 4, 6, 5])]
+      : [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(e => rect(e));
+    // An open comms log lies over the map on purpose; the map keeps clear of the closed card.
+    const log = () => { if (!maxUI && document.body.classList.contains('comms-tab-ready')) return null; if (!$('.log-panel.open')) fitMapLog = rect($('.log-panel')); return fitMapLog; };
+    // The bottom band's pieces too: the map reaches down between your hand, piles, buttons and mat.
+    const fixedBlocks = () => [...(maxUI ? scoreBlocks() : []), log(), rect($('.phase-stepper')), rect($('#max-bank-nav')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
+      ...[...document.querySelectorAll('.pile-stats > button[id], .table-menu-button')].map(e => rect(e))].filter(Boolean);
+    const handBlocks = () => [...document.querySelectorAll('#hand-row, #resource-grid, #hand-panel .hand-tools > :not([hidden])')].map(e => rect(e)).filter(Boolean);
+    let fixed = fixedBlocks();
+    const clear = (blocks, width, top, left) => hexes.every(([l, t, r, bottom]) => blocks.every(([bl, bt, br, bb]) => left + r * width <= bl - gap || left + l * width >= br + gap || top + bottom * width <= bt - gap || top + t * width >= bb + gap));
+    // The board is centred and symmetric in the middle of the screen, in both interfaces (#220), and
+    // grows until either side meets a panel. With the market drawer (see showMarket) its centre is
+    // the window's; Max's table has no drawer, and its map region is already the table's middle.
+    // The drawer never takes a column, so the board never lies against one. A map shorter than its
+    // space may also slide up or down (centred first) so its empty corners take the panels above
+    // and below.
+    const drawer = root.classList.contains('market-drawer');
+    const fits = (blocks, width) => {
+      const slack = box.height - width * ratio, tops = [slack / 2, ...Array.from({ length: 33 }, (_, i) => slack * i / 32)];
+      const left = drawer ? (root.clientWidth - width) / 2 : box.left + (box.width - width) / 2;
+      const dy = tops.find(dy => clear(blocks, width, box.top + dy, left));
+      return dy === undefined ? undefined : { dy, dx: left - box.left };
+    };
+    // Hexes are discrete, so a corner piece can clear a larger map and touch a smaller one: scan
+    // down from the largest size in 1% steps and take the first that fits.
+    const high = Math.min(box.width, box.height / ratio);
+    const widest = (blocks, cap = high) => Array.from({ length: 61 }, (_, step) => high * (1 - step / 100)).find(w => w <= cap + 0.5 && fits(blocks, w) !== undefined);
+    // The resource card's symbols take the hex of the map fitted around every piece but the card and
+    // those its size places (the hand and the turn's buttons): that map is at least as large as the
+    // final one, and the card's own size never feeds back into it (sizeResourceCard).
+    if ($('#resource-grid.resource-card')) {
+      const open = widest(fixed);
+      if (open) sizeResourceCard(hexH * open / zoom);
+      if (!maxUI) stackLeft();
+    }
+    // A new card size can move the card and the map tools (styles.css): measure them again.
+    fixed = fixedBlocks();
+    let blocks = [...fixed, ...handBlocks()];
+    // The scoreboard's symbols take the hex of the map fitted around every other piece (its height
+    // moves the comms card and the map key down the column, so that map is fitted again, a few
+    // passes, until it settles). The first layout that leaves the map the size and place it has
+    // with no scoreboard at all wins; a window where none does takes the layout that leaves the
+    // largest map, whose hex is then no larger than the symbols. One search per window and region
+    // size.
+    if (!maxUI) {
+      let last = null;
+      const tryLayout = (layout, width) => {
+        last = { layout, width };
+        setScoreboard(layout, Math.ceil(hexH * width / zoom));
+        root.classList.remove('left-tight', 'left-tighter');
+        stackLeft();
+        blocks = [...fixedBlocks(), ...handBlocks()];
+        // No map is wider than the one with no scoreboard at all, so the scans start there.
+        const cap = reference?.width || high, all = [...blocks, ...scoreBlocks().filter(Boolean)], free = widest(blocks, cap) || 0, fitted = widest(all, cap) || 0;
+        const kept = Boolean(reference) && fitted >= reference.width - 0.5 && Math.abs(fits(all, fitted).dy - reference.dy) < 0.5;
+        // A map wider than the try would have a hex larger than the symbols: that try does not hold.
+        return { free, fitted: fitted <= width + 0.5 ? fitted : 0, kept: kept && fitted <= width + 0.5 };
+      };
+      let reference = null;
+      const key = [fitKey(box), zoom, state.players.length, sheet, document.body.classList.contains('hide-statistics')].join();
+      // A later fit in the same window keeps the layout found (the column was stacked around it).
+      // While the table or its fonts are still loading, the panels have no settled size: the
+      // scoreboard takes the current map's hex and waits for the search until they do.
+      if (scoreboardFit?.key === key) setScoreboard(scoreboardFit.layout, Math.ceil(hexH * scoreboardFit.width / zoom));
+      else if (root.classList.contains('table-loading-on') || document.fonts?.status === 'loading') setScoreboard(scoreboardLayout, Math.ceil(hexH * (widest(blocks) || high) / zoom));
+      else {
+        scoreboardFit = null;
+        root.dataset.scoreboard = 'none';
+        root.classList.remove('left-tight', 'left-tighter');
+        stackLeft();
+        blocks = [...fixedBlocks(), ...handBlocks()];
+        const bare = widest(blocks);
+        reference = bare ? { width: bare, dy: fits(blocks, bare).dy } : null;
+        // 'side' is one card whose left edge is the column's, like the others (see styles.css).
+        for (const layout of SCOREBOARD_LAYOUTS) {
+          let width = bare || high, tried = tryLayout(layout, width);
+          for (let pass = 0; pass < 3 && tried.free && Math.abs(tried.free - width) >= 1; pass++) { width = Math.max(width, tried.free); tried = tryLayout(layout, width); }
+          if (tried.fitted > (scoreboardFit?.fitted || 0) + 0.5 || (tried.kept && !scoreboardFit?.kept)) scoreboardFit = { key, layout, width, fitted: tried.fitted, kept: tried.kept };
+          if (tried.kept) break;
+        }
+        const chosen = { layout: scoreboardFit?.layout || SCOREBOARD_LAYOUTS.at(-1), width: scoreboardFit?.width || bare || high };
+        if (last?.layout !== chosen.layout || last?.width !== chosen.width) tryLayout(chosen.layout, chosen.width);
+      }
+      blocks = [...blocks, ...scoreBlocks().filter(Boolean)];
+    }
+    const fullWidth = widest(blocks);
+    if (!fullWidth) { ['--map-w', '--map-top', '--map-left'].forEach(name => root.style.removeProperty(name)); return; }
+    const scale = Number(getComputedStyle(document.body).getPropertyValue('--map-fit-scale')) || 1;
+    let width = fullWidth * scale;
+    let place = fits(blocks, width);
+    if (!place) {
+      width = widest(blocks, width) || fullWidth;
+      place = fits(blocks, width);
+    }
+    if (!maxUI) {
+      // Leave a hex's height above Willem's map where a lower placement clears the controls.
+      const firstHexTop = Math.min(...hexes.map(([, top]) => top));
+      const preferred = Math.min(box.height - width * ratio, (hexH - firstHexTop) * width - box.top);
+      if (preferred > place.dy) {
+        const lower = Array.from({ length: 16 }, (_, step) => preferred - (preferred - place.dy) * step / 16)
+          .find(dy => clear(blocks, width, box.top + dy, box.left + place.dx));
+        place.dy = lower ?? place.dy;
+      }
+    }
+    root.style.setProperty('--map-w', `${Math.floor(width / zoom)}px`);
+    root.style.setProperty('--map-top', `${Math.floor(place.dy / zoom)}px`);
+    if (drawer) root.style.setProperty('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
+    fitMapFrom = b.width;
+    mapFitFor = fitKey(box);
+  }
+
+  // On the table the supply is six rows of three cards, all one size: the relics, the market's
+  // expensive, medium and cheap rows, then the Upgrades (Move II, Construct II, Add capacity /
+  // Move III, Construct III, Trash), filling the supply column's height. A card is at least
+  // CARD_MIN_W wide, so names and effects wrap between words, and has about CARD_TEXT_AREA square
+  // units to show its name, cost and effect whole, so the shorter a card, the wider it is; cards
+  // keep real card proportions (63:88) where that already leaves them that room (tall windows).
+  // The column's width follows from the card size.
+  // On a wide table the map is as tall as the window allows and the width left over would be bare
+  // felt between the left-hand panels and the map: balanceSupply hands it to the supply instead
+  // (wider cards, more of their pictures), up to cards 1.5 times as wide as tall, and the map,
+  // which lies against the supply, moves left into the space.
+  let supplyExtra = 0, supplyRoom = 0;
+  function balanceSupply() {
+    if (typeof window === 'undefined' || !document.documentElement?.style || !tableLayout() || !window.matchMedia?.('(orientation: landscape)').matches || $('.board-stage.map-zoomed')) return;
+    if (document.documentElement.classList.contains('market-drawer')) return;
+    const board = $('#galaxy-board')?.getBoundingClientRect?.();
+    if (!board?.width) return;
+    const zoom = Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1;
+    const right = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => $(sel)?.getBoundingClientRect?.()).filter(r => r?.width).map(r => r.right));
+    const slack = (board.left - right) / zoom - 16;
+    const next = Math.max(0, Math.min(supplyRoom, supplyExtra + Math.floor(slack / 3)));
+    if (Math.abs(next - supplyExtra) < 3) return;
+    supplyExtra = next;
+    fitMarket(); stackLeft(); fitMap();
+  }
+  const CARD_GAP = 6, SUPPLY_ROWS = 6, CARD_MIN_W = 150, CARD_TEXT_AREA = 170 * 127;
+  function fitMarket() {
+    if (typeof window === 'undefined' || typeof getComputedStyle !== 'function') return;
+    const root = typeof document !== 'undefined' ? document.documentElement : null, shell = $('.app-shell');
+    const landscape = tableLayout() && window.matchMedia?.('(orientation: landscape)').matches;
+    if (!root?.style || !shell?.getBoundingClientRect || !landscape) { ['--card-h', '--card-w', '--supply-w'].forEach(name => root?.style?.removeProperty?.(name)); fitMarketRows(); return; }
+    $('#market-row')?.style?.removeProperty?.('--mrow-h');
+    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = shell.getBoundingClientRect();
+    const front = parseFloat(getComputedStyle(shell).getPropertyValue('--band-h')) || 178;
+    const pad = parseFloat(getComputedStyle(shell).paddingTop) || 8;
+    const height = box.height / zoom - 2 * pad - front - 12;
+    if (height < 200) return;
+    const cardH = Math.floor((height - (SUPPLY_ROWS - 1) * CARD_GAP) / SUPPLY_ROWS), baseW = Math.max(Math.floor(cardH * 63 / 88), CARD_MIN_W, Math.ceil(CARD_TEXT_AREA / cardH));
+    supplyRoom = Math.max(0, Math.floor(cardH * 1.5) - baseW);
+    // The market drawer (see showMarket): the supply has no column; its cards lie on a sheet over the map.
+    const drawer = root.classList.contains('market-drawer'), sheet = drawer && MARKET_SHEETS.some(view => root.classList.contains(`market-${view}`));
+    if (!drawer) supplyExtra = Math.min(supplyExtra, supplyRoom); else supplyExtra = 0;
+    const cardW = baseW + supplyExtra;
+    root.style.setProperty('--card-h', `${cardH}px`);
+    root.style.setProperty('--card-w', `${cardW}px`);
+    root.style.setProperty('--supply-w', drawer ? '0px' : `${cardW * 3 + CARD_GAP * 2}px`);
+    if (sheet) fitMarketSheet(box.width / zoom, height + front);
+  }
+  // The whole-card sheet: the market's three rows of three cards in real card proportions (63:88)
+  // as tall as the column allows, the Upgrades in two columns beside them; on a narrower table the
+  // cards shrink so the sheet leaves the left-hand column and a strip of the map uncovered.
+  // The sheet is just as wide as its cards (--sheet-w), at the table's right edge, so the cards
+  // use all of it. Notes can use the clear strip beside the lower left column.
+  // The sheet's label column includes the gap between each label and its cards.
+  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 160;
+  function fitMarketSheet(tableW, height) {
+    const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
+    const left = parseFloat(style.getPropertyValue('--left-w')) || 250, side = parseFloat(style.paddingRight) || 16, gapX = parseFloat(style.columnGap) || 14;
+    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1;
+    // Leave a band for the tutorial's top-center dialogue when the card banks are open.
+    const dialogueBand = parseFloat(style.getPropertyValue('--tutorial-supply-band')) || 0;
+    const dialogueOffset = Math.ceil(dialogueBand / zoom);
+    setRootPlace('--tutorial-supply-offset', `${dialogueOffset}px`);
+    // The sheet's room starts right of the left-hand panels (the map key and comms card are wider
+    // than their column); inset is that distance into the map's column.
+    const start = shell.getBoundingClientRect().left + (side + left + gapX) * zoom;
+    const reach = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => $(sel)?.getBoundingClientRect?.()).filter(r => r?.width).map(r => r.right));
+    const inset = Math.max(0, Math.ceil((reach - start) / zoom) + 10);
+    // Willem's UI keeps your resources at the table's right (styles.css): the sheet ends left of them.
+    const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((shell.getBoundingClientRect().right - card.left) / zoom) - side + gapX) : 0;
+    root.style.setProperty('--sheet-right', `${reserve}px`);
+    const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
+    let cardH = Math.floor((height - dialogueOffset - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
+    const fitW = Math.min(cardW, Math.floor((room - frame) / 5));
+    if (fitW < cardW) { cardW = fitW; cardH = Math.floor(cardW * 88 / 63); }
+    const strip = (room - 5 * cardW - frame) * zoom;
+    root.style.setProperty('--sheet-note-w', `${Math.max(174, Math.min(320, Math.floor(strip - 24)))}px`);
+    root.style.setProperty('--card-h', `${cardH}px`);
+    root.style.setProperty('--card-w', `${cardW}px`);
+    root.style.setProperty('--card-gap', `${SHEET_GAP}px`);
+    root.style.setProperty('--sheet-pad', `${SHEET_PAD}px`);
+    root.style.setProperty('--tier-w', `${SHEET_TIER}px`);
+    root.style.setProperty('--sheet-split', `${SHEET_SPLIT}px`);
+    root.style.setProperty('--sheet-w', `${5 * cardW + 3 * SHEET_GAP + SHEET_SPLIT + 2 * SHEET_PAD + SHEET_TIER}px`);
+  }
+  // On a portrait table the market's three cost rows share the market panel's height (each row's
+  // own height follows its cards, so the space is measured down to the panel's bottom).
+  function fitMarketRows() {
+    const row = $('#market-row'), root = document.documentElement;
+    if (!row?.getBoundingClientRect || !tableLayout()) { row?.style?.removeProperty?.('--mrow-h'); return; }
+    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = row.getBoundingClientRect();
+    // The market drawer's band lies above the Upgrades (market-drawer.css).
+    const upgrades = $('#upgrade-group')?.getBoundingClientRect?.();
+    root.style.setProperty('--upgrade-h', `${Math.ceil((upgrades?.height || 0) / zoom)}px`);
+    const panel = row.closest('#market-panel')?.getBoundingClientRect() || box;
+    const height = (panel.bottom - box.top) / zoom - 2, gap = 5;
+    if (height < 60) return;
+    row.style.setProperty('--mrow-h', `${Math.floor((height - 2 * gap) / 3)}px`);
+  }
+  // The map key's place follows the stack and can land a frame after a fit, so fit the map once
+  // more on the next frame (one pending pass at a time).
+  let settleFrame = 0;
+  function settleFit() {
+    if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined') return;
+    cancelAnimationFrame(settleFrame);
+    settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionMaxResourceGuides(); });
+  }
+  // The left column: each piece lies under the one before it, in order (standings, comms, round).
+  const LEFT_STACK = ['#prestige-track', '.log-panel', '.phase-stepper'];
+  // A place on the root is inherited by the whole table, so an unchanged one is not written again.
+  const setRootPlace = (name, value) => { const root = document.documentElement; if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value); };
+  function stackLeft(depth = 0) {
+    if (typeof window === 'undefined' || typeof getComputedStyle !== 'function' || !document.documentElement?.style) return;
+    const landscape = tableLayout() && (window.matchMedia?.('(orientation: landscape)').matches || globalThis.document?.body?.classList?.contains('background-stars'));
+    const zoom = Number(document.documentElement?.style?.getPropertyValue('--table-zoom')) || 1;
+    let top = 0;
+    const maxUI = globalThis.document?.body?.classList?.contains('background-stars');
+    // Kept engines that predate this layout retain their original reference rails.
+    document.body.classList.toggle('max-reference-rails', maxUI);
+    const stack = maxUI ? [...LEFT_STACK, '#map-legend-corner'] : ['#prestige-track'];
+    for (const sel of stack) {
+      const el = $(sel);
+      if (!el?.style || !el.getBoundingClientRect || !el.matches) continue;
+      if (!landscape) { el.style.removeProperty('--stack-top'); continue; }
+      el.style.setProperty('--stack-top', `${top}px`);
+      // An open comms log lies over the pieces below it; they keep their places.
+      const h = el.matches('.log-panel.open') ? (Number(el.dataset.closedH) || 0) : el.getBoundingClientRect().height / zoom;
+      if (el.matches('.log-panel') && !el.matches('.open')) el.dataset.closedH = String(h);
+      if (h) top += h + (globalThis.document?.body?.classList?.contains('background-stars') ? (sel === '#prestige-track' ? 36 : 16) : 8);
+    }
+    const root = document.documentElement, legend = $('#map-legend-corner'), last = $(stack.at(-1));
+    legend?.setAttribute('aria-hidden', String(!landscape));
+    const bankButtons = maxUI && landscape ? $('#max-bank-nav')?.getBoundingClientRect?.() : null;
+    if (bankButtons?.height) root.style.setProperty('--max-bank-stack-h', `${Math.ceil(bankButtons.height / zoom) + 18}px`);
+    else root.style.removeProperty('--max-bank-stack-h');
+    // Max's cost key now occupies the left stack; the bank buttons live on the right.
+    if (maxUI) {
+      const key = landscape ? legend?.getBoundingClientRect?.() : null;
+      const handleH = $('#open-trade')?.getBoundingClientRect?.().height || 0;
+      if (key?.height) {
+        root.style.setProperty('--max-notice-top', `${Math.round(key.top)}px`);
+        root.style.setProperty('--trade-top', `${Math.round(key.bottom + 16 * zoom + handleH / 2)}px`);
+      } else ['--max-notice-top', '--trade-top'].forEach(name => root.style.removeProperty(name));
+      return;
+    }
+    root.style.removeProperty('--max-notice-top');
+    // The scoreboard's counts may lie at the foot of the column, just above your piles and hand
+    // (fitMap); the map key then takes the free height above them.
+    const piles = Math.min(...[...document.querySelectorAll('#hand-row, .pile-stats > button[id]')].map(e => e.getBoundingClientRect()).filter(r => r.height).map(r => r.top));
+    const scores = $('#prestige-track'), counts = scores?.querySelector?.('.standings-stats'), atFoot = landscape && Boolean(root.dataset.scoreboard?.startsWith('corner'));
+    if (atFoot && counts && Number.isFinite(piles)) {
+      const box = scores.getBoundingClientRect(), h = counts.getBoundingClientRect().height;
+      scores.style.setProperty('--score-corner-top', `${Math.floor((piles - 8 * zoom - h - box.top) / zoom)}px`);
+    } else scores?.style?.removeProperty?.('--score-corner-top');
+    // Willem’s round tracker follows the standings, with the build legend beneath it.
+    const phase = $('.phase-stepper');
+    const end = last?.getBoundingClientRect?.(), track = $('#prestige-track')?.getBoundingClientRect?.(), keyBox = legend?.getBoundingClientRect?.();
+    const corner = atFoot ? counts?.getBoundingClientRect?.() : null;
+    const floor = corner?.height ? Math.min(piles, corner.top) : piles;
+    // When the stack and the map key cannot both fit above your piles and hand, tighten the column
+    // and stack again. At most two steps, whatever the class list reports.
+    // This is decided before the places below are written: each write restyles the whole table.
+    const step = ['left-tight', 'left-tighter'].find(name => !root.classList.contains(name));
+    const stackEnd = last?.getBoundingClientRect?.(), keyNow = legend?.getBoundingClientRect?.();
+    if (depth < 2 && landscape && step && stackEnd?.height && keyNow?.height && Number.isFinite(floor)
+      && stackEnd.bottom + 16 * zoom + keyNow.height + (phase?.getBoundingClientRect?.().height || 0) > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
+    if (landscape && end?.height && track?.height && Number.isFinite(floor)) {
+      const areaTop = track.top - 4 * zoom, top = end.bottom + 8 * zoom;
+      phase?.style.setProperty('--round-panel-width', `${(keyBox?.width || track.width) / zoom}px`);
+      phase?.style.setProperty('--stack-top', `${Math.round((top - areaTop) / zoom)}px`);
+      const phaseHeight = phase?.getBoundingClientRect?.().height || 0;
+      setRootPlace('--legend-top', `${Math.round((top + phaseHeight + 8 * zoom - areaTop) / zoom)}px`);
+    } else {
+      root.style.removeProperty('--legend-top');
+      phase?.style.removeProperty('--stack-top');
+      phase?.style.removeProperty('--round-panel-width');
+    }
+    // Notices lie over the top of the map key (reference text the map keeps clear of), at the
+    // table's scale so they never run past it.
+    const key = landscape ? legend?.getBoundingClientRect?.() : null;
+    if (key?.height) setRootPlace('--notice-top', `${Math.round(key.top)}px`);
+    else root.style.removeProperty('--notice-top');
+    root.style.removeProperty('--trade-top');
+  }
+
+  // On a desktop window the market and relics lie on the table together.
+  const tableLayout = () => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 600px) and (min-height: 600px)').matches;
+  function switchTab(name) {
+    // The hand is always on the board and Trade is a dialog, so their old tabs show the market.
+    if (name==='hand' || name==='trade' || name==='fleet') name='market';
+    $$('.console-tab[data-tab]').forEach(tab=>{const active=tab.dataset.tab===name;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;});
+    $$('.tab-panel').forEach(panel=>{const active=panel.dataset.panel===name;panel.classList.toggle('active',active);panel.hidden=!active;});
+    if(typeof document!=='undefined'&&document.body?.dataset)pressDrawers();
+  }
+
+  function positionSectorScan() {
+    const panel=$('#sector-popover');
+    if (!panel?.matches(':popover-open') || !state.selected) return;
+    const hex=$(`.hex[data-coord="${state.selected}"]`);
+    if (!hex) return;
+    // The guide's bubble: beside the hex with its arrow aimed at it, never over it. It also stays
+    // clear of a Move's reachable hexes (#movement keeps them clickable), the raised hand cards
+    // this hex lights up, the turn’s main button, a guide note and a notice (toast).
+    globalThis.galacticReachGuide?.anchorBubble?.(panel, hex, $$('#hand-row > .game-card.cf-plays-here, #board-primary:not([hidden]), #gr-coach:not([hidden]), .toast'));
+  }
+  // The map refits just after a render and may move the hex: follow it for a few frames.
+  let scanSettling = 0;
+  function settleSectorScan() {
+    const already = scanSettling > 0;
+    scanSettling = 20;
+    if (already || typeof requestAnimationFrame !== 'function') return;
+    const step = () => { positionSectorScan(); if (--scanSettling > 0) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
+  function scanCanCancelOrder() {
+    return !replayMode && !document.body.classList.contains('background-stars') &&
+      state.phase==='operations' && state.activePlayer===ME && state.turnStage==='action' &&
+      Boolean(state.actionCardId && state.actionMode) &&
+      !state.pendingCombat && !state.pendingMove && !state.pendingConstruct && !state.pendingColonyBuild;
+  }
+
+  function dismissSectorScan() {
+    const scan = $('#sector-popover');
+    if (scan.matches(':popover-open')) scan.hidePopover();
+    const excavation = state.actionMode === 'excavate';
+    clearAction();
+    if (excavation) switchTab('hand');
+    render();
+    saveGame();
+  }
+
+  function showSectorScan(keyboard=false) {
+    const panel=$('#sector-popover');
+    // A move that started a battle opens the battle window: the scan must not reopen over it.
+    if (document.querySelector('dialog[open]:modal')) return;
+    if (!panel.matches(':popover-open')) panel.showPopover();
+    syncPlaysHere();
+    positionSectorScan(); settleSectorScan();
+    if (keyboard) $('#close-sector-scan').focus();
+  }
+
+  function syncGalleryLinks() {
+    const ui=document.body.classList.contains('background-stars')?'max':'willem';
+    $$('[data-card-gallery]').forEach(link=>{
+      const url=new URL(link.getAttribute('href'),location.href);
+      url.searchParams.set('ui',ui);
+      link.href=url.href;
+    });
+  }
+  function wireUi() {
+    syncGalleryLinks();
+    document.addEventListener('click', event => {
+      if (event.isTrusted) document.body?.classList?.remove('turn-sun-pulse');
+    }, { capture: true });
+    globalThis.addEventListener?.('galactic-reach-themechange',syncGalleryLinks);
+    globalThis.addEventListener?.('galactic-reach-themechange',()=>{renderSymbolLegend();render();});
+    globalThis.addEventListener?.('resize',()=>requestAnimationFrame(positionMaxResourceGuides));
+    $('#development-tools').hidden=!developmentMode;
+    // Drag a hand card onto the map: the same context orders the Sector Scan offers.
+    cardFeel?.attach?.({
+      dropTargets(cardId) {
+        if (replayMode) return [];
+        return $$('.hex').flatMap(hex => {
+          const orders = availableContextOrders(hex.dataset.coord, cardId);
+          return orders.length ? [{ coord: hex.dataset.coord, type: orders[0].type, label: orders[0].label }] : [];
+        });
+      },
+      // The hand card whose chosen order waits for its first hex (Use order clicked, nothing chosen
+      // on the map yet): the card feel aims it exactly as a drag would.
+      aimCard() {
+        if (replayMode || !['move','construct','colonize'].includes(state.actionMode) || state.moveSource || state.pendingMove || state.pendingConstruct) return null;
+        return state.actionCardId || null;
+      },
+      playAt(cardId, coord) {
+        const order = availableContextOrders(coord, cardId)[0];
+        if (!order || !startContextOrder(cardId, coord, order.group)) return false;
+        // A dropped Move shows its units in the Sector Scan too, as choosing the hex after Use order does.
+        if (['construct','colonize','move'].includes(order.type)) showSectorScan(false);
+        return true;
+      },
+    });
+    $('#reveal-entire-map').addEventListener('change',event=>{
+      if (!developmentMode) return;
+      revealEntireMap=event.target.checked;
+      render();
+    });
+    for (const side of ['give','get']) {
+      $(`#bank-${side}-options`).innerHTML = RESOURCES.map(resource => `<button class="bank-resource-button" id="bank-${side}-${resource}" type="button" style="--resource:var(--${resource})" aria-label="${side==='give'?'Give 4':'Receive 1'} ${RESOURCE_NAMES[resource]}" aria-pressed="false">${resourceDot(resource)}<span>${RESOURCE_NAMES[resource]}</span></button>`).join('');
+      for (const resource of RESOURCES) $(`#bank-${side}-${resource}`).addEventListener('click',()=>{
+        bankSelection[side] = resource;
+        renderResourceTools();
+      });
+    }
+    setupMatTrades();
+    setupPhoneCardSheet();
+    loadCardArtFocus();
+    setupLogCard();
+    setupTradeDrawer();
+    setupMarketDrawer();
+    $('#bank-trade-form').addEventListener('submit',event => {
+      event.preventDefault();
+      bankTrade(ME,bankSelection.give,bankSelection.get);
+    });
+    window.addEventListener('resize',positionSectorScan);
+    $('#close-sector-scan').addEventListener('click',event=>{if(scanCanCancelOrder()){event.preventDefault();dismissSectorScan();}});
+    document.addEventListener('keydown',event=>{
+      if (event.key==='Escape' && $('#sector-popover').matches(':popover-open') && scanCanCancelOrder()) {
+        event.preventDefault();
+        dismissSectorScan();
+      }
+    });
+    // Light-dismiss and programmatic closes just lower the cards the scan raised.
+    $('#sector-popover').addEventListener('toggle',()=>{ pointedOrderCard=null; syncPlaysHere(); });
+    fitTable();
+    window.addEventListener('resize',fitTable);
+    window.addEventListener('resize',()=>{
+      if(state.pendingRelic||storageAllocationDraft?.redistribute||relicCardMode(relicChoiceCard))renderRelicChoice();
+      if(state.pendingCombat)renderCombat();
+    });
+    window.addEventListener('resize',fitMarket);
+    // A resized window starts the column untightened, so a window that grows gets it back.
+    window.addEventListener('resize',() => { document.documentElement.classList.remove('left-tight', 'left-tighter'); stackLeft(); });
+    window.addEventListener('resize',() => fitMap());
+    // A resized window balances the supply afresh, from its narrowest cards.
+    window.addEventListener('resize',() => { supplyExtra = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); });
+    // Late layout re-fits the market and map on the next frame. A fit can change
+    // an observed panel; never write layout inside ResizeObserver delivery.
+    if (typeof ResizeObserver === 'function') {
+      let refitFrame = 0;
+      const queueRefit = () => { if (!refitFrame) refitFrame = requestAnimationFrame(() => { refitFrame = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); }); };
+      const refit = new ResizeObserver(queueRefit);
+      ['.app-shell', '#market-panel', '#relics-panel', '.board-map-region'].forEach(sel => { const el = $(sel); if (el) refit.observe(el); });
+      // Max’s round labels may wrap as fonts settle; keep every item below them in place.
+      const refitMaxLeft = new ResizeObserver(() => {
+        if (globalThis.document?.body?.classList?.contains('background-stars')) { stackLeft(); fitMap(); settleFit(); }
+      });
+      ['#prestige-track', '.phase-stepper', '.log-panel', '#map-legend-corner', '#max-bank-nav'].forEach(sel => { const el = $(sel); if (el) refitMaxLeft.observe(el); });
+      // Hex positions are measured as fractions of the board, and a hex's fixed-size parts shift
+      // those fractions a little with scale. When a fit has resized the board (a frame later), fit
+      // once more at the new size; a fit that keeps the size ends it, so this cannot loop.
+      const board = $('#galaxy-board');
+      if (board) new ResizeObserver(() => { const now = board.getBoundingClientRect().width; if (fitMapFrom && Math.abs(now - fitMapFrom) > 0.02 * fitMapFrom) queueRefit(); }).observe(board);
+      // Off the landscape table a board of a new size measures its hex again for the resource card.
+      let cardHexFrame = 0;
+      if (board) new ResizeObserver(() => { cardHexFor = ''; if (!cardHexFrame) cardHexFrame = requestAnimationFrame(() => { cardHexFrame = 0; measureCardHex(); }); }).observe(board);
+    }
+    document.fonts?.ready?.then?.(() => { fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); });
+    document.addEventListener('scroll',event=>{if(!$('#sector-popover').contains(event.target))positionSectorScan();},true);
+    // Once the player touches or scrolls the map, placeMapStart leaves it where they put it.
+    ['pointerdown', 'wheel'].forEach(type => $('.board-map-region')?.addEventListener(type, () => { mapTouchedIn = `${window.innerWidth}x${window.innerHeight}`; }, { passive: true }));
+    $('#open-map-key').addEventListener('click',()=>$('#map-key-dialog').showModal());
+    $('#close-map-key').addEventListener('click',()=>$('#map-key-dialog').close());
+    $('#map-zoom').addEventListener('click',()=>{
+      const stage=$('.board-stage'); const zoomed=stage.classList.toggle('map-zoomed'); fitMap();
+      $('#map-zoom').textContent=zoomed?'Fit map':'Zoom map';
+      $('#map-zoom').setAttribute('aria-pressed',String(zoomed));
+      if (zoomed) {
+        const hex=$(`.hex[data-coord="${state.selected||state.clusters[0].center}"]`);
+        const region=$('.board-map-region');
+        const viewport=region && region.scrollWidth>region.clientWidth ? region : stage;
+        const a=viewport.getBoundingClientRect(), b=hex.getBoundingClientRect();
+        viewport.scrollLeft+=b.left-a.left-viewport.clientWidth/2; viewport.scrollTop+=b.top-a.top-viewport.clientHeight/2;
+      }
+    });
+    // Willem's UI has no Zoom map (Max's UI keeps it): a map zoomed there fits again here.
+    globalThis.addEventListener?.('galactic-reach-themechange',()=>{
+      if(!document.body.classList.contains('background-stars')&&$('.board-stage.map-zoomed')){
+        $('.board-stage').classList.remove('map-zoomed');$('#map-zoom').textContent='Zoom map';$('#map-zoom').setAttribute('aria-pressed','false');mapFitFor=null;fitMap();
+      }
+    });
+    renderSymbolLegend();
+    setupPieceInfo();
+    $('#export-game-report').hidden=replayMode;
+    $('#export-game-report').addEventListener('click',downloadGameReport);
+    $('#close-prestige').addEventListener('click',()=>$('#prestige-dialog').close());
+    $('#undo-turn-button').addEventListener('click',undoLastTurn);
+    $('#rules-button').addEventListener('click',()=>$('#rules-dialog').showModal());
+    $('#close-rules').addEventListener('click',()=>$('#rules-dialog').close());
+    $('#message-continue').addEventListener('click',()=>$('#message-dialog').close());
+    $('#message-dialog').addEventListener('close',acknowledgeCombatReport);
+    $('#report-button').addEventListener('click',showReplayReport);
+    $('#deck-button').addEventListener('click',()=>{if(!replayMode){renderDeck();$('#deck-dialog').showModal();}});
+    $('#close-deck').addEventListener('click',()=>$('#deck-dialog').close());
+    $('#discard-button').addEventListener('click',()=>$('#discard-dialog').showModal());
+    $('#close-discard').addEventListener('click',()=>$('#discard-dialog').close());
+    $('#in-play-button').addEventListener('click',()=>$('#in-play-dialog').showModal());
+    $('#military-button').addEventListener('click',()=>{renderMilitaryPile();$('#military-dialog').showModal();});
+    $('#close-military').addEventListener('click',()=>$('#military-dialog').close());
+    $('#storage-pile').addEventListener('click',()=>toast($('#storage-pile').title));
+    $('#close-in-play').addEventListener('click',()=>$('#in-play-dialog').close());
+    $('#new-game-button').addEventListener('click',()=>{
+      if (options.newTable) { options.newTable(); return; }
+      const select=$('#new-game-target');
+      select.innerHTML=VICTORY_TARGET_CHOICES.map(n=>`<option value="${n}" ${n===victoryTarget()?'selected':''}>${n} Prestige${n===DEFAULT_VICTORY_TARGET?' (default)':''}</option>`).join('');
+      // Rules #solo-seating: deal physical homes and preview the rival sharing your half.
+      newGameLineup=validLineup(options.lineup) ? [...options.lineup] : rollLineup();
+      newGameHomeOrder=validHomeOrder(options.homeOrder) ? [...options.homeOrder] : TUTORIAL ? [...DEFAULT_HOME_ORDER] : rollHomeOrder();
+      $('#new-game-rivals').hidden=false;
+      $('#new-game-legacy-rivals').hidden=true;
+      DEFAULT_LINEUP.forEach(faction=>{
+        const select=$(`#new-game-rival-${faction}`);
+        const profile=state.players.find(p=>p.id!==ME&&p.color===PLAYER_COLORS[faction])?.strategy||configuredBotProfiles()[faction-1];
+        select.innerHTML=Object.entries(STRATEGY_NAMES).map(([value,label])=>`<option value="${value}"${value===profile?' selected':''}>${label}</option>`).join('');
+        select.value=profile;
+      });
+      $('#new-game-maxbot').checked=state.players.some(p=>p.strategy==='maxbot');
+      $('#new-game-military-profile').value=state.players.some(p=>p.strategy==='militaryFocused')?'militaryFocused':'military';
+      const {neighbor,far}=lineupText(newGameLineup,newGameHomeOrder,selectedRivalProfiles());
+      $('#new-game-neighbor').innerHTML=`<strong>Your neighbor: ${esc(neighbor)}.</strong> It shares your half of the map. Across the map: ${esc(far)}.`;
+      $('#new-game-dialog').showModal();
+    });
+    const selectedRivalProfiles=()=>DEFAULT_LINEUP.map(faction=>$(`#new-game-rival-${faction}`).value);
+    const previewRivals=()=>{
+      const {neighbor,far}=lineupText(newGameLineup,newGameHomeOrder,selectedRivalProfiles());
+      $('#new-game-neighbor').textContent=`Your neighbor: ${neighbor}. It shares your half of the map. Across the map: ${far}.`;
+    };
+    DEFAULT_LINEUP.forEach(faction=>$(`#new-game-rival-${faction}`).addEventListener('change',previewRivals));
+    $('#new-game-dialog').addEventListener('close',()=>{
+      if ($('#new-game-dialog').returnValue!=='start') return;
+      const botProfiles=selectedRivalProfiles();
+      if(!validBotProfiles(botProfiles))return;
+      newGameSettings={victoryTarget:Number($('#new-game-target').value),lineup:newGameLineup,homeOrder:newGameHomeOrder,botProfiles};
+      clearTurnHistory();
+      state=newState(); fillMarket(); logEvent(`The four factions entered the Reach and drew their opening five cards. First to ${victoryTarget()} Prestige at a round's end wins.`); logNeighbor(); saveGame(); render(); beginRound();
+    });
+    $('#finish-construct').addEventListener('click',()=>finishConstruct(ME));
+    $('#skip-colony-build').addEventListener('click',()=>finishColonyBuild(ME));
+    $('#finish-buy-button').addEventListener('click',finishHumanBuy);
+    $('#hand-finish-buy-button').addEventListener('click',finishHumanBuy);
+    $('#end-turn-button').addEventListener('click',()=>endOperationsTurn(ME));
+    $('#pass-rest-button').addEventListener('click',()=>passOperations(ME));
+    $('#pass-button').addEventListener('click',()=>{
+      passOperations(ME);
+      if (state.phase==='buy' && state.activePlayer===ME) $('#console').scrollIntoView?.({block:'start'});
+    });
+    $('#open-relic-catalog').addEventListener('click',()=>{
+      $('#relic-catalog-grid').innerHTML=Object.keys(RELIC_CARDS).map(key=>cardMarkup({key},'catalog')).join('');
+      $('#relic-catalog-dialog').showModal();
+    });
+    $('#close-relic-catalog').addEventListener('click',()=>$('#relic-catalog-dialog').close());
+    $('#cancel-excavate').addEventListener('click',()=>{if(state.actionMode!=='excavate' || state.pendingCombat)return;clearAction();switchTab('hand');render();saveGame();});
+    $('#storage-allocation-cancel').addEventListener('click',()=>$('#storage-allocation-dialog').close());
+    $('#storage-allocation-dialog').addEventListener('close',()=>{
+      const draft=storageAllocationDraft;storageAllocationDraft=null;
+      if(draft?.redistribute) {
+        relicChoiceCard=null;relicChoiceBattle=false;
+        if(state.pendingRelic?.playerId===ME&&state.pendingRelic.card===draft.cardId)applyRelicAction(ME,{type:'relic_cancel'});
+      }
+    });
+    $('#exchange-resource-cancel').addEventListener('click',()=>$('#exchange-resource-dialog').close());
+    $('#archive-purge-cancel').addEventListener('click',()=>$('#archive-purge-dialog').close());
+    $('#archive-purge-dialog').addEventListener('close',()=>{archivePurgeCardId=null;});
+    $('#archive-purge-form').addEventListener('submit',event=>{
+      event.preventDefault();
+      const card=state.players[ME].hand.find(c=>c.id===archivePurgeCardId);
+      if(!card)return;
+      // Keep discard order, the single spelling a shared table accepts.
+      const picked=new Set(archivePurgeSelection()),trash=archivePurgeTargets(ME).map(c=>c.id).filter(id=>picked.has(id));
+      $('#archive-purge-dialog').close();
+      resolveHumanSpecial(card,ALL_CARDS[card.key],ME,trash);
+    });
+    $('#storage-allocation-form').addEventListener('submit',event=>{
+      event.preventDefault();if(!storageAllocationDraft)return;
+      const allocation=storageAllocationValues();
+      if(storageAllocationDraft.redistribute) {
+        const base=storageAllocationDraft.base;
+        if(!RESOURCES.every(r=>base[r]===resourceLimits(ME)[r])||network?.busy())return;
+        const commands=reservoirCommands(Object.fromEntries(RESOURCES.map(r=>[r,base[r]+allocation[r]])));
+        if(!commands)return;
+        storageAllocationDraft=null;relicChoiceCard=null;relicChoiceBattle=false;
+        $('#storage-allocation-dialog').close();
+        if(!commitReservoirAllocation(commands))toast('The table changed. Choose your capacity changes again.');
+        return;
+      }
+      if(!validCapacityAllocation(ME,allocation,storageAllocationDraft.points)||!canManageResources(ME))return;
+      const card=state.players[ME].hand.find(c=>c.id===storageAllocationDraft.cardId);
+      if(!card || !tutorialAllows(ME, 'special', { card, units: allocation }))return;
+      storageAllocationDraft=null;$('#storage-allocation-dialog').close();
+      resolveHumanSpecial(card,ALL_CARDS[card.key],ME,allocation);
+    });
+    $('#convert-all-button').addEventListener('click',convertAllResources);
+    $('#trade-form').addEventListener('submit',submitTrade);
+    $('#relic-choice-filter').addEventListener('input',renderRelicChoice);
+    $('#relic-choice-options').addEventListener('change',()=>{relicChoiceChosen=true;renderRelicChoiceDetail();});
+    $('#relic-choice-cancel').addEventListener('click',cancelRelicChoice);
+    $('#keeper-market-cancel').addEventListener('click',cancelRelicChoice);
+    $('#keeper-payment-back').addEventListener('click',()=>$('#keeper-payment-dialog').close());
+    $('#keeper-payment-confirm').addEventListener('click',()=>{
+      if(!keeperMarketActive())return;
+      const plans=availableRelicChoices().filter(action=>action.purchase===$('#keeper-payment-dialog').dataset.offer);
+      const action=plans.find(plan=>keeperDiscountKey(plan)===$('#keeper-payment-options').value);
+      if(action)finishKeeperPurchase(action);
+    });
+    $('#relic-card-close').addEventListener('click',cancelRelicChoice);
+    $('#relic-card-dialog').addEventListener('close',()=>{
+      if(relicChoiceCard===$('#relic-card-dialog').dataset.card){relicChoiceCard=null;relicChoiceBattle=false;}
+    });
+    $('#relic-card-payment').addEventListener('change',()=>{relicCardPayment=Number($('#relic-card-payment').value);updateRelicCardSelection();});
+    $('#relic-card-confirm').addEventListener('click',()=>{
+      const mode=relicCardMode(relicChoiceCard),action=mode&&relicCardAction(mode,availableRelicChoices());
+      if(!action)return;
+      relicChoiceCard=null;relicChoiceBattle=false;closeRelicCards();applyRelicAction(ME,action);
+    });
+    $('#relic-action-dialog').addEventListener('cancel',event=>{event.preventDefault();cancelRelicChoice();});
+    $('#relic-choice-confirm').addEventListener('click',()=>{const a=availableRelicChoices()[Number($('#relic-choice-options').value)];if(!a)return;const battle=relicChoiceBattle;relicChoiceCard=null;relicChoiceBattle=false;relicChoiceChosen=false;$('#relic-action-dialog').close();if(battle)applyCombatAction(ME,a);else applyRelicAction(ME,a);});
+    $('#battle-reference-close').addEventListener('click',()=>$('#battle-reference-dialog').close());
+    const combatDialog=$('#combat-dialog');
+    combatDialog.addEventListener('cancel',event=>event.preventDefault());
+    combatDialog.addEventListener('close',renderCombat);
+
+
+    const consortiumDialog = $('#consortium-dialog');
+    consortiumDialog.addEventListener('cancel',event=>event.preventDefault());
+    consortiumDialog.addEventListener('close',()=>renderConsortium());
+    for (const [selector,initial] of [['#consortium-give','matter'],['#consortium-get','data']]) {
+      $(selector).innerHTML = RESOURCES.map(type=>`<option value="${type}">${RESOURCE_NAMES[type]}</option>`).join('');
+      $(selector).value = initial;
+      $(selector).addEventListener('change',renderConsortium);
+    }
+    $('#upgrade-resource').innerHTML = RESOURCES.map(type=>`<option value="${type}">${RESOURCE_NAMES[type]}</option>`).join('');
+    $('#upgrade-resource').addEventListener('change',renderUpgradeChoice);
+    $('#upgrade-pile').addEventListener('change',renderUpgradeChoice);
+    $('#upgrade-dialog').addEventListener('close',()=>{upgradeChoiceKey=null;});
+    $('#open-trash').addEventListener('click',()=>{renderMarket();if(!$('#trash-dialog').open)$('#trash-dialog').showModal();});
+    $('#close-trash').addEventListener('click',()=>$('#trash-dialog').close());
+    $('#close-upgrade').addEventListener('click',()=>$('#upgrade-dialog').close());
+    const menuButton=$('#table-menu-button');
+    const setMenu=open=>{document.body.classList.toggle('menu-open',open);menuButton.setAttribute('aria-expanded',String(open));};
+    menuButton.addEventListener('click',()=>setMenu(!document.body.classList.contains('menu-open')));
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('menu-open')){setMenu(false);menuButton.focus();}});
+    document.addEventListener('click',event=>{if(document.body.classList.contains('menu-open')&&!event.target.closest('.topbar, .playtest-changes, .personal-report, #table-menu-button'))setMenu(false);});
+    $$('.topbar .header-actions').forEach(actions=>actions.addEventListener('click',event=>{if(event.target.closest('button, a'))setMenu(false);}));
+    $('#board-primary').addEventListener('click',()=>{ const target=$(`#${$('#board-primary').dataset.target}`); if (target && !target.hidden) target.click(); });
+    $('#consortium-form').addEventListener('submit',event=>{event.preventDefault();consortiumExchange(ME,$('#consortium-give').value,$('#consortium-get').value);});
+    $('#consortium-cancel').addEventListener('click',()=>finishConsortium(ME,true));
+    $('#consortium-finish').addEventListener('click',()=>finishConsortium(ME));
+    const consoleTabs=$$('.console-tab[data-tab]');
+    consoleTabs.forEach((tab,index)=>{
+      tab.addEventListener('click',()=>switchTab(tab.dataset.tab));
+      tab.addEventListener('keydown',event=>{
+        if(tableLayout())return;
+        let next=index;
+        if(event.key==='ArrowRight')next=(index+1)%consoleTabs.length;
+        else if(event.key==='ArrowLeft')next=(index-1+consoleTabs.length)%consoleTabs.length;
+        else if(event.key==='Home')next=0;
+        else if(event.key==='End')next=consoleTabs.length-1;
+        else return;
+        event.preventDefault();
+        switchTab(consoleTabs[next].dataset.tab);
+        consoleTabs[next].focus();
+      });
+    });
+    // On a phone the map fills the screen and the rest of the table slides up in drawers.
+    $$('.phone-drawers [data-drawer]').forEach(button=>button.addEventListener('click',()=>setDrawer(button.getAttribute('aria-pressed')==='true'?'':button.dataset.drawer,railSupply(button))));
+    setDrawer(phoneMarket ? 'supply' : 'hand');
+    // At the table the bank lies open at the foot of the comms feed; its heading is a label.
+    const bankTools=$('#resource-tools'), bankLabel=bankTools?.querySelector('summary');
+    if(bankTools&&bankLabel&&tableLayout()){bankTools.open=true;bankLabel.tabIndex=-1;bankLabel.addEventListener('click',event=>{if(tableLayout())event.preventDefault();});}
+  }
+
+  // Shared table client. The server's table service owns the game; each human
+  // choice below becomes one seat command (an object the adapter lists as legal),
+  // and every seat then receives its own private view through adoptServerView.
+  // Locally the engine only renders and runs the dry-run checks the controls use.
+  let serverHints = {};
+  let serverUndo = {available: false};
+  let autoSentAt = null;
+  function installNetworkClient() {
+    const send = (...intents) => intents.length > 0 && network.act(intents) !== false;
+    const mine = id => id === ME;
+    const checkExcavate = excavate;
+    endOperationsTurn = id => mine(id) && canEndOperationsTurn(id) && send({type:'end_turn'});
+    passOperations = id => mine(id) && state.phase === 'operations' && state.activePlayer === ME && send({type:'pass'});
+    finishHumanBuy = () => { if (state.phase === 'buy' && state.activePlayer === ME && overflowPlayer() < 0) send({type:'finish_buy'}); };
+    nextBuyPlayer = () => state.phase === 'buy' && state.activePlayer === ME && send({type:'finish_buy'});
+    playResourceMode = cardId => canConvertCards() && state.players[ME].hand.some(c => c.id === cardId&&canConvertCard(c)) && send({type:'resource',card:cardId});
+    convertAllResources = () => { if (canConvertCards()) send(...state.players[ME].hand.filter(canConvertCard).map(c => ({type:'resource',card:c.id}))); };
+    resolveHumanSpecial = (card, definition, id = ME, allocation = null) => {
+      if(definition.relicAbility){if(mine(id))openRelicChoice(card.id);return false;}
+      if (!mine(id) || !card || state.pendingCombat) return false;
+      if(definition.effect?.bankRate){if(!canPlayExchange(id,card.id))return false;if(!RESOURCES.includes(allocation)){openExchangeResource(card.id);return false;}return send({type:'special',card:card.id,resource:allocation});}
+      if (definition.tag === 'alienCradle' || definition.effect?.allocate) {
+        if (!validStorageAllocation(allocation,definition.effect?.allocate || RELIC_STORAGE_POINTS)) { if (canManageResources(ME)) openStorageAllocation(card.id); return false; }
+        return send({type:'special',card:card.id,allocation});
+      }
+      if (definition.effect?.trashStarters) {
+        if (!validArchivePurgeChoice(ME,allocation,definition.effect.trashStarters)) { openArchivePurge(card.id); return false; }
+        return send({type:'special',card:card.id,trash:allocation});
+      }
+      return send({type:'special',card:card.id});
+    };
+    // Locating the closest unknown relic needs hidden relic sectors. The server
+    // sends legal origins and a private availability status, never a target.
+    probeRelic = (id, coord, cardId, dryRun = false) => {
+      const legal = mine(id) && (serverHints.probe || []).some(p => p.coord === coord && p.card === cardId);
+      return dryRun || !legal ? legal : send({type:'probe',card:cardId,coord});
+    };
+    excavate = (id, coord, cardId, relicId, dryRun = false) => {
+      const legal = mine(id) && checkExcavate(id,coord,cardId,relicId,true);
+      return dryRun || !legal ? legal : send({type:'excavate',card:cardId,coord,relic:relicId});
+    };
+    // 33.38 #movement: the chosen units travel with the command (rules #shared-tables).
+    performMoveOrder = (id, source, destination, card, opts = {}) => {
+      const units = mine(id) && !!card && moveSelection(getFleet(source,ME),opts);
+      return !!units && send({type:'move',card:card.id,source,destination,moveGroup:units.explorer?'explorer':'ships',units});
+    };
+    performConstructOrder = (id, coord, kind, card) => mine(id) && !!card && !state.pendingConstruct && constructAt(ME,coord,kind,null,true)
+      && send({type:'build',card:card.id,coord,kind});
+    useConstructDraw = (id,cardId) => mine(id) && canConstructDraw(id,cardId) && send({type:'construct_draw',card:cardId,key:'construct'});
+    useOrderDraw = (id,cardId) => mine(id) && canOrderDraw(id,cardId) && send({type:'order_draw',card:cardId,key:'seedArk'});
+    finishConstruct = (id, coord = null, kind = null) => mine(id) && state.pendingConstruct?.playerId === ME
+      && (coord === null ? send({type:'finish_construct'}) : canSecondConstruct(ME,coord,kind) && send({type:'second_build',coord,kind}));
+    applyColonizeOrder = (id, coord, card) => mine(id) && !!card && colonizePlanet(ME,coord,{tag:ALL_CARDS[card.key].tag},true) && send({type:'colonize',card:card.id,coord});
+    finishColonyBuild = (id, coord = null, kind = null) => mine(id) && state.pendingColonyBuild?.playerId === ME
+      && (coord === null ? send({type:'finish_colony_build'}) : canColonyBuild(ME,coord,kind) && send({type:'colony_build',coord,kind}));
+    consortiumGain = (id, resource) => canConsortiumGain(id,resource) && send({type:'consortium_gain',resource});
+    consortiumExchange = (id, giveType, getType) => canConsortiumExchange(id,giveType,getType) && send({type:'consortium_exchange',giveType,getType});
+    finishConsortium = (id, cancel = false) => !!consortiumPending(id) && send({type:cancel ? 'cancel_consortium' : 'finish_consortium'});
+    discardResources = (id, resource, amount) => mine(id) && canManageResources(ME) && send({type:'discard_resources',resource,amount});
+    bankTrade = (id, giveType, getType) => mine(id) && canBankTrade(ME,giveType,getType) && send({type:'bank_trade',giveType,getType});
+    offerTrade = (id, terms) => mine(id) && canOfferTrade(ME,terms) && send({type:'trade_offer',giveType:terms.giveType,getType:terms.getType,giveAmount:terms.giveAmount,getAmount:terms.getAmount});
+    respondTrade = (id, offer, response) => mine(id) && send({type:response === 'accept' ? 'trade_accept' : 'trade_reject',offer});
+    cancelTrade = (id, offer) => mine(id) && send({type:'trade_cancel',offer});
+    buyCard = (id, source, indexOrKey) => mine(id) && send(source === 'market' ? {type:'buy',source,index:indexOrKey} : {type:'buy',source,key:indexOrKey});
+    upgradeStarter = (id, card, resource) => mine(id) && send({type:'upgrade',card,resource});
+    useBuyEffect = (card, id = ME) => { if (mine(id)) send({type:'buy_effect',card}); };
+    decommission = (id, card, resource) => mine(id) && send({type:'decommission',card,resource});
+    applyRelicAction = (id, action) => mine(id) && send(action);
+    commitReservoirAllocation = commands => send(...commands);
+    applyCombatAction = (id, action) => mine(id) && send(action);
+    // Shared-table Undo: the server rolls the whole table back and every seat refreshes.
+    undoLastTurn = () => { if (serverUndo.available && !network.busy()) network.undo(); };
+    scheduleAiTurn = () => {};
+    scheduleCombatAi = () => {};
+    captureHumanTurn = () => {};
+    renderHistoryStatus = () => { $('#history-status').textContent = 'The table service keeps the full history. The game report opens when the game ends.'; };
+    downloadGameReport = () => network.report?.();
+  }
+
+  // Replaces the local position with the server's private view for this seat,
+  // keeping only interface choices (selected hex, a half-chosen order) that still apply.
+  function adoptServerView(view) {
+    const previous = state, next = view.state;
+    clockReceivedAt=options.clockNow?.()??Date.now();
+    serverHints = view.hints || {};
+    serverUndo = view.undo || {available: false};
+    const myTurn = next.winner === null && next.activePlayer === ME;
+    const sameTurn = !!previous && myTurn && previous.winner === null && previous.activePlayer === ME && previous.phase === next.phase && previous.round === next.round && previous.operationsTurn?.serial===next.operationsTurn?.serial;
+    const keepOrder = sameTurn && !!previous.actionCardId && previous.turnStage === 'action' && !next.pendingConsortium && !next.pendingColonyBuild && !next.pendingConstruct
+      && next.players[ME].hand.some(card => card.id === previous.actionCardId && operationAllowed(ME,movementOperation(ALL_CARDS[card.key]),next));
+    next.selected = previous?.selected ?? null;
+    for (const key of ['actionMode','actionCardId','actionOptions','moveSource','reachable']) next[key] = keepOrder ? previous[key] : null;
+    next.actionOptions = next.actionOptions || {};
+    next.reachable = next.reachable || [];
+    const combat = next.lastCombat && previous && JSON.stringify(next.lastCombat) !== JSON.stringify(previous.lastCombat)
+      && [next.lastCombat.attackerId,next.lastCombat.defenderId].includes(ME);
+    next.pendingCombatReport = combat ? next.lastCombat : previous?.pendingCombatReport || null;
+    next.turnStage = !myTurn ? 'waiting' : next.phase === 'buy' ? 'buy' : next.pendingConsortium ? 'consortium'
+      : next.pendingConstruct?.playerId === ME ? 'construct-again'
+      : next.pendingColonyBuild?.playerId === ME ? 'bonus-build' : keepOrder ? 'action' : 'prep';
+    // The authority only sends relic coordinates visible to this seat. Match
+    // a newly located signal to a Probe that just moved from hand to play.
+    if (previous?.players?.[ME] && next.players[ME].inPlay.some(card =>
+      card.key==='probe' && previous.players[ME].hand.some(item=>item.id===card.id))) {
+      const site=Object.keys(next.planets).find(coord=>{
+        const planet=next.planets[coord], prior=previous.planets[coord];
+        return planet.special==='relic' && relicKnown(next.clusters[planet.cluster],ME)
+          && !(prior?.special==='relic' && relicKnown(previous.clusters[prior.cluster],ME));
+      });
+      if (site) pulseProbeSite(site);
+    }
+    state = next;
+    if (state.turnStage === 'construct-again') { state.actionMode = 'construct'; state.actionOptions = {cardName:pendingBuildName()}; }
+    if (state.turnStage === 'bonus-build') {
+      state.actionMode = 'colony-build';
+      state.reachable = adjacentKeys(state.pendingColonyBuild.colony).filter(key => canBuildStructureAt(ME,key));
+    }
+    if (myTurn && !sameTurn) {
+      switchTab(state.phase === 'buy' ? 'market' : 'hand');
+      if (!autoTurn) autoNotice = '';
+    }
+    if (!keepOrder && $('#consortium-dialog').open && !state.pendingConsortium) $('#consortium-dialog').close();
+    render();
+    resumePendingChoice();
+    if (previous?.probeStatus==='available' && next.probeStatus==='all_discovered') toast('You have now discovered all remaining relics.');
+    // The same interface automation as solo play: an empty hand passes, an empty Buy finishes.
+    if (myTurn && autoSentAt !== view.seq && !network.busy()) {
+      autoSentAt = view.seq;
+      if (!autoPassIfHandEmpty()) autoSkipBuy();
+    }
+  }
+
+  // The rule primitives the headless adapter (adapter.js) works through.
+  function headlessPort() {
+    return {
+      get state() { return state; }, get turnSerial() { return turnSerial; }, get cardSerial() { return cardSerial; },
+      runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
+      operationAllowed, operationsUsed, movementOperation, canEndOperationsTurn, endOperationsTurn, humanBuyHasChoice, bankPlanForCost,
+      advanceTurnClock, turnClockSeat, turnTimeMs, formatTurnTime,
+      clone, deckContents, canPlayExchange, COLONY_LIFE_COST, colonyTerms, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, EXCAVATION_COST, nearestProbeRelic,
+      canAfford, canConvertCard, cardResources, resourceGainTotal, remainingResourceCapacity, addResources,
+      removeHandCard, passOperations, completeAction, nextBuyPlayer, buyCard, upgradeStarter,
+      decommission, trashEligibleCards, excavatedRelicCount, useBuyEffect, resolveHumanSpecial,
+      colonizePlanet, buildUpgrade, probeStatus, probeRelic, excavate, buildShip, getFleet, fleetCount,
+      BOARD_RADIUS, MAX_FLEETS_PER_GROUP, canJoinFleet, findRetreat, retreatFleet, PORTAL_MOVEMENT_COST, portalExit, movementRoutes, travelDistance, fleetGroup, moveSelection, fleetMove, fleetPower, reachableFrom, executeMove, performMoveOrder, combatActor, combatView, combatActions, applyCombatAction, nearestUnscannedRelicCluster,
+      clusterKnown, clusterRevealed, clusterScanned, relicKnown, relicCoordInCluster, calculatePrestige, colonyPlanets,
+      totalResources, playerCapacity, resourceLimits, resourceExcess, totalResourceExcess, storageAllocations, validStorageAllocation, capacityPoints, capacityAllocations, validCapacityAllocation, MAX_RESOURCE_LIMIT, aiLeaderPressure, overflowPlayer, discardOverflow,
+      canConsortiumGain, canConsortiumExchange, consortiumGain, consortiumExchange, finishConsortium,
+      canOrderDraw, useOrderDraw, canConstructDraw, useConstructDraw, performConstructOrder, canSecondConstruct, finishConstruct, movementRange, constructionCost, constructAt, applyColonizeOrder, canColonyBuild, finishColonyBuild,
+      canBuyCapacity, buyCapacity, canManageResources, convertCard, drawStarterBonus, starterLevel, upgradePrice, discardResources, canBankTrade, bankTrade,
+      canOfferTrade, offerTrade, tradeResponseAllowed, tradeBlockReason, respondTrade, cancelTrade,
+      purchaseCost, buildDiscountOptions, avoidsHostile, applyBuildBonus, victoryTarget, tacticHand, MARKET_CARDS, HARVESTER_YIELD,
+      archivePurgeChoices, MILITARY_CARDS, COMBAT_VICTORY_PRESTIGE
+    };
+  }
+
+  // A shared table resumes from its stored snapshot, as a solo save loads: any
+  // save-compatible build of these rules can continue it (docs/shared-tables.md).
+  if (headless && options.resume) {
+    const saved = options.resume;
+    if (saved.state?.version !== SAVE_FORMAT_VERSION || saved.state?.rulesRevision !== RULES_REVISION)
+      throw new Error('This snapshot belongs to other rules.');
+    state = clone(saved.state);
+    cardSerial = saved.cardSerial;
+    turnSerial = saved.turnSerial;
+    const port = headlessPort();
+    return createGalacticAdapter(port);
+  }
+
+  if (headless) {
+    state = newState();
+    fillMarket();
+    logEvent('Every faction drew its opening five cards.');
+    beginRound();
+    return createGalacticAdapter(headlessPort());
+  }
+
+  if (replayMode) {
+    wireUi();
+    // Stepping from the replay toolbar must not dismiss the Sector Scan.
+    const scan = $('#sector-popover');
+    scan.popover = 'manual';
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && scan.matches(':popover-open')) scan.hidePopover(); });
+    return {
+      describe: describeDecision,
+      show(view, extra) { viewSeat = extra.viewSeat ?? 0; replayState(view, extra); render(); }
+    };
+  }
+
+  if (network) {
+    if (network.rules !== RULES_ID)
+      throw new Error(`This shared table plays rules ${network.rules}, which this page cannot show.`);
+    installNetworkClient();
+    wireUi();
+    globalThis.setInterval?.(tickTurnClocks,1000);
+    $('#new-game-button').hidden = true;
+    adoptServerView(network.initial);
+    return {
+      sync: adoptServerView, seat: ME,
+      inspectSector(coord) {
+        if (!boardHas(coord) || state.actionMode || state.pendingCombat) return false;
+        state.selected=coord;render();showSectorScan(true);return true;
+      },
+      selectedSector:()=>state.selected,
+      cardName(id) { const card=state.players[ME].hand.find(c=>c.id===id);return card?`${ALL_CARDS[card.key].name}${starterLevel(card)>1?' '+starterLevel(card):''}`:'Card no longer in hand'; },
+    };
+  }
+
+  wireUi();
+  if(!replayMode)globalThis.setInterval?.(tickTurnClocks,1000);
+  loadTurnHistory();
+  if (!loadGame()) {
+    if (options.requireSave) throw new Error("The saved table could not be loaded. Your server save has been preserved.");
+    clearTurnHistory();
+    state=newState();
+    fillMarket();
+    logEvent(`The four factions entered the Reach and drew their opening five cards. First to ${victoryTarget()} Prestige at a round's end wins.`);
+    logNeighbor();
+    saveGame();
+    render();
+    beginRound();
+  } else {
+    fillMarket();
+    render();
+    resumePendingChoice();
+    if (state.phase === 'buy' && state.activePlayer === ME) switchTab('market');
+    else openExcavationRewards();
+    scheduleCombatAi();
+    if (state.winner === null && state.activePlayer !== ME && state.phase === 'operations') scheduleAiTurn('operations', runAiOperation, 650);
+    if (state.winner === null && state.activePlayer !== ME && state.phase === 'buy') scheduleAiTurn('buy', runAiBuy, 650);
+  }
+ }
+// The browser storage keys this engine reads and writes on this page (dev pages add their
+// revision, docs/release.md#dev-channel). Builds no game, so it touches no DOM or storage.
+createGalacticReach.storageKeys = () => createGalacticReach({storageKeys:true});
+if (typeof module !== 'undefined' && module.exports) module.exports = createGalacticReach;
+else if (typeof document !== 'undefined' && !globalThis.drawingBoardTableBoot) createGalacticReach(globalThis.galacticReachTutorial?.engineOptions?.() || {});

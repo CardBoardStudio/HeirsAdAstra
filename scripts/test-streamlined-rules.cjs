@@ -20,9 +20,9 @@ function game(archived=false) {
 
 {
   const { e, s, adapter } = game();
-  assert.equal(adapter().rulesVersion, 'galactic-reach/41.46');
-  assert.equal(s.version, 41);
-  assert.equal(s.rulesRevision, 46);
+  assert.equal(adapter().rulesVersion, 'galactic-reach/42.47');
+  assert.equal(s.version, 42);
+  assert.equal(s.rulesRevision, 47);
   assert(!('awards' in s));
   assert(!('DIRECTIVES' in e));
   const score = e.calculatePrestige(0);
