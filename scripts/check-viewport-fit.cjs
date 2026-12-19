@@ -1258,6 +1258,16 @@ async function runCase(browser, origin, testCase, viewport) {
     const buttons=[...dialog.querySelectorAll('[data-parallel-choice]')];
     if(!dialog.open||buttons.length!==3) return ['secret turn picker did not open'];
     if(!dialog.contains(document.activeElement)) return ['keyboard focus did not enter the turn picker'];
+    if (!document.body.classList.contains('background-stars')) {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const tracker = box('#resource-grid'), relics = box('#relics-handle'), market = box('#market-handle'), guide = box('#guide-switch');
+      if (Math.abs(relics.left - tracker.left) > 1 || Math.abs(market.right - tracker.right) > 1 ||
+          Math.abs((market.left - relics.right) - (tracker.top - market.bottom)) > 1)
+        return ['the Market and Relics buttons do not match the tracker width and spacing: ' +
+          JSON.stringify({tracker: tracker.toJSON(), relics: relics.toJSON(), market: market.toJSON()})];
+      if (Math.abs(innerWidth - guide.right - 4) > 1 || Math.abs(guide.top - 4) > 1)
+        return ['Guidance is not inset four pixels from the top-right corner: ' + JSON.stringify(guide)];
+    }
     if(buttons.some(button=>{
       const rect=button.getBoundingClientRect();
       return rect.x<0||rect.y<0||rect.right>innerWidth||rect.bottom>innerHeight;

@@ -7514,7 +7514,7 @@ function createGalacticReach(options = {}) {
   function positionTurnChoice() {
     const button = $('#reopen-turn-choice');
     if (!button || button.hidden || !tableLayout() || document.body.classList.contains('background-stars')) return;
-    const {height} = button.getBoundingClientRect();
+    const height = button.offsetHeight;
     if (!height) return;
     const preferredWidth = 280, minimumWidth = 230;
     const viewport = document.documentElement;
@@ -7547,6 +7547,10 @@ function createGalacticReach(options = {}) {
     button.style.setProperty('--reopen-width', `${Math.floor(closest?.width ?? preferredWidth)}px`);
     button.style.setProperty('--reopen-x', `${closest?.x ?? preferredX}px`);
     button.style.setProperty('--reopen-y', `${closest?.y ?? preferredY}px`);
+    const breathe = element => element?.getAnimations?.().find(animation => animation.animationName === 'hand-breathe');
+    const chooserPulse = breathe(button);
+    const handPulse = breathe($('#hand-row > .game-card'));
+    if (chooserPulse && typeof handPulse?.currentTime === 'number') chooserPulse.currentTime = handPulse.currentTime;
   }
 
   function dismissTurnChoice() {
@@ -8157,6 +8161,16 @@ function createGalacticReach(options = {}) {
     const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
     root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
   }
+  function alignSupplyHandles() {
+    const handles = $('#market-handles');
+    if (!handles || handles.hidden || !tableLayout() ||
+        !document.body.matches('.parallel-play:not(.background-stars)')) return;
+    const tracker = $('#resource-grid.resource-card')?.getBoundingClientRect();
+    if (!tracker?.width) return;
+    handles.style.setProperty('--supply-left', `${tracker.left}px`);
+    handles.style.setProperty('--supply-bottom', `${tracker.top}px`);
+    handles.style.setProperty('--supply-width', `${tracker.width}px`);
+  }
   // Your resource card when it stands at the right of the map (Willem's UI on a landscape table,
   // styles.css): its box on screen, or null where it lies elsewhere (the band, a drawer, Max's UI).
   function resourceColumn() {
@@ -8199,8 +8213,9 @@ function createGalacticReach(options = {}) {
   function fitMap() {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, region = $('.board-map-region'), board = $('#galaxy-board');
+    alignSupplyHandles();
     const landscape = mapFitsTable();
-    if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); fitScoreboardOffTable(); return; }
+    if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); alignSupplyHandles(); fitScoreboardOffTable(); return; }
     // The market's and the relics' cards lie over the map: it keeps the place it has (see
     // showMarket), fitted once at the table's current size.
     const sheet = root.classList.contains('market-drawer') && MARKET_SHEETS.some(view => root.classList.contains(`market-${view}`));
@@ -8254,6 +8269,7 @@ function createGalacticReach(options = {}) {
       const open = widest(fixed);
       if (open) sizeResourceCard(hexH * open / zoom);
       if (!maxUI) stackLeft();
+      alignSupplyHandles();
     }
     // A new card size can move the card and the map tools (styles.css): measure them again.
     fixed = fixedBlocks();
