@@ -2,6 +2,12 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 41.46 · Playtest 2026-12-19
+
+<!-- release after 7b2dfb6052f45dc6bddd415cb33cb37c06a2d204 -->
+Rules-changing release: start a new game. Unfinished 40.45 games and tables keep the archived 40.45 Playtest 2026-12-16 engine.
+- **Relic reveals and simultaneous tactic selection** (rules change): Willem’s map highlights newly probed relics, excavation rewards stay above their Choose buttons, the Safari market shows its offers, and the hex menu uses Construct. Choose End round & buy to enter Buy, and commit tactics as soon as each volley begins. [Excavation](rulebook.html#building) · [Combat](rulebook.html#combat).
+
 ## 40.45 · save-compatible update
 
 <!-- release after 67cd779c762170e20d43f745db1e819f35f427a1 -->
