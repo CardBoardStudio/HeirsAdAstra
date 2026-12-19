@@ -220,9 +220,29 @@ impl GalacticReach {
         resume: Option<&str>,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
     ) -> Result<Self, String> {
+        Self::shared_on_with_turns(rules, seats, victory_target, resume, false, shuffle)
+    }
+
+    /// Boot a shared table with its dealt turn structure.
+    pub fn shared_on_with_turns(
+        rules: &str,
+        seats: &[(String, bool); 4],
+        victory_target: u32,
+        resume: Option<&str>,
+        parallel_turns: bool,
+        shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
+    ) -> Result<Self, String> {
         let rules = shared_rules(rules)
             .ok_or_else(|| format!("Shared tables cannot run {rules} on this server."))?;
-        Self::shared_from(rules, None, seats, victory_target, resume, shuffle)
+        Self::shared_from(
+            rules,
+            None,
+            seats,
+            victory_target,
+            resume,
+            parallel_turns,
+            shuffle,
+        )
     }
     /// [`Self::shared_on`] for rules this server does not compile in: a dev
     /// revision the server kept, booted from its stored `sources`.
@@ -232,6 +252,7 @@ impl GalacticReach {
         seats: &[(String, bool); 4],
         victory_target: u32,
         resume: Option<&str>,
+        parallel_turns: bool,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
     ) -> Result<Self, String> {
         Self::shared_from(
@@ -240,6 +261,7 @@ impl GalacticReach {
             seats,
             victory_target,
             resume,
+            parallel_turns,
             shuffle,
         )
     }
@@ -249,6 +271,7 @@ impl GalacticReach {
         seats: &[(String, bool); 4],
         victory_target: u32,
         resume: Option<&str>,
+        parallel_turns: bool,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
     ) -> Result<Self, String> {
         let shuffle = RefCell::new(shuffle);
@@ -284,7 +307,7 @@ impl GalacticReach {
                 )
             },
             &format!(
-                "globalThis.game = createGalacticReach({{headless: true, browserPolicy: true, shuffle: authorityShuffle, names: {}, controllers: {}, victoryTarget: {}, resume: {}}});",
+                "globalThis.game = createGalacticReach({{headless: true, browserPolicy: true, parallelTurns: {parallel_turns}, shuffle: authorityShuffle, names: {}, controllers: {}, victoryTarget: {}, resume: {}}});",
                 json!(names),
                 json!(controllers),
                 victory_target,

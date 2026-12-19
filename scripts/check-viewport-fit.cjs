@@ -69,12 +69,12 @@ const MARKET = [...source.matchAll(/^ {4}(\w+): \{ code: '([NM]\d\d)', name: '([
   .sort((a, b) => b.weight - a.weight);
 
 function seeded(seed) { let v = seed >>> 0; return () => { v = (v * 1664525 + 1013904223) >>> 0; return v / 0x100000000; }; }
-function freshEngine(seed = 1729) {
+function freshEngine(seed = 1729, options = {}) {
   const context = vm.createContext({});
   vm.runInContext(adapterSource + source, context);
   let engine; const factory = context.createGalacticAdapter;
   context.createGalacticAdapter = e => { engine = e; return factory(e); };
-  const adapter = context.createGalacticReach({ headless: true, random: seeded(seed) });
+  const adapter = context.createGalacticReach({ headless: true, random: seeded(seed), ...options });
   return { adapter, engine, state: engine.state };
 }
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -196,6 +196,22 @@ function relicPurchaseState(kind) {
   ];
   return state;
 }
+function parallelBuyState() {
+  const {adapter,engine,state}=freshEngine(1729,{parallelTurns:true,controllers:['human','human','human','human']});
+  const holder=state.players[0];
+  holder.hand=[card('keepersArchive',{id:'relic-purchase-test'})];
+  holder.resources={matter:3,energy:1,biomass:1,data:0};
+  const candidates=new Set(state.market.keys());
+  for(const [key,id] of [['worldEngine','can-discount'],['phaseLance','cannot-discount']]) {
+    const index=[...candidates].find(index=>engine.marketTier(state.market[index].key)===engine.marketTier(key));
+    candidates.delete(index);
+    state.market[index]=card(key,{id});
+  }
+  const checkpoint=clone(adapter.snapshotState());
+  ['buy','action','action','action'].forEach((lane,seat)=>adapter.applyAction(seat,{type:'choose_turn',lane}));
+  const {turnSerial,cardSerial}=adapter.snapshotState();
+  return {...state,parallelLocal:{turnSerial,cardSerial,seed:1729,checkpoint,checkpointSeed:1729,events:[]}};
+}
 function relicChoiceState() {
   const state = operationsState(['excavate', 'construct']);
   const [site, planet] = Object.entries(state.planets).find(([, p]) => p.special === 'relic');
@@ -259,6 +275,10 @@ const longNames = byTier.flatMap(row => [...row].sort((a, b) => b.name.length - 
 
 // Each case: a save to load, then optional page actions before measuring.
 const CASES = [
+  ...(source.includes('function startParallelSet()')?[
+    { name: 'parallel, choose a turn', save: null, expect:'parallelChoice', guidanceOff:true, devices:'tablet' },
+    { name: 'parallel, Keeper opens Buy market', save:parallelBuyState(), click:['[data-order-card="relic-purchase-test"]'], expect:'keeperMarket', guidanceOff:true, devices:'tablet' },
+  ]:[]),
   { name: 'operations, cumulative player clocks', save: {...operationsState(['move','construct','move','construct']),turnClock:{elapsedMs:[65000,125000,0,3601000],activeSeat:0,startedAt:Date.now()}}, expect:'turnClocks', devices:true },
   { name: 'operations, expandable Symbol legend', save: operationsState(['move']), guidanceOff: true, expect: 'symbolDisclosure', sizes: ['1280x720', '1440x900', '1920x1080'] },
   { name: 'operations, Pass and Buy converts starters', save: operationsState(['move', 'construct', 'procurementHub']), click: ['#pass-button'], expect: 'passConvert', sizes: ['1280x720'] },
@@ -1232,6 +1252,30 @@ async function runCase(browser, origin, testCase, viewport) {
     dialog.scrollTop = scrollTop;
     return problems;
   })()`));
+  if (testCase.expect === 'parallelChoice') problems.push(...await browser.evaluate(`(() => {
+    const dialog=document.querySelector('#parallel-turn-dialog');
+    const buttons=[...dialog.querySelectorAll('[data-parallel-choice]')];
+    if(!dialog.open||buttons.length!==3) return ['secret turn picker did not open'];
+    if(!dialog.contains(document.activeElement)) return ['keyboard focus did not enter the turn picker'];
+    if(buttons.some(button=>{
+      const rect=button.getBoundingClientRect();
+      return rect.x<0||rect.y<0||rect.right>innerWidth||rect.bottom>innerHeight;
+    }))return ['a turn choice is outside the viewport'];
+    return [];
+  })()`));
+  if (testCase.expect === 'parallelChoice') {
+    if (testCase.device) {
+      if (!await tap('[data-parallel-choice="0"]')) problems.push('could not tap an Action choice');
+    } else {
+      await browser.evaluate(`document.querySelector('[data-parallel-choice="0"]').focus()`);
+      await browser.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+      await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+      await browser.evaluate('new Promise(resolve=>setTimeout(resolve,150))');
+    }
+    if (!await browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).parallelTurns.choices[0]==='action'`)) {
+      problems.push('the Action choice did not commit');
+    }
+  }
   if (testCase.expect === 'keeperMarket') problems.push(...await browser.evaluate(`(() => {
     const market=document.querySelector('#market-panel'), help=document.querySelector('#keeper-market-help');
     const eligible=market.querySelector('[data-card-id="can-discount"]'), ineligible=market.querySelector('[data-card-id="cannot-discount"]');

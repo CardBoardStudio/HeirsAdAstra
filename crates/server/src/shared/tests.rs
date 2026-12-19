@@ -63,6 +63,7 @@ fn table(id: &str, people: &[(&str, &str)]) -> Table {
         seats: seats(&people),
         victory_target: 40,
         committed_only: false,
+        parallel_turns: false,
     }
 }
 fn store_with(accounts: &[&str]) -> Arc<Store> {
@@ -78,6 +79,60 @@ fn store_with(accounts: &[&str]) -> Arc<Store> {
         }
     }
     store
+}
+
+#[tokio::test]
+async fn parallel_choices_are_private_and_only_the_host_can_rewind_the_set() {
+    let store = store_with(&["a", "b", "c", "d"]);
+    {
+        let db = store.0.lock().unwrap();
+        db.execute(
+            "INSERT INTO solo_tables(id,owner_id,name,created,updated) VALUES('parallel','c','Parallel',0,0)",
+            [],
+        )
+        .unwrap();
+    }
+    let log = Arc::new(SqliteTableLog(store));
+    let service = Service::start(log.clone(), Arc::new(TrustedAuthority), Duration::ZERO);
+    let mut dealt = table(
+        "parallel",
+        &[("a", "Ada"), ("b", "Bo"), ("c", "Cy"), ("d", "Dee")],
+    );
+    dealt.parallel_turns = true;
+    service.open(dealt).await.unwrap();
+    assert!(log.table("parallel").unwrap().unwrap().parallel_turns);
+
+    let before = service.view("parallel", "a").await.unwrap();
+    let seq = before["seq"].as_u64().unwrap();
+    assert_eq!(before["state"]["parallelTurns"]["status"], "choose");
+    assert_eq!(before["undo"]["host"], false);
+    let after = service
+        .act(
+            "parallel",
+            "a",
+            seq,
+            vec![json!({"type":"choose_turn","lane":"move"})],
+        )
+        .await
+        .unwrap();
+    let seq = after["seq"].as_u64().unwrap();
+    let view = service.view("parallel", "b").await.unwrap();
+    assert!(view["state"]["parallelTurns"]["choices"]["0"].is_null());
+    let events = log.read("parallel").unwrap();
+    let choice = events.iter().find(|event| event.kind == "action").unwrap();
+    assert!(choice.public["action"]["lane"].is_null());
+    assert_eq!(choice.private.as_ref().unwrap()["action"]["lane"], "move");
+    assert!(service.undo("parallel", "a", seq).await.is_err());
+
+    let host = service.view("parallel", "c").await.unwrap();
+    assert_eq!(host["undo"]["available"], true);
+    service.undo("parallel", "c", seq).await.unwrap();
+    let restored = service.view("parallel", "a").await.unwrap();
+    assert_eq!(restored["state"]["parallelTurns"]["status"], "choose");
+    assert_eq!(
+        restored["state"]["players"][0]["resources"],
+        before["state"]["players"][0]["resources"]
+    );
 }
 
 #[tokio::test]
@@ -408,18 +463,20 @@ async fn heavy_two_accounts_play_a_shared_game_to_the_end_over_http() {
     );
 
     let cookies = [host.clone(), friend.clone()];
-    let mut agents = [
-        historical_fixture(Strategy::Economy, [1; 32]),
-        historical_fixture(Strategy::Expansion, [2; 32]),
-    ];
+    let mut last_action_round = [None, None];
     let mut human_moves = 0;
-    let (mut undid, mut refused_after_reveal) = (false, false);
+    let mut undid = false;
     let mut checked_stale = false;
-    for _ in 0..20000 {
-        let Some((seat, observation, legal)) = a.shared.turn(&id).await else {
+    for tick in 0..20000 {
+        let Some((seat, _observation, legal)) = a.shared.turn(&id).await else {
             break;
         };
         let Some(person) = people.iter().position(|s| *s == seat) else {
+            if tick % 100 == 0 {
+                // The HTTP view carries any authority error behind a stuck rival.
+                let view = call(&a, "GET", &endpoint, &host, json!({})).await.2;
+                assert!(view["ai_error"].is_null(), "{}", view["ai_error"]);
+            }
             tokio::time::sleep(Duration::from_millis(2)).await;
             continue;
         };
@@ -436,7 +493,7 @@ async fn heavy_two_accounts_play_a_shared_game_to_the_end_over_http() {
             .await
             .2;
         let seq = view["seq"].as_u64().unwrap();
-        // The seat not to move cannot act, and a stale view cannot either.
+        // The retired Pass command and commands based on a stale view are rejected.
         let wrong = call(
             &a,
             "POST",
@@ -446,7 +503,35 @@ async fn heavy_two_accounts_play_a_shared_game_to_the_end_over_http() {
         )
         .await;
         assert_eq!(wrong.0, StatusCode::CONFLICT);
-        let action = legal[agents[person].select_action(&observation, &legal)].clone();
+        let round = view["state"]["round"].as_u64();
+        let action = if legal.iter().any(|a| a["type"] == "choose_turn") {
+            // Script the two browser clients. The table's rivals still use
+            // the canonical browser policy.
+            let lane = if last_action_round[person] == round {
+                "buy"
+            } else {
+                last_action_round[person] = round;
+                "action"
+            };
+            legal.iter().find(|a| a["lane"] == lane).unwrap()
+        } else {
+            [
+                "combat_tactic",
+                "combat_stay",
+                "combat_continue",
+                "pick_relic",
+                "build",
+                "buy",
+                "finish_construct",
+                "finish_colony_build",
+                "end_turn",
+                "finish_buy",
+            ]
+            .iter()
+            .find_map(|kind| legal.iter().find(|a| a["type"] == *kind))
+            .unwrap_or(&legal[0])
+        }
+        .clone();
         if !checked_stale && seq > 0 {
             checked_stale = true;
             let stale = call(
@@ -475,46 +560,40 @@ async fn heavy_two_accounts_play_a_shared_game_to_the_end_over_http() {
         assert_eq!(status, StatusCode::OK, "{result}");
         assert_eq!(result["applied"], 1);
         human_moves += 1;
-        let after = &result["view"];
-        let undo_path = format!("{endpoint}/undo");
-        if after["active"] == seat {
-            if action["type"] == "buy" && action["source"] == "market" && !refused_after_reveal {
-                // 36.41 can rewind this human's reveal while no other human has acted.
-                refused_after_reveal = true;
-                assert_eq!(after["undo"]["available"], true);
-                let r = call(&a, "POST", &undo_path, me, json!({"seq":after["seq"]})).await;
-                assert_eq!(r.0, StatusCode::OK, "{}", r.2);
-            } else if action["type"] == "resource" && !undid {
-                undid = true;
-                assert_eq!(after["undo"]["available"], true);
-                let hand = after["state"]["players"][seat]["hand"]
-                    .as_array()
-                    .unwrap()
-                    .len();
-                let r = call(&a, "POST", &undo_path, me, json!({"seq":after["seq"]})).await;
-                assert_eq!(r.0, StatusCode::OK, "{}", r.2);
-                assert!(r.2["undone"].as_u64().unwrap() >= 1);
-                assert!(
-                    r.2["view"]["state"]["players"][seat]["hand"]
-                        .as_array()
-                        .unwrap()
-                        .len()
-                        > hand
+        if person == 0 && action["type"] == "choose_turn" && !undid {
+            // Other lanes may be advancing while the host decides to undo.
+            for _ in 0..50 {
+                let current = call(&a, "GET", &endpoint, me, json!({})).await.2;
+                assert_eq!(current["undo"]["available"], true);
+                let rolled_back = call(
+                    &a,
+                    "POST",
+                    &format!("{endpoint}/undo"),
+                    me,
+                    json!({"seq":current["seq"]}),
+                )
+                .await;
+                if rolled_back.0 == StatusCode::CONFLICT {
+                    continue;
+                }
+                assert_eq!(rolled_back.0, StatusCode::OK, "{}", rolled_back.2);
+                assert_eq!(
+                    rolled_back.2["view"]["state"]["parallelTurns"]["status"],
+                    "choose"
                 );
+                last_action_round[person] = None;
+                undid = true;
+                break;
             }
         }
     }
-    assert!(human_moves > 20, "both people played many decisions");
-    assert!(undid, "a person undid a conversion over HTTP");
-    // `refused_after_reveal` depends on the shuffles: when a person buys from the
-    // market mid-turn, Undo must refuse (checked above); the deterministic case is
-    // `undo_takes_back_this_turn_but_not_past_a_reveal_or_the_turn`.
-    let _ = refused_after_reveal;
     let end = call(&a, "GET", &endpoint, &friend, json!({})).await.2;
     eprintln!(
         "shared game: seats {people:?}, {human_moves} human moves, seq {}, winner {}",
         end["seq"], end["state"]["winner"]
     );
+    assert!(human_moves > 20, "both people played many decisions");
+    assert!(undid, "the host rewound a set over HTTP");
     assert_eq!(end["status"], "finished");
     assert!(end["state"]["winner"].is_u64());
     a.shared.refolded(&id, 1).await;
@@ -594,6 +673,7 @@ async fn a_live_view_streams_the_current_seat_view_first() {
             seats: seats(&ids),
             victory_target: 40,
             committed_only: false,
+            parallel_turns: false,
         })
         .await
         .unwrap();
@@ -2104,6 +2184,7 @@ async fn watched_table(rules: &str) -> (App, String, [String; 3]) {
             seats: seats(&ids),
             victory_target: 40,
             committed_only: false,
+            parallel_turns: false,
         })
         .await
         .unwrap();

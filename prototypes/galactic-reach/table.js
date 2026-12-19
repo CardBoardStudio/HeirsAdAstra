@@ -218,7 +218,7 @@
       // A new game uses the table's waiting-room settings (rules #victory: Prestige target).
       const newGameSettings = table.settings?.victory_target ? {victoryTarget:table.settings.victory_target} : {};
       if(table.settings?.bot_profiles)newGameSettings.botProfiles=table.settings.bot_profiles;
-      globalThis.createGalacticReach({storage,requireSave:!!save,newTable:leave,newGameSettings,paused:()=>conflict,onSave:value=>{
+      globalThis.createGalacticReach({storage,parallelTurns:true,requireSave:!!save,newTable:leave,newGameSettings,paused:()=>conflict,onSave:value=>{
         if (conflict) return;
         saves.change(storage.takeSave() ?? JSON.stringify(value),value.state);
       }});

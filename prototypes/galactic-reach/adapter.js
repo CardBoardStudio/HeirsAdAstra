@@ -2,16 +2,25 @@
 // Only observations and legal commands leave this closure; decks and RNG stay private.
 function createGalacticAdapter(e) {
   const s = () => e.state;
-  const activeSeat = () => {
+  const sequentialSeat = () => {
     if (s().winner !== null) return null;
     if (s().pendingCombat) return e.combatActor();
     if (s().pendingRelic) return s().pendingRelic.playerId;
     const pending = e.overflowPlayer();
     return pending >= 0 ? pending : s().activePlayer;
   };
+  const parallelStatus = seat => s().parallelTurns ? e.parallelSeatStatus(seat) : null;
+  const activeSeat = () => {
+    if(!s().parallelTurns)return sequentialSeat();
+    const ready=e.parallelOrder().filter(seat=>{
+      const status=parallelStatus(seat);
+      return status&&(status!=='combat'||e.withParallelSeat(seat,()=>e.combatActor()===seat));
+    });
+    return ready.find(seat=>s().players[seat].controller==='ai')??ready[0]??null;
+  };
   const visible = (coord, seat) => e.clusterKnown(s().clusters[s().planets[coord].cluster], seat);
   let cached = null;
-  function observe(seat) {
+  function observePosition(seat) {
     if (!Number.isInteger(seat) || seat < 0 || seat >= 4) return null;
     const state = s(),offers=e.marketOffers();
     return e.clone({
@@ -45,16 +54,36 @@ function createGalacticAdapter(e) {
       pendingConsortium: state.pendingConsortium, tradeOffers: state.tradeOffers, pendingConstruct: state.pendingConstruct, pendingColonyBuild: state.pendingColonyBuild
     });
   }
+  function observe(seat) {
+    return s().parallelTurns?e.withParallelSeat(seat,()=>observePosition(seat)):observePosition(seat);
+  }
   function legalActions(seat, allowFutureMovement=false) {
+    if(!s().parallelTurns)return turnActions(seat,allowFutureMovement);
+    if(!Number.isInteger(seat)||seat<0||seat>=s().players.length)return [];
+    const status=parallelStatus(seat);
+    if(status==='choose')return ['action','move','buy'].map(lane=>({type:'choose_turn',lane}));
+    if(!s().parallelTurns.revealed)return [];
+    if(status==='relic')return s().relicRow.map(card=>({type:'pick_relic',relic:card.id}));
+    if(!status)return e.withParallelSeat(seat,()=>turnActions(seat), 'free');
+    return e.withParallelSeat(seat,()=>parallelTurnActions(seat,status,allowFutureMovement));
+  }
+  function parallelTurnActions(seat,status,allowFutureMovement=false) {
+    let actions=turnActions(seat,allowFutureMovement);
+    if(status==='move')actions=actions.filter(action=>movementAction(action)||
+      ['end_turn','resource','bank_trade','discard_resources','trade_accept','trade_reject','trade_cancel'].includes(action.type));
+    if(status==='action')actions=actions.filter(action=>action.type!=='pass'&&!movementAction(action));
+    return actions;
+  }
+  function turnActions(seat, allowFutureMovement=false) {
     if(!Number.isInteger(seat)||seat<0||seat>=4||s().winner!==null)return [];
     if (s().pendingCombat) return e.clone(e.combatActions(seat));
-    if(activeSeat()!==seat) {
+    if(sequentialSeat()!==seat) {
       if(!e.canManageResources(seat))return [];
       const p=s().players[seat],free=p.hand.filter(e.canConvertCard).map(card=>({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
       for(const giveType of e.RESOURCES)for(const getType of e.RESOURCES)if(e.canBankTrade(seat,giveType,getType))free.push({type:'bank_trade',giveType,getType});
       return e.clone(free);
     }
-    if (cached&&!allowFutureMovement) return e.clone(cached);
+    if (cached&&!s().parallelTurns&&!allowFutureMovement) return e.clone(cached);
     const state = s(), p = state.players[seat], actions = [];
     if(state.pendingRelic){cached=e.relicDraftActions(seat);return e.clone(cached);}
     if (state.phase === 'operations' && state.pendingConsortium) {
@@ -74,7 +103,7 @@ function createGalacticAdapter(e) {
         if(e.canSecondConstruct(seat,coord,kind))actions.push({type:'second_build',coord,kind});
       p.hand.filter(e.canConvertCard).forEach(card=>actions.push({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
     } else if (state.phase === 'buy') {
-      actions.push({ type: 'finish_buy' });
+      actions.push({ type: 'finish_buy' }, ...e.relicOperations(seat));
       // #buy: any number of affordable market purchases, including refilled cards.
       e.marketOffers().forEach((card, index) => {
         if (e.canAfford(p, e.purchaseCost(p, card.key)))
@@ -179,6 +208,11 @@ function createGalacticAdapter(e) {
     return action.type==='move'||action.type==='relic'&&['compass','horizon','gravity'].includes(action.ability);
   }
   function automaticTurnAction(seat) {
+    if(s().parallelTurns) {
+      const status=parallelStatus(seat);
+      if(status==='buy')return e.withParallelSeat(seat,()=>e.humanBuyHasChoice(seat)?null:{type:'finish_buy'});
+      return null;
+    }
     const state=s(),p=state.players[seat];
     if(activeSeat()!==seat||state.winner!==null||state.pendingCombat||state.pendingMove||state.pendingCombatReport||state.pendingRelic||state.pendingConstruct||state.pendingColonyBuild||state.pendingConsortium)return null;
     if(state.phase==='buy')return e.humanBuyHasChoice(seat)?null:{type:'finish_buy'};
@@ -231,14 +265,37 @@ function createGalacticAdapter(e) {
     if (!units) return action;
     return { ...action, units, moveGroup: units.explorer ? 'explorer' : 'ships' };
   }
+  const stable = value => value && typeof value === 'object' ? (Array.isArray(value) ? value.map(stable) : Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])]))) : value;
+  function isLegal(seat, action) {
+    const canonical=JSON.stringify(stable(action));
+    return legalActions(seat).some(candidate=>JSON.stringify(stable(candidate))===canonical);
+  }
+  let drainingParallelOrders=false;
+  function advanceParallel() {
+    e.advanceParallelTurns();
+    if(drainingParallelOrders)return;
+    drainingParallelOrders=true;
+    try {
+      for(let queued=e.nextParallelOrder();queued;queued=e.nextParallelOrder()) {
+        if(isLegal(queued.seat,queued.action))applyAction(queued.seat,queued.action);
+      }
+    } finally {drainingParallelOrders=false;}
+  }
   function applyAction(seat, rawAction) {
     const action = canonicalMove(seat, rawAction);
-    // Match against authoritative commands, so malformed/stale/wrong-seat commands
-    // cannot reach low-level mutation primitives or consume randomness.
-    const stable = value => value && typeof value === 'object' ? (Array.isArray(value) ? value.map(stable) : Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])]))) : value;
-    const canonical = JSON.stringify(stable(action));
-    if (!legalActions(seat).some(a => JSON.stringify(stable(a)) === canonical)) throw new Error('Illegal action.');
+    // Malformed, stale and wrong-seat commands cannot consume randomness.
+    if(!isLegal(seat,action))throw new Error('Illegal action.');
     cached = null;
+    if(s().parallelTurns) {
+      if(action.type==='choose_turn')e.chooseParallelTurn(seat,action.lane);
+      else if(action.type==='pick_relic')s().parallelTurns.rewards[0].pick=action.relic;
+      else e.withParallelSeat(seat,()=>{if(!e.parallelWaitForOrder(seat,action))applyTurnAction(seat,action);},parallelStatus(seat)||'free');
+      advanceParallel();
+      return;
+    }
+    return applyTurnAction(seat,action);
+  }
+  function applyTurnAction(seat,action) {
     const state = s(), p = state.players[seat], card = p.hand.find(c => c.id === action.card);
     const def = card && e.ALL_CARDS[card.key];
     switch (action.type) {
@@ -297,8 +354,31 @@ function createGalacticAdapter(e) {
   // relic sectors and relic signals this seat has not located, and an opponent's
   // committed combat tactic. Discards, cards in play, the market and units are public.
   function privateState(seat) {
+    if(!s().parallelTurns)return privatePosition(seat);
+    return e.withParallelSeat(seat,()=>{
+      const state=privatePosition(seat);
+      if(!state)return null;
+      const turns=s().parallelTurns;
+      const status=parallelStatus(seat);
+      state.parallelTurns={
+        serial:turns.serial, revealed:!!turns.revealed, status,
+        choices:turns.revealed?{...turns.choices}:turns.choices[seat]?{[seat]:turns.choices[seat]}:{},
+        ready:s().players.map(p=>p.passed||turns.choices[p.id]!==undefined),
+        colonyOwners:{...turns.colonyOwners}, foundedOwners:{...turns.foundedOwners},
+        unawardedRelics:turns.rewards.length,
+        ownerWait:turns.waits[seat]?.owner
+      };
+      if(status==='choose'||status==='relic'||status==='combat')state.activePlayer=seat;
+      if(state.activePlayer===null)state.activePlayer=(seat+1)%s().players.length;
+      if(status==='choose'||status==='relic')state.phase=status;
+      return state;
+    });
+  }
+  function privatePosition(seat) {
     if (!Number.isInteger(seat) || seat < 0 || seat >= 4) return null;
-    const state = e.clone(s()), stub = n => Array.from({length:n}, () => ({hidden:true}));
+    const {parallelTurns,parallelLastCombat,...position}=s();
+    const ownBattle=parallelLastCombat?.[seat];
+    const state = e.clone(ownBattle?{...position,lastCombat:ownBattle}:position), stub = n => Array.from({length:n}, () => ({hidden:true}));
     if(state.pendingRelic?.playerId!==seat)state.pendingRelic=null;
     const byKey = (a,b) => a.key < b.key ? -1 : a.key > b.key ? 1 : String(a.id) < String(b.id) ? -1 : 1;
     state.players.forEach((p, id) => {
@@ -335,10 +415,16 @@ function createGalacticAdapter(e) {
   // player views: either approach can disclose a private signal or a new field.
   function publicState() {
     const state = s();
-    const cards = list => list.map(c => ({key:c.key, name:e.ALL_CARDS[c.key]?.name || c.key, level:c.level || 1}));
+    const cards = list => list.map(c => ({key:c.key, name:e.ALL_CARDS[c.key]?.name || c.key, level:c.level || 1, ...(c.availableRound!==undefined?{availableRound:c.availableRound}:{})}));
     const known = c => c.kind !== 'moon' || [0,1,2,3].every(seat => e.clusterRevealed(c, seat));
     const located = c => [0,1,2,3].every(seat => e.relicKnown(c, seat));
+    const turns=state.parallelTurns;
+    const combats=turns?Object.values(turns.contexts).flatMap(context=>context.pendingCombat
+      ?[e.withParallelSeat(context.pendingCombat.attackerId,()=>e.combatView(-1))]:[]):[];
     return e.clone({
+      ...(turns?{parallelTurns:{serial:turns.serial,revealed:!!turns.revealed,
+        ready:state.players.map(p=>p.passed||turns.choices[p.id]!==undefined),
+        ...(turns.revealed?{choices:turns.choices}:{})},combats}:{}),
       operationsTurn:state.operationsTurn, round:state.round, phase:state.phase, active:activeSeat(), winner:state.winner,
       victoryTarget:e.victoryTarget(), boardRadius:e.BOARD_RADIUS, portalLinks:state.portalLinks,
       players:state.players.map((p,id) => ({
@@ -357,7 +443,7 @@ function createGalacticAdapter(e) {
         Object.fromEntries(Object.entries(fleets).map(([seat,f]) => [seat,{settler:f.settler||0,explorer:f.explorer||0,fleet:f.fleet||0}]))])),
       market:cards(e.marketOffers()), relicRow:cards(state.relicRow), capacitySupply:state.capacitySupply,
       // combatView already returns only public information to a nonparticipant.
-      combat:e.combatView(-1)
+      combat:turns?combats[0]??null:e.combatView(-1)
     });
   }
   // Shared-table Undo (rulebook #shared-tables). `turn` identifies the current
@@ -367,6 +453,7 @@ function createGalacticAdapter(e) {
     const state = s();
     return {
       turn: e.turnSerial,
+      ...(state.parallelTurns?{parallel:true}:{}),
       reveal: {
         decks: state.players.map(p => p.deck.length), market: Object.values(state.marketDecks).reduce((n, deck) => n + deck.length, 0), relics: state.relicDeck.length,
         surveys: state.clusters.map(c => c.revealedBy.length), located: state.clusters.map(c => [...c.scannedBy].sort().join('.')),
@@ -383,20 +470,38 @@ function createGalacticAdapter(e) {
   // Legal choices a seat's browser cannot check from its private view alone.
   function hints(seat) {
     const actions=legalActions(seat);
-    return { auto:automaticTurnAction(seat), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
+    return { auto:automaticTurnAction(seat), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
   }
   // Server-only entry point: a registered AI seat uses the unmodified browser policy.
   // Invalidate cached native commands before and after direct browser mutations.
   function browserStep(seat, profile) {
-    if (activeSeat() !== seat || !['military','militaryFocused','economy','market','expansion'].includes(profile)) throw new Error('Invalid browser policy seat or profile');
+    if (activeSeat() !== seat || !['military','militaryFocused','economy','market','expansion','maxbot'].includes(profile)) throw new Error('Invalid browser policy seat or profile');
     cached = null;
     s().players[seat].strategy = profile;
     try {
+      if(s().parallelTurns){stepParallelBot(seat);return;}
       if (s().pendingCombat) e.applyCombatAction(seat, e.chooseCombatAction(e.combatView(seat), e.combatActions(seat)));
       else if (s().phase === 'operations') e.runAiOperation();
       else if (s().phase === 'buy') e.runAiBuy();
       else throw new Error('No browser policy action in this phase');
     } finally { cached = null; }
+  }
+  function stepParallelBot(seat) {
+    const status=parallelStatus(seat);
+    if(status==='choose') {
+      const lane=e.parallelBotLane(seat);
+      applyAction(seat,{type:'choose_turn',lane});
+    } else if(status==='relic') {
+      applyAction(seat,{type:'pick_relic',relic:s().relicRow[0].id});
+    } else {
+      e.withParallelSeat(seat,()=>{
+        if(status==='combat')e.applyCombatAction(seat,e.chooseCombatAction(e.combatView(seat),e.combatActions(seat)));
+        else if(status==='buy')e.runAiBuy();
+        else if(status==='move')e.runParallelAiMove(seat);
+        else e.runAiOperation();
+      });
+      advanceParallel();
+    }
   }
   function snapshot() {
     const seat = activeSeat();
