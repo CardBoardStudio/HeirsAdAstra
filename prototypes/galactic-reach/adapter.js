@@ -208,11 +208,7 @@ function createGalacticAdapter(e) {
     return action.type==='move'||action.type==='relic'&&['compass','horizon','gravity'].includes(action.ability);
   }
   function automaticTurnAction(seat) {
-    if(s().parallelTurns) {
-      const status=parallelStatus(seat);
-      if(status==='buy')return e.withParallelSeat(seat,()=>e.humanBuyHasChoice(seat)?null:{type:'finish_buy'});
-      return null;
-    }
+    if(s().parallelTurns)return null;
     const state=s(),p=state.players[seat];
     if(activeSeat()!==seat||state.winner!==null||state.pendingCombat||state.pendingMove||state.pendingCombatReport||state.pendingRelic||state.pendingConstruct||state.pendingColonyBuild||state.pendingConsortium)return null;
     if(state.phase==='buy')return e.humanBuyHasChoice(seat)?null:{type:'finish_buy'};
@@ -353,6 +349,15 @@ function createGalacticAdapter(e) {
   // seat sees its own deck as an unordered list), moons nobody has revealed,
   // relic sectors and relic signals this seat has not located, and an opponent's
   // committed combat tactic. Discards, cards in play, the market and units are public.
+  function parallelProgress() {
+    const state=s(), turns=state.parallelTurns;
+    if(!turns||state.winner!==null)return [];
+    return state.players.filter(p=>{
+      if(!turns.revealed)return !p.passed;
+      if(parallelStatus(p.id)==='combat'||turns.repick?.seat===p.id)return true;
+      return turns.contexts[p.id]&&!turns.contexts[p.id].finished;
+    }).map(p=>p.id);
+  }
   function privateState(seat) {
     if(!s().parallelTurns)return privatePosition(seat);
     return e.withParallelSeat(seat,()=>{
@@ -360,8 +365,10 @@ function createGalacticAdapter(e) {
       if(!state)return null;
       const turns=s().parallelTurns;
       const status=parallelStatus(seat);
+      const running=parallelProgress();
       state.parallelTurns={
-        serial:turns.serial, revealed:!!turns.revealed, status,
+        serial:turns.serial, number:turns.number||1, revealed:!!turns.revealed, status,
+        done:s().players.map(p=>!running.includes(p.id)),
         choices:turns.revealed?{...turns.choices}:turns.choices[seat]?{[seat]:turns.choices[seat]}:{},
         ready:s().players.map(p=>p.passed||turns.choices[p.id]!==undefined),
         colonyOwners:{...turns.colonyOwners}, foundedOwners:{...turns.foundedOwners},
@@ -453,7 +460,7 @@ function createGalacticAdapter(e) {
     const state = s();
     return {
       turn: e.turnSerial,
-      ...(state.parallelTurns?{parallel:true}:{}),
+      ...(state.parallelTurns?{parallel:true,clockSeats:parallelProgress()}:{}),
       reveal: {
         decks: state.players.map(p => p.deck.length), market: Object.values(state.marketDecks).reduce((n, deck) => n + deck.length, 0), relics: state.relicDeck.length,
         surveys: state.clusters.map(c => c.revealedBy.length), located: state.clusters.map(c => [...c.scannedBy].sort().join('.')),
@@ -470,7 +477,7 @@ function createGalacticAdapter(e) {
   // Legal choices a seat's browser cannot check from its private view alone.
   function hints(seat) {
     const actions=legalActions(seat);
-    return { auto:automaticTurnAction(seat), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
+    return { auto:automaticTurnAction(seat), marketAvailable:actions.some(a=>a.type==='buy'&&['market','catalog'].includes(a.source)||a.type==='relic'&&a.ability==='keepers'), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
   }
   // Server-only entry point: a registered AI seat uses the unmodified browser policy.
   // Invalidate cached native commands before and after direct browser mutations.

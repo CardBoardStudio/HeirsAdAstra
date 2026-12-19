@@ -5139,7 +5139,7 @@ body:not(.background-stars) :is(#prestige-track .prestige-race, #map-legend-corn
 @media (min-width: 600px) and (min-height: 600px) {
   .relic-row > div:has(> [data-excavate-relic]):is(:hover, :focus-within) { z-index: 41; }
   .relic-row > div > .button[data-excavate-relic] { z-index: 41; }
-  .relic-row > div:has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] {
+  body.background-stars .relic-row > div:has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] {
     width: max(calc(100% - 8px), calc(var(--face-raise, 250px) - 16px));
     left: 50%;
     right: auto;
@@ -5147,8 +5147,8 @@ body:not(.background-stars) :is(#prestige-track .prestige-race, #map-legend-corn
     min-height: 32px !important;
     font-size: 14px !important;
   }
-  .relic-row > div:nth-child(3n + 1):has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] { left: 4px; translate: none; }
-  .relic-row > div:nth-child(3n):has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] { left: auto; right: 4px; translate: none; }
+  body.background-stars .relic-row > div:nth-child(3n + 1):has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] { left: 4px; translate: none; }
+  body.background-stars .relic-row > div:nth-child(3n):has(> .face-card + [data-excavate-relic]):is(:hover, :focus-within) > [data-excavate-relic] { left: auto; right: 4px; translate: none; }
   :is(#max-bank-dialog, .market-choice-dialog) .relic-row > div:has(> [data-excavate-relic]) > .game-card { flex: 1; }
 }
 @media (hover: hover) and (min-width: 600px) and (min-height: 600px) {
@@ -5214,3 +5214,82 @@ body:not(.background-stars) .hex.probe-reveal::before {
 .turn-choice-art.action { --tile-art-x: 20%; }
 .turn-choice-art.move { --tile-art-x: 50.3%; }
 .turn-choice-art.buy { --tile-art-x: 80.5%; }
+
+#close-turn-choice {
+  position: absolute;
+  inset: 6px 6px auto auto;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 22px;
+}
+#reopen-turn-choice {
+  position: fixed;
+  inset: 126px 16px auto auto;
+  z-index: 36;
+  min-height: 44px;
+  background: #111c2e;
+  border-color: #7598c388;
+  color: #e6edf8;
+}
+:is(#close-turn-choice, #reopen-turn-choice, #market-empty-notice)[hidden] { display: none; }
+.turn-lane {
+  flex: none;
+  color: inherit;
+  font-size: .7em;
+  letter-spacing: .03em;
+}
+.turn-done .turn-clock-name { color: #a7afbd; }
+
+body.parallel-play:not(.background-stars) .turn-star { display: none; }
+body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats, #max-bank-dialog) {
+  background: #111c2e;
+  border-color: #7598c366;
+  color: #e6edf8;
+}
+#market-panel:has(> #market-row.no-affordable-market) { position: relative; isolation: isolate; }
+#market-row.no-affordable-market { filter: grayscale(1) brightness(.63); }
+#market-empty-notice {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  z-index: 4;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #7598c388;
+  border-radius: 8px;
+  background: #111c2e;
+  color: #e6edf8;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (min-width: 600px) and (min-height: 600px) {
+  :root.market-drawer body.parallel-play:not(.background-stars) .market-handles {
+    margin-right: 0;
+    height: auto;
+    flex-direction: row-reverse;
+  }
+  :root.market-drawer body.parallel-play:not(.background-stars) .market-handles :is(.market-handle, .market-size) {
+    writing-mode: horizontal-tb;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid #7598c388;
+    border-radius: 8px;
+    background: #111c2e;
+    color: #e6edf8;
+  }
+  :root.market-drawer body.parallel-play:not(.background-stars) .market-handles :is(.market-handle, .market-size) > span { rotate: none; }
+  body:not(.background-stars) .relic-row > div:has(> [data-excavate-relic]):is(:hover, :focus-within) {
+    position: relative;
+    z-index: 41;
+    scale: 1.18;
+    transform-origin: bottom center;
+  }
+  body:not(.background-stars) .relic-row > div:first-child { transform-origin: bottom left; }
+  body:not(.background-stars) .relic-row > div:last-child { transform-origin: bottom right; }
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
+  :root.market-drawer body.parallel-play:not(.background-stars) .market-handles { margin-top: 78px; }
+}
