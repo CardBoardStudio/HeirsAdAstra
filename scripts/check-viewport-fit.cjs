@@ -1275,6 +1275,17 @@ async function runCase(browser, origin, testCase, viewport) {
     }
     if (!await browser.evaluate(`!document.querySelector('${picker}').open && !document.querySelector('${reopen}').hidden`))
       problems.push('closing the chooser did not let the player inspect the table');
+    problems.push(...await browser.evaluate(`(() => {
+      if (document.body.classList.contains('background-stars')) return [];
+      const button = document.querySelector('${reopen}').getBoundingClientRect();
+      const overlaps = rect => button.left < rect.right && button.right > rect.left &&
+        button.top < rect.bottom && button.bottom > rect.top;
+      if (button.width < 270 || button.height < 84) return ['reopen button is too small ' + JSON.stringify(button)];
+      if (button.left < 0 || button.right > innerWidth || button.top < 0 || button.bottom > innerHeight)
+        return ['reopen button falls outside the viewport'];
+      return [...document.querySelectorAll('#galaxy-board .hex, #resource-grid, #market-handles')]
+        .some(element => overlaps(element.getBoundingClientRect())) ? ['reopen button overlaps the table: ' + JSON.stringify(button)] : [];
+    })()`));
     if (testCase.device) {
       if (!await tap(reopen)) problems.push('could not tap Choose your turn');
     } else {
