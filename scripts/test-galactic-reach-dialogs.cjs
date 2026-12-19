@@ -701,7 +701,7 @@ test('pass opens Buy before any rival acts, and a Buy reload can finish', () => 
   assert.equal(reloaded.saved().round, 2);
 });
 
-test('Pass & buy converts only level I starters before Buy, and preserves old games', () => {
+test('End round & buy converts only level I starters before Buy, and preserves old games', () => {
   for (const autoConvert of [true, false]) {
     const storage = createStorage(), state = boot(storage).saved();
     const player = state.players[0];
@@ -1325,6 +1325,7 @@ test('Shared-table Probe uses private server availability and warns after the fi
  game.dom.hex('2,2').click();assert.equal(sent.length,1);assert.equal(sent[0][0].type,'probe');
  const command=sent[0][0],legal=adapter.legalActions(0).find(a=>a.type===command.type&&a.card===command.card&&a.coord===command.coord);
  assert(legal);adapter.applyAction(0,legal);game.sync(view());
+ assert.match(game.dom.hex(moon.center).className,/\bprobe-reveal\b/);
  assert.equal(game.dom.toasts().at(-1),'You have now discovered all remaining relics.');
  state.activePlayer=0;state.players[0].hand.push(state.players[0].inPlay.pop());game.sync(view());
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='network-probe'&&b.dataset.orderMode==='probe').click();
@@ -1386,6 +1387,7 @@ test('Probe UI locates a relic privately and unlocated excavation never redirect
   game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='ui-probe').click();
   game.dom.hex(coord).click();game.settle();
   const after=game.saved();assert.deepEqual(after.clusters[cluster].scannedBy,[0]);
+  assert.match(game.dom.hex(coord).className,/\bprobe-reveal\b/);
   assert(![...after.players[0].hand,...after.players[0].deck,...after.players[0].discard].some(c=>c.id==='ui-probe'));assert(after.players[0].hand.some(c=>c.id==='tab-dig'));
   assert.deepEqual(after.players[0].resources,before.players[0].resources);
   assert.equal(after.fleets[coord][0].explorer,1);assert(game.dom.hex(coord).getAttribute('aria-label').includes('relic site'));
@@ -2003,7 +2005,7 @@ test('a hand with cards is never passed automatically',()=>{
   const game=boot(storage);game.settle();
   const saved=game.saved();
   assert.equal(saved.phase,'operations');assert.equal(saved.activePlayer,0);assert(!saved.players[0].passed);
-  assert.equal(game.dom.element('pass-button').hidden,false,'Pass & buy is offered beside the hand');
+  assert.equal(game.dom.element('pass-button').hidden,false,'End round & buy is offered beside the hand');
 });
 test('Buy upgrades and trashes starters in hand, discard and in play (28.33 #buy amendment)',()=>{
   const storage=createStorage(),state=boot(storage).saved();

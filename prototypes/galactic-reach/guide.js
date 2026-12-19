@@ -89,7 +89,7 @@
   // ---- Anchors: the real table elements a tip points at. ----
   const handCard = id => $(`#hand-row .game-card[data-card-id="${CSS.escape(id)}"]`);
   const hex = coord => $(`.hex[data-coord="${CSS.escape(coord)}"]`);
-  // The turn's main button: on the desktop table it is the board's own Pass & buy / Finish Buy.
+  // The turn's main button: on the desktop table it is the board's own End round & buy / Finish Buy.
   const turnButton = () => firstShown('#board-primary:not([hidden])', '#pass-button:not([hidden])', '#hand-finish-buy-button:not([hidden])', '#finish-buy-button:not([hidden])');
   const firstShown = (...selectors) => selectors.flatMap(s => typeof s === 'string' ? $$(s) : [s]).find(shown) || null;
 
@@ -202,7 +202,7 @@
             anchor: handCard(convert.id), marks: siteHex ? [siteHex] : [], avoid: siteHex ? [siteHex] : [], show: show({ from: handCard(convert.id), to: matRow(gets) }) };
         }
         if (!reachable && convertFirst(c) && !c.playable.length) return convertFirst(c);
-        if (!reachable) return { title: `Next: a ${goal.name}`, text: `Not affordable this round. Use your other cards, or Pass & buy.`,
+        if (!reachable) return { title: `Next: a ${goal.name}`, text: `Not affordable this round. Use your other cards, or End round & buy.`,
           anchor: turnButton(), marks: siteHex ? [siteHex] : [], show: { callouts: [...short.map(r => ({ el: matRow(r), label: `Need more ${RESOURCE_NAMES[r]}`, side: 'left' })), ...(siteHex ? [{ el: siteHex, label: `${goal.name} here` }] : [])] } };
       }
       const colonize = card('colonize');
@@ -256,7 +256,7 @@
       const first = convertFirst(c);
       if (first) return first;
       if(c.state.parallelTurns)return { title:'Nothing left to play',text:'End this turn, then choose again with the table.',anchor:turnButton() };
-      return { title: 'Nothing left to play', text: 'No order can be used now: choose Pass & buy.', anchor: turnButton(), show: { callouts: [{ el: turnButton(), label: 'Ends your turns this round', side: 'left' }] } };
+      return { title: 'Nothing left to play', text: 'No order can be used now: choose End round & buy.', anchor: turnButton(), show: { callouts: [{ el: turnButton(), label: 'Ends your turns this round', side: 'left' }] } };
     }
     if (c.buy) {
       const market = c.marketBuys[0];
@@ -292,14 +292,14 @@
   }
 
   // Converting into a full resource wastes it: say so before the player does it.
-  // Before any "Pass & buy": leftover level I starters are discarded at round end, so convert them
+  // Before any "End round & buy": leftover level I starters are discarded at round end, so convert them
   // first, unless every resource they would give is already full (then say so and pass).
   function convertFirst(c) {
     if (!c.canConvert || !c.convertible.length) return null;
     const limits = port.limits();
     const useful = c.convertible.filter(card => Object.keys(port.cards[card.key].resource || {}).some(r => c.player.resources[r] < limits[r]));
     const button = firstShown('#convert-all-button:not([hidden])');
-    if (!useful.length) return { title: 'Pass & buy', text: 'Your leftover cards would only give resources you are full of. Choose Pass & buy.', anchor: turnButton(), show: { callouts: [{ el: turnButton(), label: 'Converting now would be wasted', side: 'left' }] } };
+    if (!useful.length) return { title: 'End round & buy', text: 'Your leftover cards would only give resources you are full of. Choose End round & buy.', anchor: turnButton(), show: { callouts: [{ el: turnButton(), label: 'Converting now would be wasted', side: 'left' }] } };
     const card = useful[0], gets = Object.keys(port.cards[card.key].resource)[0];
     return { title: 'Convert first', text: 'Unused cards are discarded at round end: convert them to resources first.',
       anchor: button || handCard(card.id), show: { ghost: { from: handCard(card.id), to: firstShown(`#resource-grid .resource-box[data-resource="${gets}"]`) }, callouts: [{ el: firstShown('#hand-row'), label: 'Discarded at round end if unused' }] } };

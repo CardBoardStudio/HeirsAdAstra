@@ -154,6 +154,13 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
       })()`);
       await b.send('Input.dispatchMouseEvent',{type:'mouseMoved',...cardPoint});
       await wait("document.querySelector('#relic-row > div:hover')");
+      if(!stars && Math.min(width,height)>=600) {
+       const overlaps=await evaluate(`[...document.querySelectorAll('#relic-row > div')].flatMap(slot=>{
+        const card=slot.querySelector('.cf-sheet').getBoundingClientRect(), button=slot.querySelector('[data-excavate-relic]').getBoundingClientRect(), bounds=slot.getBoundingClientRect();
+        return card.width>0 && card.left>=bounds.left-1 && card.right<=bounds.right+1 && card.bottom<=button.top+1 ? [] : [{card:card.toJSON(),button:button.toJSON(),bounds:bounds.toJSON()}];
+       })`);
+       assert.deepEqual(overlaps,[],'Hover keeps each reward face above its own button and inside its column');
+      }
       const rewardPoint=await evaluate(`(() => {
        const r=document.querySelector('[data-excavate-relic="${selected}"]').getBoundingClientRect();
        return {x:r.left+r.width/2,y:r.top+r.height/2};

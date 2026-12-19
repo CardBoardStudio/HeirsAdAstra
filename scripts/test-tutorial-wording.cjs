@@ -71,7 +71,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.equal(step.showTurnControls, true);
   const [round, buy] = step.text().split('\n\n');
   assert.match(round, /Within each round, players take turns in \*\*Operations\*\*.*play cards on your turn.*\*\*End turn\*\*.*unused cards/);
-  assert.match(buy, /\*\*Pass & buy\*\* to shop for better cards.*Once everyone finishes Buy, the round ends/);
+  assert.match(buy, /\*\*End round & buy\*\* to shop for better cards.*Once everyone finishes Buy, the round ends/);
   assert.doesNotMatch(step.text(), /\b(?:Move|actions?|orders?)\b/);
   const flight = open({ stepId: 'settler-briefing' }).step;
   assert.match(flight.text(), /Moving takes the whole turn.*before playing any other cards or offering a trade.*ends when the move is complete/);
@@ -110,7 +110,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   const probe = { id: 'probe-1', key: 'probe' };
   const tip = tutorial.tip(port(table({ players: [player({ inPlay: [probe] })] })), null);
   assert.equal(tip.title, 'Excavate');
-  assert.match(tip.text, /Pass & buy.*draw a fresh hand/);
+  assert.match(tip.text, /End round & buy.*draw a fresh hand/);
 }
 // Found a Colony follows its state: with the Sector Scan offering Found Colony, it says to choose it.
 {
