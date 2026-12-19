@@ -270,6 +270,10 @@ pub struct Save {
 }
 fn validate(save: &serde_json::Value) -> ApiResult<()> {
     let s = &save["state"];
+    let parallel_choice = s["phase"] == "choose"
+        && s["version"].as_u64().is_some_and(|v| v >= 41)
+        && s["parallelTurns"]["choices"].is_object()
+        && s["parallelLocal"].is_object();
     if !((s["version"] == 4 && s["rulesRevision"] == 9)
         || (s["version"] == 5 && s["rulesRevision"] == 10)
         || (s["version"] == 6 && s["rulesRevision"] == 11)
@@ -316,19 +320,20 @@ fn validate(save: &serde_json::Value) -> ApiResult<()> {
         || !s["clusters"].is_array()
         || !s["round"].as_u64().is_some_and(|r| r > 0 && r < 100000)
         || !s["activePlayer"].as_u64().is_some_and(|r| r < 4)
-        || !matches!(
-            s["phase"].as_str(),
-            Some(
-                "production"
-                    | "draw"
-                    | "operations"
-                    | "buy"
-                    | "policy"
-                    | "directive"
-                    | "cleanup"
-                    | "finished"
-            )
-        )
+        || !(parallel_choice
+            || matches!(
+                s["phase"].as_str(),
+                Some(
+                    "production"
+                        | "draw"
+                        | "operations"
+                        | "buy"
+                        | "policy"
+                        | "directive"
+                        | "cleanup"
+                        | "finished"
+                )
+            ))
         || !(s["winner"].is_null() || s["winner"].as_u64().is_some_and(|r| r < 4))
     {
         return Err(bad("This is not a supported Heirs Ad Astra save."));
@@ -406,6 +411,21 @@ mod tests {
         save["state"]["version"] = json!(8);
         save["state"]["rulesRevision"] = json!(13);
         assert!(validate(&save).is_ok());
+    }
+    #[test]
+    fn solo_parallel_saves_accept_the_secret_choice_phase() {
+        let mut save = json!({"state":{
+            "version":41,"rulesRevision":46,"players":[{},{},{},{}],
+            "planets":{},"fleets":{},"clusters":[],"round":3,
+            "activePlayer":0,"phase":"choose","winner":null
+        }});
+        assert!(validate(&save).is_err());
+        save["state"]["parallelTurns"] = json!({"choices":{}});
+        save["state"]["parallelLocal"] = json!({});
+        assert!(validate(&save).is_ok());
+        save["state"]["version"] = json!(40);
+        save["state"]["rulesRevision"] = json!(45);
+        assert!(validate(&save).is_err());
     }
     #[test]
     fn old_tables_keep_their_rules_version() {
