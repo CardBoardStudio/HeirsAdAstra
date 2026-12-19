@@ -572,7 +572,7 @@ pub enum Role {
 }
 
 impl Role {
-    /// Both sides, the attacker first: the order in which they decide.
+    /// Both sides in the order used for sequential battle decisions.
     pub const BOTH: [Role; 2] = [Role::Attacker, Role::Defender];
     pub fn other(self) -> Role {
         match self {
@@ -1121,10 +1121,8 @@ impl Game {
         side.tactics = tactics;
     }
 
-    /// `combatActor`: the seat whose decision the battle waits for: the attacker
-    /// and then the defender, in the opening window until each has closed it, in the
-    /// escapes until each has stayed or escaped, in the volleys until each has
-    /// committed, and after the battle until each has closed that window.
+    /// `combatActor`: the first seat with a pending decision, in attacker-first
+    /// order. During a volley, both sides may have an outstanding decision.
     pub fn battle_actor(&self) -> Option<Seat> {
         let battle = self.battle.as_ref()?;
         Role::BOTH
@@ -1139,12 +1137,19 @@ impl Game {
             .map(|side| side.seat)
     }
 
-    /// The side the seat decides for, if the battle is at `stage` and waiting for it.
+    /// The side that may act at this stage. Either side may decide during a volley
+    /// until it has committed. Other battle decisions follow the actor order.
     pub fn deciding(&self, seat: Seat, stage: Stage) -> Option<Role> {
         let battle = self.battle.as_ref()?;
-        (battle.stage == stage && self.battle_actor() == Some(seat))
-            .then(|| battle.role_of(seat))
-            .flatten()
+        if battle.stage != stage {
+            return None;
+        }
+        let role = battle.role_of(seat)?;
+        let pending = match stage {
+            Stage::Volleys => battle.side(role).committed.is_none(),
+            _ => self.battle_actor() == Some(seat),
+        };
+        pending.then_some(role)
     }
 
     /// Whether either side has no piece left.
