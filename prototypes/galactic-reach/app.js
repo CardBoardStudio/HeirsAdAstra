@@ -7511,6 +7511,41 @@ function createGalacticReach(options = {}) {
   }
 
   let dismissedChoiceSet=null;
+  function positionTurnChoice() {
+    const button = $('#reopen-turn-choice');
+    if (!button || button.hidden || !tableLayout() || document.body.classList.contains('background-stars')) return;
+    const {width, height} = button.getBoundingClientRect();
+    if (!width || !height) return;
+    const viewport = document.documentElement;
+    const preferredX = viewport.clientWidth * .75;
+    const preferredY = viewport.clientHeight * .4;
+    const padding = 12;
+    const minY = height / 2 + padding, maxY = viewport.clientHeight - minY;
+    const panels = '#resource-grid, #market-handles, #guide-switch, #prestige-track, #hand-panel, .topbar, #market-panel, #relics-panel, #upgrade-group';
+    const occupied = [...document.querySelectorAll(`#galaxy-board .hex, ${panels}`)]
+      .map(element => element.getBoundingClientRect()).filter(box => box.width && box.height)
+      .sort((a, b) => a.left - b.left);
+    let closest;
+    for (let y = minY; y <= maxY; y += 8) {
+      let left = padding;
+      const gaps = [];
+      for (const box of occupied) {
+        if (box.bottom + padding <= y - height / 2 || box.top - padding >= y + height / 2) continue;
+        if (box.left - padding > left) gaps.push([left, box.left - padding]);
+        left = Math.max(left, box.right + padding);
+      }
+      gaps.push([left, viewport.clientWidth - padding]);
+      for (const [start, end] of gaps) {
+        if (end - start < width) continue;
+        const x = (start + end) / 2;
+        const distance = Math.hypot(x - preferredX, y - preferredY);
+        if (!closest || distance < closest.distance) closest = {x, y, distance};
+      }
+    }
+    button.style.setProperty('--reopen-x', `${closest?.x ?? preferredX}px`);
+    button.style.setProperty('--reopen-y', `${closest?.y ?? preferredY}px`);
+  }
+
   function dismissTurnChoice() {
     dismissedChoiceSet=state.parallelTurns.serial;
     $('#parallel-turn-dialog').close();
@@ -7526,7 +7561,7 @@ function createGalacticReach(options = {}) {
     const choosing=commands[0]?.type==='choose_turn';
     const deferred=choosing&&dismissedChoiceSet===state.parallelTurns?.serial;
     $('#reopen-turn-choice').hidden=!deferred;
-    if(!commands.length||deferred){if(dialog.open)dialog.close();return;}
+    if(!commands.length||deferred){if(dialog.open)dialog.close();if(deferred)positionTurnChoice();return;}
     $('#close-turn-choice').hidden=!choosing;
     dialog.classList.toggle('turn-picker',choosing);
     $('#parallel-turn-help').hidden=!choosing;
@@ -8398,7 +8433,7 @@ function createGalacticReach(options = {}) {
   function settleFit() {
     if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined') return;
     cancelAnimationFrame(settleFrame);
-    settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionMaxResourceGuides(); });
+    settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionTurnChoice(); positionMaxResourceGuides(); });
   }
   // The left column: each piece lies under the one before it, in order (standings, comms, round).
   const LEFT_STACK = ['#prestige-track', '.log-panel', '.phase-stepper'];

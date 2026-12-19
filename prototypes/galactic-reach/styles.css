@@ -5231,6 +5231,16 @@ body:not(.background-stars) .hex.probe-reveal::before {
   border-color: #7598c388;
   color: #e6edf8;
 }
+@media (min-width: 600px) and (min-height: 600px) {
+  body:not(.background-stars) #reopen-turn-choice {
+    inset: var(--reopen-y, 40%) auto auto var(--reopen-x, 75%);
+    translate: -50% -50%;
+    inline-size: 280px;
+    zoom: calc(1 / var(--table-zoom, 1));
+    min-height: 88px;
+    font-size: 26px;
+  }
+}
 :is(#close-turn-choice, #reopen-turn-choice, #market-empty-notice)[hidden] { display: none; }
 .turn-lane {
   flex: none;
