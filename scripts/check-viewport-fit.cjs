@@ -1280,7 +1280,7 @@ async function runCase(browser, origin, testCase, viewport) {
       const button = document.querySelector('${reopen}').getBoundingClientRect();
       const overlaps = rect => button.left < rect.right && button.right > rect.left &&
         button.top < rect.bottom && button.bottom > rect.top;
-      if (button.width < 270 || button.height < 84) return ['reopen button is too small ' + JSON.stringify(button)];
+      if (button.width < 229 || button.height < 84) return ['reopen button is too small ' + JSON.stringify(button)];
       if (button.left < 0 || button.right > innerWidth || button.top < 0 || button.bottom > innerHeight)
         return ['reopen button falls outside the viewport'];
       return [...document.querySelectorAll('#galaxy-board .hex, #resource-grid, #market-handles')]

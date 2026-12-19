@@ -5233,13 +5233,22 @@ body:not(.background-stars) .hex.probe-reveal::before {
 }
 @media (min-width: 600px) and (min-height: 600px) {
   body:not(.background-stars) #reopen-turn-choice {
-    inset: var(--reopen-y, 40%) auto auto var(--reopen-x, 75%);
+    inset: var(--reopen-y, 20%) auto auto var(--reopen-x, 70%);
     translate: -50% -50%;
-    inline-size: 280px;
+    inline-size: var(--reopen-width, 280px);
     zoom: calc(1 / var(--table-zoom, 1));
     min-height: 88px;
-    font-size: 26px;
+    font-size: 24px;
   }
+}
+@media (min-width: 600px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
+  body:not(.background-stars) #reopen-turn-choice:not([hidden]) {
+    animation: turn-choice-pulse 3.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes turn-choice-pulse {
+  from { box-shadow: inset 0 0 0 1px #9ac9f518; }
+  to { box-shadow: inset 0 0 22px #9ac9f53d; }
 }
 :is(#close-turn-choice, #reopen-turn-choice, #market-empty-notice)[hidden] { display: none; }
 .turn-lane {

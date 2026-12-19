@@ -7514,11 +7514,12 @@ function createGalacticReach(options = {}) {
   function positionTurnChoice() {
     const button = $('#reopen-turn-choice');
     if (!button || button.hidden || !tableLayout() || document.body.classList.contains('background-stars')) return;
-    const {width, height} = button.getBoundingClientRect();
-    if (!width || !height) return;
+    const {height} = button.getBoundingClientRect();
+    if (!height) return;
+    const preferredWidth = 280, minimumWidth = 230;
     const viewport = document.documentElement;
-    const preferredX = viewport.clientWidth * .75;
-    const preferredY = viewport.clientHeight * .4;
+    const preferredX = viewport.clientWidth * .70;
+    const preferredY = viewport.clientHeight * .20;
     const padding = 12;
     const minY = height / 2 + padding, maxY = viewport.clientHeight - minY;
     const panels = '#resource-grid, #market-handles, #guide-switch, #prestige-track, #hand-panel, .topbar, #market-panel, #relics-panel, #upgrade-group';
@@ -7536,12 +7537,14 @@ function createGalacticReach(options = {}) {
       }
       gaps.push([left, viewport.clientWidth - padding]);
       for (const [start, end] of gaps) {
-        if (end - start < width) continue;
-        const x = (start + end) / 2;
-        const distance = Math.hypot(x - preferredX, y - preferredY);
-        if (!closest || distance < closest.distance) closest = {x, y, distance};
+        const width = Math.min(preferredWidth, end - start);
+        if (width < minimumWidth) continue;
+        const x = (start + end) / 2 - Math.min(16, (end - start - width) / 2);
+        const distance = Math.hypot(x - preferredX, y - preferredY) + (preferredWidth - width) * .25;
+        if (!closest || distance < closest.distance) closest = {x, y, width, distance};
       }
     }
+    button.style.setProperty('--reopen-width', `${Math.floor(closest?.width ?? preferredWidth)}px`);
     button.style.setProperty('--reopen-x', `${closest?.x ?? preferredX}px`);
     button.style.setProperty('--reopen-y', `${closest?.y ?? preferredY}px`);
   }
