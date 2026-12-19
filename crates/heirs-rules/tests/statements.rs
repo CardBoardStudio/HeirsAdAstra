@@ -6062,10 +6062,15 @@ fn the_canonical_rulebook_states_the_same_setup() {
 }
 
 #[test]
-fn the_canonical_rulebook_states_parallel_automatic_turns() {
+fn the_canonical_rulebook_distinguishes_parallel_and_sequential_buy_completion() {
     let says = |text: &str| assert!(RULEBOOK.contains(text), "rulebook.html: {text:?}");
     says("Choose your own Action, Move or Buy turn and finish your own Action or Move choices.");
-    says("A Buy turn ends automatically when you cannot buy, upgrade or trash anything");
+    says(
+        "Outside the parallel turns experiment, a Buy turn ends automatically when you cannot buy, upgrade or trash anything",
+    );
+    says(
+        "If you cannot afford a face-up card, the market stays visible with a notice. Select Finish when you are done with Buy.",
+    );
     says("The table also waits when bank exchanges can fund a payment.");
 }
 
