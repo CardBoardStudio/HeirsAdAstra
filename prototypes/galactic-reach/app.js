@@ -7517,8 +7517,8 @@ function createGalacticReach(options = {}) {
     const {width, height} = button.getBoundingClientRect();
     if (!width || !height) return;
     const viewport = document.documentElement;
-    const preferredX = viewport.clientWidth * .75;
-    const preferredY = viewport.clientHeight * .4;
+    const preferredX = viewport.clientWidth * .70;
+    const preferredY = viewport.clientHeight * .20;
     const padding = 12;
     const minY = height / 2 + padding, maxY = viewport.clientHeight - minY;
     const panels = '#resource-grid, #market-handles, #guide-switch, #prestige-track, #hand-panel, .topbar, #market-panel, #relics-panel, #upgrade-group';
@@ -7537,7 +7537,7 @@ function createGalacticReach(options = {}) {
       gaps.push([left, viewport.clientWidth - padding]);
       for (const [start, end] of gaps) {
         if (end - start < width) continue;
-        const x = (start + end) / 2;
+        const x = (start + end) / 2 - Math.min(16, (end - start - width) / 2);
         const distance = Math.hypot(x - preferredX, y - preferredY);
         if (!closest || distance < closest.distance) closest = {x, y, distance};
       }
