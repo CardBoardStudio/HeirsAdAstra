@@ -270,8 +270,7 @@ pub struct Save {
 }
 fn validate(save: &serde_json::Value) -> ApiResult<()> {
     let s = &save["state"];
-    let parallel_choice = s["phase"] == "choose"
-        && s["version"].as_u64().is_some_and(|v| v >= 41)
+    let parallel_solo = s["version"].as_u64().is_some_and(|v| v >= 41)
         && s["parallelTurns"]["choices"].is_object()
         && s["parallelLocal"].is_object();
     if !((s["version"] == 4 && s["rulesRevision"] == 9)
@@ -319,8 +318,9 @@ fn validate(save: &serde_json::Value) -> ApiResult<()> {
         || !s["fleets"].is_object()
         || !s["clusters"].is_array()
         || !s["round"].as_u64().is_some_and(|r| r > 0 && r < 100000)
-        || !s["activePlayer"].as_u64().is_some_and(|r| r < 4)
-        || !(parallel_choice
+        || !(s["activePlayer"].as_u64().is_some_and(|r| r < 4)
+            || (parallel_solo && s["activePlayer"].is_null()))
+        || !((parallel_solo && s["phase"] == "choose")
             || matches!(
                 s["phase"].as_str(),
                 Some(
@@ -417,11 +417,13 @@ mod tests {
         let mut save = json!({"state":{
             "version":41,"rulesRevision":46,"players":[{},{},{},{}],
             "planets":{},"fleets":{},"clusters":[],"round":3,
-            "activePlayer":0,"phase":"choose","winner":null
+            "activePlayer":null,"phase":"choose","winner":null
         }});
         assert!(validate(&save).is_err());
         save["state"]["parallelTurns"] = json!({"choices":{}});
         save["state"]["parallelLocal"] = json!({});
+        assert!(validate(&save).is_ok());
+        save["state"]["phase"] = json!("operations");
         assert!(validate(&save).is_ok());
         save["state"]["version"] = json!(40);
         save["state"]["rulesRevision"] = json!(45);
