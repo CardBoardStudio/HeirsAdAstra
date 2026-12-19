@@ -5239,16 +5239,16 @@ body:not(.background-stars) .hex.probe-reveal::before {
     zoom: calc(1 / var(--table-zoom, 1));
     min-height: 88px;
     font-size: 24px;
+    outline: 2px solid #f2c94cd9;
+    outline-offset: 3px;
+    filter: drop-shadow(0 0 7px #f2c94c80);
   }
+  body:not(.background-stars) #reopen-turn-choice:focus-visible { outline-width: 3px; }
 }
 @media (min-width: 600px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
   body:not(.background-stars) #reopen-turn-choice:not([hidden]) {
-    animation: turn-choice-pulse 3.2s ease-in-out infinite alternate;
+    animation: hand-breathe 2.4s ease-in-out infinite;
   }
-}
-@keyframes turn-choice-pulse {
-  from { box-shadow: inset 0 0 0 1px #9ac9f518; }
-  to { box-shadow: inset 0 0 22px #9ac9f53d; }
 }
 :is(#close-turn-choice, #reopen-turn-choice, #market-empty-notice)[hidden] { display: none; }
 .turn-lane {
@@ -5286,14 +5286,36 @@ body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats,
 
 @media (min-width: 600px) and (min-height: 600px) {
   :root.market-drawer body.parallel-play:not(.background-stars) .market-handles {
-    margin-right: 0;
+    --supply-gap: 5px;
+    position: fixed;
+    inset: var(--supply-bottom, 100px) auto auto var(--supply-left, 75%);
+    translate: 0 calc(-100% - var(--supply-gap));
+    zoom: calc(1 / var(--table-zoom, 1));
+    width: var(--supply-width, 160px);
     height: auto;
+    margin: 0;
+    gap: var(--supply-gap);
     flex-direction: row-reverse;
+  }
+  :root.market-drawer body.parallel-play:not(.background-stars) .market-handles .market-handle {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 4px;
+  }
+  :root.market-drawer body.parallel-play:not(.background-stars) #market-gallery {
+    position: absolute;
+    right: calc(100% + var(--supply-gap));
+  }
+  :root body.parallel-play:not(.background-stars) .map-tools #guide-switch {
+    position: fixed;
+    inset: 4px 4px auto auto;
+    zoom: calc(1 / var(--table-zoom, 1));
+    z-index: 33;
   }
   :root.market-drawer body.parallel-play:not(.background-stars) .market-handles :is(.market-handle, .market-size) {
     writing-mode: horizontal-tb;
     min-height: 44px;
-    padding: 6px 12px;
+    padding: 6px 4px;
     border: 1px solid #7598c388;
     border-radius: 8px;
     background: #111c2e;
@@ -5308,7 +5330,4 @@ body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats,
   }
   body:not(.background-stars) .relic-row > div:first-child { transform-origin: bottom left; }
   body:not(.background-stars) .relic-row > div:last-child { transform-origin: bottom right; }
-}
-@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
-  :root.market-drawer body.parallel-play:not(.background-stars) .market-handles { margin-top: 78px; }
 }
