@@ -1942,7 +1942,7 @@ fn each_side_holds_the_basic_tactics_and_one_for_each_military_card() {
         TacticKind::PhaseLance,
     ];
     place(&mut game, SPACE, 1, FLEET);
-    let game = attack(&mut game, FLEET);
+    let mut game = attack(&mut game, FLEET);
     let held = |role| {
         game.battle()
             .side(role)
@@ -1974,10 +1974,13 @@ fn each_side_holds_the_basic_tactics_and_one_for_each_military_card() {
         ]
         .map(Choice::Commit)
     );
-    assert!(
-        game.legal_choices(1).is_empty(),
-        "the attacker commits first"
-    );
+    assert_eq!(game.legal_choices(1), [Fire, Screen].map(Choice::Commit));
+    game.choose(1, &Choice::Commit(Screen)).unwrap();
+    assert!(game.legal_choices(1).is_empty());
+    assert!(game.legal_choices(0).contains(&Choice::Commit(Fire)));
+    assert_eq!(game.battle().volleys, 0);
+    game.choose(0, &Choice::Commit(Fire)).unwrap();
+    assert_eq!(game.battle().volleys, 1);
 }
 
 #[test]
@@ -4999,7 +5002,7 @@ fn the_canonical_rulebook_states_the_same_rounds_and_turns() {
     ));
     says("Once you pass, you cannot return to Operations that round.".into());
     // #operations-actions
-    says("After any action, keep playing or choose <strong>End turn</strong> to stay in Operations for your next turn. <strong>Pass &amp; buy</strong> instead leaves Operations for the rest of the round. Once every other faction has passed, your turns follow one another until you pass too.".into());
+    says("After any action, keep playing or choose <strong>End turn</strong> to stay in Operations for your next turn. <strong>End round &amp; buy</strong> instead leaves Operations for the rest of the round. Once every other faction has passed, your turns follow one another until you pass too.".into());
     // #cleanup-draw
     says(format!(
         "You draw your next {} cards at the end of the round",

@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(globalThis.location?.search || '');
-  const RULES = 'galactic-reach/40.45';
+  const RULES = 'galactic-reach/41.46';
   const CHECKPOINT = 'galactic-reach-tutorial-checkpoint-';
   const PROGRESS = 'galactic-reach-tutorial-progress-v1';
   if (params.get('tutorial') !== '1') {
@@ -171,7 +171,7 @@
     ? globalThis.galacticReachGuide.turnButton()
     : globalThis.galacticReachGuide.firstShown?.('#board-primary[data-target="pass-button"]:not([hidden])', '#pass-button:not([hidden])', '#pass-rest-button:not([hidden])')
       || globalThis.galacticReachGuide.turnButton();
-  const drawNextRound = state => myBuy(state) ? 'Choose Finish Buy to draw a fresh hand.' : 'Choose Pass & buy, then finish buying to draw a fresh hand.';
+  const drawNextRound = state => myBuy(state) ? 'Choose Finish Buy to draw a fresh hand.' : 'Choose End round & buy, then finish buying to draw a fresh hand.';
   const scanBuildOrder = () => scanOpen() ? $('#sector-popover [data-scan-order-card][aria-label^="Build"]:not([disabled])') : null;
   const hexAt = coord => coord && globalThis.galacticReachGuide.hex(coord);
   // The battle window's next control for you, in the order you use them: Stay and fight, then a
@@ -409,7 +409,7 @@
       { id: 'action-turns', title: 'Overall structure of the game', rule: 'round', info: true, showTurnControls: true,
         text: () => [
           'The game is broken down into rounds. Within each round, players take turns in **Operations**. You can play cards on your turn, then choose **End turn** to let the next player go. You keep your unused cards for another turn that round.',
-          'When you’re done with Operations for the round, choose **Pass & buy** to shop for better cards. Other players can keep taking turns after you finish buying. Once everyone finishes Buy, the round ends.',
+          'When you’re done with Operations for the round, choose **End round & buy** to shop for better cards. Other players can keep taking turns after you finish buying. Once everyone finishes Buy, the round ends.',
         ].join('\n\n'),
         anchor: () => globalThis.galacticReachGuide.firstShown('#board-primary[data-target="pass-button"]', '#pass-button'),
         show: () => ({ spotlight: [
@@ -461,7 +461,7 @@
         done: (state, base, port) => !worthConverting(state, port).length },
       { id: 'opening-buy', title: 'Your first Buy phase', rule: 'round', buy: true, info: true,
         text: state => me(state).hand.length
-          ? 'You’ve built both Harvesters. When you’re done with Operations, choose Pass & buy. Any level I starters still in your hand turn into resources you can spend right away.'
+          ? 'You’ve built both Harvesters. When you’re done with Operations, choose End round & buy. Any level I starters still in your hand turn into resources you can spend right away.'
           : 'You’ve played or converted every card in your hand. The game switches you from Operations to Buy automatically when you run out of cards. If you pass with level I starters left in your hand, they turn into resources you can spend in Buy.',
         show: () => ({ spotlight: [$('.phase-stepper')] }) },
       { id: 'buy-overview-market', title: 'The market rows', rule: 'market-tiers', buy: true, info: true,
@@ -482,14 +482,14 @@
           ensureResources(s, { matter: 1, biomass: 2 });
           return 'Supplied: Living Archives in the market and resources to buy it.';
         },
-        text: state => myBuy(state) ? 'Buy Living Archives for 1 Matter and 2 Life. It goes into discard. Once drawn, it lets you draw two more cards.' : 'Choose Pass & buy to shop for Living Archives.',
+        text: state => myBuy(state) ? 'Buy Living Archives for 1 Matter and 2 Life. It goes into discard. Once drawn, it lets you draw two more cards.' : 'Choose End round & buy to shop for Living Archives.',
         anchor: state => myBuy(state) ? $(`[data-buy-market="${state.market.findIndex(card => card.key === 'livingArchives')}"]:not([disabled])`) : globalThis.galacticReachGuide.turnButton(),
         start: state => ({ round: state.round }),
         done: (state, base) => allCards(me(state)).some(card => card.key === 'livingArchives') || state.round > base.round },
       // An empty hand passes by itself (the table says so), so this step is usually already in Buy.
-      // Cards kept back (their resource full) still need Pass & buy.
+      // Cards kept back (their resource full) still need End round & buy.
       { id: 'buy-empty', buy: true, title: 'Finish Buy', rule: 'buy',
-        text: state => !myBuy(state) ? 'When you are done, choose Pass & buy. Buy finishes automatically when nothing is affordable.'
+        text: state => !myBuy(state) ? 'When you are done, choose End round & buy. Buy finishes automatically when nothing is affordable.'
           : `${me(state).hand.length?'':'No cards left, so the table passed you to Buy. '}Buy cards or upgrades you can afford, or choose Finish Buy. With no purchase or useful funding choice left, Buy finishes automatically.`,
         show: state => !myBuy(state) ? { spotlight: [$('#hand-row'), globalThis.galacticReachGuide.turnButton()], callouts: [{ el: $('#hand-row'), label: 'Left in hand = discarded at round end' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Ends your turns this round', side: 'left' }] }
           : { callouts: [...(me(state).hand.length ? [] : [{ el: autoPassNotice(), label: 'Passed for you: no cards left', side: autoPassNotice()?.closest('#game-log') ? 'right' : undefined }]), { el: $('#market-row'), label: 'The market: buy cards here', side: 'left' }, { el: globalThis.galacticReachGuide.turnButton(), label: 'Finish Buy', side: 'left' }] },
@@ -622,15 +622,15 @@
     { id: 'buy', title: 'Your Buy turn', steps: [
       { id: 'pass-buy', buy: true, title: 'Start your Buy turn', rule: 'buy',
         prepare: s => { setResources(s, { matter: 4, energy: 4, biomass: 4, data: 4 }); return 'Supplied: 4 of each resource to spend in the market.'; },
-        text: () => 'The tutorial filled your mat. Choose Pass & buy to shop.',
-        show: state => ({ callouts: [{ el: passForDraw(state), label: 'Pass & buy', side: 'left' }, { el: $('#resource-grid'), label: '4 of each', side: 'left' }] }),
+        text: () => 'The tutorial filled your mat. Choose End round & buy to shop.',
+        show: state => ({ callouts: [{ el: passForDraw(state), label: 'End round & buy', side: 'left' }, { el: $('#resource-grid'), label: '4 of each', side: 'left' }] }),
         anchor: passForDraw, done: state => myBuy(state) },
       { id: 'buy-card', buy: true, title: 'Buy Clearing House', rule: 'exchange-orders',
         prepare: s => showcaseMarketCard(s, 'clearingHouse'),
         ensure: s => ensureResources(s, { energy: 1, data: 2 }),
         needsEnsure: (state, port) => myBuy(state) && !port.canAfford(port.purchaseCost('clearingHouse')),
         start: state => ({ copies: allCards(me(state)).filter(card => card.key === 'clearingHouse').length }),
-        text: state => !myBuy(state) ? 'Choose Pass & buy to return to the market and buy Clearing House.' : 'Buy Clearing House for 1 Energy and 2 Data. Play it after you draw it and choose a resource. You can give 2 of that resource for 1 of another at the bank until your Buy turn ends. For example, trade 2 Energy for 1 Data each time. The Utilities row has only draw-two cards and 2:1 bank trade cards.',
+        text: state => !myBuy(state) ? 'Choose End round & buy to return to the market and buy Clearing House.' : 'Buy Clearing House for 1 Energy and 2 Data. Play it after you draw it and choose a resource. You can give 2 of that resource for 1 of another at the bank until your Buy turn ends. For example, trade 2 Energy for 1 Data each time. The Utilities row has only draw-two cards and 2:1 bank trade cards.',
         show: state => ({ spotlight: [$('#market-row'), ...$$('.market-tier-labels > span')], callouts: [{ el: marketCard('clearingHouse')(state), label: 'Clearing House' }] }),
         anchor: state => myBuy(state) ? marketCard('clearingHouse')(state) : passForDraw(state),
         done: (state, base) => allCards(me(state)).filter(card => card.key === 'clearingHouse').length > base.copies },
@@ -659,7 +659,7 @@
       { id: 'capacity-recovery', title: 'Buy a Capacity Module', rule: 'capacity-module', buy: true,
         needsEnsure: (state, port) => myBuy(state) && !port.canBuyCapacity(),
         ensure: s => { ensureResources(s, port.capacityCost()); return 'Supplied: the cost of a Capacity Module.'; },
-        text: state => myBuy(state) ? 'Buy a Capacity Module. It will enter your deck.' : 'Choose Pass & buy to buy a Capacity Module.',
+        text: state => myBuy(state) ? 'Buy a Capacity Module. It will enter your deck.' : 'Choose End round & buy to buy a Capacity Module.',
         anchor: state => myBuy(state) ? $('[data-capacity-offer]') : passForDraw(state),
         done: state => modules(me(state)) > 0 || (me(state).storage || []).length > 0 },
       { id: 'codex-market', title: 'Open the Market', rule: 'market-tiers', wait: state => !myOps(state),
@@ -687,7 +687,7 @@
         wait: state => !myBuy(state) && !ownsCodex(state),
         text: (state, port) => myBuy(state)
           ? `For this tutorial, we’ve topped up your resources so you can buy Ascendancy Codex. Choose it in the Breakthroughs row to pay ${costText(port.purchaseCost(CODEX))} and put it in your discard pile.`
-          : 'For this tutorial, we’ll fill up your Data and supply the rest of the price so you can buy Ascendancy Codex. Choose Pass & buy.',
+          : 'For this tutorial, we’ll fill up your Data and supply the rest of the price so you can buy Ascendancy Codex. Choose End round & buy.',
         show: state => myBuy(state) ? { spotlight: [codex(state), $('#resource-grid')] } : null,
         anchor: state => myBuy(state) ? marketCard(CODEX)(state) : passForDraw(state),
         done: ownsCodex },

@@ -155,7 +155,7 @@ async function main() {
       mixed.players[0].resources={matter:0,energy:0,biomass:0,data:2};
       await load(mixed);
       await click('#board-primary');
-      assert.equal((await saved()).phase,'buy','Pass & buy responds with cards still in hand');
+      assert.equal((await saved()).phase,'buy','End round & buy responds with cards still in hand');
       assert(await open(),'passing opens Market');
       await load(mixed);
       await click('#convert-all-button');

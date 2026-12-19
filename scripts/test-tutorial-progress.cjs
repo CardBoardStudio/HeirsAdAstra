@@ -10,8 +10,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/tutorial.js'), 'utf8');
 const PROGRESS = 'galactic-reach-tutorial-progress-v1';
 const RULES = /const RULES = '([^']+)'/.exec(source)[1];
-const PRACTICE = ['galactic-reach-tutorial-save-v40', 'galactic-reach-tutorial-history-v40', 'galactic-reach-tutorial-turn-history-v40'];
-const GUEST = ['galactic-reach-save-v40', 'galactic-reach-history-v40', 'galactic-reach-turn-history-v40', 'galactic-reach-guide-v1'];
+const PRACTICE = ['galactic-reach-tutorial-save-v41', 'galactic-reach-tutorial-history-v41', 'galactic-reach-tutorial-turn-history-v41'];
+const GUEST = ['galactic-reach-save-v41', 'galactic-reach-history-v41', 'galactic-reach-turn-history-v41', 'galactic-reach-guide-v1'];
 
 // localStorage keeps its entries as own enumerable keys: tutorial.js lists them with Object.keys.
 function storage(entries, { blocked = false } = {}) {
@@ -121,8 +121,8 @@ assert.equal(open({ entries: {}, blocked: true }).context.galacticReachTutorial.
 {
   const page = open({ entries: practice({ step: 12, stepId: 'shipyard-aim' }) });
   page.fire('storage', { key: PROGRESS, newValue: JSON.stringify({ step: 13 }) });
-  page.fire('storage', { key: 'galactic-reach-tutorial-save-v40', newValue: null });
-  page.fire('storage', { key: 'galactic-reach-save-v40', newValue: null });
+  page.fire('storage', { key: 'galactic-reach-tutorial-save-v41', newValue: null });
+  page.fire('storage', { key: 'galactic-reach-save-v41', newValue: null });
   assert.equal(page.reloads(), 0);
   page.fire('storage', { key: PROGRESS, newValue: null });
   assert.equal(page.reloads(), 1);
@@ -175,7 +175,7 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
   assert.equal(convert.done(state, {}, port), true, 'a card whose resource is full is left in hand');
 }
 // The round has no Pass step the player cannot reach: an empty hand passes by itself, and Finish Buy
-// says so and lights the table's notice; cards kept back still get Pass & buy.
+// says so and lights the table's notice; cards kept back still get End round & buy.
 {
   const { page, state, player, port, step } = roundTable({ hand: [], resources: {}, log: ['R1 · You had no cards left, so the table passed you to Buy.'] });
   const steps = page.context.galacticReachTutorial.steps;
@@ -186,7 +186,7 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
   assert.match(buy.text(state), /^No cards left, so the table passed you to Buy\./);
   assert.match(buy.show(state).callouts[0].el.textContent, /no cards left/, 'the Comms line about the automatic pass is lit');
   Object.assign(state, { phase: 'operations' }); player.passed = false; player.hand.push({ id: 'construct-6', key: 'construct' });
-  assert.match(buy.text(state), /choose Pass & buy/);
+  assert.match(buy.text(state), /choose End round & buy/);
 }
 // The Archives lesson can only order the current deck. The engine draws and shuffles.
 {
