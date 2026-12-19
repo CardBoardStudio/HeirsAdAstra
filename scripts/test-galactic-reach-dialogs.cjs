@@ -2171,6 +2171,9 @@ test('Parallel solo choices stay private and host Undo restores the set across r
  assert.equal(played.parallelTurns.choices[0],'action');
  assert(!game.dialog('parallel-turn').open);
  const resumed=boot(storage,1729,undefined,options);
+ assert(resumed.dom.element('undo-turn-button').hidden);
+ resumed.click('table-menu-button');
+ assert(!resumed.dom.element('undo-turn-button').hidden);
  resumed.click('undo-turn-button');
  assert(resumed.dialog('parallel-turn').open);
  const after=resumed.saved();

@@ -7118,7 +7118,8 @@ function createGalacticReach(options = {}) {
     undoButton.title=turnHistory.undo?`Restore the start of your ${turnHistory.undo.label}`:'Available after you complete a turn';
     if (network) {
       // Shared tables: the table service decides how far back this turn can go.
-      undoButton.hidden=!!state.parallelTurns&&!serverUndo.host;
+      undoButton.hidden=!!state.parallelTurns&&(!serverUndo.host||$('#table-menu-button').getAttribute('aria-expanded')!=='true');
+      if(state.parallelTurns)undoButton.textContent='Undo Turn';
       undoButton.disabled=!serverUndo.available || network.busy();
       undoButton.title=serverUndo.available
         ? (state.parallelTurns?'Restore the start of this set for everyone.':serverUndo.stop ? `Take back your choices since ${serverUndo.stop} (Undo cannot go back past that).` : 'Restore your latest turn and any later bot turns, until another human acts.')
@@ -7423,8 +7424,6 @@ function createGalacticReach(options = {}) {
   function renderCombat() {
     if (headless || replayMode) return;
     const dialog=$('#combat-dialog'),b=state.pendingCombat;
-    const undo=$('#parallel-combat-undo');
-    if(undo)undo.hidden=!(state.parallelTurns&&serverUndo.host&&serverUndo.available);
     if (!b || (b.attackerId!==ME && b.defenderId!==ME)) {combatTableUi.key=null;if(dialog.open)dialog.close();return;}
     if(b.stage==='aftermath'){combatTableUi.key=null;if(dialog.open)dialog.close();return;}
     const view=combatView(ME),actor=combatActor(),actions=combatActions(ME),mine=view.sides[view.side],enemy=view.sides[view.side==='attacker'?'defender':'attacker'];
@@ -7508,12 +7507,12 @@ function createGalacticReach(options = {}) {
   function renderParallelChoice() {
     const dialog=$('#parallel-turn-dialog');
     if(!dialog)return;
-    const undo=$('#parallel-choice-undo');
-    if(undo)undo.hidden=!(state.parallelTurns&&serverUndo.host&&serverUndo.available);
     const commands=!replayMode&&!network?.initial?.watching
       ?(serverHints.parallel||[]).filter(action=>action.type!=='end_turn'):[];
     if(!commands.length){if(dialog.open)dialog.close();return;}
     const choosing=commands[0].type==='choose_turn';
+    dialog.classList.toggle('turn-picker',choosing);
+    $('#parallel-turn-help').hidden=!choosing;
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
     const labels={action:'Action',move:'Move',buy:'End Round & Buy'};
     const choices=$('#parallel-turn-choices');
@@ -7524,6 +7523,7 @@ function createGalacticReach(options = {}) {
         const definition=ALL_CARDS[state.relicRow.find(card=>card.id===action.relic)?.key];
         const label=choosing?labels[action.lane]:definition?.name||'Relic';
         const details=choosing||!definition?'':`<br><small>${esc(definition.text)}</small>`;
+        if(choosing)return `<button class="turn-choice-tile" type="button" data-parallel-choice="${index}"><span class="turn-choice-art ${esc(action.lane)}" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
         return `<button class="button button-primary" type="button" data-parallel-choice="${index}">${esc(label)}${details}</button>`;
       }).join('');
       $$('[data-parallel-choice]').forEach(button=>{
@@ -8653,7 +8653,6 @@ function createGalacticReach(options = {}) {
     $('#close-prestige').addEventListener('click',()=>$('#prestige-dialog').close());
     $('#undo-turn-button').addEventListener('click',()=>undoLastTurn());
     $('#parallel-turn-dialog')?.addEventListener('cancel',event=>event.preventDefault());
-    for(const id of ['parallel-choice-undo','parallel-combat-undo'])$('#'+id)?.addEventListener('click',()=>undoLastTurn());
     $('#rules-button').addEventListener('click',()=>{
       if(state.parallelTurns) {
         $('#quick-turn-rule').textContent='Secretly choose Action, Move, or End Round & Buy. Reveal together. Play Action turns in parallel and take Move and Buy turns in separate ordered queues.';
@@ -8819,7 +8818,11 @@ function createGalacticReach(options = {}) {
     $('#close-trash').addEventListener('click',()=>$('#trash-dialog').close());
     $('#close-upgrade').addEventListener('click',()=>$('#upgrade-dialog').close());
     const menuButton=$('#table-menu-button');
-    const setMenu=open=>{document.body.classList.toggle('menu-open',open);menuButton.setAttribute('aria-expanded',String(open));};
+    const setMenu=open=>{
+      document.body.classList.toggle('menu-open',open);
+      menuButton.setAttribute('aria-expanded',String(open));
+      if(state?.parallelTurns)$('#undo-turn-button').hidden=!open||!serverUndo.host;
+    };
     menuButton.addEventListener('click',()=>setMenu(!document.body.classList.contains('menu-open')));
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('menu-open')){setMenu(false);menuButton.focus();}});
     document.addEventListener('click',event=>{if(document.body.classList.contains('menu-open')&&!event.target.closest('.topbar, .playtest-changes, .personal-report, #table-menu-button'))setMenu(false);});

@@ -5168,3 +5168,49 @@ body:not(.background-stars) .hex.probe-reveal::before {
 @media (prefers-reduced-motion: reduce) {
   body:not(.background-stars) .hex.probe-reveal::before { animation: none; }
 }
+
+#parallel-turn-dialog.turn-picker {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 28px), calc((100dvh - 44px) * 2));
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid #7598c366;
+  border-radius: 18px;
+  background: #111c2e;
+  color: #e6edf8;
+  box-shadow: 0 30px 110px #000a;
+  text-align: center;
+}
+.turn-picker #parallel-turn-title { margin: 0; }
+.turn-picker #parallel-turn-help { margin: 4px 0 16px; color: #bccbde; }
+.turn-picker #parallel-turn-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 2vw, 12px);
+}
+.turn-choice-tile {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 2.7em;
+  min-width: 0;
+  aspect-ratio: 3 / 4;
+  align-items: center;
+  padding: 0 0 4px;
+  overflow: hidden;
+  border: 1px solid #7598c388;
+  border-radius: 10px;
+  color: inherit;
+  background: #1b2a3e;
+  font: 700 clamp(12px, 2.8vw, 17px)/1.15 system-ui, sans-serif;
+  cursor: pointer;
+}
+.turn-choice-tile:hover { background: #263b56; border-color: #a9c9ec; }
+.turn-choice-tile:focus-visible { outline: 2px solid #b7d9ff; outline-offset: 2px; }
+.turn-choice-tile > span:last-child { padding-inline: 5px; }
+.turn-choice-art {
+  align-self: stretch;
+  background-image: url("card-art/turn-choice-art.jpg");
+  background-size: 472% 320%;
+  background-position: var(--tile-art-x) 51%;
+}
+.turn-choice-art.action { --tile-art-x: 20%; }
+.turn-choice-art.move { --tile-art-x: 50.3%; }
+.turn-choice-art.buy { --tile-art-x: 80.5%; }

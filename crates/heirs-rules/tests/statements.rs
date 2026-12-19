@@ -4995,7 +4995,7 @@ fn the_canonical_rulebook_states_the_parallel_round() {
             .into(),
     );
     says("Once you choose End Round &amp; Buy, you leave Operations for that round.".into());
-    says("The host alone can use Undo Turn. It returns everyone to just before the secret choices for this set.".into());
+    says("The host alone can use Undo Turn from the game menu. It returns everyone to just before the secret choices for this set.".into());
     says(format!(
         "everyone draws {} and the first player moves one seat on.",
         n.hand_size
