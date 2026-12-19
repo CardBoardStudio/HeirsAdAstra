@@ -375,10 +375,11 @@
         </div>
       </section>
     </section>
-  <dialog id="parallel-turn-dialog" aria-labelledby="parallel-turn-title">
+  <dialog id="parallel-turn-dialog" aria-labelledby="parallel-turn-title" style="--turn-choice-image: url('card-art/turn-choice-art.jpg')">
     <h2 id="parallel-turn-title">Choose your turn</h2>
+    <p id="parallel-turn-help" hidden>Choices are revealed together.</p>
     <div id="parallel-turn-choices" class="dialog-actions"></div>
-    <button class="button button-ghost" type="button" id="parallel-choice-undo" hidden>Undo turn</button>
+
   </dialog>
   </main>
   <span class="turn-star" aria-hidden="true"></span>
@@ -450,7 +451,7 @@
     <p id="combat-help" role="status" aria-live="polite"></p>
     <div id="combat-options" class="combat-options"></div>
     <div id="combat-history" class="combat-history"></div>
-    <p class="muted combat-save-note">Finish the battle before normal play resumes. Your committed choices are saved. <button class="button button-ghost" type="button" id="parallel-combat-undo" hidden>Undo turn</button></p>
+    <p class="muted combat-save-note">Finish the battle before normal play resumes. Your committed choices are saved.</p>
   </dialog>
 
   <dialog id="battle-reference-dialog" class="battle-reference" aria-labelledby="battle-reference-title">
