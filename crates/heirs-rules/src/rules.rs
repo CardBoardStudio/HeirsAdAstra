@@ -1099,8 +1099,8 @@ crate::decisions! {
     }
 
     /// Commit a tactic. Before each volley, each side privately commits one of the
-    /// tactics it still holds, the attacker first. You can see whether your opponent
-    /// has committed, never what. Each tactic can be used once per battle, and all
+    /// tactics it still holds. Either side may commit first. You can see whether
+    /// your opponent has committed, never what. Each tactic can be used once per battle, and all
     /// return for the next battle. Any piece type can use any tactic. Each military
     /// card you own is one more tactic in every battle. Once both have committed,
     /// the volley is fought.

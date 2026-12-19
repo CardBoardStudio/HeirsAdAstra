@@ -1411,7 +1411,7 @@ body.background-stars .willem-upgrade-copy, body:not(.background-stars) .max-upg
 .upgrade-options .button small { margin-left: 6px; color: var(--muted); font-weight: 500; }
 /* Board-edge HUD and card headlines appear only in the desktop layout below. */
 .phase-stepper, .prestige-track, .board-primary, .card-headline { display: none; }
-/* The turn's main button keeps its word groups whole ("Pass &" / "buy"), so a narrow layout can stack them. */
+/* The turn's main button keeps its word groups whole ("End round &" / "buy"), so a narrow layout can stack them. */
 .board-primary { column-gap: .3em; }
 .board-primary .word { white-space: nowrap; }
 
@@ -5156,4 +5156,15 @@ body:not(.background-stars) :is(#prestige-track .prestige-race, #map-legend-corn
     position: relative;
     scale: 1.04;
   }
+}
+
+body:not(.background-stars) .hex.probe-reveal::before {
+  filter: brightness(1.75);
+  animation: probe-reveal-pulse .9s ease-in-out 3;
+}
+@keyframes probe-reveal-pulse {
+  50% { filter: brightness(3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:not(.background-stars) .hex.probe-reveal::before { animation: none; }
 }
