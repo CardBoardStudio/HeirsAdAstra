@@ -61,7 +61,7 @@
         undoNote.hidden = true;
         return;
       }
-      const mine = active === view.seat;
+      const mine = active === view.seat || pendingVolley(view) !== null;
       if (view.ai_error) status.textContent = `${view.ai_error} Reload to retry; if it persists, tell the host.`;
       else if (view.status === 'finished') status.textContent = 'Game over. Export game report now includes every hidden card.';
       else if (!busy) status.textContent = mine ? 'Your move.' : `Waiting for ${view.seats[active]?.name || 'the table'}…`;
@@ -80,12 +80,32 @@
     }
     async function refresh() { adopt(await api(viewing(''))); }
     function readOnly() { status.textContent = `Viewing as ${current?.watching?.name || 'another player'}: read only. Choose Back to your seat to play.`; return false; }
+    function pendingVolley(view) {
+      const state = view.state, battle = state.pendingCombat;
+      if (battle?.stage !== 'tactic') return null;
+      const side = battle.attackerId === view.seat ? 'attacker' : battle.defenderId === view.seat ? 'defender' : null;
+      if (!side || battle.commitments[side] !== null) return null;
+      return JSON.stringify([state.round, state.operationsTurn?.serial, battle.coord, battle.origin, battle.attackerId, battle.defenderId, battle.volley]);
+    }
+
     function send(intents) {
       if (watchSeat !== null) return readOnly();
       if (busy || !current) { status.textContent = 'Still sending your last choice…'; return false; }
       busy = true;
       status.textContent = 'Sending…';
-      api(endpoint('act'), {seq: current.seq, actions: intents})
+      const seq = current.seq;
+      const volley = intents.length === 1 && ['combat_tactic', 'combat_relic'].includes(intents[0].type)
+        ? pendingVolley(current) : null;
+      const submit = at => api(endpoint('act'), {seq: at, actions: intents});
+      submit(seq)
+        .catch(async error => {
+          if (error.status !== 409 || !volley) throw error;
+          await refresh();
+          // Both sides may have submitted from the same table sequence. Retry
+          // only while our original volley still awaits this seat's choice.
+          if (current.seq > seq && pendingVolley(current) === volley) return submit(current.seq);
+          throw error;
+        })
         .then(result => {
           busy = false;
           adopt(result.view);

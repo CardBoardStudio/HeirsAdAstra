@@ -49,6 +49,23 @@ for(const attacker of [0,1]){
   finish(g);assert.equal(g.s.activePlayer,(attacker+1)%4);assert(!g.s.pendingMove);assert.equal(g.s.players[attacker].inPlay.filter(c=>c.id==='battle-move').length,1);
   const after=JSON.stringify(g.s);assert(!g.e.applyCombatAction(g.defender,{type:'combat_tactic',tactic:'concentratedFire'}));assert.equal(JSON.stringify(g.s),after);
 }
+// Each volley accepts either side first, through the same authority shared tables use.
+{
+ const g=fixture(),a=g.adapter();g.start();stays(g);
+ for(let index=0;index<3;index++){
+  const first=index===1?g.attacker:g.defender,second=1-first;
+  const firstTactics=a.legalActions(first),secondTactics=a.legalActions(second);
+  assert(firstTactics.length&&secondTactics.length);
+  assert.deepEqual(plain(a.legalActions(2)),[]);
+  const tactic=firstTactics.find(x=>x.tactic===(index===2?'concentratedFire':'defensiveScreen'));
+  a.applyAction(first,tactic);
+  assert.equal(g.s.pendingCombat.volleys.length,index);
+  assert.deepEqual(plain(a.legalActions(first)),[]);
+  assert.equal(a.privateState(second).pendingCombat.commitments[first===g.attacker?'attacker':'defender'],'hidden');
+  a.applyAction(second,secondTactics.find(x=>x.tactic===tactic.tactic));
+ }
+ assert.equal(g.s.lastCombat.volleys.length,3);
+}
 // Exhaustion and simultaneous damage from pre-volley survivors.
 {
  const g=fixture();g.start();stays(g);volley(g);assert.equal(g.s.pendingCombat.attackerPieces[0].damage,4);volley(g);

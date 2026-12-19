@@ -175,7 +175,7 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
   assert.equal(convert.done(state, {}, port), true, 'a card whose resource is full is left in hand');
 }
 // The round has no Pass step the player cannot reach: an empty hand passes by itself, and Finish Buy
-// says so and lights the table's notice; cards kept back still get Pass & buy.
+// says so and lights the table's notice; cards kept back still get End round & buy.
 {
   const { page, state, player, port, step } = roundTable({ hand: [], resources: {}, log: ['R1 · You had no cards left, so the table passed you to Buy.'] });
   const steps = page.context.galacticReachTutorial.steps;
@@ -186,7 +186,7 @@ function roundTable({ hand, resources, notices = {}, log = [] }) {
   assert.match(buy.text(state), /^No cards left, so the table passed you to Buy\./);
   assert.match(buy.show(state).callouts[0].el.textContent, /no cards left/, 'the Comms line about the automatic pass is lit');
   Object.assign(state, { phase: 'operations' }); player.passed = false; player.hand.push({ id: 'construct-6', key: 'construct' });
-  assert.match(buy.text(state), /choose Pass & buy/);
+  assert.match(buy.text(state), /choose End round & buy/);
 }
 // The Archives lesson can only order the current deck. The engine draws and shuffles.
 {

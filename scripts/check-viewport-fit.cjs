@@ -1308,7 +1308,7 @@ async function runCase(browser, origin, testCase, viewport) {
     return state?.phase === 'buy' && player.resources.energy === 3 && player.resources.matter === 4 &&
       player.hand.map(card => card.key).join() === 'procurementHub' &&
       ['move', 'construct'].every(key => player.inPlay.some(card => card.key === key))
-      ? [] : ['Pass & buy did not convert both starters before opening Buy'];
+      ? [] : ['End round & buy did not convert both starters before opening Buy'];
   })()`));
   if (testCase.expect === 'wrappedCardTooltip') problems.push(...await browser.evaluate(`(() => {
     const card = document.querySelector('#market-row button:has([data-art=clearingHouse])');

@@ -47,6 +47,7 @@ function createGalacticAdapter(e) {
   }
   function legalActions(seat, allowFutureMovement=false) {
     if(!Number.isInteger(seat)||seat<0||seat>=4||s().winner!==null)return [];
+    if (s().pendingCombat) return e.clone(e.combatActions(seat));
     if(activeSeat()!==seat) {
       if(!e.canManageResources(seat))return [];
       const p=s().players[seat],free=p.hand.filter(e.canConvertCard).map(card=>({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
@@ -56,9 +57,6 @@ function createGalacticAdapter(e) {
     if (cached&&!allowFutureMovement) return e.clone(cached);
     const state = s(), p = state.players[seat], actions = [];
     if(state.pendingRelic){cached=e.relicDraftActions(seat);return e.clone(cached);}
-    if (state.pendingCombat) {
-      cached=e.combatActions(seat);return e.clone(cached);
-    }
     if (state.phase === 'operations' && state.pendingConsortium) {
       for (const resource of e.RESOURCES) {
         if (e.canConsortiumGain(seat,resource)) actions.push({type:'consortium_gain',resource});
