@@ -5235,10 +5235,10 @@ body:not(.background-stars) .hex.probe-reveal::before {
   body:not(.background-stars) #reopen-turn-choice {
     inset: var(--reopen-y, 20%) auto auto var(--reopen-x, 70%);
     translate: -50% -50%;
-    inline-size: 280px;
+    inline-size: var(--reopen-width, 280px);
     zoom: calc(1 / var(--table-zoom, 1));
     min-height: 88px;
-    font-size: 26px;
+    font-size: 24px;
   }
 }
 @media (min-width: 600px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
