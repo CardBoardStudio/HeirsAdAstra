@@ -47,6 +47,7 @@
   // keeps full-width cards, a large one narrows them, down to FAN_MIN_W; only beyond that do
   // neighbours overlap (a card's right corner then lies under its neighbour).
   const FAN_GAP = 6, FAN_MIN_W = 56, FAN_MAX_DEG = 3.2, FAN_SPREAD_DEG = 14, FAN_SAG = 10, FAN_TAP_W = 46;
+  const tableRect = element => api?.tableRect?.(element) ?? element?.getBoundingClientRect();
   function fanHand() {
     const row = $('#hand-row'), cards = $$('#hand-row > .game-card');
     row?.style.setProperty('--max-hand-count', String(Math.max(2, cards.length)));
@@ -69,8 +70,8 @@
     if (sideways) { const tools = $('#hand-panel .hand-tools')?.getBoundingClientRect(); row.style.setProperty('--hand-end', `${Math.ceil(tools?.width ? innerWidth - tools.left + 6 : 6)}px`); }
     // The room ends before any control that shares the hand's band (in some layouts the turn's
     // buttons sit inside the hand's box), so no card covers one.
-    const box = row.getBoundingClientRect(), styles = getComputedStyle(row);
-    const ends = $$('#convert-all-button, #board-primary, #hand-panel .hand-tools > *').map(el => el.getBoundingClientRect())
+    const box = tableRect(row), styles = getComputedStyle(row);
+    const ends = $$('#convert-all-button, #board-primary, #hand-panel .hand-tools > *').map(tableRect)
       .filter(r => r.width && r.left > box.left + 40 && r.left < box.right && r.bottom > box.top && r.top < box.bottom).map(r => r.left - 8);
     const room = (Math.min(box.right, ...ends) - box.left) / zoom;
     // A raised card stays inside this room too (placeSlots gives it to the CSS as --hand-w).
@@ -120,13 +121,13 @@
   // Each card's resting place in the hand, in table units, so a raised card can stay inside the
   // hand's band (styles.css shifts it left when it would run past the hand's right edge).
   function placeSlots() {
-    const row = $('#hand-row'), box = row?.getBoundingClientRect?.();
+    const row = $('#hand-row'), box = tableRect(row);
     if (!box?.width) return;
     const zoom = Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1;
     row.style.setProperty('--hand-w', `${Math.round(Number(row.dataset.fanRoom) || box.width / zoom)}px`);
     for (const card of $$('#hand-row > .game-card')) {
       if (card.matches(':hover, :focus-within')) continue;
-      card.style.setProperty('--slot-x', `${Math.round((card.getBoundingClientRect().left - box.left) / zoom)}px`);
+      card.style.setProperty('--slot-x', `${Math.round((tableRect(card).left - box.left) / zoom)}px`);
     }
   }
   addEventListener('resize', () => requestAnimationFrame(placeSlots));
