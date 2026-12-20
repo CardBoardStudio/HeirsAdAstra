@@ -39,6 +39,22 @@ function game(key){const g=freshEngine(171);g.s=g.state;g.e=g.engine;g.p=g.s.pla
  assert(!g.s.fleets[source]?.[1]);assert.equal(g.s.fleets[destination][1].fleet,1);
 }
 {
+ const g=game('gravityScepter'),world=g.s.clusters.find(c=>c.kind==='world'&&g.s.planets[c.center].owner===0);
+ const [source,yard,enemyYard,harvester]=world.coords.filter(at=>at!==world.center);
+ g.s.fleets[source]={1:{settler:0,explorer:0,fleet:1}};
+ Object.assign(g.s.planets[yard],{owner:0,upgrade:'starbase'});
+ Object.assign(g.s.planets[enemyYard],{owner:1,upgrade:'starbase'});
+ Object.assign(g.s.planets[harvester],{owner:0,upgrade:'harvester'});
+ const actions=g.e.relicOperations(0);
+ const choice=actions.find(a=>a.destination===yard);
+ assert(choice);
+ assert(!actions.some(a=>[enemyYard,harvester,world.center].includes(a.destination)));
+ assert(g.e.applyRelicAction(0,choice));
+ assert.equal(g.s.pendingCombat.attackerId,1);
+ assert.equal(g.s.pendingCombat.defenderId,0);
+ assert(g.s.pendingCombat.defenderPieces.some(piece=>piece.type==='starbase'));
+}
+{
  const g=game('ascendancyCodex');g.p.deck=[card('move')];assert(g.e.resolveHumanSpecial(g.p.hand[0],g.e.ALL_CARDS.ascendancyCodex,0));
  assert.equal(g.p.cardPrestigeSources.ascendancyCodex,2);assert.equal(g.p.cardPrestige,2);assert(g.p.hand.some(c=>c.key==='move'),'Codex draws after its restored Prestige gain');
  const snap=g.adapter.snapshotState();assert.equal(snap.state.players[0].cardPrestigeSources.ascendancyCodex,2);

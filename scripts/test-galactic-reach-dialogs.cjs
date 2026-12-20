@@ -2126,6 +2126,29 @@ test('shared timers animate authority totals from receipt time without commands 
  assert.equal(text(0),'0:05');assert.equal(text(1),'0:06');now=4000;tick();assert.equal(text(0),'0:05');assert.equal(text(1),'0:09');
  const next=JSON.parse(JSON.stringify(state));next.turnClock={elapsedMs:[5000,12000,0,0],activeSeat:0,startedAt:42};now=5000;game.sync({seq:2,state:next});now=8000;tick();assert.equal(text(0),'0:08');assert.equal(text(1),'0:12');assert.deepEqual(sent,[],'Clock ticks submit no game commands');
 });
+test('parallel combat report precedes a fresh full turn chooser',()=>{
+ const state=boot(createStorage()).saved();
+ Object.assign(state,{phase:'choose',activePlayer:null,parallelTurns:{serial:1,status:'choose',number:1}});
+ const hints={parallel:['action','move','buy'].map(lane=>({type:'choose_turn',lane}))};
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state,hints},busy:()=>false,act:()=>true};
+ const game=boot(createStorage(),1729,undefined,{network});
+ assert(game.dialog('parallel-turn').open);
+ game.click('close-turn-choice');
+ assert(!game.dom.element('reopen-turn-choice').hidden);
+ const waiting=JSON.parse(JSON.stringify(state));
+ waiting.parallelTurns.status='waiting';
+ game.sync({seq:2,state:waiting,hints:{}});
+ const next=JSON.parse(JSON.stringify(state));
+ next.lastCombat={attackerId:0,defenderId:1,coord:'0,0',outcome:'The enemy retreated.',summary:[]};
+ game.sync({seq:3,state:next,hints});
+ assert(game.dialog('message').open);
+ assert(!game.dialog('parallel-turn').open);
+ assert(game.dom.element('reopen-turn-choice').hidden);
+ game.click('message-continue');
+ assert(game.dialog('parallel-turn').open);
+ assert(game.dom.element('reopen-turn-choice').hidden);
+});
+
 // Rulebook #view-as: a page viewing another person's seat (shared.js &as=<seat>) reports itself
 // always busy, so the engine never tries that seat's automatic Pass; a click still asks, and
 // shared.js refuses it (act returns false and sends nothing), leaving the screen as it was.

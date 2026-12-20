@@ -4397,7 +4397,7 @@ fn gravity_scepter_moves_another_factions_units() {
         !choices
             .iter()
             .any(|c| matches!(c, Choice::Gravity { to, .. } if *to == CENTER.neighbours()[5])),
-        "never onto a building"
+        "never onto a Harvester"
     );
     deal(
         &mut game,
@@ -4426,6 +4426,28 @@ fn gravity_scepter_moves_another_factions_units() {
         game.choose(seat, &commit).unwrap();
     }
     assert_eq!(game.round.active, 1, "the turn ends after the battle");
+}
+
+#[test]
+fn gravity_scepter_can_attack_your_shipyard() {
+    let mut game = table();
+    let source = Hex::new(3, 0);
+    place(&mut game, source, 1, FLEET);
+    hold(&mut game, 0, Card::Relic(Relic::GravityScepter), "scepter");
+    let command = Choice::Gravity {
+        card: "scepter".into(),
+        owner: 1,
+        from: source,
+        to: MOON,
+        units: FLEET,
+    };
+
+    own(&mut game, MOON, 1, false, Some(Building::Shipyard));
+    assert!(!deals(&game, 0, DecisionKind::GravityScepter).contains(&command));
+    own(&mut game, MOON, 0, false, Some(Building::Shipyard));
+    deal(&mut game, 0, command);
+    let battle = game.battle();
+    assert_eq!((battle.attacker.seat, battle.defender.seat), (1, 0));
 }
 
 #[test]
@@ -6069,7 +6091,7 @@ fn the_canonical_rulebook_distinguishes_parallel_and_sequential_buy_completion()
         "Outside the parallel turns experiment, a Buy turn ends automatically when you cannot buy, upgrade or trash anything",
     );
     says(
-        "If you cannot afford a face-up card, the market stays visible with a notice. Select Finish when you are done with Buy.",
+        "The market shows a notice when you have no available purchase, upgrade, trash payment or other Buy card effect. Select Finish when you are done with Buy.",
     );
     says("The table also waits when bank exchanges can fund a payment.");
 }

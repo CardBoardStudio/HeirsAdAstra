@@ -167,6 +167,40 @@ function finishBattle(game, attacker, defender) {
   assert.equal(state.relicRow.length,3);
 }
 
+// Founding unlocks regular Construct immediately, including through Worldseed.
+for(const key of ['colonize','worldseed']) {
+  const {game,state}=fixture();
+  const world=state.clusters.find(c=>c.kind==='world'&&state.planets[c.center].owner===null);
+  if(key==='colonize')state.fleets[world.center]={0:{settler:1}};
+  state.players[0].hand.push({key,id:'founding-fixture'});
+  state.players[0].resources={matter:4,energy:4,biomass:4,data:4};
+  choose(game,['action','action','buy','buy']);
+  play(game,0,key==='colonize'?'colonize':'relic',a=>(a.coord??a.destination)===world.center);
+  play(game,0,'build',a=>world.coords.includes(a.coord)&&a.kind==='harvester');
+}
+
+{
+  const {game,state}=fixture();
+  const buyer=state.players[0];
+  const starter={key:'move',id:'market-starter',starter:true};
+  buyer.hand=[starter];
+  buyer.discard=[];
+  buyer.inPlay=[];
+  buyer.resources={matter:0,energy:0,biomass:0,data:0};
+  state.market=[];
+  choose(game,['buy','action','action','action']);
+  assert.equal(game.hints(0).marketAvailable,false);
+  buyer.resources.matter=2;
+  assert(game.legalActions(0).some(a=>a.type==='upgrade'));
+  assert.equal(game.hints(0).marketAvailable,true,'a starter upgrade counts');
+  starter.level=3;
+  starter.upgraded=true;
+  buyer.resources.matter=3;
+  assert(!game.legalActions(0).some(a=>a.type==='upgrade'||a.type==='buy'));
+  assert(game.legalActions(0).some(a=>a.type==='decommission'));
+  assert.equal(game.hints(0).marketAvailable,true,'trashing counts on its own');
+}
+
 {
   const {game,state}=fixture();
   const home=state.clusters.find(c=>state.planets[c.center].owner===0);
