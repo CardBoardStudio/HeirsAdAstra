@@ -8700,7 +8700,7 @@ function createGalacticReach(options = {}) {
     window.addEventListener('resize',() => { document.documentElement.classList.remove('left-tight', 'left-tighter'); stackLeft(); });
     window.addEventListener('resize',() => fitMap());
     // A resized window balances the supply afresh, from its narrowest cards.
-    window.addEventListener('resize',() => { supplyExtra = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); });
+    window.addEventListener('resize',() => { supplyExtra = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); });
     // Late layout re-fits the market and map on the next frame. A fit can change
     // an observed panel; never write layout inside ResizeObserver delivery.
     if (typeof ResizeObserver === 'function') {
