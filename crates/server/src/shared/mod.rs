@@ -173,10 +173,45 @@ struct Live {
     turn_clock: TurnClock,
 }
 impl Live {
+    fn advance_clock(&mut self) {
+        let active = self.engine.active_seat();
+        if self.table.parallel_turns {
+            let seats = self
+                .engine
+                .undo_mark()
+                .ok()
+                .and_then(|mark| serde_json::from_value(mark["clockSeats"].clone()).ok());
+            self.turn_clock.advance_seats(active, seats, now_ms());
+        } else {
+            self.turn_clock.advance(active, now_ms());
+        }
+    }
+
     /// Find the seat's Undo window according to the table's pinned rules.
-    fn undo_window(&self, seat: usize) -> Result<UndoWindow, String> {
+    fn undo_window(&self, seat: usize, is_host: bool) -> Result<UndoWindow, String> {
         if self.table.status == "finished" {
             return Err("The game is over.".into());
+        }
+        let mark = self.engine.undo_mark()?;
+        if mark["parallel"] == true {
+            if !is_host {
+                return Err("Only the host can undo a set of turns.".into());
+            }
+            let turn = mark["turn"].as_u64();
+            let played: Vec<_> = self
+                .played
+                .iter()
+                .rev()
+                .take_while(|p| p.turn == turn)
+                .collect();
+            return played
+                .last()
+                .map(|first| UndoWindow {
+                    to: first.seq - 1,
+                    actions: played.len(),
+                    stop: None,
+                })
+                .ok_or_else(|| "There are no choices to undo in this set yet.".into());
         }
         if matches!(
             self.table.rules.split('+').next().unwrap_or_default(),
@@ -186,6 +221,7 @@ impl Live {
                 | "galactic-reach/39.44"
                 | "galactic-reach/40.45"
                 | "galactic-reach/41.46"
+                | "galactic-reach/42.47"
         ) {
             if !self.table.seats[seat].human() {
                 return Err("Only human players can undo.".into());
@@ -361,15 +397,21 @@ fn fold(
         None => None,
     };
     let mut engine = match engine {
-        Engine::Builtin => {
-            GalacticReach::shared_on(&table.rules, &seats, table.victory_target, resume, shuffle)?
-        }
+        Engine::Builtin => GalacticReach::shared_on_with_turns(
+            &table.rules,
+            &seats,
+            table.victory_target,
+            resume,
+            table.parallel_turns,
+            shuffle,
+        )?,
         Engine::Kept(kept) => GalacticReach::shared_source(
             &table.rules,
             kept.sources(),
             &seats,
             table.victory_target,
             resume,
+            table.parallel_turns,
             shuffle,
         )?,
     };
@@ -410,7 +452,15 @@ fn fold(
         if event.seq > start {
             live.engine.extend_deadline(SHARED_STEP);
             live.engine
-                .apply_action(seat, event.public["action"].clone())
+                .apply_action(
+                    seat,
+                    event
+                        .private
+                        .as_ref()
+                        .and_then(|value| value.get("action"))
+                        .unwrap_or(&event.public["action"])
+                        .clone(),
+                )
                 .map_err(|e| format!("Table log event {} no longer applies: {e}", event.seq))?;
         }
         live.played
@@ -424,6 +474,7 @@ fn fold(
     }
     if !timing_recorded {
         live.turn_clock = TurnClock::new(live.engine.active_seat(), now_ms());
+        live.advance_clock();
     }
     Ok(live)
 }
@@ -515,7 +566,7 @@ impl Tables {
         let outcome = (|| {
             let live = self.live.get_mut(id).ok_or(Refusal::NotFound)?;
             events.extend(live.take_fresh().map_err(broken)?);
-            live.turn_clock.advance(live.engine.active_seat(), now_ms());
+            live.advance_clock();
             // Keep a reused shuffle's public commitment byte-for-byte intact.
             // Normal timing belongs to the decision; a fresh deal has only shuffles.
             let clock_event = events
@@ -605,6 +656,7 @@ impl Tables {
         let authority = self.authority.clone();
         let channel = self.channel.clone();
         let ai_error = self.ai_errors.get(id).cloned();
+        let is_host = self.log.host(id).map_err(broken)?.as_deref() == Some(account);
         let live = self.live(id)?;
         let own = live.seat_of(account).ok_or(Refusal::NotFound)?;
         let can_watch = rules_allow_watching(&live.table.rules);
@@ -628,15 +680,22 @@ impl Tables {
         let active = live.engine.active_seat();
         let mut state = authority.private_view(&live.engine, seat).map_err(broken)?;
         state["turnClock"] = live.turn_clock.view(now_ms());
-        let hints = if active == Some(seat) {
+        if watching.is_some() && state["parallelTurns"]["revealed"] == false {
+            state["parallelTurns"]["choices"] = json!({});
+        }
+        let hints = if watching.is_some() && state.get("parallelTurns").is_some() {
+            json!({})
+        } else if active == Some(seat) || state.get("parallelTurns").is_some() {
             live.engine.hints(seat).map_err(broken)?
         } else {
             json!({})
         };
-        let undo = match live.undo_window(seat) {
+        let undo = match live.undo_window(seat, is_host) {
             _ if watching.is_some() => json!({"available": false, "reason": "Read only."}),
-            Ok(w) => json!({"available": true, "actions": w.actions, "stop": w.stop}),
-            Err(reason) => json!({"available": false, "reason": reason}),
+            Ok(w) => {
+                json!({"available": true, "actions": w.actions, "stop": w.stop, "host": is_host})
+            }
+            Err(reason) => json!({"available": false, "reason": reason, "host": is_host}),
         };
         Ok(json!({
             "id": live.table.id, "name": live.table.name, "rules_version": live.table.rules,
@@ -712,11 +771,18 @@ impl Tables {
                     break;
                 }
             };
+            let secret_choice = action["type"] == "choose_turn";
+            let private = secret_choice.then(|| json!({"action": &action}));
+            let action = if secret_choice {
+                json!({"type": "choose_turn"})
+            } else {
+                action
+            };
             events.push(NewEvent {
                 kind: "action",
                 seat: Some(seat),
                 public: json!({"action": action, "turn": before["turn"], "revealed": revealed(&before, &after, !fresh.is_empty())}),
-                private: None,
+                private,
             });
             events.extend(fresh);
         }
@@ -735,6 +801,7 @@ impl Tables {
     /// Takes back the seat's choices this turn, as far as the last reveal. The
     /// undo is itself appended; the next fold skips the actions it cancels.
     fn undo(&mut self, id: &str, account: &str, seq: u64) -> Result<Value, Refusal> {
+        let is_host = self.log.host(id).map_err(broken)?.as_deref() == Some(account);
         let live = self.live(id)?;
         let seat = live.seat_of(account).ok_or(Refusal::NotFound)?;
         if seq != live.head {
@@ -742,7 +809,7 @@ impl Tables {
                 "The table changed. Your view has been refreshed.".into(),
             ));
         }
-        let window = live.undo_window(seat).map_err(Refusal::Conflict)?;
+        let window = live.undo_window(seat, is_host).map_err(Refusal::Conflict)?;
         let current_clock = live.turn_clock.clone();
         let mut event = NewEvent {
             kind: "undo",
@@ -777,9 +844,7 @@ impl Tables {
         })?;
         let mut rolled_back = rolled_back;
         rolled_back.turn_clock = current_clock;
-        rolled_back
-            .turn_clock
-            .advance(rolled_back.engine.active_seat(), now_ms());
+        rolled_back.advance_clock();
         event.public["turnClock"] = json!(rolled_back.turn_clock);
         let head = self
             .log
@@ -1084,8 +1149,16 @@ impl Service {
         seq: u64,
     ) -> Result<Value, Refusal> {
         let (key, account) = (id.to_string(), account.to_string());
-        let result = self.call(move |t| t.undo(&key, &account, seq)).await?;
+        let (result, parallel_turns) = self
+            .call(move |t| {
+                let parallel_turns = t.live(&key)?.table.parallel_turns;
+                Ok((t.undo(&key, &account, seq)?, parallel_turns))
+            })
+            .await?;
         self.announce(id, result["seq"].as_u64().unwrap_or_default());
+        if parallel_turns {
+            self.kick(id);
+        }
         Ok(result)
     }
     /// Stores a snapshot of every unfinished table, folding each with this build's
@@ -1125,6 +1198,7 @@ impl Service {
                 .call(move |t| t.ai_to_move(&key))
                 .await
                 .unwrap_or(false);
+            let mut failed = false;
             while more {
                 tokio::time::sleep(service.ai_pace).await;
                 let key = id.clone();
@@ -1158,12 +1232,25 @@ impl Service {
                             })
                             .await;
                         service.announce(&id, 0);
+                        failed = true;
                         more = false;
                     }
                 }
             }
             if let Ok(mut running) = service.ai_running.lock() {
                 running.remove(&id);
+            }
+            // A human command may have made a rival ready while the old pump
+            // was winding down and its registration still blocked a new pump.
+            if !failed {
+                let key = id.clone();
+                if service
+                    .call(move |t| t.ai_to_move(&key))
+                    .await
+                    .unwrap_or(false)
+                {
+                    service.kick(&id);
+                }
             }
         });
     }

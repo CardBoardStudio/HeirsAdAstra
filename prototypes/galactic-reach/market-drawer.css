@@ -261,3 +261,6 @@ body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]
 @media (min-width: 900px) and (max-width: 1199px) and (min-height: 600px) and (orientation: landscape) {
   .tutorial-mode .app-shell { --tutorial-supply-band: 282px; }
 }
+
+/* Keep the ordered Buy tray out of the way while Archive targets its market purchase. */
+body:not(.background-stars) #upgrade-group.keeper-purchase { display: none !important; }

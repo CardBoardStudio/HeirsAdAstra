@@ -69,12 +69,12 @@ const MARKET = [...source.matchAll(/^ {4}(\w+): \{ code: '([NM]\d\d)', name: '([
   .sort((a, b) => b.weight - a.weight);
 
 function seeded(seed) { let v = seed >>> 0; return () => { v = (v * 1664525 + 1013904223) >>> 0; return v / 0x100000000; }; }
-function freshEngine(seed = 1729) {
+function freshEngine(seed = 1729, options = {}) {
   const context = vm.createContext({});
   vm.runInContext(adapterSource + source, context);
   let engine; const factory = context.createGalacticAdapter;
   context.createGalacticAdapter = e => { engine = e; return factory(e); };
-  const adapter = context.createGalacticReach({ headless: true, random: seeded(seed) });
+  const adapter = context.createGalacticReach({ headless: true, random: seeded(seed), ...options });
   return { adapter, engine, state: engine.state };
 }
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -196,6 +196,22 @@ function relicPurchaseState(kind) {
   ];
   return state;
 }
+function parallelBuyState(empty = false) {
+  const {adapter,engine,state}=freshEngine(1729,{parallelTurns:true,controllers:['human','human','human','human']});
+  const holder=state.players[0];
+  holder.hand=empty?[]:[card('keepersArchive',{id:'relic-purchase-test'})];
+  holder.resources=empty?{matter:0,energy:0,biomass:0,data:0}:{matter:3,energy:1,biomass:1,data:0};
+  const candidates=new Set(state.market.keys());
+  for(const [key,id] of [['worldEngine','can-discount'],['phaseLance','cannot-discount']]) {
+    const index=[...candidates].find(index=>engine.marketTier(state.market[index].key)===engine.marketTier(key));
+    candidates.delete(index);
+    state.market[index]=card(key,{id});
+  }
+  const checkpoint=clone(adapter.snapshotState());
+  ['buy','action','action','action'].forEach((lane,seat)=>adapter.applyAction(seat,{type:'choose_turn',lane}));
+  const {turnSerial,cardSerial}=adapter.snapshotState();
+  return {...state,parallelLocal:{turnSerial,cardSerial,seed:1729,checkpoint,checkpointSeed:1729,events:[]}};
+}
 function relicChoiceState() {
   const state = operationsState(['excavate', 'construct']);
   const [site, planet] = Object.entries(state.planets).find(([, p]) => p.special === 'relic');
@@ -259,6 +275,11 @@ const longNames = byTier.flatMap(row => [...row].sort((a, b) => b.name.length - 
 
 // Each case: a save to load, then optional page actions before measuring.
 const CASES = [
+  ...(source.includes('function startParallelSet()')?[
+    { name: 'parallel, choose a turn', save: null, expect:'parallelChoice', guidanceOff:true, devices:'tablet' },
+    { name: 'parallel, unaffordable market', save:parallelBuyState(true), expect:'emptyBuyMarket', guidanceOff:true, devices:'tablet', sizes:['1280x720','1180x820','820x1180'] },
+    { name: 'parallel, Keeper opens Buy market', save:parallelBuyState(), click:['[data-order-card="relic-purchase-test"]'], expect:'keeperMarket', guidanceOff:true, devices:'tablet' },
+  ]:[]),
   { name: 'operations, cumulative player clocks', save: {...operationsState(['move','construct','move','construct']),turnClock:{elapsedMs:[65000,125000,0,3601000],activeSeat:0,startedAt:Date.now()}}, expect:'turnClocks', devices:true },
   { name: 'operations, expandable Symbol legend', save: operationsState(['move']), guidanceOff: true, expect: 'symbolDisclosure', sizes: ['1280x720', '1440x900', '1920x1080'] },
   { name: 'operations, Pass and Buy converts starters', save: operationsState(['move', 'construct', 'procurementHub']), click: ['#pass-button'], expect: 'passConvert', sizes: ['1280x720'] },
@@ -1231,6 +1252,75 @@ async function runCase(browser, origin, testCase, viewport) {
     });
     dialog.scrollTop = scrollTop;
     return problems;
+  })()`));
+  if (testCase.expect === 'parallelChoice') problems.push(...await browser.evaluate(`(() => {
+    const dialog=document.querySelector('#parallel-turn-dialog');
+    const buttons=[...dialog.querySelectorAll('[data-parallel-choice]')];
+    if(!dialog.open||buttons.length!==3) return ['secret turn picker did not open'];
+    if(!dialog.contains(document.activeElement)) return ['keyboard focus did not enter the turn picker'];
+    if (!document.body.classList.contains('background-stars')) {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const tracker = box('#resource-grid'), relics = box('#relics-handle'), market = box('#market-handle'), guide = box('#guide-switch');
+      if (Math.abs(relics.left - tracker.left) > 1 || Math.abs(market.right - tracker.right) > 1 ||
+          Math.abs((market.left - relics.right) - (tracker.top - market.bottom)) > 1)
+        return ['the Market and Relics buttons do not match the tracker width and spacing: ' +
+          JSON.stringify({tracker: tracker.toJSON(), relics: relics.toJSON(), market: market.toJSON()})];
+      if (Math.abs(innerWidth - guide.right - 4) > 1 || Math.abs(guide.top - 4) > 1)
+        return ['Guidance is not inset four pixels from the top-right corner: ' + JSON.stringify(guide)];
+    }
+    if(buttons.some(button=>{
+      const rect=button.getBoundingClientRect();
+      return rect.x<0||rect.y<0||rect.right>innerWidth||rect.bottom>innerHeight;
+    }))return ['a turn choice is outside the viewport'];
+    return [];
+  })()`));
+  if (testCase.expect === 'parallelChoice') {
+    const picker='#parallel-turn-dialog';
+    const reopen='#reopen-turn-choice';
+    if (testCase.device) {
+      if (!await tap('#close-turn-choice')) problems.push('could not tap Close turn choices');
+    } else {
+      await browser.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+      await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    }
+    if (!await browser.evaluate(`!document.querySelector('${picker}').open && !document.querySelector('${reopen}').hidden`))
+      problems.push('closing the chooser did not let the player inspect the table');
+    problems.push(...await browser.evaluate(`(() => {
+      if (document.body.classList.contains('background-stars')) return [];
+      const button = document.querySelector('${reopen}').getBoundingClientRect();
+      const overlaps = rect => button.left < rect.right && button.right > rect.left &&
+        button.top < rect.bottom && button.bottom > rect.top;
+      if (button.width < 229 || button.height < 84) return ['reopen button is too small ' + JSON.stringify(button)];
+      if (button.left < 0 || button.right > innerWidth || button.top < 0 || button.bottom > innerHeight)
+        return ['reopen button falls outside the viewport'];
+      return [...document.querySelectorAll('#galaxy-board .hex, #resource-grid, #market-handles')]
+        .some(element => overlaps(element.getBoundingClientRect())) ? ['reopen button overlaps the table: ' + JSON.stringify(button)] : [];
+    })()`));
+    if (testCase.device) {
+      if (!await tap(reopen)) problems.push('could not tap Choose your turn');
+    } else {
+      await browser.evaluate(`document.querySelector('${reopen}').click()`);
+    }
+    if (!await browser.evaluate(`document.querySelector('${picker}').open && document.querySelector('#parallel-turn-help').textContent==='Round 1, Turn 1'`))
+      problems.push('reopening the turn picker did not show the current round and turn');
+    if (testCase.device) {
+      if (!await tap('[data-parallel-choice="0"]')) problems.push('could not tap an Action choice');
+    } else {
+      await browser.evaluate(`document.querySelector('[data-parallel-choice="0"]').focus()`);
+      await browser.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+      await browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+      await browser.evaluate('new Promise(resolve=>setTimeout(resolve,150))');
+    }
+    if (!await browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).parallelTurns.choices[0]==='action'`)) {
+      problems.push('the Action choice did not commit');
+    }
+  }
+  if (testCase.expect === 'emptyBuyMarket') problems.push(...await browser.evaluate(`(() => {
+    const row=document.querySelector('#market-row'), notice=document.querySelector('#market-empty-notice');
+    return !notice.hidden && notice.getBoundingClientRect().width && row.getBoundingClientRect().width &&
+      row.classList.contains('no-affordable-market') && row.querySelector('.game-card') &&
+      getComputedStyle(row).filter.includes('grayscale')
+      ? [] : ['the unaffordable Buy turn must keep its muted market and notice visible'];
   })()`));
   if (testCase.expect === 'keeperMarket') problems.push(...await browser.evaluate(`(() => {
     const market=document.querySelector('#market-panel'), help=document.querySelector('#keeper-market-help');

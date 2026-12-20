@@ -1,0 +1,248 @@
+// Canonical rulebook #parallel-turns-experiment and its timing subsections.
+const assert = require('node:assert/strict');
+const createEngine = require('../prototypes/galactic-reach/app.js');
+const createAdapter = require('../prototypes/galactic-reach/adapter.js');
+
+function fixture(resume) {
+  let engine;
+  global.createGalacticAdapter = port => {
+    engine = port;
+    return createAdapter(port);
+  };
+  const game = createEngine({headless:true, parallelTurns:true, browserPolicy:true, random:()=>0.31, resume});
+  return {game, engine, state:engine.state};
+}
+
+function play(game, seat, type, matches = () => true) {
+  const action = game.legalActions(seat).find(action => action.type === type && matches(action));
+  assert(action, `Seat ${seat} has no ${type} action`);
+  game.applyAction(seat, action);
+}
+
+function choose(game, lanes) {
+  lanes.forEach((lane, seat) => {
+    if (lane) play(game, seat, 'choose_turn', action => action.lane === lane);
+  });
+}
+
+function readyForBattle(game, seat) {
+  const battle = game.privateState(seat).pendingCombat;
+  assert(battle);
+  return battle;
+}
+
+function finishBattle(game, attacker, defender) {
+  const coord=readyForBattle(game,attacker).coord;
+  for (let i=0;i<16&&game.privateState(attacker).pendingCombat?.coord===coord;i++) {
+    for (const seat of [attacker,defender]) {
+      if(game.privateState(seat).pendingCombat?.coord!==coord)continue;
+      const legal=game.legalActions(seat);
+      const action=legal.find(a=>a.type==='combat_tactic'&&a.tactic==='concentratedFire')
+        ||legal.find(a=>['combat_tactic','combat_continue','combat_stay'].includes(a.type));
+      if(action)game.applyAction(seat,action);
+    }
+  }
+  assert.notEqual(game.privateState(attacker).pendingCombat?.coord,coord);
+}
+
+{
+  const {game,state}=fixture();
+  play(game,1,'choose_turn',a=>a.lane==='buy');
+  assert.deepEqual(game.privateState(0).parallelTurns.choices,{});
+  assert.equal(game.privateState(1).parallelTurns.choices[1],'buy');
+  assert(!JSON.stringify(game.publicState()).includes('choose_turn'));
+  assert(!game.legalActions(1).length);
+  assert.throws(()=>game.applyAction(1,{type:'choose_turn',lane:'move'}),/Illegal/);
+  play(game,3,'choose_turn',a=>a.lane==='buy');
+  play(game,2,'choose_turn',a=>a.lane==='move');
+  play(game,0,'choose_turn',a=>a.lane==='action');
+  assert.equal(game.privateState(0).parallelTurns.status,'action');
+  assert.equal(game.privateState(2).parallelTurns.status,'move');
+  assert.equal(game.privateState(1).parallelTurns.status,'buy');
+  assert.equal(game.privateState(3).parallelTurns.status,null);
+  assert(!game.legalActions(0).some(a=>a.type==='pass'||a.type==='move'));
+  assert(!game.legalActions(2).some(a=>a.type==='build'));
+  play(game,1,'finish_buy');
+  assert.equal(game.privateState(3).parallelTurns.status,'buy');
+  play(game,2,'end_turn');
+  play(game,0,'end_turn');
+  play(game,3,'finish_buy');
+  assert.equal(state.round,1);
+  assert.equal(game.privateState(0).phase,'choose');
+  assert(!game.legalActions(1).length);
+  choose(game,['buy',null,'buy']);
+  play(game,0,'finish_buy');
+  play(game,2,'finish_buy');
+  assert.equal(state.round,2);
+  assert.equal(game.privateState(3).phase,'choose');
+}
+
+{
+  const {game,engine,state}=fixture();
+  const cluster=state.clusters.find(c=>state.planets[c.center].owner===2);
+  const destination=cluster.coords.find(at=>at!==cluster.center);
+  const [q,r]=destination.split(",").map(Number);
+  const source=[[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]].map(([dq,dr])=>[q+dq,r+dr].join(",")).find(at=>!cluster.coords.includes(at)&&engine.travelDistance(at,destination)===1);
+  state.fleets[source]={0:{fleet:1}};
+  choose(game,['move','move','action','action']);
+  play(game,0,'move',a=>a.source===source&&a.destination===destination);
+  assert.equal(game.privateState(0).parallelTurns.ownerWait,2);
+  assert.equal(game.privateState(1).parallelTurns.status,'move');
+  assert.equal(state.fleets[source][0].fleet,1);
+  play(game,1,'end_turn');
+  const restored=fixture(game.snapshotState());
+  play(restored.game,2,'end_turn');
+  assert.equal(restored.game.privateState(0).parallelTurns.status,null);
+  assert.equal(restored.game.privateState(3).parallelTurns.status,'action');
+  assert.equal(restored.state.fleets[destination][0].fleet,1);
+}
+
+{
+  const {game,state}=fixture();
+  const home0=state.clusters.find(c=>state.planets[c.center].owner===0);
+  const home2=state.clusters.find(c=>state.planets[c.center].owner===2);
+  const at=home0.coords.find(key=>key!==home0.center);
+  const moveBattle=home2.coords.find(key=>key!==home2.center);
+  state.players[0].resources={matter:4,energy:4,biomass:4,data:4};
+  state.fleets[at]={1:{fleet:1}};
+  state.fleets[moveBattle]={2:{fleet:1},3:{fleet:1}};
+  choose(game,['action','buy','move','action']);
+  play(game,0,'build',a=>a.coord===at&&a.kind==='starbase');
+  play(game,2,'move',a=>a.source===moveBattle&&a.destination===moveBattle);
+  assert.equal(readyForBattle(game,0).coord,at);
+  assert.equal(readyForBattle(game,2).coord,moveBattle);
+  const restored=fixture(game.snapshotState());
+  finishBattle(restored.game,2,3);
+  assert.equal(readyForBattle(restored.game,0).coord,at);
+  finishBattle(restored.game,1,0);
+  assert.equal(restored.game.privateState(1).parallelTurns.status,'buy');
+}
+
+{
+  const {game,state}=fixture();
+  const home0=state.clusters.find(c=>state.planets[c.center].owner===0);
+  const home2=state.clusters.find(c=>state.planets[c.center].owner===2);
+  const first=home0.coords.find(at=>at!==home0.center);
+  const second=home2.coords.find(at=>at!==home2.center);
+  state.players[0].resources={matter:4,energy:4,biomass:4,data:4};
+  state.fleets[first]={1:{fleet:1}};
+  state.fleets[second]={1:{fleet:1},2:{fleet:1}};
+  choose(game,['action','buy','move','action']);
+  play(game,0,'build',a=>a.coord===first&&a.kind==='starbase');
+  const handSize=state.players[2].hand.length;
+  play(game,2,'move',a=>a.source===second&&a.destination===second);
+  assert.equal(game.privateState(2).parallelTurns.status,null);
+  assert.equal(state.players[2].hand.length,handSize);
+  finishBattle(game,1,0);
+  assert.equal(readyForBattle(game,2).coord,second);
+  assert.equal(state.players[2].hand.length,handSize-1);
+  finishBattle(game,2,1);
+}
+
+{
+  const {game,engine,state}=fixture();
+  const pick=state.relicRow[0].id;
+  const fallback=state.relicRow[1].id;
+  const sites=Object.keys(state.planets).filter(at=>state.planets[at].special==='relic').slice(0,2);
+  for (const [i,at] of sites.entries()) {
+    const p=state.players[i];
+    p.hand.push({key:'probe',id:`probe-fixture-${i}`});
+    p.resources={matter:0,energy:2,biomass:0,data:4};
+    state.fleets[at]={[i]:{explorer:1}};
+    state.clusters[state.planets[at].cluster].scannedBy=[i];
+  }
+  choose(game,['action','action','buy','buy']);
+  play(game,1,'excavate',a=>a.relic===pick);
+  play(game,0,'excavate',a=>a.relic===pick);
+  assert.equal(state.relicRow[0].id,pick);
+  assert.equal(engine.excavatedRelicCount(0),1);
+  assert(!state.players[1].discard.some(c=>c.id===pick));
+  play(game,0,'end_turn');
+  play(game,1,'end_turn');
+  assert(state.players[0].discard.some(c=>c.id===pick));
+  assert.equal(game.privateState(1).parallelTurns.status,'relic');
+  assert.equal(state.relicRow.length,2);
+  play(game,1,'pick_relic',a=>a.relic===fallback);
+  assert(state.players[1].discard.some(c=>c.id===fallback));
+  assert.equal(state.relicRow.length,3);
+}
+
+// Founding unlocks regular Construct immediately, including through Worldseed.
+for(const key of ['colonize','worldseed']) {
+  const {game,state}=fixture();
+  const world=state.clusters.find(c=>c.kind==='world'&&state.planets[c.center].owner===null);
+  if(key==='colonize')state.fleets[world.center]={0:{settler:1}};
+  state.players[0].hand.push({key,id:'founding-fixture'});
+  state.players[0].resources={matter:4,energy:4,biomass:4,data:4};
+  choose(game,['action','action','buy','buy']);
+  play(game,0,key==='colonize'?'colonize':'relic',a=>(a.coord??a.destination)===world.center);
+  play(game,0,'build',a=>world.coords.includes(a.coord)&&a.kind==='harvester');
+}
+
+{
+  const {game,state}=fixture();
+  const buyer=state.players[0];
+  const starter={key:'move',id:'market-starter',starter:true};
+  buyer.hand=[starter];
+  buyer.discard=[];
+  buyer.inPlay=[];
+  buyer.resources={matter:0,energy:0,biomass:0,data:0};
+  state.market=[];
+  choose(game,['buy','action','action','action']);
+  assert.equal(game.hints(0).marketAvailable,false);
+  buyer.resources.matter=2;
+  assert(game.legalActions(0).some(a=>a.type==='upgrade'));
+  assert.equal(game.hints(0).marketAvailable,true,'a starter upgrade counts');
+  starter.level=3;
+  starter.upgraded=true;
+  buyer.resources.matter=3;
+  assert(!game.legalActions(0).some(a=>a.type==='upgrade'||a.type==='buy'));
+  assert(game.legalActions(0).some(a=>a.type==='decommission'));
+  assert.equal(game.hints(0).marketAvailable,true,'trashing counts on its own');
+}
+
+{
+  const {game,state}=fixture();
+  const home=state.clusters.find(c=>state.planets[c.center].owner===0);
+  const empty=home.coords.filter(at=>at!==home.center);
+  state.fleets[home.center]={1:{fleet:1,settler:1}};
+  state.players[1].hand.push({key:'colonize',id:'capture-fixture'});
+  for(const p of state.players.slice(0,2))p.resources={matter:4,energy:4,biomass:4,data:4};
+  choose(game,['action','action','buy','buy']);
+  play(game,1,'colonize',a=>a.coord===home.center);
+  assert.equal(state.planets[home.center].owner,1);
+  assert(!game.legalActions(1).some(a=>a.type==='build'&&empty.includes(a.coord)));
+  play(game,0,'build',a=>a.coord===empty[0]&&a.kind==='harvester');
+  assert.equal(state.planets[empty[0]].owner,0);
+  for(const seat of [0,1])play(game,seat,'end_turn');
+  for(const seat of [2,3])play(game,seat,'finish_buy');
+  choose(game,['action','action']);
+  assert(game.legalActions(1).some(a=>a.type==='build'&&a.coord===empty[1]));
+}
+
+{
+  const {game,engine,state}=fixture();
+  assert.equal(state.relicRow.length+state.relicDeck.length,15);
+  assert(![...state.relicRow,...state.relicDeck].some(card=>card.key==='hourglassOfTwoSuns'));
+  state.players[0].hand=[{key:'keepersArchive',id:'keepers-fixture'}];
+  state.players[0].resources={matter:3,energy:1,biomass:1,data:0};
+  state.market=[{key:'worldEngine',id:'keepers-offer'}];
+  choose(game,['buy','action','action','action']);
+  play(game,0,'relic',a=>a.ability==='keepers'&&a.discount.matter===3);
+  assert.equal(game.privateState(0).parallelTurns.status,'buy');
+  assert.equal(state.players[0].resources.matter,0);
+  assert(state.players[0].discard.some(c=>c.id==='keepers-offer'));
+
+  state.players[0].resources.matter=4;
+  state.players[0].resourceLimits.matter=5;
+  state.players[0].resources.matter=5;
+  state.market=[{key:'railBattery',id:'tactic-fixture'}];
+  play(game,0,'buy');
+  assert.equal(state.players[0].military[0].availableRound,state.round+1);
+  assert(!engine.tacticHand(0).railBattery);
+  const restored=fixture(game.snapshotState());
+  restored.state.round++;
+  assert.equal(restored.engine.tacticHand(0).railBattery,1);
+}
+
+console.log('Parallel turns: secret choices, ordered queues, owner-specific wait, simultaneous battles, reload, relic priority, and capture building rights passed.');

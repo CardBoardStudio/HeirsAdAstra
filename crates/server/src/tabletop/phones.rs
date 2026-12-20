@@ -675,6 +675,7 @@ pub async fn start_paired(
                 seats: shared::random_seats(&people, &mut rand::thread_rng()),
                 victory_target: target,
                 committed_only: true,
+                parallel_turns: true,
             };
             tx.execute(
                 "UPDATE tabletop_rooms SET deal=?,invite_hash=NULL WHERE table_id=?",

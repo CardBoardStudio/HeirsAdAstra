@@ -19,8 +19,8 @@ function createGalacticReach(options = {}) {
   }
   const clearTimeout = headless ? () => {} : globalThis.clearTimeout.bind(globalThis);
 
-  const SAVE_FORMAT_VERSION = 41;
-  const RULES_REVISION = 46;
+  const SAVE_FORMAT_VERSION = 42;
+  const RULES_REVISION = 47;
   // A dev build of main names its own rules in channel.js (docs/release.md#dev-channel).
   // Its saves get their own keys and are stamped with those rules, so a later dev
   // revision never reads them. Headless engines and released pages have no channel.
@@ -525,7 +525,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Keepers’ Archive",
     "affinity": "Settlement",
-    "text": "During Operations, buy one face-up market card for two fewer resources total. Choose which resource costs to reduce; no cost goes below zero. The card enters discard normally.",
+    "text": "During Buy, purchase one face-up market card for three fewer resources total. Choose which resource costs to reduce. No cost goes below zero.",
     "relicAbility": "keepers",
     "order": "special"
   },
@@ -604,7 +604,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Gravity Scepter",
     "affinity": "Military",
-    "text": "Summon any chosen ships from one enemy group up to three hexes to an empty hex or your ships, with no building. Leave unchosen ships behind. Landing on your ships starts combat: they attack, you defend. This ignores routes and never changes ship ownership.",
+    "text": "Summon any chosen ships from one enemy group up to three hexes to an empty hex, your ships or your Shipyard. Leave unchosen ships behind. Landing on your ships or Shipyard starts combat: they attack, you defend. This ignores routes and never changes ship ownership.",
     "relicAbility": "gravity",
     "order": "special",
     "newRelic": true
@@ -627,12 +627,14 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Oracle of the Unmade",
     "affinity": "Exploration",
-    "text": "Search any market tier’s remaining deck and buy one card at normal cost. A normal card enters your hand immediately; a military card joins your military deck normally.",
+    "text": "Search any market tier’s remaining deck and buy one card at normal cost. A normal card enters your hand immediately; a military card becomes usable next round.",
     "relicAbility": "oracle",
     "order": "special",
     "newRelic": true
   }
 };
+  const EXPERIMENT_RELIC_CARDS=Object.fromEntries(Object.entries(RELIC_CARDS).filter(([key])=>key!=='hourglassOfTwoSuns'));
+  const LEGACY_KEEPERS_TEXT='During Operations, buy one face-up market card for two fewer resources total. Choose which resource costs to reduce; no cost goes below zero. The card enters discard normally.';
   Object.assign(CARD_BY_TAG,Object.fromEntries([...Object.values(ADVANCED_CARDS),...Object.values(RETIRED_RELIC_CARDS),...Object.values(RELIC_CARDS)].filter(def=>def.tag).map(def=>[def.tag,def])));
   const ALL_CARDS = { ...BASIC_CARDS, ...ADVANCED_CARDS, ...MARKET_MILITARY, ...SUPPLY_CARDS, ...RETIRED_RELIC_CARDS, ...RELIC_CARDS };
 
@@ -717,7 +719,7 @@ function createGalacticReach(options = {}) {
     warSongOfHollowStars: ['hit', 'Recover a used tactic'],
     starfarersCompass: ['move', 'Jump an Archaeologist group to a relic'],
     horizonSail: ['move', 'Summon a friendly group'],
-    keepersArchive: ['trade', 'Buy with a discount during Operations'],
+    keepersArchive: ['trade', 'Buy with a discount during Buy'],
     prismaticReservoir: ['limit', 'Redistribute your storage limits'],
     hourglassOfTwoSuns: ['draw', 'Play two more Operations cards'],
     crownOfTheUsurper: ['hit', 'Take one enemy Fleet'],
@@ -875,7 +877,7 @@ function createGalacticReach(options = {}) {
 
   // Card data only, for the card gallery page: no galaxy, state, timers or storage.
   if (options.catalog === true) return {
-    rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS,
+    rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS:EXPERIMENT_RELIC_CARDS,
     MARKET_SIZE, MARKET_COPIES, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
     // Shared, state-free presentation for the gallery's costs and card descriptions.
     resourceDots, iconText, maxCardFace, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS, sortedHand
@@ -915,7 +917,7 @@ function createGalacticReach(options = {}) {
   function turnTimeMs(id,now=options.clockNow?.()??Date.now()) {
     const clock=state.turnClock;if(!clock)return 0;
     const since=network?clockReceivedAt:clock.startedAt;
-    return (clock.elapsedMs[id]||0)+(!replayMode&&clock.activeSeat===id?Math.max(0,now-since):0);
+    return (clock.elapsedMs[id]||0)+(!replayMode&&(clock.activeSeats??[clock.activeSeat]).includes(id)?Math.max(0,now-since):0);
   }
   function formatTurnTime(ms) {
     const seconds=Math.floor(Math.max(0,ms)/1000),minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
@@ -929,7 +931,7 @@ function createGalacticReach(options = {}) {
     $$('[data-turn-clock]').forEach(node=>{
       const id=Number(node.dataset.turnClock),time=formatTurnTime(turnTimeMs(id));
       node.textContent=time;node.setAttribute('datetime',`PT${Math.floor(turnTimeMs(id)/1000)}S`);node.setAttribute('aria-label',`${state.players[id].name}: ${time} total turn time`);
-      node.classList.toggle('running',!replayMode&&state.turnClock?.activeSeat===id);
+      node.classList.toggle('running',!replayMode&&(state.turnClock?.activeSeats??[state.turnClock?.activeSeat]).includes(id));
     });
   }
   function queueTurnAutomation() {
@@ -952,7 +954,7 @@ function createGalacticReach(options = {}) {
   let moonLayoutChoices = null;
   // A shared table's browser is a client of the server's table service: it renders
   // its seat's private view and sends that seat's choices. No rule runs here.
-  const network = !headless && !replayMode ? options.network || null : null;
+  let network = !headless && !replayMode ? options.network || null : null;
   // The seat this browser plays: always 0 for solo play and the headless engine.
   const ME = network ? network.seat : 0;
   // Whose command panels (resources, hand) are shown. Live play shows ME.
@@ -1111,7 +1113,7 @@ function createGalacticReach(options = {}) {
     const marketDecks = Object.fromEntries(MARKET_TIERS.map(tier => [tier.id, shuffled(Object.keys(MARKET_CARDS).filter(key => marketTier(key) === tier.id)
       .flatMap(key => Array.from({ length: MARKET_COPIES }, () => makeCard(key))), `market-deck:${tier.id}`)]));
     const target = Number(options.victoryTarget ?? newGameSettings.victoryTarget);
-    const relicDeck = shuffled(Object.keys(RELIC_CARDS).map(key=>makeCard(key)),'relic-deck');
+    const relicDeck = shuffled(Object.keys(headless&&options.parallelTurns?EXPERIMENT_RELIC_CARDS:RELIC_CARDS).map(key=>makeCard(key)),'relic-deck');
     const relicRow = [relicDeck.pop(),relicDeck.pop(),relicDeck.pop()];
     // Rules #setup: each faction draws its opening five before Round 1 Production.
     players.forEach(player => drawCards(player, 5));
@@ -1124,6 +1126,7 @@ function createGalacticReach(options = {}) {
       lastCombat: null, pendingCombat: null, pendingMove: null, pendingCombatReport: null, relicDeck, relicRow,
       tradeOffers: [], nextTradeOfferId: 1, pendingColonyBuild: null, pendingConstruct: null, pendingConsortium: null,
       visibilityRevision: 4, rulesRevision: RULES_REVISION, convertOnBuyPass: true, ...(CHANNEL ? {devRules: RULES_ID} : {}),
+      ...(headless&&options.parallelTurns ? {parallelTurns:{serial:0}} : {}),
       victoryTarget: VICTORY_TARGET_CHOICES.includes(target) ? target : DEFAULT_VICTORY_TARGET
     };
     if (!headless) {
@@ -1710,7 +1713,11 @@ function createGalacticReach(options = {}) {
   function finishConstruct(playerId, coord = null, kind = null) {
     if (coord !== null && !tutorialAllows(playerId, 'build', { coord, kind })) return false;
     if(state.pendingCombat || state.pendingConstruct?.playerId!==playerId || state.activePlayer!==playerId || state.phase!=='operations')return false;
-    if(coord!==null && (!canSecondConstruct(playerId,coord,kind)||!constructAt(playerId,coord,kind)))return false;
+    if(coord!==null) {
+      if(!canSecondConstruct(playerId,coord,kind))return false;
+      if(state.parallelTurns&&parallelWaitForOrder(playerId,{type:'second_build',coord,kind}))return true;
+      if(!constructAt(playerId,coord,kind))return false;
+    }
     const message=coord===null?`${state.players[playerId].name} finished ${pendingBuildName()} after one build.`:`${state.players[playerId].name} completed ${pendingBuildName()} with ${STRUCTURES[kind]?.name||SHIP_STATS[kind].name} at ${nameForCoord(coord)}.`;
     state.pendingConstruct=null;
     if(state.pendingCombat){state.pendingBuildOrder={playerId,message};render();saveGame();return true;}
@@ -1735,6 +1742,7 @@ function createGalacticReach(options = {}) {
       || state.phase!=='operations' || state.activePlayer!==playerId || state.winner!==null
       || !state.players[playerId].hand.some(c=>c.id===card?.id) || ALL_CARDS[card.key]?.order!=='construct')return false;
     const discount=ALL_CARDS[card.key].buildDiscount||null;
+    if(state.parallelTurns&&parallelWaitForOrder(playerId,{type:'build',card:card.id,key:card.key,coord,kind,discountResource:discount}))return true;
     if(!constructAt(playerId,coord,kind,discount))return false;
     applyBuildBonus(playerId,card);
     removeHandCard(state.players[playerId],card.id);
@@ -1793,6 +1801,7 @@ function createGalacticReach(options = {}) {
   function aiSecondConstruct(playerId) {
     const p=state.players[playerId],build=chooseAiBuild(playerId);
     if(build&&aiUseResources(p,null,constructionCost(playerId,build.coord,build.kind))&&finishConstruct(playerId,build.coord,build.kind))return;
+    if(state.parallelTurns?.waits[playerId])return;
     finishConstruct(playerId);
   }
 
@@ -1800,6 +1809,7 @@ function createGalacticReach(options = {}) {
     const pending=state.pendingColonyBuild;
     return !!pending && pending.playerId===playerId && state.activePlayer===playerId && state.phase==='operations'
       && state.winner===null && !!STRUCTURES[kind]
+      && (!state.parallelTurns||clusterHasColony(playerId,state.planets[pending.colony].cluster))
       && adjacentKeys(pending.colony).includes(coord) && canBuildStructureAt(playerId,coord)
       && constructAt(playerId,coord,kind,null,true,true);
   }
@@ -1807,7 +1817,9 @@ function createGalacticReach(options = {}) {
   function finishColonyBuild(playerId, coord = null, kind = null) {
     if (state.pendingColonyBuild?.playerId!==playerId || state.activePlayer!==playerId || state.phase!=='operations') return false;
     if (coord!==null) {
-      if (!canColonyBuild(playerId,coord,kind) || !constructAt(playerId,coord,kind,null,false,true)) return false;
+      if(!canColonyBuild(playerId,coord,kind))return false;
+      if(state.parallelTurns&&parallelWaitForOrder(playerId,{type:'colony_build',coord,kind}))return true;
+      if(!constructAt(playerId,coord,kind,null,false,true))return false;
       logEvent(`${state.players[playerId].name} paid for an additional ${STRUCTURES[kind].name} after colonizing.`);
     }
     state.pendingColonyBuild=null;
@@ -1833,10 +1845,11 @@ function createGalacticReach(options = {}) {
   function applyColonizeOrder(playerId, coord, card) {
     if (!tutorialAllows(playerId, 'colonize', { coord, card })) return false;
     if (state.pendingConstruct || !card || !state.players[playerId].hand.some(c=>c.id===card.id)) return false;
+    const founding=state.planets[coord]?.owner===null;
     if (!colonizePlanet(playerId,coord,{tag:ALL_CARDS[card.key].tag})) return false;
     removeHandCard(state.players[playerId],card.id,card.key==='colonize'?'trash':'inPlay');
     if (card.key==='colonize') logEvent(`${state.players[playerId].name} permanently trashed the used Colonize card.`);
-    if (!card.upgraded) { completeAction(playerId,`${state.players[playerId].name} completed a colonization operation.`); return true; }
+    if (!card.upgraded||state.parallelTurns&&!founding) { completeAction(playerId,`${state.players[playerId].name} completed a colonization operation.`); return true; }
     clearAction();
     state.pendingColonyBuild={playerId,colony:coord};
     state.turnStage='bonus-build'; state.actionMode='colony-build';
@@ -2018,13 +2031,14 @@ function createGalacticReach(options = {}) {
   }
 
   function clusterHasColony(playerId, clusterId) {
-    return colonyPlanets(playerId).some(([,planet]) => planet.cluster === clusterId);
+    const ownership=state.parallelTurns?.colonyOwners;
+    return ownership ? ownership[clusterId]===playerId || state.parallelTurns.foundedOwners?.[clusterId]===playerId : colonyPlanets(playerId).some(([,planet]) => planet.cluster === clusterId);
   }
 
   function canClaimStructureHex(playerId, coord) {
     const planet = state.planets[coord];
     if (!planet || planet.owner !== null || hasBuilding(planet) || !clusterHasColony(playerId,planet.cluster)) return false;
-    return adjacentKeys(coord).some(neighbor => state.planets[neighbor]?.cluster === planet.cluster && state.planets[neighbor]?.owner === playerId);
+    return adjacentKeys(coord).some(neighbor => state.planets[neighbor]?.cluster === planet.cluster && (state.planets[neighbor]?.owner === playerId||state.parallelTurns?.colonyOwners?.[planet.cluster]===playerId&&state.planets[neighbor]?.hasColony));
   }
 
   function canBuildStructureAt(playerId, coord, kind = null) {
@@ -2126,6 +2140,188 @@ function createGalacticReach(options = {}) {
     });
   }
 
+  // Each seat retains its own turn continuation. Commands temporarily expose that
+  // continuation to the existing card and combat rules while sharing one board.
+  const turnContextKeys = ['pendingCombat','pendingMove','pendingBuildOrder','pendingConstruct',
+    'pendingRelic','pendingColonyBuild','pendingConsortium','pendingCombatReport','operationsTurn'];
+  const turnProjectionKeys = ['phase','activePlayer','turnStage',...turnContextKeys];
+  const parallelOrder = () => state.players.map((_,i)=>(state.firstPlayer+i)%state.players.length);
+  const battleSeats = battle => [battle.attackerId,battle.defenderId];
+  let projectingParallelTurn = false;
+
+  function startParallelSet() {
+    const serial=++turnSerial;
+    const previous=state.parallelTurns;
+    const emptyLanes=previous.round===state.round?previous.emptyLanes:{};
+    state.parallelTurns={
+      serial, round:state.round, number:previous.round===state.round?(previous.number||1)+1:1, emptyLanes, foundedOwners:{}, choices:{}, contexts:{}, moves:[], buys:[], waits:{}, nextWait:0, rewards:[],
+      colonyOwners:Object.fromEntries(Object.values(state.planets).filter(p=>p.hasColony).map(p=>[p.cluster,p.owner]))
+    };
+    state.phase='choose';
+    state.activePlayer=null;
+    state.operationsTurn=null;
+    clearAction();
+  }
+
+  function chooseParallelTurn(seat, lane) {
+    const turns=state.parallelTurns;
+    turns.choices[seat]=lane;
+    if(state.players.some(p=>!p.passed&&!turns.choices[p.id]))return;
+    const order=parallelOrder();
+    turns.revealed=true;
+    turns.moves=order.filter(id=>turns.choices[id]==='move');
+    turns.buys=order.filter(id=>turns.choices[id]==='buy');
+    for(const id of order.filter(id=>turns.choices[id])) {
+      turns.contexts[id]={operationsTurn:{playerId:id,used:0,limit:null,serial:turns.serial}};
+    }
+    const groups=[['action','Action'],['move','Move'],['buy','Buy']].flatMap(([lane,label])=>{
+      const names=order.filter(id=>turns.choices[id]===lane).map(id=>state.players[id].name);
+      return names.length?[`${label} · ${names.join(', ')}`]:[];
+    });
+    logEvent(`Turn choices revealed. ${groups.join(' / ')}.`);
+    state.phase='operations';
+  }
+
+  function parallelBattleAt(seat) {
+    return Object.entries(state.parallelTurns.contexts).find(([,context])=>
+      context.pendingCombat&&battleSeats(context.pendingCombat).includes(seat));
+  }
+
+  function parallelActionPending(seat) {
+    const turns=state.parallelTurns;
+    return turns.choices[seat]==='action'&&!turns.contexts[seat]?.finished;
+  }
+
+  function parallelSeatStatus(seat) {
+    const turns=state.parallelTurns;
+    if(!turns||state.winner!==null)return null;
+    if(!turns.revealed)return !state.players[seat].passed&&!turns.choices[seat]?'choose':null;
+    const battle=parallelBattleAt(seat);
+    if(battle)return 'combat';
+    if(turns.repick?.seat===seat)return 'relic';
+    const wait=turns.waits[seat];
+    if(wait&&(wait.owner!==undefined&&parallelActionPending(wait.owner)
+      ||wait.combat?.some(id=>parallelBattleAt(id))))return null;
+    if(parallelActionPending(seat))return 'action';
+    if(turns.moves.find(id=>!turns.contexts[id].finished
+      &&(turns.waits[id]?.owner===undefined||!parallelActionPending(turns.waits[id].owner)))===seat
+      &&!turns.moves.some(id=>turns.contexts[id].pendingCombat))return 'move';
+    if(turns.buys.find(id=>!turns.contexts[id].finished)===seat)return 'buy';
+    return null;
+  }
+
+  function withParallelSeat(seat, callback, mode=parallelSeatStatus(seat)) {
+    if(projectingParallelTurn||!state.parallelTurns||state.winner!==null)return callback();
+    if(!state.parallelTurns.revealed&&mode!=='action')return callback();
+    const turns=state.parallelTurns;
+    const battle=mode==='combat'?parallelBattleAt(seat):null;
+    const owner=battle?Number(battle[0]):seat;
+    const context=turns.contexts[owner]||{};
+    const previous=Object.fromEntries(turnProjectionKeys.map(key=>[key,state[key]]));
+    const temporaryKeys=['actionMode','actionCardId','actionOptions','moveSource','reachable'];
+    const selection=Object.fromEntries(temporaryKeys.map(key=>[key,state[key]]));
+    Object.assign(state,Object.fromEntries(turnContextKeys.map(key=>[key,context[key]??null])),{
+      phase:turns.choices[owner]==='buy'?'buy':'operations',activePlayer:mode&&mode!=='free'?owner:null,
+      turnStage:context.pendingConstruct?'construct-again':context.pendingColonyBuild?'bonus-build':'prep'
+    });
+    projectingParallelTurn=true;
+    try{return callback();}
+    finally {
+      for(const key of turnContextKeys)context[key]=state[key]??null;
+      Object.assign(state,previous,selection);
+      projectingParallelTurn=false;
+    }
+  }
+
+  function openParallelBuy(seat) {
+    const context=state.parallelTurns.contexts[seat], player=state.players[seat];
+    if(context.started)return;
+    context.started=true;
+    if(state.convertOnBuyPass)for(const card of [...player.hand])convertCard(seat,card.id);
+    player.passed=true;
+    player.buyStartDiscardIds=player.discard.map(card=>card.id);
+    player.buyStartInPlayIds=player.inPlay.map(card=>card.id);
+    player.buyStartHandIds=player.hand.map(card=>card.id);
+    if(state.players.every(p=>p.passed))expireTrades();
+  }
+
+  function finishParallelSeat(seat) {
+    const turns=state.parallelTurns;
+    turns.contexts[seat].finished=true;
+    if(turns.choices[seat]!=='buy') {
+      if(operationsUsed(seat))delete turns.emptyLanes[seat];
+      else turns.emptyLanes[seat]=[...new Set([...(turns.emptyLanes[seat]||[]),turns.choices[seat]])];
+    }
+    delete turns.waits[seat];
+  }
+
+  function parallelWaitForOrder(seat, action) {
+    const turns=state.parallelTurns, lane=turns.choices[seat];
+    const moving=lane==='move'&&(action.type==='move'||action.type==='relic');
+    const building=['build','second_build','colony_build'].includes(action.type);
+    if(!moving&&!building)return false;
+    const destination=action.destination??action.coord;
+    const queue=reason=>{turns.waits[seat]={...reason,action:clone(action),at:turns.nextWait++};};
+    const cluster=state.clusters[state.planets[destination]?.cluster];
+    const owner=cluster?.kind==='world'&&state.planets[cluster.center].hasColony?state.planets[cluster.center].owner:null;
+    // Gravity Scepter moves another faction's ships. The waiting rule follows the
+    // faction that played the Move turn, including when its ships stay put.
+    if(moving&&owner!==null&&owner!==seat&&parallelActionPending(owner)) {
+      queue({owner});
+      turns.moves=turns.moves.filter(id=>id!==seat).concat(seat);
+      return true;
+    }
+    const mover=action.ability==='gravity'?action.owner:seat;
+    const defender=moving?findDefender(destination,mover)
+      :building&&(action.kind==='starbase'||SHIP_STATS[action.kind])
+        ?findDefender(destination,seat):null;
+    if(defender!==null&&[mover,defender].some(id=>parallelBattleAt(id))) {
+      queue({combat:[mover,defender]});
+      return true;
+    }
+    delete turns.waits[seat];
+    return false;
+  }
+
+  function nextParallelOrder() {
+    const turns=state.parallelTurns;
+    const queued=Object.entries(turns.waits).sort(([,a],[,b])=>a.at-b.at)
+      .find(([id,wait])=>wait.action&&['move','action'].includes(parallelSeatStatus(Number(id))));
+    if(!queued)return null;
+    const [id,wait]=queued;
+    delete turns.waits[id];
+    return {seat:Number(id),action:wait.action};
+  }
+
+  function settleParallelRewards() {
+    const turns=state.parallelTurns;
+    if(parallelOrder().some(parallelActionPending))return;
+    turns.rewards.sort((a,b)=>parallelOrder().indexOf(a.seat)-parallelOrder().indexOf(b.seat)||a.number-b.number);
+    while(turns.rewards.length) {
+      const reward=turns.rewards[0];
+      if(!state.relicRow.length)while(state.relicRow.length<3&&state.relicDeck.length)state.relicRow.push(state.relicDeck.pop());
+      const index=state.relicRow.findIndex(card=>card.id===reward.pick);
+      if(index<0){turns.repick={seat:reward.seat};return;}
+      const [card]=state.relicRow.splice(index,1);
+      gainCard(state.players[reward.seat],card);
+      turns.rewards.shift();
+      logEvent(`${state.players[reward.seat].name} received ${ALL_CARDS[card.key].name} for excavating.`);
+    }
+    delete turns.repick;
+    while(state.relicRow.length<3&&state.relicDeck.length)state.relicRow.push(state.relicDeck.pop());
+  }
+
+  function advanceParallelTurns() {
+    const turns=state.parallelTurns;
+    if(!turns?.revealed)return;
+    settleParallelRewards();
+    const next=turns.buys.find(id=>!turns.contexts[id].finished);
+    if(next!==undefined&&parallelSeatStatus(next)==='buy')withParallelSeat(next,()=>openParallelBuy(next));
+    if(turns.rewards.length||Object.values(turns.contexts).some(context=>!context.finished||context.pendingCombat))return;
+    if(state.players.every(player=>player.passed))cleanupRound();
+    else startParallelSet();
+  }
+
   function beginRound() {
     clearTimeout(aiTimer);
     resetRoundFlags();
@@ -2135,7 +2331,8 @@ function createGalacticReach(options = {}) {
     produceAll();
     state.phase = 'operations';
     state.activePlayer = state.firstPlayer;
-    startOperationsTurn();
+    if(state.parallelTurns)startParallelSet();
+    else startOperationsTurn();
   }
 
   function startOperationsTurn() {
@@ -2173,10 +2370,15 @@ function createGalacticReach(options = {}) {
   }
   function operationAllowed(playerId, movement=false, position=state) {
     const used=operationsUsed(playerId,position),limit=position.operationsTurn?.playerId===playerId?position.operationsTurn.limit:null;
+    if(position.parallelTurns?.revealed) {
+      const lane=position.parallelTurns.choices[playerId];
+      if(lane==='move')return movement&&used===0;
+      if(lane==='action'&&movement)return false;
+    }
     return (limit===null||used<limit)&&(!movement||used===0);
   }
   function canEndOperationsTurn(playerId) {
-    return state.phase==='operations'&&state.activePlayer===playerId&&state.winner===null&&operationsUsed(playerId)>0
+    return state.phase==='operations'&&state.activePlayer===playerId&&state.winner===null&&(state.parallelTurns||operationsUsed(playerId)>0)
       &&!state.pendingCombat&&!state.pendingMove&&!state.pendingCombatReport&&!state.pendingRelic&&!state.pendingConstruct&&!state.pendingColonyBuild&&!state.pendingConsortium;
   }
   function endOperationsTurn(playerId) {
@@ -2213,6 +2415,7 @@ function createGalacticReach(options = {}) {
   // Mirrors the Buy section of the adapter's legal actions.
   function humanBuyHasChoice(playerId=ME) {
     const player = state.players[playerId];
+    if (relicOperations(playerId).length) return true;
     if (marketOffers().some(card => canAfford(player, purchaseCost(player, card.key)))) return true;
     if ([...player.hand,...player.discard,...player.inPlay].some(card=>card.starter&&starterLevel(card)<3&&RESOURCES.some(r=>player.resources[r]>=upgradePrice(card)))) return true;
     if(player.hand.some(canConvertCard)&&canManageResources(playerId))return true;
@@ -2274,6 +2477,7 @@ function createGalacticReach(options = {}) {
   }
 
   function nextOperationsPlayer() {
+    if(state.parallelTurns){finishParallelSeat(state.activePlayer);return;}
     const chain=state.chainedActions;
     if(chain?.playerId===state.activePlayer&&chain.remaining>1){chain.remaining--;startOperationsTurn();return;}
     state.chainedActions=null;
@@ -2286,6 +2490,7 @@ function createGalacticReach(options = {}) {
     if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== playerId || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium) return false;
     const player = state.players[playerId];
     if (!player || player.passed) return false;
+    if(state.parallelTurns){finishParallelSeat(playerId);return true;}
     if (state.convertOnBuyPass) {
       for (const card of [...player.hand]) convertCard(playerId, card.id);
     }
@@ -2392,6 +2597,8 @@ function createGalacticReach(options = {}) {
   function playOrder(cardId, mode = null) {
     if (!tutorialAllows(ME, 'order', { card: state.players[ME].hand.find(card => card.id === cardId), kind: mode })) return;
     const player = state.players[ME];
+    const buyCard = player.hand.find(card=>card.id===cardId);
+    if (buyCard && canPlayKeepers(ME,buyCard)) { openRelicChoice(cardId); return; }
     if (state.phase === 'buy' && canPlayExchange(ME,cardId)) {
       const exchange=player.hand.find(card=>card.id===cardId);
       resolveHumanSpecial(exchange,ALL_CARDS[exchange.key],ME);return;
@@ -2477,14 +2684,21 @@ function createGalacticReach(options = {}) {
     const stable=x=>x&&typeof x==='object'?(Array.isArray(x)?x.map(stable):Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])]))):x;
     return JSON.stringify(stable(a))===JSON.stringify(stable(b));
   }
+  function canPlayKeepers(seat, card) {
+    return !!state.parallelTurns&&card.key==='keepersArchive' && state.phase==='buy' && state.activePlayer===seat
+      && state.winner===null && !state.pendingCombat && overflowPlayer()<0;
+  }
+
   function relicOperations(seat, cardId=null, allowFutureMovement=false) {
     const p=state.players[seat];
-    if(!p||p.passed||state.winner!==null||state.phase!=='operations'||state.activePlayer!==seat||state.pendingCombat||state.pendingRelic||state.pendingConstruct||state.pendingColonyBuild||state.pendingConsortium||overflowPlayer()>=0)return [];
+    if(!p||state.winner!==null||state.activePlayer!==seat||state.pendingCombat||state.pendingRelic||state.pendingConstruct||state.pendingColonyBuild||state.pendingConsortium||overflowPlayer()>=0)return [];
+    if(state.phase!=='buy'&&(state.phase!=='operations'||p.passed))return [];
     const actions=[], coords=Object.keys(state.planets);
     for(const card of p.hand) {
       if(cardId&&card.id!==cardId)continue;
       const def=ALL_CARDS[card.key],ability=def?.relicAbility;
       if(!ability||def.battleRelic)continue;
+      if(state.phase==='buy' ? !canPlayKeepers(seat,card) : state.parallelTurns&&['keepers','hourglass'].includes(ability))continue;
       if(!allowFutureMovement&&!operationAllowed(seat,movementOperation(def)))continue;
       const add=choice=>actions.push({type:'relic',card:card.id,ability,...choice});
       if(ability==='echoes') {
@@ -2501,7 +2715,7 @@ function createGalacticReach(options = {}) {
         const distinct=[...offers].filter(c=>MARKET_CARDS[c.key]).sort((a,b)=>a.key.localeCompare(b.key)||a.id.localeCompare(b.id)).filter((c,i,a)=>!i||a[i-1].key!==c.key);
         for(const offer of distinct) {
           const cost=purchaseCost(p,offer.key);
-          const discounts=ability==='keepers'?storageAllocations(Math.min(2,RESOURCES.reduce((n,r)=>n+(cost[r]||0),0))):[Object.fromEntries(RESOURCES.map(r=>[r,0]))];
+          const discounts=ability==='keepers'?storageAllocations(Math.min(state.parallelTurns?3:2,RESOURCES.reduce((n,r)=>n+(cost[r]||0),0))):[Object.fromEntries(RESOURCES.map(r=>[r,0]))];
           for(const discount of discounts)if(RESOURCES.every(r=>discount[r]<=(cost[r]||0))&&canAfford(p,Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)-discount[r]]))))add({purchase:offer.id,key:offer.key,discount});
         }
       } else if(ability==='worldseed') {
@@ -2523,7 +2737,9 @@ function createGalacticReach(options = {}) {
           const [q,r]=parseCoord(source),destinations=[];
           for(let dq=-3;dq<=3;dq++)for(let dr=-3;dr<=3;dr++) {
             const at=coordKey(q+dq,r+dr);
-            if(at!==source&&boardHas(at)&&hexDistance(source,at)<=3&&!hasBuilding(state.planets[at])&&!Object.entries(state.fleets[at]||{}).some(([owner,fleet])=>+owner!==seat&&fleetCount(fleet)))destinations.push(at);
+            const planet=state.planets[at];
+            const ownShipyard=planet?.upgrade==='starbase'&&planet.owner===seat;
+            if(at!==source&&boardHas(at)&&hexDistance(source,at)<=3&&(!hasBuilding(planet)||ownShipyard)&&!Object.entries(state.fleets[at]||{}).some(([owner,fleet])=>+owner!==seat&&fleetCount(fleet)))destinations.push(at);
           }
           for(const destination of destinations)
             for(const units of relicGroups(fleet,true))if(canJoinFleet(destination,+owner,units,source))add({owner:+owner,source,destination,units});
@@ -2552,7 +2768,7 @@ function createGalacticReach(options = {}) {
     const cost=purchaseCost(p,card.key);
     payCost(p,Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)-action.discount[r]])));
     if(action.ability==='keepers')fillMarket();
-    if(def.military)p.military.push(card);else if(action.ability==='oracle')p.hand.push(card);else gainCard(p,card);
+    if(def.military)gainMilitaryCard(p,card);else if(action.ability==='oracle')p.hand.push(card);else gainCard(p,card);
     p.cardsPurchased=(p.cardsPurchased||0)+1;p.bought++;
     p.buyDiscountEach=0;if(p.buyHubDiscounts>0)p.buyHubDiscounts--;
     if(def.gainPrestige)awardCardPrestige(seat,card.key,def.gainPrestige);
@@ -2572,14 +2788,19 @@ function createGalacticReach(options = {}) {
       completeAction(seat,`${p.name} redistributed its capacity with Prismatic Reservoir.`);render();return true;
     }
     const card=p.hand.find(c=>c.id===action.card),def=ALL_CARDS[card.key];
+    if(state.parallelTurns&&parallelWaitForOrder(seat,action))return true;
     if(action.ability==='reservoir'){state.pendingRelic={playerId:seat,card:card.id,limits:clone(resourceLimits(seat))};clearAction();render();saveGame();return true;}
     removeHandCard(p,card.id);
     if(action.ability==='echoes')for(const id of action.cards){const at=p.inPlay.findIndex(c=>c.id===id);p.hand.push(...p.inPlay.splice(at,1));}
     else if(action.ability==='hourglass'){p.hourglassRound=state.round;state.chainedActions={playerId:seat,remaining:3};}
-    else if(action.ability==='keepers'||action.ability==='oracle')acquireRelicPurchase(seat,action);
+    else if(action.ability==='keepers'||action.ability==='oracle') {
+      acquireRelicPurchase(seat,action);
+      if(action.ability==='keepers'&&state.parallelTurns){render();saveGame();return true;}
+    }
     else if(action.ability==='worldseed') {
       payCost(p,{biomass:COLONY_LIFE_COST});
       Object.assign(state.planets[action.destination],{owner:seat,originalFounder:seat,hasColony:true,conquest:false});
+      if(state.parallelTurns)state.parallelTurns.foundedOwners[state.planets[action.destination].cluster]=seat;
       revealClusterAt(action.destination,seat);
     } else if(action.ability==='gravity') {
       state.pendingMove={playerId:seat,source:action.source,destination:action.destination,cardId:card.id,message:`${p.name} used ${def.name} to summon enemy ships.`};
@@ -2778,9 +2999,12 @@ function createGalacticReach(options = {}) {
     if($('#sector-popover')?.matches?.(':popover-open'))$('#sector-popover').hidePopover();
   }
   function relicCardMode(cardId) {
-    if(replayMode||state.phase!=='operations'||state.activePlayer!==ME||!canManageResources(ME))return null;
-    const card=state.players[ME].hand.find(c=>c.id===cardId),ability=card&&ALL_CARDS[card.key].relicAbility;
-    return ['oracle','keepers','echoes'].includes(ability)?ability:null;
+    if(replayMode||state.activePlayer!==ME||!canManageResources(ME))return null;
+    const card=state.players[ME].hand.find(c=>c.id===cardId);
+    if(!card)return null;
+    if(canPlayKeepers(ME,card))return 'keepers';
+    const ability=ALL_CARDS[card.key].relicAbility;
+    return state.phase==='operations'&&(['oracle','echoes'].includes(ability)||!state.parallelTurns&&ability==='keepers')?ability:null;
   }
   function keeperMarketActive() {
     return relicCardMode(relicChoiceCard)==='keepers' && !document.body?.classList?.contains('background-stars');
@@ -2842,7 +3066,7 @@ function createGalacticReach(options = {}) {
     const oldPositions=new Map([...dialog.querySelectorAll('.card-choice-row')].map(row=>[row.dataset.row,row.scrollLeft]));
     dialog.dataset.card=relicChoiceCard;dialog.dataset.mode=mode;
     $('#relic-card-title').textContent=ALL_CARDS[card.key].name;
-    $('#relic-card-help').textContent=mode==='oracle'?'Browse designs with a copy left in a market deck. Buy one at normal cost; normal cards enter your hand.':mode==='keepers'?'Choose a face-up market card, then choose how to reduce its price by two.':'Select up to two other cards In play to return to your hand.';
+    $('#relic-card-help').textContent=mode==='oracle'?'Browse designs with a copy left in a market deck. Buy one at normal cost; normal cards enter your hand.':mode==='keepers'?`Choose a face-up market card, then choose how to reduce its price by ${state.parallelTurns?'three':'two'}.`:'Select up to two other cards In play to return to your hand.';
     const offers=mode==='oracle'?(network?state.oracleMarketKeys||[]:[...new Set(Object.values(state.marketDecks).flat().map(c=>c.key))].sort()).filter(key=>MARKET_CARDS[key]).map(key=>({key})):mode==='keepers'?[...new Map(state.market.map(c=>[c.key,c])).values()]:player.inPlay.filter(c=>c.id!==relicChoiceCard);
     const tiers=mode==='echoes'?[{id:'in-play',name:'In play'}]:MARKET_TIERS;
     $('#relic-card-options').innerHTML=tiers.map(tier=>{
@@ -3559,6 +3783,10 @@ function createGalacticReach(options = {}) {
     const b=state.pendingCombat;if(!b)return;
     const {attackerId,defenderId,coord,outcome,prestigeWinner}=b;
     state.lastCombat={attackerId,defenderId,coord,summary:b.summary,volleys:b.volleys,outcome,prestigeWinner,system:'secret-fixed-hand'};
+    if(state.parallelTurns) {
+      state.parallelLastCombat??={};
+      for(const seat of [attackerId,defenderId])state.parallelLastCombat[seat]=state.lastCombat;
+    }
     state.pendingCombat=null;
     if (!headless && (attackerId===ME || defenderId===ME)) state.pendingCombatReport=state.lastCombat;
     logEvent(`${state.players[attackerId].name} attacked ${state.players[defenderId].name} at ${nameForCoord(coord)}. ${outcome}`);
@@ -3687,10 +3915,20 @@ function createGalacticReach(options = {}) {
     },600);
   }
 
-  // Rules #combat: the four basic tactics plus every card in the faction's military deck.
+  function gainMilitaryCard(player, card) {
+    player.military.push(state.parallelTurns?{...card,availableRound:state.round+1}:card);
+  }
+
+  function militaryCardAvailable(card) {
+    return card.availableRound===undefined||card.availableRound<=state.round;
+  }
+
+  // Rules #military-deck: purchases become eligible at the start of the next round.
   function tacticHand(playerId) {
     const hand = { ...BASIC_TACTIC_HAND };
-    for (const card of state.players[playerId].military || []) hand[card.key] = (hand[card.key] || 0) + 1;
+    for (const card of state.players[playerId].military || []) {
+      if (militaryCardAvailable(card)) hand[card.key] = (hand[card.key] || 0) + 1;
+    }
     return hand;
   }
 
@@ -3717,6 +3955,10 @@ function createGalacticReach(options = {}) {
     if (!tutorialAllows(playerId, 'move', { source, coord: destination, card, units: moving })) return false;
     const route=movementRoutes(source,playerId,movementRange(moving,card),avoidsHostile(options.tag)).get(destination);
     if(!route)return false;
+    if(state.parallelTurns&&parallelWaitForOrder(playerId,{
+      type:'move',card:card.id,key:card.key,source,destination,units:moving,
+      moveGroup:moving.explorer?'explorer':'ships'
+    }))return true;
     state.pendingMove={playerId,source,destination,cardId:card.id,movementCost:route.cost,portalCrossings:route.portals,message:source===destination?`${state.players[playerId].name} spent Move to stay at ${nameForCoord(source)}${hostileAt(source,playerId)?' and fight again':''}.`:`${state.players[playerId].name} moved ${formatFleet(moving)} from ${nameForCoord(source)} to ${nameForCoord(destination)}${route.portals?' via the corner portal (2 movement to cross)':''}.`};
     removeHandCard(state.players[playerId],card.id);
     drawStarterBonus(playerId,card);
@@ -3780,6 +4022,7 @@ function createGalacticReach(options = {}) {
       if (options.tag === 'alienGenesis') addResources(player,{matter:2});
       planet.hasColony = true;
       planet.conquest = false;
+      if(state.parallelTurns)state.parallelTurns.foundedOwners[planet.cluster]=playerId;
       logEvent(`${player.name} colonized ${planet.name}.`);
     }
     return true;
@@ -3878,6 +4121,9 @@ function createGalacticReach(options = {}) {
       || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer()>=0
       || !planet || planet.special!=='relic' || planet.relicClaimed || !relicKnown(state.clusters[planet.cluster],playerId) || !getFleet(coord,playerId)?.explorer
       || !canAfford(player,EXCAVATION_COST)) return false;
+    const turns=state.parallelTurns;
+    const reserved=turns?.rewards?.length??turns?.unawardedRelics??0;
+    if(state.pendingCombat||turns&&reserved>=state.relicRow.length+state.relicDeck.length)return false;
     if (dryRun) return true;
     payCost(player,EXCAVATION_COST);
     const fleet=getFleet(coord,playerId);
@@ -3886,13 +4132,19 @@ function createGalacticReach(options = {}) {
       delete state.fleets[coord][playerId];
       if (!Object.keys(state.fleets[coord]).length) delete state.fleets[coord];
     }
-    const [relic]=state.relicRow.splice(index,1);
-    gainCard(player,relic);
-    if (state.relicDeck.length) state.relicRow.splice(index,0,state.relicDeck.pop());
+    const relic=state.relicRow[index];
+    if(state.parallelTurns) {
+      const rewards=state.parallelTurns.rewards;
+      rewards.push({seat:playerId,pick:relicId,number:rewards.length});
+    } else {
+      state.relicRow.splice(index,1);
+      gainCard(player,relic);
+      if (state.relicDeck.length) state.relicRow.splice(index,0,state.relicDeck.pop());
+    }
     planet.special=null; planet.relicClaimed=true;
     player.relicsExcavated+=1;
     removeHandCard(player,cardId,'trash');
-    completeAction(playerId,`${player.name} excavated a relic at ${planet.name}, chose ${ALL_CARDS[relic.key].name} for discard, and gained 2 Prestige. One Archaeologist was consumed and Excavate was trashed.`);
+    completeAction(playerId,`${player.name} excavated a relic at ${planet.name}, ${state.parallelTurns?'submitted a relic pick':`chose ${ALL_CARDS[relic.key].name} for discard`}, and gained 2 Prestige. One Archaeologist was consumed and Excavate was trashed.`);
     return true;
   }
 
@@ -4791,6 +5043,42 @@ function createGalacticReach(options = {}) {
     return passOperations(id);
   }
 
+  function parallelBotLane(seat) {
+    return withParallelSeat(seat,()=>{
+      const player=state.players[seat];
+      const construct=aiConstructCard(player);
+      const build=construct&&chooseAiBuild(seat);
+      const usefulAction=player.hand.some(card=>{
+        const def=ALL_CARDS[card.key];
+        return def.effect?.draw||def.effect?.allocate||def.effect?.limits||def.effect?.prestige
+          ||def.order==='colonize'&&findColonizeTarget(seat)
+          ||def.order==='probe'&&Object.keys(state.fleets).some(coord=>probeRelic(seat,coord,card.id,true));
+      });
+      const skipped=state.parallelTurns.emptyLanes[seat]||[];
+      if(!skipped.includes('action')&&(usefulAction||build?.funding))return 'action';
+      if(!skipped.includes('move')&&(bestAiMove(seat)||player.hand.some(card=>movementOperation(ALL_CARDS[card.key])&&ALL_CARDS[card.key].relicAbility)))return 'move';
+      return 'buy';
+    },'action');
+  }
+
+  function bestAiMove(id) {
+    const plans=new Map(),routes=new Map();
+    return state.players[id].hand.filter(card=>ALL_CARDS[card.key].order==='move').map(card=>{
+      const key=JSON.stringify([card.key,Boolean(card.upgraded),card.tag||null]);
+      if(!plans.has(key))plans.set(key,chooseAiMove(id,card,routes));
+      return {card,move:plans.get(key)};
+    }).filter(result=>result.move).sort((a,b)=>b.move.score-a.move.score)[0];
+  }
+
+  function runParallelAiMove(id) {
+    if(runAiRelic(id))return;
+    const best=bestAiMove(id);
+    if(!best){finishParallelSeat(id);return;}
+    if(!performMoveOrder(id,best.move.source,best.move.destination,best.card,{
+      tag:ALL_CARDS[best.card.key].tag,moveGroup:best.move.moveGroup,units:best.move.units
+    }))finishParallelSeat(id);
+  }
+
   function runAiOperation() {
     if (!headless || options.browserPolicy !== true) {
       if (state.pendingCombat || state.phase !== 'operations' || state.activePlayer === ME || state.winner !== null) return;
@@ -4819,7 +5107,7 @@ function createGalacticReach(options = {}) {
       const site=Object.entries(state.planets).find(([coord,planet])=>planet.special==='relic'&&state.fleets[coord]?.[id]?.explorer&&relicKnown(state.clusters[planet.cluster],id));
       if (site&&state.relicRow.length&&aiUseResources(p,excavation.id,EXCAVATION_COST)) {
         const affinity=p.strategy==='military'?'Military':p.strategy==='expansion'?'Exploration':'Settlement';
-        const value=c=>aiCardUtility(id,c.key)+(RELIC_CARDS[c.key].affinity===affinity?3:0);
+        const value=c=>aiCardUtility(id,c.key)+(ALL_CARDS[c.key].affinity===affinity?3:0);
         const reward=[...state.relicRow].sort((a,b)=>value(b)-value(a)||a.id.localeCompare(b.id))[0];
         if (excavate(id,site[0],excavation.id,reward.id)) return;
       }
@@ -4831,17 +5119,12 @@ function createGalacticReach(options = {}) {
     }
     if(runAiRelic(id))return;
     aiRespondToTrades(id);
-    // These caches end before any card, payment or order changes the position.
-    const moveCards=p.hand.filter(c=>ALL_CARDS[c.key].order==='move'),movePlans=new Map(),routeCache=new Map();
-    const moves=moveCards.map(card=>{
-      const key=JSON.stringify([card.key,Boolean(card.upgraded),card.tag||null]);
-      if(!movePlans.has(key))movePlans.set(key,chooseAiMove(id,card,routeCache));
-      return {card,move:movePlans.get(key)};
-    }).filter(x=>x.move).sort((a,b)=>b.move.score-a.move.score),best=moves[0];
+    const best=operationAllowed(id,true)?bestAiMove(id):null;
     const construct=aiConstructCard(p),build=construct&&chooseAiBuild(id);
     const moveNow=()=>best&&performMoveOrder(id,best.move.source,best.move.destination,best.card,{tag:ALL_CARDS[best.card.key].tag,moveGroup:best.move.moveGroup,units:best.move.units});
     if (best&&(!build?.funding||best.move.score>=build.score)&&moveNow()) return;
     if (build&&aiUseResources(p,construct.id,constructionCost(id,build.coord,build.kind,build.discount))&&performConstructOrder(id,build.coord,build.kind,construct)) {if(state.pendingConstruct)aiSecondConstruct(id);return;}
+    if(state.parallelTurns?.waits[id])return;
     if (best&&p.hand.some(c=>c.id===best.card.id)&&moveNow()) return;
     const special=p.hand.find(c=>!ALL_CARDS[c.key].relicAbility&&!ALL_CARDS[c.key].effect?.bankRate && ALL_CARDS[c.key].order==='special' && (RELIC_CARDS[c.key]||ALL_CARDS[c.key].effect));
     if (special) {
@@ -4891,6 +5174,7 @@ function createGalacticReach(options = {}) {
   function nextBuyPlayer() {
     if (state.phase !== 'buy' || overflowPlayer() >= 0) return;
     state.players[state.activePlayer].bankExchangeResources=[];
+    if(state.parallelTurns){finishParallelSeat(state.activePlayer);return;}
     state.phase = 'operations';
     nextOperationsPlayer();
   }
@@ -4910,7 +5194,7 @@ function createGalacticReach(options = {}) {
     if (visible>=0) { if (refill.length) state.market.splice(visible,1,refill.pop()); else state.market.splice(visible,1); }
     else { const at=refill.findIndex(c=>c.id===card.id); if(at<0)throw Error('Catalog stock changed');refill.splice(at,1); }
     // Rules #buy: a military card joins your military deck; any other card enters discard.
-    if (definition.military) player.military.push(card);
+    if (definition.military) gainMilitaryCard(player,card);
     else gainCard(player,card);
     player.bought += 1;
     player.cardsPurchased = (player.cardsPurchased || 0) + 1;
@@ -4983,6 +5267,10 @@ function createGalacticReach(options = {}) {
     if (TUTORIAL) { nextBuyPlayer(); return; }
     const id=state.activePlayer,p=state.players[id];
     while (aiTryExchange(id)) {}
+    for(const card of p.hand.filter(card=>canPlayKeepers(id,card))) {
+      const purchase=relicOperations(id,card.id).sort((a,b)=>aiBuyValue(id,b.key)-aiBuyValue(id,a.key))[0];
+      if(purchase)applyRelicAction(id,purchase);
+    }
     const reserve=aiReserves(id);
     for (const card of p.hand.filter(c=>ALL_CARDS[c.key].buyEffect)) {applyBuyEffect(p,ALL_CARDS[card.key]);removeHandCard(p,card.id);logEvent(`${p.name} activated ${ALL_CARDS[card.key].name} during Buy.`);}
     const surplus=()=>[...RESOURCES].sort((a,b)=>(p.resources[b]-reserve[b])-(p.resources[a]-reserve[a]));
@@ -5836,7 +6124,9 @@ function createGalacticReach(options = {}) {
     }).join('');
     // Each lane starts with its faction's name (the first word; the full name on hover and in the
     // standings table's row header for screen readers).
-    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${turnClockMarkup(id)}</button>`).join('');
+    const progress=state.parallelTurns;
+    const laneLabels={action:'ACT',move:'MOVE',buy:'BUY'};
+    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${progress?.done?.[id]?' turn-done':''}${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${progress?.revealed&&laneLabels[progress.choices[id]]?`<span class="turn-lane">${laneLabels[progress.choices[id]]}</span>`:''}${turnClockMarkup(id)}</button>`).join('');
     // In Willem’s UI the source counts follow the race lanes in the same panel.
     const goal = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span>`, line = `<div class="prestige-line">${ticks}${lanes}</div>`, sources = standingsTable(tag);
     $('#prestige-track').innerHTML = SCORE_ONE_CARD.includes(scoreboardLayout) && !maxUI
@@ -6289,27 +6579,31 @@ function createGalacticReach(options = {}) {
   }
 
   function maxCardMarkup(card, location) {
-    const definition=ALL_CARDS[card.key];
+    const definition=card.key==='keepersArchive'&&!state.parallelTurns
+      ?{...ALL_CARDS[card.key],text:LEGACY_KEEPERS_TEXT}:ALL_CARDS[card.key];
     const isHumanOps=!replayMode&&state.phase==='operations'&&state.activePlayer===ME;
     const canResource=location==='hand'&&canConvertCards()&&canConvertCard(card);
     const canStoreCard=overflowPlayer()<0;
     const buyExchange=location==='hand'&&state.phase==='buy'&&canPlayExchange(ME,card.id);
-    const canOrder=location==='hand'&&(isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&(buyExchange||operationAllowed(ME,movementOperation(definition)));
+    const buyKeepers=!replayMode&&canPlayKeepers(ME,card);
+    const canOrder=location==='hand'&&(buyKeepers||((isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&(!state.parallelTurns||definition.relicAbility!=='keepers')&&(buyExchange||operationAllowed(ME,movementOperation(definition)))));
     const isSelectedOrder=canOrder&&state.actionCardId===card.id&&Boolean(state.actionMode);
     const canBuyEffect=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&definition.buyEffect;
     const canTrash=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&card.id&&trashEligible(state.players[ME],card,'hand');
-    return `<article class="game-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${location==='hand'&&definition.order?` data-order="${definition.order}"`:''}><span class="card-type">${definition.code?definition.code+' · ':''}${definition.kind}${definition.affinity?' · '+definition.affinity:''}${card.starter?' · STARTER':''}</span><span class="card-name">${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}</span>${cardHeadline(card)?`<span class="card-headline"><span aria-hidden="true">${iconText(cardHeadline(card))}</span><span class="sr-only">${cardHeadline(card)}</span></span>`:''}${cardIllustration(definition)}${definition.lore?`<span class="card-lore">${esc(definition.lore)}</span>`:''}<span class="card-effect">${resourceText(definition.text)}${card.upgraded?` ${starterLevel(card)===3?'III':'II'}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:''}</span><div class="card-footer"><span>${canConvertCard(card)?`<small>Convert</small>${resourceDots(conversionGain(card))}`:card.starter&&card.upgraded&&location==='hand'?`<span class="level-badge" title="Level ${starterLevel(card)===3?'III':'II'} starter: upgraded starters do not convert">${starterLevel(card)===3?'III':'II'}</span>`:''}</span></div>${location==='hand'?`<div class="card-buttons">${canResource?`<button class="button" data-resource-card="${card.id}" ${canStoreCard?'aria-label="Convert to resources"':`disabled title="Choose excess resources first"`}>${canStoreCard?'Convert<span class="label-detail"> to resources</span>':`Choose discards first`}</button>`:''}${canOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyExchange?'Use 2:1':card.key==='probe'?'Probe':card.key==='seedArk'&&definition.fallbackDraw?'Colonize':'Use order'}</button>${canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}</div>`:''}</article>`;
+    return `<article class="game-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${location==='hand'&&definition.order?` data-order="${definition.order}"`:''}><span class="card-type">${definition.code?definition.code+' · ':''}${definition.kind}${definition.affinity?' · '+definition.affinity:''}${card.starter?' · STARTER':''}</span><span class="card-name">${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}</span>${cardHeadline(card)?`<span class="card-headline"><span aria-hidden="true">${iconText(cardHeadline(card))}</span><span class="sr-only">${cardHeadline(card)}</span></span>`:''}${cardIllustration(definition)}${definition.lore?`<span class="card-lore">${esc(definition.lore)}</span>`:''}<span class="card-effect">${resourceText(definition.text)}${card.upgraded?` ${starterLevel(card)===3?'III':'II'}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:''}</span><div class="card-footer"><span>${canConvertCard(card)?`<small>Convert</small>${resourceDots(conversionGain(card))}`:card.starter&&card.upgraded&&location==='hand'?`<span class="level-badge" title="Level ${starterLevel(card)===3?'III':'II'} starter: upgraded starters do not convert">${starterLevel(card)===3?'III':'II'}</span>`:''}</span></div>${location==='hand'?`<div class="card-buttons">${canResource?`<button class="button" data-resource-card="${card.id}" ${canStoreCard?'aria-label="Convert to resources"':`disabled title="Choose excess resources first"`}>${canStoreCard?'Convert<span class="label-detail"> to resources</span>':`Choose discards first`}</button>`:''}${canOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyKeepers?'Use in Buy':buyExchange?'Use 2:1':card.key==='probe'?'Probe':card.key==='seedArk'&&definition.fallbackDraw?'Colonize':'Use order'}</button>${canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without building">Draw 1 only</button>`:''}${canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}</div>`:''}</article>`;
 
   }
 
   function cardMarkup(card, location) {
     if(globalThis.document?.body?.classList?.contains('background-stars'))return maxCardMarkup(card, location);
-    const definition=ALL_CARDS[card.key];
+    const definition=card.key==='keepersArchive'&&!state.parallelTurns
+      ?{...ALL_CARDS[card.key],text:LEGACY_KEEPERS_TEXT}:ALL_CARDS[card.key];
     const isHumanOps=!replayMode&&state.phase==='operations'&&state.activePlayer===ME;
     const canResource=location==='hand'&&canConvertCards()&&canConvertCard(card);
     const canStoreCard=overflowPlayer()<0;
     const buyExchange=location==='hand'&&state.phase==='buy'&&canPlayExchange(ME,card.id);
-    const canOrder=location==='hand'&&(isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&(buyExchange||operationAllowed(ME,movementOperation(definition)));
+    const buyKeepers=!replayMode&&canPlayKeepers(ME,card);
+    const canOrder=location==='hand'&&(buyKeepers||((isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&(!state.parallelTurns||definition.relicAbility!=='keepers')&&(buyExchange||operationAllowed(ME,movementOperation(definition)))));
     const isSelectedOrder=canOrder&&state.actionCardId===card.id&&Boolean(state.actionMode);
     const canBuyEffect=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&definition.buyEffect;
     const canTrash=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&card.id&&trashEligible(state.players[ME],card,'hand');
@@ -6328,7 +6622,7 @@ function createGalacticReach(options = {}) {
     };
     const effectCorner=!orderTab ? cardSymbols(definition,card,parts) : probe
       ? orderCorner('right','Excavate','Excavate a relic',parts,canOrder,'excavate')
-      : orderCorner('right',definition.buyEffect?'Use in Buy':buyExchange?'Use 2:1':card.key==='excavate'?'Excavate':'Use order',effectLabel,parts,canOrder||canBuyEffect);
+      : orderCorner('right',(definition.buyEffect||buyKeepers)?'Use in Buy':buyExchange?'Use 2:1':card.key==='excavate'?'Excavate':'Use order',effectLabel,parts,canOrder||canBuyEffect);
     const gain=canConvertCard(card)?conversionGain(card):null, gainText=gain?RESOURCES.filter(r=>gain[r]).map(r=>`${gain[r]} ${RESOURCE_NAMES[r]}`).join(', '):'';
     const gainTab=gain?RESOURCES.filter(r=>gain[r]).map(r=>` tab-${r}`).join(''):'';
     const convertCorner=probe&&inHand ? orderCorner('left','Probe','Locate a relic',[{key:'probe',count:1}],canOrder,'probe')
@@ -6433,7 +6727,7 @@ function createGalacticReach(options = {}) {
       return;
     }
     $('#hand-help').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: choose a second full-cost build, convert cards if needed, or finish after one.`:state.pendingColonyBuild&&state.activePlayer===ME?'Colonize II: choose an adjacent hex for one building at full cost, convert cards if needed, or finish without building.':prep?'Use an order directly on a card, or convert cards for resources.':state.turnStage==='action'&&state.actionMode?`${state.actionOptions.cardName||'Order'} selected. You may still convert cards, cancel it, trade, or pass.`:state.turnStage==='action'?'Convert cards as needed, play one order card, make a Trade action, or pass.':'Keep Buy cards for your Buy turn and reactions for later attacks. Used cards stay in play; remaining hands and cards in play are discarded at shared round cleanup, then everyone draws five.';
-    if(state.phase==='operations'&&state.activePlayer===ME&&['prep','action'].includes(state.turnStage)&&!state.actionMode&&!state.pendingConstruct&&!state.pendingColonyBuild)$('#hand-help').textContent=state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':operationsUsed(ME)?'Keep playing non-movement actions, choose End turn, or End round & buy.':'Play any number of non-movement actions, or one movement alone. Conversions and bank exchanges are free.';
+    if(state.phase==='operations'&&state.activePlayer===ME&&['prep','action'].includes(state.turnStage)&&!state.actionMode&&!state.pendingConstruct&&!state.pendingColonyBuild)$('#hand-help').textContent=state.parallelTurns?.status==='action'?'Play non-movement orders, then end your Action turn.':state.parallelTurns?.status==='move'?'Choose one movement order or end your Move turn.':state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':operationsUsed(ME)?'Keep playing non-movement actions, choose End turn, or End round & buy.':'Play any number of non-movement actions, or one movement alone. Conversions and bank exchanges are free.';
   }
 
   // The Market and card-selection prompts share the same printed card and cost marks.
@@ -6459,9 +6753,13 @@ function createGalacticReach(options = {}) {
 
   function renderMarket() {
     const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME;
+    const empty=!!state.parallelTurns&&humanBuy&&serverHints.marketAvailable===false;
+    $('#market-empty-notice').hidden=!empty;
+    $('#market-row').classList.toggle('no-affordable-market',empty);
     const me0=state.players[ME], keeper=keeperMarketActive();
     const keeperOffers=new Set(keeper?availableRelicChoices().map(action=>action.purchase):[]);
     $('#keeper-market-help').hidden=!keeper;
+    $('#upgrade-group').classList.toggle('keeper-purchase',keeper&&!!state.parallelTurns);
     $('#market-help').textContent=replayMode?`${state.players[viewSeat].name} purchased ${state.players[viewSeat].cardsPurchased||0} cards.`:`Buy as many cards as you can afford in your Buy turn${purchaseDiscount(me0)?` (${[me0.buyDiscountEach?'Buy card':'',me0.buyHubDiscounts?'Procurement Hub':''].filter(Boolean).join(' + ')}: ${purchaseDiscount(me0)} less of each resource on your next purchase)`:''}; military cards join your military deck. Starter upgrades are paid separately.`;
     $('#basic-market').innerHTML='';
     const labels = $('.market-tier-labels');
@@ -6708,8 +7006,10 @@ function createGalacticReach(options = {}) {
     if (!button) return;
     const player = state.players[viewSeat];
     const side = battleSideOf(viewSeat), left = side ? state.pendingCombat.hands?.[side] : null;
-    const counts = { ...BASIC_TACTIC_HAND };
-    for (const card of player.military || []) counts[card.key] = (counts[card.key] || 0) + 1;
+    const counts = tacticHand(viewSeat);
+    const waiting = (player.military || []).filter(card=>!militaryCardAvailable(card));
+    const waitingCounts = {};
+    for (const card of waiting) waitingCounts[card.key] = (waitingCounts[card.key] || 0) + 1;
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
     const unused = left ? Object.values(left).reduce((sum, count) => sum + count, 0) : total;
     $('#military-count').textContent = unused;
@@ -6717,14 +7017,16 @@ function createGalacticReach(options = {}) {
     button.classList.toggle('in-battle', !!left);
     const who = replayMode ? `${player.name}’s` : 'Your';
     button.setAttribute('aria-label', `${who} military deck: ${total} tactics${left ? `, ${unused} unused in this battle` : ''}. Inspect`);
-    $('#military-dialog-count').textContent = total;
-    $('#military-dialog-help').textContent = `${left ? `In this battle: ${unused} of ${total} tactics left. ` : ''}The four starting tactics and any bought military cards. Each can be used once per battle and returns for the next one.`;
+    $('#military-dialog-count').textContent = total + waiting.length;
+    $('#military-dialog-help').textContent = `${left ? `In this battle: ${unused} of ${total} tactics left. ` : ''}The four starting tactics and any bought military cards. Each can be used once per battle and returns for the next one.${waiting.length ? ` ${waiting.length} available next round.` : ''}`;
     $('#military-row').innerHTML = Object.entries(counts).map(([key, count]) => {
       const used = left ? Math.max(0, count - (left[key] || 0)) : 0;
       const basic = BASIC_TACTICS[key];
       const face = basic ? `<article class="game-card face-card">${cardFace(basic, {}, { price: null })}</article>` : cardMarkup({ key }, 'military');
       return `<div class="deck-card-group${used === count ? ' spent' : ''}"><strong class="deck-card-count">${count}×</strong>${face}${used ? `<small class="military-used">${used} used this battle</small>` : ''}</div>`;
-    }).join('');
+    }).join('') + Object.entries(waitingCounts).map(([key,count]) =>
+      `<div class="deck-card-group spent"><strong class="deck-card-count">${count}×</strong>${cardMarkup({key}, 'military')}<small class="military-used">Available next round</small></div>`
+    ).join('');
   }
 
   function renderTrade() {
@@ -6772,7 +7074,7 @@ function createGalacticReach(options = {}) {
   function renderBoardPrimary() {
     const primary = $('#board-primary');
     const pass = !$('#pass-button').hidden, finish = !$('#hand-finish-buy-button').hidden, end = !$('#end-turn-button').hidden;
-    primary.hidden = replayMode || !(pass || finish);
+    primary.hidden = replayMode || !(end || pass || finish);
     // Word groups that never break inside, so a narrow layout can stack them (phone.css).
     primary.innerHTML = end ? '<span class="word">End</span> <span class="word">turn</span>' : pass ? '<span class="word">End round &amp;</span> <span class="word">buy</span>' : '<span class="word">Finish</span> <span class="word">Buy</span>';
     primary.className = `button board-primary ${pass ? 'button-danger' : 'button-primary'}`;
@@ -6783,7 +7085,7 @@ function createGalacticReach(options = {}) {
   function renderHeader() {
     $('#round-value').textContent=state.round;
     $('#phase-value').textContent=phaseLabel(state.phase);
-    $('#active-value').textContent=state.winner!==null?'Game over':state.players[state.activePlayer].name;
+    $('#active-value').textContent=state.winner!==null?'Game over':state.players[state.activePlayer]?.name||'Waiting';
     renderBoardEdges();
     if (replayMode) { renderReplayDecision(); return; }
     const humanTurn=state.activePlayer===ME&&state.winner===null;
@@ -6799,24 +7101,37 @@ function createGalacticReach(options = {}) {
     }
     const otherHuman=state.players[state.activePlayer]?.controller==='human';
     $('#turn-dot').style.background=state.players[state.activePlayer]?.color||'var(--cyan)';
-    $('#turn-title').textContent=state.winner!==null?`${state.players[state.winner].name} won`:humanTurn?'Your turn':`${state.players[state.activePlayer].name} is acting`;
+    $('#turn-title').textContent=state.winner!==null?`${state.players[state.winner].name} won`:humanTurn?'Your turn':state.players[state.activePlayer]?`${state.players[state.activePlayer].name} is acting`:'Waiting for the other factions';
     let instruction='';
     if(state.phase==='operations')instruction=humanTurn?(state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':state.turnStage==='prep'?operationsUsed(ME)?'Keep playing non-movement actions, or End turn to keep movement for next turn.':'Take any number of non-movement actions, or one movement alone.':'Take any number of non-movement actions, or one movement alone.'):otherHuman?`${state.players[state.activePlayer].name} is choosing an order…`:'Computer rival is evaluating the board…';
     else if(state.phase==='buy')instruction=humanTurn?'Buy now, upgrade or trash cards, then finish to let remaining factions continue.':otherHuman?`${state.players[state.activePlayer].name} is shopping the market…`:'Computer rival is shopping the market…';
     else instruction='Resolving automatic bookkeeping…';
+    const parallel=state.parallelTurns;
+    document.body.classList.toggle('parallel-play',!!parallel);
+    if(parallel) {
+      const status=parallel.status;
+      instruction=status==='action'?'Play non-movement actions, then end your turn.'
+        :status==='move'?'Take one Move, or end your turn.'
+        :status==='choose'?'Choose your turn in secret.'
+        :status==='relic'?'Choose a remaining relic reward.'
+        :parallel.ownerWait!==undefined?`Waiting for ${state.players[parallel.ownerWait].name} to finish Action.`
+        :status==='buy'?instruction:'Waiting for the other factions.';
+    }
     $('#report-button').hidden=!state.lastCombat || !!state.pendingCombat;
     $('#turn-instruction').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: build one more thing at full cost, or finish after one.`:state.pendingCombat?'Battle pending: finish escape and secret tactic choices.':state.pendingConsortium?'Choose your Trade Consortium gain or exchanges.':state.pendingColonyBuild?.playerId===ME?'Colonize II: choose an adjacent building at full cost, or finish without building.':instruction;
-    $('#pass-button').hidden=!!state.pendingCombat || !(state.phase==='operations'&&humanTurn&&(state.turnStage==='prep'||state.turnStage==='action'));
+    $('#pass-button').hidden=!!state.parallelTurns||!!state.pendingCombat || !(state.phase==='operations'&&humanTurn&&(state.turnStage==='prep'||state.turnStage==='action'));
     $('#end-turn-button').hidden=!canEndOperationsTurn(ME)||!humanTurn;
-    $('#pass-rest-button').hidden=$('#end-turn-button').hidden;
+    $('#pass-rest-button').hidden=!!state.parallelTurns||$('#end-turn-button').hidden;
     const undoButton=$('#undo-turn-button');
     undoButton.disabled=!!state.pendingConstruct || !!state.pendingCombatReport || !!state.pendingCombat || !turnHistory.undo;
     undoButton.title=turnHistory.undo?`Restore the start of your ${turnHistory.undo.label}`:'Available after you complete a turn';
     if (network) {
       // Shared tables: the table service decides how far back this turn can go.
+      undoButton.hidden=!!state.parallelTurns&&(!serverUndo.host||$('#table-menu-button').getAttribute('aria-expanded')!=='true');
+      if(state.parallelTurns)undoButton.textContent='Undo Turn';
       undoButton.disabled=!serverUndo.available || network.busy();
       undoButton.title=serverUndo.available
-        ? (serverUndo.stop ? `Take back your choices since ${serverUndo.stop} (Undo cannot go back past that).` : 'Restore your latest turn and any later bot turns, until another human acts.')
+        ? (state.parallelTurns?'Restore the start of this set for everyone.':serverUndo.stop ? `Take back your choices since ${serverUndo.stop} (Undo cannot go back past that).` : 'Restore your latest turn and any later bot turns, until another human acts.')
         : serverUndo.reason || 'Available until another human acts.';
     }
   }
@@ -7082,10 +7397,7 @@ function createGalacticReach(options = {}) {
   // military deck and revealed tactics, never from an opponent's pending hand or choice.
   let combatTableUi = { key: null, tactic: null, inspect: null, escape: 0 };
   function combatTableInventory(force) {
-    const counts = { ...BASIC_TACTIC_HAND }, used = {};
-    for (const card of state.players[force.playerId].military || []) {
-      if (MILITARY_CARDS[card.key]) counts[card.key] = (counts[card.key] || 0) + 1;
-    }
+    const counts = tacticHand(force.playerId), used = {};
     for (const key of force.used) used[key] = (used[key] || 0) + 1;
     if(force.available)for(const key of new Set([...Object.keys(counts),...Object.keys(force.available)]))counts[key]=(force.available[key]||0)+(used[key]||0);
     return Object.entries(counts).filter(([,count])=>count>0).map(([key, count]) => ({ key, count, used: used[key] || 0, left: Math.max(0, count - (used[key] || 0)) }));
@@ -7201,6 +7513,104 @@ function createGalacticReach(options = {}) {
       inPlay: player.inPlay.length, military: player.military?.length||0, producers };
   }
 
+  let dismissedChoiceSet=null;
+  function positionTurnChoice() {
+    const button = $('#reopen-turn-choice');
+    if (!button || button.hidden || !tableLayout() || document.body.classList.contains('background-stars')) return;
+    const height = button.offsetHeight;
+    if (!height) return;
+    const preferredWidth = 280, minimumWidth = 230;
+    const viewport = document.documentElement;
+    const preferredX = viewport.clientWidth * .70;
+    const preferredY = viewport.clientHeight * .20;
+    const padding = 12;
+    const minY = height / 2 + padding, maxY = viewport.clientHeight - minY;
+    const panels = '#resource-grid, #market-handles, #guide-switch, #prestige-track, #hand-panel, .topbar, #market-panel, #relics-panel, #upgrade-group';
+    const occupied = [...document.querySelectorAll(`#galaxy-board .hex, ${panels}`)]
+      .map(element => element.getBoundingClientRect()).filter(box => box.width && box.height)
+      .sort((a, b) => a.left - b.left);
+    let closest;
+    for (let y = minY; y <= maxY; y += 8) {
+      let left = padding;
+      const gaps = [];
+      for (const box of occupied) {
+        if (box.bottom + padding <= y - height / 2 || box.top - padding >= y + height / 2) continue;
+        if (box.left - padding > left) gaps.push([left, box.left - padding]);
+        left = Math.max(left, box.right + padding);
+      }
+      gaps.push([left, viewport.clientWidth - padding]);
+      for (const [start, end] of gaps) {
+        const width = Math.min(preferredWidth, end - start);
+        if (width < minimumWidth) continue;
+        const x = (start + end) / 2 - Math.min(16, (end - start - width) / 2);
+        const distance = Math.hypot(x - preferredX, y - preferredY) + (preferredWidth - width) * .25;
+        if (!closest || distance < closest.distance) closest = {x, y, width, distance};
+      }
+    }
+    button.style.setProperty('--reopen-width', `${Math.floor(closest?.width ?? preferredWidth)}px`);
+    button.style.setProperty('--reopen-x', `${closest?.x ?? preferredX}px`);
+    button.style.setProperty('--reopen-y', `${closest?.y ?? preferredY}px`);
+    const breathe = element => element?.getAnimations?.().find(animation => animation.animationName === 'hand-breathe');
+    const chooserPulse = breathe(button);
+    const handPulse = breathe($('#hand-row > .game-card'));
+    if (chooserPulse && typeof handPulse?.currentTime === 'number') chooserPulse.currentTime = handPulse.currentTime;
+  }
+
+  function dismissTurnChoice() {
+    const dialog=$('#parallel-turn-dialog');
+    if(!dialog.open || state.parallelTurns?.status!=='choose')return;
+    dismissedChoiceSet=state.parallelTurns.serial;
+    dialog.close();
+    renderParallelChoice();
+    $('#reopen-turn-choice').focus();
+  }
+
+  function renderParallelChoice() {
+    const dialog=$('#parallel-turn-dialog');
+    if(!dialog)return;
+    const commands=!replayMode&&!network?.initial?.watching
+      ?(serverHints.parallel||[]).filter(action=>action.type!=='end_turn'):[];
+    const choosing=commands[0]?.type==='choose_turn';
+    if(!choosing || dismissedChoiceSet!==state.parallelTurns?.serial) dismissedChoiceSet=null;
+    const blocked=!!state.pendingCombatReport || !!state.pendingCombat || overflowPlayer()>=0;
+    const deferred=!blocked&&choosing&&dismissedChoiceSet!==null;
+    $('#reopen-turn-choice').hidden=!deferred;
+    if(blocked||!commands.length||deferred){if(dialog.open)dialog.close();if(deferred)positionTurnChoice();return;}
+    $('#close-turn-choice').hidden=!choosing;
+    dialog.classList.toggle('turn-picker',choosing);
+    $('#parallel-turn-help').hidden=!choosing;
+    if(choosing)$('#parallel-turn-help').textContent=`Round ${state.round}, Turn ${state.parallelTurns.number||1}`;
+    $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
+    const labels={action:'Action',move:'Move',buy:'End Round & Buy'};
+    const choices=$('#parallel-turn-choices');
+    const key=JSON.stringify(commands);
+    if(choices.dataset.commands!==key){
+      choices.dataset.commands=key;
+      choices.innerHTML=commands.map((action,index)=>{
+        const definition=ALL_CARDS[state.relicRow.find(card=>card.id===action.relic)?.key];
+        const label=choosing?labels[action.lane]:definition?.name||'Relic';
+        const details=choosing||!definition?'':`<br><small>${esc(definition.text)}</small>`;
+        if(choosing)return `<button class="turn-choice-tile" type="button" data-parallel-choice="${index}"><span class="turn-choice-art ${esc(action.lane)}" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
+        return `<button class="button button-primary" type="button" data-parallel-choice="${index}">${esc(label)}${details}</button>`;
+      }).join('');
+      $$('[data-parallel-choice]').forEach(button=>{
+        const commit=()=>{
+          if(!network.busy())network.act([commands[Number(button.dataset.parallelChoice)]]);
+        };
+        button.addEventListener('click',commit);
+        button.addEventListener('keydown',event=>{
+          if(event.repeat||!['Enter',' '].includes(event.key))return;
+          event.preventDefault();
+          commit();
+        });
+      });
+    }
+    if(!dialog.open) {
+      dialog.showModal();
+      choices.querySelector('button')?.focus();
+    }
+  }
+
   function render() {
     if (headless) return;
     fitTable();
@@ -7210,7 +7620,7 @@ function createGalacticReach(options = {}) {
     $('#round-goal').textContent=`${victoryTarget()} Prestige`;
     // Each part of the table draws on its own: one failing part must never blank the market,
     // the relics or the turn's buttons. Failures are logged, shown once, and fail the checks.
-    drawEach({renderHeader, renderScoreboard, renderBoard, renderResources, renderInspector, renderLog, renderHand, renderMarket, renderMilitaryPile, renderTrade, renderRelicRow, renderOverflow, renderCombat, renderCombatReport, renderRelicChoice, renderBoardPrimary});
+    drawEach({renderHeader, renderScoreboard, renderBoard, renderResources, renderInspector, renderLog, renderHand, renderMarket, renderMilitaryPile, renderTrade, renderRelicRow, renderOverflow, renderCombat, renderCombatReport, renderRelicChoice, renderBoardPrimary, renderParallelChoice});
     drawEach({fitMarket, stackLeft, fitMap});
     settleFit();
     drawEach({syncPlaysHere, positionSectorScan, settleSectorScan});
@@ -7758,6 +8168,16 @@ function createGalacticReach(options = {}) {
     const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
     root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
   }
+  function alignSupplyHandles() {
+    const handles = $('#market-handles');
+    if (!handles || handles.hidden || !tableLayout() ||
+        !document.body.matches('.parallel-play:not(.background-stars)')) return;
+    const tracker = $('#resource-grid.resource-card')?.getBoundingClientRect();
+    if (!tracker?.width) return;
+    handles.style.setProperty('--supply-left', `${tracker.left}px`);
+    handles.style.setProperty('--supply-bottom', `${tracker.top}px`);
+    handles.style.setProperty('--supply-width', `${tracker.width}px`);
+  }
   // Your resource card when it stands at the right of the map (Willem's UI on a landscape table,
   // styles.css): its box on screen, or null where it lies elsewhere (the band, a drawer, Max's UI).
   function resourceColumn() {
@@ -7800,8 +8220,9 @@ function createGalacticReach(options = {}) {
   function fitMap() {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, region = $('.board-map-region'), board = $('#galaxy-board');
+    alignSupplyHandles();
     const landscape = mapFitsTable();
-    if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); fitScoreboardOffTable(); return; }
+    if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); alignSupplyHandles(); fitScoreboardOffTable(); return; }
     // The market's and the relics' cards lie over the map: it keeps the place it has (see
     // showMarket), fitted once at the table's current size.
     const sheet = root.classList.contains('market-drawer') && MARKET_SHEETS.some(view => root.classList.contains(`market-${view}`));
@@ -7855,6 +8276,7 @@ function createGalacticReach(options = {}) {
       const open = widest(fixed);
       if (open) sizeResourceCard(hexH * open / zoom);
       if (!maxUI) stackLeft();
+      alignSupplyHandles();
     }
     // A new card size can move the card and the map tools (styles.css): measure them again.
     fixed = fixedBlocks();
@@ -8037,7 +8459,7 @@ function createGalacticReach(options = {}) {
   function settleFit() {
     if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined') return;
     cancelAnimationFrame(settleFrame);
-    settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionMaxResourceGuides(); });
+    settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionTurnChoice(); positionMaxResourceGuides(); });
   }
   // The left column: each piece lies under the one before it, in order (standings, comms, round).
   const LEFT_STACK = ['#prestige-track', '.log-panel', '.phase-stepper'];
@@ -8306,10 +8728,25 @@ function createGalacticReach(options = {}) {
     renderSymbolLegend();
     setupPieceInfo();
     $('#export-game-report').hidden=replayMode;
-    $('#export-game-report').addEventListener('click',downloadGameReport);
+    $('#export-game-report').addEventListener('click',()=>downloadGameReport());
     $('#close-prestige').addEventListener('click',()=>$('#prestige-dialog').close());
-    $('#undo-turn-button').addEventListener('click',undoLastTurn);
-    $('#rules-button').addEventListener('click',()=>$('#rules-dialog').showModal());
+    $('#undo-turn-button').addEventListener('click',()=>undoLastTurn());
+    $('#parallel-turn-dialog')?.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&event.repeat)event.preventDefault();
+    });
+    $('#parallel-turn-dialog')?.addEventListener('cancel',event=>{
+      event.preventDefault();
+      if(state.parallelTurns?.status==='choose')dismissTurnChoice();
+    });
+    $('#close-turn-choice').addEventListener('click',dismissTurnChoice);
+    $('#reopen-turn-choice').addEventListener('click',()=>{dismissedChoiceSet=null;renderParallelChoice();});
+    $('#rules-button').addEventListener('click',()=>{
+      if(state.parallelTurns) {
+        $('#quick-turn-rule').textContent='Secretly choose Action, Move, or End Round & Buy. Reveal together. Play Action turns in parallel and take Move and Buy turns in separate ordered queues.';
+        $('#quick-round-rule').textContent='Produce, then repeat sets of turns until everyone has finished Buy. Settle battles and relic choices, then clean up, check victory, and draw five cards.';
+      }
+      $('#rules-dialog').showModal();
+    });
     $('#close-rules').addEventListener('click',()=>$('#rules-dialog').close());
     $('#message-continue').addEventListener('click',()=>$('#message-dialog').close());
     $('#message-dialog').addEventListener('close',acknowledgeCombatReport);
@@ -8355,13 +8792,21 @@ function createGalacticReach(options = {}) {
       const botProfiles=selectedRivalProfiles();
       if(!validBotProfiles(botProfiles))return;
       newGameSettings={victoryTarget:Number($('#new-game-target').value),lineup:newGameLineup,homeOrder:newGameHomeOrder,botProfiles};
+      if(network?.newGame){network.newGame();return;}
+      if(options.parallelTurns&&!TUTORIAL) {
+        network=makeLocalParallelTable();
+        installNetworkClient();
+        adoptServerView(network.initial);
+        network.start();
+        return;
+      }
       clearTurnHistory();
       state=newState(); fillMarket(); logEvent(`The four factions entered the Reach and drew their opening five cards. First to ${victoryTarget()} Prestige at a round's end wins.`); logNeighbor(); saveGame(); render(); beginRound();
     });
     $('#finish-construct').addEventListener('click',()=>finishConstruct(ME));
     $('#skip-colony-build').addEventListener('click',()=>finishColonyBuild(ME));
-    $('#finish-buy-button').addEventListener('click',finishHumanBuy);
-    $('#hand-finish-buy-button').addEventListener('click',finishHumanBuy);
+    $('#finish-buy-button').addEventListener('click',()=>finishHumanBuy());
+    $('#hand-finish-buy-button').addEventListener('click',()=>finishHumanBuy());
     $('#end-turn-button').addEventListener('click',()=>endOperationsTurn(ME));
     $('#pass-rest-button').addEventListener('click',()=>passOperations(ME));
     $('#pass-button').addEventListener('click',()=>{
@@ -8369,7 +8814,7 @@ function createGalacticReach(options = {}) {
       if (state.phase==='buy' && state.activePlayer===ME) $('#console').scrollIntoView?.({block:'start'});
     });
     $('#open-relic-catalog').addEventListener('click',()=>{
-      $('#relic-catalog-grid').innerHTML=Object.keys(RELIC_CARDS).map(key=>cardMarkup({key},'catalog')).join('');
+      $('#relic-catalog-grid').innerHTML=Object.keys(state.parallelTurns?EXPERIMENT_RELIC_CARDS:RELIC_CARDS).map(key=>cardMarkup({key},'catalog')).join('');
       $('#relic-catalog-dialog').showModal();
     });
     $('#close-relic-catalog').addEventListener('click',()=>$('#relic-catalog-dialog').close());
@@ -8460,7 +8905,11 @@ function createGalacticReach(options = {}) {
     $('#close-trash').addEventListener('click',()=>$('#trash-dialog').close());
     $('#close-upgrade').addEventListener('click',()=>$('#upgrade-dialog').close());
     const menuButton=$('#table-menu-button');
-    const setMenu=open=>{document.body.classList.toggle('menu-open',open);menuButton.setAttribute('aria-expanded',String(open));};
+    const setMenu=open=>{
+      document.body.classList.toggle('menu-open',open);
+      menuButton.setAttribute('aria-expanded',String(open));
+      if(state?.parallelTurns)$('#undo-turn-button').hidden=!open||!serverUndo.host;
+    };
     menuButton.addEventListener('click',()=>setMenu(!document.body.classList.contains('menu-open')));
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('menu-open')){setMenu(false);menuButton.focus();}});
     document.addEventListener('click',event=>{if(document.body.classList.contains('menu-open')&&!event.target.closest('.topbar, .playtest-changes, .personal-report, #table-menu-button'))setMenu(false);});
@@ -8564,11 +9013,19 @@ function createGalacticReach(options = {}) {
     commitReservoirAllocation = commands => send(...commands);
     applyCombatAction = (id, action) => mine(id) && send(action);
     // Shared-table Undo: the server rolls the whole table back and every seat refreshes.
-    undoLastTurn = () => { if (serverUndo.available && !network.busy()) network.undo(); };
+    undoLastTurn = () => {
+      if (!serverUndo.available || network.busy()) return;
+      dismissedChoiceSet=null;
+      network.undo();
+    };
     scheduleAiTurn = () => {};
     scheduleCombatAi = () => {};
     captureHumanTurn = () => {};
-    renderHistoryStatus = () => { $('#history-status').textContent = 'The table service keeps the full history. The game report opens when the game ends.'; };
+    renderHistoryStatus = () => {
+      $('#history-status').textContent = network.local
+        ? 'Download the saved position and decision history for this playtest.'
+        : 'The table service keeps the full history. The game report opens when the game ends.';
+    };
     downloadGameReport = () => network.report?.();
   }
 
@@ -8629,7 +9086,9 @@ function createGalacticReach(options = {}) {
   function headlessPort() {
     return {
       get state() { return state; }, get turnSerial() { return turnSerial; }, get cardSerial() { return cardSerial; },
-      runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
+      withParallelSeat, parallelSeatStatus, chooseParallelTurn, advanceParallelTurns, parallelWaitForOrder,
+      parallelBotLane, runParallelAiMove, nextParallelOrder,
+      parallelOrder, runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
       operationAllowed, operationsUsed, movementOperation, canEndOperationsTurn, endOperationsTurn, humanBuyHasChoice, bankPlanForCost,
       advanceTurnClock, turnClockSeat, turnTimeMs, formatTurnTime,
       clone, deckContents, canPlayExchange, COLONY_LIFE_COST, colonyTerms, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, EXCAVATION_COST, nearestProbeRelic,
@@ -8682,14 +9141,141 @@ function createGalacticReach(options = {}) {
     };
   }
 
+  function makeLocalParallelTable(saved) {
+    let authority, seed, initial, checkpoint, checkpointSeed, serial, seq=0, timer, events=[], turnClock;
+    const create = resume => createGalacticReach({
+      headless:true, parallelTurns:true, browserPolicy:true, controllers:['human','ai','ai','ai'],
+      lineup:newGameSettings.lineup, homeOrder:newGameSettings.homeOrder,
+      victoryTarget:newGameSettings.victoryTarget, newGameSettings, resume,
+      random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)
+    });
+    function rememberSet() {
+      const snapshot=authority.snapshotState();
+      if(snapshot.state.parallelTurns.serial!==serial) {
+        serial=snapshot.state.parallelTurns.serial;
+        checkpoint=snapshot;
+        checkpointSeed=seed;
+      }
+    }
+    function sampleClock() {
+      const now=options.clockNow?.()??Date.now();
+      turnClock??={elapsedMs:[0,0,0,0],activeSeats:[],startedAt:now};
+      const at=Math.max(now,turnClock.startedAt);
+      for(const id of turnClock.activeSeats||[])turnClock.elapsedMs[id]+=at-turnClock.startedAt;
+      turnClock.startedAt=at;
+      turnClock.activeSeats=authority.undoMark().clockSeats;
+    }
+    function view() {
+      sampleClock();
+      return {seq,state:{...authority.privateState(0),turnClock:clone(turnClock)},hints:authority.hints(0),
+        undo:{host:true,available:authority.snapshotState().state.winner===null&&events.some(event=>event.serial===serial)}};
+    }
+    function persist() {
+      const snapshot=authority.snapshotState();
+      sampleClock();
+      const saved={...snapshot.state,turnClock,...(CHANNEL?{devRules:RULES_ID}:{}),parallelLocal:{
+        turnSerial:snapshot.turnSerial,cardSerial:snapshot.cardSerial,seed,initial,checkpoint,checkpointSeed,events
+      }};
+      const turnHistory={pending:null,undo:null};
+      try {
+        storage?.setItem(SAVE_KEY,JSON.stringify(saved));
+        storage?.setItem(TURN_HISTORY_KEY,JSON.stringify(turnHistory));
+        storage?.setItem(HISTORY_KEY,'null');
+      } catch (_) { /* The in-memory game is still playable. */ }
+      options.onSave?.({state:saved,turnHistory,gameHistory:null});
+    }
+    function publish() {
+      rememberSet();
+      seq++;
+      persist();
+      adoptServerView(view());
+      renderHistoryStatus();
+      schedule();
+    }
+    function schedule() {
+      clearTimeout(timer);
+      const seat=authority.activeSeat();
+      if(seat===null||seat===0)return;
+      timer=setTimeout(()=>{
+        if(options.paused?.())return;
+        const strategy=authority.snapshotState().state.players[seat].strategy;
+        authority.browserStep(seat,strategy);
+        events.push({serial,seat,type:'browser_policy',strategy});
+        publish();
+      },250);
+    }
+    function fresh() {
+      seed=Math.floor(random()*2**32);
+      checkpoint=null;serial=null;events=[];turnClock=null;
+      newGameSettings.homeOrder ||= rollHomeOrder();
+      newGameSettings.lineup ||= rollLineup();
+      authority=create();
+      initial={snapshot:authority.snapshotState(),seed};
+      rememberSet();
+    }
+    if(saved?.parallelLocal) {
+      const {parallelLocal:runtime,...position}=saved;
+      if(position.devRules&&position.devRules!==RULES_ID)throw new Error('This save belongs to another playtest.');
+      ({seed,initial,checkpoint,checkpointSeed,events}=runtime);
+      turnClock=position.turnClock;
+      if(turnClock)turnClock.startedAt=options.clockNow?.()??Date.now();
+      authority=create({state:position,turnSerial:runtime.turnSerial,cardSerial:runtime.cardSerial});
+      serial=position.parallelTurns.serial;
+      rememberSet();
+    } else fresh();
+    return {
+      local:true, seat:0, rules:RULES_ID, initial:view(), busy:()=>!!options.paused?.(),
+      start(){persist();renderHistoryStatus();schedule();},
+      newGame(){fresh();publish();},
+      act(intents) {
+        if(options.paused?.())return false;
+        let applied=false;
+        for(const intent of intents) {
+          const matches=authority.legalActions(0).filter(action=>Object.entries(intent)
+            .every(([key,value])=>JSON.stringify(action[key])===JSON.stringify(value)));
+          if(matches.length!==1)break;
+          authority.applyAction(0,matches[0]);
+          events.push({serial,seat:0,action:matches[0]});
+          rememberSet();
+          applied=true;
+        }
+        if(!applied)return false;
+        publish();
+        return true;
+      },
+      report(){
+        const data={reportFormat:'galactic-reach-parallel-solo/1',rules:RULES_ID,initial,events,
+          final:authority.snapshotState()};
+        const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+        const link=document.createElement('a');
+        link.href=url;link.download='heirs-ad-astra-parallel-report.json';link.click();
+        URL.revokeObjectURL(url);
+      },
+      undo(){
+        if(!view().undo.available||options.paused?.())return;
+        seed=checkpointSeed;
+        authority=create(checkpoint);
+        events=events.filter(event=>event.serial<serial);
+        publish();
+      }
+    };
+  }
+
+  if(!network&&options.parallelTurns&&!TUTORIAL) {
+    let saved;
+    try { saved=JSON.parse(storage?.getItem(SAVE_KEY)||'null'); } catch (_) {}
+    if(saved?.parallelLocal||!saved&&!options.requireSave)network=makeLocalParallelTable(saved);
+  }
+
   if (network) {
     if (network.rules !== RULES_ID)
       throw new Error(`This shared table plays rules ${network.rules}, which this page cannot show.`);
     installNetworkClient();
     wireUi();
     globalThis.setInterval?.(tickTurnClocks,1000);
-    $('#new-game-button').hidden = true;
+    $('#new-game-button').hidden = !network.local;
     adoptServerView(network.initial);
+    network.start?.();
     return {
       sync: adoptServerView, seat: ME,
       inspectSector(coord) {
@@ -8729,4 +9315,4 @@ function createGalacticReach(options = {}) {
 // revision, docs/release.md#dev-channel). Builds no game, so it touches no DOM or storage.
 createGalacticReach.storageKeys = () => createGalacticReach({storageKeys:true});
 if (typeof module !== 'undefined' && module.exports) module.exports = createGalacticReach;
-else if (typeof document !== 'undefined' && !globalThis.drawingBoardTableBoot) createGalacticReach(globalThis.galacticReachTutorial?.engineOptions?.() || {});
+else if (typeof document !== 'undefined' && !globalThis.drawingBoardTableBoot) createGalacticReach({parallelTurns:true,...globalThis.galacticReachTutorial?.engineOptions?.()});

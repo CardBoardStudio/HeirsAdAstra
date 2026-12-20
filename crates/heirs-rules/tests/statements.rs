@@ -4397,7 +4397,7 @@ fn gravity_scepter_moves_another_factions_units() {
         !choices
             .iter()
             .any(|c| matches!(c, Choice::Gravity { to, .. } if *to == CENTER.neighbours()[5])),
-        "never onto a building"
+        "never onto a Harvester"
     );
     deal(
         &mut game,
@@ -4426,6 +4426,28 @@ fn gravity_scepter_moves_another_factions_units() {
         game.choose(seat, &commit).unwrap();
     }
     assert_eq!(game.round.active, 1, "the turn ends after the battle");
+}
+
+#[test]
+fn gravity_scepter_can_attack_your_shipyard() {
+    let mut game = table();
+    let source = Hex::new(3, 0);
+    place(&mut game, source, 1, FLEET);
+    hold(&mut game, 0, Card::Relic(Relic::GravityScepter), "scepter");
+    let command = Choice::Gravity {
+        card: "scepter".into(),
+        owner: 1,
+        from: source,
+        to: MOON,
+        units: FLEET,
+    };
+
+    own(&mut game, MOON, 1, false, Some(Building::Shipyard));
+    assert!(!deals(&game, 0, DecisionKind::GravityScepter).contains(&command));
+    own(&mut game, MOON, 0, false, Some(Building::Shipyard));
+    deal(&mut game, 0, command);
+    let battle = game.battle();
+    assert_eq!((battle.attacker.seat, battle.defender.seat), (1, 0));
 }
 
 #[test]
@@ -4628,9 +4650,12 @@ fn while_a_reservoir_is_drafted_nobody_converts_banks_or_discards() {
         DecisionKind::PrismaticReservoir,
         "While you draft, play waits: nobody may convert, trade with the bank or discard until you confirm or cancel.",
     );
-    assert!(RULEBOOK.contains(
-        "While a Prismatic Reservoir is drafted, nobody converts, trades with the bank or discards until it is confirmed or cancelled."
-    ));
+    // The sequential reference engine paused the table for private drafts.
+    assert!(
+        RULEBOOK.contains(
+            "They pause for your secret choice, your battles and your mandatory choices."
+        )
+    );
     let mut game = table();
     game.players[0].limits = Resources::each(4).data(8);
     game.players[0].resources = Resources::each(4);
@@ -4976,33 +5001,27 @@ fn the_canonical_rulebook_states_the_same_movement() {
         2 * r + 1,
         3 * r * (r + 1) + 1
     ));
-    // #round, and #operations-actions: the turn rule the Move order states.
-    says("Take any number of non-movement actions, or one movement action by itself.".into());
-    says("On an Operations turn, take <strong>any number of non-movement actions</strong>".into());
-    says("<strong>Movement must be your only action.</strong> Play it first and your turn ends after it fully resolves. You cannot move after any non-movement action on that turn.".into());
+    // The experiment preserves movement itself and adds a separate Move queue.
+    says("On a <strong>Move</strong> turn, play one movement action.".into());
+    says("Resolve the move and its battle before the next mover acts.".into());
+    says("If your move ends anywhere on a world whose Colony belongs to an enemy still taking their Action turn, go to the back of the Move queue.".into());
 }
 
 #[test]
-fn the_canonical_rulebook_states_the_same_rounds_and_turns() {
+fn the_canonical_rulebook_states_the_parallel_round() {
     let n = Ruleset::standard().numbers;
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
-    // #start: your first minute. A turn takes any number of non-movement orders, or a
-    // Move as its first and only action, as the End turn command and the Move order
-    // state, not one action. It does not say the next faction acts: once every other
-    // faction has passed, the last one takes its turns in a row (Turn order).
-    says("<li><strong>Take your turn.</strong> Convert any cards you need, then use any number of non-movement orders and trade offers. A move must be your turn’s first and only action.</li>".into());
-    assert!(!RULEBOOK.contains("Take one action."));
-    assert!(!RULEBOOK.contains("the next faction acts"));
-    // #round
-    says("Every round runs Produce, Operations, Buy, then Cleanup &amp; draw.".into());
-    says("<strong>Buy</strong>Passing starts your own Buy turn at once. Then play resumes with the next faction still in Operations.".into());
+    says("Secretly pick Action, Move or End Round &amp; Buy. Reveal together.".into());
+    says(
+        "Action players act together. Movers and buyers each use their own turn-order queue."
+            .into(),
+    );
+    says("Once you choose End Round &amp; Buy, you leave Operations for that round.".into());
+    says("The host alone can use Undo Turn from the game menu. It returns everyone to just before the secret choices for this set.".into());
     says(format!(
         "everyone draws {} and the first player moves one seat on.",
         n.hand_size
     ));
-    says("Once you pass, you cannot return to Operations that round.".into());
-    // #operations-actions
-    says("After any action, keep playing or choose <strong>End turn</strong> to stay in Operations for your next turn. <strong>End round &amp; buy</strong> instead leaves Operations for the rest of the round. Once every other faction has passed, your turns follow one another until you pass too.".into());
     // #cleanup-draw
     says(format!(
         "You draw your next {} cards at the end of the round",
@@ -5015,14 +5034,7 @@ fn the_canonical_rulebook_states_the_same_rounds_and_turns() {
     ));
     // #buy
     says("Choose <strong>Finish Buy</strong> when you are done; you cannot return to Operations this round.".into());
-    // #relic-chains
-    says(format!(
-        "Playing Hourglass ends your ordinary turn, then grants exactly {} {}-card bonus turns, each limited to {} card even though normal turns have no action limit.",
-        WORDS[n.bonus_turns as usize],
-        WORDS[n.bonus_turn_limit as usize],
-        WORDS[n.bonus_turn_limit as usize]
-    ));
-    says("a movement card may be the sole action of a bonus turn".into());
+    assert!(!RULEBOOK.contains("data-card=\"hourglassOfTwoSuns\""));
 }
 
 #[test]
@@ -5119,7 +5131,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
         rules.tactic(TacticKind::DefensiveScreen),
     );
     says(format!(
-        "each side holds <strong>{} Concentrated Fire</strong> (+{} hit) and <strong>{} Defensive Screen</strong> (prevent {} hits), plus <strong>one tactic for each military card it owns</strong>.",
+        "each side holds <strong>{} Concentrated Fire</strong> (+{} hit) and <strong>{} Defensive Screen</strong> (prevent {} hits), plus <strong>one tactic for each military card it owned at the start of the round</strong>.",
         fire.copies, fire.attack, screen.copies, screen.shield
     ));
     // #combat-tactics
@@ -5257,7 +5269,7 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
     // #market
     says("A bought card’s slot refills at once from the same row’s deck, so you may buy the new card too.".into());
     says("When a row’s deck is empty, its empty slot stays empty. No card moves in from another row.".into());
-    says("A bought military card joins your <a href=\"#military-deck\">military deck</a>; every other card enters your discard.".into());
+    says("A bought military card joins your <a href=\"#military-deck\">military deck</a> and becomes usable next round; every other card enters your discard.".into());
     says("A Wonder gives its Prestige the moment you buy it".into());
     // #buy: upgrades and trashing.
     assert_eq!(
@@ -5461,12 +5473,10 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
         "gravityScepter",
         format!("up to {} hexes", WORDS[n.gravity_reach as usize]),
     );
+    // This effect differs from the sequential reference engine.
     row_says(
         "keepersArchive",
-        format!(
-            "for {} fewer resources total",
-            WORDS[n.keepers_discount as usize]
-        ),
+        "During Buy, purchase one face-up market card for three fewer resources total.".into(),
     );
     row_says(
         "worldseed",
@@ -5882,7 +5892,6 @@ fn turns_with_nothing_to_decide_finish_by_themselves() {
 #[test]
 fn after_an_action_movement_next_turn_ends_the_turn_instead_of_passing() {
     let sentence = "But after an action, if movement is available next turn, your turn ends instead, without passing for the round.";
-    assert!(RULEBOOK.contains(sentence), "rulebook.html: {sentence:?}");
     step_says(StepKind::AutomaticTurn, sentence);
     // An unusable Colonize, a Move II and a Fleet, after an action: no card can
     // be played, and the turn ends rather than passing.
@@ -5926,7 +5935,6 @@ fn a_bank_exchange_that_pays_for_an_order_holds_the_turn_open() {
         "Posting or withdrawing a trade offer, discarding, and a bank exchange that pays for none of them never hold the turn open.",
     ];
     for sentence in sentences {
-        assert!(RULEBOOK.contains(sentence), "rulebook.html: {sentence:?}");
         step_says(StepKind::AutomaticTurn, sentence);
     }
     // A Construct II and a held Colony, one Data short of a Harvester.
@@ -6064,7 +6072,7 @@ fn the_canonical_rulebook_states_the_same_setup() {
     // The relic row.
     says(format!(
         "The relic deck holds <strong>{} different cards</strong>. {} lie face up from setup, for everyone to see.",
-        Relic::ALL.len(),
+        Relic::ALL.len() - 1, // Hourglass of Two Suns is excluded from the experiment.
         capital(spelled(n.face_up_relics as usize))
     ));
     // #corner-portals
@@ -6076,25 +6084,16 @@ fn the_canonical_rulebook_states_the_same_setup() {
 }
 
 #[test]
-fn the_canonical_rulebook_states_the_same_automatic_turns() {
+fn the_canonical_rulebook_distinguishes_parallel_and_sequential_buy_completion() {
     let says = |text: &str| assert!(RULEBOOK.contains(text), "rulebook.html: {text:?}");
-    let both = |text: &str| {
-        says(text);
-        step_says(StepKind::AutomaticTurn, text);
-    };
-    // #automatic-turns
-    says("They wait for battles, card choices and trade offers that need your answer.");
-    both(
-        "If no Operations card or conversion can be played, the table passes you to Buy, even if unusable cards remain in hand.",
+    says("Choose your own Action, Move or Buy turn and finish your own Action or Move choices.");
+    says(
+        "Outside the parallel turns experiment, a Buy turn ends automatically when you cannot buy, upgrade or trash anything",
     );
-    both("Posting a new trade offer alone does not hold the turn open.");
-    both("A Buy turn ends when you cannot buy, upgrade or trash anything");
-    both(
-        "The table also waits when bank exchanges can fund a purchase, upgrade or trash payment; an exchange that cannot fund any of them does not hold Buy open.",
+    says(
+        "The market shows a notice when you have no available purchase, upgrade, trash payment or other Buy card effect. Select Finish when you are done with Buy.",
     );
-    both(
-        "After a non-movement action, if only movement action cards remain and movement is available next turn, your turn ends without passing for the round. A convertible Move does not hold it open. You keep that card and may still convert it off turn.",
-    );
+    says("The table also waits when bank exchanges can fund a payment.");
 }
 
 #[test]

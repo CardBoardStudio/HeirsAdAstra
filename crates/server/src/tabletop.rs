@@ -359,6 +359,7 @@ mod tests {
                 ]),
                 victory_target: 30,
                 committed_only: false,
+                parallel_turns: false,
             })
             .await
             .unwrap();

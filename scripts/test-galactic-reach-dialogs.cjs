@@ -2126,6 +2126,29 @@ test('shared timers animate authority totals from receipt time without commands 
  assert.equal(text(0),'0:05');assert.equal(text(1),'0:06');now=4000;tick();assert.equal(text(0),'0:05');assert.equal(text(1),'0:09');
  const next=JSON.parse(JSON.stringify(state));next.turnClock={elapsedMs:[5000,12000,0,0],activeSeat:0,startedAt:42};now=5000;game.sync({seq:2,state:next});now=8000;tick();assert.equal(text(0),'0:08');assert.equal(text(1),'0:12');assert.deepEqual(sent,[],'Clock ticks submit no game commands');
 });
+test('parallel combat report precedes a fresh full turn chooser',()=>{
+ const state=boot(createStorage()).saved();
+ Object.assign(state,{phase:'choose',activePlayer:null,parallelTurns:{serial:1,status:'choose',number:1}});
+ const hints={parallel:['action','move','buy'].map(lane=>({type:'choose_turn',lane}))};
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state,hints},busy:()=>false,act:()=>true};
+ const game=boot(createStorage(),1729,undefined,{network});
+ assert(game.dialog('parallel-turn').open);
+ game.click('close-turn-choice');
+ assert(!game.dom.element('reopen-turn-choice').hidden);
+ const waiting=JSON.parse(JSON.stringify(state));
+ waiting.parallelTurns.status='waiting';
+ game.sync({seq:2,state:waiting,hints:{}});
+ const next=JSON.parse(JSON.stringify(state));
+ next.lastCombat={attackerId:0,defenderId:1,coord:'0,0',outcome:'The enemy retreated.',summary:[]};
+ game.sync({seq:3,state:next,hints});
+ assert(game.dialog('message').open);
+ assert(!game.dialog('parallel-turn').open);
+ assert(game.dom.element('reopen-turn-choice').hidden);
+ game.click('message-continue');
+ assert(game.dialog('parallel-turn').open);
+ assert(game.dom.element('reopen-turn-choice').hidden);
+});
+
 // Rulebook #view-as: a page viewing another person's seat (shared.js &as=<seat>) reports itself
 // always busy, so the engine never tries that seat's automatic Pass; a click still asks, and
 // shared.js refuses it (act returns false and sends nothing), leaving the screen as it was.
@@ -2155,6 +2178,31 @@ test('paired and ordinary tables automatically pass and finish Buy once per auth
  sent.length=0;const exhausted=JSON.parse(JSON.stringify(state));exhausted.operationsTurn={playerId:0,used:4,limit:null,serial:1};exhausted.players[0].hand=[{id:'keep-move',key:'move',starter:true}];game.sync({seq:3,state:exhausted,hints:{auto:{type:'end_turn'}}});game.settle();game.sync({seq:3,state:exhausted,hints:{auto:{type:'end_turn'}}});game.settle();assert.deepEqual(sent,[[{type:'end_turn'}]],'Auto End turn is sent only once and keeps movement for the next turn');
  const ordinary=[];boot(createStorage(),1729,undefined,{network:{...network,committedOnly:false,act:intents=>{ordinary.push(JSON.parse(JSON.stringify(intents)));return true;}}});
  assert.deepEqual(ordinary,[[{type:'pass'}]],'ordinary shared tables retain automatic Pass');
+});
+
+test('Parallel solo choices stay private and host Undo restores the set across reload',()=>{
+ const storage=createStorage(), options={parallelTurns:true,storage};
+ const game=boot(storage,1729,undefined,options);
+ assert(game.dialog('parallel-turn').open);
+ const before=game.saved().parallelLocal.checkpoint.state;
+ const select=game.dom.lastQuery('[data-parallel-choice]');
+ assert.equal(select.length,3);
+ select[0].click();
+ game.settle();
+ const played=game.saved();
+ assert.equal(played.parallelTurns.serial,before.parallelTurns.serial);
+ assert.equal(played.parallelTurns.choices[0],'action');
+ assert(!game.dialog('parallel-turn').open);
+ const resumed=boot(storage,1729,undefined,options);
+ assert(resumed.dom.element('undo-turn-button').hidden);
+ resumed.click('table-menu-button');
+ assert(!resumed.dom.element('undo-turn-button').hidden);
+ resumed.click('undo-turn-button');
+ assert(resumed.dialog('parallel-turn').open);
+ const after=resumed.saved();
+ assert.equal(after.round,before.round);
+ assert.deepEqual(after.players[0].resources,before.players[0].resources);
+ assert.equal(after.parallelTurns.choices[0],undefined);
 });
 
 for (const { name, body } of tests) {
