@@ -2,6 +2,12 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 42.47 · save-compatible update
+
+<!-- release after 764ea7eeb4bf04e989f2f0421a78740808e8f74e -->
+Save-compatible release: games in progress continue.
+- **Keep the board steady when returning to a shared game**: Willem’s board keeps its size when Safari returns to the table and the layout is the same. Reconnecting still updates the turn clocks. [The table](rulebook.html#shared-board).
+
 ## 42.47 · Playtest 2026-12-19
 
 <!-- release after db508ea41cd02d0852bc5c85dd429e92a2cc75d5 -->
