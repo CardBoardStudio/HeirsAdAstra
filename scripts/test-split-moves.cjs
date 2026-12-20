@@ -40,7 +40,7 @@ const record = [];
   g.a().applyAction(0, go);
   assert.deepEqual(plain(g.s.fleets['0,0'][0]), units(1, 0, 0), 'The unchosen Settler stays');
   assert.equal(g.s.fleets['2,0'][0].fleet, 2);
-  assert.match(g.s.log.join('\n'), /moved 2 Fleets from/);
+  assert.match(g.s.log.join('\n'), /moved 2 Destroyers from/);
   assert(g.p.inPlay.some(c => c.id === 'm1'), 'The Move card was used');
   record.push('subset');
 }

@@ -620,8 +620,8 @@ test('Both battle table styles show every ship individually without changing com
   const game=boot(storage),before=game.saved();
   game.dom.lastQuery('[data-combat-inspect]')[0].click();
   const html=game.dom.element('combat-forces').innerHTML;
-  assert.equal((html.match(/<figure class="combat-unit/g)||[]).length,6,'Five enemy Fleets and one own Fleet are separate pieces');
-  assert.doesNotMatch(html,/×5|5 × Fleet/);assert.match(html,/Fleet: 3 attack, 5\/7 hull/);assert.equal((html.match(/Fleet: 3 attack, 7\/7 hull/g)||[]).length,5);
+  assert.equal((html.match(/<figure class="combat-unit/g)||[]).length,6,'Five enemy Destroyers and one own Destroyer are separate pieces');
+  assert.doesNotMatch(html,/×5|5 × Destroyer/);assert.match(html,/Destroyer: 3 attack, 5\/7 hull/);assert.equal((html.match(/Destroyer: 3 attack, 7\/7 hull/g)||[]).length,5);
   assert.deepEqual(game.saved(),before,'The view never changes pieces, commitments or damage');
   game.dom.document.body.classList.contains=name=>name==='background-stars';
   game.dom.lastQuery('[data-combat-inspect]')[0].click();
@@ -650,7 +650,7 @@ for(const attacker of [0,1])test(`shared Phoenix selects a map hex before sendin
  const game=boot(createStorage(),1729,undefined,{network});
  assert(!game.dialog('combat').open);assert.match(game.dom.element('relic-map-controls').innerHTML,/Pick a glowing friendly Shipyard/);
  game.dom.hex(yard).click();assert.deepEqual(sent,[],'Map selection sends no command');
- assert.match(game.dom.element('relic-map-controls').innerHTML,/1 Fleet/);game.dom.element('relic-map-confirm').onclick();
+ assert.match(game.dom.element('relic-map-controls').innerHTML,/1 Destroyer/);game.dom.element('relic-map-confirm').onclick();
  assert.deepEqual(sent,[[{type:'combat_relic',card:'phoenix',ability:'phoenix',destination:yard,units:{settler:0,explorer:0,fleet:1}}]]);
  const context=vm.createContext({});vm.runInContext(adapterSource+source,context);let engine;
  const create=context.createGalacticAdapter;context.createGalacticAdapter=e=>{engine=e;return create(e);};
@@ -1049,7 +1049,7 @@ test('Relics tab browses read-only and participates in keyboard tab navigation',
 });
 // Rules #shared-board and #military-deck: the shared interface's score card shows where each
 // faction's Prestige comes from; Max's standings table carries each faction's public counts (the old
-// Fleet panel's manifest); the military deck is a pile with its own inspect view.
+// Destroyer panel's manifest); the military deck is a pile with its own inspect view.
 test('Standings table shows public counts and the military deck is a pile of its own',()=>{
   const storage=createStorage(),state=boot(storage).saved();
   const coord=Object.keys(state.planets).find(k=>state.planets[k].owner===null&&!state.planets[k].hasColony);
@@ -1064,7 +1064,7 @@ test('Standings table shows public counts and the military deck is a pile of its
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
     assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
-  for(const label of ['Settlers','Archaeologists','Fleets','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
+  for(const label of ['Settlers','Archaeologists','Destroyers','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
   const sharedRow=shared.split('role="row"').find(part=>part.includes(`<span class="sr-only">${state.players[1].name}</span>`));
   for(const [label,value] of [['Prestige from Colonies',3],['Prestige from relics',2],['Prestige from battles',2],['Prestige from cards',1]])
     assert(sharedRow.includes(`: ${value} ${label}"`),`${label} is ${value}`);
@@ -1072,7 +1072,7 @@ test('Standings table shows public counts and the military deck is a pile of its
   const game=boot(storage,undefined,undefined,{},{backgroundStars:true});
   const track=game.dom.element('prestige-track').innerHTML;
   assert(track.includes('role="table"'),'The standings are a table');
-  for(const label of ['Settlers','Archaeologists','Fleets','Strongest fleet power','Colonies','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
+  for(const label of ['Settlers','Archaeologists','Destroyers','Strongest fleet power','Colonies','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
   const row=track.split('role="row"').find(part=>part.includes(`<span class="sr-only">${game.saved().players[1].name}</span>`));
   assert(row,"A row for the second faction");
   const saved=game.saved(),total=type=>Object.values(saved.fleets).reduce((n,group)=>n+(group[1]?.[type]||0),0);
@@ -1084,7 +1084,7 @@ test('Standings table shows public counts and the military deck is a pile of its
   assert(game.dom.element('military-row').innerHTML.includes('2×'),'Two copies group');
   assert(game.dom.element('military-row').innerHTML.includes('Concentrated Fire'));
   assert.equal(game.dom.element('military-dialog-count').textContent,7,'Four basic tactics plus three cards');
-  assert(!/id="(fleet-panel|fleet-tab|fleet-glance)"/.test(fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach/index.html'),'utf8')),'The Fleet panel is gone');
+  assert(!/id="(fleet-panel|fleet-tab|fleet-glance)"/.test(fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach/index.html'),'utf8')),'The Destroyer panel is gone');
 });
 function productionNumbers(game) {
  const html=game.dom.element('resource-grid').innerHTML;
@@ -1132,7 +1132,7 @@ const legendRow = (html, kind) => html.match(new RegExp(`data-cost-kind="${kind}
 test('Map legend: its prices and limits are the rules crate\'s, in both interfaces', () => {
   const shown = boot(createStorage());
   assert.match(legendRow(shown.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="2 Matter, 2 Energy"/);
-  assert.match(shown.dom.element('symbol-legend').innerHTML, /up to 10 Fleets on the map, with at most 5 on one hex/);
+  assert.match(shown.dom.element('symbol-legend').innerHTML, /up to 10 Destroyers on the map, with at most 5 on one hex/);
   assert.match(shown.dom.element('symbol-legend').innerHTML, /Produces 2 of its hex’s resource per round/);
   // A changed price or limit in the crate's data reaches both legends, with nothing else edited.
   const changed = rulesData(data => {
@@ -1142,10 +1142,10 @@ test('Map legend: its prices and limits are the rules crate\'s, in both interfac
   });
   const standard = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed });
   assert.match(legendRow(standard.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="3 Matter, 2 Energy"/);
-  assert.match(standard.dom.element('symbol-legend').innerHTML, /up to 12 Fleets on the map/);
+  assert.match(standard.dom.element('symbol-legend').innerHTML, /up to 12 Destroyers on the map/);
   const max = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed, backgroundStars: true });
-  assert.match(max.dom.element('map-legend-corner').innerHTML, /<b>Fleet<\/b><\/button><\/th><td>3<\/td><td>2<\/td><td><\/td><td><\/td><\/tr>/);
-  assert.match(max.dom.element('symbol-legend').innerHTML, /up to 12 Fleets on the map/);
+  assert.match(max.dom.element('map-legend-corner').innerHTML, /<b>Destroyer<\/b><\/button><\/th><td>3<\/td><td>2<\/td><td><\/td><td><\/td><\/tr>/);
+  assert.match(max.dom.element('symbol-legend').innerHTML, /up to 12 Destroyers on the map/);
 });
 test('Rules data: the engine plays with the rules crate\'s prices and limits', () => {
   const data = rulesData(), start = source.indexOf('\n  if (headless) {\n    state = newState();');
@@ -1460,7 +1460,7 @@ test('units and buildings carry their information on the map and in the Sector S
   assert.match(hex.querySelector('.hex-buildings').innerHTML,/data-piece="colony" data-owner="0"/);
   hex.click();
   const facts=game.dom.element('inspect-facts').innerHTML;
-  for(const [piece,label] of [['fleet','2 Fleets'],['explorer','Archaeologist'],['colony','Colony']])
+  for(const [piece,label] of [['fleet','2 Destroyers'],['explorer','Archaeologist'],['colony','Colony']])
     assert.match(facts,new RegExp(`<button type="button" class="[^"]*scan-piece" data-piece="${piece}" data-owner="0"[^>]*aria-label="${label}: price and details"`),`${piece} is a button in the scan`);
   assert.match(facts,/class="scan-symbol scan-fleet" role="group"/,'a fact holding buttons is a group');
   const max=boot(storage,undefined,undefined,{},{backgroundStars:true});
@@ -1537,7 +1537,7 @@ test('Buildings have no upgrade actions; Shipyard still offers commissions', () 
  const yard=boot(storage);
  yard.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='yard-order').click();
  assert.equal(yard.dom.contextButton('Upgrade Shipyard to II'),undefined);
- assert(yard.dom.contextButton('Commission Fleet'));
+ assert(yard.dom.contextButton('Commission Destroyer'));
  assert(yard.dom.contextButton('Commission Archaeologist + Probe / Excavate'));
  assert.equal(yard.dom.contextButton('Choose another order'),undefined);
  assert.equal(yard.dom.element('close-sector-scan').getAttribute('aria-label'),'Cancel order');
@@ -1957,7 +1957,7 @@ test('a rival resumes its optional second build after commissioning into an enem
 test('Construct II saves its optional second build and commits only once',()=>{
  const {storage,coord}=constructTwoSave(),game=boot(storage);startFirstBuild(game);let state=game.saved();assert(state.pendingConstruct);assert.equal(state.activePlayer,0);assert.equal(state.players[0].resources.matter,2);assert.equal(state.players[0].inPlay.filter(c=>c.id==='two-builds').length,1);assert(!game.dom.element('finish-construct').hidden);assert(game.dom.element('undo-turn-button').disabled);
  game.click('export-game-report');assert(game.downloads.at(-1).save.state.pendingConstruct);assert(game.downloads.at(-1).save.gameHistory.events.some(e=>e.changes.some(c=>c.path.join('.')==='pendingConstruct')));
- const reload=boot(storage);assert.deepEqual(reload.saved().pendingConstruct,state.pendingConstruct);const fleet=reload.dom.contextButton('Commission Fleet');assert(fleet&&!fleet.disabled);fleet.click();reload.settle();state=reload.saved();assert(!state.pendingConstruct);assert.equal(state.fleets[coord][0].fleet,1);assert.equal(state.players[0].inPlay.filter(c=>c.id==='two-builds').length,1);assert.equal(state.players[0].resources.matter,0);
+ const reload=boot(storage);assert.deepEqual(reload.saved().pendingConstruct,state.pendingConstruct);const fleet=reload.dom.contextButton('Commission Destroyer');assert(fleet&&!fleet.disabled);fleet.click();reload.settle();state=reload.saved();assert(!state.pendingConstruct);assert.equal(state.fleets[coord][0].fleet,1);assert.equal(state.players[0].inPlay.filter(c=>c.id==='two-builds').length,1);assert.equal(state.players[0].resources.matter,0);
  reload.click('undo-turn-button');assert(!reload.saved().pendingConstruct);assert(!reload.saved().planets[coord].upgrade);assert(!reload.saved().fleets[coord]?.[0]);assert.equal(reload.saved().players[0].inPlay.length,0);
 });
 test('Construct II can finish after one build following a reload',()=>{
