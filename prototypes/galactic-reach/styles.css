@@ -5279,6 +5279,10 @@ body:not(.background-stars) #prestige-track .turn-lane {
 }
 body:not(.background-stars) #prestige-track .turn-lane + .turn-clock { margin-left: 0; }
 .turn-done .turn-clock-name { color: #a7afbd; }
+body:not(.background-stars) #prestige-track .turn-done :is(.turn-clock-name, .turn-lane, .turn-clock) {
+  color: #8c98aa;
+}
+body:not(.background-stars) #prestige-track .turn-done .turn-clock { opacity: 1; }
 
 body.parallel-play:not(.background-stars) .turn-star { display: none; }
 body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats, #max-bank-dialog) {
