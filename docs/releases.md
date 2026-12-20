@@ -4,6 +4,12 @@ Newest first. Each section is written by `node scripts/release.cjs cut` from the
 
 ## 42.47 · save-compatible update
 
+<!-- release after 9b9bb8b190754e59f801456d5bd6787baab6c2c1 -->
+Save-compatible release: games in progress continue.
+- **Keep table controls visible when resizing Safari**: Market and Relics stay beside your resources, and the board and hand leave room for the turn buttons as you resize Safari. [The table](rulebook.html#shared-board).
+
+## 42.47 · save-compatible update
+
 <!-- release after 764ea7eeb4bf04e989f2f0421a78740808e8f74e -->
 Save-compatible release: games in progress continue.
 - **Keep the board steady when returning to a shared game**: Willem’s board keeps its size when Safari returns to the table and the layout is the same. Reconnecting still updates the turn clocks. [The table](rulebook.html#shared-board).
