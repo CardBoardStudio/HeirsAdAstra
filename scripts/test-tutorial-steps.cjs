@@ -11,7 +11,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/tutorial.js'), 'utf8');
 const PROGRESS = 'galactic-reach-tutorial-progress-v1';
 const RULES = /const RULES = '([^']+)'/.exec(source)[1];
-const SHIP_STATS = { settler: { name: 'Settler', move: 1 }, explorer: { name: 'Archaeologist', move: 3 }, fleet: { name: 'Fleet', move: 2 } };
+const SHIP_STATS = { settler: { name: 'Settler', move: 1 }, explorer: { name: 'Archaeologist', move: 3 }, fleet: { name: 'Destroyer', move: 2 } };
 
 // Just enough of an element for the walkthrough's anchors.
 const element = (props = {}) => ({ closest: () => null, matches: () => false, ...props });
@@ -30,7 +30,7 @@ function open(stepId, staged = {}) {
   const hex = coord => (hexes[coord] ||= element({ coord }));
   const querySelector = selector => {
     if (selector === '#sector-popover') return scan.el;
-    if (selector === '#sector-popover .commission-unit[aria-label^="Commission Fleet"]:not([disabled])') return scan.commission;
+    if (selector === '#sector-popover .commission-unit[aria-label^="Commission Destroyer"]:not([disabled])') return scan.commission;
     const one = /^\.hex\.cf-drop-target\[data-coord="([^"]+)"\]/.exec(selector);
     if (one) return lit.has(one[1]) ? hex(one[1]) : null;
     if (selector === '.hex.cf-drop-target, .hex.target') return lit.size ? hex([...lit][0]) : null;
@@ -148,19 +148,19 @@ const unitsOf = state => Object.entries(state.fleets).flatMap(([coord, f]) => Ob
 console.log('Tutorial steps: Sector Scan stays open when selected, existing ships stay in place, and movement waits for a fresh turn when required.');
 
 
-// With a Fleet at the Shipyard, the Scan may offer Move before opening Build.
+// With a Destroyer at the Shipyard, the Scan may offer Move before opening Build.
 {
   const page = open('combat-second-fleet');
   const state = table({ fleets: { '1,0': { 0: { fleet: 1 } } }, hand: [{ id: 'construct-1', key: 'construct' }] });
   const step = page.tutorial.steps.find(step => step.id === 'combat-second-fleet');
   page.scan.open = true;
-  page.scan.buttons = [element({ textContent: 'Move Fleet · Move' })];
+  page.scan.buttons = [element({ textContent: 'Move Destroyer · Move' })];
   assert.match(step.text(state), /Click the Shipyard hex/);
-  page.scan.commission = element({ textContent: 'Fleet' });
+  page.scan.commission = element({ textContent: 'Destroyer' });
   assert.equal(step.anchor(state), page.scan.commission);
 }
 
-// Portal practice stages one Fleet and makes the player commit two regular Moves on the marked route.
+// Portal practice stages one Destroyer and makes the player commit two regular Moves on the marked route.
 {
   const page = open('portal-approach', { 'portal-approach': true });
   const approach = page.tutorial.steps.find(step => step.id === 'portal-approach');
@@ -177,7 +177,7 @@ console.log('Tutorial steps: Sector Scan stays open when selected, existing ship
     ensureFleet: (coord, player) => { state.fleets[coord] = { [player]: {} }; return state.fleets[coord][player]; },
     makeCard: () => next,
   };
-  assert.match(approach.prepare(staging), /a Fleet beside the portal and a Move card/);
+  assert.match(approach.prepare(staging), /a Destroyer beside the portal and a Move card/);
   assert.deepEqual({ ...state.tutorialPortal }, { start, entry, exit });
   assert.deepEqual(unitsOf(state), ['fleet@-9,7', 'fleet@2,-1']);
   assert.deepEqual(state.players[0].hand, [old, move, next]);

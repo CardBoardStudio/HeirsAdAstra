@@ -83,14 +83,14 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.match(step.title, /Move/);
   assert.match(step.text(), /Hover over the marked Move card.*1 Energy/);
 }
-// The battle lesson explains the Fleet qualification and the paid escape.
+// The battle lesson explains the Destroyer qualification and the paid escape.
 {
   const { step } = open({ stepId: 'enemy-fleet' });
-  assert.match(step.text(), /1 Prestige.*contains a Fleet/);
+  assert.match(step.text(), /1 Prestige.*contains a Destroyer/);
   assert.match(step.text(), /Defeating a lone Settler or Archaeologist earns no Prestige/);
   assert.match(step.text(), /Archaeologist can pay 1 Energy to escape/);
   const report = open({ stepId: 'report' }).step;
-  assert.match(report.text({ lastCombat: { prestigeWinner: 0 } }), /destroyed the enemy Fleet and gained 1 Prestige/);
+  assert.match(report.text({ lastCombat: { prestigeWinner: 0 } }), /destroyed the enemy Destroyer and gained 1 Prestige/);
   assert.doesNotMatch(report.text({ lastCombat: { prestigeWinner: null } }), /gained 1 Prestige/);
 }
 // Each market label must be highlighted individually since its parent is zero-height.
