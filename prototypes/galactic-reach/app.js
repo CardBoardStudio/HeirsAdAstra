@@ -5941,6 +5941,7 @@ function createGalacticReach(options = {}) {
     }
     if (!board.dataset.built) {
       board.style.setProperty('--hex-width', `${100/(BOARD_RADIUS*2+1)}%`);
+      board.style.setProperty('--map-row-height', `${200/((BOARD_RADIUS*2+1)*Math.sqrt(3))}cqw`);
       board.style.setProperty('--row-overlap', `${-100/(BOARD_RADIUS*2+1)*Math.sqrt(3)/8}%`);
       for (let r=-BOARD_RADIUS;r<=BOARD_RADIUS;r+=1) {
         const row = document.createElement('div'); row.className = 'map-row';
