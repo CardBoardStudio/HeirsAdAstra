@@ -7528,7 +7528,7 @@ function createGalacticReach(options = {}) {
     const minY = height / 2 + padding, maxY = viewport.clientHeight - minY;
     const panels = '#resource-grid, #market-handles, #guide-switch, #prestige-track, #hand-panel, .topbar, #market-panel, #relics-panel, #upgrade-group';
     const occupied = [...document.querySelectorAll(`#galaxy-board .hex, ${panels}`)]
-      .map(element => element.getBoundingClientRect()).filter(box => box.width && box.height)
+      .map(tableRect).filter(box => box.width && box.height)
       .sort((a, b) => a.left - b.left);
     let closest;
     for (let y = minY; y <= maxY; y += 8) {
@@ -8080,14 +8080,23 @@ function createGalacticReach(options = {}) {
   // A wide window lays the table out 1600 units wide; a squarer one (an iPad in landscape) 1300;
   // a portrait window (an iPad held upright) 1000, with the table arranged in a column.
   const tableSize = (width, height) => height > width ? [1000, 1300] : width / height >= 1.55 ? [1600, 900] : [1300, 900];
+  let tableRectScale = 1;
+  function tableRect(element) {
+    const box = element?.getBoundingClientRect?.();
+    // These fixed controls cancel the table zoom in CSS and already use viewport pixels.
+    if (!box || tableRectScale === 1 || !element.closest?.('.app-shell') ||
+        element.closest?.('body.parallel-play .market-handles, body.parallel-play #guide-switch')) return box;
+    return new DOMRect(box.x * tableRectScale, box.y * tableRectScale,
+      box.width * tableRectScale, box.height * tableRectScale);
+  }
   function fitTable() {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, shell = document.querySelector('.app-shell');
-    if (!tableLayout() || !shell) { ['--table-zoom','--table-w','--table-h'].forEach(name => root.style.removeProperty(name)); root.classList.remove('table-wide'); return; }
+    if (!tableLayout() || !shell) { tableRectScale = 1; ['--table-zoom','--table-w','--table-h'].forEach(name => root.style.removeProperty(name)); root.classList.remove('table-wide'); return; }
     // Restoring the green supply after Max’s UI can briefly widen an iPad’s overflow
     // viewport. Fit to the layout viewport, which keeps the actual device dimensions.
     const width = root.clientWidth || window.innerWidth;
-    const availableHeight = (root.clientHeight || window.innerHeight) - Math.max(0, shell.getBoundingClientRect().top);
+    const availableHeight = (root.clientHeight || window.innerHeight) - Math.max(0, tableRect(shell).top);
     if (willemDesktop() && (document.hidden || !(width > 0 && availableHeight > 0))) return;
     const height = Math.max(1, availableHeight);
     const [tableW, tableH] = tableSize(width, height);
@@ -8113,6 +8122,10 @@ function createGalacticReach(options = {}) {
       zoom = Math.min(zoom, width / wide);
       apply();
     }
+    // Older WebKit reports table units for CSS zoom, even though fixed controls and
+    // the viewport use CSS pixels. Detect the geometry behavior at the applied zoom.
+    tableRectScale = willemDesktop() && zoom < 1 &&
+      Math.abs(shell.getBoundingClientRect().width - layoutW) < 1 ? zoom : 1;
   }
 
   // The map fills the space the other pieces leave: on a landscape table it may reach into the
@@ -8133,7 +8146,7 @@ function createGalacticReach(options = {}) {
     if (typeof document === 'undefined' || mapFitsTable() || $('.board-stage.map-zoomed')) return;
     const key = `${window.innerWidth}x${window.innerHeight}`;
     if (key === cardHexFor) return;
-    const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.();
+    const hex = tableRect($('#galaxy-board .hex'));
     if (!hex?.height) return;
     cardHexFor = key;
     sizeResourceCard(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
@@ -8151,7 +8164,7 @@ function createGalacticReach(options = {}) {
     const region = $('.board-map-region'), board = $('#galaxy-board');
     if (document.readyState === 'loading' || !window.matchMedia?.('(orientation: landscape)').matches || !region?.getBoundingClientRect || !board?.getBoundingClientRect || $('.board-stage.map-zoomed')) return;
     if (getComputedStyle(document.body).getPropertyValue('--map-start').trim() !== 'centre') return;
-    const r = region.getBoundingClientRect(), b = board.getBoundingClientRect(), screen = `${window.innerWidth}x${window.innerHeight}`;
+    const r = tableRect(region), b = tableRect(board), screen = `${window.innerWidth}x${window.innerHeight}`;
     const key = `${screen} ${Math.round(r.width)}x${Math.round(r.height)}`;
     if (!b.width || key === mapStartFor || mapTouchedIn === screen) return;
     mapStartFor = key;
@@ -8169,14 +8182,14 @@ function createGalacticReach(options = {}) {
     const edge = name => parseFloat(getComputedStyle(body).getPropertyValue(name)) || 0;
     const scale = edge('--card-scale') || 1;
     const line = 4 * (dialSize() * scale + edge('--card-label-w')) + 3 * edge('--card-edge-gap') + 2 * edge('--card-edge-pad') + 2 * scale;
-    const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
+    const r = tableRect(room), tools = tableRect($('.map-tools'));
     root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
   }
   function alignSupplyHandles() {
     const handles = $('#market-handles');
     if (!handles || handles.hidden || !tableLayout() ||
         !document.body.matches('.parallel-play:not(.background-stars)')) return;
-    const tracker = $('#resource-grid.resource-card')?.getBoundingClientRect();
+    const tracker = tableRect($('#resource-grid.resource-card'));
     if (!tracker?.width) return;
     handles.style.setProperty('--supply-left', `${tracker.left}px`);
     handles.style.setProperty('--supply-bottom', `${tracker.top}px`);
@@ -8186,7 +8199,7 @@ function createGalacticReach(options = {}) {
   // styles.css): its box on screen, or null where it lies elsewhere (the band, a drawer, Max's UI).
   function resourceColumn() {
     if (document.body?.classList?.contains('background-stars') || !window.matchMedia?.('(min-width: 600px) and (min-height: 600px) and (orientation: landscape)').matches) return null;
-    const box = $('#resource-grid.resource-card')?.getBoundingClientRect?.();
+    const box = tableRect($('#resource-grid.resource-card'));
     return box?.width ? box : null;
   }
   // The scoreboard's layout follows the board's hex size (--score-symbol, rules #shared-board).
@@ -8208,16 +8221,16 @@ function createGalacticReach(options = {}) {
   // always shows each name on a line of its own ('stack').
   function fitScoreboardOffTable() {
     if (typeof document === 'undefined' || document.body?.classList?.contains('background-stars') || $('.board-stage.map-zoomed')) return;
-    const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.();
+    const hex = tableRect($('#galaxy-board .hex'));
     if (!hex?.height) return;
     const symbol = Math.ceil(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
     if (!tableLayout()) { setScoreboard('stack', symbol); return; }
-    const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(h => h.getBoundingClientRect());
-    const tools = [...document.querySelectorAll('.map-tools > :not([hidden]), #guide-switch')].map(e => e.getBoundingClientRect()).filter(r => r.width);
+    const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(tableRect);
+    const tools = [...document.querySelectorAll('.map-tools > :not([hidden]), #guide-switch')].map(tableRect).filter(r => r.width);
     const meets = (a, z) => a.left < z.right + 6 && a.right > z.left - 6 && a.top < z.bottom + 6 && a.bottom > z.top - 6;
     for (const layout of SCOREBOARD_LAYOUTS) {
       setScoreboard(layout, symbol);
-      const cards = [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(e => e.getBoundingClientRect()).filter(r => r.width);
+      const cards = [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(tableRect).filter(r => r.width);
       if (!cards.some(card => card.right > window.innerWidth || hexes.some(h => meets(card, h)) || tools.some(t => meets(card, t)))) return;
     }
   }
@@ -8232,17 +8245,17 @@ function createGalacticReach(options = {}) {
     // showMarket), fitted once at the table's current size.
     const sheet = root.classList.contains('market-drawer') && MARKET_SHEETS.some(view => root.classList.contains(`market-${view}`));
     const fitKey = r => `${Math.round(r.width)}x${Math.round(r.height)}`;
-    if (sheet && mapFitFor === fitKey(region.getBoundingClientRect())) return;
+    if (sheet && mapFitFor === fitKey(tableRect(region))) return;
     const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1;
-    const box = region.getBoundingClientRect(), b = board.getBoundingClientRect();
+    const box = tableRect(region), b = tableRect(board);
     if (!b.width || !box.width || (willemDesktop() && (!b.height || !box.height))) return;
-    const hexes = [...board.querySelectorAll('.hex')].map(hex => { const r = hex.getBoundingClientRect(); return [(r.left - b.left) / b.width, (r.top - b.top) / b.width, (r.right - b.left) / b.width, (r.bottom - b.top) / b.width]; });
+    const hexes = [...board.querySelectorAll('.hex')].map(hex => { const r = tableRect(hex); return [(r.left - b.left) / b.width, (r.top - b.top) / b.width, (r.right - b.left) / b.width, (r.bottom - b.top) / b.width]; });
     // The outermost hexes are the ones that meet a panel, so they are tried first: most sizes fail
     // on the first few hexes instead of after hundreds.
     hexes.sort((a, z) => Math.hypot(z[0] + z[2] - 1, (z[1] + z[3]) / 2 - b.height / b.width / 2) - Math.hypot(a[0] + a[2] - 1, (a[1] + a[3]) / 2 - b.height / b.width / 2));
     const ratio = b.height / b.width, gap = 6 * zoom;
     const hexH = Math.max(...hexes.map(([, top, , bottom]) => bottom - top));
-    const rect = (element, [l, t, r, bottom] = [0, 0, 0, 0]) => { const e = element?.getBoundingClientRect?.(); return e && e.width ? [e.left - l * zoom, e.top - t * zoom, e.right + r * zoom, e.bottom + bottom * zoom] : null; };
+    const rect = (element, [l, t, r, bottom] = [0, 0, 0, 0]) => { const e = tableRect(element); return e && e.width ? [e.left - l * zoom, e.top - t * zoom, e.right + r * zoom, e.bottom + bottom * zoom] : null; };
     // Max's UI fits the map around its scoreboard; the shared interface sizes its scoreboard to lie
     // clear of the map instead (below), so the map is fitted without it.
     const maxUI = Boolean(document.body?.classList?.contains('background-stars'));
@@ -8375,10 +8388,10 @@ function createGalacticReach(options = {}) {
   function balanceSupply() {
     if (typeof window === 'undefined' || !document.documentElement?.style || !tableLayout() || !window.matchMedia?.('(orientation: landscape)').matches || $('.board-stage.map-zoomed')) return;
     if (document.documentElement.classList.contains('market-drawer')) return;
-    const board = $('#galaxy-board')?.getBoundingClientRect?.();
+    const board = tableRect($('#galaxy-board'));
     if (!board?.width) return;
     const zoom = Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1;
-    const right = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => $(sel)?.getBoundingClientRect?.()).filter(r => r?.width).map(r => r.right));
+    const right = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => tableRect($(sel))).filter(r => r?.width).map(r => r.right));
     const slack = (board.left - right) / zoom - 16;
     const next = Math.max(0, Math.min(supplyRoom, supplyExtra + Math.floor(slack / 3)));
     if (Math.abs(next - supplyExtra) < 3) return;
@@ -8392,7 +8405,7 @@ function createGalacticReach(options = {}) {
     const landscape = tableLayout() && window.matchMedia?.('(orientation: landscape)').matches;
     if (!root?.style || !shell?.getBoundingClientRect || !landscape) { ['--card-h', '--card-w', '--supply-w'].forEach(name => root?.style?.removeProperty?.(name)); fitMarketRows(); return; }
     $('#market-row')?.style?.removeProperty?.('--mrow-h');
-    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = shell.getBoundingClientRect();
+    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = tableRect(shell);
     const front = parseFloat(getComputedStyle(shell).getPropertyValue('--band-h')) || 178;
     const pad = parseFloat(getComputedStyle(shell).paddingTop) || 8;
     const height = box.height / zoom - 2 * pad - front - 12;
@@ -8425,11 +8438,11 @@ function createGalacticReach(options = {}) {
     setRootPlace('--tutorial-supply-offset', `${dialogueOffset}px`);
     // The sheet's room starts right of the left-hand panels (the map key and comms card are wider
     // than their column); inset is that distance into the map's column.
-    const start = shell.getBoundingClientRect().left + (side + left + gapX) * zoom;
-    const reach = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => $(sel)?.getBoundingClientRect?.()).filter(r => r?.width).map(r => r.right));
+    const start = tableRect(shell).left + (side + left + gapX) * zoom;
+    const reach = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => tableRect($(sel))).filter(r => r?.width).map(r => r.right));
     const inset = Math.max(0, Math.ceil((reach - start) / zoom) + 10);
     // Willem's UI keeps your resources at the table's right (styles.css): the sheet ends left of them.
-    const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((shell.getBoundingClientRect().right - card.left) / zoom) - side + gapX) : 0;
+    const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((tableRect(shell).right - card.left) / zoom) - side + gapX) : 0;
     root.style.setProperty('--sheet-right', `${reserve}px`);
     const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
     let cardH = Math.floor((height - dialogueOffset - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
@@ -8450,11 +8463,11 @@ function createGalacticReach(options = {}) {
   function fitMarketRows() {
     const row = $('#market-row'), root = document.documentElement;
     if (!row?.getBoundingClientRect || !tableLayout()) { row?.style?.removeProperty?.('--mrow-h'); return; }
-    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = row.getBoundingClientRect();
+    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = tableRect(row);
     // The market drawer's band lies above the Upgrades (market-drawer.css).
-    const upgrades = $('#upgrade-group')?.getBoundingClientRect?.();
+    const upgrades = tableRect($('#upgrade-group'));
     root.style.setProperty('--upgrade-h', `${Math.ceil((upgrades?.height || 0) / zoom)}px`);
-    const panel = row.closest('#market-panel')?.getBoundingClientRect() || box;
+    const panel = tableRect(row.closest('#market-panel')) || box;
     const height = (panel.bottom - box.top) / zoom - 2, gap = 5;
     if (height < 60) return;
     row.style.setProperty('--mrow-h', `${Math.floor((height - 2 * gap) / 3)}px`);
@@ -8486,19 +8499,19 @@ function createGalacticReach(options = {}) {
       if (!landscape) { el.style.removeProperty('--stack-top'); continue; }
       el.style.setProperty('--stack-top', `${top}px`);
       // An open comms log lies over the pieces below it; they keep their places.
-      const h = el.matches('.log-panel.open') ? (Number(el.dataset.closedH) || 0) : el.getBoundingClientRect().height / zoom;
+      const h = el.matches('.log-panel.open') ? (Number(el.dataset.closedH) || 0) : tableRect(el).height / zoom;
       if (el.matches('.log-panel') && !el.matches('.open')) el.dataset.closedH = String(h);
       if (h) top += h + (globalThis.document?.body?.classList?.contains('background-stars') ? (sel === '#prestige-track' ? 36 : 16) : 8);
     }
     const root = document.documentElement, legend = $('#map-legend-corner'), last = $(stack.at(-1));
     legend?.setAttribute('aria-hidden', String(!landscape));
-    const bankButtons = maxUI && landscape ? $('#max-bank-nav')?.getBoundingClientRect?.() : null;
+    const bankButtons = maxUI && landscape ? tableRect($('#max-bank-nav')) : null;
     if (bankButtons?.height) root.style.setProperty('--max-bank-stack-h', `${Math.ceil(bankButtons.height / zoom) + 18}px`);
     else root.style.removeProperty('--max-bank-stack-h');
     // Max's cost key now occupies the left stack; the bank buttons live on the right.
     if (maxUI) {
-      const key = landscape ? legend?.getBoundingClientRect?.() : null;
-      const handleH = $('#open-trade')?.getBoundingClientRect?.().height || 0;
+      const key = landscape ? tableRect(legend) : null;
+      const handleH = tableRect($('#open-trade')).height || 0;
       if (key?.height) {
         root.style.setProperty('--max-notice-top', `${Math.round(key.top)}px`);
         root.style.setProperty('--trade-top', `${Math.round(key.bottom + 16 * zoom + handleH / 2)}px`);
@@ -8508,29 +8521,29 @@ function createGalacticReach(options = {}) {
     root.style.removeProperty('--max-notice-top');
     // The scoreboard's counts may lie at the foot of the column, just above your piles and hand
     // (fitMap); the map key then takes the free height above them.
-    const piles = Math.min(...[...document.querySelectorAll('#hand-row, .pile-stats > button[id]')].map(e => e.getBoundingClientRect()).filter(r => r.height).map(r => r.top));
+    const piles = Math.min(...[...document.querySelectorAll('#hand-row, .pile-stats > button[id]')].map(tableRect).filter(r => r.height).map(r => r.top));
     const scores = $('#prestige-track'), counts = scores?.querySelector?.('.standings-stats'), atFoot = landscape && Boolean(root.dataset.scoreboard?.startsWith('corner'));
     if (atFoot && counts && Number.isFinite(piles)) {
-      const box = scores.getBoundingClientRect(), h = counts.getBoundingClientRect().height;
+      const box = tableRect(scores), h = tableRect(counts).height;
       scores.style.setProperty('--score-corner-top', `${Math.floor((piles - 8 * zoom - h - box.top) / zoom)}px`);
     } else scores?.style?.removeProperty?.('--score-corner-top');
     // Willem’s round tracker follows the standings, with the build legend beneath it.
     const phase = $('.phase-stepper');
-    const end = last?.getBoundingClientRect?.(), track = $('#prestige-track')?.getBoundingClientRect?.(), keyBox = legend?.getBoundingClientRect?.();
-    const corner = atFoot ? counts?.getBoundingClientRect?.() : null;
+    const end = tableRect(last), track = tableRect($('#prestige-track')), keyBox = tableRect(legend);
+    const corner = atFoot ? tableRect(counts) : null;
     const floor = corner?.height ? Math.min(piles, corner.top) : piles;
     // When the stack and the map key cannot both fit above your piles and hand, tighten the column
     // and stack again. At most two steps, whatever the class list reports.
     // This is decided before the places below are written: each write restyles the whole table.
     const step = ['left-tight', 'left-tighter'].find(name => !root.classList.contains(name));
-    const stackEnd = last?.getBoundingClientRect?.(), keyNow = legend?.getBoundingClientRect?.();
+    const stackEnd = tableRect(last), keyNow = tableRect(legend);
     if (depth < 2 && landscape && step && stackEnd?.height && keyNow?.height && Number.isFinite(floor)
-      && stackEnd.bottom + 16 * zoom + keyNow.height + (phase?.getBoundingClientRect?.().height || 0) > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
+      && stackEnd.bottom + 16 * zoom + keyNow.height + (tableRect(phase).height || 0) > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
     if (landscape && end?.height && track?.height && Number.isFinite(floor)) {
       const areaTop = track.top - 4 * zoom, top = end.bottom + 8 * zoom;
       phase?.style.setProperty('--round-panel-width', `${(keyBox?.width || track.width) / zoom}px`);
       phase?.style.setProperty('--stack-top', `${Math.round((top - areaTop) / zoom)}px`);
-      const phaseHeight = phase?.getBoundingClientRect?.().height || 0;
+      const phaseHeight = tableRect(phase).height || 0;
       setRootPlace('--legend-top', `${Math.round((top + phaseHeight + 8 * zoom - areaTop) / zoom)}px`);
     } else {
       root.style.removeProperty('--legend-top');
@@ -8539,7 +8552,7 @@ function createGalacticReach(options = {}) {
     }
     // Notices lie over the top of the map key (reference text the map keeps clear of), at the
     // table's scale so they never run past it.
-    const key = landscape ? legend?.getBoundingClientRect?.() : null;
+    const key = landscape ? tableRect(legend) : null;
     if (key?.height) setRootPlace('--notice-top', `${Math.round(key.top)}px`);
     else root.style.removeProperty('--notice-top');
     root.style.removeProperty('--trade-top');
@@ -8622,6 +8635,7 @@ function createGalacticReach(options = {}) {
     $('#development-tools').hidden=!developmentMode;
     // Drag a hand card onto the map: the same context orders the Sector Scan offers.
     cardFeel?.attach?.({
+      tableRect,
       dropTargets(cardId) {
         if (replayMode) return [];
         return $$('.hex').flatMap(hex => {
