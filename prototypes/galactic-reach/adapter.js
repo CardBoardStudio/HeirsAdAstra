@@ -477,7 +477,7 @@ function createGalacticAdapter(e) {
   // Legal choices a seat's browser cannot check from its private view alone.
   function hints(seat) {
     const actions=legalActions(seat);
-    return { auto:automaticTurnAction(seat), marketAvailable:actions.some(a=>a.type==='buy'&&['market','catalog'].includes(a.source)||a.type==='relic'&&a.ability==='keepers'), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
+    return { auto:automaticTurnAction(seat), marketAvailable:actions.some(a=>['buy','upgrade','decommission','buy_effect'].includes(a.type)||a.type==='relic'&&a.ability==='keepers'), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
   }
   // Server-only entry point: a registered AI seat uses the unmodified browser policy.
   // Invalidate cached native commands before and after direct browser mutations.

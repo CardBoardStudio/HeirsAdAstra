@@ -5285,6 +5285,28 @@ body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats,
 }
 
 @media (min-width: 600px) and (min-height: 600px) {
+  body:not(.background-stars) #market-panel:has(.no-affordable-market) { position: relative; }
+  body:not(.background-stars) #market-empty-notice {
+    pointer-events: none;
+    padding: 14px 22px;
+    font-size: clamp(20px, 2.2vw, 30px);
+  }
+}
+
+@media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  :root.market-drawer.market-full body:not(.background-stars) #market-empty-notice {
+    left: calc((var(--sheet-w) - 2 * var(--sheet-pad)) / 2);
+    top: calc((3 * var(--card-h) + 2 * var(--card-gap)) / 2);
+  }
+}
+
+@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
+  :root.market-drawer.market-full body:not(.background-stars) #market-empty-notice {
+    top: calc(50% + var(--upgrade-h, 0px) / 2);
+  }
+}
+
+@media (min-width: 600px) and (min-height: 600px) {
   :root.market-drawer body.parallel-play:not(.background-stars) .market-handles {
     --supply-gap: 5px;
     position: fixed;
@@ -5322,12 +5344,4 @@ body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats,
     color: #e6edf8;
   }
   :root.market-drawer body.parallel-play:not(.background-stars) .market-handles :is(.market-handle, .market-size) > span { rotate: none; }
-  body:not(.background-stars) .relic-row > div:has(> [data-excavate-relic]):is(:hover, :focus-within) {
-    position: relative;
-    z-index: 41;
-    scale: 1.18;
-    transform-origin: bottom center;
-  }
-  body:not(.background-stars) .relic-row > div:first-child { transform-origin: bottom left; }
-  body:not(.background-stars) .relic-row > div:last-child { transform-origin: bottom right; }
 }

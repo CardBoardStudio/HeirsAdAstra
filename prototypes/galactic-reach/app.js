@@ -604,7 +604,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Gravity Scepter",
     "affinity": "Military",
-    "text": "Summon any chosen ships from one enemy group up to three hexes to an empty hex or your ships, with no building. Leave unchosen ships behind. Landing on your ships starts combat: they attack, you defend. This ignores routes and never changes ship ownership.",
+    "text": "Summon any chosen ships from one enemy group up to three hexes to an empty hex, your ships or your Shipyard. Leave unchosen ships behind. Landing on your ships or Shipyard starts combat: they attack, you defend. This ignores routes and never changes ship ownership.",
     "relicAbility": "gravity",
     "order": "special",
     "newRelic": true
@@ -1847,7 +1847,6 @@ function createGalacticReach(options = {}) {
     if (state.pendingConstruct || !card || !state.players[playerId].hand.some(c=>c.id===card.id)) return false;
     const founding=state.planets[coord]?.owner===null;
     if (!colonizePlanet(playerId,coord,{tag:ALL_CARDS[card.key].tag})) return false;
-    if(state.parallelTurns&&founding)state.parallelTurns.foundedOwners[state.planets[coord].cluster]=playerId;
     removeHandCard(state.players[playerId],card.id,card.key==='colonize'?'trash':'inPlay');
     if (card.key==='colonize') logEvent(`${state.players[playerId].name} permanently trashed the used Colonize card.`);
     if (!card.upgraded||state.parallelTurns&&!founding) { completeAction(playerId,`${state.players[playerId].name} completed a colonization operation.`); return true; }
@@ -2033,7 +2032,7 @@ function createGalacticReach(options = {}) {
 
   function clusterHasColony(playerId, clusterId) {
     const ownership=state.parallelTurns?.colonyOwners;
-    return ownership ? ownership[clusterId]===playerId || (state.pendingColonyBuild?.playerId===playerId&&state.parallelTurns.foundedOwners?.[clusterId]===playerId) : colonyPlanets(playerId).some(([,planet]) => planet.cluster === clusterId);
+    return ownership ? ownership[clusterId]===playerId || state.parallelTurns.foundedOwners?.[clusterId]===playerId : colonyPlanets(playerId).some(([,planet]) => planet.cluster === clusterId);
   }
 
   function canClaimStructureHex(playerId, coord) {
@@ -2738,7 +2737,9 @@ function createGalacticReach(options = {}) {
           const [q,r]=parseCoord(source),destinations=[];
           for(let dq=-3;dq<=3;dq++)for(let dr=-3;dr<=3;dr++) {
             const at=coordKey(q+dq,r+dr);
-            if(at!==source&&boardHas(at)&&hexDistance(source,at)<=3&&!hasBuilding(state.planets[at])&&!Object.entries(state.fleets[at]||{}).some(([owner,fleet])=>+owner!==seat&&fleetCount(fleet)))destinations.push(at);
+            const planet=state.planets[at];
+            const ownShipyard=planet?.upgrade==='starbase'&&planet.owner===seat;
+            if(at!==source&&boardHas(at)&&hexDistance(source,at)<=3&&(!hasBuilding(planet)||ownShipyard)&&!Object.entries(state.fleets[at]||{}).some(([owner,fleet])=>+owner!==seat&&fleetCount(fleet)))destinations.push(at);
           }
           for(const destination of destinations)
             for(const units of relicGroups(fleet,true))if(canJoinFleet(destination,+owner,units,source))add({owner:+owner,source,destination,units});
@@ -2799,6 +2800,7 @@ function createGalacticReach(options = {}) {
     else if(action.ability==='worldseed') {
       payCost(p,{biomass:COLONY_LIFE_COST});
       Object.assign(state.planets[action.destination],{owner:seat,originalFounder:seat,hasColony:true,conquest:false});
+      if(state.parallelTurns)state.parallelTurns.foundedOwners[state.planets[action.destination].cluster]=seat;
       revealClusterAt(action.destination,seat);
     } else if(action.ability==='gravity') {
       state.pendingMove={playerId:seat,source:action.source,destination:action.destination,cardId:card.id,message:`${p.name} used ${def.name} to summon enemy ships.`};
@@ -4020,6 +4022,7 @@ function createGalacticReach(options = {}) {
       if (options.tag === 'alienGenesis') addResources(player,{matter:2});
       planet.hasColony = true;
       planet.conquest = false;
+      if(state.parallelTurns)state.parallelTurns.foundedOwners[planet.cluster]=playerId;
       logEvent(`${player.name} colonized ${planet.name}.`);
     }
     return true;
@@ -7554,8 +7557,10 @@ function createGalacticReach(options = {}) {
   }
 
   function dismissTurnChoice() {
+    const dialog=$('#parallel-turn-dialog');
+    if(!dialog.open || state.parallelTurns?.status!=='choose')return;
     dismissedChoiceSet=state.parallelTurns.serial;
-    $('#parallel-turn-dialog').close();
+    dialog.close();
     renderParallelChoice();
     $('#reopen-turn-choice').focus();
   }
@@ -7566,9 +7571,11 @@ function createGalacticReach(options = {}) {
     const commands=!replayMode&&!network?.initial?.watching
       ?(serverHints.parallel||[]).filter(action=>action.type!=='end_turn'):[];
     const choosing=commands[0]?.type==='choose_turn';
-    const deferred=choosing&&dismissedChoiceSet===state.parallelTurns?.serial;
+    if(!choosing || dismissedChoiceSet!==state.parallelTurns?.serial) dismissedChoiceSet=null;
+    const blocked=!!state.pendingCombatReport || !!state.pendingCombat || overflowPlayer()>=0;
+    const deferred=!blocked&&choosing&&dismissedChoiceSet!==null;
     $('#reopen-turn-choice').hidden=!deferred;
-    if(!commands.length||deferred){if(dialog.open)dialog.close();if(deferred)positionTurnChoice();return;}
+    if(blocked||!commands.length||deferred){if(dialog.open)dialog.close();if(deferred)positionTurnChoice();return;}
     $('#close-turn-choice').hidden=!choosing;
     dialog.classList.toggle('turn-picker',choosing);
     $('#parallel-turn-help').hidden=!choosing;
@@ -8724,6 +8731,9 @@ function createGalacticReach(options = {}) {
     $('#export-game-report').addEventListener('click',()=>downloadGameReport());
     $('#close-prestige').addEventListener('click',()=>$('#prestige-dialog').close());
     $('#undo-turn-button').addEventListener('click',()=>undoLastTurn());
+    $('#parallel-turn-dialog')?.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&event.repeat)event.preventDefault();
+    });
     $('#parallel-turn-dialog')?.addEventListener('cancel',event=>{
       event.preventDefault();
       if(state.parallelTurns?.status==='choose')dismissTurnChoice();
@@ -9003,7 +9013,11 @@ function createGalacticReach(options = {}) {
     commitReservoirAllocation = commands => send(...commands);
     applyCombatAction = (id, action) => mine(id) && send(action);
     // Shared-table Undo: the server rolls the whole table back and every seat refreshes.
-    undoLastTurn = () => { if (serverUndo.available && !network.busy()) network.undo(); };
+    undoLastTurn = () => {
+      if (!serverUndo.available || network.busy()) return;
+      dismissedChoiceSet=null;
+      network.undo();
+    };
     scheduleAiTurn = () => {};
     scheduleCombatAi = () => {};
     captureHumanTurn = () => {};

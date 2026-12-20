@@ -253,7 +253,7 @@ body:not(.background-stars) .relic-row > div:is(:hover, :focus-within) > .game-c
     height: auto !important;
   }
   body:not(.background-stars) #relic-row > div:has([data-excavate-relic]) {
-    height: clamp(155px, 22vh, 255px) !important;
+    height: clamp(210px, 29dvh, 350px) !important;
   }
 }
 
@@ -397,10 +397,22 @@ body:not(.background-stars) #relic-card-options .game-card.face-card {
   }
 }
 
+@media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
+  :root.market-drawer.market-relics body:not(.background-stars) #relics-panel:has([data-excavate-relic]) {
+    --reward-slot-h: clamp(240px, 37dvh, 365px);
+    --reward-slot-w: calc((var(--reward-slot-h) - 52px) * 63 / 88);
+    width: calc(3 * var(--reward-slot-w) + 2 * var(--card-gap) + 2 * var(--sheet-pad));
+  }
+  :root.market-drawer.market-relics body:not(.background-stars) #relic-row > div:has(> [data-excavate-relic]) {
+    height: var(--reward-slot-h) !important;
+  }
+}
+
 /* Excavation rewards and their buttons use the same fixed slot dimensions. */
 @media (min-width: 600px) and (min-height: 600px) {
   body:not(.background-stars) #relics-panel #relic-row > div:has(> [data-excavate-relic]) {
     display: grid;
+    --relic-choice-height: 48px;
     grid-template-rows: minmax(0, 1fr) var(--relic-choice-height);
     --reward-width: min(100cqw, calc((100cqh - var(--relic-choice-height) - var(--relic-choice-gap)) * 63 / 88));
   }
@@ -423,6 +435,7 @@ body:not(.background-stars) #relic-card-options .game-card.face-card {
   }
   body:not(.background-stars) #relics-panel #relic-row [data-excavate-relic] {
     width: var(--reward-width);
+    font-size: 1.05rem;
     translate: none;
   }
 }
