@@ -1920,10 +1920,12 @@ crate::decisions! {
 
     /// Gravity Scepter. As your turn's only action, play it to move any of another
     /// faction's units on one hex, of any kinds together, up to {gravity_reach} hexes
-    /// by ordinary hex distance, ignoring routes: onto a hex on the map with no
-    /// Colony or other building and no units but yours. They never change owner, and
-    /// arriving surveys a world or moon as usual. Landing on your units starts a battle: the moved faction attacks, and you
-    /// defend. Your turn ends after it and any battle it starts.
+    /// by ordinary hex distance, ignoring routes. Land on an empty hex or one
+    /// with your units, your Shipyard or both. Other buildings and other factions’
+    /// units block the destination. They never change owner, and arriving surveys
+    /// a world or moon as usual. Landing on your units or Shipyard starts a battle:
+    /// the moved faction attacks, and you defend. Your turn ends after it and any
+    /// battle it starts.
     GravityScepter {
         section: "relic-targeting",
         chapter: Chapter::Cards,
@@ -1934,7 +1936,11 @@ crate::decisions! {
             let (reach, radius) = (g.n().gravity_reach as i32, g.n().board_radius);
             let landing = |to: Hex| {
                 to.on_board(radius)
-                    && !g.site(to).is_some_and(|s| s.has_building())
+                    && !g.site(to).is_some_and(|site| {
+                        site.has_building()
+                            && (site.building != Some(Building::Shipyard)
+                                || site.owner != Some(seat))
+                    })
                     && g.seats().all(|s| s == seat || g.units(to, s).total() == 0)
             };
             let scepter = Card::Relic(Relic::GravityScepter);
