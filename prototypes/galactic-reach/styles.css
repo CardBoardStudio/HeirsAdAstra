@@ -5227,6 +5227,16 @@ body:not(.background-stars) .hex.probe-reveal::before {
 .turn-choice-art.move { --tile-art-x: 50.3%; }
 .turn-choice-art.buy { --tile-art-x: 80.5%; }
 
+/* Willem's chooser keeps the existing tiles and replaces only their illustrations. */
+body:not(.background-stars) .turn-choice-art {
+  background-repeat: no-repeat;
+  background-size: 92% 92%;
+  background-position: center;
+}
+body:not(.background-stars) .turn-choice-art.action { background-image: var(--turn-choice-action-art); }
+body:not(.background-stars) .turn-choice-art.move { background-image: var(--turn-choice-move-art); }
+body:not(.background-stars) .turn-choice-art.buy { background-image: var(--turn-choice-buy-art); }
+
 #close-turn-choice {
   position: absolute;
   inset: 6px 6px auto auto;

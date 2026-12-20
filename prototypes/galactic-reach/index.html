@@ -384,7 +384,10 @@
       </section>
     </section>
   <button type="button" class="button" id="reopen-turn-choice" aria-haspopup="dialog" aria-controls="parallel-turn-dialog" hidden>Choose your turn</button>
-  <dialog id="parallel-turn-dialog" aria-labelledby="parallel-turn-title" aria-describedby="parallel-turn-help" style="--turn-choice-image: url('card-art/turn-choice-art.jpg')">
+  <dialog id="parallel-turn-dialog" aria-labelledby="parallel-turn-title" aria-describedby="parallel-turn-help" style="--turn-choice-image: url('card-art/turn-choice-art.jpg');
+      --turn-choice-action-art: url('card-art/turn-choice-action.svg');
+      --turn-choice-move-art: url('card-art/turn-choice-move.svg');
+      --turn-choice-buy-art: url('card-art/turn-choice-buy.svg')">
     <button type="button" class="button button-ghost" id="close-turn-choice" aria-label="Close turn choices" hidden>×</button>
     <h2 id="parallel-turn-title">Choose your turn</h2>
     <p id="parallel-turn-help" hidden>Choices are revealed together.</p>

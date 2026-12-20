@@ -7584,14 +7584,20 @@ function createGalacticReach(options = {}) {
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
     const labels={action:'Action',move:'Move',buy:'End Round & Buy'};
     const choices=$('#parallel-turn-choices');
-    const key=JSON.stringify(commands);
+    const maxUI = document.body.classList.contains('background-stars');
+    const key=JSON.stringify([commands, maxUI]);
     if(choices.dataset.commands!==key){
       choices.dataset.commands=key;
       choices.innerHTML=commands.map((action,index)=>{
         const definition=ALL_CARDS[state.relicRow.find(card=>card.id===action.relic)?.key];
         const label=choosing?labels[action.lane]:definition?.name||'Relic';
         const details=choosing||!definition?'':`<br><small>${esc(definition.text)}</small>`;
-        if(choosing)return `<button class="turn-choice-tile" type="button" data-parallel-choice="${index}"><span class="turn-choice-art ${esc(action.lane)}" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
+        if(choosing){
+          const tileLabel = action.lane === 'buy' && !maxUI
+            ? 'End Round <br>&amp;&nbsp;Buy'
+            : esc(label);
+          return `<button class="turn-choice-tile" type="button" data-parallel-choice="${index}"><span class="turn-choice-art ${esc(action.lane)}" aria-hidden="true"></span><span>${tileLabel}</span></button>`;
+        }
         return `<button class="button button-primary" type="button" data-parallel-choice="${index}">${esc(label)}${details}</button>`;
       }).join('');
       $$('[data-parallel-choice]').forEach(button=>{
