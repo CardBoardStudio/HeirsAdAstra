@@ -4585,6 +4585,18 @@ body:not(.background-stars) :is(.map-tools .button, .table-menu-button, #convert
 @media (min-width: 600px) and (min-height: 600px) {
   :root body:not(.background-stars) .board-stage:not(.map-zoomed) .galaxy-board {
     width: var(--map-w, calc(var(--map-fit-scale) * min(100cqw, 100cqh * 1.0543, var(--board-w)))) !important;
+    container-type: inline-size;
+  }
+  /* WebKit can use an intrinsic button height for a flex row after a tab returns.
+     Give the row and its hexes a height derived only from the board width. */
+  body:not(.background-stars) .board-stage:not(.map-zoomed) .galaxy-board .map-row {
+    height: var(--map-row-height, 5.49857cqw);
+  }
+  body:not(.background-stars) .board-stage:not(.map-zoomed) .galaxy-board .hex {
+    flex: 0 0 var(--hex-width, 4.7619%);
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
   }
 }
 

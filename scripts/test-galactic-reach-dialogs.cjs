@@ -2126,6 +2126,27 @@ test('shared timers animate authority totals from receipt time without commands 
  assert.equal(text(0),'0:05');assert.equal(text(1),'0:06');now=4000;tick();assert.equal(text(0),'0:05');assert.equal(text(1),'0:09');
  const next=JSON.parse(JSON.stringify(state));next.turnClock={elapsedMs:[5000,12000,0,0],activeSeat:0,startedAt:42};now=5000;game.sync({seq:2,state:next});now=8000;tick();assert.equal(text(0),'0:08');assert.equal(text(1),'0:12');assert.deepEqual(sent,[],'Clock ticks submit no game commands');
 });
+test('returning to the same shared table updates the clock without rebuilding the board',()=>{
+ const state=boot(createStorage()).saved();
+ const view={seq:1,state};
+ const copy=()=>JSON.parse(JSON.stringify(view));
+ const desktop={innerWidth:1280,innerHeight:720,addEventListener(){},matchMedia:query=>({matches:query==='(min-width: 600px) and (min-height: 600px)'})};
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:copy(),busy:()=>false,act:()=>false};
+ const game=boot(createStorage(),1729,undefined,{network},{window:desktop});
+ const clock=()=>game.dom.lastQuery('[data-turn-clock]')[0];
+ const hand=game.dom.element('hand-row');
+ let markup=hand.innerHTML, rebuilds=0;
+ Object.defineProperty(hand,'innerHTML',{get:()=>markup,set:value=>{markup=value;rebuilds++;}});
+ const refreshed=copy();
+ refreshed.state.turnClock={elapsedMs:[15000,0,0,0],activeSeats:[]};
+ game.sync(refreshed);
+ assert.equal(rebuilds,0,'a clock-only refresh keeps the existing controls');
+ assert.equal(clock().textContent,'0:15');
+ const changed=copy();
+ changed.state.players[0].resources.matter++;
+ game.sync(changed);
+ assert(rebuilds>0,'a changed position still renders even with the same sequence');
+});
 test('parallel combat report precedes a fresh full turn chooser',()=>{
  const state=boot(createStorage()).saved();
  Object.assign(state,{phase:'choose',activePlayer:null,parallelTurns:{serial:1,status:'choose',number:1}});

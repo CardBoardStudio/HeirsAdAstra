@@ -5941,6 +5941,7 @@ function createGalacticReach(options = {}) {
     }
     if (!board.dataset.built) {
       board.style.setProperty('--hex-width', `${100/(BOARD_RADIUS*2+1)}%`);
+      board.style.setProperty('--map-row-height', `${200/((BOARD_RADIUS*2+1)*Math.sqrt(3))}cqw`);
       board.style.setProperty('--row-overlap', `${-100/(BOARD_RADIUS*2+1)*Math.sqrt(3)/8}%`);
       for (let r=-BOARD_RADIUS;r<=BOARD_RADIUS;r+=1) {
         const row = document.createElement('div'); row.className = 'map-row';
@@ -8085,7 +8086,10 @@ function createGalacticReach(options = {}) {
     if (!tableLayout() || !shell) { ['--table-zoom','--table-w','--table-h'].forEach(name => root.style.removeProperty(name)); root.classList.remove('table-wide'); return; }
     // Restoring the green supply after Max’s UI can briefly widen an iPad’s overflow
     // viewport. Fit to the layout viewport, which keeps the actual device dimensions.
-    const width = root.clientWidth || window.innerWidth, height = Math.max(1, (root.clientHeight || window.innerHeight) - Math.max(0, shell.getBoundingClientRect().top));
+    const width = root.clientWidth || window.innerWidth;
+    const availableHeight = (root.clientHeight || window.innerHeight) - Math.max(0, shell.getBoundingClientRect().top);
+    if (willemDesktop() && (document.hidden || !(width > 0 && availableHeight > 0))) return;
+    const height = Math.max(1, availableHeight);
     const [tableW, tableH] = tableSize(width, height);
     // Wide tables have room for supply cards in real card proportions; squarer ones keep wider
     // cards so the map stays big.
@@ -8220,6 +8224,7 @@ function createGalacticReach(options = {}) {
   function fitMap() {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, region = $('.board-map-region'), board = $('#galaxy-board');
+    if (willemDesktop() && document.hidden) return;
     alignSupplyHandles();
     const landscape = mapFitsTable();
     if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); alignSupplyHandles(); fitScoreboardOffTable(); return; }
@@ -8230,7 +8235,7 @@ function createGalacticReach(options = {}) {
     if (sheet && mapFitFor === fitKey(region.getBoundingClientRect())) return;
     const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1;
     const box = region.getBoundingClientRect(), b = board.getBoundingClientRect();
-    if (!b.width || !box.width) return;
+    if (!b.width || !box.width || (willemDesktop() && (!b.height || !box.height))) return;
     const hexes = [...board.querySelectorAll('.hex')].map(hex => { const r = hex.getBoundingClientRect(); return [(r.left - b.left) / b.width, (r.top - b.top) / b.width, (r.right - b.left) / b.width, (r.bottom - b.top) / b.width]; });
     // The outermost hexes are the ones that meet a panel, so they are tried first: most sizes fail
     // on the first few hexes instead of after hundreds.
@@ -8347,9 +8352,10 @@ function createGalacticReach(options = {}) {
         place.dy = lower ?? place.dy;
       }
     }
-    root.style.setProperty('--map-w', `${Math.floor(width / zoom)}px`);
-    root.style.setProperty('--map-top', `${Math.floor(place.dy / zoom)}px`);
-    if (drawer) root.style.setProperty('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
+    const setMapPlace = maxUI ? (name, value) => root.style.setProperty(name, value) : setRootPlace;
+    setMapPlace('--map-w', `${Math.floor(width / zoom)}px`);
+    setMapPlace('--map-top', `${Math.floor(place.dy / zoom)}px`);
+    if (drawer) setMapPlace('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
     fitMapFrom = b.width;
     mapFitFor = fitKey(box);
   }
@@ -8540,6 +8546,7 @@ function createGalacticReach(options = {}) {
   }
 
   // On a desktop window the market and relics lie on the table together.
+  const willemDesktop = () => tableLayout() && !document.body.classList.contains('background-stars');
   const tableLayout = () => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 600px) and (min-height: 600px)').matches;
   function switchTab(name) {
     // The hand is always on the board and Trade is a dialog, so their old tabs show the market.
@@ -8692,15 +8699,26 @@ function createGalacticReach(options = {}) {
         if (globalThis.document?.body?.classList?.contains('background-stars')) { stackLeft(); fitMap(); settleFit(); }
       });
       ['#prestige-track', '.phase-stepper', '.log-panel', '#map-legend-corner', '#max-bank-nav'].forEach(sel => { const el = $(sel); if (el) refitMaxLeft.observe(el); });
-      // Hex positions are measured as fractions of the board, and a hex's fixed-size parts shift
-      // those fractions a little with scale. When a fit has resized the board (a frame later), fit
-      // once more at the new size; a fit that keeps the size ends it, so this cannot loop.
+      // Willem's table already gets its follow-up fit from settleFit. Observing the
+      // fitted board as an input as well can keep scheduling its own fit in WebKit.
       const board = $('#galaxy-board');
-      if (board) new ResizeObserver(() => { const now = board.getBoundingClientRect().width; if (fitMapFrom && Math.abs(now - fitMapFrom) > 0.02 * fitMapFrom) queueRefit(); }).observe(board);
+      if (board) new ResizeObserver(() => { const now = board.getBoundingClientRect().width; if (!willemDesktop() && fitMapFrom && Math.abs(now - fitMapFrom) > 0.02 * fitMapFrom) queueRefit(); }).observe(board);
       // Off the landscape table a board of a new size measures its hex again for the resource card.
       let cardHexFrame = 0;
       if (board) new ResizeObserver(() => { cardHexFor = ''; if (!cardHexFrame) cardHexFrame = requestAnimationFrame(() => { cardHexFrame = 0; measureCardHex(); }); }).observe(board);
     }
+    let resumeFitFrame = 0;
+    const refitOnReturn = () => {
+      if (!willemDesktop() || document.hidden || resumeFitFrame) return;
+      resumeFitFrame = requestAnimationFrame(() => {
+        resumeFitFrame = 0;
+        if (document.hidden) return;
+        fitTable();
+        fitMarket(); stackLeft(); fitMap(); settleFit();
+      });
+    };
+    window.addEventListener('focus', refitOnReturn);
+    document.addEventListener('visibilitychange', refitOnReturn);
     document.fonts?.ready?.then?.(() => { fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); });
     document.addEventListener('scroll',event=>{if(!$('#sector-popover').contains(event.target))positionSectorScan();},true);
     // Once the player touches or scrolls the map, placeMapStart leaves it where they put it.
@@ -8946,7 +8964,7 @@ function createGalacticReach(options = {}) {
   // choice below becomes one seat command (an object the adapter lists as legal),
   // and every seat then receives its own private view through adoptServerView.
   // Locally the engine only renders and runs the dry-run checks the controls use.
-  let serverHints = {};
+  let serverHints = {}, lastSharedRender = null;
   let serverUndo = {available: false};
   let autoSentAt = null;
   function installNetworkClient() {
@@ -9036,6 +9054,18 @@ function createGalacticReach(options = {}) {
     clockReceivedAt=options.clockNow?.()??Date.now();
     serverHints = view.hints || {};
     serverUndo = view.undo || {available: false};
+    // A reconnect can deliver the same table again with newer clock totals.
+    // Keep the existing DOM and its geometry when the rendered state is unchanged.
+    if (!network.local && willemDesktop() && Number.isInteger(view.seq)) {
+      const {turnClock, ...position} = next;
+      const snapshot = JSON.stringify([position,serverHints,serverUndo]);
+      if (lastSharedRender?.seq === view.seq && lastSharedRender.snapshot === snapshot) {
+        state.turnClock = turnClock;
+        tickTurnClocks();
+        return;
+      }
+      lastSharedRender = {seq:view.seq,snapshot};
+    }
     const myTurn = next.winner === null && next.activePlayer === ME;
     const sameTurn = !!previous && myTurn && previous.winner === null && previous.activePlayer === ME && previous.phase === next.phase && previous.round === next.round && previous.operationsTurn?.serial===next.operationsTurn?.serial;
     const keepOrder = sameTurn && !!previous.actionCardId && previous.turnStage === 'action' && !next.pendingConsortium && !next.pendingColonyBuild && !next.pendingConstruct
