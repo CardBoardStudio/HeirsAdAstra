@@ -19,9 +19,10 @@ This revises one earlier planning rule for Economy alone: a costly distant card 
 | Version | Games | Changed seat | Plain seat | Share |
 | --- | ---: | ---: | ---: | ---: |
 | **Confirmation on new maps: value and room (this change)** | 1,984 | 675 | 573 | 54.1% ± 2.1 |
+| Parallel turns, new maps: value and room (this change) | 800 | 241 | 212 | 53.2% ± 2.7 |
 | Selection: value and room (this change) | 1,600 | 557 | 458 | 54.9% ± 2.1 |
 | Selection: room alone | 1,600 | 498 | 482 | 50.8% ± 1.6 |
 | Selection: this change, an early draw card and a smaller deck | 1,600 | 566 | 483 | 54.0% ± 2.7 |
 | Selection: value, an early draw card and a smaller deck | 1,600 | 559 | 483 | 53.6% ± 2.8 |
 
-The studies ran the change behind a study switch; the committed code gave the same winner, scores and number of steps on four test maps. Measured in the classic turn order only.
+The studies ran the change behind a study switch; the committed code gave the same winner, scores and number of steps on four test maps.
