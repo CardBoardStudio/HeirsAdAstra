@@ -4557,13 +4557,6 @@ body:not(.background-stars) .trade-panel .trade-form > .button {
   color: var(--table-panel-ink); background: #324c71; border-color: var(--table-panel-edge); border-radius: 8px;
 }
 body:not(.background-stars) #prestige-track .prestige-lane-name.acting::after { content: none; }
-body:not(.background-stars) #prestige-track .prestige-lane-name .turn-clock {
-  display: inline-flex; align-items: center; gap: 4px;
-}
-body:not(.background-stars) #prestige-track .prestige-lane-name .turn-clock::before {
-  content: '▶'; flex: 0 0 1em; color: var(--table-panel-accent); font-size: .85em; visibility: hidden;
-}
-body:not(.background-stars) #prestige-track .prestige-lane-name.acting .turn-clock::before { visibility: visible; }
 body:not(.background-stars) .phase-stepper {
   --gold: var(--table-panel-accent);
 }
@@ -4900,7 +4893,7 @@ body:not(.background-stars) #prestige-track .standings-head { --icon-size: var(-
   }
   :root body:not(.background-stars) #prestige-track .prestige-lane-name::before { width: .55em; height: .55em; }
   :root body:not(.background-stars) #prestige-track .turn-clock-name { max-width: 10em; }
-  :root body:not(.background-stars) #prestige-track .prestige-lane-name .turn-clock { margin-left: auto; padding-left: 10px; font-size: .88em; }
+  :root body:not(.background-stars) #prestige-track .prestige-lane-name .turn-clock { font-size: .88em; }
   :root body:not(.background-stars) #prestige-track .prestige-line {
     position: relative !important; inset: auto !important; grid-column: 2; grid-row: 2 / span var(--lanes, 4); width: auto !important;
   }
@@ -4988,7 +4981,7 @@ body:not(.background-stars) #prestige-track .standings-head { --icon-size: var(-
   }
   :root body:not(.background-stars) .prestige-track .prestige-lane-name::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--player); }
   :root body:not(.background-stars) .prestige-track .prestige-lane-name.acting { color: #fff; }
-  :root body:not(.background-stars) .prestige-track .prestige-lane-name .turn-clock { margin-left: auto; padding-left: 10px; font-size: .88em; }
+  :root body:not(.background-stars) .prestige-track .prestige-lane-name .turn-clock { font-size: .88em; }
   :root body:not(.background-stars) .prestige-track .prestige-line { grid-column: 2; grid-row: 2 / span var(--lanes, 4); }
   :root body:not(.background-stars) .prestige-track .prestige-line::after { content: ''; position: absolute; right: -1px; top: -6px; bottom: -6px; width: 3px; border-radius: 2px; background: var(--gold); }
   :root body:not(.background-stars) .prestige-track .prestige-lane { height: var(--lane-h); }
@@ -5227,6 +5220,16 @@ body:not(.background-stars) .hex.probe-reveal::before {
 .turn-choice-art.move { --tile-art-x: 50.3%; }
 .turn-choice-art.buy { --tile-art-x: 80.5%; }
 
+/* Willem's chooser keeps the existing tiles and replaces only their illustrations. */
+body:not(.background-stars) .turn-choice-art {
+  background-repeat: no-repeat;
+  background-size: 92% 92%;
+  background-position: center;
+}
+body:not(.background-stars) .turn-choice-art.action { background-image: var(--turn-choice-action-art); }
+body:not(.background-stars) .turn-choice-art.move { background-image: var(--turn-choice-move-art); }
+body:not(.background-stars) .turn-choice-art.buy { background-image: var(--turn-choice-buy-art); }
+
 #close-turn-choice {
   position: absolute;
   inset: 6px 6px auto auto;
@@ -5269,7 +5272,17 @@ body:not(.background-stars) .hex.probe-reveal::before {
   font-size: .7em;
   letter-spacing: .03em;
 }
+body:not(.background-stars) #prestige-track .turn-lane {
+  margin-inline-start: auto;
+  font-size: .9em;
+  text-align: end;
+}
+body:not(.background-stars) #prestige-track .turn-lane + .turn-clock { margin-left: 0; }
 .turn-done .turn-clock-name { color: #a7afbd; }
+body:not(.background-stars) #prestige-track .turn-done :is(.turn-clock-name, .turn-lane, .turn-clock) {
+  color: #8c98aa;
+}
+body:not(.background-stars) #prestige-track .turn-done .turn-clock { opacity: 1; }
 
 body.parallel-play:not(.background-stars) .turn-star { display: none; }
 body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats, #max-bank-dialog) {

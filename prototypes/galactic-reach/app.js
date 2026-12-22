@@ -59,7 +59,7 @@ function createGalacticReach(options = {}) {
   const icon = (name, options = {}) => ICON_SET?.svg(name, { small: true, ...options }) || '';
   const RESOURCE_DETAILS = {
     matter: { purpose: 'Build ships and structures', icon: icon('matter') },
-    energy: { purpose: 'Fund fleets and card purchases', icon: icon('energy') },
+    energy: { purpose: 'Fund Destroyers and card purchases', icon: icon('energy') },
     biomass: { purpose: 'Found colonies and sustain growth', icon: icon('life') },
     data: { purpose: 'Research, buy, and upgrade cards', icon: icon('data') }
   };
@@ -126,7 +126,7 @@ function createGalacticReach(options = {}) {
   const SHIP_STATS = {
     settler: { name: 'Settler', move: 1, power: 1, hull: 2, defendingHull: 4, cost: {"matter": 1, "biomass": 2} },
     explorer: { name: 'Archaeologist', move: 3, power: 1, hull: 1, civilian: true, cost: { energy: 1, data: 2 } },
-    fleet: { name: 'Fleet', move: 2, power: 3, hull: 7, cost: {"matter": 2, "energy": 2} },
+    fleet: { name: 'Destroyer', move: 2, power: 3, hull: 7, cost: {"matter": 2, "energy": 2} },
   };
   const BASIC_TACTICS = {
     concentratedFire: { name: 'Concentrated Fire', attack: 1, shield: 0, text: '+1 hit.' },
@@ -157,14 +157,14 @@ function createGalacticReach(options = {}) {
   const LEGEND_TOOLTIPS = {
     settler: 'Colony ship. Base movement 1; Move II adds 1. It has 1 attack and 2 hull (4 while defending), reveals worlds by entering them, and is required to colonize. Commission at a Shipyard to receive a Colonize card.',
     explorer: 'Archaeologist: 1 attack, 1 hull. Before the first volley, pay 1 Energy per Archaeologist to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Commission at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic, pay 1 Energy and 3 Data, and choose a relic card. Consume one Archaeologist and trash Excavate.',
-    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to {fleet_limit} Fleets on the map, with at most {fleets_per_hex} on one hex.',
+    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have up to {fleet_limit} Destroyers on the map, with at most {fleets_per_hex} on one hex.',
     colony: 'Claims a seven-hex world. Colonies must occupy the world’s center hex.',
     harvester: 'Produces {harvester_yield} of its hex’s resource per round. Buildings have no upgrades.',
     starbase: `Commissions ships and defends its hex with ${SHIP_STATS.fleet.power} attack and ${SHIP_STATS.fleet.hull} hull. Cannot move or be upgraded.`,
   };
   // Each piece's name, one and many (a Shipyard is a starbase in saved state).
-  const LEGEND_NAMES = { settler: 'Settler', explorer: 'Archaeologist', fleet: 'Fleet', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
-  const PIECE_PLURALS = { settler: 'Settlers', explorer: 'Archaeologists', fleet: 'Fleets', colony: 'Colonies', harvester: 'Harvesters', starbase: 'Shipyards' };
+  const LEGEND_NAMES = { settler: 'Settler', explorer: 'Archaeologist', fleet: 'Destroyer', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
+  const PIECE_PLURALS = { settler: 'Settlers', explorer: 'Archaeologists', fleet: 'Destroyers', colony: 'Colonies', harvester: 'Harvesters', starbase: 'Shipyards' };
   // Units and buildings by their game keys (a Shipyard is a starbase in saved state).
   const BOARD_ICON_NAMES = { settler: 'settler', explorer: 'explorer', fleet: 'fleet', colony: 'colony', harvester: 'harvester', starbase: 'shipyard' };
   const boardGlyph = (type, small = true) => icon(BOARD_ICON_NAMES[type], { small, className: 'board-glyph' });
@@ -178,7 +178,7 @@ function createGalacticReach(options = {}) {
   const DIRECTIONS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 
   const BASIC_CARDS = {
-    colonize: { name: 'Colonize', kind: 'Basic', accent: 'var(--biomass)', order: 'colonize', text: `Pay ${COLONY_LIFE_COST} Life and consume a Settler on a world’s center hex to establish a Colony, then permanently trash Colonize. A capture costs 1 Life and also needs a Fleet.` },
+    colonize: { name: 'Colonize', kind: 'Basic', accent: 'var(--biomass)', order: 'colonize', text: `Pay ${COLONY_LIFE_COST} Life and consume a Settler on a world’s center hex to establish a Colony, then permanently trash Colonize. A capture costs 1 Life and also needs a Destroyer.` },
     construct: { name: 'Construct', kind: 'Basic', accent: 'var(--matter)', resource: { matter: 1 }, order: 'construct', text: 'Build on any empty planet hex adjacent to your Colony, or commission one ship.', cost: { matter: 1, data: 1 } },
     move: { name: 'Move', kind: 'Basic', accent: 'var(--energy)', resource: { energy: 1 }, order: 'move', text: 'Move chosen combat ships or Archaeologists at the slowest chosen speed. Crossing the corner portal costs 2 movement.', cost: { energy: 1, data: 1 } },
     probe: { name: 'Probe / Excavate', kind: 'Basic', accent: 'var(--data)', order: 'probe', text: 'Probe: from your Archaeologist, locate the nearest remaining relic you don’t already know. Keep this card; if none remain unknown, keep your action too. Excavate: at a located site, pay 1 Energy and 3 Data; gain a relic into discard and 2 Prestige. Consume the Archaeologist and trash this card.' },
@@ -247,7 +247,7 @@ function createGalacticReach(options = {}) {
     phaseLance: { code: 'M07', name: 'Phase Lance', kind: 'Military', military: true, accent: 'var(--red)', cost: { energy: 6, data: 2 }, attack: 2, shield: 0, pierce: true, text: '+2 hits this volley. The opponent’s shields prevent none of your hits.' },
     novaBarrage: { code: 'M08', name: 'Nova Barrage', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 3, energy: 7 }, attack: 5, shield: 0, text: '+5 hits this volley.' },
     aegisLattice: { code: 'M09', name: 'Aegis Lattice', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 7, energy: 2 }, attack: 0, shield: 8, text: 'Prevent 8 hits this volley.' },
-    victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 1, energy: 2, data: 6 }, attack: 2, shield: 0, victoryPrestige: 2, text: '+2 hits this volley. If your side wins a decisive combat victory against at least one enemy Fleet, gain 2 more permanent Prestige.' }
+    victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--red)', cost: { matter: 1, energy: 2, data: 6 }, attack: 2, shield: 0, victoryPrestige: 2, text: '+2 hits this volley. If your side wins a decisive combat victory against at least one enemy Destroyer, gain 2 more permanent Prestige.' }
   };
   const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge'];
   const MARKET_CARDS = Object.fromEntries(Object.entries({ ...ADVANCED_CARDS, ...MARKET_MILITARY }).filter(([key]) => !RETIRED_MARKET_KEYS.includes(key)));
@@ -298,7 +298,7 @@ function createGalacticReach(options = {}) {
         "affinity": "Military",
         "order": "move",
         "tag": "alienAssault",
-        "text": "Move one group with +2 range. A battle you initiate with a Fleet gains +2 hits in its first volley.",
+        "text": "Move one group with +2 range. A battle you initiate with a Destroyer gains +2 hits in its first volley.",
         "lore": "Its shadow arrives before its light."
     },
     "aegisOfSilentArchitects": {
@@ -319,7 +319,7 @@ function createGalacticReach(options = {}) {
         "reaction": "targeting",
         "strength": 3,
         "requiresFleet": true,
-        "text": "Automatic reaction: with a surviving Fleet, add 3 hits to your next combat volley.",
+        "text": "Automatic reaction: with a surviving Destroyer, add 3 hits to your next combat volley.",
         "lore": "The weapon is the song. Your fleet is its instrument."
     },
 };
@@ -557,7 +557,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Crown of the Usurper",
     "affinity": "Military",
-    "text": "Before escapes, either side may take one enemy Fleet. It fights for you and stays yours if it survives. Requires room below five Fleets here and ten in your faction.",
+    "text": "Before escapes, either side may take one enemy Destroyer. It fights for you and stays yours if it survives. Requires room below five Destroyers here and ten in your faction.",
     "relicAbility": "crown",
     "order": "special",
     "battleRelic": true,
@@ -722,7 +722,7 @@ function createGalacticReach(options = {}) {
     keepersArchive: ['trade', 'Buy with a discount during Buy'],
     prismaticReservoir: ['limit', 'Redistribute your storage limits'],
     hourglassOfTwoSuns: ['draw', 'Play two more Operations cards'],
-    crownOfTheUsurper: ['hit', 'Take one enemy Fleet'],
+    crownOfTheUsurper: ['hit', 'Take one enemy Destroyer'],
     phoenixCrucible: ['build', 'Rebuild ships after battle'],
     worldseed: ['colonize', 'Found a Colony without a Settler'],
     theSilentHour: ['miss', 'Prevent all damage this volley'],
@@ -1411,7 +1411,7 @@ function createGalacticReach(options = {}) {
     return fleet ? (fleet.settler || 0) + (fleet.explorer || 0) + (fleet.fleet || 0) : 0;
   }
 
-  // Rules #movement: five Fleets per faction per hex; civilians use no Fleet places.
+  // Rules #movement: five Destroyers per faction per hex; civilians use no Destroyer places.
   // A stationary Move removes and returns the same ships, rather than adding them twice.
   function canJoinFleet(coord, playerId, units, source = null) {
     return (getFleet(coord,playerId)?.fleet || 0) + (source===coord ? 0 : units?.fleet || 0) <= MAX_FLEETS_PER_GROUP;
@@ -1467,12 +1467,12 @@ function createGalacticReach(options = {}) {
   }
 
   // A Move order is named by what it moves: Archaeologists travel apart from the rest, and the other
-  // group is named for the Settlers and Fleets actually in it.
+  // group is named for the Settlers and Destroyers actually in it.
   function moveOrderLabel(units) {
     if (units?.explorer && !units.settler && !units.fleet) return 'Move Archaeologists';
     if (units?.settler && !units.fleet) return 'Move Settlers';
-    if (units?.fleet && !units.settler) return 'Move Fleets';
-    return 'Move Settlers & Fleets';
+    if (units?.fleet && !units.settler) return 'Move Destroyers';
+    return 'Move Settlers & Destroyers';
   }
 
   function formatFleet(fleet) {
@@ -1480,7 +1480,7 @@ function createGalacticReach(options = {}) {
     const parts = [];
     if (fleet.settler) parts.push(`${fleet.settler} Settler${fleet.settler === 1 ? '' : 's'}`);
     if (fleet.explorer) parts.push(`${fleet.explorer} Archaeologist${fleet.explorer === 1 ? '' : 's'}`);
-    if (fleet.fleet) parts.push(`${fleet.fleet} Fleet${fleet.fleet === 1 ? '' : 's'}`);
+    if (fleet.fleet) parts.push(`${fleet.fleet} Destroyer${fleet.fleet === 1 ? '' : 's'}`);
     return parts.join(', ');
   }
 
@@ -2123,7 +2123,7 @@ function createGalacticReach(options = {}) {
       });
     });
     const overflow = state.players.map((player,playerId)=>addResources(player,gains[playerId])).reduce((sum,result)=>sum+result.totalLost,0);
-    logEvent(`Controlled planets produced normally; every combat fleet on a planet hex also secured 1 local resource.${overflow ? ` ${overflow} overflow resource${overflow === 1 ? '' : 's'} were lost.` : ''}`);
+    logEvent(`Controlled planets produced normally; every group of combat ships on a planet hex also secured 1 local resource.${overflow ? ` ${overflow} overflow resource${overflow === 1 ? '' : 's'} were lost.` : ''}`);
   }
 
   function resetRoundFlags() {
@@ -3975,12 +3975,12 @@ function createGalacticReach(options = {}) {
     return { biomass: capture ? 1 : COLONY_LIFE_COST, keepSettler: false, prestige: 0 };
   }
 
-  // A capture's escort (rules #combat): at least one of your Fleets on the enemy center.
+  // A capture's escort (rules #combat): at least one of your Destroyers on the enemy center.
   function captureFleetAt(coord, playerId) {
     return (getFleet(coord,playerId)?.fleet || 0) > 0;
   }
 
-  // Whether your Settler and Fleet here could capture this enemy Colony center.
+  // Whether your Settler and Destroyer here could capture this enemy Colony center.
   function canCaptureAt(coord, playerId) {
     const planet = state.planets[coord];
     return !!planet && isColonySite(coord) && planet.owner !== null && planet.owner !== playerId
@@ -3994,7 +3994,7 @@ function createGalacticReach(options = {}) {
     if (!planet || !fleet || fleet.settler < 1 || !isColonySite(coord)) return false;
     const capture = planet.owner !== null && planet.owner !== playerId && !hostileAt(coord,playerId);
     if (planet.owner !== null && !capture) return false;
-    // Rules #combat: a capture also needs one of your Fleets on the center; the Fleet stays.
+    // Rules #combat: a capture also needs one of your Destroyers on the center; the Destroyer stays.
     if (capture && !captureFleetAt(coord,playerId)) return false;
     if (planet.owner === null && hasBuilding(planet)) return false;
     const terms = colonyTerms(options.tag, capture);
@@ -4420,7 +4420,7 @@ function createGalacticReach(options = {}) {
     for (const [at,groups] of Object.entries(state.fleets)) for (const [owner,enemy] of Object.entries(groups)) {
       if (+owner===playerId || !enemy.fleet) continue;
       // Move II is public card content, but an opponent's current hand is not.
-      // An enemy Fleet can leave its slower Settlers behind; the caller supplies a public-card range assumption.
+      // An enemy Destroyer can leave its slower Settlers behind; the caller supplies a public-card range assumption.
       if (travelDistance(at,destination)>range) continue;
       const attacker=fleetGroup(enemy,'ships'),estimate=aiBattleEstimate(attacker,own,yard);
       risk=Math.max(risk,estimate.win);
@@ -4743,7 +4743,7 @@ function createGalacticReach(options = {}) {
 
   function aiFocusedMilitaryBuildCost(playerId) {
     // Purchase protection covers actual opening/defense needs. A routine future
-    // Fleet is not a second bill added on top of the held card payment.
+    // Destroyer is not a second bill added on top of the held card payment.
     const build=aiFocusedMilitaryBuildOptions(playerId).filter(b=>b.urgent).sort((a,b)=>b.score-a.score)[0];
     return build?{...(SHIP_STATS[build.kind]?.cost||STRUCTURES[build.kind].cost)}:{};
   }
@@ -4937,10 +4937,10 @@ function createGalacticReach(options = {}) {
     if(p.strategy==='militaryFocused')aiFocusedMilitaryMoves(playerId,card,groups,add);
     else for (const [source,g] of groups) {
       const f=g[playerId],ships=fleetGroup(f,'ships'),explorers=fleetGroup(f,'explorer');
-      // 33.38 #movement: Fleets may leave their Settlers behind, but only Settlers that are
-      // safe on their own; with no Settler here the hunters are simply all the Fleets.
+      // 33.38 #movement: Destroyers may leave their Settlers behind, but only Settlers that are
+      // safe on their own; with no Settler here the hunters are simply all the Destroyers.
       const settlersSafe=f.settler && f.fleet && aiThreat(playerId,{settler:f.settler,explorer:0,fleet:0},source,source)<=.3;
-      // 34.39 #combat: on an enemy center this group can capture, one Fleet stays with the Settler.
+      // 34.39 #combat: on an enemy center this group can capture, one Destroyer stays with the Settler.
       const guard=f.settler && canCaptureAt(source,playerId) ? 1 : 0;
       const hunters=f.fleet>guard && (!f.settler || guard || settlersSafe) ? {settler:0,explorer:0,fleet:f.fleet-guard} : null;
       const danger=aiThreat(playerId,ships,source,source);
@@ -4975,7 +4975,7 @@ function createGalacticReach(options = {}) {
           const planet=state.planets[c.center];
           if (planet.owner===playerId || planet.owner===null&&hasBuilding(planet)) continue;
           const capture=planet.owner!==null;
-          // A capture needs a Fleet on the center too: one moving with the Settler or already waiting there.
+          // A capture needs a Destroyer on the center too: one moving with the Settler or already waiting there.
           if (capture && !ships.fleet && !captureFleetAt(c.center,playerId)) continue;
           if (capture && !military && !aiLeaderPressure(playerId,planet.owner)&&calculatePrestige(planet.owner)<victoryTarget()*.8 && state.clusters.some(w=>w.kind==='world'&&state.planets[w.center].owner===null)) continue;
           if (groups.some(([at,other])=>at!==source&&other[playerId].settler&&travelDistance(at,c.center)<travelDistance(source,c.center))) continue;
@@ -6017,8 +6017,8 @@ function createGalacticReach(options = {}) {
   }
 
   const STRATEGY_DESCRIPTIONS = {
-    militaryFocused: 'Builds a two-world economy, gathers groups of up to five Fleets, and hunts favourable battles. It does not commission Archaeologists or expand beyond its second Colony.',
-    military: 'Builds and gathers Fleets, defends its Colonies, and seeks favourable battles and captures while still pursuing other scoring opportunities.',
+    militaryFocused: 'Builds a two-world economy, gathers groups of up to five Destroyers, and hunts favourable battles. It does not commission Archaeologists or expand beyond its second Colony.',
+    military: 'Builds and gathers Destroyers, defends its Colonies, and seeks favourable battles and captures while still pursuing other scoring opportunities.',
     economy: 'Favours production, capacity and useful market cards while taking Colony, relic and other scoring opportunities.',
     expansion: 'Favours Settlers, new Colonies and captures, supported by the movement and resources needed to reach them.',
     maxbot: 'Prioritises reusable capacity and Harvesters, then Colonies and Shipyards, turning to attacks and quick Prestige as the game nears its target.'
@@ -6046,7 +6046,7 @@ function createGalacticReach(options = {}) {
   const STANDINGS_COLUMNS = [
     ['settler', 'Settlers', 'Settlers on the map: move 1, colonize and capture', () => BOARD_ICONS.settler],
     ['explorer', 'Archaeologists', 'Archaeologists on the map: move 3, probe and excavate relics', () => BOARD_ICONS.explorer],
-    ['fleet', 'Fleets', 'Fleets on the map: move 2, 3 attack and 7 hull each', () => BOARD_ICONS.fleet],
+    ['fleet', 'Destroyers', 'Destroyers on the map: move 2, 3 attack and 7 hull each', () => BOARD_ICONS.fleet],
     ['power', 'Strongest fleet power', 'Strongest fleet power: the most attack the faction has together on one hex', () => VOCAB_ICONS.hit],
     ['colony', 'Colonies', 'Colonies: 3 Prestige each', () => BOARD_ICONS.colony],
     ['harvester', 'Harvesters', 'Harvesters: each produces 2 of its hex’s resource per round', () => BOARD_ICONS.harvester],
@@ -7160,7 +7160,7 @@ function createGalacticReach(options = {}) {
       case 'increase_storage': return { text: `Buy 4 capacity points · ${RESOURCES.filter(r=>action.allocation?.[r]).map(r=>`+${action.allocation[r]} ${RESOURCE_NAMES[r]}`).join(', ')}` };
       case 'discard_resources': return { text: `Discard ${amount(action.amount,action.resource)} to free storage` };
       case 'resource': return { text: `Convert to resources · ${cardName('Card')} → ${gains(action.gain)}` };
-      case 'move': return { text: `${order} · ${action.units ? moveOrderLabel(action.units) : action.moveGroup === 'explorer' ? 'Move Archaeologists' : 'Move Settlers & Fleets'} from ${place(action.source)} to ${place(action.destination)}`, coords: [action.source, action.destination], source: action.source };
+      case 'move': return { text: `${order} · ${action.units ? moveOrderLabel(action.units) : action.moveGroup === 'explorer' ? 'Move Archaeologists' : 'Move Settlers & Destroyers'} from ${place(action.source)} to ${place(action.destination)}`, coords: [action.source, action.destination], source: action.source };
       case 'build': {
         const planet = before.planets[action.coord];
         const label = STRUCTURES[action.kind] ? `Build ${STRUCTURES[action.kind].name}`
@@ -7528,7 +7528,7 @@ function createGalacticReach(options = {}) {
     const minY = height / 2 + padding, maxY = viewport.clientHeight - minY;
     const panels = '#resource-grid, #market-handles, #guide-switch, #prestige-track, #hand-panel, .topbar, #market-panel, #relics-panel, #upgrade-group';
     const occupied = [...document.querySelectorAll(`#galaxy-board .hex, ${panels}`)]
-      .map(element => element.getBoundingClientRect()).filter(box => box.width && box.height)
+      .map(tableRect).filter(box => box.width && box.height)
       .sort((a, b) => a.left - b.left);
     let closest;
     for (let y = minY; y <= maxY; y += 8) {
@@ -7584,14 +7584,20 @@ function createGalacticReach(options = {}) {
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
     const labels={action:'Action',move:'Move',buy:'End Round & Buy'};
     const choices=$('#parallel-turn-choices');
-    const key=JSON.stringify(commands);
+    const maxUI = document.body.classList.contains('background-stars');
+    const key=JSON.stringify([commands, maxUI]);
     if(choices.dataset.commands!==key){
       choices.dataset.commands=key;
       choices.innerHTML=commands.map((action,index)=>{
         const definition=ALL_CARDS[state.relicRow.find(card=>card.id===action.relic)?.key];
         const label=choosing?labels[action.lane]:definition?.name||'Relic';
         const details=choosing||!definition?'':`<br><small>${esc(definition.text)}</small>`;
-        if(choosing)return `<button class="turn-choice-tile" type="button" data-parallel-choice="${index}"><span class="turn-choice-art ${esc(action.lane)}" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
+        if(choosing){
+          const tileLabel = action.lane === 'buy' && !maxUI
+            ? 'End Round <br>&amp;&nbsp;Buy'
+            : esc(label);
+          return `<button class="turn-choice-tile" type="button" data-parallel-choice="${index}"><span class="turn-choice-art ${esc(action.lane)}" aria-hidden="true"></span><span>${tileLabel}</span></button>`;
+        }
         return `<button class="button button-primary" type="button" data-parallel-choice="${index}">${esc(label)}${details}</button>`;
       }).join('');
       $$('[data-parallel-choice]').forEach(button=>{
@@ -8080,14 +8086,23 @@ function createGalacticReach(options = {}) {
   // A wide window lays the table out 1600 units wide; a squarer one (an iPad in landscape) 1300;
   // a portrait window (an iPad held upright) 1000, with the table arranged in a column.
   const tableSize = (width, height) => height > width ? [1000, 1300] : width / height >= 1.55 ? [1600, 900] : [1300, 900];
+  let tableRectScale = 1;
+  function tableRect(element) {
+    const box = element?.getBoundingClientRect?.();
+    // These fixed controls cancel the table zoom in CSS and already use viewport pixels.
+    if (!box || tableRectScale === 1 || !element.closest?.('.app-shell') ||
+        element.closest?.('body.parallel-play .market-handles, body.parallel-play #guide-switch')) return box;
+    return new DOMRect(box.x * tableRectScale, box.y * tableRectScale,
+      box.width * tableRectScale, box.height * tableRectScale);
+  }
   function fitTable() {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, shell = document.querySelector('.app-shell');
-    if (!tableLayout() || !shell) { ['--table-zoom','--table-w','--table-h'].forEach(name => root.style.removeProperty(name)); root.classList.remove('table-wide'); return; }
+    if (!tableLayout() || !shell) { tableRectScale = 1; ['--table-zoom','--table-w','--table-h'].forEach(name => root.style.removeProperty(name)); root.classList.remove('table-wide'); return; }
     // Restoring the green supply after Max’s UI can briefly widen an iPad’s overflow
     // viewport. Fit to the layout viewport, which keeps the actual device dimensions.
     const width = root.clientWidth || window.innerWidth;
-    const availableHeight = (root.clientHeight || window.innerHeight) - Math.max(0, shell.getBoundingClientRect().top);
+    const availableHeight = (root.clientHeight || window.innerHeight) - Math.max(0, tableRect(shell).top);
     if (willemDesktop() && (document.hidden || !(width > 0 && availableHeight > 0))) return;
     const height = Math.max(1, availableHeight);
     const [tableW, tableH] = tableSize(width, height);
@@ -8113,6 +8128,10 @@ function createGalacticReach(options = {}) {
       zoom = Math.min(zoom, width / wide);
       apply();
     }
+    // Older WebKit reports table units for CSS zoom, even though fixed controls and
+    // the viewport use CSS pixels. Detect the geometry behavior at the applied zoom.
+    tableRectScale = willemDesktop() && zoom < 1 &&
+      Math.abs(shell.getBoundingClientRect().width - layoutW) < 1 ? zoom : 1;
   }
 
   // The map fills the space the other pieces leave: on a landscape table it may reach into the
@@ -8133,7 +8152,7 @@ function createGalacticReach(options = {}) {
     if (typeof document === 'undefined' || mapFitsTable() || $('.board-stage.map-zoomed')) return;
     const key = `${window.innerWidth}x${window.innerHeight}`;
     if (key === cardHexFor) return;
-    const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.();
+    const hex = tableRect($('#galaxy-board .hex'));
     if (!hex?.height) return;
     cardHexFor = key;
     sizeResourceCard(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
@@ -8151,7 +8170,7 @@ function createGalacticReach(options = {}) {
     const region = $('.board-map-region'), board = $('#galaxy-board');
     if (document.readyState === 'loading' || !window.matchMedia?.('(orientation: landscape)').matches || !region?.getBoundingClientRect || !board?.getBoundingClientRect || $('.board-stage.map-zoomed')) return;
     if (getComputedStyle(document.body).getPropertyValue('--map-start').trim() !== 'centre') return;
-    const r = region.getBoundingClientRect(), b = board.getBoundingClientRect(), screen = `${window.innerWidth}x${window.innerHeight}`;
+    const r = tableRect(region), b = tableRect(board), screen = `${window.innerWidth}x${window.innerHeight}`;
     const key = `${screen} ${Math.round(r.width)}x${Math.round(r.height)}`;
     if (!b.width || key === mapStartFor || mapTouchedIn === screen) return;
     mapStartFor = key;
@@ -8169,14 +8188,14 @@ function createGalacticReach(options = {}) {
     const edge = name => parseFloat(getComputedStyle(body).getPropertyValue(name)) || 0;
     const scale = edge('--card-scale') || 1;
     const line = 4 * (dialSize() * scale + edge('--card-label-w')) + 3 * edge('--card-edge-gap') + 2 * edge('--card-edge-pad') + 2 * scale;
-    const r = room.getBoundingClientRect(), tools = $('.map-tools')?.getBoundingClientRect?.();
+    const r = tableRect(room), tools = tableRect($('.map-tools'));
     root.classList.toggle('card-in-drawer', line > r.width || (tools?.width > 0 && r.left + line > tools.left - 4));
   }
   function alignSupplyHandles() {
     const handles = $('#market-handles');
     if (!handles || handles.hidden || !tableLayout() ||
         !document.body.matches('.parallel-play:not(.background-stars)')) return;
-    const tracker = $('#resource-grid.resource-card')?.getBoundingClientRect();
+    const tracker = tableRect($('#resource-grid.resource-card'));
     if (!tracker?.width) return;
     handles.style.setProperty('--supply-left', `${tracker.left}px`);
     handles.style.setProperty('--supply-bottom', `${tracker.top}px`);
@@ -8186,7 +8205,7 @@ function createGalacticReach(options = {}) {
   // styles.css): its box on screen, or null where it lies elsewhere (the band, a drawer, Max's UI).
   function resourceColumn() {
     if (document.body?.classList?.contains('background-stars') || !window.matchMedia?.('(min-width: 600px) and (min-height: 600px) and (orientation: landscape)').matches) return null;
-    const box = $('#resource-grid.resource-card')?.getBoundingClientRect?.();
+    const box = tableRect($('#resource-grid.resource-card'));
     return box?.width ? box : null;
   }
   // The scoreboard's layout follows the board's hex size (--score-symbol, rules #shared-board).
@@ -8208,16 +8227,16 @@ function createGalacticReach(options = {}) {
   // always shows each name on a line of its own ('stack').
   function fitScoreboardOffTable() {
     if (typeof document === 'undefined' || document.body?.classList?.contains('background-stars') || $('.board-stage.map-zoomed')) return;
-    const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.();
+    const hex = tableRect($('#galaxy-board .hex'));
     if (!hex?.height) return;
     const symbol = Math.ceil(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
     if (!tableLayout()) { setScoreboard('stack', symbol); return; }
-    const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(h => h.getBoundingClientRect());
-    const tools = [...document.querySelectorAll('.map-tools > :not([hidden]), #guide-switch')].map(e => e.getBoundingClientRect()).filter(r => r.width);
+    const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(tableRect);
+    const tools = [...document.querySelectorAll('.map-tools > :not([hidden]), #guide-switch')].map(tableRect).filter(r => r.width);
     const meets = (a, z) => a.left < z.right + 6 && a.right > z.left - 6 && a.top < z.bottom + 6 && a.bottom > z.top - 6;
     for (const layout of SCOREBOARD_LAYOUTS) {
       setScoreboard(layout, symbol);
-      const cards = [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(e => e.getBoundingClientRect()).filter(r => r.width);
+      const cards = [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(tableRect).filter(r => r.width);
       if (!cards.some(card => card.right > window.innerWidth || hexes.some(h => meets(card, h)) || tools.some(t => meets(card, t)))) return;
     }
   }
@@ -8232,17 +8251,17 @@ function createGalacticReach(options = {}) {
     // showMarket), fitted once at the table's current size.
     const sheet = root.classList.contains('market-drawer') && MARKET_SHEETS.some(view => root.classList.contains(`market-${view}`));
     const fitKey = r => `${Math.round(r.width)}x${Math.round(r.height)}`;
-    if (sheet && mapFitFor === fitKey(region.getBoundingClientRect())) return;
+    if (sheet && mapFitFor === fitKey(tableRect(region))) return;
     const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1;
-    const box = region.getBoundingClientRect(), b = board.getBoundingClientRect();
+    const box = tableRect(region), b = tableRect(board);
     if (!b.width || !box.width || (willemDesktop() && (!b.height || !box.height))) return;
-    const hexes = [...board.querySelectorAll('.hex')].map(hex => { const r = hex.getBoundingClientRect(); return [(r.left - b.left) / b.width, (r.top - b.top) / b.width, (r.right - b.left) / b.width, (r.bottom - b.top) / b.width]; });
+    const hexes = [...board.querySelectorAll('.hex')].map(hex => { const r = tableRect(hex); return [(r.left - b.left) / b.width, (r.top - b.top) / b.width, (r.right - b.left) / b.width, (r.bottom - b.top) / b.width]; });
     // The outermost hexes are the ones that meet a panel, so they are tried first: most sizes fail
     // on the first few hexes instead of after hundreds.
     hexes.sort((a, z) => Math.hypot(z[0] + z[2] - 1, (z[1] + z[3]) / 2 - b.height / b.width / 2) - Math.hypot(a[0] + a[2] - 1, (a[1] + a[3]) / 2 - b.height / b.width / 2));
     const ratio = b.height / b.width, gap = 6 * zoom;
     const hexH = Math.max(...hexes.map(([, top, , bottom]) => bottom - top));
-    const rect = (element, [l, t, r, bottom] = [0, 0, 0, 0]) => { const e = element?.getBoundingClientRect?.(); return e && e.width ? [e.left - l * zoom, e.top - t * zoom, e.right + r * zoom, e.bottom + bottom * zoom] : null; };
+    const rect = (element, [l, t, r, bottom] = [0, 0, 0, 0]) => { const e = tableRect(element); return e && e.width ? [e.left - l * zoom, e.top - t * zoom, e.right + r * zoom, e.bottom + bottom * zoom] : null; };
     // Max's UI fits the map around its scoreboard; the shared interface sizes its scoreboard to lie
     // clear of the map instead (below), so the map is fitted without it.
     const maxUI = Boolean(document.body?.classList?.contains('background-stars'));
@@ -8375,10 +8394,10 @@ function createGalacticReach(options = {}) {
   function balanceSupply() {
     if (typeof window === 'undefined' || !document.documentElement?.style || !tableLayout() || !window.matchMedia?.('(orientation: landscape)').matches || $('.board-stage.map-zoomed')) return;
     if (document.documentElement.classList.contains('market-drawer')) return;
-    const board = $('#galaxy-board')?.getBoundingClientRect?.();
+    const board = tableRect($('#galaxy-board'));
     if (!board?.width) return;
     const zoom = Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1;
-    const right = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => $(sel)?.getBoundingClientRect?.()).filter(r => r?.width).map(r => r.right));
+    const right = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => tableRect($(sel))).filter(r => r?.width).map(r => r.right));
     const slack = (board.left - right) / zoom - 16;
     const next = Math.max(0, Math.min(supplyRoom, supplyExtra + Math.floor(slack / 3)));
     if (Math.abs(next - supplyExtra) < 3) return;
@@ -8392,7 +8411,7 @@ function createGalacticReach(options = {}) {
     const landscape = tableLayout() && window.matchMedia?.('(orientation: landscape)').matches;
     if (!root?.style || !shell?.getBoundingClientRect || !landscape) { ['--card-h', '--card-w', '--supply-w'].forEach(name => root?.style?.removeProperty?.(name)); fitMarketRows(); return; }
     $('#market-row')?.style?.removeProperty?.('--mrow-h');
-    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = shell.getBoundingClientRect();
+    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = tableRect(shell);
     const front = parseFloat(getComputedStyle(shell).getPropertyValue('--band-h')) || 178;
     const pad = parseFloat(getComputedStyle(shell).paddingTop) || 8;
     const height = box.height / zoom - 2 * pad - front - 12;
@@ -8425,11 +8444,11 @@ function createGalacticReach(options = {}) {
     setRootPlace('--tutorial-supply-offset', `${dialogueOffset}px`);
     // The sheet's room starts right of the left-hand panels (the map key and comms card are wider
     // than their column); inset is that distance into the map's column.
-    const start = shell.getBoundingClientRect().left + (side + left + gapX) * zoom;
-    const reach = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => $(sel)?.getBoundingClientRect?.()).filter(r => r?.width).map(r => r.right));
+    const start = tableRect(shell).left + (side + left + gapX) * zoom;
+    const reach = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => tableRect($(sel))).filter(r => r?.width).map(r => r.right));
     const inset = Math.max(0, Math.ceil((reach - start) / zoom) + 10);
     // Willem's UI keeps your resources at the table's right (styles.css): the sheet ends left of them.
-    const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((shell.getBoundingClientRect().right - card.left) / zoom) - side + gapX) : 0;
+    const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((tableRect(shell).right - card.left) / zoom) - side + gapX) : 0;
     root.style.setProperty('--sheet-right', `${reserve}px`);
     const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
     let cardH = Math.floor((height - dialogueOffset - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
@@ -8450,11 +8469,11 @@ function createGalacticReach(options = {}) {
   function fitMarketRows() {
     const row = $('#market-row'), root = document.documentElement;
     if (!row?.getBoundingClientRect || !tableLayout()) { row?.style?.removeProperty?.('--mrow-h'); return; }
-    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = row.getBoundingClientRect();
+    const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1, box = tableRect(row);
     // The market drawer's band lies above the Upgrades (market-drawer.css).
-    const upgrades = $('#upgrade-group')?.getBoundingClientRect?.();
+    const upgrades = tableRect($('#upgrade-group'));
     root.style.setProperty('--upgrade-h', `${Math.ceil((upgrades?.height || 0) / zoom)}px`);
-    const panel = row.closest('#market-panel')?.getBoundingClientRect() || box;
+    const panel = tableRect(row.closest('#market-panel')) || box;
     const height = (panel.bottom - box.top) / zoom - 2, gap = 5;
     if (height < 60) return;
     row.style.setProperty('--mrow-h', `${Math.floor((height - 2 * gap) / 3)}px`);
@@ -8486,19 +8505,19 @@ function createGalacticReach(options = {}) {
       if (!landscape) { el.style.removeProperty('--stack-top'); continue; }
       el.style.setProperty('--stack-top', `${top}px`);
       // An open comms log lies over the pieces below it; they keep their places.
-      const h = el.matches('.log-panel.open') ? (Number(el.dataset.closedH) || 0) : el.getBoundingClientRect().height / zoom;
+      const h = el.matches('.log-panel.open') ? (Number(el.dataset.closedH) || 0) : tableRect(el).height / zoom;
       if (el.matches('.log-panel') && !el.matches('.open')) el.dataset.closedH = String(h);
       if (h) top += h + (globalThis.document?.body?.classList?.contains('background-stars') ? (sel === '#prestige-track' ? 36 : 16) : 8);
     }
     const root = document.documentElement, legend = $('#map-legend-corner'), last = $(stack.at(-1));
     legend?.setAttribute('aria-hidden', String(!landscape));
-    const bankButtons = maxUI && landscape ? $('#max-bank-nav')?.getBoundingClientRect?.() : null;
+    const bankButtons = maxUI && landscape ? tableRect($('#max-bank-nav')) : null;
     if (bankButtons?.height) root.style.setProperty('--max-bank-stack-h', `${Math.ceil(bankButtons.height / zoom) + 18}px`);
     else root.style.removeProperty('--max-bank-stack-h');
     // Max's cost key now occupies the left stack; the bank buttons live on the right.
     if (maxUI) {
-      const key = landscape ? legend?.getBoundingClientRect?.() : null;
-      const handleH = $('#open-trade')?.getBoundingClientRect?.().height || 0;
+      const key = landscape ? tableRect(legend) : null;
+      const handleH = tableRect($('#open-trade')).height || 0;
       if (key?.height) {
         root.style.setProperty('--max-notice-top', `${Math.round(key.top)}px`);
         root.style.setProperty('--trade-top', `${Math.round(key.bottom + 16 * zoom + handleH / 2)}px`);
@@ -8508,29 +8527,29 @@ function createGalacticReach(options = {}) {
     root.style.removeProperty('--max-notice-top');
     // The scoreboard's counts may lie at the foot of the column, just above your piles and hand
     // (fitMap); the map key then takes the free height above them.
-    const piles = Math.min(...[...document.querySelectorAll('#hand-row, .pile-stats > button[id]')].map(e => e.getBoundingClientRect()).filter(r => r.height).map(r => r.top));
+    const piles = Math.min(...[...document.querySelectorAll('#hand-row, .pile-stats > button[id]')].map(tableRect).filter(r => r.height).map(r => r.top));
     const scores = $('#prestige-track'), counts = scores?.querySelector?.('.standings-stats'), atFoot = landscape && Boolean(root.dataset.scoreboard?.startsWith('corner'));
     if (atFoot && counts && Number.isFinite(piles)) {
-      const box = scores.getBoundingClientRect(), h = counts.getBoundingClientRect().height;
+      const box = tableRect(scores), h = tableRect(counts).height;
       scores.style.setProperty('--score-corner-top', `${Math.floor((piles - 8 * zoom - h - box.top) / zoom)}px`);
     } else scores?.style?.removeProperty?.('--score-corner-top');
     // Willem’s round tracker follows the standings, with the build legend beneath it.
     const phase = $('.phase-stepper');
-    const end = last?.getBoundingClientRect?.(), track = $('#prestige-track')?.getBoundingClientRect?.(), keyBox = legend?.getBoundingClientRect?.();
-    const corner = atFoot ? counts?.getBoundingClientRect?.() : null;
+    const end = tableRect(last), track = tableRect($('#prestige-track')), keyBox = tableRect(legend);
+    const corner = atFoot ? tableRect(counts) : null;
     const floor = corner?.height ? Math.min(piles, corner.top) : piles;
     // When the stack and the map key cannot both fit above your piles and hand, tighten the column
     // and stack again. At most two steps, whatever the class list reports.
     // This is decided before the places below are written: each write restyles the whole table.
     const step = ['left-tight', 'left-tighter'].find(name => !root.classList.contains(name));
-    const stackEnd = last?.getBoundingClientRect?.(), keyNow = legend?.getBoundingClientRect?.();
+    const stackEnd = tableRect(last), keyNow = tableRect(legend);
     if (depth < 2 && landscape && step && stackEnd?.height && keyNow?.height && Number.isFinite(floor)
-      && stackEnd.bottom + 16 * zoom + keyNow.height + (phase?.getBoundingClientRect?.().height || 0) > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
+      && stackEnd.bottom + 16 * zoom + keyNow.height + (tableRect(phase).height || 0) > floor - 4 * zoom) { root.classList.add(step); stackLeft(depth + 1); return; }
     if (landscape && end?.height && track?.height && Number.isFinite(floor)) {
       const areaTop = track.top - 4 * zoom, top = end.bottom + 8 * zoom;
       phase?.style.setProperty('--round-panel-width', `${(keyBox?.width || track.width) / zoom}px`);
       phase?.style.setProperty('--stack-top', `${Math.round((top - areaTop) / zoom)}px`);
-      const phaseHeight = phase?.getBoundingClientRect?.().height || 0;
+      const phaseHeight = tableRect(phase).height || 0;
       setRootPlace('--legend-top', `${Math.round((top + phaseHeight + 8 * zoom - areaTop) / zoom)}px`);
     } else {
       root.style.removeProperty('--legend-top');
@@ -8539,7 +8558,7 @@ function createGalacticReach(options = {}) {
     }
     // Notices lie over the top of the map key (reference text the map keeps clear of), at the
     // table's scale so they never run past it.
-    const key = landscape ? legend?.getBoundingClientRect?.() : null;
+    const key = landscape ? tableRect(legend) : null;
     if (key?.height) setRootPlace('--notice-top', `${Math.round(key.top)}px`);
     else root.style.removeProperty('--notice-top');
     root.style.removeProperty('--trade-top');
@@ -8622,6 +8641,7 @@ function createGalacticReach(options = {}) {
     $('#development-tools').hidden=!developmentMode;
     // Drag a hand card onto the map: the same context orders the Sector Scan offers.
     cardFeel?.attach?.({
+      tableRect,
       dropTargets(cardId) {
         if (replayMode) return [];
         return $$('.hex').flatMap(hex => {
@@ -8686,7 +8706,7 @@ function createGalacticReach(options = {}) {
     window.addEventListener('resize',() => { document.documentElement.classList.remove('left-tight', 'left-tighter'); stackLeft(); });
     window.addEventListener('resize',() => fitMap());
     // A resized window balances the supply afresh, from its narrowest cards.
-    window.addEventListener('resize',() => { supplyExtra = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); });
+    window.addEventListener('resize',() => { supplyExtra = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); });
     // Late layout re-fits the market and map on the next frame. A fit can change
     // an observed panel; never write layout inside ResizeObserver delivery.
     if (typeof ResizeObserver === 'function') {

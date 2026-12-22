@@ -62,7 +62,7 @@
     explorer: { label: 'Archaeologist', stars: [[18, 6, 4], [13.2, 10.2, SM, .9], [9.6, 13.6, 2, .75], [6.6, 16.6, DOT, .6], [4.2, 19.2, 1.2, .45]], joins: [], small: { min: 2.7, waist: .42, minOpacity: .82 } },
     // A leader with a small star off each shoulder, unjoined. Small: with no lines to hold them,
     // its stars grow more and fill out, so the three still read as one group at 16 px.
-    fleet: { label: 'Fleet', stars: [[12, 8, HERO], [5.5, 16.5, SM], [18.5, 16.5, SM]], joins: [], small: { scale: 1.45, waist: .4 } },
+    fleet: { label: 'Destroyer', stars: [[12, 8, HERO], [5.5, 16.5, SM], [18.5, 16.5, SM]], joins: [], small: { scale: 1.45, waist: .4 } },
     // A dome of stars on its ground line, bright at the top.
     colony: { label: 'Colony', stars: [...arc(12, 18, 8, 180, 360, 7).map(([x, y], i) => [x, y, i === 3 ? LG : 1.2]), [3, 18, 1.2], [21, 18, 1.2]], joins: [...chain(7), [7, 8]] },
     // A sheaf: three stalks tied low, fanning to stars at the heads. The tie sits lower than the

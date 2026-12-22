@@ -1,6 +1,6 @@
 # Local release host over Tailscale HTTPS
 
-This is an optional local test deployment alongside the canonical Render previews. It uses a separate database and a release server bound only to loopback. Do not expose `scripts/dev.sh` through a public proxy.
+This is an optional local test deployment for verifying changes before Bitswell deployment. It uses a separate database and a release server bound only to loopback. Do not expose `scripts/dev.sh` through a public proxy.
 
 Tailscale **Funnel** makes a service public; **Serve** limits it to the tailnet. Funnel supports HTTPS ports 443, 8443, and 10000. These instructions use 10000 so existing services on 443/8443 can continue running. Check current mappings first and choose a different arrangement if 10000 is occupied. See [the official Funnel command reference](https://tailscale.com/docs/reference/tailscale-cli/funnel).
 

@@ -232,11 +232,11 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
     assert.equal(await evaluate('!!document.querySelector("#relic-map-units")'),false,'An ineligible hex cannot select a recovery destination');
     await pointer(`.hex[data-coord="${open}"]`,touch);await wait('document.querySelector("#relic-map-units")');
     assert.equal(await evaluate('document.querySelector("#relic-map-units").selectedIndex'),0);
-    assert.equal(await evaluate('document.querySelector("#relic-map-units").selectedOptions[0].textContent'),'3 Fleets','Largest legal recovery is the default');
+    assert.equal(await evaluate('document.querySelector("#relic-map-units").selectedOptions[0].textContent'),'3 Destroyers','Largest legal recovery is the default');
     assert.deepEqual(await saved(),before,'Choosing a map hex spends nothing');
     // A narrower destination recomputes its maximum without losing the card.
     await pointer(`.hex[data-coord="${limited}"]`,touch);
-    assert.equal(await evaluate('document.querySelector("#relic-map-units").selectedOptions[0].textContent'),'1 Settler, 1 Fleet');
+    assert.equal(await evaluate('document.querySelector("#relic-map-units").selectedOptions[0].textContent'),'1 Settler, 1 Destroyer');
     await b.navigate(origin+'/galactic-reach/');await wait('document.querySelector("#phoenix-skip")');
     assert.equal(await evaluate('document.querySelector("#combat-dialog").open'),false,'Reload returns to map recovery');
     await pointer('#phoenix-skip',touch);let after=await saved();
@@ -244,7 +244,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
     await load('phoenix-'+side,stars);await wait('document.querySelector("#phoenix-skip")');
     await pointer(`.hex[data-coord="${open}"]`,touch);await shot(`phoenix-${side}-${stars?'max':'willem'}-${width}x${height}`);
     const fewer=stars&&side==='defender';
-    if(fewer)await evaluate('(()=>{const s=document.querySelector("#relic-map-units");s.value=[...s.options].find(o=>o.textContent==="1 Fleet").value;s.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    if(fewer)await evaluate('(()=>{const s=document.querySelector("#relic-map-units");s.value=[...s.options].find(o=>o.textContent==="1 Destroyer").value;s.dispatchEvent(new Event("change",{bubbles:true}));})()');
     if(touch)await pointer('#relic-map-confirm',true);
     else {
      await evaluate('document.querySelector("#relic-map-confirm").focus()');
@@ -275,12 +275,12 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
     await pointer('.hex[data-coord="0,0"]',touch);await wait('document.querySelector("#relic-map-controls").textContent.includes("destination within")');
     assert(await evaluate('document.querySelector(".hex[data-coord=\\"2,0\\"]").classList.contains("target")'));
     assert(!await evaluate('document.querySelector(".hex[data-coord=\\"5,0\\"]").classList.contains("target")'));
-    await pointer('.hex[data-coord="2,0"]',touch);await wait('document.querySelector("#relic-map-units")');await select('#relic-map-units','1 Fleet');
+    await pointer('.hex[data-coord="2,0"]',touch);await wait('document.querySelector("#relic-map-units")');await select('#relic-map-units','1 Destroyer');
     assert.deepEqual(await saved(),before,'Map and count selection spend nothing');await shot(`gravity-controls-${stars?'max':'willem'}-${width}x${height}`);
     await pointer('#relic-map-reset',touch);await wait('document.querySelectorAll(".hex.target").length===1');assert.deepEqual(await evaluate('[...document.querySelectorAll(".hex.target")].map(e=>e.dataset.coord)'),['0,0']);
     await pointer('#relic-map-cancel',touch);await wait('document.querySelector("#relic-map-controls").hidden');assert.deepEqual(await saved(),before);
     await click('[data-order-card]');await pointer('.hex[data-coord="0,0"]',touch);await wait('document.querySelector("#relic-map-controls").textContent.includes("destination within")');await pointer('.hex[data-coord="2,0"]',touch);await wait('document.querySelector("#relic-map-units")');
-    await evaluate('(()=>{const e=document.querySelector("#relic-map-units");e.value=[...e.options].find(o=>o.textContent==="1 Fleet").value;})()');
+    await evaluate('(()=>{const e=document.querySelector("#relic-map-units");e.value=[...e.options].find(o=>o.textContent==="1 Destroyer").value;})()');
     await shot(`gravity-${stars?'max':'willem'}-${width}x${height}`);await pointer('#relic-map-confirm',touch);await wait('document.querySelector("#relic-map-controls").hidden');
     const after=await saved();assert.deepEqual(after.fleets['0,0'][1],{settler:2,explorer:3,fleet:4});assert.deepEqual(after.fleets['2,0'][1],{settler:0,explorer:0,fleet:1});
    }
@@ -343,7 +343,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
    };
    await playBattleRelic('War-Song');s=await saved();assert.equal(s.pendingCombat.hands.attacker.defensiveScreen,2);
    await playBattleRelic('The Silent Hour');s=await saved();assert(s.pendingCombat.silent.attacker);await shot(`battle-relics-${width}x${height}`);
-   await load('reinforce');await wait('document.querySelector("#battle-relic-option")');await fit();await select('#battle-relic-option','2 Fleets');if(touch){const point=await evaluate('(()=>{const e=document.querySelector("#battle-relic-confirm");e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');await b.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});await b.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}else await click('#battle-relic-confirm');s=await saved();assert.equal(s.pendingCombat.defenderPieces.filter(p=>p.type==='fleet').length,3);assert.equal(s.pendingCombat.stage,'tactic');
+   await load('reinforce');await wait('document.querySelector("#battle-relic-option")');await fit();await select('#battle-relic-option','2 Destroyers');if(touch){const point=await evaluate('(()=>{const e=document.querySelector("#battle-relic-confirm");e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');await b.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});await b.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}else await click('#battle-relic-confirm');s=await saved();assert.equal(s.pendingCombat.defenderPieces.filter(p=>p.type==='fleet').length,3);assert.equal(s.pendingCombat.stage,'tactic');
    console.log(`ok - relic choices, native ${touch?'touch':'keyboard'}, capacity draft/reload, battle plays and defense ${width}×${height}`);
   }
   assert.deepEqual(b.errors,[],'No runtime exceptions');

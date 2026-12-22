@@ -348,7 +348,7 @@
       const missing = Math.max(0, 2 - hand.filter(isBasicMove).length);
       for (let i = 0; i < missing; i++) hand.push(s.makeCard('move', true));
       const supply = missing === 2 ? ' and two Move cards' : missing === 1 ? ' and a Move card' : '';
-      return `Tutorial supply: a Fleet beside the portal${supply}.`;
+      return `Tutorial supply: a Destroyer beside the portal${supply}.`;
     }
   }
 
@@ -356,7 +356,7 @@
     const source = state => state.tutorialPortal?.[crossing ? 'entry' : 'start'];
     const target = state => state.tutorialPortal?.[crossing ? 'exit' : 'entry'];
     const cue = state => globalThis.galacticReachGuide.handCard(me(state).hand.find(isBasicMove)?.id || '');
-    const crossingText = 'Choose the matching exit across the board or use Cross portal in the Sector Scan. Crossing uses both of your Fleet’s 2 movement and costs no resources.';
+    const crossingText = 'Choose the matching exit across the board or use Cross portal in the Sector Scan. Crossing uses both of your Destroyer’s 2 movement and costs no resources.';
     return {
       id: crossing ? 'portal-cross' : 'portal-approach',
       title: crossing ? 'Cross the portal' : 'Move onto a portal entrance',
@@ -365,14 +365,14 @@
       aimAt: state => state.moveSource ? target(state) : source(state),
       aimText: state => state.moveSource ? (crossing ? crossingText : 'Choose the ringed portal entrance to move onto it.') : null,
       text: state => crossing
-        ? state.moveSource ? crossingText : 'Play another Move on the Fleet at the entrance. This Move takes you through the portal to the matching exit across the board.'
-        : 'The portal links opposite corners of the board. A regular Fleet can move 2, and crossing costs 2. Play a Move on the practice Fleet and choose the ringed entrance beside it. You’ll cross on your next turn.',
+        ? state.moveSource ? crossingText : 'Play another Move on the Destroyer at the entrance. This Move takes you through the portal to the matching exit across the board.'
+        : 'The portal links opposite corners of the board. A regular Destroyer can move 2, and crossing costs 2. Play a Move on the practice Destroyer and choose the ringed entrance beside it. You’ll cross on your next turn.',
       anchor: state => cue(state) || passForDraw(state),
       marks: state => [hexAt(state.moveSource ? target(state) : source(state))],
       show: state => ({
         ghost: state.moveSource ? null : { from: cue(state), to: hexAt(source(state)) },
         callouts: [
-          { el: hexAt(source(state)), label: crossing ? 'Your Fleet at the entrance' : 'Your practice Fleet' },
+          { el: hexAt(source(state)), label: crossing ? 'Your Destroyer at the entrance' : 'Your practice Destroyer' },
           { el: hexAt(target(state)), label: crossing ? 'Paired exit' : 'Portal entrance' },
         ],
       }),
@@ -394,7 +394,7 @@
           const goal = state.victoryTarget || 30;
           return [
             'Your goal is to earn **Prestige (victory points)**. To do that, you’ll harvest resources like in Catan, build your deck like in Dune: Imperium, and gradually explore the solar system as you compete with your opponents.',
-            'You can earn Prestige by founding Colonies, excavating relics (we’ll explain what those are later), winning decisive battles with your Fleets, or getting cards that award Prestige directly. It’s all tracked in the Prestige tracker in the upper left.',
+            'You can earn Prestige by founding Colonies, excavating relics (we’ll explain what those are later), winning decisive battles with your Destroyers, or getting cards that award Prestige directly. It’s all tracked in the Prestige tracker in the upper left.',
             `Aim for **${goal} Prestige**. At the end of a round, if anyone has reached ${goal}, the highest score wins.`,
           ].join('\n\n');
         },
@@ -421,7 +421,7 @@
         anchor: hand('construct'),
         show: state => ({ spotlight: [$('#hand-row'), $('#resource-grid'), ...homeHexes(state)] }) },
       { id: 'opening-build', title: 'What you can build', rule: 'building', info: true,
-        text: () => 'The building and unit legend tells you what you can build. **Colonies** give you a foothold on new worlds. **Harvesters** produce more resources. **Shipyards** let you build units.\n\nSend **Settlers** to found new Colonies, **Archaeologists** to find and excavate relics, and **Fleets** to fight battles.',
+        text: () => 'The building and unit legend tells you what you can build. **Colonies** give you a foothold on new worlds. **Harvesters** produce more resources. **Shipyards** let you build units.\n\nSend **Settlers** to found new Colonies, **Archaeologists** to find and excavate relics, and **Destroyers** to fight battles.',
         show: () => ({ spotlight: [$('#map-legend-corner')] }) },
       { id: 'opening-market', title: 'Buy new cards', rule: 'buy', info: true, noPulse: true,
         text: () => 'You can also spend your resources to improve your deck. When you draw the cards you bought in later rounds, they give you more ways to build, explore, and earn Prestige.\n\nClick **Market** now if you’d like a look. We’ll explain how it works later.',
@@ -697,9 +697,9 @@
         done: state => !myBuy(state) },
     ] },
     { id: 'combat', title: 'Combat', steps: [
-      commission('combat-fleet', 'fleet', 'Fleet'),
-      commission('combat-second-fleet', 'fleet', 'Fleet', 2),
-      { id: 'enemy-fleet', title: 'An enemy Fleet nearby', rule: 'combat', info: true,
+      commission('combat-fleet', 'fleet', 'Destroyer'),
+      commission('combat-second-fleet', 'fleet', 'Destroyer', 2),
+      { id: 'enemy-fleet', title: 'An enemy Destroyer nearby', rule: 'combat', info: true,
         prepare: s => {
           const from = unitsAt(s.state, 'fleet')[0];
           const reach = s.reachableFrom(from, 0, 2, false, { fleet: 2, settler: 0, explorer: 0 });
@@ -707,19 +707,19 @@
           const at = open.find(c => distance(c, from) === 2) || open[0];
           if (at) s.ensureFleet(at, 1).fleet = 1;
         },
-        text: () => 'Your two Fleets will attack the marked enemy Fleet together. You gain 1 Prestige for destroying every unit in an enemy group that contains a Fleet, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before tactics.',
+        text: () => 'Your two Destroyers will attack the marked enemy Destroyer together. You gain 1 Prestige for destroying every unit in an enemy group that contains a Destroyer, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before tactics.',
         show: state => ({ spotlight: [hexAt(unitsAt(state, 'fleet', 1)[0]), hexAt(unitsAt(state, 'fleet')[0])] }),
         marks: state => [hexAt(unitsAt(state, 'fleet', 1)[0])] },
-      { id: 'attack', title: 'Attack the enemy Fleet', rule: 'combat', movement: true,
+      { id: 'attack', title: 'Attack the enemy Destroyer', rule: 'combat', movement: true,
         aimAt: state => state.moveSource ? unitsAt(state, 'fleet', 1)[0] : unitsAt(state, 'fleet')[0],
         start: state => ({ wins: me(state).combatVictories || 0 }),
         text: state => !handHas(state, 'move') ? drawNextRound(state)
-          : 'Drag a Move card onto your two Fleets and fly them together onto the marked enemy Fleet.',
-        show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'fleet')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'fleet', 1)[0]), label: 'Enemy Fleet' }, { el: hexAt(unitsAt(state, 'fleet')[0]), label: 'Your Fleets' }] }),
+          : 'Drag a Move card onto your two Destroyers and fly them together onto the marked enemy Destroyer.',
+        show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'fleet')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'fleet', 1)[0]), label: 'Enemy Destroyer' }, { el: hexAt(unitsAt(state, 'fleet')[0]), label: 'Your Destroyers' }] }),
         anchor: state => hand('move')(state) || passForDraw(state),
         done: (state, base) => Boolean(state.pendingCombat || state.pendingCombatReport) || (me(state).combatVictories || 0) > base.wins },
       { id: 'combat-forces', title: 'Attack and hull', rule: 'combat', dialog: '#combat-dialog', info: true,
-        text: () => 'Each Fleet contributes 3 attack and starts with 7 hull. Your two Fleets begin with 6 base attack. The enemy Fleet has 3. For example, if you add 1 with Concentrated Fire and the enemy blocks 2 with Defensive Screen, you deal 5 damage. Its Fleet has 2 hull left. Both sides deal damage at the same time.',
+        text: () => 'Each Destroyer contributes 3 attack and starts with 7 hull. Your two Destroyers begin with 6 base attack. The enemy Destroyer has 3. For example, if you add 1 with Concentrated Fire and the enemy blocks 2 with Defensive Screen, you deal 5 damage. Its Destroyer has 2 hull left. Both sides deal damage at the same time.',
         marks: () => $$('#combat-dialog .combat-power, #combat-dialog .combat-unit figcaption') },
       { id: 'combat-deck', title: 'Your military deck', rule: 'military-deck', dialog: '#combat-dialog', info: true,
         text: () => 'You start each battle with your whole military deck available. There is no draw. You have two Concentrated Fire and two Defensive Screen tactics, plus any military cards you bought. Choose any unspent tactic for a volley. Each copy can be spent once in this battle.',
@@ -732,7 +732,7 @@
       { id: 'report', title: state => state.lastCombat?.prestigeWinner === 0 ? 'You won the battle' : 'Battle result', rule: 'combat', dialog: '#message-dialog',
         start: state => ({ wins: me(state).combatVictories || 0 }),
         text: state => state.lastCombat?.prestigeWinner === 0
-          ? 'You destroyed the enemy Fleet and gained 1 Prestige. Choose Continue.'
+          ? 'You destroyed the enemy Destroyer and gained 1 Prestige. Choose Continue.'
           : 'Read the battle report to see how the fight ended. Choose Continue.',
         anchor: () => $('#message-dialog #message-continue'),
         done: state => !state.pendingCombatReport && !modalOpen('#message-dialog') },
