@@ -1,0 +1,58 @@
+# MaxBot: habits from winning human games
+
+## Source
+
+Fifteen game reports by one strong player, from several earlier rulesets: 14 solo reports (12 wins, one loss, one unfinished) and one shared table. The 11 solo reports from the more recent rulesets were read action by action and compared with the rivals at the same tables. The reports themselves are private and are not in the repository.
+
+| Mean per game | Human | Economy rival |
+| --- | ---: | ---: |
+| Prestige | 32.5 | 19.3 |
+| Prestige from cards | 11.4 | 3.8 |
+| Starter upgrades by round 6 | 1.3 | 5.6 |
+| Market cards bought by round 5 | 1.5 | 0.6 |
+| Settlers commissioned | 2.8 | 4.0 |
+| Destroyers commissioned | 10.3 | 4.3 |
+| Leftover starters converted | 26.5 | 11.9 |
+| Bank exchanges | 25.7 | 10.1 |
+
+## Policy
+
+Only the MaxBot profile changes ([MaxBot](../../prototypes/galactic-reach/rulebook.html#maxbot)); costs, legal actions, scoring and the other profiles do not. The habits are the `MAXBOT_POLICY` values in `prototypes/galactic-reach/app.js`; `maxbotPolicy` in the engine options overrides them for a study.
+
+1. Buy a draw-two card once worlds produce 2 Data, a second from round 6 and a third from round 11 (`drawSchedule`).
+2. Value a card that scores on every use for the uses left, and wait longer for it (`repeatPrestige`, `repeatDelay`).
+3. Leave starter upgrades until round 6, then Move first (`upgradeRound`, `moveFirst`).
+4. Convert level I starters without an order, and exchange what production would overflow (`convertAll`, `bankOverflow`).
+5. Commission one Settler at a time (`settlers`).
+6. From round 10, or at 65% of the target, gather Destroyers and hunt enemy ones, and value Victory Doctrine (`raids`, `doctrine`).
+
+## Evidence
+
+`scripts/browser-bot-study.cjs`, rules 42.47, target 30, MaxBot against Military Focused, Economy and Expansion, every map in all four seat rotations, full per-game archives. An even share is 25%. Differences are paired by map; ± is a 95% interval over maps.
+
+Confirmation on 96 maps not used for any choice, 384 games per cell, no failed or unfinished games:
+
+| Turn style | Earlier MaxBot | This change | Difference |
+| --- | ---: | ---: | ---: |
+| Classic turns | 31.5% | 43.8% | +12.2 ± 6.6 |
+| Parallel turns | 27.3% | 45.1% | +17.7 ± 6.8 |
+
+Selection, 256 maps (1,024 games) for each version, no failed or unfinished games:
+
+| Version | MaxBot wins | Against the earlier MaxBot |
+| --- | ---: | ---: |
+| Earlier MaxBot | 31.1% | |
+| Habits 1 to 4 and 6, up to two Settlers | 42.5% | +11.4 ± 4.3 |
+| **The same with one Settler at a time (this change)** | 49.1% | +18.1 ± 4.3 |
+| Two Settlers, draw cards at rounds 2, 4, 6, 8, 10, 12 | 42.0% | +10.9 ± 4.3 |
+| Two Settlers, smaller deck (`lean` 6) | 41.5% | +10.4 ± 4.4 |
+| Two Settlers, first bank-exchange card valued more (`bank` 30) | 36.5% | +5.5 ± 4.1 |
+
+The selected version is the best of 15 tried on those maps, so its 49.1% is probably a little flattering; the confirmation above is the figure to use. On another 128 maps, with two Settlers, removing habit 2 took the gain from +5.5 to +0.2 points, so scoring cards matter most among the buying habits. The other habits there were within noise of each other when removed one at a time. More eager raiding (`raids` -10) with one Settler made no difference (0.0 ± 4.3 over 512 games).
+
+Two habits seen in the reports did not help and are left out: seeking a bank-exchange card early, and keeping the deck very small.
+
+## Limits
+
+- The gain is measured against computer rivals in one lineup. It says nothing direct about play against people.
+- The human wins on repeated tactical judgement (timing captures, reading the final round) that these habits do not copy.
