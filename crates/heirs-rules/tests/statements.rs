@@ -2231,7 +2231,7 @@ fn after_a_crown_a_decisive_victory_needs_an_enemy_fleet_that_remains() {
         "Destroying every enemy unit that remains still earns a decisive victory if one of them is a Fleet.",
     );
     assert!(RULEBOOK.contains(
-        "A Fleet you take no longer counts as the enemy’s: destroying every enemy unit that remains earns a decisive victory only if one of them is a Fleet."
+        "A Destroyer you take no longer counts as the enemy’s: destroying every enemy unit that remains earns a decisive victory only if one of them is a Destroyer."
     ));
     let crown = [(0, Relic::CrownOfTheUsurper, "crown-1")];
     let take = |game: &mut Game| {
@@ -2418,7 +2418,7 @@ fn phoenix_crucible_rebuilds_the_ships_destroyed_on_your_side() {
         "The ships your side lost are those destroyed fighting on it: a Fleet you took with Crown of the Usurper counts, and one taken from you does not.",
     );
     assert!(RULEBOOK.contains(
-        "The ships you lost are those destroyed fighting on your side: a Fleet you took with Crown of the Usurper counts, and one taken from you does not."
+        "The ships you lost are those destroyed fighting on your side: a Destroyer you took with Crown of the Usurper counts, and one taken from you does not."
     ));
     let rebuilt = |game: &Game, seat| -> Vec<Units> {
         let mut units: Vec<Units> = choices(game, seat)
@@ -4956,7 +4956,7 @@ fn the_canonical_rulebook_prints_the_same_numbers() {
         n.explorer_limit
     );
     assert_eq!(
-        number_after("Fleet</span></th><td>No card</td><td>"),
+        number_after("Destroyer</span></th><td>No card</td><td>"),
         n.fleet_limit
     );
     assert_eq!(
@@ -4965,7 +4965,7 @@ fn the_canonical_rulebook_prints_the_same_numbers() {
     );
     assert_eq!(number_after("<td>Produces "), n.harvester_yield);
     assert!(RULEBOOK.contains(&format!(
-        "at most <strong>{} of your Fleets</strong> may share a hex",
+        "at most <strong>{} of your Destroyers</strong> may share a hex",
         WORDS[n.fleets_per_hex as usize]
     )));
 }
@@ -4981,7 +4981,7 @@ fn the_canonical_rulebook_states_the_same_movement() {
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
     // #movement
     says(format!(
-        "<strong>Speed:</strong> Settlers move {}, Fleets {}, Archaeologists {}. Each hex step costs {} movement. Move II adds {},",
+        "<strong>Speed:</strong> Settlers move {}, Destroyers {}, Archaeologists {}. Each hex step costs {} movement. Move II adds {},",
         n.settler_speed, n.fleet_speed, n.explorer_speed, n.step_cost, n.move_two_bonus
     ));
     says("A group that starts its move on a hostile hex may leave it.".into());
@@ -5053,7 +5053,7 @@ fn the_canonical_rulebook_states_the_same_production() {
         n.harvester_yield
     ));
     says(format!(
-        "<tr><th>Your Settlers or Fleets on any planet hex</th><td>{} more of that hex’s resource, whoever owns the hex. Once per faction per hex, however many ships.</td></tr>",
+        "<tr><th>Your Settlers or Destroyers on any planet hex</th><td>{} more of that hex’s resource, whoever owns the hex. Once per faction per hex, however many ships.</td></tr>",
         n.ship_yield
     ));
     says("<tr><th>Moons, and Archaeologists on their own</th><td>Nothing.</td></tr>".into());
@@ -5083,7 +5083,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
             "{name}</span></th><td>{attack}</td><td>{hull}</td></tr>"
         ))
     };
-    piece("Fleet", n.fleet_attack, n.fleet_hull.to_string());
+    piece("Destroyer", n.fleet_attack, n.fleet_hull.to_string());
     piece(
         "Archaeologist",
         n.explorer_attack,
@@ -5136,17 +5136,20 @@ fn the_canonical_rulebook_states_the_same_combat() {
     ));
     // #combat-tactics
     says("<strong>Damage</strong> = the attack of all your surviving pieces + your tactic + any card bonuses − your opponent’s shields, never below 0.".into());
-    says("Fleets first, then Settlers, then Archaeologists, then Shipyards. Within a type, the piece with the least hull left goes first.".into());
+    says("Destroyers first, then Settlers, then Archaeologists, then Shipyards. Within a type, the piece with the least hull left goes first.".into());
     // Decisive victory.
     says(format!(
-        "Gain <strong>{} permanent Prestige</strong> when the opposing side brought at least one Fleet",
+        "Gain <strong>{} permanent Prestige</strong> when the opposing side brought at least one Destroyer",
         n.victory_prestige
     ));
     // #destroyed-shipyards
     says("Destroying a Shipyard is the only way a battle changes who owns a hex. Remove it and clear its hex’s owner, even if both sides were wiped out".into());
     // #cards: each military card's tactic, as its row in the card reference.
+    // The rules code keeps the unit's saved name, Fleet; players read Destroyer.
     for tactic in rules.tactics.iter().filter(|t| t.copies == 0) {
-        let text = flat(fill(tactic, &rules).unwrap()).replace('\'', "’");
+        let text = flat(fill(tactic, &rules).unwrap())
+            .replace('\'', "’")
+            .replace("Fleet", "Destroyer");
         let (_, effect) = text.split_once("a military card. ").unwrap();
         let key = {
             let name = tactic.name;
@@ -5541,7 +5544,7 @@ fn the_canonical_rulebook_states_the_same_victory() {
         played(DesignKind::GenesisCharter),
     ));
     says(format!(
-        "Victory Doctrine {} more each time it is played in a battle you win decisively against at least one enemy Fleet.",
+        "Victory Doctrine {} more each time it is played in a battle you win decisively against at least one enemy Destroyer.",
         rules.tactic(TacticKind::VictoryDoctrine).prestige
     ));
     says("Nothing else scores: Shipyards and ordinary purchases are worth nothing.".into());
@@ -5582,7 +5585,7 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
     let word = |n: u32| WORDS[n as usize];
     // #alien-relics
     says(format!(
-        "Before escapes, either side may take one enemy Fleet. It fights for you and stays yours if it survives. Requires room below {} Fleets here and {} in your faction.",
+        "Before escapes, either side may take one enemy Destroyer. It fights for you and stays yours if it survives. Requires room below {} Destroyers here and {} in your faction.",
         word(n.fleets_per_hex),
         word(n.fleet_limit)
     ));
@@ -5601,7 +5604,7 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
     says("A battle relic is optional: play it from your regular hand, and it stays in play until cleanup.".into());
     says("Before escapes, the attacker and then the defender may play opening relics or carry on. In this window Horizon Sail can reinforce only the defender.".into());
     says(format!(
-        "You need fewer than {} Fleets on the battle hex and fewer than {} of your Fleets on the map. For example, an attacking group of {} cannot take a sixth Fleet. Losing a Fleet later does not reopen the start-of-battle window.",
+        "You need fewer than {} Destroyers on the battle hex and fewer than {} of your Destroyers on the map. For example, an attacking group of {} cannot take a sixth Destroyer. Losing a Destroyer later does not reopen the start-of-battle window.",
         word(n.fleets_per_hex),
         word(n.fleet_limit),
         word(n.fleets_per_hex)
@@ -5611,7 +5614,7 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
     says("The Silent Hour prevents damage even when Phase Lance pierces shields.".into());
     says("After the battle window closes, the attacker and then the defender may use Phoenix Crucible before play resumes.".into());
     says("Declining an opening or after-battle window keeps the unused cards.".into());
-    says("If a stolen Fleet was the enemy’s last unit, the battle can end without a volley once both opening windows close. Taking control earns no Prestige".into());
+    says("If a stolen Destroyer was the enemy’s last unit, the battle can end without a volley once both opening windows close. Taking control earns no Prestige".into());
     // #relic-targeting and #relic-purchases
     says("played in defense, it may join the battle hex.".into());
     says("Restoring ships with Phoenix Crucible is not commissioning: it brings no Colonize or Probe cards and changes neither the battle’s outcome nor its score.".into());
