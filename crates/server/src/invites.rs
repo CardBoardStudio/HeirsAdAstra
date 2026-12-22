@@ -1,4 +1,6 @@
 //! Host-issued admin bootstrap and administrator-managed enrollment invitations.
+//! An `admin` invitation with no creator is the host's one-time setup link; one
+//! an administrator created is an administrator link (docs/invite-only.md).
 use crate::*;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -109,14 +111,39 @@ pub async fn create(
         input.max_uses,
     )?))
 }
+#[derive(Deserialize)]
+pub struct CreateAdmin {
+    label: String,
+}
+/// An administrator link: one person, 24 hours, and it makes them an administrator.
+pub async fn create_admin(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(input): Json<CreateAdmin>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let u = admin(&app, &headers)?;
+    let label = clean(&input.label, 80)?;
+    let db = app.store.0.lock().map_err(internal)?;
+    accounts::rate_limit(&db)?;
+    Ok(Json(insert(
+        &db,
+        &app.origin,
+        &label,
+        "admin",
+        Some(&u.id),
+        1,
+        1,
+    )?))
+}
 pub async fn list(
     State(app): State<App>,
     headers: HeaderMap,
 ) -> ApiResult<Json<serde_json::Value>> {
     admin(&app, &headers)?;
     let db = app.store.0.lock().map_err(internal)?;
-    let mut query=db.prepare("SELECT i.id,i.label,i.expires,i.max_uses,i.uses,i.revoked,coalesce(a.name,'Host'),i.created FROM invitations i LEFT JOIN accounts a ON a.id=i.created_by WHERE i.role='member' ORDER BY i.created DESC,i.rowid DESC LIMIT 100").map_err(internal)?;
-    let entries=query.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"label":r.get::<_,String>(1)?,"expires":r.get::<_,u64>(2)?,"max_uses":r.get::<_,u32>(3)?,"uses":r.get::<_,u32>(4)?,"revoked":r.get::<_,bool>(5)?,"created_by":r.get::<_,String>(6)?,"created":r.get::<_,u64>(7)?}))).map_err(internal)?.collect::<Result<Vec<_>,_>>().map_err(internal)?;
+    // Member and administrator links; the host's setup link is never listed.
+    let mut query=db.prepare("SELECT i.id,i.label,i.expires,i.max_uses,i.uses,i.revoked,coalesce(a.name,'Host'),i.created,i.role FROM invitations i LEFT JOIN accounts a ON a.id=i.created_by WHERE i.role='member' OR i.created_by IS NOT NULL ORDER BY i.created DESC,i.rowid DESC LIMIT 100").map_err(internal)?;
+    let entries=query.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"label":r.get::<_,String>(1)?,"expires":r.get::<_,u64>(2)?,"max_uses":r.get::<_,u32>(3)?,"uses":r.get::<_,u32>(4)?,"revoked":r.get::<_,bool>(5)?,"created_by":r.get::<_,String>(6)?,"created":r.get::<_,u64>(7)?,"role":r.get::<_,String>(8)?}))).map_err(internal)?.collect::<Result<Vec<_>,_>>().map_err(internal)?;
     Ok(Json(json!({"invitations":entries})))
 }
 pub async fn revoke(
@@ -131,7 +158,7 @@ pub async fn revoke(
         .lock()
         .map_err(internal)?
         .execute(
-            "UPDATE invitations SET revoked=1 WHERE id=? AND role='member'",
+            "UPDATE invitations SET revoked=1 WHERE id=? AND (role='member' OR created_by IS NOT NULL)",
             [id],
         )
         .map_err(internal)?;
@@ -147,11 +174,18 @@ pub async fn revoke(
 pub struct Token {
     token: String,
 }
-fn valid(db: &Connection, token: &str) -> ApiResult<(String, String, String, u64)> {
+struct Valid {
+    id: String,
+    label: String,
+    role: String,
+    expires: u64,
+    created_by: Option<String>,
+}
+fn valid(db: &Connection, token: &str) -> ApiResult<Valid> {
     if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(bad("This invitation is invalid."));
     }
-    db.query_row("SELECT id,label,role,expires FROM invitations WHERE token_hash=? AND revoked=0 AND expires>? AND uses<max_uses",params![digest(token),now()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional().map_err(internal)?.ok_or(bad("This invitation has expired, was revoked, or has already been used. Ask the host for a new link."))
+    db.query_row("SELECT id,label,role,expires,created_by FROM invitations WHERE token_hash=? AND revoked=0 AND expires>? AND uses<max_uses",params![digest(token),now()],|r|Ok(Valid{id:r.get(0)?,label:r.get(1)?,role:r.get(2)?,expires:r.get(3)?,created_by:r.get(4)?})).optional().map_err(internal)?.ok_or(bad("This invitation has expired, was revoked, or has already been used. Ask the host for a new link."))
 }
 pub async fn inspect(
     State(app): State<App>,
@@ -159,8 +193,11 @@ pub async fn inspect(
 ) -> ApiResult<Json<serde_json::Value>> {
     let db = app.store.0.lock().map_err(internal)?;
     accounts::rate_limit(&db)?;
-    let (_, label, role, expires) = valid(&db, &input.token)?;
-    Ok(Json(json!({"label":label,"role":role,"expires":expires})))
+    let v = valid(&db, &input.token)?;
+    let setup = v.role == "admin" && v.created_by.is_none();
+    Ok(Json(
+        json!({"label":v.label,"role":v.role,"setup":setup,"expires":v.expires}),
+    ))
 }
 /// Caller must hold a transaction covering both account creation and redemption.
 pub fn redeem(db: &Connection, token: &str, id: &str) -> ApiResult<()> {
@@ -169,13 +206,34 @@ pub fn redeem(db: &Connection, token: &str, id: &str) -> ApiResult<()> {
     if claimed {
         return Ok(());
     }
-    let (invitation, _, role, _) = valid(db, token)?;
+    let Valid {
+        id: invitation,
+        role,
+        created_by,
+        ..
+    } = valid(db, token)?;
     if role == "admin" {
-        let count: u32 = db
-            .query_row("SELECT count(*) FROM account_roles", [], |r| r.get(0))
-            .map_err(internal)?;
-        if count != 0 {
-            return Err(bad("Administrator setup has already been completed."));
+        match created_by.as_deref() {
+            // The host's setup link works only while no administrator exists.
+            None => {
+                let count: u32 = db
+                    .query_row("SELECT count(*) FROM account_roles", [], |r| r.get(0))
+                    .map_err(internal)?;
+                if count != 0 {
+                    return Err(bad("Administrator setup has already been completed."));
+                }
+            }
+            // An administrator link works only while its creator is still one.
+            Some(creator) => {
+                if !is_admin(db, creator)? {
+                    return Err(bad(
+                        "This administrator link is no longer valid. Ask an administrator for a new one.",
+                    ));
+                }
+                if is_admin(db, id)? {
+                    return Err(bad("This account is already an administrator."));
+                }
+            }
         }
         db.execute("INSERT INTO account_roles VALUES(?,'admin')", [id])
             .map_err(internal)?;
@@ -468,6 +526,220 @@ mod tests {
                 .query_row("SELECT count(*) FROM accounts", [], |r| r.get::<_, u32>(0))
                 .unwrap(),
             2
+        );
+    }
+    async fn register(a: &App, name: &str, invite: &str) -> StatusCode {
+        call(
+            a,
+            "POST",
+            "/api/accounts/register",
+            "",
+            json!({"name":name,"invite_token":invite}),
+        )
+        .await
+        .0
+    }
+    async fn is_admin(a: &App, name: &str) -> bool {
+        a.store
+            .0
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM account_roles r JOIN accounts a ON a.id=r.account_id WHERE a.name=?)",
+                [name],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+    #[tokio::test]
+    async fn administrator_links_admit_one_administrator() {
+        let a = app(false);
+        let setup = bootstrap(&a).unwrap();
+        let host = host(&a).await;
+        let path = "/api/admin/invites/admin";
+        let (_, _, member_link) = call(
+            &a,
+            "POST",
+            "/api/admin/invites",
+            &host,
+            json!({"label":"Players"}),
+        )
+        .await;
+        let (s, h, _) = call(
+            &a,
+            "POST",
+            "/api/accounts/register",
+            "",
+            json!({"name":"Player","invite_token":token(&member_link)}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        // A member link still grants only membership.
+        assert!(!is_admin(&a, "Player").await);
+        let member = cookie(&h);
+        for (who, status) in [
+            ("", StatusCode::UNAUTHORIZED),
+            (member.as_str(), StatusCode::FORBIDDEN),
+        ] {
+            assert_eq!(
+                call(&a, "POST", path, who, json!({"label":"Deputy"}))
+                    .await
+                    .0,
+                status
+            );
+        }
+
+        let (s, _, link) = call(&a, "POST", path, &host, json!({"label":"Deputy"})).await;
+        assert_eq!(s, StatusCode::OK);
+        let expires = link["expires"].as_u64().unwrap();
+        assert!(expires > now() + 86000 && expires <= now() + 86400);
+        let (_, _, seen) = call(
+            &a,
+            "POST",
+            "/api/invites/inspect",
+            "",
+            json!({"token":token(&link)}),
+        )
+        .await;
+        assert_eq!(
+            (seen["role"].clone(), seen["setup"].clone()),
+            (json!("admin"), json!(false))
+        );
+        // Listed in Invitations as an administrator link; the setup link never is.
+        let (_, _, list) = call(&a, "GET", "/api/admin/invites", &host, json!({})).await;
+        let listed = list["invitations"].as_array().unwrap();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(
+            (
+                listed[0]["label"].clone(),
+                listed[0]["role"].clone(),
+                listed[0]["max_uses"].clone()
+            ),
+            (json!("Deputy"), json!("admin"), json!(1))
+        );
+        assert_eq!(listed[1]["role"], "member");
+        assert!(!list.to_string().contains(token(&link)));
+        assert!(!list.to_string().contains(token(&setup)));
+
+        // An administrator cannot spend the link on themselves.
+        assert_eq!(
+            call(
+                &a,
+                "POST",
+                "/api/invites/accept",
+                &host,
+                json!({"token":token(&link)})
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(register(&a, "Deputy", token(&link)).await, StatusCode::OK);
+        assert!(is_admin(&a, "Deputy").await);
+        assert_eq!(
+            register(&a, "Second", token(&link)).await,
+            StatusCode::BAD_REQUEST
+        );
+        assert!(!is_admin(&a, "Second").await);
+        // Bootstrap stays closed while administrators exist.
+        assert!(bootstrap(&a).is_err());
+
+        // Expired and revoked administrator links are refused.
+        for expired in [false, true] {
+            let (_, _, l) = call(&a, "POST", path, &host, json!({"label":"Unavailable"})).await;
+            if expired {
+                a.store
+                    .0
+                    .lock()
+                    .unwrap()
+                    .execute(
+                        "UPDATE invitations SET expires=0 WHERE id=?",
+                        [l["id"].as_str().unwrap()],
+                    )
+                    .unwrap();
+            } else {
+                let revoke = format!("/api/admin/invites/{}/revoke", l["id"].as_str().unwrap());
+                assert_eq!(
+                    call(&a, "POST", &revoke, &member, json!({})).await.0,
+                    StatusCode::FORBIDDEN
+                );
+                assert_eq!(
+                    call(&a, "POST", &revoke, &host, json!({})).await.0,
+                    StatusCode::OK
+                );
+            }
+            assert_eq!(
+                register(&a, "Blocked", token(&l)).await,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        assert!(!is_admin(&a, "Blocked").await);
+
+        // A link dies with its creator's administrator role.
+        let (_, _, orphan) = call(&a, "POST", path, &host, json!({"label":"Orphan"})).await;
+        a.store
+            .0
+            .lock()
+            .unwrap()
+            .execute(
+                "DELETE FROM account_roles WHERE account_id=(SELECT id FROM accounts WHERE name='Host')",
+                [],
+            )
+            .unwrap();
+        assert_eq!(
+            register(&a, "Orphan", token(&orphan)).await,
+            StatusCode::BAD_REQUEST
+        );
+        assert!(!is_admin(&a, "Orphan").await);
+    }
+    #[tokio::test]
+    async fn temporary_identities_cannot_create_or_claim_administrator_links() {
+        let a = app(true);
+        let host = host(&a).await;
+        let (_, _, link) = call(
+            &a,
+            "POST",
+            "/api/admin/invites/admin",
+            &host,
+            json!({"label":"Deputy"}),
+        )
+        .await;
+        let (_, h, _) = call(&a, "POST", "/api/auth/dev", "", json!({"name":"Temporary"})).await;
+        let temp = cookie(&h);
+        assert_eq!(
+            call(
+                &a,
+                "POST",
+                "/api/invites/accept",
+                &temp,
+                json!({"token":token(&link)})
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert!(!is_admin(&a, "Temporary").await);
+        // Even holding the role, a temporary identity cannot create one.
+        a.store
+            .0
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO account_roles SELECT id,'admin' FROM accounts WHERE name='Temporary'",
+                [],
+            )
+            .unwrap();
+        assert_eq!(
+            call(
+                &a,
+                "POST",
+                "/api/admin/invites/admin",
+                &temp,
+                json!({"label":"Nope"})
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
         );
     }
     #[tokio::test]

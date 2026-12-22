@@ -581,6 +581,7 @@ fn serve(app: App, dist: &str) -> Router {
             "/api/admin/invites",
             get(invites::list).post(invites::create),
         )
+        .route("/api/admin/invites/admin", post(invites::create_admin))
         .route("/api/admin/invites/{id}/revoke", post(invites::revoke))
         .route("/api/admin/overview", get(admin::overview))
         .route("/api/admin/reports", get(issue_reports::list))
