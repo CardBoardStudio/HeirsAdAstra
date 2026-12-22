@@ -33,7 +33,7 @@ Checking at every step is what matters: limiting a rival to one search a round r
 
 The idea came from a research harness on rules 40.45 (`docs/research/selfplay-learning.md` on `codex/selfplay-training`, sixth and seventh passes), where an Economy seat with a more generous look-ahead won 369 of 973 games to 289 for the same seat without it.
 
-Study archives are on ORCD under `~/orcd/scratch/heirs_claude/la/` (`split1`, `vD`, `vC`, `vE`, `vF`, `vB`, `full`). The `full` archives are inflated: its private copies wrote their events into the game archives, fixed before the later runs.
+Study archives were packed on 2026-12-22 into `scratch__heirs_claude__la.tar.zst` in the project's ORCD pool archive (folder `la/`: `split1`, `vD`, `vC`, `vE`, `vF`, `vB`, `full`). The `full` archives are inflated: its private copies wrote their events into the game archives, fixed before the later runs.
 
 ## Cost
 
