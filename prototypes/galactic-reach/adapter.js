@@ -481,10 +481,77 @@ function createGalacticAdapter(e) {
   }
   // Server-only entry point: a registered AI seat uses the unmodified browser policy.
   // Invalidate cached native commands before and after direct browser mutations.
+  // Rivals look ahead in the endgame (rulebook.html#rival-endgame). A rival within LOOKAHEAD_WINDOW
+  // Prestige of the target plays its usual step forward to the end of the round on a copy of the
+  // table, with everything it cannot see dealt again. If that step would not win it the game, it
+  // tries a few other legal actions the same way and takes one that would. The copy has its own
+  // dice: the table's random stream is never touched, so the same table always gives the same
+  // decision. docs/rules/rival-endgame-lookahead.md has the measurements behind these numbers.
+  const LOOKAHEAD_WINDOW = 5, LOOKAHEAD_ACTIONS = 10, LOOKAHEAD_STEPS = 3000;
+  const lookaheadDice = seed => { let x = seed >>> 0; return () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32); };
+  const lookaheadShuffle = (cards, dice) => { for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(dice() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; } return cards; };
+  function lookaheadTable(snapshot, seat, dice) {
+    const copy = e.clone(snapshot), state = copy.state;
+    state.players.forEach((player, id) => {
+      if (player.controller) player.controller = 'ai';
+      // Another faction's hand is hidden while it still holds a round's cards; every deck's order always is.
+      if (id === seat || state.phase !== 'operations' || state.parallelTurns) { lookaheadShuffle(player.deck, dice); return; }
+      const pool = lookaheadShuffle(player.hand.concat(player.deck), dice), held = player.hand.length;
+      player.hand = pool.slice(0, held); player.deck = pool.slice(held);
+    });
+    for (const tier of Object.keys(state.marketDecks)) lookaheadShuffle(state.marketDecks[tier], dice);
+    lookaheadShuffle(state.relicDeck, dice);
+    return copy;
+  }
+  function lookaheadOutcome(snapshot, seat, profile, action, seed) {
+    const dice = lookaheadDice(seed), table = e.lookahead(lookaheadTable(snapshot, seat, dice), dice), round = snapshot.state.round;
+    try {
+      if (action) table.applyAction(seat, action); else table.browserStep(seat, profile);
+      for (let steps = 0; steps < LOOKAHEAD_STEPS; steps++) {
+        const now = table.lookaheadStatus();
+        if (now.winner !== null) return now.winner === seat ? 1 : -1;
+        if (now.round !== round) return 0;
+        const next = table.activeSeat();
+        if (next === null) return 0;
+        table.browserStep(next, now.profiles[next]);
+      }
+    } catch (error) { return null; }
+    return null;
+  }
+  function decisiveAction(seat, profile) {
+    const state = s();
+    if (!e.lookahead || state.winner !== null || state.pendingCombat || state.pendingRelic || e.overflowPlayer() >= 0) return null;
+    const allowed = e.lookaheadSeats;
+    if (Array.isArray(allowed) && !allowed.includes(seat)) return null;
+    const prestige = state.players.map((_, id) => e.calculatePrestige(id));
+    if (prestige[seat] < e.victoryTarget() - LOOKAHEAD_WINDOW) return null;
+    const legal = legalActions(seat).filter(action => !/^(trade_|discard_|combat_|relic_|pick_relic)/.test(action.type));
+    if (legal.length < 2) return null;
+    const snapshot = snapshotState();
+    const seed = [state.round, seat, e.turnSerial, e.cardSerial, legal.length, ...prestige].reduce((sum, value) => (Math.imul(sum, 31) + value) >>> 0, 2166136261);
+    const usual = lookaheadOutcome(snapshot, seat, profile, null, seed + 1);
+    // Nothing to change if the usual step already wins. Only a rival close to the target itself looks further.
+    if (usual === null || usual === 1) return null;
+    // Stopping first (a win is often just a matter of not spending a card), then a few actions of each kind, not a few hundred ways to move.
+    const dice = lookaheadDice(seed ^ 0x9e3779b9), kinds = new Map(), tried = legal.filter(action => action.type === 'end_turn' || action.type === 'pass');
+    for (const action of legal) { if (tried.includes(action)) continue; const kind = action.type + '/' + (action.kind || action.lane || ''); if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(action); }
+    const groups = [...kinds.values()].map(group => lookaheadShuffle(group, dice));
+    while (tried.length < LOOKAHEAD_ACTIONS && groups.some(group => group.length)) { const group = groups[Math.floor(dice() * groups.length)]; if (group.length) tried.push(group.pop()); }
+    let best = null;
+    for (const action of tried) {
+      const outcome = lookaheadOutcome(snapshot, seat, profile, action, seed + 1);
+      if (outcome !== null && outcome > usual && (!best || outcome > best.outcome)) best = { action, outcome };
+      if (best?.outcome === 1) break;
+    }
+    return best ? best.action : null;
+  }
   function browserStep(seat, profile) {
     if (activeSeat() !== seat || !['military','militaryFocused','economy','market','expansion','maxbot'].includes(profile)) throw new Error('Invalid browser policy seat or profile');
     cached = null;
     s().players[seat].strategy = profile;
+    const decisive = decisiveAction(seat, profile);
+    // Through the public method, so a study's archive records the departure like any other applied action.
+    if (decisive) { cached = null; api.applyAction(seat, decisive); cached = null; return; }
     try {
       if(s().parallelTurns){stepParallelBot(seat);return;}
       if (s().pendingCombat) e.applyCombatAction(seat, e.chooseCombatAction(e.combatView(seat), e.combatActions(seat)));
@@ -514,6 +581,8 @@ function createGalacticAdapter(e) {
     const seat = activeSeat();
     return { active: seat, observation: seat === null ? null : observe(seat), legal: legalActions(seat), scores: scores() };
   }
-  return { automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/42.47', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
+  const lookaheadStatus = () => ({ round: s().round, winner: s().winner, profiles: s().players.map(player => ['military','militaryFocused','economy','market','expansion','maxbot'].includes(player.strategy) ? player.strategy : 'economy') });
+  const api = { lookaheadStatus, automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/42.47', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
+  return api;
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = createGalacticAdapter;

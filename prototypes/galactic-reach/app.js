@@ -9136,6 +9136,13 @@ function createGalacticReach(options = {}) {
   function headlessPort() {
     return {
       get state() { return state; }, get turnSerial() { return turnSerial; }, get cardSerial() { return cardSerial; },
+      // Rivals' endgame look-ahead (adapter.js): a private copy of this table on its own dice, itself without look-ahead.
+      lookahead: options.rivalLookahead === false ? null : (resume, random) => createGalacticReach({
+        ...options, headless:true, browserPolicy:true, resume, random, rivalLookahead:false,
+        network:null, storage:null, clockNow:undefined, paused:undefined, onSave:undefined, tutorial:false, replay:undefined, catalog:false,
+        simulationArchive:undefined, simulationArchiveEvent:undefined, studyMetrics:undefined
+      }),
+      lookaheadSeats: Array.isArray(options.rivalLookahead) ? options.rivalLookahead : null,
       withParallelSeat, parallelSeatStatus, chooseParallelTurn, advanceParallelTurns, parallelWaitForOrder,
       parallelBotLane, runParallelAiMove, nextParallelOrder,
       parallelOrder, runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
