@@ -54,6 +54,8 @@ The selected version is the best of 15 tried on those maps, so its 49.1% is prob
 
 Two habits seen in the reports did not help and are left out: seeking a bank-exchange card early, and keeping the deck very small.
 
+Later variations of this version, 512 games each, also gained nothing: up to 12 late Destroyers (-2.7 ± 1.7), raids from round 8 (-2.9 ± 4.1), upgrades from round 4 (-4.9 ± 5.5), no Move-first order (-2.1 ± 5.1), a Capacity Module by round 5 (-1.2 ± 1.6) and somewhat more Harvesters (-1.8 ± 5.7). Putting Harvesters ahead of nearly everything was far worse (-36.7 ± 6.2).
+
 ## Limits
 
 - The gain is measured against computer rivals in one lineup. It says nothing direct about play against people.
