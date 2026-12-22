@@ -22,12 +22,12 @@ A change is breaking if it can invalidate a game or materially change a player's
 2. Describe one rules hypothesis in the rulebook and PR, then implement it with supporting behavior tests.
 3. Open a PR against `main`, apply `playtest-breaking`, and add a `compat: breaking` entry in `changes/`.
 4. Leave version declarations alone: the release cut changes them once per batch.
-5. Wait for checks and try the change locally (`scripts/dev.sh`); Render previews only the Release PR into `stable`.
+5. Wait for checks and try the change locally (`scripts/dev.sh`) or in an available [PR mixer](pr-mixer.md) build. Verify the deployment on Bitswell after merge.
 6. After merge, the change goes live on the dev host as a new `+dev.<n>` revision; dev tables already in progress keep their engine. Never redirect stable saves into an experiment.
 
 ## Preview verification
 
-Every rules PR ships the edited source document to `/galactic-reach/rulebook.html` beside that PR's game. Open both without signing in. Check the game's Rules dialog link, rulebook navigation and narrow layout, and any changed mechanic. Include both verified URLs in the PR. The “What’s new in this playtest” panel is written by the release cut from `changes/` entries; a change PR states what to try in its PR description instead. Do not skip Render previews for documentation-only rules changes.
+Verify the game and `/galactic-reach/rulebook.html` together on the candidate build. Check the game’s Rules link, rulebook navigation, narrow layout, and any changed mechanic. Record the commit and verified URLs when available. The release cut writes the “What’s new in this playtest” panel from `changes/` entries.
 
 `scripts/build-web.sh` packages the rulebook and its stylesheet; `scripts/check-rulebook.cjs` verifies source and deployed asset contracts. The container smoke requests the rulebook and checks its version marker so a fallback HTML response cannot masquerade as a successful deployment.
 
