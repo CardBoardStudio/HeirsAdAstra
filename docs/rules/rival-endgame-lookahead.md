@@ -24,11 +24,12 @@ All runs: `scripts/browser-bot-study.cjs --lookahead split`, rules 42.47, target
 | The same without the second deal | 1,392 | 51.0% | 348 |
 | 20 actions, one fruitless search a round, any faction within 5 | 711 | 52.2% | 178 |
 | **Every step, 10 actions, only a rival itself within 5 (this change)** | 898 | 53.5% | 150 |
+| The committed code, new maps | 1,612 | 53.5% | 179 |
 | Every step, 6 actions, any faction within 5 | 493 | 55.0% | 82 |
 | Every step, 10 actions, any faction within 5 | 573 | 55.3% | 57 |
 | Every step, 20 actions, any faction within 5 | 225 | 58.7% | 25 |
 
-Checking at every step is what matters: limiting a rival to one search a round removes the gain. The three every-step variants that also search when another faction is about to win took 720 of 1,291 games (55.8%). The variant chosen here gives up about a third of that gain for well under half the thinking time. In it every profile gains: Economy 29.7% with look-ahead against 25.7% without, Military 18.1% against 15.4%, Expansion 26.8% against 23.9%, Market 32.3% against 28.1%.
+Checking at every step is what matters: limiting a rival to one search a round removes the gain. The three every-step variants that also search when another faction is about to win took 720 of 1,291 games (55.8%). The variant chosen here gives up about a third of that gain for well under half the thinking time. The committed code skips a play-out that the measured variant made and did not use; on new maps it gave the same result, and the two runs together are 1,342 of 2,510 games (53.5%). In the first run every profile gains: Economy 29.7% with look-ahead against 25.7% without, Military 18.1% against 15.4%, Expansion 26.8% against 23.9%, Market 32.3% against 28.1%.
 
 The idea came from a research harness on rules 40.45 (`docs/research/selfplay-learning.md` on `codex/selfplay-training`, sixth and seventh passes), where an Economy seat with a more generous look-ahead won 369 of 973 games to 289 for the same seat without it.
 
