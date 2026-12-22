@@ -7,7 +7,7 @@ The [canonical rulebook](../../prototypes/galactic-reach/rulebook.html) is the p
 1. Read the relevant rulebook sections before implementing a PR. Describe the intended behavior and cite the section anchors in the PR template.
 2. Pair every game-logic change with a meaningful rulebook change. For an implementation fix, add the missing clarification or concrete example. Keep the initial [known discrepancies](implementation-notes.md) explicit until deliberately resolved.
 3. Update affected printed card text, quick help, tests, and (once built) tutorial steps. Clarifications alone must not change gameplay. Apply the [safe/breaking workflow](../playtest-workflow.md).
-4. Run the applicable checks. Verify the rulebook on that PR's successful Render origin before review, on dev after merge, and on the stable origin after the release. Preserve anchors when reorganizing content.
+4. Run the applicable checks. Verify the rulebook on the local candidate or PR mixer build before review, on Bitswell dev after merge, and on Bitswell stable after release. Preserve anchors when reorganizing content.
 5. Write rulebook prose for "this playtest" rather than a version number; the [release cut](../release.md) updates the masthead and version labels once per release.
 
 The rulebook is authoritative for intended play. The initial version documents existing 6.11 behavior, including exceptions, without approving those exceptions as final design. An inconsistency is a review item, not permission to silently change rules or saves. Developer notes and old READMEs are not competing rules specifications.
