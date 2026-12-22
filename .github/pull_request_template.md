@@ -38,10 +38,10 @@ Ask the specific question you want answered. "None." is a valid answer. -->
 
 ## Verification
 
-- Player-visible preview change summary (what to try and rule links):
+- Player-visible change and what to try:
 - Checks run and behavior tested:
-- Successful Render deployment for this head commit:
-- Game URL:
-- Rulebook URL on the same preview origin (`/galactic-reach/rulebook.html`):
+- Candidate build and commit tested:
+- Verified game URL, if available:
+- Verified rulebook URL on the same origin (`/galactic-reach/rulebook.html`):
 
-<!-- Check anonymous access, the game's Rules link, section links, and a narrow viewport. Do not skip a preview for rules-only changes. Report pending or unavailable checks honestly. -->
+<!-- Check access appropriate to the host, the game's Rules link, section links, and a narrow viewport. Report pending or unavailable checks. -->

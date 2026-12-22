@@ -7,6 +7,11 @@ Newest first. Each section is written by `node scripts/release.cjs cut` from the
 <!-- release after 9b9bb8b190754e59f801456d5bd6787baab6c2c1 -->
 Save-compatible release: games in progress continue.
 - **Keep table controls visible when resizing Safari**: Market and Relics stay beside your resources, and the board and hand leave room for the turn buttons as you resize Safari. [The table](rulebook.html#shared-board).
+- **Align the turn label with the clock**: Willem’s standings show a larger turn label right beside each faction’s timer. [Turn timers](rulebook.html#turn-timers).
+- **Make finished turns easier to spot**: Willem’s standings dim a finished faction’s name, turn label, and timer together. [Finishing a set](rulebook.html#parallel-close).
+- **Administrator links**: Administrators can create a one-time **Administrator link** in **Invitations** that makes the person who accepts it an administrator. It expires after 24 hours and can be revoked until it is used.
+- **Fleets are now Destroyers**: The combat ship is called a Destroyer on the table, on cards, and in the tutorial and rulebook. [Commissioning units](rulebook.html#building).
+- **Constellation artwork for the turn chooser**: A shipyard, a plotted route, and a hand of cards mark the three choices. [Parallel turns](rulebook.html#parallel-turns-experiment).
 
 ## 42.47 · save-compatible update
 
