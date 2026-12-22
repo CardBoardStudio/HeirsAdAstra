@@ -1,5 +1,7 @@
 # Render PR previews
 
+> Historical configuration. For current candidate and deployment checks, see [Releases](release.md).
+
 `render.yaml` defines the stable [release channel](release.md)'s Docker web service, `drawing-board`, which deploys the `stable` branch, with automatic **service previews**. Render previews only PRs against a service's linked branch, so the Release PR (`main` → `stable`) gets a preview and change PRs into `main` do not. The dev channel (`main`) runs on a self-hosted [dev host](release.md#dev-host). Each PR gets its own Rust API, Wasm frontend, session store, and SQLite database. Render rebuilds on new PR commits, adds a **View deployment** link on GitHub, and deletes the preview when the PR closes or merges. No deployment token is exposed to GitHub Actions.
 
 This uses single-service previews rather than a multi-service Preview Environment. The latter requires a Pro workspace; this app has no separate database service to clone. Preview compute is billed by Render while it exists. The Blueprint selects one 0.5 CPU / 512 MB instance; consult the workspace's current pricing before provisioning.

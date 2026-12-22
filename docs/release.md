@@ -4,8 +4,8 @@ Two channels, two branches:
 
 | Channel | Branch | Host | What it plays |
 | --- | --- | --- | --- |
-| **Dev** | `main` | Self-hosted [dev host](#dev-host) (`deploy/dev-host/`), behind an HTTPS tunnel or reverse proxy | Every merged PR, live about a minute after the merge plus a build |
-| **Stable** | `stable` | Render `drawing-board` (<https://drawing-board-p0g3.onrender.com/>), and optionally a self-hosted [stable instance](#stable-instance) | The last release |
+| **Dev** | `main` | Bitswell [dev instance](#dev-host) at <https://dev.heirsadastra.app/> | Every merged change PR |
+| **Stable** | `stable` | Bitswell [stable instance](#stable-instance) at <https://heirsadastra.app/> | The latest verified stable release |
 
 Change PRs merge into `main` and go live on dev. Several merges later, one release cut bumps the version once. Merging the standing **Release PR** (`main` → `stable`) is the release. Nothing commits to `stable` directly, so `stable` is always an earlier `main` commit.
 
@@ -36,12 +36,12 @@ Interface edits inside `app.js` reach only tables on the current dev revision. A
 
 ## Cut a release
 
-The standing Release PR (`main` → `stable`) always shows what is unreleased. Render previews only PRs into a service's own branch, so the Release PR is the one PR with a Render preview; change PRs into `main` are checked locally (`scripts/dev.sh`) and then on the dev host after merge. Its Render preview, a PR preview of the stable service, runs the batch exactly as it would ship.
+The standing Release PR (`main` → `stable`) shows what is unreleased. Test the candidate locally or in an available [Bitswell PR mixer](pr-mixer.md) build. Record the commit tested, the CI results, and any checks that require the live deployment.
 
 The cut PR appears automatically. After every push to `main` that leaves entries in `changes/`, the **Release cut** workflow (`.github/workflows/release-cut.yml`, running `scripts/release-cut.sh`) cuts them on a fresh `release/next` from `main` and opens or updates the single **"Cut: next release"** PR into `main`, labelled `playtest-breaking` or `playtest-safe`. A rules-changing release is named "Playtest <date>" by default. To rename it, edit the `Release name:` line in the PR description; the workflow cuts again with that name. You can also run the workflow from the Actions tab with a name. When the batch is ready:
 
 1. Check that CI passed on the cut PR's head commit, including the [heavy tests](#heavy-tests), review what the cut lists in the PR (rulebook prose, the catalog description), and merge it.
-2. Verify the Release PR's preview, announce the reset if rules changed, and merge the Release PR with a **merge commit** (squash or rebase would detach `stable` from `main`).
+2. Verify the release candidate, announce the reset if rules changed, and merge the Release PR with a **merge commit** (squash or rebase would detach `stable` from `main`).
 
 `release/next` belongs to the workflow: each new `main` commit replaces it, so a fix goes in its own change PR into `main`. Nothing pending is a no-op, and if a cut merges by hand, the workflow closes its stale PR. It never reopens a cut PR someone closed until `main` moves.
 
@@ -71,7 +71,7 @@ A batch with only `safe` entries makes no bump. It writes a save-compatible upda
 
 Then review what the script lists (rulebook prose, the catalog description), run the checks from [AGENTS.md](../AGENTS.md#verification) plus `node scripts/test-release.cjs`, and open `release/cut` as a PR into `main` labelled with the release's compatibility. Merge it, and the workflow closes its own cut PR.
 
-Either way, the Release PR now contains the bump. Merging it creates a new commit on `stable`. Both CI workflows run on that push so Render's **After CI Checks Pass** setting receives results for the exact commit it will deploy. Once those checks pass, Render deploys `stable`. Verify the successful deployment's game and rulebook before reporting it live.
+Merging the Release PR creates a new commit on `stable`. Bitswell’s stable timer fetches that branch, builds the image, and replaces the stable container after the build succeeds. Poll `python3 scripts/check-deployment-health.py https://heirsadastra.app --expected-commit <stable-merge-commit>`, then verify the game and rulebook on that origin before reporting the release live.
 
 The release-tooling test builds its own `main` and `stable` branches inside disposable scratch clones. It resets those fixture branches before use, so the complete test also runs when the calling checkout is named `stable` or is a detached release tag. It never resets the caller's branches.
 
@@ -111,7 +111,7 @@ Name a new test `heavy_…` when it plays a whole match or takes more than a few
 ## One-time setup
 
 1. Create `stable` from the commit the stable site serves now: `git push origin <deployed-commit>:refs/heads/stable`. Use the commit in the latest successful stable deployment; normally this is `origin/main` before any post-release merge.
-2. Merge the PR that adds this process. The Blueprint (`render.yaml`) points `drawing-board` at `stable`; sync it in Render.
+2. Set up the [stable instance](#stable-instance) and route the stable hostname to its port.
 3. Set up a [dev host](#dev-host), or point an existing one at `main` (`BRANCH=main` in its `dev-host.conf`).
 4. Open the standing Release PR: `main` → `stable`, titled "Release: next".
 5. Let the Release cut workflow open PRs: either allow GitHub Actions to create pull requests (Organization settings → Actions → General → Workflow permissions), or add the GitHub App secrets ([setups](#cut-a-release)).
@@ -159,7 +159,7 @@ APP_ORIGIN=https://dev.example.com /tmp/drawing-board/deploy/dev-host/dev-host.s
 
 Each instance has its own root, so its checkout, `data/`, `dev-host.conf` and update lock are separate too. Installing, updating or archiving one never stops, rebuilds or rewrites the other. The generated service names its instance and root (`DEV_HOST_INSTANCE`, `DEV_HOST_ROOT`), so its timer always updates the right copy.
 
-The server reads `GALACTIC_REACH_CHANNEL` only to switch on the dev channel (`dev`); any other value, or none, deals the released rules (`crates/server/src/shared/channel.rs`). The stable instance leaves it unset, as Render does, so it plays exactly what the Render service plays.
+The server uses `GALACTIC_REACH_CHANNEL=dev` for dev revisions. The stable instance leaves it unset and deals the released rules.
 
 To install it, run the script from any checkout, such as the dev host's own:
 
@@ -174,7 +174,7 @@ A new stable instance starts with an empty database: no accounts, invitations or
 
 One tunnel can serve both: route each hostname to its instance's port. The two timers are independent, so a release that moves `main` and `stable` together builds both images at once.
 
-**The Render service.** `render.yaml` still deploys `stable` to Render (`drawing-board`), and this script does not change it. A self-hosted stable instance is a second, independent deployment of the same branch, with its own origin, database, accounts and invitations; nothing is shared or synchronised between them. Render deploys a `stable` commit only after its CI checks pass (`autoDeployTrigger: checksPass`). The self-hosted instance deploys within a minute of the merge, without waiting for checks.
+The stable timer polls `stable` once a minute. Its build can take longer. Confirm the expected commit on the public origin before reporting the release live.
 
 ### Changing the origin
 

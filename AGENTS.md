@@ -43,15 +43,14 @@ The discussed battle redesign is not approved by this refinement work. Do not ch
 
 ## Canonical live site and rulebook
 
-- Drawing Board deployments on Render are the canonical live playtest sites. Never present a `chatgpt.site` deployment as the live game or rulebook unless the user explicitly requests that separate host.
-- The stable deployment is <https://heirsadastra.app/> (Render origin <https://drawing-board-p0g3.onrender.com/>); the dev site is <https://dev.heirsadastra.app/>. Before sharing any live link, verify the latest successful GitHub deployment status for the intended commit and use its `environment_url`; preview URLs can change.
-- An unmerged PR into `stable` (the Release PR) must link to its own successful Render deployment, including `/galactic-reach/rulebook.html` on that same origin. Do not link a preview game to `main`'s rules or a hard-coded old PR preview.
-- The build must package the canonical rulebook and stylesheet with the game. Verify anonymous access, game-to-rules navigation, section links, and a narrow desktop window. Rules changes need a preview just like code changes; never add `render-preview-skip` to a rules PR.
-- Publishing means pushing to GitHub and confirming the corresponding Render deployment. Opening a PR does not authorize merging it. Report missing or failed deployments honestly.
+- Bitswell hosts the canonical Heirs Ad Astra playtest sites. Stable is <https://heirsadastra.app/> and dev is <https://dev.heirsadastra.app/>.
+- Verify the deployed commit with the health check before sharing live links. Link the game and `/galactic-reach/rulebook.html` on the same verified origin. For a pre-merge build, use a local candidate or an available Bitswell PR mixer build and state which commit you tested.
+- Package the canonical rulebook and stylesheet with the game. Check game-to-rules navigation, section links, and a narrow desktop viewport. Verify access appropriate to the host and use an invited session where required.
+- Publishing means pushing to GitHub and confirming the intended Bitswell deployment. Opening a PR does not authorize merging it. Report unavailable or failed checks and deployments.
 
 ## Playtest change lanes
 
-- Two channels ([release process](docs/release.md)). **Dev** is `main`: every merge deploys automatically to the self-hosted dev host ([dev host](docs/release.md#dev-host)); change PRs into `main` have no Render preview. **Stable** is the `stable` branch, deployed to the stable site; merging the standing Release PR (`main` → `stable`, merge commit) is the release. Never commit to `stable` directly. [docs/releases.md](docs/releases.md) names the released version; shared tables and solo saves keep the revision they were dealt with, on archived engines.
+- Two channels ([release process](docs/release.md)). **Dev** is `main`: every merge deploys automatically to the Bitswell [dev instance](docs/release.md#dev-host). **Stable** is the `stable` branch, deployed to the stable site; merging the standing Release PR (`main` → `stable`, merge commit) is the release. Never commit to `stable` directly. [docs/releases.md](docs/releases.md) names the released version; shared tables and solo saves keep the revision they were dealt with, on archived engines.
 - Branch every change from `origin/main` (`codex/<short-name>`, or `codex/experiment-<short-name>` for rules experiments) and open the PR into `main`. Apply exactly one of `playtest-safe` or `playtest-breaking`. A change is breaking if it can invalidate an ongoing game or materially change player decisions, including setup, topology, phases, economy, combat, card contents, scoring, victory, limits, or persisted state meaning.
 - A change PR adds one `changes/<branch>.md` entry for anything players notice (`compat: breaking` for breaking work) and keeps its rulebook update in the same PR. It never edits version numbers, `RULES`/`EXPERIMENT`, the "New in this playtest" panel, archived engines (`crates/galactic-reach/rules/`), archive hashes, or existing entries. The `Rules contract` CI job enforces this (`scripts/release.cjs check`).
 - Test a change locally (`scripts/dev.sh`), then on the dev host after merge. Dev tables survive merges: a rules-changing merge starts a new `+dev.<n>` revision while tables in progress keep their engine. Never redirect an existing game to an incompatible ruleset.
@@ -62,7 +61,7 @@ The discussed battle redesign is not approved by this refinement work. Do not ch
 - Use `python3 scripts/check-deployment-health.py <origin> --expected-commit <commit>` for automated post-deployment health checks. It sends the descriptive verifier User-Agent accepted by Cloudflare. Do not use default Python urllib requests for live health checks; a 403/error 1010 can be a client-signature rejection rather than an application failure. See [deployment verification](docs/release.md#dev-host).
 - Run `node scripts/test-rules-contract.cjs` and `node scripts/check-rulebook.cjs` for rules/tooling edits. Run the check against `dist/galactic-reach` after `./scripts/build-web.sh` to verify packaged assets too.
 - Run the relevant Heirs Ad Astra mechanic, dialog, and replay suites for changes affecting their behavior. Rust changes require workspace tests, formatting, and Clippy; build/package changes require the Wasm build and container smoke. See `.github/workflows/ci.yml` for exact commands.
-- In the PR, state the rule sections, gameplay impact, compatibility label, verification performed, and verified preview game/rulebook URLs. Distinguish tests run from checks still pending.
+- In the PR, state the rule sections, gameplay impact, compatibility label, verification performed, and verified game and rulebook URLs when available. Distinguish tests run from checks still pending.
 
 ## Bot simulation retention
 
