@@ -37,6 +37,8 @@ Confirmation on 96 maps not used for any choice, 384 games per cell, no failed o
 | Classic turns | 31.5% | 43.8% | +12.2 ± 6.6 |
 | Parallel turns | 27.3% | 45.1% | +17.7 ± 6.8 |
 
+With the changed Economy rival of [Economy: a card that scores every turn](https://github.com/CardBoardStudio/HeirsAdAstra/blob/codex/experiment-economy-prestige-engine/docs/rules/economy-prestige-engine.md) at the table (classic turns, 128 other maps, 512 games each), the earlier MaxBot won 28.7% and this one 44.9%, a difference of +16.2 ± 5.6.
+
 Selection, 256 maps (1,024 games) for each version, no failed or unfinished games:
 
 | Version | MaxBot wins | Against the earlier MaxBot |
