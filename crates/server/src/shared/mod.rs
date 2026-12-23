@@ -222,6 +222,7 @@ impl Live {
                 | "galactic-reach/40.45"
                 | "galactic-reach/41.46"
                 | "galactic-reach/42.47"
+                | "galactic-reach/43.48"
         ) {
             if !self.table.seats[seat].human() {
                 return Err("Only human players can undo.".into());
