@@ -7338,7 +7338,7 @@ function createGalacticReach(options = {}) {
     if (network) {
       // Shared tables: the table service decides how far back this turn can go.
       undoButton.hidden=!!state.parallelTurns&&(!serverUndo.host||$('#table-menu-button').getAttribute('aria-expanded')!=='true');
-      if(state.parallelTurns)undoButton.textContent='Undo Turn';
+      if(state.parallelTurns)undoButton.textContent='Undo turn';
       undoButton.disabled=!serverUndo.available || network.busy();
       undoButton.title=serverUndo.available
         ? (state.parallelTurns?'Restore the start of this set for everyone.':serverUndo.stop ? `Take back your choices since ${serverUndo.stop} (Undo cannot go back past that).` : 'Restore your latest turn and any later bot turns, until another human acts.')
@@ -7717,7 +7717,7 @@ function createGalacticReach(options = {}) {
     dialog.classList.toggle('combat-dense', Math.max(combatTableInventory(mine).length, combatTableInventory(enemy).length)>6);
     $('#combat-volley').hidden=false;
     $('#combat-volley').textContent=view.stage==='opening'?'Opening relics':view.stage==='aftermath'?'After battle':view.stage==='escape'?'Before combat':`Volley ${view.volley} of 3`;
-    $('#combat-title').textContent=`Battle at ${nameForCoord(b.coord)}`;
+    $('#combat-title').textContent=state.planets[b.coord]?`Battle at ${nameForCoord(b.coord)}`:'Battle in empty space';
     $('#combat-status').textContent=['opening','aftermath'].includes(view.stage)?actor===ME?'Choose a relic or continue.':'Waiting for the other faction’s relic decision.':view.stage==='escape' ? actor===ME?'Escape with Archaeologists or stay and fight.':'Waiting for the enemy’s escape decision.' : mine.committed?'Your tactic is committed. Waiting for the enemy.':'Select a tactic, then commit. Both sides reveal together.';
     const enemySide=view.side==='attacker'?'defender':'attacker';
     const commitment=force=>['opening','aftermath'].includes(view.stage)?'Relic decisions':view.stage==='escape'?(force.escapeDone?'Ready':'Escape decision pending'):(force.committed?'Committed · face down':'Not committed');
@@ -7878,7 +7878,7 @@ function createGalacticReach(options = {}) {
     if(!choosing)$('#parallel-turn-help').textContent='Double-click a relic to choose it.';
     if(choosing)$('#parallel-turn-help').textContent=`Round ${state.round}, Turn ${state.parallelTurns.number||1}`;
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
-    const labels={action:'Action',move:'Move',buy:'End Round & Buy'};
+    const labels={action:'Action',move:'Move',buy:'End round & buy'};
     const choices=$('#parallel-turn-choices');
     const maxUI = document.body.classList.contains('background-stars');
     const key=JSON.stringify([commands, maxUI]);
@@ -7889,7 +7889,7 @@ function createGalacticReach(options = {}) {
         const label=choosing?labels[action.lane]:'Relic';
         if(choosing){
           const tileLabel = action.lane === 'buy' && !maxUI
-            ? 'End Round <br>&amp;&nbsp;Buy'
+            ? 'End round <br>&amp;&nbsp;buy'
             : esc(label);
           return `<button class="turn-choice-tile" type="button" data-parallel-choice="${index}"><span class="turn-choice-art ${esc(action.lane)}" aria-hidden="true"></span><span>${tileLabel}</span></button>`;
         }
@@ -8499,6 +8499,13 @@ function createGalacticReach(options = {}) {
     handles.style.setProperty('--supply-left', `${tracker.left}px`);
     handles.style.setProperty('--supply-bottom', `${tracker.top}px`);
     handles.style.setProperty('--supply-width', `${tracker.width}px`);
+    // Card gallery stands at the foot of the market's own label column, clear of every card.
+    const labels = tableRect($('.market-tier-labels'));
+    if (labels?.width) {
+      handles.style.setProperty('--gallery-left', `${labels.left - tracker.left}px`);
+      handles.style.setProperty('--gallery-bottom', `${tracker.top - labels.bottom}px`);
+      handles.style.setProperty('--gallery-width', `${labels.width}px`);
+    }
   }
   // Your resource card when it stands at the right of the map (Willem's UI on a landscape table,
   // styles.css): its box on screen, or null where it lies elsewhere (the band, a drawer, Max's UI).
@@ -9080,7 +9087,7 @@ function createGalacticReach(options = {}) {
     $('#reopen-turn-choice').addEventListener('click',()=>{dismissedChoiceSet=null;renderParallelChoice();});
     $('#rules-button').addEventListener('click',()=>{
       if(state.parallelTurns) {
-        $('#quick-turn-rule').textContent='Secretly choose Action, Move, or End Round & Buy. Reveal together. Play Action turns in parallel and take Move and Buy turns in separate ordered queues.';
+        $('#quick-turn-rule').textContent='Secretly choose Action, Move, or End round & buy. Reveal together. Play Action turns in parallel and take Move and Buy turns in separate ordered queues.';
         $('#quick-round-rule').textContent='Produce, then repeat sets of turns until everyone has finished Buy. Settle battles and relic choices, then clean up, check victory, and draw five cards.';
       }
       $('#rules-dialog').showModal();

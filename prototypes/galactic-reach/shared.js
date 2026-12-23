@@ -216,7 +216,7 @@
       deviceButton.after(entry);
       const picker = document.createElement('dialog');
       picker.className = 'view-as-dialog'; picker.setAttribute('aria-labelledby', 'view-as-title');
-      picker.innerHTML = '<div class="view-as-heading"><h2 id="view-as-title">View a player’s screen</h2><button type="button" class="button button-ghost" data-close>Cancel</button></div><p>See another player’s screen as they see it now, their hand included. It is read only: you cannot play, convert or end a turn for them.</p><ul class="view-as-seats"></ul>';
+      picker.innerHTML = '<div class="view-as-heading"><div><div class="eyebrow default-only">SHARED TABLE</div><h2 id="view-as-title">View a player’s screen</h2></div><button type="button" class="button button-ghost" data-close>Cancel</button></div><p>See another player’s screen as they see it now, their hand included. It is read only: you cannot play, convert or end a turn for them.</p><ul class="view-as-seats"></ul>';
       picker.querySelector('[data-close]').addEventListener('click', () => picker.close());
       document.body.append(picker);
       // In the table's bar on a desktop or tablet; a fixed strip at the top of a sideways phone.

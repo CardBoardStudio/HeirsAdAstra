@@ -68,7 +68,9 @@
   const working = el('p', { class: 'report-issue-working', role: 'status', 'aria-live': 'polite' }); working.hidden = true;
   const dialog = el('dialog', { class: 'report-issue-dialog', 'aria-labelledby': 'report-issue-title' });
   const heading = el('div', { class: 'report-issue-heading' });
-  heading.append(el('h2', { id: 'report-issue-title' }, 'Report an issue'), button('Cancel', () => dialog.close(), { class: 'button button-ghost' }));
+  const title = el('div');
+  title.append(el('div', { class: 'eyebrow default-only' }, 'PLAYTEST'), el('h2', { id: 'report-issue-title' }, 'Report an issue'));
+  heading.append(title, button('Cancel', () => dialog.close(), { class: 'button button-ghost' }));
   const body = el('div', { class: 'report-issue-body' });
   const figure = el('figure', { class: 'report-issue-shot' });
   const preview = el('img', { alt: 'Screenshot of the table as you see it now' });
