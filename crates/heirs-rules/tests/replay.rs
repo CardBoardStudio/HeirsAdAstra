@@ -248,7 +248,7 @@ fn shown(view: &Value) -> Value {
     let players = view["players"].as_array().unwrap();
     let piles: Vec<Value> = players
         .iter()
-        .map(|p| json!({"discard": p["discard"], "storage": p["storage"], "bankExchangeResources": p["bankExchangeResources"], "bankExchangeUsed": p["bankExchangeUsed"]}))
+        .map(|p| json!({"discard": p["discard"], "storage": p["storage"], "bankExchangeResources": p["bankExchangeResources"]}))
         .collect();
     json!({
         "operationsTurn": view["operationsTurn"],
@@ -593,12 +593,6 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 })
                 .collect(),
             exchange: piles["bankExchangeResources"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(resource)
-                .collect(),
-            exchange_used: piles["bankExchangeUsed"]
                 .as_array()
                 .into_iter()
                 .flatten()
@@ -1340,7 +1334,6 @@ fn project(game: &Game) -> Value {
                 .map(|s| json!([s.card.id, amounts(&s.points)]))
                 .collect();
             let exchange: Vec<&str> = p.exchange.iter().map(|r| r.name()).collect();
-            let used: Vec<&str> = p.exchange_used.iter().map(|r| r.name()).collect();
             json!({
                 "resources": amounts(&p.resources),
                 "limits": amounts(&p.limits),
@@ -1351,7 +1344,6 @@ fn project(game: &Game) -> Value {
                 "military": military,
                 "storage": storage,
                 "exchange": exchange,
-                "exchangeUsed": used,
                 "colonyPrestige": game.colony_prestige(seat),
                 "combatPrestige": game.combat_prestige(seat),
                 "cardPrestige": p.card_prestige,
@@ -4797,9 +4789,9 @@ fn upgrades_and_trashing_agree_in_both_engines() {
 }
 
 /// Rules #trade and #exchange-orders where the recorded games rarely go: an
-/// exchange card played as an Operations action improves one trade of a resource to
-/// two for one; another, free on the Buy turn, improves a second resource; both end
-/// with the Buy turn. Checked on the JavaScript engine itself, resumed from a dealt table,
+/// exchange card played as an Operations action improves one resource to two for
+/// one; another, free on the Buy turn, improves a second; both end with the Buy
+/// turn. Checked on the JavaScript engine itself, resumed from a dealt table,
 /// against this crate.
 #[test]
 fn exchange_cards_and_the_bank_agree_in_both_engines() {
@@ -4826,11 +4818,6 @@ fn exchange_cards_and_the_bank_agree_in_both_engines() {
         [Resource::Life, Resource::Data]
     );
     both.step("Data at two for one", banking("data", "biomass"));
-    assert_eq!(
-        both.ours.players[seat].exchange_used,
-        [Resource::Life, Resource::Data]
-    );
-    both.step("Data at four for one again", banking("data", "biomass"));
     both.step("Finish Buy", command_named("finish_buy"));
     assert!(both.ours.players[seat].exchange.is_empty());
 }

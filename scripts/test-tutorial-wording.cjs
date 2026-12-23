@@ -102,7 +102,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   assert.match(step.text(), /Utilities either draw two cards or give you a 2:1 bank trade/);
   const clearingHouse = open({ stepId: 'buy-card' }).step;
   assert.match(clearingHouse.text(table({ phase: 'buy' })), /1 Energy and 2 Data/);
-  assert.match(clearingHouse.text(table({ phase: 'buy' })), /Once before your Buy turn ends/);
+  assert.match(clearingHouse.text(table({ phase: 'buy' })), /until your Buy turn ends/);
 }
 // The excavation panel asks for a real draw when its card is still in play.
 {

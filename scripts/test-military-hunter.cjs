@@ -145,9 +145,9 @@ function legal(g,move,card){g.p.hand=[card];const fresh=g.c.createGalacticAdapte
 {
   const g=game(),world=second(g);yard(g,g.s.clusters[1]);const forward=yard(g,world);
   for(const w of [g.s.clusters[1],world])for(const at of w.coords)if(at!==w.center&&!g.s.planets[at].upgrade)Object.assign(g.s.planets[at],{owner:1,upgrade:'harvester'});
-  g.p.resources={matter:0,energy:2,biomass:7,data:1};g.p.hand=[{id:'exchange',key:'exchangeProtocol'},{id:'build',key:'construct'}];
+  g.p.resources={matter:0,energy:2,biomass:8,data:1};g.p.hand=[{id:'exchange',key:'exchangeProtocol'},{id:'build',key:'construct'}];
   assert.equal(g.e.aiExchangeResource(1),'biomass','Trade excess Life to fund forward Fleet production');assert(g.e.aiTryExchange(1));
-  g.s.activePlayer=1;g.e.runAiOperation();assert.equal(g.s.fleets[forward][1].fleet,1);assert.equal(g.p.resources.biomass,1,'One exchange at 2:1, then one at 4:1');
+  g.s.activePlayer=1;g.e.runAiOperation();assert.equal(g.s.fleets[forward][1].fleet,1);assert.equal(g.p.resources.biomass,4);
 }
 {
   const g=game(),world=second(g);yard(g,world);g.p.hand=[{id:'worldseed',key:'worldseed'}];assert(!g.e.runAiRelic(1),'A free Colony cannot bypass the two-world plan');

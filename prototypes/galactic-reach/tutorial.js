@@ -630,7 +630,7 @@
         ensure: s => ensureResources(s, { energy: 1, data: 2 }),
         needsEnsure: (state, port) => myBuy(state) && !port.canAfford(port.purchaseCost('clearingHouse')),
         start: state => ({ copies: allCards(me(state)).filter(card => card.key === 'clearingHouse').length }),
-        text: state => !myBuy(state) ? 'Choose End round & buy to return to the market and buy Clearing House.' : 'Buy Clearing House for 1 Energy and 2 Data. Play it after you draw it and choose a resource. Once before your Buy turn ends, you can give 2 of that resource for 1 of another at the bank. For example, trade 2 Energy for 1 Data. The Utilities row has only draw-two cards and 2:1 bank trade cards.',
+        text: state => !myBuy(state) ? 'Choose End round & buy to return to the market and buy Clearing House.' : 'Buy Clearing House for 1 Energy and 2 Data. Play it after you draw it and choose a resource. You can give 2 of that resource for 1 of another at the bank until your Buy turn ends. For example, trade 2 Energy for 1 Data each time. The Utilities row has only draw-two cards and 2:1 bank trade cards.',
         show: state => ({ spotlight: [$('#market-row'), ...$$('.market-tier-labels > span')], callouts: [{ el: marketCard('clearingHouse')(state), label: 'Clearing House' }] }),
         anchor: state => myBuy(state) ? marketCard('clearingHouse')(state) : passForDraw(state),
         done: (state, base) => allCards(me(state)).filter(card => card.key === 'clearingHouse').length > base.copies },

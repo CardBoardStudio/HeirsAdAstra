@@ -7,10 +7,9 @@ function play(g,key,resource,id='exchange'){g.s.phase='operations';g.s.activePla
  const g=game();g.p.resources={matter:4,energy:4,biomass:4,data:0};g.s.phase='operations';g.s.activePlayer=0;g.p.hand=[{id:'exchange',key:'exchangeProtocol'}];
  const choices=g.a.legalActions(0).filter(a=>a.type==='special'&&a.card==='exchange');assert.equal(choices.length,4);const before=JSON.stringify(g.a.snapshotState());assert.throws(()=>g.a.applyAction(0,{...choices[0],resource:'credits'}),/Illegal/);assert.equal(JSON.stringify(g.a.snapshotState()),before);
  g.a.applyAction(0,choices.find(a=>a.resource==='biomass'));assert.equal(g.e.bankTradeRate(0,'biomass'),2);assert.equal(g.e.bankTradeRate(1,'biomass'),4);assert.equal(g.e.bankTradeRate(0,'energy'),4);assert(g.p.inPlay.some(c=>c.id==='exchange'));assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1,'Playing uses one non-movement action');
- g.a.applyAction(0,{type:'bank_trade',giveType:'biomass',getType:'data'});assert.equal(g.p.resources.biomass,2);assert.equal(g.p.resources.data,1,'An off-turn exchange uses 2:1');
- assert.equal(g.e.bankTradeRate(0,'biomass'),4,'The improved rate serves one exchange');assert.equal(g.e.canBankTrade(0,'biomass','data'),false);
- const resumed=game({resume:g.a.snapshotState()});assert.equal(resumed.e.bankTradeRate(0,'biomass'),4,'A reload keeps the used exchange');assert.equal(resumed.a.privateState(1).players[0].bankExchangeResources[0],'biomass');
- play(g,'clearingHouse','energy','second');assert.equal(g.e.bankTradeRate(0,'energy'),2);assert.equal(g.e.bankTradeRate(0,'biomass'),4);
+ for(let i=0;i<2;i++)g.a.applyAction(0,{type:'bank_trade',giveType:'biomass',getType:'data'});assert.equal(g.p.resources.biomass,0);assert.equal(g.p.resources.data,2,'Off-turn exchanges repeat at2:1');
+ const resumed=game({resume:g.a.snapshotState()});assert.equal(resumed.e.bankTradeRate(0,'biomass'),2);assert.equal(resumed.a.privateState(1).players[0].bankExchangeResources[0],'biomass');
+ play(g,'clearingHouse','energy','second');assert.equal(g.e.bankTradeRate(0,'energy'),2);assert.equal(g.e.bankTradeRate(0,'biomass'),2);
  g.s.phase='operations';g.s.activePlayer=0;g.p.hand=[{id:'third',key:'barterNetwork'}];
  assert.deepEqual(plain(g.a.legalActions(0).filter(a=>a.type==='special'&&a.card==='third').map(a=>a.resource)),['matter','data'],'A resource is chosen once per turn');
  assert.throws(()=>g.a.applyAction(0,{type:'special',card:'third',resource:'energy'}),/Illegal/);

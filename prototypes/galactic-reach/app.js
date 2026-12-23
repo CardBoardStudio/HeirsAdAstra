@@ -229,9 +229,9 @@ function createGalacticReach(options = {}) {
     tacticalBriefing: { code:'N29', name:'Tactical Briefing', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "data": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
     logisticsBriefing: { code:'N33', name:'Logistics Briefing', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 2, "energy": 1}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
     livingArchives: { code:'N34', name:'Living Archives', kind:'Deckcraft', accent:'var(--data)', cost:{"matter": 1, "biomass": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
-    exchangeProtocol: { code:'N30', name:'Exchange Protocol', kind:'Exchange', accent:'var(--gold)', cost:{"matter": 2, "biomass": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource you have not chosen this turn. Once before your Buy ends, give it at 2:1 with the bank.' },
-    barterNetwork: { code:'N31', name:'Barter Network', kind:'Exchange', accent:'var(--gold)', cost:{"biomass": 2, "data": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource you have not chosen this turn. Once before your Buy ends, give it at 2:1 with the bank.' },
-    clearingHouse: { code:'N32', name:'Clearing House', kind:'Exchange', accent:'var(--gold)', cost:{"energy": 1, "data": 2}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource you have not chosen this turn. Once before your Buy ends, give it at 2:1 with the bank.' },
+    exchangeProtocol: { code:'N30', name:'Exchange Protocol', kind:'Exchange', accent:'var(--gold)', cost:{"matter": 2, "biomass": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
+    barterNetwork: { code:'N31', name:'Barter Network', kind:'Exchange', accent:'var(--gold)', cost:{"biomass": 2, "data": 1}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
+    clearingHouse: { code:'N32', name:'Clearing House', kind:'Exchange', accent:'var(--gold)', cost:{"energy": 1, "data": 2}, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
   };
 
   // Military-deck market cards (codes M01-M10). Buying one adds it to your military deck,
@@ -1090,7 +1090,7 @@ function createGalacticReach(options = {}) {
       id: index, name: strategy==='maxbot'?'MaxBot':options.names?.[index] || PLAYER_NAMES[faction], color: PLAYER_COLORS[faction], strategy,
       resources: { matter: 0, energy: 0, biomass: 2, data: 2 }, deck: shuffled(deck,`deck:${index}`), discard: [], hand: [], inPlay: [],
       resourceLimits: { matter:4, energy:4, biomass:4, data:4 }, storageUpgrades: 0, storagePurchases: 0, storage: [], initialShipyardCoord: null, cardsPurchased: 0, relicsExcavated: 0, combatVictories: 0, passed: false, tradeUsed: false, bought: 0,
-      buyDiscountEach: 0, buyHubDiscounts: 0, bankExchangeResources: [], bankExchangeUsed: [], buyStartDiscardIds: [], buyStartInPlayIds: [], buyStartHandIds: [], combatBonus: 0, military: [], cardPrestige: 0,
+      buyDiscountEach: 0, buyHubDiscounts: 0, bankExchangeResources: [], buyStartDiscardIds: [], buyStartInPlayIds: [], buyStartHandIds: [], combatBonus: 0, military: [], cardPrestige: 0,
       tradesWith: [0,0,0,0], ...(options.controllers ? {controller: options.controllers[index]} : {})
     };
   }
@@ -1143,7 +1143,7 @@ function createGalacticReach(options = {}) {
       players:position.players.map(player=>({
         resources:clone(player.resources), resourceLimits:clone(player.resourceLimits), prestige:prestigeBreakdown(player.id,position), storageUpgrades:player.storageUpgrades, storagePurchases:player.storagePurchases,
         cardsPurchased:player.cardsPurchased, relicsExcavated:player.relicsExcavated, combatVictories:player.combatVictories, cardPrestige:player.cardPrestige, cardPrestigeSources:clone(player.cardPrestigeSources||{}), military:clone(player.military),
-        passed:player.passed, bought:player.bought, bankExchangeResources:[...(player.bankExchangeResources||[])], bankExchangeUsed:[...(player.bankExchangeUsed||[])],
+        passed:player.passed, bought:player.bought, bankExchangeResources:[...(player.bankExchangeResources||[])],
         hand:clone(player.hand), deck:clone(player.deck), discard:clone(player.discard), inPlay:clone(player.inPlay)
       })),
       planets:clone(position.planets), clusters:clone(position.clusters), fleets:clone(position.fleets),
@@ -3291,7 +3291,7 @@ function createGalacticReach(options = {}) {
     // Capacity Module: the card and its chosen split stay in the permanent Storage pile.
     if (effect.store) player.storage.push({...played, allocation: {...choice}});
     const notes = [];
-    if(effect.bankRate){player.bankExchangeResources=[...(player.bankExchangeResources||[]),choice];notes.push(`may give ${RESOURCE_NAMES[choice]} at 2:1 with the bank once before its Buy ends`);}
+    if(effect.bankRate){player.bankExchangeResources=[...(player.bankExchangeResources||[]),choice];notes.push(`enabled 2:1 ${RESOURCE_NAMES[choice]} bank exchanges until its Buy ends`);}
     if (effect.allocate) { addStorageCapacity(playerId,choice); player.storageUpgrades += 1; notes.push(`added ${RESOURCES.reduce((n,r)=>n+choice[r],0)} capacity points (${RESOURCES.filter(r=>choice[r]).map(r=>`+${choice[r]} ${RESOURCE_NAMES[r]}`).join(', ')}) and stored the card`); }
     if (effect.limits) { addStorageCapacity(playerId,effect.limits); notes.push(`raised its limits (${RESOURCES.filter(r=>effect.limits[r]).map(r=>`+${effect.limits[r]} ${RESOURCE_NAMES[r]}`).join(', ')})`); }
     if (effect.trashStarters) {
@@ -4216,17 +4216,17 @@ function createGalacticReach(options = {}) {
 
   // `reserve` (rivals only) steers give-types away from funds kept for the next unit; it never blocks a plan.
   function bankPlanForCost(player, cost, reserve = {}) {
-    const resources = {...player.resources}, plan = [], rates = bankRates(player.id);
+    const resources = {...player.resources}, plan = [];
     if (RESOURCES.some(r=>(cost[r]||0)>player.resourceLimits[r])) return null;
     const spare = type => resources[type] - (cost[type] || 0);
     for (const getType of RESOURCES) {
       while (resources[getType] < (cost[getType] || 0)) {
-        const givers = [...RESOURCES].filter(type => type !== getType && spare(type) >= rates[type]);
-        const keepsReserve = givers.filter(type => spare(type) - (reserve[type] || 0) >= rates[type]);
+        const givers = [...RESOURCES].filter(type => type !== getType && spare(type) >= bankTradeRate(player.id,type));
+        const keepsReserve = givers.filter(type => spare(type) - (reserve[type] || 0) >= bankTradeRate(player.id,type));
         const giveType = (keepsReserve.length ? keepsReserve : givers)
-          .sort((a,b) => rates[a]-rates[b] || spare(b) - (reserve[b] || 0) - (spare(a) - (reserve[a] || 0)) || spare(b) - spare(a))[0];
+          .sort((a,b) => bankTradeRate(player.id,a)-bankTradeRate(player.id,b) || spare(b) - (reserve[b] || 0) - (spare(a) - (reserve[a] || 0)) || spare(b) - spare(a))[0];
         if (!giveType) return null;
-        resources[giveType] -= planBankTrade(rates,giveType); resources[getType]++;
+        resources[giveType] -= bankTradeRate(player.id,giveType); resources[getType]++;
         plan.push({giveType,getType});
       }
     }
@@ -4372,9 +4372,9 @@ function createGalacticReach(options = {}) {
       if (order==='move'&&cards.filter(c=>ALL_CARDS[c.key].order==='move').length===1)return 2;
       return 0;
     });
-    let frontier=[{funds:{...player.resources},available:cards.map((_,i)=>i),steps:[],penalty:0,rates:bankRates(player.id)}];
+    let frontier=[{funds:{...player.resources},available:cards.map((_,i)=>i),steps:[],penalty:0}];
     const seen=new Set();
-    const key=node=>RESOURCES.map(r=>node.funds[r]).join(',')+'|'+node.available.join(',')+'|'+RESOURCES.filter(r=>node.rates[r]===2).join(',');
+    const key=node=>RESOURCES.map(r=>node.funds[r]).join(',')+'|'+node.available.join(',');
     const rank=node=>RESOURCES.reduce((n,r)=>n+Math.max(0,(desiredCost[r]||0)-node.funds[r]),0)*20+node.penalty+node.steps.length*.1;
     for(let depth=0;depth<=cards.length+8 && frontier.length;depth++) {
       const next=[];
@@ -4383,13 +4383,13 @@ function createGalacticReach(options = {}) {
         for(const index of node.available) {
           const funds={...node.funds};RESOURCES.forEach(r=>funds[r]=Math.min(limits[r],funds[r]+(gains[index][r]||0)));
           if(RESOURCES.every(r=>funds[r]===node.funds[r]))continue;
-          const candidate={funds,available:node.available.filter(i=>i!==index),steps:[...node.steps,{type:'convert',card:cards[index].id}],penalty:node.penalty+retention[index],rates:node.rates};
+          const candidate={funds,available:node.available.filter(i=>i!==index),steps:[...node.steps,{type:'convert',card:cards[index].id}],penalty:node.penalty+retention[index]};
           const marker=key(candidate);if(!seen.has(marker)){seen.add(marker);next.push(candidate);}
         }
-        for(const giveType of RESOURCES) if(node.funds[giveType]>=node.rates[giveType]) for(const getType of RESOURCES) {
+        for(const giveType of RESOURCES) if(node.funds[giveType]>=bankTradeRate(player.id,giveType)) for(const getType of RESOURCES) {
           if(getType===giveType||node.funds[getType]>=(desiredCost[getType]||0)||node.funds[getType]>=limits[getType])continue;
-          const funds={...node.funds,[giveType]:node.funds[giveType]-node.rates[giveType],[getType]:node.funds[getType]+1};
-          const candidate={funds,available:node.available,steps:[...node.steps,{type:'bank',giveType,getType}],penalty:node.penalty+node.rates[giveType]/8,rates:{...node.rates,[giveType]:4}};
+          const funds={...node.funds,[giveType]:node.funds[giveType]-bankTradeRate(player.id,giveType),[getType]:node.funds[getType]+1};
+          const candidate={funds,available:node.available,steps:[...node.steps,{type:'bank',giveType,getType}],penalty:node.penalty+bankTradeRate(player.id,giveType)/8};
           const marker=key(candidate);if(!seen.has(marker)){seen.add(marker);next.push(candidate);}
         }
       }
@@ -4541,7 +4541,7 @@ function createGalacticReach(options = {}) {
   }
 
   function aiGoalTradePlan(playerId) {
-    const p=state.players[playerId],limits=resourceLimits(playerId),income=aiIncome(playerId),rates=bankRates(playerId);
+    const p=state.players[playerId],limits=resourceLimits(playerId),income=aiIncome(playerId),rates=Object.fromEntries(RESOURCES.map(r=>[r,bankTradeRate(playerId,r)]));
     const canEnable=p.hand.some(c=>canPlayExchange(playerId,c.id));
     let best=null;
     for(const goal of aiTradeGoals(playerId)){
@@ -4554,7 +4554,7 @@ function createGalacticReach(options = {}) {
           while(funds[get]<budget[get]){
             const give=RESOURCES.filter(r=>r!==get&&funds[r]-budget[r]>=trial[r]).sort((a,b)=>trial[a]-trial[b]||Math.max(0,funds[b]+income[b]-limits[b])-Math.max(0,funds[a]+income[a]-limits[a])||funds[b]-budget[b]-(funds[a]-budget[a]))[0];
             if(!give)break;
-            const rate=planBankTrade(trial,give);funds[give]-=rate;funds[get]++;lost+=rate-1;plan.push({giveType:give,getType:get});
+            funds[give]-=trial[give];funds[get]++;lost+=trial[give]-1;plan.push({giveType:give,getType:get});
           }
         }
         if(RESOURCES.some(r=>funds[r]<budget[r])||enable&&!plan.some(t=>t.giveType===enable))continue;
@@ -4871,9 +4871,9 @@ function createGalacticReach(options = {}) {
     const investment=aiBuyInvestment(playerId),settlement=aiNearbySettlement(playerId);
     const keepsInvestment=build=>{
       if(!investment&&!settlement||build.urgent||!build.funding)return true;
-      const funds={...p.resources},rates=bankRates(playerId);
+      const funds={...p.resources};
       for(const step of build.funding.steps) {
-        if(step.type==='bank'){funds[step.giveType]-=planBankTrade(rates,step.giveType);funds[step.getType]++;}
+        if(step.type==='bank'){funds[step.giveType]-=bankTradeRate(playerId,step.giveType);funds[step.getType]++;}
         else {const gain=conversionGain(p.hand.find(c=>c.id===step.card));RESOURCES.forEach(r=>{funds[r]=Math.min(limits[r],funds[r]+(gain[r]||0));});}
       }
       RESOURCES.forEach(r=>{funds[r]-=build.cost[r]||0;});
@@ -5242,7 +5242,6 @@ function createGalacticReach(options = {}) {
   function nextBuyPlayer() {
     if (state.phase !== 'buy' || overflowPlayer() >= 0) return;
     state.players[state.activePlayer].bankExchangeResources=[];
-    state.players[state.activePlayer].bankExchangeUsed=[];
     if(state.parallelTurns){finishParallelSeat(state.activePlayer);return;}
     state.phase = 'operations';
     nextOperationsPlayer();
@@ -5349,8 +5348,8 @@ function createGalacticReach(options = {}) {
     const immediate=aiImmediateProtection(id);
     const preservesPayment=choice=>{
       if (!choice.bank) return false;
-      const funds={...p.resources},cost=purchaseCost(p,choice.key),rates=bankRates(id);
-      for (const trade of choice.bank) {funds[trade.giveType]-=planBankTrade(rates,trade.giveType);funds[trade.getType]+=1;}
+      const funds={...p.resources},cost=purchaseCost(p,choice.key);
+      for (const trade of choice.bank) {funds[trade.giveType]-=bankTradeRate(id,trade.giveType);funds[trade.getType]+=1;}
       const savings=aiBuyInvestment(id);
       const keep=savings?.saving&&savings.key!==choice.key?savings.cost:maxBotCloses(id,choice.key)?{}:immediate;
       return RESOURCES.every(r=>funds[r]-(cost[r]||0)>=Math.min(keep[r]||0,p.resources[r]));
@@ -5551,14 +5550,7 @@ function createGalacticReach(options = {}) {
     return true;
   }
 
-  // Rules #exchange-orders: a chosen resource trades at 2:1 once, then at 4:1 again.
-  function bankTradeRate(playerId, resource) {
-    const player=state.players[playerId];
-    return (player?.bankExchangeResources||[]).includes(resource)&&!(player.bankExchangeUsed||[]).includes(resource)?2:4;
-  }
-  // For a plan of several trades: the rates now, and what one more trade of a resource takes.
-  function bankRates(playerId) { return Object.fromEntries(RESOURCES.map(r=>[r,bankTradeRate(playerId,r)])); }
-  function planBankTrade(rates, resource) { const rate=rates[resource];rates[resource]=4;return rate; }
+  function bankTradeRate(playerId, resource) { return (state.players[playerId]?.bankExchangeResources||[]).includes(resource)?2:4; }
 
   function canBankTrade(playerId, giveType, getType) {
     return canManageResources(playerId) && RESOURCES.includes(giveType) && RESOURCES.includes(getType)
@@ -5572,7 +5564,6 @@ function createGalacticReach(options = {}) {
     // Each resource has its own limit; this gain may need an overflow choice.
     const rate=bankTradeRate(playerId,giveType);
     player.resources[giveType] -= rate;
-    if(rate===2)player.bankExchangeUsed=[...(player.bankExchangeUsed||[]),giveType];
     addResources(player,{[getType]:1});
     logEvent(`${player.name} exchanged ${rate} ${RESOURCE_NAMES[giveType]} for 1 ${RESOURCE_NAMES[getType]} with the bank.`);
     queueTurnAutomation();
@@ -7377,7 +7368,7 @@ function createGalacticReach(options = {}) {
       case 'consortium_exchange': return { text: `Trade Consortium · ${amount(2,action.giveType)} → ${amount(1,action.getType)}` };
       case 'finish_consortium': return { text: 'Finish Trade Consortium after one exchange' };
       case 'cancel_consortium': return { text: 'Cancel Trade Consortium without using the card' };
-      case 'bank_trade': return { text: `Bank exchange · ${amount((before.players[seat]?.bankExchangeResources||[]).includes(action.giveType)&&!(before.players[seat].bankExchangeUsed||[]).includes(action.giveType)?2:4,action.giveType)} → ${amount(1,action.getType)}` };
+      case 'bank_trade': return { text: `Bank exchange · ${amount((before.players[seat]?.bankExchangeResources||[]).includes(action.giveType)?2:4,action.giveType)} → ${amount(1,action.getType)}` };
       case 'increase_storage': return { text: `Buy 4 capacity points · ${RESOURCES.filter(r=>action.allocation?.[r]).map(r=>`+${action.allocation[r]} ${RESOURCE_NAMES[r]}`).join(', ')}` };
       case 'discard_resources': return { text: `Discard ${amount(action.amount,action.resource)} to free storage` };
       case 'resource': return { text: `Convert to resources · ${cardName('Card')} → ${gains(action.gain)}` };
@@ -7402,7 +7393,7 @@ function createGalacticReach(options = {}) {
       case 'finish_colony_build': return { text: 'Colonize II · Finish without building' };
       case 'probe': return { text: `${order} · Probe ${place(action.coord)} for a private relic location`, coords:[action.coord] };
       case 'excavate': return { text: `${order} · Excavate at ${place(action.coord)} · Choose ${ALL_CARDS[before.relicRow?.find(card=>card.id===action.relic)?.key]?.name || 'alien relic'}`, coords:[action.coord] };
-      case 'special': return { text: `${order}${action.resource?' · 2:1 '+RESOURCE_NAMES[action.resource]+' once before Buy ends':''}${action.allocation?' · '+RESOURCES.filter(r=>action.allocation[r]).map(r=>`+${action.allocation[r]} ${RESOURCE_NAMES[r]} capacity`).join(', '):''}${action.trash?' · Trash '+(action.trash.map(id=>ALL_CARDS[before.players[seat]?.discard?.find(c=>c.id===id)?.key]?.name||'a starter').join(' and ')||'nothing'):''}` };
+      case 'special': return { text: `${order}${action.resource?' · 2:1 '+RESOURCE_NAMES[action.resource]+' until Buy ends':''}${action.allocation?' · '+RESOURCES.filter(r=>action.allocation[r]).map(r=>`+${action.allocation[r]} ${RESOURCE_NAMES[r]} capacity`).join(', '):''}${action.trash?' · Trash '+(action.trash.map(id=>ALL_CARDS[before.players[seat]?.discard?.find(c=>c.id===id)?.key]?.name||'a starter').join(' and ')||'nothing'):''}` };
       case 'trade_offer': return { text: `Publish open offer · Offers ${amount(action.giveAmount,action.giveType)} → Asks for ${amount(action.getAmount,action.getType)}` };
       case 'trade_accept': return { text: `Accept offer${offer ? ` from ${names[offer.from]}` : ''}` };
       case 'trade_reject': return { text: `Reject offer${offer ? ` from ${names[offer.from]}` : ''}` };

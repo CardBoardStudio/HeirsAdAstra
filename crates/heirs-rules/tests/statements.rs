@@ -3291,12 +3291,12 @@ fn you_may_discard_resources_on_your_own_turn() {
 }
 
 #[test]
-fn the_bank_takes_four_of_one_or_once_two_of_a_resource_an_exchange_card_improved() {
+fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
     let n = Ruleset::standard().numbers;
     deal_says(
         DecisionKind::BankExchange,
         &format!(
-            "Give {} of one resource for one of a different resource, as often as you can pay; the first trade of a resource your exchange card improved costs only {}",
+            "Give {} of one resource for one of a different resource, as often as you can pay; a resource your exchange card improved costs only {}",
             n.bank_rate, n.exchange_rate
         ),
     );
@@ -3338,8 +3338,6 @@ fn the_bank_takes_four_of_one_or_once_two_of_a_resource_an_exchange_card_improve
     assert_eq!(game.bank_rate(0, Resource::Data), n.bank_rate);
     deal(&mut game, 0, bank(Resource::Life, Resource::Matter));
     assert_eq!(game.players[0].resources, Resources::FREE.matter(1).data(1));
-    // The improved rate serves one trade.
-    assert_eq!(game.bank_rate(0, Resource::Life), n.bank_rate);
     // Free on the Buy turn; the rates end with it.
     give(&mut game, 0, CommandKind::Pass);
     hold(
@@ -3363,7 +3361,6 @@ fn the_bank_takes_four_of_one_or_once_two_of_a_resource_an_exchange_card_improve
     assert_eq!(game.players[0].exchange, [Resource::Life, Resource::Data]);
     give(&mut game, 0, CommandKind::FinishBuy);
     assert!(game.players[0].exchange.is_empty());
-    assert!(game.players[0].exchange_used.is_empty());
     assert_eq!(game.bank_rate(0, Resource::Life), n.bank_rate);
 }
 
@@ -5340,7 +5337,7 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         n.bank_rate
     ));
     says(format!(
-        "<td>{} of your chosen resource for 1 of another, once</td>",
+        "<td>{} of your chosen resource for 1 of another</td>",
         n.exchange_rate
     ));
     says(format!(
@@ -6059,9 +6056,6 @@ fn bank_exchanges_are_planned_greedily_within_the_limits() {
         game.bank_plan(0, &data),
         Some(vec![(Resource::Energy, Resource::Data)])
     );
-    // It serves one exchange, so a second takes four again.
-    game.players[0].resources = Resources::FREE.energy(2 * n.exchange_rate);
-    assert_eq!(game.bank_plan(0, &Cost::FREE.data(2)), None);
 }
 
 #[test]

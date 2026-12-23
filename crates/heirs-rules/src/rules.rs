@@ -721,7 +721,6 @@ crate::commands! {
         condition: |g, seat| g.buying(seat),
         effect: |g, seat| {
             g.players[seat].exchange.clear();
-            g.players[seat].exchange_used.clear();
             g.round.phase = Phase::Operations;
             g.end_turn();
         },
@@ -1328,8 +1327,8 @@ crate::decisions! {
     }
 
     /// Trade with the bank. Give {bank_rate} of one resource for one of a different
-    /// resource, as often as you can pay; the first trade of a resource
-    /// your exchange card improved costs only {exchange_rate}. It is free, any time in Operations or Buy, even on
+    /// resource, as often as you can pay; a resource your exchange card improved
+    /// costs only {exchange_rate}. It is free, any time in Operations or Buy, even on
     /// another faction's turn, but not while a battle is fought. Whatever you receive
     /// above its limit is lost.
     BankExchange {
@@ -1353,9 +1352,6 @@ crate::decisions! {
         effect: |g, seat, choice| {
             if let &Choice::Bank { give, get } = choice {
                 let rate = g.bank_rate(seat, give);
-                if g.improved(seat, give) {
-                    g.players[seat].exchange_used.push(give);
-                }
                 *g.players[seat].resources.get_mut(give) -= rate;
                 let mut gain = Resources::FREE;
                 *gain.get_mut(get) = 1;
@@ -1588,9 +1584,9 @@ crate::decisions! {
 
     /// Play an exchange card. Play one from your hand as your Operations action, or
     /// free on your own Buy turn, and choose a resource you have not chosen this turn.
-    /// Once before your Buy turn ends, the bank takes {exchange_rate} of it for one of
-    /// a different resource, also between your Operations actions and off turn. The
-    /// card stays in play until cleanup. A second copy needs a different resource.
+    /// Until your Buy turn ends, the bank takes {exchange_rate} of it for one of a
+    /// different resource, also between your Operations actions and off turn. The card
+    /// stays in play until cleanup. A second copy needs a different resource.
     PlayExchange {
         section: "exchange-orders",
         chapter: Chapter::Market,
@@ -2420,8 +2416,8 @@ crate::designs! {
     }
 
     /// Exchange Protocol, an exchange card. Play it in Operations or on your own Buy turn,
-    /// and choose a resource you have not chosen this turn: once before your Buy ends,
-    /// the bank takes {exchange_rate} of it for one of another.
+    /// and choose a resource you have not chosen this turn: until your Buy ends, the
+    /// bank takes {exchange_rate} of it for one of another.
     ExchangeProtocol {
         name: "Exchange Protocol",
         section: "cards",
@@ -2430,8 +2426,8 @@ crate::designs! {
     }
 
     /// Barter Network, an exchange card. Play it in Operations or on your own Buy turn,
-    /// and choose a resource you have not chosen this turn: once before your Buy ends,
-    /// the bank takes {exchange_rate} of it for one of another.
+    /// and choose a resource you have not chosen this turn: until your Buy ends, the
+    /// bank takes {exchange_rate} of it for one of another.
     BarterNetwork {
         name: "Barter Network",
         section: "cards",
@@ -2440,8 +2436,8 @@ crate::designs! {
     }
 
     /// Clearing House, an exchange card. Play it in Operations or on your own Buy turn,
-    /// and choose a resource you have not chosen this turn: once before your Buy ends,
-    /// the bank takes {exchange_rate} of it for one of another.
+    /// and choose a resource you have not chosen this turn: until your Buy ends, the
+    /// bank takes {exchange_rate} of it for one of another.
     ClearingHouse {
         name: "Clearing House",
         section: "cards",
