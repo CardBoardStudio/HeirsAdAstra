@@ -4506,7 +4506,7 @@ function createGalacticReach(options = {}) {
       const keep=aiImmediateProtection(playerId),savings=aiBuyInvestment(playerId);
       for(const card of marketOffers()){
         const value=aiBuyValue(playerId,card.key),def=ALL_CARDS[card.key];
-        const protection=savings?.saving&&savings.key!==card.key?Object.fromEntries(RESOURCES.map(r=>[r,Math.max(keep[r]||0,savings.cost[r]||0)])):keep;
+        const protection=savings?.saving&&savings.key!==card.key?Object.fromEntries(RESOURCES.map(r=>[r,Math.max(keep[r]||0,savings.cost[r]||0)])):maxBotCloses(playerId,card.key)?{}:keep;
         goals.push({kind:'market',key:card.key,utility:value,cost:purchaseCost(p,card.key),keep:protection,priority:70+Math.min(60,value)*.25+(def.gainPrestige||0)*4});
       }
       if(state.capacitySupply>0&&!aiUnplayedModules(playerId)&&aiInvestmentHorizon()>=3&&(aiStorageBudget(playerId)||(()=>{const target=aiTargetCard(playerId);return target&&RESOURCES.some(r=>(purchaseCost(p,target.key)[r]||0)>resourceLimits(playerId)[r]);})()))goals.push({kind:'capacity',cost:storageUpgradeCost(playerId),keep:savings?.saving?savings.cost:keep,priority:80});
@@ -4549,7 +4549,7 @@ function createGalacticReach(options = {}) {
 
   // #maxbot: habits read from Max's own games (docs/rules/maxbot-from-max-games.md). A study may override them.
   const MAXBOT_POLICY = Object.freeze({drawSchedule:[2,6,11],firstDrawValue:25,laterDrawValue:-20,upgradeRound:6,moveFirst:true,convertAll:true,bankOverflow:true,
-    repeatPrestige:true,repeatDelay:.2,closer:30,closerEarly:5,bank:0,settlers:1,lateRound:10,lateShare:.65,fleets:8,fleetScore:30,fleetFirst:false,raids:-40,doctrine:true,warehouse:80,lean:0,...(options.maxbotPolicy||{})});
+    repeatPrestige:true,repeatDelay:.2,closer:30,closerEarly:5,bank:0,settlers:1,lateRound:10,lateShare:.65,fleets:8,fleetScore:30,fleetFirst:false,raids:-40,doctrine:true,warehouse:80,lean:0,saveRounds:3,...(options.maxbotPolicy||{})});
   function maxBotPlays(playerId) { return state.players[playerId].strategy==='maxbot'; }
   function maxBotDraws(playerId) { return aiCards(playerId).filter(c=>(ALL_CARDS[c.key].effect?.draw||0)>=2).length; }
   // One draw card once Data is being produced, a second and a third later on (first round for each in drawSchedule).
@@ -4559,6 +4559,18 @@ function createGalacticReach(options = {}) {
   function maxBotOpeningCard(playerId, key) {
     const effect=ALL_CARDS[key].effect||{};
     return maxBotPlays(playerId)&&((effect.draw||0)>=2&&maxBotWantsDraw(playerId)||MAXBOT_POLICY.repeatPrestige&&maxBotRepeats(key));
+  }
+  // A card with permanent Prestige is worth more than the reserve for a relic or a ship, and worth saving for over several rounds.
+  function maxBotCloses(playerId, key) { return maxBotPlays(playerId)&&MAXBOT_POLICY.saveRounds>0&&Boolean(ALL_CARDS[key]?.gainPrestige); }
+  function maxBotCloserPlan(playerId) {
+    const p=state.players[playerId],target=maxBotPlays(playerId)&&MAXBOT_POLICY.saveRounds>0?aiTargetCard(playerId):null;
+    if(!target||!maxBotCloses(playerId,target.key)||aiBuyValue(playerId,target.key)<18)return null;
+    const price=purchaseCost(p,target.key),income=aiIncome(playerId),limits=resourceLimits(playerId);
+    if(RESOURCES.some(r=>(price[r]||0)>limits[r]))return null;
+    const rounds=Math.max(...RESOURCES.map(r=>{const short=(price[r]||0)-p.resources[r];return short<=0?0:income[r]?Math.ceil(short/income[r]):Infinity;}));
+    if(rounds===0)return {key:target.key,cost:price};
+    if(rounds>MAXBOT_POLICY.saveRounds||rounds>aiInvestmentHorizon())return null;
+    return {key:target.key,cost:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(p.resources[r],price[r]||0)])),saving:true};
   }
   function maxBotRepeats(key) { return Boolean(ALL_CARDS[key]?.effect?.prestige||ALL_CARDS[key]?.colonyPrestige); }
 
@@ -4675,6 +4687,8 @@ function createGalacticReach(options = {}) {
     if(!controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')
       ||!(maxBotPlays(playerId)&&state.round>=MAXBOT_POLICY.upgradeRound)&&!aiCards(playerId).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2)
       ||p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(playerId).forward)return null;
+    const closer=maxBotCloserPlan(playerId);
+    if(closer)return closer;
     const keep=aiImmediateProtection(playerId);
     const budget=cost=>Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)+Math.min(keep[r]||0,p.resources[r])]));
     const card=marketOffers().map(card=>({key:card.key,score:aiBuyValue(playerId,card.key),cost:purchaseCost(p,card.key)}))
@@ -5310,10 +5324,10 @@ function createGalacticReach(options = {}) {
       const funds={...p.resources},cost=purchaseCost(p,choice.key);
       for (const trade of choice.bank) {funds[trade.giveType]-=bankTradeRate(id,trade.giveType);funds[trade.getType]+=1;}
       const savings=aiBuyInvestment(id);
-      const keep=savings?.saving&&savings.key!==choice.key?savings.cost:immediate;
+      const keep=savings?.saving&&savings.key!==choice.key?savings.cost:maxBotCloses(id,choice.key)?{}:immediate;
       return RESOURCES.every(r=>funds[r]-(cost[r]||0)>=Math.min(keep[r]||0,p.resources[r]));
     };
-    const marketChoices=()=>marketOffers().map((card,index)=>({source:catalogMarketEnabled()?'catalog':'market',index,key:card.key})).map(x=>({...x,score:aiBuyValue(id,x.key),bank:bankPlanForCost(p,purchaseCost(p,x.key),immediate)})).filter(x=>x.score>0&&preservesPayment(x)).sort((a,b)=>b.score-a.score||a.bank.length-b.bank.length);
+    const marketChoices=()=>marketOffers().map((card,index)=>({source:catalogMarketEnabled()?'catalog':'market',index,key:card.key})).map(x=>({...x,score:aiBuyValue(id,x.key),bank:bankPlanForCost(p,purchaseCost(p,x.key),maxBotCloses(id,x.key)?{}:immediate)})).filter(x=>x.score>0&&preservesPayment(x)).sort((a,b)=>b.score-a.score||a.bank.length-b.bank.length);
     const purchase=choice=>choice&&choice.bank.every(t=>bankTrade(id,t.giveType,t.getType))&&buyCard(id,choice.source,choice.source==='catalog'?choice.key:choice.index);
     const horizon=victoryTarget()-Math.max(...state.players.map((_,i)=>calculatePrestige(i)));
     const early=marketChoices()[0];

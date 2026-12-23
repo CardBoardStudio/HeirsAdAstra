@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach',f),'utf8');
-function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('adapter.js')+read('app.js').replace('      clone, deckContents,','      maxBotLate, maxBotWarehouse, maxBotDrawsDue, maxBotWantsDraw, maxBotOpeningCard, maxBotBankOverflow, aiIncome, resourceLimits, runAiOperation, chooseAiBuild, aiCardUtility, clone, deckContents,'),c);const real=c.createGalacticAdapter;c.createGalacticAdapter=p=>{e=p;return real(p);};const a=c.createGalacticReach({headless:true,maxbot:true,random:()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32)});return {c,e,a,s:e.state};}
+function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('adapter.js')+read('app.js').replace('      clone, deckContents,','      maxBotLate, maxBotWarehouse, maxBotDrawsDue, maxBotWantsDraw, maxBotOpeningCard, maxBotBankOverflow, aiBuyInvestment, aiImmediateProtection, aiTargetCard, purchaseCost, aiIncome, resourceLimits, runAiOperation, chooseAiBuild, aiCardUtility, clone, deckContents,'),c);const real=c.createGalacticAdapter;c.createGalacticAdapter=p=>{e=p;return real(p);};const a=c.createGalacticReach({headless:true,maxbot:true,random:()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32)});return {c,e,a,s:e.state};}
 {
  const {e,a,s}=game(),p=s.players[2];assert.equal(p.name,'MaxBot');assert.equal(p.strategy,'maxbot');assert.equal(s.players.filter(p=>p.strategy==='maxbot').length,1);
  const restored=game().c.createGalacticReach({headless:true,resume:a.snapshotState()}).snapshotState().state;assert.equal(restored.players[2].name,'MaxBot');assert.equal(restored.players[2].strategy,'maxbot');
@@ -36,4 +36,18 @@ function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('ad
  e.maxBotBankOverflow(2);assert(p.resources.matter<limits.matter,'Exchange Matter that would overflow');
  for(const r of e.RESOURCES)assert(p.resources[r]>=0&&p.resources[r]<=limits[r]);
 }
-console.log('MaxBot: optional name/profile, saved identity, late scoring switch, reusable storage valuation/play, scheduled draw cards, overflow exchange and per-colony Shipyards passed.');
+{
+ // #maxbot: a card with permanent Prestige keeps its whole price, even when a relic or ship reserve no longer fits beside it.
+ const {e,s}=game(),p=s.players[2];s.phase='operations';s.activePlayer=2;s.round=12;s.fleets={};s.players.forEach(p=>{p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});
+ const home=s.clusters[2];home.coords.forEach((c,i)=>Object.assign(s.planets[c],{owner:2,upgrade:i===1?'starbase':'harvester'}));
+ p.resourceLimits={matter:4,energy:8,biomass:4,data:8};p.resources={matter:4,energy:8,biomass:4,data:8};
+ for(const tier of Object.keys(s.marketDecks))s.marketDecks[tier]=[];s.market=[{id:'dyson',key:'dysonLattice'}];
+ const relic=Object.keys(s.planets).find(c=>s.planets[c].special==='relic');s.fleets[relic]={2:{settler:0,explorer:1,fleet:0}};s.planets[relic].relicClaimed=false;s.clusters[s.planets[relic].cluster].scannedBy=[2];
+ assert(e.aiImmediateProtection(2).data>=3,'A relic reserve competes with the card');
+ assert.equal(e.aiTargetCard(2).key,'dysonLattice');
+ const cost=e.purchaseCost(p,'dysonLattice');let plan=e.aiBuyInvestment(2);assert.equal(plan.key,'dysonLattice');assert(!plan.saving);for(const r of e.RESOURCES)assert.equal(plan.cost[r]||0,cost[r]||0);
+ // Two productions short: keep what is held toward it instead of spending it on routine builds.
+ p.resources.energy=1;const income=e.aiIncome(2).energy;assert(income>0&&(cost.energy-1)/income<=3);
+ plan=e.aiBuyInvestment(2);assert.equal(plan.key,'dysonLattice');assert(plan.saving);assert.equal(plan.cost.matter,4);assert.equal(plan.cost.energy,1);
+}
+console.log('MaxBot: optional name/profile, saved identity, late scoring switch, reusable storage valuation/play, scheduled draw cards, overflow exchange, saving for permanent Prestige and per-colony Shipyards passed.');
