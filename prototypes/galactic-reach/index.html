@@ -133,7 +133,7 @@
       };
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=probe-reveal">
+  <link rel="stylesheet" href="styles.css?v=game-end">
   <link rel="stylesheet" href="card-feel.css?v=3">
   <link rel="stylesheet" href="playtest-notes.css?v=1">
   <link rel="stylesheet" href="change-queue.css?v=1">
@@ -554,6 +554,12 @@
     <button class="button button-primary button-wide" id="message-continue" type="button">Continue</button>
   </dialog>
 
+  <dialog id="game-end-dialog" aria-labelledby="game-end-title" aria-describedby="game-end-summary">
+    <div class="game-end-heading"><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3L15.06 8.94L21 12L15.06 15.06L12 21L8.94 15.06L3 12L8.94 8.94ZM4.5 2L5.52 3.98L7.5 5L5.52 6.02L4.5 8L3.48 6.02L1.5 5L3.48 3.98ZM19.5 3.5L20.35 5.15L22 6L20.35 6.85L19.5 8.5L18.65 6.85L17 6L18.65 5.15ZM18.5 15.6L19.66 17.84L21.9 19L19.66 20.16L18.5 22.4L17.34 20.16L15.1 19L17.34 17.84ZM5.5 15.5L6.35 17.15L8 18L6.35 18.85L5.5 20.5L4.65 18.85L3 18L4.65 17.15Z"/></svg><div><h2 id="game-end-title" tabindex="-1" autofocus>Victory</h2><p id="game-end-summary"></p></div></div>
+    <table id="game-end-table" aria-label="Final standings: Prestige by source"></table>
+    <div class="game-end-actions"><button class="button button-primary" id="game-end-new" type="button">New game</button><button class="button button-ghost" id="game-end-board" type="button">View final board</button><button class="button button-ghost" id="game-end-export" type="button">Export game report</button><span id="game-end-round"></span></div>
+  </dialog>
+
   <dialog id="deck-dialog" class="pile-dialog" aria-labelledby="deck-dialog-title">
     <div class="dialog-heading">
       <div><div class="eyebrow">YOUR CARDS</div><h2 id="deck-dialog-title">Deck <span id="deck-dialog-count">0</span></h2><p>Remaining cards grouped by name and level. Draw order is hidden.</p></div>
@@ -676,11 +682,11 @@
   <script src="replay.js?v=playtest-2026-12-23-43-48"></script>
   <script src="card-feel.js?v=table-resize"></script>
   <script src="tutorial.js?v=13"></script>
-  <script src="guide.js?v=10"></script>
+  <script src="guide.js?v=11"></script>
   <!-- The prices and limits the legend shows, written by crates/heirs-rules (rules-data.js). -->
   <script src="rules-data.js?v=1"></script>
   <script src="adapter.js?v=simultaneous-tactics"></script>
-  <script src="app.js?v=table-resize"></script>
+  <script src="app.js?v=game-end"></script>
   <script>globalThis.galacticReachLoading?.engineRan();</script>
   <!-- The Testnet seat (zk/web/seat.mjs) and its prover load only in a browser that has a seat: one
        kept from an earlier visit, or a return from Nido. Any other table makes no request for them.
