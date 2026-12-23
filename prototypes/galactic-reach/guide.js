@@ -810,7 +810,7 @@
     const tutorial = globalThis.galacticReachTutorial;
     try {
       if (tutorial?.active) tip = atHome(tutorial.tip(port, api));
-      else if (prefs.enabled) {
+      else if (prefs.enabled && port.state.winner === null) {
         watchPiles();
         const c = context();
         let explainer = EXPLAINERS.find(e => !prefs.seen[e.id] && e.when(c));

@@ -2201,6 +2201,36 @@ test('paired and ordinary tables automatically pass and finish Buy once per auth
  assert.deepEqual(ordinary,[[{type:'pass'}]],'ordinary shared tables retain automatic Pass');
 });
 
+// Rules #victory: the authority (the local parallel table or the table service) ends the game, so
+// the page must notice the winner in the view it receives.
+test('a game that ends in a received view opens the final standings once, after the last battle report',()=>{
+ const state=boot(createStorage()).saved();
+ Object.assign(state,{phase:'cleanup',activePlayer:null,victoryTarget:30,parallelTurns:{serial:9,status:null}});
+ const rules=`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`;
+ const open=(initial,extra={})=>boot(createStorage(),1729,undefined,{network:{seat:0,rules,initial:{seq:1,state:initial,hints:{}},busy:()=>false,act:()=>true,...extra}});
+ const ended=winner=>{const next=JSON.parse(JSON.stringify(state));next.winner=winner;next.players[winner].cardPrestige=40;return next;};
+ const game=open(state);
+ assert(!game.dialog('game-end').open,'no standings while the game runs');
+ const won=ended(0);won.lastCombat={attackerId:0,defenderId:1,coord:'0,0',outcome:'The enemy retreated.',summary:[]};
+ game.sync({seq:2,state:won,hints:{}});
+ assert(game.dialog('message').open);assert(!game.dialog('game-end').open,'the battle report is read first');
+ game.click('message-continue');
+ assert(game.dialog('game-end').open);
+ assert.equal(game.dom.element('game-end-title').textContent,'Victory');
+ assert.match(game.dom.element('game-end-summary').textContent,/^You reached 43 Prestige, 40 ahead of /);
+ assert.equal(game.dom.element('turn-instruction').textContent,'The game is over.');
+ game.click('game-end-board');assert(!game.dialog('game-end').open);
+ game.sync({seq:3,state:won,hints:{}});assert(!game.dialog('game-end').open,'a later view does not reopen it');
+ assert(!game.dom.element('board-primary').hidden);game.click('board-primary');
+ assert(game.dialog('game-end').open,'Standings brings it back');
+ // Opening a finished table shows the result; the recorded winner leads and the tie is explained.
+ const lost=ended(2);lost.players[0].cardPrestige=40;lost.players[2].resources.matter+=1;
+ const defeat=open(lost);
+ assert(defeat.dialog('game-end').open);
+ assert.equal(defeat.dom.element('game-end-title').textContent,'Defeat');
+ assert.match(defeat.dom.element('game-end-summary').textContent,/won with 43 Prestige, breaking the tie on stored resources\. You finished second with 43\.$/);
+});
+
 test('Parallel solo choices stay private and host Undo restores the set across reload',()=>{
  const storage=createStorage(), options={parallelTurns:true,storage};
  const game=boot(storage,1729,undefined,options);
