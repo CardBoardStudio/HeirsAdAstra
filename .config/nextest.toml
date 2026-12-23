@@ -7,15 +7,11 @@
 #
 # Maintained heavy tests are named `heavy_*`, except the two native-policy tests
 # listed by name below. The frozen shared-replay fixture stays excluded from the
-# default profile; the heavy profile runs its maintained replacement instead. The
-# frozen adapter test expects the old nine-card market, so its maintained copy,
-# shared_replay_tests::adapter_enforces_seats_actions_and_private_observations,
-# runs in the default profile instead.
+# default profile; the heavy profile runs its maintained replacement instead.
 
 [profile.default]
 default-filter = """not (test(/(^|::)heavy_/) | (package(galactic-reach) & (
-    test(=archived_rust::tests::adapter_enforces_seats_actions_and_private_observations)
-  | test(=archived_rust::tests::reference_policies_buy_and_play_capacity_cards)
+    test(=archived_rust::tests::reference_policies_buy_and_play_capacity_cards)
   | test(=archived_rust::tests::reference_policies_complete_reproducible_four_player_matches)
   | test(=archived_rust::tests::shared_tables_resume_exactly_on_every_shared_revision))))"""
 # Stop at the first failure and kill the tests still running, so a red run

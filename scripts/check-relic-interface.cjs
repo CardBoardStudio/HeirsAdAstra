@@ -43,7 +43,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
  if(kind==='oracle'||kind==='oracle-empty'){
   p.hand=[card('oracleOfTheUnmade')];p.resources={matter:4,energy:4,biomass:4,data:4};p.resourceLimits={matter:4,energy:4,biomass:4,data:4};
   s.marketDecks=Object.fromEntries(e.MARKET_TIERS.map(tier=>[tier.id,Object.keys(e.MARKET_CARDS).filter(key=>e.marketTier(key)===tier.id&&(kind!=='oracle-empty'||key!=='signalRelay')).map(card)]));
-  s.market=e.MARKET_TIERS.flatMap(tier=>Object.keys(e.MARKET_CARDS).filter(key=>e.marketTier(key)===tier.id).slice(0,tier.slots).map(card));
+  s.market=e.MARKET_TIERS.flatMap(tier=>Object.keys(e.MARKET_CARDS).filter(key=>e.marketTier(key)===tier.id).slice(0,3).map(card));
  }
  if(kind==='battle-five'||kind==='battle-many'){
   const at=s.clusters[4].center;s.activePlayer=1;p.hand=[];s.players[1].military=[card('deflectorGrid'),card('phaseLance')];

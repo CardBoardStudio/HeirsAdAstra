@@ -186,15 +186,16 @@ function createGalacticReach(options = {}) {
   };
 
   // Basic cards are not for sale. Cheap supplies draw-two and exchange designs.
-  // Tiered market (rules #market): three decks by a card's total price, each with its own
-  // number of face-up slots (Utilities has twice as many), listed in table order (the relic row lies above Expensive).
+  // Tiered market (rules #market): three decks by a card's total price, each with three
+  // face-up slots, listed in table order (the relic row lies above Expensive). Each deck holds
+  // `copies` of each of its designs: Utilities has twice as many.
   const MARKET_TIERS = [
-    { id: 'expensive', name: 'Breakthroughs', tagline: 'High-cost game changers', minPrice: 8, slots: 3 },
-    { id: 'medium', name: 'Enhancements', tagline: 'Mid-cost boosts', minPrice: 4, slots: 3 },
-    { id: 'cheap', name: 'Utilities', tagline: 'Low-cost draw and trade', minPrice: 0, slots: 6 }
+    { id: 'expensive', name: 'Breakthroughs', tagline: 'High-cost game changers', minPrice: 8, copies: 2 },
+    { id: 'medium', name: 'Enhancements', tagline: 'Mid-cost boosts', minPrice: 4, copies: 2 },
+    { id: 'cheap', name: 'Utilities', tagline: 'Low-cost draw and trade', minPrice: 0, copies: 4 }
   ];
-  const MARKET_SIZE = MARKET_TIERS.reduce((total, tier) => total + tier.slots, 0);
-  const MARKET_COPIES = 2;
+  const MARKET_TIER_SLOTS = 3;
+  const MARKET_SIZE = MARKET_TIERS.length * MARKET_TIER_SLOTS;
   const STARTING_LIMIT = 4;
   const DEFAULT_VICTORY_TARGET = 30;
   const VICTORY_TARGET_CHOICES = [20, 30, 40, 50, 60];
@@ -876,7 +877,7 @@ function createGalacticReach(options = {}) {
   // Card data only, for the card gallery page: no galaxy, state, timers or storage.
   if (options.catalog === true) return {
     rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS:EXPERIMENT_RELIC_CARDS,
-    MARKET_SIZE, MARKET_COPIES, MARKET_TIERS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
+    MARKET_SIZE, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
     // Shared, state-free presentation for the gallery's costs and card descriptions.
     resourceDots, iconText, maxCardFace, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS, sortedHand
   };
@@ -1109,7 +1110,7 @@ function createGalacticReach(options = {}) {
     const fleets = {};
     // Rules #market: one shuffled deck per price tier, each mixing normal-deck and military cards.
     const marketDecks = Object.fromEntries(MARKET_TIERS.map(tier => [tier.id, shuffled(Object.keys(MARKET_CARDS).filter(key => marketTier(key) === tier.id)
-      .flatMap(key => Array.from({ length: MARKET_COPIES }, () => makeCard(key))), `market-deck:${tier.id}`)]));
+      .flatMap(key => Array.from({ length: tier.copies }, () => makeCard(key))), `market-deck:${tier.id}`)]));
     const target = Number(options.victoryTarget ?? newGameSettings.victoryTarget);
     const relicDeck = shuffled(Object.keys(headless&&options.parallelTurns?EXPERIMENT_RELIC_CARDS:RELIC_CARDS).map(key=>makeCard(key)),'relic-deck');
     const relicRow = [relicDeck.pop(),relicDeck.pop(),relicDeck.pop()];
@@ -1995,12 +1996,12 @@ function createGalacticReach(options = {}) {
     return card;
   }
 
-  // Rules #market: the face-up market lists Expensive, Moderate, then Cheap cards: three slots
-  // each, and six for Cheap (Utilities). Each tier refills only from its own deck; an empty deck leaves its slots empty.
+  // Rules #market: the face-up market lists Expensive, Moderate, then Cheap cards, three slots
+  // each. Each tier refills only from its own deck; an empty deck leaves its slots empty.
   function fillMarket() {
     MARKET_TIERS.forEach(tier => {
       const deck = state.marketDecks[tier.id];
-      while (deck.length && state.market.filter(card => marketTier(card.key) === tier.id).length < tier.slots) {
+      while (deck.length && state.market.filter(card => marketTier(card.key) === tier.id).length < MARKET_TIER_SLOTS) {
         const order = MARKET_TIERS.indexOf(tier);
         const at = state.market.filter(card => MARKET_TIERS.findIndex(t => t.id === marketTier(card.key)) <= order).length;
         state.market.splice(at, 0, deck.pop());
@@ -6950,12 +6951,12 @@ function createGalacticReach(options = {}) {
     $('#basic-market').innerHTML='';
     const labels = $('.market-tier-labels');
     if (labels) labels.innerHTML = replayMode ? '' : MARKET_TIERS.map((tier, index) =>
-      `<span class="market-tier-label" data-tier="${tier.id}" style="--tier-row: ${index + 1}; --tier-lines: ${Math.ceil(tier.slots / 3)}; --tier-phone-lines: ${Math.ceil(tier.slots / 2)}"><strong class="market-tier-title">${tier.name}</strong><small class="market-tier-tagline">${tier.tagline}</small></span>`
+      `<span class="market-tier-label" data-tier="${tier.id}" style="--tier-row: ${index + 1}"><strong class="market-tier-title">${tier.name}</strong><small class="market-tier-tagline">${tier.tagline}</small></span>`
     ).join('');
-    // Rules #market: three slots per tier and six for Utilities, most to least expensive. An exhausted deck shows empty slots.
+    // Rules #market: three slots per tier, most to least expensive. An exhausted deck shows empty slots.
     const slots=MARKET_TIERS.flatMap(tier=>{
       const cards=state.market.map((card,index)=>({card,index,tier})).filter(slot=>marketTier(slot.card.key)===tier.id);
-      return [...cards,...Array.from({length:Math.max(0,tier.slots-cards.length)},()=>({tier}))];
+      return [...cards,...Array.from({length:Math.max(0,MARKET_TIER_SLOTS-cards.length)},()=>({tier}))];
     });
     $('#market-row').innerHTML=replayMode?'<p class="muted">Replays record purchases in the game log, not the market row.</p>':slots.map(({card,index,tier})=>{
       if(!card)return `<div class="game-card unavailable market-empty" data-market-tier="${tier.id}" role="note" aria-label="${tier.name} deck empty: this slot stays empty"><span class="card-type">${tier.name}</span><span class="card-name">Deck empty</span></div>`;
@@ -7052,20 +7053,17 @@ function createGalacticReach(options = {}) {
     return [...player.hand,...player.discard,...player.inPlay].filter(card=>card.key===key&&card.starter&&starterLevel(card)<3);
   }
   const LEVEL_NAMES = ['','I','II','III'];
-  // Keep each tier's cards and empty slots beside its label (rules #market-tiers). On the table a
-  // tier shares one row (--tier-sheet-row); Max's card bank and wide drawers place three cards to a
-  // line (--tier-row), narrow drawers two.
+  // Keep each group of three cards or empty slots beside its label, even when narrow
+  // drawers wrap a tier onto two lines (rules #market-tiers).
   function tierMarket() {
     [...($('#market-row')?.children || [])].forEach((card, place) => {
       const row = MARKET_TIERS.findIndex(tier => tier.id === card.dataset?.marketTier);
       if (row < 0) return;
-      const slot = place - MARKET_TIERS.slice(0, row).reduce((sum, tier) => sum + tier.slots, 0);
+      const slot = place % MARKET_TIER_SLOTS;
       card.dataset.tier = MARKET_TIERS[row].id;
-      card.style.setProperty('--tier-row', String(row + Math.floor(slot / 3) + 1));
-      card.style.setProperty('--tier-sheet-row', String(row + 1));
-      card.style.setProperty('--tier-sheet-column', String(slot + (slot < 3 ? 1 : 2)));
-      card.style.setProperty('--tier-span', String(12 / MARKET_TIERS[row].slots));
-      card.style.setProperty('--tier-column', String(slot % 3 + 2));
+      card.style.setProperty('--tier-row', String(row + 1));
+      card.style.setProperty('--tier-span', '4');
+      card.style.setProperty('--tier-column', String(slot + 2));
       card.style.setProperty('--tier-phone-column', String(slot % 2 + 2));
       card.style.setProperty('--tier-phone-row', String(row * 2 + Math.floor(slot / 2) + 1));
       card.style.setProperty('order', String(place));
@@ -8728,14 +8726,13 @@ function createGalacticReach(options = {}) {
     root.style.setProperty('--supply-w', drawer ? '0px' : `${cardW * 3 + CARD_GAP * 2}px`);
     if (sheet) fitMarketSheet(box.width / zoom, height + front);
   }
-  // The whole-card sheet: the market's three rows in real card proportions (63:88) as tall as the
-  // column allows. The Upgrades lie in three columns beside the first two rows, and the six
-  // Utilities run along the foot under both; on a narrower table the
+  // The whole-card sheet: the market's three rows of three cards in real card proportions (63:88)
+  // as tall as the column allows, the Upgrades in two columns beside them; on a narrower table the
   // cards shrink so the sheet leaves the left-hand column and a strip of the map uncovered.
   // The sheet is just as wide as its cards (--sheet-w), at the table's right edge, so the cards
   // use all of it. Notes can use the clear strip beside the lower left column.
   // The sheet's label column includes the gap between each label and its cards.
-  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 128;
+  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 160;
   function fitMarketSheet(tableW, height) {
     const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
     const left = parseFloat(style.getPropertyValue('--left-w')) || 250, side = parseFloat(style.paddingRight) || 16, gapX = parseFloat(style.columnGap) || 14;
@@ -8752,11 +8749,11 @@ function createGalacticReach(options = {}) {
     // Willem's UI keeps your resources at the table's right (styles.css): the sheet ends left of them.
     const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((tableRect(shell).right - card.left) / zoom) - side + gapX) : 0;
     root.style.setProperty('--sheet-right', `${reserve}px`);
-    const room = tableW - 2 * side - left - gapX - inset - reserve, columns = 6, frame = 2 * SHEET_PAD + SHEET_SPLIT + 4 * SHEET_GAP + SHEET_TIER;
+    const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
     let cardH = Math.floor((height - dialogueOffset - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
-    const fitW = Math.min(cardW, Math.floor((room - frame) / columns));
+    const fitW = Math.min(cardW, Math.floor((room - frame) / 5));
     if (fitW < cardW) { cardW = fitW; cardH = Math.floor(cardW * 88 / 63); }
-    const strip = (room - columns * cardW - frame) * zoom;
+    const strip = (room - 5 * cardW - frame) * zoom;
     root.style.setProperty('--sheet-note-w', `${Math.max(174, Math.min(320, Math.floor(strip - 24)))}px`);
     root.style.setProperty('--card-h', `${cardH}px`);
     root.style.setProperty('--card-w', `${cardW}px`);
@@ -8764,7 +8761,7 @@ function createGalacticReach(options = {}) {
     root.style.setProperty('--sheet-pad', `${SHEET_PAD}px`);
     root.style.setProperty('--tier-w', `${SHEET_TIER}px`);
     root.style.setProperty('--sheet-split', `${SHEET_SPLIT}px`);
-    root.style.setProperty('--sheet-w', `${columns * cardW + frame}px`);
+    root.style.setProperty('--sheet-w', `${5 * cardW + 3 * SHEET_GAP + SHEET_SPLIT + 2 * SHEET_PAD + SHEET_TIER}px`);
   }
   // On a portrait table the market's three cost rows share the market panel's height (each row's
   // own height follows its cards, so the space is measured down to the panel's bottom).

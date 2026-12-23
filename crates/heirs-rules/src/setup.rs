@@ -389,8 +389,11 @@ impl Game {
     /// `newState`'s market decks: for each row, every design of that row, so many
     /// copies of each, in the order the designs are declared, shuffled.
     pub fn deal_market_decks(&mut self) {
-        let copies = self.n().market_copies;
         for row in Row::ALL {
+            let copies = match row {
+                Row::Cheap => self.n().utility_copies,
+                _ => self.n().market_copies,
+            };
             let mut cards = vec![];
             for &design in DesignKind::ALL {
                 if self.row_of(design) == row {

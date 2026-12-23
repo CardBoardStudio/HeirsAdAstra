@@ -35,7 +35,7 @@ function measureMarketTierLabels(selector, expected) {
     const box = label.getBoundingClientRect();
     const textLeft = Math.min(titleBox.left, subtitleBox.left);
     const textRight = Math.max(titleBox.right, subtitleBox.right);
-    if (cards.length !== (tier === 'cheap' ? 6 : 3) || textLeft < -1 || textRight > left + 1 ||
+    if (cards.length !== 3 || textLeft < -1 || textRight > left + 1 ||
         titleBox.top < top - 1 || subtitleBox.bottom > bottom + 1) {
       problems.push(`${name} label must be to the left of its cards`);
     }

@@ -33,8 +33,10 @@ globalThis.heirsRules = {
     starting_life: 2,
     // Data each faction begins with. A faction begins with no Matter or Energy.
     starting_data: 2,
-    // Copies of each market card's design in its row's deck.
+    // Copies of each Expensive or Moderate design in its row's deck.
     market_copies: 2,
+    // Copies of each Cheap design in its row's deck.
+    utility_copies: 4,
     // Relics dealt face up to the relic row at setup.
     face_up_relics: 3,
     // How much of its resource each world hex a faction owns produces for it each round.
@@ -91,10 +93,8 @@ globalThis.heirsRules = {
     escape_cost: 1,
     // Permanent Prestige a decisive victory scores.
     victory_prestige: 1,
-    // Face-up cards in the Expensive row and in the Moderate row.
+    // Face-up cards in each market row.
     market_slots: 3,
-    // Face-up cards in the Cheap row.
-    utility_slots: 6,
     // A card's total price from which it is in the Expensive row.
     expensive_price: 8,
     // A card's total price from which, below Expensive, it is in the Moderate row.

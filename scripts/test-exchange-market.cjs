@@ -20,11 +20,11 @@ function play(g,key,resource,id='exchange'){g.s.phase='operations';g.s.activePla
  const g=game();g.p.resources={matter:4,energy:4,biomass:2,data:4};play(g,'exchangeProtocol','biomass');g.a.applyAction(0,{type:'bank_trade',giveType:'biomass',getType:'data'});assert.equal(g.p.resources.biomass,0);assert.equal(g.p.resources.data,4,'Normal automatic overflow still applies');
 }
 {
- const g=game();rich(g.p);g.s.phase='buy';const before=JSON.stringify(g.a.snapshotState());assert(!g.a.legalActions(0).some(a=>a.source==='catalog'));assert.throws(()=>g.a.applyAction(0,{type:'buy',source:'catalog',key:'strategyCore'}),/Illegal/);assert.equal(JSON.stringify(g.a.snapshotState()),before);assert.equal(g.a.observe(0).market.length,12,'Ordinary games retain three rows');
+ const g=game();rich(g.p);g.s.phase='buy';const before=JSON.stringify(g.a.snapshotState());assert(!g.a.legalActions(0).some(a=>a.source==='catalog'));assert.throws(()=>g.a.applyAction(0,{type:'buy',source:'catalog',key:'strategyCore'}),/Illegal/);assert.equal(JSON.stringify(g.a.snapshotState()),before);assert.equal(g.a.observe(0).market.length,9,'Ordinary games retain three rows');
 }
 {
- const g=game({simulationCatalogMarket:true});rich(g.p);g.s.phase='buy';const obs=g.a.observe(0);assert.equal(obs.market.length,29);assert.equal(g.s.market.length,12);assert.equal(g.s.market.filter(c=>g.e.marketTier(c.key)==='cheap').length,6);assert.equal(obs.marketCosts.length,29);assert.equal(obs.marketPaymentCosts.length,29);assert(Object.values(obs.catalogCounts).every(n=>n===2));
- const key=Object.keys(g.e.MARKET_CARDS).find(k=>!g.s.market.some(c=>c.key===k));assert(key);const cost=g.e.ALL_CARDS[key].cost,stock={...g.p.resources};
+ const g=game({simulationCatalogMarket:true});rich(g.p);g.s.phase='buy';const obs=g.a.observe(0);assert.equal(obs.market.length,29);assert.equal(g.s.market.length,9);assert.equal(obs.marketCosts.length,29);assert.equal(obs.marketPaymentCosts.length,29);assert(Object.entries(obs.catalogCounts).every(([k,n])=>n===(g.e.marketTier(k)==='cheap'?4:2)));
+ const key=Object.keys(g.e.MARKET_CARDS).find(k=>g.e.marketTier(k)!=='cheap'&&!g.s.market.some(c=>c.key===k));assert(key);const cost=g.e.ALL_CARDS[key].cost,stock={...g.p.resources};
  g.a.applyAction(0,{type:'buy',source:'catalog',key});for(const r of g.e.RESOURCES)assert.equal(g.p.resources[r],stock[r]-(cost[r]||0));assert.equal(g.e.marketCopiesRemaining(key),1);
  const p1=g.s.players[1];rich(p1);g.s.activePlayer=1;g.a.applyAction(1,{type:'buy',source:'catalog',key});assert.equal(g.e.marketCopiesRemaining(key),0);assert(!g.a.observe(1).market.some(c=>c.key===key));
  const before=JSON.stringify(g.a.snapshotState());assert.throws(()=>g.a.applyAction(1,{type:'buy',source:'catalog',key}),/Illegal/);assert.equal(JSON.stringify(g.a.snapshotState()),before);
