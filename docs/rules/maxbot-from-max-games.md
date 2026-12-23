@@ -25,6 +25,7 @@ Only the MaxBot profile changes ([MaxBot](../../prototypes/galactic-reach/rulebo
 4. Convert level I starters without an order, and exchange what production would overflow (`convertAll`, `bankOverflow`).
 5. Commission one Settler at a time (`settlers`).
 6. From round 10, or at 65% of the target, gather Destroyers and hunt enemy ones, and value Victory Doctrine (`raids`, `doctrine`).
+7. Keep the whole price of a card with permanent Prestige through builds for up to three rounds, ahead of a relic or ship reserve (`saveRounds`).
 
 ## Evidence
 
@@ -55,6 +56,28 @@ The selected version is the best of 15 tried on those maps, so its 49.1% is prob
 Two habits seen in the reports did not help and are left out: seeking a bank-exchange card early, and keeping the deck very small.
 
 Later variations of this version, 512 games each, also gained nothing: up to 12 late Destroyers (-2.7 ± 1.7), raids from round 8 (-2.9 ± 4.1), upgrades from round 4 (-4.9 ± 5.5), no Move-first order (-2.1 ± 5.1), a Capacity Module by round 5 (-1.2 ± 1.6) and somewhat more Harvesters (-1.8 ± 5.7). Putting Harvesters ahead of nearly everything was far worse (-36.7 ± 6.2).
+
+## Saving for permanent Prestige
+
+A later parallel-turn report, one human against three of these MaxBots, was replayed action by action (the result matched exactly). The human won 32 to 21, 16 and 11 in round 16, with 13 Prestige from cards against none for any MaxBot. Dyson Lattice (5 Prestige) was offered from round 9 to round 16. One MaxBot began rounds 12 to 16 holding its full price and spent it on builds each time: its reserve for a relic no longer fitted beside the price under its limits, so it dropped the plan. Habit 7 corrects this.
+
+Against the usual lineup the correction is small: over 1,152 paired games MaxBot's wins rose by 1.4 ± 2.4 points, which is not measurable, and its Prestige from cards by about 0.6 per game. No game failed or was left unfinished. It is kept because it corrects a plain mistake at no cost.
+
+| Rules 43.48, 384 games per cell | Without habit 7 | With it | Difference |
+| --- | ---: | ---: | ---: |
+| Parallel turns, first 96 maps | 41.1% | 41.9% | +0.8 ± 4.1 |
+| Parallel turns, 96 other maps | 44.3% | 47.1% | +2.9 ± 4.3 |
+| Classic turns, the same other maps | 46.6% | 47.1% | +0.5 ± 3.9 |
+
+Several other ideas from that game were tried with it (rules 43.48, parallel turns, 96 maps, 384 games each) and are left out, because none changed MaxBot's wins measurably. The first row is compared with habit 7 alone, the others with habit 7 and the first idea:
+
+| Idea | Difference |
+| --- | ---: |
+| Keep Move cards while a ship is waiting | -1.3 ± 7.4 |
+| Buy Victory Doctrine from round 8 | +0.5 ± 3.2 |
+| The same, and hunt more once it is owned | +0.5 ± 3.5 |
+| The same from round 6 | +2.1 ± 4.0 |
+| Keep Destroyers further from a rival with Victory Doctrine | -0.3 ± 2.0 |
 
 ## Limits
 
