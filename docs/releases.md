@@ -2,6 +2,13 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 43.48 · Playtest 2026-12-23
+
+<!-- release after 2a493232de1ff6b90ce41580c7d0cec8774de924 -->
+Rules-changing release: start a new game. Unfinished 42.47 games and tables keep the archived 42.47 Playtest 2026-12-19 engine.
+- **Economy rival builds a Prestige engine** (rules change): The Economy rival now seeks a card that scores every time it is used, and makes room to afford it. New games only. [Computer rivals](rulebook.html#rival-prestige-engine).
+- **MaxBot learns from winning human games** (rules change): MaxBot now draws more cards early, wastes fewer resources, sends one Settler at a time and raids late, following habits from real winning games. New games only. [MaxBot](rulebook.html#maxbot).
+
 ## 42.47 · save-compatible update
 
 <!-- release after 9b9bb8b190754e59f801456d5bd6787baab6c2c1 -->
