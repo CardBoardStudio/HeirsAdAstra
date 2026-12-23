@@ -5415,10 +5415,7 @@ body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats,
     min-width: 0;
     padding-inline: 4px;
   }
-  :root.market-drawer body.parallel-play:not(.background-stars) #market-gallery {
-    position: absolute;
-    right: calc(100% + var(--supply-gap));
-  }
+  :root.market-drawer body.parallel-play:not(.background-stars) #market-gallery { position: absolute; }
   :root body.parallel-play:not(.background-stars) .map-tools #guide-switch {
     position: fixed;
     inset: 4px 4px auto auto;
@@ -5478,4 +5475,124 @@ body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats,
   #game-end-title { font-size: 28px; }
   #game-end-table { margin: 10px 0; font-size: 14px; }
   #game-end-table th, #game-end-table td { padding-block: 6px; }
+}
+
+/* ==== One look for every window in the default interface: navy panels, a gold label over a 22px
+   title, 14px help, the gold main button at the lower left and Close or Cancel at the upper right.
+   Max's UI keeps its own windows; labels added for this look are hidden there. ==== */
+body.background-stars .default-only { display: none !important; }
+body:not(.background-stars) :is(dialog, .relic-map-controls, .gr-bubble, .trade-panel) {
+  --surface: #17243a; --surface-2: #1b2a3e; --line: #2c3c56; --line-bright: #6f8fba;
+  --text: #e6edf8; --muted: #afc1dc;
+  --button: #1b2a40; --button-edge: #6f8fba; --button-hover: #263b56;
+}
+body:not(.background-stars) dialog:not(.turn-picker, .combat-mats, #max-bank-dialog, #game-end-dialog, .ptn-panel) {
+  background: #111c2e; border-color: #7598c366; color: #e6edf8;
+  box-shadow: 0 30px 90px #0009;
+}
+body:not(.background-stars) dialog :is(.rules-grid section, .archive-purge-option, .new-game-neighbor, .decommission-list, .combat-volley, .combat-escape-picker select) {
+  background: #1b2a3e; border-color: #7598c366; border-radius: 8px;
+}
+body:not(.background-stars) :is(.capacity-points .capacity-step) { background: #1b2a40; border-color: #6f8fba; }
+body:not(.background-stars) .capacity-bar { background: repeating-linear-gradient(90deg, #2c3c56 0 1px, transparent 1px 25%); border-right-color: #2c3c56; }
+body:not(.background-stars) .storage-allocation-option { border-top-color: #2c3c56; }
+
+/* Titles, labels and help. */
+body:not(.background-stars) :is(dialog:not(#game-end-dialog, .battle-report), .trade-panel) h2 { font: 400 22px/1.2 Georgia, 'Times New Roman', serif; letter-spacing: 0; }
+body:not(.background-stars) :is(dialog:not(.battle-report), .trade-panel) .eyebrow { color: var(--gold); font-size: 10px; letter-spacing: .17em; text-transform: uppercase; }
+body:not(.background-stars) .max-bank-heading h2 { margin-top: 0; }
+body:not(.background-stars) dialog:not(.turn-picker, .combat-dialog, .battle-report, #game-end-dialog, .ptn-panel) :is(.dialog-heading p, .panel-heading p, .rules-grid p, .muted),
+body:not(.background-stars) dialog:not(.turn-picker, .combat-dialog, .battle-report, #game-end-dialog, .ptn-panel) > p,
+body:not(.background-stars) dialog:not(.battle-report) > form > p,
+body:not(.background-stars) dialog #relic-card-help,
+body:not(.background-stars) .card-choice-footer { font-size: 14px; line-height: 1.45; }
+body:not(.background-stars) dialog :is(.dialog-heading, .panel-heading) p { margin: 6px 0 0; color: var(--muted); }
+body:not(.background-stars) dialog :is(#exchange-resource-help, #archive-purge-help, #storage-allocation-help, #relic-choice-help) { color: var(--muted); }
+
+/* Close or Cancel: upper right, level with the title. */
+body:not(.background-stars) dialog :is(.dialog-heading, .panel-heading, .max-bank-heading, .view-as-heading) { align-items: flex-start; }
+body:not(.background-stars) dialog .panel-heading { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 12px; }
+body:not(.background-stars) dialog :is(.dialog-heading, .panel-heading, .max-bank-heading, .view-as-heading) > .button { flex: none; background: transparent; box-shadow: none; min-width: 76px; min-height: 40px; white-space: nowrap; }
+body:not(.background-stars) :is(#new-game-dialog button[value="cancel"], #relic-choice-cancel, #keeper-payment-back) { position: absolute; top: 20px; right: 20px; min-width: 76px; min-height: 40px; background: transparent; box-shadow: none; }
+body:not(.background-stars) :is(#relic-action-dialog, #keeper-payment-dialog) h2 { padding-right: 150px; }
+body:not(.background-stars) #close-turn-choice { inset: 12px 12px auto auto; min-height: 40px; font-size: 0; }
+body:not(.background-stars) #close-turn-choice::after { content: 'Close'; font-size: 12px; }
+
+/* The main button: gold, at the lower left, with room round it. */
+body:not(.background-stars) .button-primary { --button-hover: var(--gold-hover); }
+body:not(.background-stars) #new-game-dialog .dialog-actions { margin-top: 16px; }
+body:not(.background-stars) .card-choice-footer { justify-content: flex-start; gap: 10px 16px; }
+body:not(.background-stars) .card-choice-footer #relic-card-confirm { order: -1; }
+body:not(.background-stars) .combat-dialog .combat-options { justify-content: flex-start; }
+body:not(.background-stars) .combat-dialog .combat-options > .button-primary { order: -1; }
+body:not(.background-stars) .combat-dialog .combat-options .combat-escape-picker { flex: 0 1 460px; }
+body:not(.background-stars) #message-dialog:not(.battle-report) .button-wide { width: auto; min-width: 140px; }
+body:not(.background-stars) .trade-panel .trade-form > .button { justify-self: start; padding-inline: 16px; background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+body:not(.background-stars) .trade-panel .trade-form > .button:hover:not(:disabled) { background: var(--gold-hover); border-color: var(--gold-hover); }
+body:not(.background-stars) .trade-panel .trade-offers { grid-template-columns: minmax(0, 1fr); }
+body:not(.background-stars) .game-end-actions .button-primary { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
+body:not(.background-stars) .game-end-actions .button-primary:hover { border-color: var(--gold-hover); background: var(--gold-hover); }
+
+/* One dropdown. */
+body:not(.background-stars) :is(dialog, .relic-map-controls, .trade-panel) select:not([size]) {
+  box-sizing: border-box; min-height: 40px; height: auto; padding: 6px 10px; border: 1px solid #6f8fba; border-radius: 6px;
+  background-color: #1b2a40; color: #e6edf8; font: inherit; font-size: 14px;
+}
+body:not(.background-stars) .trade-panel .trade-form input { min-height: 40px; padding: 6px 10px; border-color: #6f8fba; background: #1b2a40; font-size: 14px; }
+body:not(.background-stars) .trade-panel .trade-heading p { font-size: 13px !important; }
+body:not(.background-stars) #rules-dialog > p { margin: 0 0 14px; }
+body:not(.background-stars) #new-game-target { display: block; margin: 6px 0; min-width: 220px; }
+body:not(.background-stars) .relic-choice-dialog :is(input, select[size]) { background: #1b2a40; border-color: #6f8fba; }
+
+/* Boxes over the map: a relic's targeting box, the Sector Scan with its Move and Build choices,
+   and a piece's information. */
+body:not(.background-stars) .relic-map-controls { background: #111c2e; border-color: #7598c3; color: #e6edf8; font-size: 14px; }
+body:not(.background-stars) .relic-map-controls > strong { font: 400 17px/1.2 Georgia, 'Times New Roman', serif; }
+body:not(.background-stars) .gr-bubble { --coach-paper: #111c2e; --coach-ink: #e6edf8; --coach-muted: #afc1dc; --coach-edge: #7598c3; box-shadow: 0 0 0 1px #0009, 0 16px 38px #000c; }
+body:not(.background-stars) .gr-bubble .scan-close:hover { border-color: #6f8fba; background: #263b56; }
+body:not(.background-stars) .gr-bubble :is(.scan-close, .button, select):focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+body:not(.background-stars) .gr-bubble .scan-symbol { border-color: color-mix(in srgb, var(--scan-owner) 55%, #2c3c56); background: #1b2a3e; }
+body:not(.background-stars) .gr-bubble .fact { background: #1b2a3e; }
+body:not(.background-stars) .gr-bubble .button { border-color: #6f8fba; background: #1b2a40; }
+body:not(.background-stars) .gr-bubble .button:hover:not(:disabled) { border-color: var(--gold); background: #263b56; }
+body:not(.background-stars) .gr-bubble .button-primary { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
+body:not(.background-stars) .gr-bubble .button-primary:hover:not(:disabled) { border-color: var(--gold-hover); background: var(--gold-hover); color: var(--on-gold); }
+body:not(.background-stars) .gr-bubble .move-picker { border-color: #7598c366; }
+body:not(.background-stars) .gr-bubble :is(.move-picker legend, .context-order-list > strong), body:not(.background-stars) .piece-popover .piece-price-word { color: var(--gold); }
+body:not(.background-stars) .gr-bubble .move-picker-row select { border-color: #6f8fba; background: #1b2a40; }
+body:not(.background-stars) .gr-bubble .resource-chip { border-color: color-mix(in srgb, var(--chip-color) 55%, #2c3c56); background: #17243a; }
+body:not(.background-stars) .piece-popover .piece-symbol { background: #1b2a3e; }
+
+/* Playtest notes. */
+body:not(.background-stars) #playtest-notes-root { --ptn-bg: #111c2e; --ptn-line: #2c3c56; --ptn-ink: #e6edf8; --ptn-accent: var(--gold); }
+body:not(.background-stars) .ptn-panel button, body:not(.background-stars) .ptn-link { border-color: #6f8fba; }
+body:not(.background-stars) .ptn-panel .ptn-primary { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
+body:not(.background-stars) .ptn-panel .ptn-muted, body:not(.background-stars) .ptn-panel .ptn-target { font-size: 14px; }
+body:not(.background-stars) .ptn-pick-banner { border-color: var(--gold); background: #111c2e; }
+
+/* Report an issue, and the Keepers’ Archive bar over the market. */
+body:not(.background-stars) .report-issue-actions { justify-content: flex-start; }
+body:not(.background-stars) .report-issue-dialog .report-issue-heading .button { min-height: 40px; font-size: 12px; }
+body:not(.background-stars) .report-issue-form textarea { border-color: #6f8fba; background: #0c1524; }
+body:not(.background-stars) #keeper-market-help .button { border-color: #6f8fba; background: #1b2a40; }
+body:not(.background-stars) #keeper-market-help .button:hover { border-color: var(--gold); background: #263b56; }
+
+/* Card gallery stands in the market's label column, below the last label (app.js alignSupplyHandles). */
+@media (min-width: 600px) and (min-height: 600px) {
+  :root.market-drawer body.parallel-play:not(.background-stars) #market-gallery {
+    right: auto; left: var(--gallery-left, 0); bottom: var(--gallery-bottom, 0); box-sizing: border-box;
+    width: min(120px, calc(var(--gallery-width, 130px) - 8px)); min-width: 0; min-height: 36px; padding: 4px; white-space: normal; text-align: center;
+  }
+  /* The Archive's bar moves the rows down, so the link waits until you have chosen. */
+  :root.market-drawer body.parallel-play:not(.background-stars):has(#keeper-market-help:not([hidden])) #market-gallery { display: none; }
+}
+/* A small landscape table: the last label makes room for the link under it. */
+@media (min-width: 600px) and (max-width: 1200px) and (min-height: 600px) and (orientation: landscape) {
+  body.parallel-play:not(.background-stars) .market-tier-label:last-child { box-sizing: border-box; padding-bottom: calc(44px / var(--table-zoom, 1)); }
+}
+/* An upright table's rows are too short for it: it stands beside your resource card, under the market. */
+@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
+  :root.market-drawer body.parallel-play:not(.background-stars) #market-gallery {
+    left: auto; right: calc(100% + var(--supply-gap)); top: calc(100% + var(--supply-gap)); bottom: auto; width: 120px;
+  }
 }

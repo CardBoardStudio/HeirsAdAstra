@@ -170,7 +170,7 @@
         <button class="button button-ghost" id="statistics-toggle" type="button" aria-pressed="true">Statistics table: on</button>
         <button class="button button-ghost" id="symbol-legend-toggle" type="button" aria-pressed="true">Symbol legend: on</button>
         <button class="button button-ghost" id="background-toggle" type="button" aria-pressed="false">Max’s UI</button>
-        <button class="button button-ghost" id="open-relic-catalog" type="button" aria-label="Preview all 23 alien relics">Alien relics</button>
+        <button class="button button-ghost" id="open-relic-catalog" type="button" aria-label="Preview the alien relics">Alien relics</button>
         <a class="button button-ghost" id="card-gallery-link" data-card-gallery href="cards.html" target="_blank" rel="noopener" style="text-decoration:none">Card gallery</a>
         <button class="button button-ghost" id="new-game-button" type="button">New game</button>
         <a class="button button-ghost" id="learn-to-play" href="?tutorial=1" style="text-decoration:none">Max's tutorial</a>
@@ -419,7 +419,7 @@
       <p>This replaces your current guest save.</p>
       <label for="new-game-target">Prestige target</label>
       <select id="new-game-target"></select>
-      <p class="muted">The highest Prestige at or above the target wins when a round ends. This experiment defaults to 30.</p>
+      <p class="muted">The highest Prestige at or above the target wins when a round ends. The usual target is 30.</p>
       <div id="new-game-rivals" hidden>
         <div><label for="new-game-rival-1">Ember Directorate</label><select id="new-game-rival-1"></select></div>
         <div><label for="new-game-rival-2">Violet Assembly</label><select id="new-game-rival-2"></select></div>
@@ -448,7 +448,7 @@
 
   <dialog id="rules-dialog" aria-labelledby="rules-title">
     <div class="dialog-heading"><div><div class="eyebrow">QUICK REFERENCE</div><h2 id="rules-title">How to command your faction</h2></div><button class="button button-ghost dialog-close" id="close-rules" type="button" aria-label="Close rules">Close</button></div>
-    <p><a class="button button-primary" href="rulebook.html" target="_blank" rel="noopener">Read the canonical rulebook · 44.49 ↗</a></p>
+    <p><a class="button button-primary" href="rulebook.html" target="_blank" rel="noopener">Read the rulebook · 44.49 ↗</a></p>
     <div class="rules-grid">
       <section><h3>Your turn</h3><p id="quick-turn-rule">Convert level I starters for resources for free. Take any number of non-movement actions, or one movement action alone. End turn keeps you in Operations; End round &amp; buy starts your Buy turn. Turns without playable choices finish automatically.</p></section>
       <section><h3>Your round</h3><p id="quick-round-rule">Produce → Operations (pass → your Buy turn) → everyone finishes → cleanup → victory check → draw five → next round.</p></section>
@@ -467,7 +467,7 @@
   </dialog>
 
   <dialog id="battle-reference-dialog" class="battle-reference" aria-labelledby="battle-reference-title">
-    <div class="dialog-heading"><h2 id="battle-reference-title">Battle record</h2><button type="button" class="button" id="battle-reference-close">Close</button></div>
+    <div class="dialog-heading"><div><div class="eyebrow default-only">TACTICAL COMBAT</div><h2 id="battle-reference-title">Battle record</h2></div><button type="button" class="button" id="battle-reference-close">Close</button></div>
     <div id="battle-reference-body"></div>
   </dialog>
 
@@ -484,14 +484,14 @@
   </dialog>
 
   <dialog id="exchange-resource-dialog" class="choice-dialog" aria-labelledby="exchange-resource-title" aria-describedby="exchange-resource-help">
-    <div class="dialog-heading"><h2 id="exchange-resource-title">Choose your exchange resource</h2><button type="button" class="button" id="exchange-resource-cancel">Cancel</button></div>
+    <div class="dialog-heading"><div><div class="eyebrow default-only">BANK EXCHANGE</div><h2 id="exchange-resource-title">Choose your exchange resource</h2></div><button type="button" class="button" id="exchange-resource-cancel">Cancel</button></div>
     <p id="exchange-resource-help">Give two of your chosen resource for one other resource until your Buy turn ends. Choosing plays the card.</p>
     <div id="exchange-resource-options" class="bank-resource-options"></div>
   </dialog>
 
   <dialog id="archive-purge-dialog" class="choice-dialog" aria-labelledby="archive-purge-title" aria-describedby="archive-purge-help">
     <div class="dialog-heading"><div><div class="eyebrow">ARCHIVE PURGE</div><h2 id="archive-purge-title">Choose starters to trash</h2></div><button type="button" class="button button-ghost dialog-close" id="archive-purge-cancel">Cancel</button></div>
-    <p id="archive-purge-help">Choose up to two level I starter cards in your discard pile. They leave your deck for good. Then draw one card. Move and Construct are not sold in the market.</p>
+    <p id="archive-purge-help">Choose up to two level I starter cards in your discard pile. They leave your deck for good. Then draw one card. Move I and Construct I are always for sale in the market if you need one back.</p>
     <form id="archive-purge-form">
       <fieldset class="archive-purge-options"><legend class="sr-only">Level I starters in your discard pile</legend><div id="archive-purge-options"></div></fieldset>
       <p id="archive-purge-status" role="status" aria-live="polite"></p>
@@ -550,7 +550,7 @@
   </dialog>
 
   <dialog id="trash-dialog" class="choice-dialog trash-dialog" aria-labelledby="trash-dialog-title">
-    <div class="dialog-heading"><div><div class="eyebrow">YOUR BUY TURN</div><h2 id="trash-dialog-title">Trash a card</h2><p>Permanently remove cards that were in your hand, discard or in play when this Buy turn began. Each costs 3 of one resource.</p></div><button class="button button-ghost dialog-close" id="close-trash" type="button">Done</button></div>
+    <div class="dialog-heading"><div><div class="eyebrow">YOUR BUY TURN</div><h2 id="trash-dialog-title">Trash a card</h2><p>Permanently remove cards that were in your hand, discard or in play when this Buy turn began. Each costs 3 of one resource.</p></div><button class="button button-ghost dialog-close" id="close-trash" type="button">Close</button></div>
     <div class="decommission" id="decommission-area"></div>
   </dialog>
 
@@ -649,11 +649,12 @@
   </dialog>
 
   <dialog id="relic-catalog-dialog" class="relic-catalog-dialog" aria-labelledby="relic-catalog-title">
-    <div class="dialog-heading"><div><div class="eyebrow">TECHNOLOGY FROM LOST CIVILIZATIONS</div><h2 id="relic-catalog-title">Alien relic deck</h2><p>16 unique cards, one of each. Use Excavate at a relic to choose one of the three face-up cards for your discard pile.</p></div><button class="button button-ghost" id="close-relic-catalog" type="button">Close relic preview</button></div>
+    <div class="dialog-heading"><div><div class="eyebrow">TECHNOLOGY FROM LOST CIVILIZATIONS</div><h2 id="relic-catalog-title">Alien relic deck</h2><p>There is one of each card. Use Excavate at a relic to choose one of the three face-up cards for your discard pile.</p></div><button class="button button-ghost" id="close-relic-catalog" type="button" aria-label="Close relic preview">Close</button></div>
     <div class="relic-catalog-grid" id="relic-catalog-grid"></div>
   </dialog>
 
   <dialog id="relic-action-dialog" class="choice-dialog relic-choice-dialog" aria-labelledby="relic-choice-title">
+    <div class="eyebrow default-only">ALIEN RELIC</div>
     <h2 id="relic-choice-title">Choose a relic action</h2>
     <p id="relic-choice-help"></p>
     <label for="relic-choice-filter">Find a card or location<input type="search" id="relic-choice-filter" autocomplete="off"></label>
@@ -663,6 +664,7 @@
   </dialog>
 
   <dialog id="keeper-payment-dialog" class="relic-choice-dialog" aria-labelledby="keeper-payment-title">
+    <div class="eyebrow default-only">KEEPERS’ ARCHIVE</div>
     <h2 id="keeper-payment-title">Choose a discount</h2>
     <label for="keeper-payment-options"><span id="keeper-payment-card"></span><select id="keeper-payment-options"></select></label>
     <div class="dialog-actions">

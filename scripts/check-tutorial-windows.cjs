@@ -98,10 +98,10 @@ async function trash(origin, size) {
     await t.click('[data-trash-pile]:not([disabled])'); await t.until(`document.querySelector('#trash-dialog').open`, 'the Trash window');
     await t.click('[data-trash]:not([disabled])'); await t.until(`galacticReachTutorial.progress().stepId === 'finish-buy'`, 'the card trashed');
     await sleep(400);
-    // The card is gone: the note stays in the Trash window and lights its Done.
+    // The card is gone: the note stays in the Trash window and lights its Close.
     const done = await t.note();
-    inWindow(done, t.size, 'trash-dialog', ['Done']);
-    assert.match(done.text, /Choose Done/, `${t.size}: the note names Done`);
+    inWindow(done, t.size, 'trash-dialog', ['Close']);
+    assert.match(done.text, /Choose Close/, `${t.size}: the note names Close`);
     await t.shot('trash-done');
     await t.click('#close-trash'); await sleep(500);
     const table = await t.note();

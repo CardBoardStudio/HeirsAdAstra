@@ -98,7 +98,7 @@
   const anyHand = c => c.player.hand.find(card => port.cards[card.key].order === 'colonize');
   const EXPLAINERS = [
     { id: 'welcome', when: c => c.ops && c.state.round === 1 && c.state.turnStage === 'prep', title: 'Welcome, commander', rule: 'start',
-      text: c => `Race to ${port.victoryTarget()}★. ${c.state.parallelTurns?'Choose Action, Move, or End Round & Buy before each set of turns.':"Each turn, play one card’s order or pass."}`,
+      text: c => `Race to ${port.victoryTarget()}★. ${c.state.parallelTurns?'Choose Action, Move, or End round & buy before each set of turns.':"Each turn, play one card’s order or pass."}`,
       anchor: () => firstShown('[data-score-player="0"]'), show: () => ({ callouts: [{ el: firstShown('[data-score-player="0"]'), label: 'You: 3★ from your Colony', side: 'right' }] }),
       buttons: [{ action: 'learn', label: walkthroughInProgress() ? "Resume Max's tutorial" : "Max's tutorial", primary: true }] },
     { id: 'hand-lifetime', when: c => c.ops && prefs.seen.welcome, title: 'This round’s hand', rule: 'cleanup-draw',
