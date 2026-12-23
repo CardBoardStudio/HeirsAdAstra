@@ -59,7 +59,7 @@ Later variations of this version, 512 games each, also gained nothing: up to 12 
 
 ## Saving for permanent Prestige
 
-A later parallel-turn report, one human against three of these MaxBots, was replayed action by action (the result matched exactly). The human won 32 to 21, 16 and 11 in round 16, with 13 Prestige from cards against none for any MaxBot. Dyson Lattice (5 Prestige) was offered from round 9 to round 16. One MaxBot began rounds 12 to 16 holding its full price and spent it on builds each time: its reserve for a relic no longer fitted beside the price under its limits, so it dropped the plan. Habit 7 corrects this.
+A later parallel-turn report, one human against three of these MaxBots, was replayed action by action (the result matched exactly). The human won 32 to 21, 16 and 11 in round 16, with 13 Prestige from cards against none for any MaxBot. Dyson Lattice (5 Prestige) was offered from round 9 to round 16. One MaxBot began rounds 12 to 16 holding its full price and spent it on builds, upgrades and a relic instead: its reserve for a relic no longer fitted beside the price under its limits, so it dropped the plan. Habit 7 corrects this.
 
 Against the usual lineup the correction is small: over 1,152 paired games MaxBot's wins rose by 1.4 ± 2.4 points, which is not measurable, and its Prestige from cards by about 0.6 per game. No game failed or was left unfinished. It is kept because it corrects a plain mistake at no cost.
 
