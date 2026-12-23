@@ -2165,14 +2165,15 @@ function createGalacticReach(options = {}) {
   function chooseParallelTurn(seat, lane) {
     const turns=state.parallelTurns;
     turns.choices[seat]=lane;
+    const begin=id=>{turns.contexts[id]??={operationsTurn:{playerId:id,used:0,limit:null,serial:turns.serial}};};
+    // Rules #parallel-early-action: an Action turn starts at once. Nothing else does before the reveal.
+    if(lane==='action')begin(seat);
     if(state.players.some(p=>!p.passed&&!turns.choices[p.id]))return;
     const order=parallelOrder();
     turns.revealed=true;
     turns.moves=order.filter(id=>turns.choices[id]==='move');
     turns.buys=order.filter(id=>turns.choices[id]==='buy');
-    for(const id of order.filter(id=>turns.choices[id])) {
-      turns.contexts[id]={operationsTurn:{playerId:id,used:0,limit:null,serial:turns.serial}};
-    }
+    order.filter(id=>turns.choices[id]).forEach(begin);
     const groups=[['action','Action'],['move','Move'],['buy','Buy']].flatMap(([lane,label])=>{
       const names=order.filter(id=>turns.choices[id]===lane).map(id=>state.players[id].name);
       return names.length?[`${label} · ${names.join(', ')}`]:[];
@@ -2194,7 +2195,11 @@ function createGalacticReach(options = {}) {
   function parallelSeatStatus(seat) {
     const turns=state.parallelTurns;
     if(!turns||state.winner!==null)return null;
-    if(!turns.revealed)return !state.players[seat].passed&&!turns.choices[seat]?'choose':null;
+    if(!turns.revealed) {
+      if(state.players[seat].passed)return null;
+      if(!turns.choices[seat])return 'choose';
+      return parallelActionPending(seat)&&!turns.waits[seat]?'action':null;
+    }
     const battle=parallelBattleAt(seat);
     if(battle)return 'combat';
     if(turns.repick?.seat===seat)return 'relic';
@@ -2274,6 +2279,11 @@ function createGalacticReach(options = {}) {
     const defender=moving?findDefender(destination,mover)
       :building&&(action.kind==='starbase'||SHIP_STATS[action.kind])
         ?findDefender(destination,seat):null;
+    // Nobody is pulled into a battle while choosing a turn (rules #parallel-early-action).
+    if(defender!==null&&!turns.revealed) {
+      queue({reveal:true});
+      return true;
+    }
     if(defender!==null&&[mover,defender].some(id=>parallelBattleAt(id))) {
       queue({combat:[mover,defender]});
       return true;
@@ -2292,22 +2302,30 @@ function createGalacticReach(options = {}) {
     return {seat:Number(id),action:wait.action};
   }
 
+  function fillRelicRow() {
+    while(state.relicRow.length<3&&state.relicDeck.length)state.relicRow.push(state.relicDeck.pop());
+  }
+
   function settleParallelRewards() {
     const turns=state.parallelTurns;
     if(parallelOrder().some(parallelActionPending))return;
     turns.rewards.sort((a,b)=>parallelOrder().indexOf(a.seat)-parallelOrder().indexOf(b.seat)||a.number-b.number);
     while(turns.rewards.length) {
       const reward=turns.rewards[0];
-      if(!state.relicRow.length)while(state.relicRow.length<3&&state.relicDeck.length)state.relicRow.push(state.relicDeck.pop());
       const index=state.relicRow.findIndex(card=>card.id===reward.pick);
-      if(index<0){turns.repick={seat:reward.seat};return;}
+      if(index<0) {
+        // Rules #parallel-relics: a player whose pick has gone chooses from a full row.
+        fillRelicRow();
+        turns.repick={seat:reward.seat};
+        return;
+      }
       const [card]=state.relicRow.splice(index,1);
       gainCard(state.players[reward.seat],card);
       turns.rewards.shift();
       logEvent(`${state.players[reward.seat].name} received ${ALL_CARDS[card.key].name} for excavating.`);
     }
     delete turns.repick;
-    while(state.relicRow.length<3&&state.relicDeck.length)state.relicRow.push(state.relicDeck.pop());
+    fillRelicRow();
   }
 
   function advanceParallelTurns() {
@@ -2369,8 +2387,8 @@ function createGalacticReach(options = {}) {
   }
   function operationAllowed(playerId, movement=false, position=state) {
     const used=operationsUsed(playerId,position),limit=position.operationsTurn?.playerId===playerId?position.operationsTurn.limit:null;
-    if(position.parallelTurns?.revealed) {
-      const lane=position.parallelTurns.choices[playerId];
+    if(position.parallelTurns) {
+      const lane=position.parallelTurns.choices?.[playerId];
       if(lane==='move')return movement&&used===0;
       if(lane==='action'&&movement)return false;
     }
@@ -2976,10 +2994,9 @@ function createGalacticReach(options = {}) {
     const d=relicMapDraft,actions=availableRelicChoices().filter(a=>a.card===relicChoiceCard);
     if(!actions.length){relicMapDraft=null;relicChoiceCard=null;panel.hidden=true;return;}
     if(d.anchor&&!actions.some(a=>a.destination===d.anchor))d.anchor=null;
-    panel.innerHTML=`<strong>Worldseed</strong><span role="status">${d.anchor?`Colonize ${esc(nameForCoord(d.anchor))} (${esc(d.anchor)}) for ${COLONY_LIFE_COST} Life.`:'Choose a highlighted neutral world on the map.'}</span>${d.anchor?'<button type="button" class="button button-primary" id="relic-map-confirm">Found colony</button><button type="button" class="button" id="relic-map-reset">Choose another world</button>':''}<button type="button" class="button" id="relic-map-cancel">Cancel</button>`;
+    panel.innerHTML=`<strong>Worldseed</strong><span role="status">${d.anchor?`Colonize ${esc(nameForCoord(d.anchor))} (${esc(d.anchor)}) for ${COLONY_LIFE_COST} Life.`:'Choose a highlighted neutral world on the map.'}</span>${d.anchor?'<button type="button" class="button button-primary" id="relic-map-confirm">Found colony</button>':''}<button type="button" class="button" id="relic-map-cancel">Cancel</button>`;
     $('#relic-map-cancel').onclick=()=>{relicMapDraft=null;relicChoiceCard=null;clearAction();render();};
     if(d.anchor){
-      $('#relic-map-reset').onclick=()=>{d.anchor=null;render();};
       $('#relic-map-confirm').onclick=()=>{
         const chosen=availableRelicChoices().find(a=>a.card===relicChoiceCard&&a.destination===d.anchor);
         if(!chosen){d.anchor=null;render();return;}
@@ -6291,7 +6308,7 @@ function createGalacticReach(options = {}) {
     // standings table's row header for screen readers).
     const progress=state.parallelTurns;
     const laneLabels={action:'ACT',move:'MOVE',buy:'BUY'};
-    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${progress?.done?.[id]?' turn-done':''}${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${progress?.revealed&&laneLabels[progress.choices[id]]?`<span class="turn-lane">${laneLabels[progress.choices[id]]}</span>`:''}${turnClockMarkup(id)}</button>`).join('');
+    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${progress?.done?.[id]?' turn-done':''}${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${laneLabels[progress?.choices?.[id]]?`<span class="turn-lane">${laneLabels[progress.choices[id]]}</span>`:''}${turnClockMarkup(id)}</button>`).join('');
     // In Willem’s UI the source counts follow the race lanes in the same panel.
     const goal = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span>`, line = `<div class="prestige-line">${ticks}${lanes}</div>`, sources = standingsTable(tag);
     $('#prestige-track').innerHTML = SCORE_ONE_CARD.includes(scoreboardLayout) && !maxUI
@@ -7334,7 +7351,10 @@ function createGalacticReach(options = {}) {
         :status==='choose'?'Choose your turn in secret.'
         :status==='relic'?'Choose a remaining relic reward.'
         :parallel.ownerWait!==undefined?`Waiting for ${state.players[parallel.ownerWait].name} to finish Action.`
-        :status==='buy'?instruction:'Waiting for the other factions.';
+        :parallel.revealWait?'Your order starts a battle, so it waits until everyone has chosen a turn.'
+        :status==='buy'?instruction
+        :!parallel.revealed&&TURN_LABELS[parallel.choices?.[ME]]&&!parallel.done?.[ME]?`${TURN_LABELS[parallel.choices[ME]]} chosen. Waiting for the others to choose.`
+        :'Waiting for the other factions.';
     }
     if(state.winner!==null)instruction='The game is over.';
     $('#report-button').hidden=state.winner===null&&(!state.lastCombat || !!state.pendingCombat);
@@ -7788,9 +7808,12 @@ function createGalacticReach(options = {}) {
   function renderRelicRow() {
     const row=$('#relic-row');
     const choosing=!replayMode && !state.pendingCombat && state.phase==='operations' && state.activePlayer===ME && state.actionMode==='excavate';
+    // Your paid picks stay in the row until the Action turns finish (rules #parallel-relics).
+    const picks=state.parallelTurns?.relicPicks||[], onlyPicked=state.relicRow.every(relic=>picks.includes(relic.id));
     const markup=state.relicRow.map(relic=>{
-      const allowed=choosing && excavate(ME,state.selected,state.actionCardId,relic.id,true);
-      return `<div${choosing?` ${relicChoiceAttributes(relic,allowed)} data-excavate-relic="${relic.id}"`:''}>${cardMarkup(relic,'relic-row')}</div>`;
+      const picked=picks.includes(relic.id);
+      const allowed=choosing && (!picked||onlyPicked) && excavate(ME,state.selected,state.actionCardId,relic.id,true);
+      return `<div${picked?' class="relic-picked"':''}${choosing?` ${relicChoiceAttributes(relic,allowed)} data-excavate-relic="${relic.id}"`:''}>${cardMarkup(relic,'relic-row')}${picked?'<span class="relic-picked-label">Selected</span>':''}</div>`;
     }).join('') || '<p class="muted">All alien relic cards have been recovered.</p>';
     // Other players can send updates between your two clicks. Keep the same controls
     // mounted as long as the displayed rewards and their legality have not changed.
@@ -7819,6 +7842,10 @@ function createGalacticReach(options = {}) {
       inPlay: player.inPlay.length, military: player.military?.length||0, producers };
   }
 
+  const TURN_LABELS={action:'Action',move:'Move',buy:'End round & buy'};
+  // A choice on its way to the table service: its menu closes at once, and opens again only
+  // if the table did not accept it.
+  let choiceSent=false;
   let dismissedChoiceSet=null;
   function positionTurnChoice() {
     const button = $('#reopen-turn-choice');
@@ -7878,7 +7905,8 @@ function createGalacticReach(options = {}) {
       ?(serverHints.parallel||[]).filter(action=>action.type!=='end_turn'):[];
     const choosing=commands[0]?.type==='choose_turn';
     if(!choosing || dismissedChoiceSet!==state.parallelTurns?.serial) dismissedChoiceSet=null;
-    const blocked=!!state.pendingCombatReport || !!state.pendingCombat || overflowPlayer()>=0;
+    if(!network?.busy())choiceSent=false;
+    const blocked=choiceSent || !!state.pendingCombatReport || !!state.pendingCombat || overflowPlayer()>=0;
     const deferred=!blocked&&choosing&&dismissedChoiceSet!==null;
     $('#reopen-turn-choice').hidden=!deferred;
     if(blocked||!commands.length||deferred){if(dialog.open)dialog.close();if(deferred)positionTurnChoice();return;}
@@ -7889,7 +7917,6 @@ function createGalacticReach(options = {}) {
     if(!choosing)$('#parallel-turn-help').textContent='Double-click a relic to choose it.';
     if(choosing)$('#parallel-turn-help').textContent=`Round ${state.round}, Turn ${state.parallelTurns.number||1}`;
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
-    const labels={action:'Action',move:'Move',buy:'End round & buy'};
     const choices=$('#parallel-turn-choices');
     const maxUI = document.body.classList.contains('background-stars');
     const key=JSON.stringify([commands, maxUI]);
@@ -7897,7 +7924,7 @@ function createGalacticReach(options = {}) {
       choices.dataset.commands=key;
       choices.innerHTML=commands.map((action,index)=>{
         const relic=state.relicRow.find(card=>card.id===action.relic);
-        const label=choosing?labels[action.lane]:'Relic';
+        const label=choosing?TURN_LABELS[action.lane]:'Relic';
         if(choosing){
           const tileLabel = action.lane === 'buy' && !maxUI
             ? 'End round <br>&amp;&nbsp;buy'
@@ -7909,7 +7936,9 @@ function createGalacticReach(options = {}) {
       }).join('');
       $$('[data-parallel-choice]').forEach(button=>{
         const commit=()=>{
-          if(!network.busy())network.act([commands[Number(button.dataset.parallelChoice)]]);
+          if(network.busy()||network.act([commands[Number(button.dataset.parallelChoice)]])===false||!network.busy())return;
+          choiceSent=true;
+          renderParallelChoice();
         };
         const relic=commands[Number(button.dataset.parallelChoice)].relic;
         if(!choosing&&relic){onRelicChosen(button,relic,commit);return;}
@@ -9098,7 +9127,7 @@ function createGalacticReach(options = {}) {
     $('#reopen-turn-choice').addEventListener('click',()=>{dismissedChoiceSet=null;renderParallelChoice();});
     $('#rules-button').addEventListener('click',()=>{
       if(state.parallelTurns) {
-        $('#quick-turn-rule').textContent='Secretly choose Action, Move, or End round & buy. Reveal together. Play Action turns in parallel and take Move and Buy turns in separate ordered queues.';
+        $('#quick-turn-rule').textContent='Secretly choose Action, Move, or End round & buy. An Action turn starts at once. Reveal the rest together, then take Move and Buy turns in separate ordered queues.';
         $('#quick-round-rule').textContent='Produce, then repeat sets of turns until everyone has finished Buy. Settle battles and relic choices, then clean up, check victory, and draw five cards.';
       }
       $('#rules-dialog').showModal();
@@ -9403,6 +9432,7 @@ function createGalacticReach(options = {}) {
       if (lastSharedRender?.seq === view.seq && lastSharedRender.snapshot === snapshot) {
         state.turnClock = turnClock;
         tickTurnClocks();
+        renderParallelChoice();
         return;
       }
       lastSharedRender = {seq:view.seq,snapshot};

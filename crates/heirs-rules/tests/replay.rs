@@ -2073,13 +2073,13 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
 // Seed 5 takes more than 2,000 decisions under the current rules.
 const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
 
-/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seeds 12,
-/// 35 and 78 play Hourglass, Compass and Echoes respectively. The focused
-/// Reservoir tests below exercise its complete draft in both engines.
+/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 20
+/// plays Hourglass and Compass, and seed 133 plays Echoes. The focused Reservoir
+/// tests below exercise its complete draft in both engines.
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
     let mut relics: BTreeMap<String, usize> = BTreeMap::new();
-    for seed in (1..=6).chain([12, 35, 78]) {
+    for seed in (1..=6).chain([20, 133]) {
         let agreed = compare(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
