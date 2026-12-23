@@ -429,7 +429,11 @@ fn units_are_commissioned_at_your_shipyard_up_to_the_faction_limits() {
             "{kind:?}"
         );
         hold(&mut game, 0, Card::Construct, "construct-2");
-        assert_eq!(can(&game, kind, yard), limit.is_none(), "{kind:?}: {allowed}");
+        assert_eq!(
+            can(&game, kind, yard),
+            limit.is_none(),
+            "{kind:?}: {allowed}"
+        );
     }
 }
 
@@ -2370,10 +2374,19 @@ fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
             _ => None,
         })
         .collect();
-    let expected: BTreeSet<Units> = [(0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2)]
-        .into_iter()
-        .map(|(settler, fleet)| units(settler, 0, fleet))
-        .collect();
+    let expected: BTreeSet<Units> = [
+        (0, 1),
+        (0, 2),
+        (1, 0),
+        (1, 1),
+        (1, 2),
+        (2, 0),
+        (2, 1),
+        (2, 2),
+    ]
+    .into_iter()
+    .map(|(settler, fleet)| units(settler, 0, fleet))
+    .collect();
     assert_eq!(rebuilt, expected, "any or all of what was lost");
     assert!(choices(&game, 1).contains(&Choice::CarryOn));
     game.choose(
