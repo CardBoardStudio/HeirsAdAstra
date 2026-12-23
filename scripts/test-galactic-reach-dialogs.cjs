@@ -1339,6 +1339,40 @@ test('Shared-table Probe uses private server availability and warns after the fi
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='network-probe'&&b.dataset.orderMode==='probe').click();
  assert.equal(game.dom.toasts().at(-1),'No relics remain. Your card and action are kept.');assert.equal(sent.filter(batch=>batch[0].type==='probe').length,1);
 });
+test('Shared-table discounted builds need only their discounted price', () => {
+  for (const [key, resources] of [['worldEngine', {matter:0, energy:0, biomass:0, data:0}], ['prefabYards', {matter:1, energy:1, biomass:0, data:0}]]) {
+    const context = vm.createContext({});
+    vm.runInContext(adapterSource + source, context);
+    let engine;
+    const createAdapter = context.createGalacticAdapter;
+    context.createGalacticAdapter = port => { engine = port; return createAdapter(port); };
+    const adapter = context.createGalacticReach({headless:true, random:seededRandom(1729)});
+    const state = engine.state;
+    const world = state.clusters.find(cluster => cluster.kind === 'world' && state.planets[cluster.center].owner === null);
+    world.scannedBy = [0,1,2,3];
+    Object.assign(state.planets[world.center], {owner:0, hasColony:true});
+    Object.assign(state, {phase:'operations', activePlayer:0, turnStage:'prep', selected:null});
+    state.players[0].hand = [{id:'discounted', key}, {id:'keep-turn', key:'construct'}];
+    state.players[0].resources = {...resources};
+    const site = world.coords.find(coord => coord !== world.center && state.planets[coord].owner === null);
+    const sent = [];
+    const network = {seat:0, rules:adapter.rulesVersion, busy:()=>false, act:intents=>{sent.push(JSON.parse(JSON.stringify(intents))); return true;},
+      initial:JSON.parse(JSON.stringify({seq:1, state:adapter.privateState(0), hints:adapter.hints(0)}))};
+    const game = boot(createStorage(), 1729, undefined, {network});
+    game.dom.lastQuery('[data-order-card]').find(button => button.dataset.orderCard === 'discounted').click();
+    game.dom.hex(site).click();
+    const button = game.dom.contextButton('Build Shipyard');
+    assert(button && !button.disabled, `${key} offers the Shipyard`);
+    button.click();
+    const command = sent.flat().find(action => action.type === 'build');
+    assert.deepEqual(command, {type:'build', card:'discounted', coord:site, kind:'starbase'}, `${key} sends the build it offers`);
+    const legal = adapter.legalActions(0).filter(action => Object.entries(command).every(([field, value]) => action[field] === value));
+    assert.equal(legal.length, 1);
+    adapter.applyAction(0, legal[0]);
+    assert.equal(state.planets[site].upgrade, 'starbase');
+    assert.deepEqual({...state.players[0].resources}, {matter:0, energy:0, biomass:0, data:0});
+  }
+});
 test('Shared excavation keeps a pressed reward through another seat’s update', () => {
   const context = vm.createContext({});
   vm.runInContext(adapterSource + source, context);
