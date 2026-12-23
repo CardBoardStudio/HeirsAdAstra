@@ -5370,3 +5370,46 @@ body.parallel-play:not(.background-stars) dialog:not(.turn-picker, .combat-mats,
   }
   :root.market-drawer body.parallel-play:not(.background-stars) .market-handles :is(.market-handle, .market-size) > span { rotate: none; }
 }
+
+/* ==== The end of the game: Victory or Defeat over the final standings (app.js openGameEnd).
+   Both interfaces share it. */
+#game-end-dialog {
+  width: min(760px, calc(100vw - 28px)); padding: 32px 36px 30px;
+  border: 1px solid #7598c3 !important; border-radius: 14px;
+  background: #111c2e !important; color: #e6edf8 !important; box-shadow: 0 30px 90px #0009;
+}
+#game-end-dialog::backdrop { background: #030710a8; backdrop-filter: none; }
+.game-end-heading { display: flex; align-items: center; gap: 20px; color: #f0d497; }
+#game-end-dialog[data-outcome="defeat"] .game-end-heading { color: #d5deec; }
+.game-end-heading > .hx-icon { flex: none; width: 60px; height: 60px; overflow: visible; }
+#game-end-title { margin: 0; color: inherit; font: 400 46px/1 Georgia, 'Times New Roman', serif; letter-spacing: 0; outline: none; }
+#game-end-summary { margin: 6px 0 0; color: #c6d2e6; font-size: 16px; line-height: 1.4; }
+#game-end-table { width: 100%; margin: 22px 0; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+#game-end-table th, #game-end-table td { padding: 14px 6px; text-align: center; }
+#game-end-table th:first-child { padding-inline: 12px; text-align: left; }
+#game-end-table thead th { padding-block: 0 10px; color: #a9b9d2; font-size: 13px; font-weight: 600; }
+#game-end-table tbody tr { border-top: 1px solid #2c3c56; }
+#game-end-table tbody th { color: #f0f4fb; font-weight: 550; overflow-wrap: anywhere; }
+#game-end-table .mine { background: #1b2c46; }
+#game-end-table .mine th { font-weight: 700; }
+#game-end-table td { color: #dbe4f2; }
+#game-end-table td.zero { color: #8797b0; }
+#game-end-table td.game-end-total { color: var(--player); font-size: 22px; font-weight: 750; }
+.game-end-source { display: inline-flex; align-items: center; gap: 6px; height: 18px; vertical-align: middle; }
+.game-end-icon, .game-end-icon > * { display: block; width: 18px; height: 18px; }
+.game-end-icon svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.game-end-faction { display: inline-flex; align-items: center; gap: 12px; }
+.game-end-faction i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--player); }
+.game-end-rank { width: 12px; color: #a9b9d2; font-weight: 600; }
+.game-end-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.game-end-actions .button { min-height: 44px; padding: 0 20px; border-radius: 8px; font-size: 15px; font-weight: 650; }
+.game-end-actions .button-primary { border-color: #bcd8ff; background: #adcfff; color: #0b1b30; }
+.game-end-actions .button-ghost { border-color: #6f8fba; background: #1b2a40; color: #e6edf8; }
+#game-end-round { margin-left: auto; color: #a9b9d2; font-size: 14px; }
+@media (max-width: 599px), (max-height: 599px) {
+  #game-end-dialog { padding: 14px 18px; }
+  .game-end-heading > .hx-icon { width: 36px; height: 36px; }
+  #game-end-title { font-size: 28px; }
+  #game-end-table { margin: 10px 0; font-size: 14px; }
+  #game-end-table th, #game-end-table td { padding-block: 6px; }
+}

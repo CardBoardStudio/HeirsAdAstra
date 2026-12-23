@@ -5410,7 +5410,6 @@ function createGalacticReach(options = {}) {
       state.winner = contenders[0].id;
       logEvent(`${state.players[state.winner].name} won with ${contenders[0].prestige} Prestige at the end of Round ${state.round}.`);
       render(); saveGame();
-      showMessage('GAME COMPLETE',victoryTitle(),`${contenders[0].prestige} Prestige (target ${victoryTarget()}) · ${contenders[0].colonies} Colonies · ${contenders[0].resources} stored resources. Rate the cards you played in the Card gallery (header) so the next set improves.`);
       return;
     }
     // Rules #round, Cleanup & draw: only a continuing game deals the next hands.
@@ -5632,6 +5631,51 @@ function createGalacticReach(options = {}) {
     $('#message-body').textContent = body;
     const dialog = $('#message-dialog');
     if (!dialog.open) dialog.showModal();
+  }
+
+  // The end of the game (rules #victory). Every render asks, because the round that decides the
+  // game may be played out by the headless authority or the table service, not by this page.
+  let gameEndShown = false;
+  function finalStandings() {
+    const ranked = state.players.map((player, id) => ({ id, player, points: prestigeBreakdown(id), colonies: colonyPlanets(id).length, resources: totalResources(player) }))
+      .sort((a, b) => b.points.total - a.points.total || b.colonies - a.colonies || b.resources - a.resources || a.id - b.id);
+    // The recorded winner always leads.
+    return [...ranked.filter(row => row.id === state.winner), ...ranked.filter(row => row.id !== state.winner)];
+  }
+  function gameEndSummary(rows) {
+    const [first, second] = rows, mine = rows.findIndex(row => row.id === ME), won = mine === 0;
+    const tie = first.points.total !== second.points.total ? ''
+      : ` on ${first.colonies !== second.colonies ? 'Colonies' : first.resources !== second.resources ? 'stored resources' : 'seat order'}`;
+    if (won) return tie ? `You and ${second.player.name} both reached ${first.points.total} Prestige. You won the tie${tie}.`
+      : `You reached ${first.points.total} Prestige, ${first.points.total - second.points.total} ahead of ${second.player.name}.`;
+    return `${first.player.name} won with ${first.points.total} Prestige${tie && mine === 1 ? `, breaking the tie${tie}` : ''}. You finished ${['first', 'second', 'third', 'fourth'][mine]} with ${rows[mine].points.total}.`;
+  }
+  function openGameEnd() {
+    const rows = finalStandings(), won = state.winner === ME;
+    const dialog = $('#game-end-dialog');
+    dialog.dataset.outcome = won ? 'victory' : 'defeat';
+    $('#game-end-title').textContent = won ? 'Victory' : 'Defeat';
+    $('#game-end-summary').textContent = gameEndSummary(rows);
+    $('#game-end-round').textContent = `Round ${state.round} · Goal ${victoryTarget()}`;
+    const name = ({ id, player }) => `${esc(player.name)}${id === ME && player.name !== 'You' ? ' (you)' : ''}`;
+    $('#game-end-table').innerHTML = `<thead><tr><th scope="col">Faction</th>${[['Colonies', BOARD_ICONS.colony], ['Relics', RELIC_ICON], ['Battles', VOCAB_ICONS.hit], ['Cards', VOCAB_ICONS.draw]]
+      .map(([label, icon]) => `<th scope="col"><span class="game-end-source"><span class="game-end-icon" aria-hidden="true">${icon}</span>${label}</span></th>`).join('')}<th scope="col">Prestige</th></tr></thead><tbody>${rows.map((row, rank) =>
+      `<tr${row.id === ME ? ' class="mine"' : ''} style="--player:${row.player.color}"><th scope="row"><span class="game-end-faction"><span class="game-end-rank">${rank + 1}</span><i aria-hidden="true"></i><span>${name(row)}</span></span></th>${['colonies', 'relics', 'combat', 'cards']
+        .map(key => `<td${row.points[key] ? '' : ' class="zero"'}>${row.points[key]}</td>`).join('')}<td class="game-end-total">${row.points.total}</td></tr>`).join('')}</tbody>`;
+    $('#game-end-new').textContent = options.newTable ? 'Your tables' : 'New game';
+    if (!dialog.open) dialog.showModal();
+  }
+  function renderGameEnd() {
+    if (headless || replayMode) return;
+    if (state.winner === null) {
+      gameEndShown = false;
+      if ($('#game-end-dialog').open) $('#game-end-dialog').close();
+      return;
+    }
+    // The last battle's report is read first; closing it renders again.
+    if (gameEndShown || state.pendingCombatReport) return;
+    gameEndShown = true;
+    openGameEnd();
   }
 
   function toast(message, cost = null, suffix = '') {
@@ -7129,6 +7173,14 @@ function createGalacticReach(options = {}) {
   function renderBoardPrimary() {
     const primary = $('#board-primary');
     const pass = !$('#pass-button').hidden, finish = !$('#hand-finish-buy-button').hidden, end = !$('#end-turn-button').hidden;
+    // After the game the turn's button brings back the final standings.
+    if (!replayMode && state.winner !== null) {
+      primary.hidden = false;
+      primary.innerHTML = '<span class="word">Standings</span>';
+      primary.className = 'button board-primary button-primary';
+      primary.dataset.target = 'report-button';
+      return;
+    }
     primary.hidden = replayMode || !(end || pass || finish);
     // Word groups that never break inside, so a narrow layout can stack them (phone.css).
     primary.innerHTML = end ? '<span class="word">End</span> <span class="word">turn</span>' : pass ? '<span class="word">End round &amp;</span> <span class="word">buy</span>' : '<span class="word">Finish</span> <span class="word">Buy</span>';
@@ -7172,7 +7224,9 @@ function createGalacticReach(options = {}) {
         :parallel.ownerWait!==undefined?`Waiting for ${state.players[parallel.ownerWait].name} to finish Action.`
         :status==='buy'?instruction:'Waiting for the other factions.';
     }
-    $('#report-button').hidden=!state.lastCombat || !!state.pendingCombat;
+    if(state.winner!==null)instruction='The game is over.';
+    $('#report-button').hidden=state.winner===null&&(!state.lastCombat || !!state.pendingCombat);
+    $('#report-button').textContent=state.winner!==null?'Standings':'Combat report';
     $('#turn-instruction').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: build one more thing at full cost, or finish after one.`:state.pendingCombat?'Battle pending: finish escape and secret tactic choices.':state.pendingConsortium?'Choose your Trade Consortium gain or exchanges.':state.pendingColonyBuild?.playerId===ME?'Colonize II: choose an adjacent building at full cost, or finish without building.':instruction;
     $('#pass-button').hidden=!!state.parallelTurns||!!state.pendingCombat || !(state.phase==='operations'&&humanTurn&&(state.turnStage==='prep'||state.turnStage==='action'));
     $('#end-turn-button').hidden=!canEndOperationsTurn(ME)||!humanTurn;
@@ -7284,6 +7338,7 @@ function createGalacticReach(options = {}) {
   }
 
   function showReplayReport() {
+    if (!replayMode && state.winner !== null) { openGameEnd(); return; }
     if (state.winner === null) {
       const combat = state.lastCombat;
       if (combat) showMessage('COMBAT REPORT', nameForCoord(combat.coord), [...combat.summary,combat.outcome].join(' '));
@@ -7681,7 +7736,7 @@ function createGalacticReach(options = {}) {
     $('#round-goal').textContent=`${victoryTarget()} Prestige`;
     // Each part of the table draws on its own: one failing part must never blank the market,
     // the relics or the turn's buttons. Failures are logged, shown once, and fail the checks.
-    drawEach({renderHeader, renderScoreboard, renderBoard, renderResources, renderInspector, renderLog, renderHand, renderMarket, renderMilitaryPile, renderTrade, renderRelicRow, renderOverflow, renderCombat, renderCombatReport, renderRelicChoice, renderBoardPrimary, renderParallelChoice});
+    drawEach({renderHeader, renderScoreboard, renderBoard, renderResources, renderInspector, renderLog, renderHand, renderMarket, renderMilitaryPile, renderTrade, renderRelicRow, renderOverflow, renderCombat, renderCombatReport, renderRelicChoice, renderBoardPrimary, renderParallelChoice, renderGameEnd});
     drawEach({fitMarket, stackLeft, fitMap});
     settleFit();
     drawEach({syncPlaysHere, positionSectorScan, settleSectorScan});
@@ -8843,6 +8898,9 @@ function createGalacticReach(options = {}) {
     $('#message-continue').addEventListener('click',()=>$('#message-dialog').close());
     $('#message-dialog').addEventListener('close',acknowledgeCombatReport);
     $('#report-button').addEventListener('click',showReplayReport);
+    $('#game-end-board').addEventListener('click',()=>$('#game-end-dialog').close());
+    $('#game-end-export').addEventListener('click',()=>downloadGameReport());
+    $('#game-end-new').addEventListener('click',()=>{$('#game-end-dialog').close();$('#new-game-button').click();});
     $('#deck-button').addEventListener('click',()=>{if(!replayMode){renderDeck();$('#deck-dialog').showModal();}});
     $('#close-deck').addEventListener('click',()=>$('#deck-dialog').close());
     $('#discard-button').addEventListener('click',()=>$('#discard-dialog').showModal());
