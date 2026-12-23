@@ -44,8 +44,6 @@ crate::numbers! {
     settler_limit = 8;
     /// Most Explorers one faction may have on the map.
     explorer_limit = 5;
-    /// Most Fleets one faction may have on the map.
-    fleet_limit = 10;
     /// Most of one faction's Fleets that may share a hex. Settlers and Explorers
     /// use none of these places.
     fleets_per_hex = 5;
@@ -74,8 +72,10 @@ crate::numbers! {
     starting_life = 2;
     /// Data each faction begins with. A faction begins with no Matter or Energy.
     starting_data = 2;
-    /// Copies of each market card's design in its row's deck.
+    /// Copies of each Expensive or Moderate design in its row's deck.
     market_copies = 2;
+    /// Copies of each Cheap design in its row's deck.
+    utility_copies = 4;
     /// Relics dealt face up to the relic row at setup.
     face_up_relics = 3;
     /// How much of its resource each world hex a faction owns produces for it each
@@ -145,10 +145,7 @@ crate::numbers! {
     /// A card's total price from which it is in the Expensive row.
     expensive_price = 8;
     /// A card's total price from which, below Expensive, it is in the Moderate row.
-    moderate_price = 6;
-    /// Of any one resource, the amount in a price that puts a card below Expensive
-    /// in the Moderate row, whatever its total.
-    moderate_single = 5;
+    moderate_price = 4;
     /// Capacity Modules in the supply the table shares.
     module_supply = 20;
     /// Of each resource, the price of a Capacity Module.
@@ -157,6 +154,10 @@ crate::numbers! {
     module_points = 4;
     /// The most any resource's limit may reach.
     max_limit = 16;
+    /// Energy, the price of another level I Move.
+    move_price = 2;
+    /// Matter, the price of another level I Construct.
+    construct_price = 2;
     /// Of any one resource, the price of upgrading a level I starter to level II.
     upgrade_price = 2;
     /// Of any one resource, the price of upgrading a level II starter to level III.
@@ -193,8 +194,6 @@ crate::numbers! {
     gravity_reach = 3;
     /// Resources Keepers' Archive takes off a market card's price, in all.
     keepers_discount = 2;
-    /// Most ships Phoenix Crucible rebuilds.
-    phoenix_ships = 3;
 }
 
 crate::steps! {
@@ -239,7 +238,8 @@ crate::steps! {
     /// Energy. Each faction draws {opening_hand}.
     ///
     /// Each market row's deck holds {market_copies} copies of each design of that
-    /// row, normal and military mixed, shuffled; each row then deals from its deck.
+    /// row, or {utility_copies} in the Cheap row, normal and military mixed,
+    /// shuffled; each row then deals from its deck.
     /// The relic deck holds one card of each relic, shuffled, and {face_up_relics}
     /// lie face up in the relic row. The Capacity Module supply holds
     /// {module_supply}. The first seat is the first player, and the first round
@@ -654,10 +654,9 @@ crate::steps! {
     /// The market. It has three rows, Expensive, Moderate and Cheap, each with its
     /// own deck, and each deals from its deck until it shows {market_slots} face-up
     /// cards. A card's row is set by its total printed price: {expensive_price} or
-    /// more is Expensive; {moderate_price} or more, or at least {moderate_single} of
-    /// one resource, is Moderate. Every other card is Cheap: below {moderate_price},
-    /// with less than {moderate_single} of each resource. A discount changes what you
-    /// pay, never a card's row.
+    /// more is Expensive; {moderate_price} or more is Moderate. Every other card is
+    /// Cheap: below {moderate_price}. A discount changes what you pay, never a card's
+    /// row.
     Market {
         section: "market-tiers",
         chapter: Chapter::Market,
@@ -681,7 +680,8 @@ crate::commands! {
     /// another action. You leave Operations for the rest of the round, give up any
     /// bonus turns you have left, and take your Buy turn at once. When the last
     /// faction passes, every open trade offer expires before its Buy turn. Each remaining
-    /// level I starter converts before Buy, with excess resources lost at the limit.
+    /// level I starter converts before Buy while its resource has room under the limit;
+    /// one that would overflow stays in your hand.
     Pass {
         section: "round",
         condition: |g, seat| g.taking_turn(seat) && g.pending_build.is_none(),
@@ -692,8 +692,12 @@ crate::commands! {
                     .iter()
                     .filter_map(|held| Some((held.id.clone(), held.card.converts_to()?)))
                     .collect();
+                let gain = g.n().conversion_yield;
                 for (card, resource) in starters {
-                    g.convert_card(seat, &card, resource);
+                    let player = &g.players[seat];
+                    if player.resources.get(resource) + gain <= player.limits.get(resource) {
+                        g.convert_card(seat, &card, resource);
+                    }
                 }
             }
             g.players[seat].passed = true;
@@ -933,17 +937,15 @@ crate::orders! {
     }
 
     /// Commission a Fleet. Play {card} and pay {cost} at a Shipyard you own. The
-    /// Fleet joins your units on that hex and brings no card. You may have at most
-    /// {fleet_limit} Fleets on the map, and at most {fleets_per_hex} on one hex. If
-    /// enemy ships are on the hex, the new Fleet attacks at once.
+    /// Fleet joins your units on that hex and brings no card. You may have any number
+    /// of Fleets on the map, and at most {fleets_per_hex} on one hex. If enemy ships
+    /// are on the hex, the new Fleet attacks at once.
     CommissionFleet {
         section: "building",
         card: Card::Construct,
         cost: Cost::FREE.matter(2).energy(2),
         condition: |g, seat, &Play { hex, .. }| {
-            g.owns_shipyard(hex, seat)
-                && g.count(seat, Unit::Fleet) < g.n().fleet_limit
-                && g.units(hex, seat).fleet < g.n().fleets_per_hex
+            g.owns_shipyard(hex, seat) && g.units(hex, seat).fleet < g.n().fleets_per_hex
         },
         effect: |g, seat, &Play { hex, ref card, .. }| {
             g.commission(hex, seat, Unit::Fleet);
@@ -1146,9 +1148,8 @@ crate::decisions! {
     /// Crown of the Usurper. In the opening window, attacking or defending, play it to
     /// take one of the enemy's Fleets still fighting: it fights for you, and stays
     /// yours if it survives. You need fewer than {fleets_per_hex} of your Fleets on
-    /// the battle hex and fewer than {fleet_limit} on the map. Taking it earns no
-    /// Prestige. Destroying every enemy unit that remains still earns a decisive
-    /// victory if one of them is a Fleet.
+    /// the battle hex. Taking it earns no Prestige. Destroying every enemy unit that
+    /// remains still earns a decisive victory if one of them is a Fleet.
     CrownOfTheUsurper {
         section: "alien-relics",
         options: |g, seat| match g.deciding(seat, Stage::Opening) {
@@ -1263,9 +1264,9 @@ crate::decisions! {
         },
     }
 
-    /// Phoenix Crucible. After the battle, play it to rebuild up to {phoenix_ships}
-    /// ships your side lost in that battle, for free, at one of your Shipyards free
-    /// of enemy ships, anywhere on the map. Your unit limits apply, and at most
+    /// Phoenix Crucible. After the battle, play it to rebuild any or all of the ships
+    /// your side lost in that battle, for free, at one of your Shipyards free of
+    /// enemy ships, anywhere on the map. Your unit limits apply, and at most
     /// {fleets_per_hex} of your Fleets may then stand there. Restoring ships is not
     /// commissioning: they bring no cards, and change neither the battle's outcome
     /// nor its score. The ships your side lost are those destroyed fighting on it: a
@@ -1438,6 +1439,36 @@ crate::decisions! {
         },
     }
 
+    /// Buy a starter. On your Buy turn, buy a level I Move for {move_price} Energy or
+    /// a level I Construct for {construct_price} Matter, as many as you can pay for;
+    /// each enters your discard. They are always for sale: they use no market slot
+    /// and never run out. A bought starter converts and upgrades as the ones you
+    /// began with do.
+    BuyStarter {
+        section: "buy",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.buying(seat) {
+                return vec![];
+            }
+            let held = g.players[seat].resources;
+            g.starter_prices()
+                .into_iter()
+                .filter(|(_, price)| held.covers(price))
+                .map(|(card, _)| Choice::BuyStarter(card))
+                .collect()
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::BuyStarter(card) = choice {
+                let prices = g.starter_prices();
+                let price = prices.iter().find(|(sold, _)| *sold == card);
+                let (_, price) = price.expect("a starter for sale");
+                g.spend(seat, price);
+                g.gain(seat, card);
+            }
+        },
+    }
+
     /// Play a Capacity Module. On an Operations turn, as your action, split
     /// {module_points} capacity points among your limits, taking none above
     /// {max_limit}. If fewer points fit across all four limits, assign only those.
@@ -1473,9 +1504,9 @@ crate::decisions! {
 
     /// Upgrade a starter. On your Buy turn, pay {upgrade_price} of any one resource
     /// to raise a level I starter to level II, or {top_upgrade_price} to raise a
-    /// level II starter to level III. Your starters are your original Move and
-    /// Construct cards, in your hand, discard or in play. An upgrade is not a
-    /// purchase and draws no card, and an upgraded starter never converts.
+    /// level II starter to level III. Your starters are your Move and Construct
+    /// cards, those you bought included, in your hand, discard or in play. An upgrade
+    /// is not a purchase and draws no card, and an upgraded starter never converts.
     Upgrade {
         section: "buy",
         chapter: Chapter::Market,
@@ -1548,10 +1579,10 @@ crate::decisions! {
     }
 
     /// Play an exchange card. Play one from your hand as your Operations action, or
-    /// free on your own Buy turn, and choose a resource. Until your Buy turn ends,
-    /// the bank takes {exchange_rate} of it for one of a different resource, also
-    /// between your Operations actions and off turn. The card stays in play until
-    /// cleanup. A second copy can improve a different resource.
+    /// free on your own Buy turn, and choose a resource you have not chosen this turn.
+    /// Until your Buy turn ends, the bank takes {exchange_rate} of it for one of a
+    /// different resource, also between your Operations actions and off turn. The card
+    /// stays in play until cleanup. A second copy needs a different resource.
     PlayExchange {
         section: "exchange-orders",
         chapter: Chapter::Market,
@@ -1560,16 +1591,19 @@ crate::decisions! {
             if !operations && !g.buying(seat) {
                 return vec![];
             }
+            let player = &g.players[seat];
             let mut deals = vec![];
-            for held in &g.players[seat].hand {
+            for held in &player.hand {
                 let Some(design) = Game::design_of(held) else {
                     continue;
                 };
                 if g.rules.design(design).exchange() {
-                    deals.extend(Resource::ALL.map(|resource| Choice::Exchange {
-                        card: held.id.clone(),
-                        resource,
-                    }));
+                    for resource in Resource::ALL {
+                        if !player.exchange.contains(&resource) {
+                            let card = held.id.clone();
+                            deals.push(Choice::Exchange { card, resource });
+                        }
+                    }
                 }
             }
             deals
@@ -1577,10 +1611,7 @@ crate::decisions! {
         effect: |g, seat, choice| {
             if let &Choice::Exchange { ref card, resource } = choice {
                 g.into_play(seat, card);
-                let improved = &mut g.players[seat].exchange;
-                if !improved.contains(&resource) {
-                    improved.push(resource);
-                }
+                g.players[seat].exchange.push(resource);
                 if g.round.phase == Phase::Operations {
                     g.complete(Then::CountAction);
                 }
@@ -2235,7 +2266,7 @@ crate::designs! {
     IonThrusters {
         name: "Ion Thrusters",
         section: "cards",
-        cost: Cost::FREE.energy(5),
+        cost: Cost::FREE.energy(4),
         gives: Gives::Move { range: 2, avoids_hostile: false },
     }
 
@@ -2244,7 +2275,7 @@ crate::designs! {
     SlipstreamCharts {
         name: "Slipstream Charts",
         section: "cards",
-        cost: Cost::FREE.data(5),
+        cost: Cost::FREE.data(4),
         gives: Gives::Move { range: 3, avoids_hostile: true },
     }
 
@@ -2252,7 +2283,7 @@ crate::designs! {
     FoldSpaceGate {
         name: "Fold-Space Gate",
         section: "cards",
-        cost: Cost::FREE.energy(6).data(1),
+        cost: Cost::FREE.energy(5).data(1),
         gives: Gives::Move { range: 5, avoids_hostile: false },
     }
 
@@ -2280,7 +2311,7 @@ crate::designs! {
     StrategyCore {
         name: "Strategy Core",
         section: "cards",
-        cost: Cost::FREE.energy(1).data(5),
+        cost: Cost::FREE.energy(1).data(4),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 3, trash: false },
     }
 
@@ -2297,7 +2328,7 @@ crate::designs! {
     CargoExpansion {
         name: "Cargo Expansion",
         section: "cards",
-        cost: Cost::FREE.matter(1).life(5),
+        cost: Cost::FREE.matter(1).life(4),
         gives: Gives::Effect { limits: 2, prestige: 0, draw: 0, trash: true },
     }
 
@@ -2381,8 +2412,8 @@ crate::designs! {
     }
 
     /// Exchange Protocol, an exchange card. Play it in Operations or on your own Buy turn,
-    /// and choose a resource: until your Buy ends, the bank takes {exchange_rate} of
-    /// it for one of another.
+    /// and choose a resource you have not chosen this turn: until your Buy ends, the
+    /// bank takes {exchange_rate} of it for one of another.
     ExchangeProtocol {
         name: "Exchange Protocol",
         section: "cards",
@@ -2391,8 +2422,8 @@ crate::designs! {
     }
 
     /// Barter Network, an exchange card. Play it in Operations or on your own Buy turn,
-    /// and choose a resource: until your Buy ends, the bank takes {exchange_rate} of
-    /// it for one of another.
+    /// and choose a resource you have not chosen this turn: until your Buy ends, the
+    /// bank takes {exchange_rate} of it for one of another.
     BarterNetwork {
         name: "Barter Network",
         section: "cards",
@@ -2401,8 +2432,8 @@ crate::designs! {
     }
 
     /// Clearing House, an exchange card. Play it in Operations or on your own Buy turn,
-    /// and choose a resource: until your Buy ends, the bank takes {exchange_rate} of
-    /// it for one of another.
+    /// and choose a resource you have not chosen this turn: until your Buy ends, the
+    /// bank takes {exchange_rate} of it for one of another.
     ClearingHouse {
         name: "Clearing House",
         section: "cards",
@@ -2414,7 +2445,7 @@ crate::designs! {
     RailBattery {
         name: "Rail Battery",
         section: "cards",
-        cost: Cost::FREE.matter(5),
+        cost: Cost::FREE.matter(4),
         tactic: TacticKind::RailBattery,
     }
 
@@ -2422,7 +2453,7 @@ crate::designs! {
     DeflectorGrid {
         name: "Deflector Grid",
         section: "cards",
-        cost: Cost::FREE.energy(5),
+        cost: Cost::FREE.energy(4),
         tactic: TacticKind::DeflectorGrid,
     }
 
@@ -2430,7 +2461,7 @@ crate::designs! {
     FlakScreen {
         name: "Flak Screen",
         section: "cards",
-        cost: Cost::FREE.matter(1).life(5),
+        cost: Cost::FREE.matter(1).life(4),
         tactic: TacticKind::FlakScreen,
     }
 
@@ -2438,7 +2469,7 @@ crate::designs! {
     TorpedoSpread {
         name: "Torpedo Spread",
         section: "cards",
-        cost: Cost::FREE.energy(5).data(1),
+        cost: Cost::FREE.energy(4).data(1),
         tactic: TacticKind::TorpedoSpread,
     }
 
@@ -2446,7 +2477,7 @@ crate::designs! {
     HardlightBulwark {
         name: "Hardlight Bulwark",
         section: "cards",
-        cost: Cost::FREE.matter(5).energy(1),
+        cost: Cost::FREE.matter(4).energy(1),
         tactic: TacticKind::HardlightBulwark,
     }
 

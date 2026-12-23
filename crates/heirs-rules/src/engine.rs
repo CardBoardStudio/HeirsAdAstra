@@ -138,12 +138,13 @@ impl Unit {
             Unit::Fleet => units.fleet,
         }
     }
-    /// Most of it one faction may have on the map (`canPlaceShip`).
-    pub fn limit(self, n: &Numbers) -> u32 {
+    /// Most of it one faction may have on the map (`canPlaceShip`), or None where
+    /// there is no such limit.
+    pub fn limit(self, n: &Numbers) -> Option<u32> {
         match self {
-            Unit::Settler => n.settler_limit,
-            Unit::Explorer => n.explorer_limit,
-            Unit::Fleet => n.fleet_limit,
+            Unit::Settler => Some(n.settler_limit),
+            Unit::Explorer => Some(n.explorer_limit),
+            Unit::Fleet => None,
         }
     }
     /// How far it moves (`SHIP_STATS[type].move`).
@@ -425,6 +426,8 @@ pub enum Choice {
     Buy { card: String },
     /// Buy a Capacity Module from the supply (`buy` from capacity).
     BuyModule,
+    /// Buy another level I starter, a Move or a Construct (`buy` from starter).
+    BuyStarter(Card),
     /// Upgrade a starter, paying in one resource (`upgrade`).
     Upgrade { card: String, pay: Resource },
     /// Trash a card, paying in one resource (`decommission`).
@@ -2037,6 +2040,16 @@ impl Game {
         }
     }
 
+    /// The level I starters always for sale, each with its price
+    /// (`STARTER_PRICES`).
+    pub fn starter_prices(&self) -> [(Card, Cost); 2] {
+        let n = self.n();
+        [
+            (Card::Move, Cost::FREE.energy(n.move_price)),
+            (Card::Construct, Cost::FREE.matter(n.construct_price)),
+        ]
+    }
+
     /// A starter in the seat's hand, discard or in play, by id.
     pub fn starter_mut(&mut self, seat: Seat, id: &str) -> Option<&mut HeldCard> {
         let player = &mut self.players[seat];
@@ -2594,8 +2607,7 @@ impl Game {
             .pieces
             .iter()
             .any(|p| p.kind == PieceKind::Fleet && p.alive());
-        let room = self.count(seat, Unit::Fleet) < n.fleet_limit
-            && self.units(hex, seat).fleet < n.fleets_per_hex;
+        let room = self.units(hex, seat).fleet < n.fleets_per_hex;
         if enemy_fleet && room {
             for card in self.relics_held(seat, Relic::CrownOfTheUsurper) {
                 choices.push(Choice::Crown { card });
@@ -2662,9 +2674,9 @@ impl Game {
     }
 
     /// The relics a side may play after the battle, while that window is open:
-    /// Phoenix Crucible, rebuilding at one of its Shipyards free of enemies up to
-    /// `phoenix_ships` of the ships it lost in the battle, within its unit limits and
-    /// the Fleets the Shipyard's hex has room for.
+    /// Phoenix Crucible, rebuilding at one of its Shipyards free of enemies any of
+    /// the ships it lost in the battle, within its unit limits and the Fleets the
+    /// Shipyard's hex has room for.
     pub fn aftermath_relics(&self, role: Role) -> Vec<Choice> {
         let battle = self.battle();
         let side = battle.side(role);
@@ -2678,8 +2690,9 @@ impl Game {
                 .iter()
                 .filter(|p| p.kind == PieceKind::of(unit) && !p.alive())
                 .count() as u32;
-            let room = unit.limit(n).saturating_sub(self.count(seat, unit));
-            n.phoenix_ships.min(lost).min(room)
+            unit.limit(n).map_or(lost, |limit| {
+                lost.min(limit.saturating_sub(self.count(seat, unit)))
+            })
         };
         let [settlers, explorers, fleets] = Unit::ALL.map(most);
         let yards: Vec<Hex> = self
@@ -2704,7 +2717,7 @@ impl Game {
                                 fleet,
                             };
                             let room = self.units(to, seat).fleet + fleet <= n.fleets_per_hex;
-                            if (1..=n.phoenix_ships).contains(&units.total()) && room {
+                            if units.total() > 0 && room {
                                 choices.push(Choice::Phoenix {
                                     card: card.clone(),
                                     to,
@@ -3019,8 +3032,8 @@ impl Game {
     }
 
     /// `humanBuyHasChoice`: whether the seat's Buy turn offers a choice besides
-    /// finishing it: a card or a Capacity Module to buy, a starter to upgrade, a
-    /// card to trash, a conversion or an exchange card to play; or a payment for a
+    /// finishing it: a card, a Capacity Module or a starter to buy, a starter to
+    /// upgrade, a card to trash, a conversion or an exchange card to play; or a payment for a
     /// purchase, an upgrade or a trash that bank exchanges could fund.
     pub fn buy_has_choice(&self, seat: Seat) -> bool {
         let offered = self.legal_choices(seat).iter().any(|choice| {
@@ -3028,6 +3041,7 @@ impl Game {
                 choice,
                 Choice::Buy { .. }
                     | Choice::BuyModule
+                    | Choice::BuyStarter(_)
                     | Choice::Upgrade { .. }
                     | Choice::Trash { .. }
                     | Choice::Convert { .. }
@@ -3054,6 +3068,7 @@ impl Game {
         if self.market.modules > 0 && self.room(seat).total() > 0 {
             goals.push(Cost::each(n.module_price));
         }
+        goals.extend(self.starter_prices().map(|(_, price)| price));
         for held in player
             .hand
             .iter()

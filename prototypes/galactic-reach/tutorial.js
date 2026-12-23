@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(globalThis.location?.search || '');
-  const RULES = 'galactic-reach/43.48';
+  const RULES = 'galactic-reach/44.49';
   const CHECKPOINT = 'galactic-reach-tutorial-checkpoint-';
   const PROGRESS = 'galactic-reach-tutorial-progress-v1';
   if (params.get('tutorial') !== '1') {
@@ -467,9 +467,9 @@
       { id: 'buy-overview-market', title: 'The market rows', rule: 'market-tiers', buy: true, info: true,
         text: () => 'The market has Breakthroughs, Enhancements, and Utilities rows. Each row has its own deck. Utilities either draw two cards or give you a 2:1 bank trade. A bought slot refills from its own row. Ordinary purchases go to discard. Military cards go into your military deck.',
         show: () => ({ spotlight: [$('#market-row'), ...$$('.market-tier-labels > span')] }) },
-      { id: 'buy-overview-upgrades', title: 'Starter upgrades', rule: 'buy', buy: true, info: true,
-        text: () => 'The upgrades strengthen the Move and Construct cards you already own. Pay 2 of one resource to upgrade a level I starter to level II, or 3 of one resource to reach level III. Upgraded starters can no longer convert.',
-        show: () => ({ spotlight: $$('[data-upgrade-offer]') }) },
+      { id: 'buy-overview-upgrades', title: 'Starter cards and upgrades', rule: 'buy', buy: true, info: true,
+        text: () => 'You can buy another Move I for 2 Energy or Construct I for 2 Matter. The upgrades strengthen the Move and Construct cards you already own. Pay 2 of one resource to upgrade a level I starter to level II, or 3 of one resource to reach level III. Upgraded starters can no longer convert.',
+        show: () => ({ spotlight: $$('[data-starter-offer], [data-upgrade-offer]') }) },
       { id: 'buy-overview-capacity', title: 'Capacity Modules', rule: 'capacity-module', buy: true, info: true,
         text: () => 'Buy a Capacity Module for one of each resource. Once you draw and play it, you can split four storage points among your resource limits.',
         show: () => ({ spotlight: [$('[data-capacity-offer]')] }) },
@@ -615,9 +615,9 @@
       { id: 'choose-relic', title: 'Choose a relic card', rule: 'alien-relics',
         // Cancelled Excavate (or never chose a card): go back and play it again.
         fallback: state => me(state).relicsExcavated === 0 && state.actionMode !== 'excavate',
-        text: () => 'Pick a relic card for your discard pile and gain 2 Prestige. Finishing uses up your Archaeologist and trashes Probe / Excavate.',
-        show: () => ({ callouts: [{ el: $('[data-excavate-relic]:not([disabled])'), label: 'Pick one' }] }),
-        anchor: () => $('[data-excavate-relic]:not([disabled])') || $('#relic-row'), done: state => me(state).relicsExcavated > 0 },
+        text: () => 'Point at a relic to read it. Double-click one to put it in your discard pile and gain 2 Prestige. Finishing uses up your Archaeologist and trashes Probe / Excavate.',
+        show: () => ({ callouts: [{ el: $('[data-excavate-relic]:not([aria-disabled="true"])'), label: 'Double-click one' }] }),
+        anchor: () => $('[data-excavate-relic]:not([aria-disabled="true"])') || $('#relic-row'), done: state => me(state).relicsExcavated > 0 },
     ] },
     { id: 'buy', title: 'Your Buy turn', steps: [
       { id: 'pass-buy', buy: true, title: 'Start your Buy turn', rule: 'buy',

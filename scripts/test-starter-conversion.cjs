@@ -28,7 +28,7 @@ const forbidden=[
   if(!['move','construct'].includes(key))assert(!d.resource&&!d.wildcard,`${key} prints no conversion gain`);
  }
  for(const card of [...g.s.market,...Object.values(g.s.marketDecks).flat(),...g.s.relicRow,...g.s.relicDeck])assert(!removed.includes(card.key));
- assert.equal(g.s.market.length+Object.values(g.s.marketDecks).flat().length,58);assert.equal(g.s.relicRow.length+g.s.relicDeck.length,16);
+ assert.equal(g.s.market.length+Object.values(g.s.marketDecks).flat().length,74);assert.equal(g.s.relicRow.length+g.s.relicDeck.length,16);
  const book=fs.readFileSync(path.join(root,'prototypes/galactic-reach/rulebook.html'),'utf8');
  for(const key of [...removed,'hourglassOfTwoSuns'])assert(!book.includes(`data-card="${key}"`));
   for(const [key,d] of Object.entries({...g.e.MARKET_CARDS,...g.experimentRelics})){

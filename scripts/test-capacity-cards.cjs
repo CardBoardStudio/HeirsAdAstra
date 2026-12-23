@@ -26,24 +26,27 @@ assert.equal(Object.keys(catalog.ADVANCED_CARDS).length, 27); assert.equal(Objec
 assert.equal(new Set(codes).size, 36, 'Card ids are unique');
 assert.deepEqual(codes.filter(c => c[0] === 'N').sort(), Array.from({ length: 34 }, (_, i) => `N${String(i + 1).padStart(2, '0')}`).filter(c=>!['N06','N11','N12','N13','N14','N15','N24'].includes(c)));
 assert.deepEqual(codes.filter(c => c[0] === 'M').sort(), Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`).filter(c=>c!=='M04'));
+// Nine Enhancements cost at most 4 of a resource; Fold-Space Gate and every Breakthrough need a raised limit.
+const FITS_STARTING_LIMITS = ['ionThrusters','slipstreamCharts','strategyCore','cargoExpansion','railBattery','deflectorGrid','flakScreen','torpedoSpread','hardlightBulwark'];
 for (const [key, def] of Object.entries(cards)) {
-  assert(['logisticsBriefing','livingArchives','exchangeProtocol','barterNetwork','clearingHouse','signalRelay','surveyNetwork','tacticalBriefing','strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate'].includes(key)||Object.values(def.cost).some(n => n > catalog.STARTING_LIMIT), `${key} must need a raised limit`);
+  assert(['logisticsBriefing','livingArchives','exchangeProtocol','barterNetwork','clearingHouse','signalRelay','surveyNetwork','tacticalBriefing','strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate',...FITS_STARTING_LIMITS].includes(key)||Object.values(def.cost).some(n => n > catalog.STARTING_LIMIT), `${key} must need a raised limit`);
+  if (FITS_STARTING_LIMITS.includes(key)) assert(Object.values(def.cost).every(n => n <= catalog.STARTING_LIMIT), `${key} fits the starting limits`);
   assert.equal(!!def.military, def.code[0] === 'M');
 }
 const prices = Object.values(cards).map(c => Object.values(c.cost).reduce((n, x) => n + x, 0));
-// 32.37 (Cheaper Cards): about 30% cheaper, from exactly 5 of one resource (one upgrade) to 14.
+// From the three-resource draw cards to Dyson Lattice at 14.
 assert.equal(Math.min(...prices), 3, 'The cheapest draw cards still cost three resources');
 assert.equal(Math.max(...prices), 14, 'Top cards stay aspirational');
-assert.equal(prices.reduce((n, p) => n + p, 0), 225, 'Price v1 reduces the eight selected designs by eleven resources total');
-assert.equal(catalog.rulesVersion, 'galactic-reach/43.48');
+assert.equal(prices.reduce((n, p) => n + p, 0), 215, 'The ten Enhancements each cost one less than under price v1 (225)');
+assert.equal(catalog.rulesVersion, 'galactic-reach/44.49');
 
-// Setup: nine face-up cards (three per price tier) from 58 cards that mix both decks; target defaults to 30.
+// Setup: nine face-up cards (three per price tier) from 74 cards that mix both decks; target defaults to 30.
 {
   const g = game(), { s } = g, decks = Object.values(s.marketDecks).flat();
-  assert.equal(s.market.length, 9); assert.equal(s.market.length + decks.length, 58); assert.equal(s.victoryTarget, 30);
+  assert.equal(s.market.length, 9); assert.equal(s.market.length + decks.length, 74); assert.equal(s.victoryTarget, 30);
   delete s.victoryTarget; assert.equal(g.e.victoryTarget(),40,'Legacy targetless saves retain40');
   const supply = [...s.market, ...decks].map(c => c.key);
-  for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, 2, `${key} has two copies`);
+  for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, catalog.marketTier(key) === 'cheap' ? 4 : 2, `${key} has two copies, or four of a Utility`);
   assert.equal(game({ victoryTarget: 40 }).s.victoryTarget, 40, 'Explicit40-point games retain their chosen target'); assert.equal(game({ victoryTarget: 35 }).s.victoryTarget, 30, 'Unlisted targets fall back to 30');
   assert.equal(game({ newGameSettings: { victoryTarget: 60 } }).s.victoryTarget, 60, 'Table settings choose the target');
 }
@@ -61,8 +64,9 @@ assert.equal(catalog.rulesVersion, 'galactic-reach/43.48');
 // Starting limits can hold the specified entry cards; higher-cost cards still need capacity.
 {
   const g = game(), { s, p } = g; s.phase = 'buy'; s.activePlayer = 0; p.passed = true; p.resources = { matter: 4, energy: 4, biomass: 4, data: 4 };
-  assert(g.adapter().legalActions(0).filter(a=>a.type==='buy'&&a.source==='market').every(a=>['logisticsBriefing','livingArchives','exchangeProtocol','barterNetwork','clearingHouse','signalRelay','surveyNetwork','tacticalBriefing','strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate'].includes(a.key)));
-  s.market = [{ key: 'ionThrusters', id: 'ion' }];
+  assert(g.adapter().legalActions(0).filter(a=>a.type==='buy'&&a.source==='market').every(a=>['logisticsBriefing','livingArchives','exchangeProtocol','barterNetwork','clearingHouse','signalRelay','surveyNetwork','tacticalBriefing','strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate',...FITS_STARTING_LIMITS].includes(a.key)));
+  s.market = [{ key: 'ionThrusters', id: 'thrusters' }, { key: 'foldSpaceGate', id: 'ion' }];
+  assert.equal(g.adapter().legalActions(0).filter(a => a.type === 'buy' && a.source === 'market').map(a => a.key).join(), 'ionThrusters', 'Four Energy buys Ion Thrusters, not Fold-Space Gate');
   // Rules #storage-allocation: buy a Capacity Module, then play it on a later Operations turn.
   act(g, 0, 'buy', a => a.source === 'capacity' && a.key === 'capacityModule');
   const module = p.discard.find(c => c.key === 'capacityModule'); assert(module, 'The module enters discard');
@@ -73,7 +77,7 @@ assert.equal(catalog.rulesVersion, 'galactic-reach/43.48');
   assert.deepEqual(JSON.parse(JSON.stringify(p.storage.map(c => c.id))), [module.id], 'It goes to the Storage pile'); assert.equal(g.e.storageUpgradeCost(0).matter, 1, 'One stored module: the next still costs 1 of each');
   s.phase = 'buy'; s.activePlayer = 0; p.passed = true;
   assert.equal(p.resourceLimits.energy, 8); p.resources.energy = 5; p.resources.data = 1;
-  act(g, 0, 'buy', a => a.key === 'ionThrusters');assert(p.discard.some(c => c.id === 'ion'));assert.equal(p.resources.energy, 0);
+  act(g, 0, 'buy', a => a.key === 'foldSpaceGate');assert(p.discard.some(c => c.id === 'ion'));assert.equal(p.resources.energy, 0);
 }
 // Rules #storage-pile: stored modules never return through cleanup, reshuffle or draws.
 {

@@ -1,4 +1,4 @@
-// Rules #market-tiers: Expensive total 8+; Moderate total 6-7 or five of one resource;
+// Rules #market-tiers: Expensive total 8+; Moderate total 4-7;
 // Cheap contains only five draw-two and three exchange designs, each with three face-up slots. A bought slot refills in place from its own
 // deck; once that deck runs out the slot stays empty.
 const assert = require('node:assert/strict');
@@ -30,7 +30,7 @@ const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g
   const split = Object.fromEntries(tiers.map(t => [t, designs.filter(key => e.marketTier(key) === t).sort()]));
   for (const key of designs) {
     const total = price(e.MARKET_CARDS[key].cost);
-    assert.equal(e.marketTier(key), total >= 8 ? 'expensive' : total >= 6 || Object.values(e.MARKET_CARDS[key].cost).some(n => n >= 5) ? 'medium' : 'cheap', key);
+    assert.equal(e.marketTier(key), total >= 8 ? 'expensive' : total >= 4 ? 'medium' : 'cheap', key);
   }
   assert.deepEqual(split.cheap, ['barterNetwork', 'clearingHouse', 'exchangeProtocol', 'livingArchives', 'logisticsBriefing', 'signalRelay', 'surveyNetwork', 'tacticalBriefing']);
   assert.deepEqual(split.medium, ['cargoExpansion', 'deflectorGrid', 'flakScreen', 'foldSpaceGate', 'hardlightBulwark', 'ionThrusters', 'railBattery', 'slipstreamCharts', 'strategyCore', 'torpedoSpread']);
@@ -41,17 +41,17 @@ const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g
   assert.deepEqual(split.expensive, ['aegisLattice', 'ascendancyCodex', 'commandNexus', 'dysonLattice', 'genesisCharter', 'hyperspaceVaults', 'monumentOfAccord', 'novaBarrage', 'phaseLance', 'victoryDoctrine', 'worldEngine']);
 }
 
-// Setup: three decks of two copies per design, three face-up cards from each, in row order.
+// Setup: three decks of two copies per design (four in Utilities), three face-up cards from each, in row order.
 {
   const { s, e } = game();
   assert.equal(s.market.length, 9, 'Nine market cards: three rows of three');
   assert.deepEqual(plain(s.market.map(c => e.marketTier(c.key))), ['expensive', 'expensive', 'expensive', 'medium', 'medium', 'medium', 'cheap', 'cheap', 'cheap']);
   assert.deepEqual(Object.keys(s.marketDecks), tiers);
-  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 17, cheap: 13 });
+  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 17, cheap: 29 });
   for (const t of tiers) assert(s.marketDecks[t].every(c => e.marketTier(c.key) === t), `the ${t} deck holds only ${t} cards`);
   const supply = [...s.market, ...Object.values(s.marketDecks).flat()].map(c => c.key);
-  assert.equal(supply.length, 58);
-  for (const key of Object.keys(e.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, 2, `${key}: two copies`);
+  assert.equal(supply.length, 74);
+  for (const key of Object.keys(e.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, e.marketTier(key) === 'cheap' ? 4 : 2, `${key}: two copies, or four of a Utility`);
   assert(!('advancedDeck' in s) && !('marketDiscard' in s), 'The single mixed supply is gone');
 }
 

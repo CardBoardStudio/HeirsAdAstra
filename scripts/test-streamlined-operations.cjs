@@ -4,7 +4,7 @@ function game(old=false){const prefix=old?'crates/galactic-reach/rules/v28-':'pr
 function action(g,type,pred=()=>true,seat=g.a().activeSeat()){const a=g.a(),x=a.legalActions(seat).find(x=>x.type===type&&pred(x));assert(x,'Missing legal '+type);a.applyAction(seat,x);return x;}
 const full=p=>{p.resourceLimits={matter:100,energy:100,biomass:100,data:100};p.resources={matter:30,energy:30,biomass:30,data:30}};
 {
- const g=game();assert.equal(g.a().rulesVersion,'galactic-reach/43.48');g.p.resources={matter:3,energy:4,biomass:2,data:0};const r=g.e.addResources(g.p,{matter:3,energy:2,data:8});assert.deepEqual(plain(g.p.resources),{matter:4,energy:4,biomass:2,data:4});assert.deepEqual(plain(r.lost),{matter:2,energy:2,data:4});assert.equal(r.totalLost,8);assert.equal(g.e.overflowPlayer(),-1);assert(!g.a().legalActions(0).some(x=>x.type==='discard_overflow'));assert(g.s.log.some(l=>l.includes('automatically discarded')));
+ const g=game();assert.equal(g.a().rulesVersion,'galactic-reach/44.49');g.p.resources={matter:3,energy:4,biomass:2,data:0};const r=g.e.addResources(g.p,{matter:3,energy:2,data:8});assert.deepEqual(plain(g.p.resources),{matter:4,energy:4,biomass:2,data:4});assert.deepEqual(plain(r.lost),{matter:2,energy:2,data:4});assert.equal(r.totalLost,8);assert.equal(g.e.overflowPlayer(),-1);assert(!g.a().legalActions(0).some(x=>x.type==='discard_overflow'));assert(g.s.log.some(l=>l.includes('automatically discarded')));
  const before=JSON.stringify(g.s);assert(!g.e.discardOverflow(0,{matter:1}));assert.equal(JSON.stringify(g.s),before);
  g.p.resources={matter:4,energy:0,biomass:0,data:4};action(g,'bank_trade',a=>a.giveType==='matter'&&a.getType==='data');assert.equal(g.p.resources.data,4);assert.equal(g.p.resources.matter,0);
 }
@@ -26,7 +26,7 @@ for(const finish of [true,false]){
 }
 {
  const g=game();full(g.p);const yard=g.s.clusters[0].coords[1];Object.assign(g.s.planets[yard],{owner:0,upgrade:'starbase'});g.s.fleets={[yard]:{0:{fleet:4,settler:3,explorer:2}}};assert(g.e.buildShip(0,yard,'fleet'));assert.equal(g.s.fleets[yard][0].fleet,5);assert(!g.e.buildShip(0,yard,'fleet'),'Cannot commission a sixth Fleet on the hex');
- const from='0,0',to='1,0';g.s.fleets={[from]:{0:{fleet:4}},[to]:{0:{fleet:1,settler:8,explorer:5}},'4,0':{0:{fleet:5}}};g.p.hand=[{key:'move',id:'move'}];assert(g.e.reachableFrom(from,0,2,false,g.s.fleets[from][0]).includes(to));action(g,'move',a=>a.source===from&&a.destination===to&&a.moveGroup==='ships');assert.equal(g.s.fleets[to][0].fleet,5);assert(!g.e.canPlaceShip(0,'fleet'),'Faction-wide Fleet limit stays 10');
+ const from='0,0',to='1,0';g.s.fleets={[from]:{0:{fleet:4}},[to]:{0:{fleet:1,settler:8,explorer:5}},'4,0':{0:{fleet:5}}};g.p.hand=[{key:'move',id:'move'}];assert(g.e.reachableFrom(from,0,2,false,g.s.fleets[from][0]).includes(to));action(g,'move',a=>a.source===from&&a.destination===to&&a.moveGroup==='ships');assert.equal(g.s.fleets[to][0].fleet,5);assert(g.e.canPlaceShip(0,'fleet'),'Destroyers have no faction limit');assert(!g.e.canPlaceShip(0,'settler')&&!g.e.canPlaceShip(0,'explorer'),'Settlers stop at eight and Archaeologists at five');
 }
 {
  const g=game();full(g.p);g.s.fleets={};const enemy=g.s.clusters[1].center,adj=g.e.adjacentKeys(enemy)[0];g.s.fleets[adj]={0:{fleet:2,settler:1}};g.p.hand=[{key:'move',id:'advance'},{key:'colonize',id:'capture'}];const beforeOwner=g.s.planets[enemy].owner;

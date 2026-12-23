@@ -24,7 +24,7 @@ fn the_interface_data_is_what_rules_rs_generates() {
 fn a_changed_price_or_limit_reaches_the_interface_data() {
     let mut rules = Ruleset::standard();
     rules.order_mut(OrderKind::CommissionFleet).cost = Cost::FREE.matter(3).energy(2);
-    rules.numbers.fleet_limit = 12;
+    rules.numbers.settler_limit = 12;
     let data = interface_data(&rules);
     assert!(
         data.contains(
@@ -32,7 +32,7 @@ fn a_changed_price_or_limit_reaches_the_interface_data() {
         ),
         "{data}"
     );
-    assert!(data.contains("    fleet_limit: 12,\n"), "{data}");
+    assert!(data.contains("    settler_limit: 12,\n"), "{data}");
     // Life is the engine's `biomass`.
     assert!(
         data.contains(

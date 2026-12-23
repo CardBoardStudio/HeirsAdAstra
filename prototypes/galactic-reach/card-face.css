@@ -225,37 +225,22 @@ body:not(.background-stars) .relic-row > div:is(:hover, :focus-within) > .game-c
 @media (prefers-reduced-motion: reduce) {
   .game-card.face-card .cf-sheet { transition: none; }
 }
-/* Choosing a relic (Excavate): each relic's face over its Choose button, never under it. */
-.relic-row > div:has(> .game-card.face-card) { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
-.relic-row > div:has(> .button) > .game-card.face-card { flex: 1 1 0; height: auto !important; min-height: 0; }
-.relic-row > div > .game-card.face-card + .button {
-  flex: none; position: static !important; margin: 0 !important;
-  width: 100%; min-height: 32px !important; padding: 4px 6px !important;
-}
-@media (min-width: 600px) and (min-height: 600px) {
-  /* The visible 63:88 sheet can be narrower than its slot once the button takes up height. */
-  .relic-row > div:has(> .game-card.face-card + [data-excavate-relic]) {
-    container-type: size;
-    --relic-choice-height: 40px;
-    --relic-choice-gap: 4px;
-    gap: var(--relic-choice-gap);
-  }
-  .relic-row > div > .game-card.face-card + [data-excavate-relic] {
-    align-self: center;
-    box-sizing: border-box;
-    height: var(--relic-choice-height);
-    width: min(100%, calc((100cqh - var(--relic-choice-height) - var(--relic-choice-gap)) * 63 / 88));
-  }
-}
-
-@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
-  body:not(.background-stars) #relics-panel:has([data-excavate-relic]) {
-    height: auto !important;
-  }
-  body:not(.background-stars) #relic-row > div:has([data-excavate-relic]) {
-    height: clamp(210px, 29dvh, 350px) !important;
-  }
-}
+/* Choosing a relic (Excavate): the relic row is laid out as it is for browsing. A relic you can
+   take is its own control: it rises as a market card does, and a double-click takes it. */
+.relic-row > [data-excavate-relic], .relic-choice { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+:is(.relic-row > [data-excavate-relic], .relic-choice)[aria-disabled="true"] { cursor: not-allowed; }
+.relic-row > [data-excavate-relic][aria-disabled="true"] > .game-card { opacity: .75; }
+:is(.relic-row > [data-excavate-relic], .relic-choice):focus { outline: none; }
+:is(.relic-row > [data-excavate-relic], .relic-choice):focus-visible .cf-sheet { outline: 3px solid var(--cyan); outline-offset: 2px; }
+/* The relics two factions reached at once: whole cards in a row, each its own control. */
+#parallel-turn-dialog.relic-picker { box-sizing: border-box; width: min(860px, calc(100vw - 28px)); overflow: visible; text-align: center; }
+.relic-picker #parallel-turn-help { margin: 4px 0 16px; }
+.relic-picker #parallel-turn-title:focus { outline: none; }
+.relic-picker #parallel-turn-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 2vw, 16px); }
+.relic-choice .game-card.face-card { width: 100%; height: auto; min-height: 0; margin: 0; padding: 0; transform: none; }
+.relic-choice .game-card.face-card > .card-face { height: auto; aspect-ratio: 63 / 88; }
+.relic-choice { min-width: 0; transition: scale .12s ease; }
+.relic-choice:is(:hover, :focus-visible) { position: relative; z-index: 2; scale: 1.12; }
 
 /* ==== The Upgrades column (rules #buy), in the market like its other cards: the upgrades and the
    Capacity Module are faces. An upgrade's price is N of any one resource: one disc of all four
@@ -311,13 +296,13 @@ body:not(.background-stars) .relic-row > div:is(:hover, :focus-within) > .game-c
   #upgrade-market > .face-offer .pay-chip { width: 30px; height: 30px; }
   #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 74px), calc(100cqh * 63 / 88)); }
 }
-@container offer (min-height: 150px) {
+@container offer (min-height: 118px) {
   #upgrade-market > .face-offer > .offer-side { display: contents; }
   #upgrade-market > .face-card.face-offer > .card-face { height: calc(100cqh - 20px); width: min(calc(100cqw - 36px), calc((100cqh - 20px) * 63 / 88)); }
   #upgrade-market > .face-offer .pay-options:is(#_, .pay-options) { grid-template-columns: auto; }
   #upgrade-market > .face-offer .offer-note { flex: 1 0 100%; }
 }
-@container offer (min-height: 150px) {
+@container offer (min-height: 118px) {
   @media (pointer: coarse) {
     #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 44px), calc((100cqh - 20px) * 63 / 88)); }
   }
@@ -397,45 +382,40 @@ body:not(.background-stars) #relic-card-options .game-card.face-card {
   }
 }
 
+/* Move I and Construct I (rules #buy): two short tiles above the upgrades, each a small face with
+   its name and price. Pointing at one raises the whole card, as for the upgrades below them. */
+#upgrade-market > .starter-offer .offer-side:is(#_, .offer-side) { display: flex !important; flex-flow: row wrap; align-items: center; justify-content: flex-start; gap: 2px 6px; }
+/* The raised card never catches the pointer, so the tile beside it stays in reach. */
+#upgrade-market > .starter-offer .cf-sheet { pointer-events: none; }
+#upgrade-market > .starter-offer .starter-name { color: #fbf4e2; font: 600 clamp(10px, 12.5cqw, 13px) / 1.1 Georgia, "Times New Roman", serif; text-shadow: 0 1px 2px #0009; white-space: nowrap; }
+#upgrade-market > .starter-offer .starter-price { display: inline-flex; align-items: center; gap: 3px; color: #fbf4e2; font-size: 14px; }
+#upgrade-market > .face-card.face-offer.starter-offer > .card-face { height: 100%; width: min(calc(100cqw - 64px), calc(100cqh * 63 / 88)); }
+@media (min-width: 600px) and (min-height: 600px) {
+  body:not(.background-stars) .upgrade-group #upgrade-market > .starter-offer { order: 0; }
+}
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  :root.market-drawer.market-relics body:not(.background-stars) #relics-panel:has([data-excavate-relic]) {
-    --reward-slot-h: clamp(240px, 37dvh, 365px);
-    --reward-slot-w: calc((var(--reward-slot-h) - 52px) * 63 / 88);
-    width: calc(3 * var(--reward-slot-w) + 2 * var(--card-gap) + 2 * var(--sheet-pad));
-  }
-  :root.market-drawer.market-relics body:not(.background-stars) #relic-row > div:has(> [data-excavate-relic]) {
-    height: var(--reward-slot-h) !important;
-  }
+  /* The four rows are exactly as tall as the market's three rows of cards beside them. */
+  :root.market-drawer.market-full body:not(.background-stars) .upgrade-group #upgrade-market {
+    --starter-h: 46px; height: calc(3 * var(--card-h) + 2 * var(--card-gap));
+    grid-template-rows: var(--starter-h) repeat(3, minmax(0, 1fr)) !important; }
+  :root.market-drawer.market-full body:not(.background-stars) .upgrade-group #upgrade-market > .game-card { height: 100% !important; }
+}
+@media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
+  /* Upright, they share a fourth column beside the upgrades' two rows. */
+  body:not(.background-stars) .upgrade-group #upgrade-market { grid-template-columns: 16px repeat(3, minmax(0, 1fr)) minmax(0, .72fr) !important; }
+  body:not(.background-stars) .upgrade-group #upgrade-market > [data-starter-offer="move"] { grid-column: 5; grid-row: 1; }
+  body:not(.background-stars) .upgrade-group #upgrade-market > [data-starter-offer="construct"] { grid-column: 5; grid-row: 2; }
 }
 
-/* Excavation rewards and their buttons use the same fixed slot dimensions. */
+@media (min-width: 600px) and (max-width: 1100px) and (min-height: 600px) and (orientation: landscape) {
+  #upgrade-market > .starter-offer .starter-name { font-size: 10px; }
+}
+
+/* A raised hand card lies over an open market or relics card and its buttons, and a raised market,
+   relic or upgrade card over those buttons too: what you point at is always whole. */
 @media (min-width: 600px) and (min-height: 600px) {
-  body:not(.background-stars) #relics-panel #relic-row > div:has(> [data-excavate-relic]) {
-    display: grid;
-    --relic-choice-height: 48px;
-    grid-template-rows: minmax(0, 1fr) var(--relic-choice-height);
-    --reward-width: min(100cqw, calc((100cqh - var(--relic-choice-height) - var(--relic-choice-gap)) * 63 / 88));
-  }
-  body:not(.background-stars) #relics-panel #relic-row > div:has(> [data-excavate-relic]) > .face-card {
-    position: static;
-    width: 100%;
-    height: 100% !important;
-    margin: 0 !important;
-    transform: none !important;
-    container-type: normal;
-  }
-  body:not(.background-stars) #relics-panel #relic-row > div:has(> [data-excavate-relic]) .card-face {
-    position: static;
-    container-type: normal;
-  }
-  body:not(.background-stars) #relics-panel #relic-row > div:has(> [data-excavate-relic]) .cf-sheet {
-    --sheet-w: var(--reward-width);
-    inset: 0 auto auto 50%;
-    translate: -50% 0;
-  }
-  body:not(.background-stars) #relics-panel #relic-row [data-excavate-relic] {
-    width: var(--reward-width);
-    font-size: 1.05rem;
-    translate: none;
-  }
+  body:not(.background-stars) #hand-row:has(> .game-card:is(:hover, :focus-within)) { z-index: 45 !important; }
+  :root.market-drawer body:not(.background-stars) #market-panel:has(#market-row > .game-card:is(:hover, :focus-visible)),
+  :root.market-drawer body:not(.background-stars) #relics-panel:has(#relic-row > div:is(:hover, :focus-within)),
+  :root.market-drawer body:not(.background-stars) .upgrade-group:has(> #upgrade-market > :is(.face-offer, .pile-place):is(:hover, :focus-visible)) { z-index: 33 !important; }
 }

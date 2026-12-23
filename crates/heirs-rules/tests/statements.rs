@@ -387,42 +387,53 @@ fn units_are_commissioned_at_your_shipyard_up_to_the_faction_limits() {
         (
             OrderKind::CommissionSettler,
             Unit::Settler,
-            n.settler_limit,
+            Some(n.settler_limit),
             "Settlers",
             Some(Card::Colonize),
         ),
         (
             OrderKind::CommissionExplorer,
             Unit::Explorer,
-            n.explorer_limit,
+            Some(n.explorer_limit),
             "Explorers",
             Some(Card::ProbeExcavate),
         ),
         (
             OrderKind::CommissionFleet,
             Unit::Fleet,
-            n.fleet_limit,
+            None,
             "Fleets",
             None,
         ),
     ];
     for (kind, unit, limit, plural, brings) in cases {
         says(kind, &format!("pay {} at a Shipyard you own", cost(kind)));
-        says(kind, &format!("at most {limit} {plural} on the map"));
+        let allowed = match limit {
+            Some(limit) => format!("at most {limit} {plural} on the map"),
+            None => format!("any number of {plural} on the map"),
+        };
+        says(kind, &allowed);
+        assert_eq!(unit.limit(&n), limit);
+        // Without a limit, thirty on the map leave room for more.
+        let most = limit.unwrap_or(30);
 
         let (mut game, yard) = shipyard();
         assert!(!can(&game, kind, CENTER), "{kind:?}: only at a Shipyard");
-        spread(&mut game, unit, limit - 1);
+        spread(&mut game, unit, most - 1);
         play(&mut game, kind, yard);
         assert_eq!(paid(&game), cost(kind));
-        assert_eq!(game.count(0, unit), limit);
+        assert_eq!(game.count(0, unit), most);
         assert_eq!(
             game.players[0].discard.first().map(|h| h.card),
             brings,
             "{kind:?}"
         );
         hold(&mut game, 0, Card::Construct, "construct-2");
-        assert!(!can(&game, kind, yard), "{kind:?}: the limit is {limit}");
+        assert_eq!(
+            can(&game, kind, yard),
+            limit.is_none(),
+            "{kind:?}: {allowed}"
+        );
     }
 }
 
@@ -2179,8 +2190,8 @@ fn crown_of_the_usurper_needs_an_enemy_fleet_and_room_for_it() {
     decision_says(
         DecisionKind::CrownOfTheUsurper,
         &format!(
-            "You need fewer than {} of your Fleets on the battle hex and fewer than {} on the map. Taking it earns no Prestige.",
-            n.fleets_per_hex, n.fleet_limit
+            "You need fewer than {} of your Fleets on the battle hex. Taking it earns no Prestige.",
+            n.fleets_per_hex
         ),
     );
     let crowned = |game: &Game| {
@@ -2200,14 +2211,14 @@ fn crown_of_the_usurper_needs_an_enemy_fleet_and_room_for_it() {
     assert!(!crowned(&relic_battle(full, units(0, 0, 1), &crown)));
     let one_short = units(0, 0, n.fleets_per_hex - 1);
     assert!(crowned(&relic_battle(one_short, units(0, 0, 1), &crown)));
-    // No room on the map.
+    // Fleets elsewhere on the map never count.
     let mut game = moving_table();
-    place(&mut game, FAR, 0, units(0, 0, n.fleet_limit - 1));
+    place(&mut game, FAR, 0, units(0, 0, 30));
     place(&mut game, SPACE, 1, units(0, 0, 1));
     game.players[0]
         .hand
         .push(relic_card(Relic::CrownOfTheUsurper, "crown-1"));
-    assert!(!crowned(&attack(&mut game, units(0, 0, 1))));
+    assert!(crowned(&attack(&mut game, units(0, 0, 1))));
 
     // Taking the enemy's last unit ends the battle once both windows close, with no
     // volley and no Prestige.
@@ -2326,10 +2337,7 @@ fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
     let n = Ruleset::standard().numbers;
     decision_says(
         DecisionKind::PhoenixCrucible,
-        &format!(
-            "rebuild up to {} ships your side lost in that battle, for free, at one of your Shipyards free of enemy ships",
-            n.phoenix_ships
-        ),
+        "rebuild any or all of the ships your side lost in that battle, for free, at one of your Shipyards free of enemy ships",
     );
     decision_says(
         DecisionKind::PhoenixCrucible,
@@ -2366,25 +2374,31 @@ fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
             _ => None,
         })
         .collect();
-    let expected: BTreeSet<Units> = [(0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1)]
-        .into_iter()
-        .map(|(settler, fleet)| units(settler, 0, fleet))
-        .collect();
-    assert_eq!(
-        rebuilt, expected,
-        "up to three of two Fleets and two Settlers"
-    );
+    let expected: BTreeSet<Units> = [
+        (0, 1),
+        (0, 2),
+        (1, 0),
+        (1, 1),
+        (1, 2),
+        (2, 0),
+        (2, 1),
+        (2, 2),
+    ]
+    .into_iter()
+    .map(|(settler, fleet)| units(settler, 0, fleet))
+    .collect();
+    assert_eq!(rebuilt, expected, "any or all of what was lost");
     assert!(choices(&game, 1).contains(&Choice::CarryOn));
     game.choose(
         1,
         &Choice::Phoenix {
             card: "phoenix-1".into(),
             to: MOON,
-            units: units(1, 0, 2),
+            units: units(2, 0, 2),
         },
     )
     .unwrap();
-    assert_eq!(game.units(MOON, 1), units(1, 0, 2));
+    assert_eq!(game.units(MOON, 1), units(2, 0, 2));
     assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
     assert_eq!(game.round.active, 1, "the Move's turn ended after it");
     assert!(
@@ -2392,18 +2406,22 @@ fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
         "no cards come with them"
     );
 
-    // Unit limits apply: with nine Fleets elsewhere, one more fits.
+    // Unit limits apply: one short of the Settler limit elsewhere, one more fits.
+    // Fleets have none, so both come back.
     let mut table = moving_table();
-    place(&mut table, FAR, 1, units(0, 0, n.fleet_limit - 1));
+    place(&mut table, FAR, 1, units(n.settler_limit - 1, 0, 30));
     let game = fight(&mut table);
-    let most = choices(&game, 1)
-        .into_iter()
-        .filter_map(|c| match c {
-            Choice::Phoenix { units, .. } => Some(units.fleet),
-            _ => None,
-        })
-        .max();
-    assert_eq!(most, Some(1));
+    let most = |unit: Unit| {
+        choices(&game, 1)
+            .into_iter()
+            .filter_map(|c| match c {
+                Choice::Phoenix { units, .. } => Some(unit.get(&units)),
+                _ => None,
+            })
+            .max()
+    };
+    assert_eq!(most(Unit::Settler), Some(1));
+    assert_eq!(most(Unit::Fleet), Some(2));
     // A Shipyard with enemy ships on it takes none.
     let mut table = moving_table();
     place(&mut table, MOON, 0, units(0, 0, 1));
@@ -2765,8 +2783,8 @@ fn the_market_deals_three_rows_by_total_price() {
     step_says(
         StepKind::Market,
         &format!(
-            "{} or more is Expensive; {} or more, or at least {} of one resource, is Moderate",
-            n.expensive_price, n.moderate_price, n.moderate_single
+            "{} or more is Expensive; {} or more is Moderate",
+            n.expensive_price, n.moderate_price
         ),
     );
     step_says(
@@ -2777,7 +2795,7 @@ fn the_market_deals_three_rows_by_total_price() {
     // Total eight or more.
     assert_eq!(row(DesignKind::WorldEngine), Row::Expensive);
     assert_eq!(row(DesignKind::NovaBarrage), Row::Expensive);
-    // Six or seven in all, or five of one resource below eight.
+    // Four to seven in all.
     assert_eq!(row(DesignKind::FoldSpaceGate), Row::Moderate);
     assert_eq!(row(DesignKind::IonThrusters), Row::Moderate);
     assert_eq!(row(DesignKind::FlakScreen), Row::Moderate);
@@ -2811,25 +2829,17 @@ fn every_other_card_is_cheap() {
     let n = rules.numbers;
     step_says(
         StepKind::Market,
-        &format!(
-            "Every other card is Cheap: below {}, with less than {} of each resource",
-            n.moderate_price, n.moderate_single
-        ),
+        &format!("Every other card is Cheap: below {}", n.moderate_price),
     );
-    // Below the Moderate total with less than the Moderate amount of each resource,
-    // whatever the total: not only the price every Cheap design has.
+    // Only the total counts, whether it is one resource or several.
     let below = n.moderate_price - 1;
-    let spread = Cost::FREE.matter(2).energy(2).life(below - 4);
+    let spread = Cost::FREE.matter(1).energy(1).life(below - 2);
     assert_eq!(spread.total(), below);
     assert_eq!(rules.row(&spread), Row::Cheap);
-    assert_eq!(
-        rules.row(&Cost::FREE.data(n.moderate_single - 1)),
-        Row::Cheap
-    );
-    assert_eq!(
-        rules.row(&Cost::FREE.data(n.moderate_single)),
-        Row::Moderate
-    );
+    assert_eq!(rules.row(&spread.data(1)), Row::Moderate);
+    assert_eq!(rules.row(&Cost::FREE.data(below)), Row::Cheap);
+    let single = Cost::FREE.data(n.moderate_price);
+    assert_eq!(rules.row(&single), Row::Moderate);
     assert_eq!(rules.row(&Cost::FREE), Row::Cheap);
 
     // rulebook.html#market-tiers says so, and that each Cheap design costs the same.
@@ -2843,8 +2853,8 @@ fn every_other_card_is_cheap() {
         panic!("every Cheap design costs the same");
     };
     assert!(RULEBOOK.contains(&format!(
-        "<tr><th>Utilities</th><td>Below {}, with less than {} of each resource (each of its designs costs {price})</td>",
-        n.moderate_price, n.moderate_single
+        "<tr><th>Utilities</th><td>Below {} (each of its designs costs {price})</td>",
+        n.moderate_price
     )));
 }
 
@@ -3068,6 +3078,8 @@ fn starters_are_upgraded_on_the_buy_turn_for_any_one_resource() {
         deals(&game, 0, DecisionKind::Upgrade).is_empty(),
         "not in Operations"
     );
+    // Room under the limits, so both level I starters convert.
+    game.players[0].resources = Resources::FREE;
     give(&mut game, 0, CommandKind::Pass);
     game.players[0].resources = Resources::FREE
         .energy(n.upgrade_price)
@@ -3140,6 +3152,8 @@ fn trashing_takes_only_cards_held_when_the_buy_turn_began() {
         vec![design_card(TacticalBriefing, "briefing-1")],
     );
     game.run(StepKind::Market);
+    // Room under the limits, so both level I starters convert.
+    game.players[0].resources = Resources::FREE;
     give(&mut game, 0, CommandKind::Pass);
     game.players[0].resources = Resources::FREE.matter(10).data(10);
     game.players[0].limits = Resources::each(n.max_limit);
@@ -3284,7 +3298,7 @@ fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
     );
     deal_says(
         DecisionKind::PlayExchange,
-        "Play one from your hand as your Operations action, or free on your own Buy turn, and choose a resource",
+        "Play one from your hand as your Operations action, or free on your own Buy turn, and choose a resource you have not chosen this turn",
     );
     command_says(
         CommandKind::FinishBuy,
@@ -3329,6 +3343,8 @@ fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
         "clearing-1",
     );
     let actions = game.round.actions_taken;
+    // Life was chosen this turn, so only the three others are left.
+    assert_eq!(deals(&game, 0, DecisionKind::PlayExchange).len(), 3);
     deal(
         &mut game,
         0,
@@ -4544,7 +4560,7 @@ fn keepers_archive_buys_a_face_up_card_for_less() {
         face_up(&game, Row::Moderate),
         ["ionThrusters-1", "ionThrusters-2", "slipstreamCharts-1"]
     );
-    game.players[0].resources = Resources::FREE.energy(3);
+    game.players[0].resources = Resources::FREE.energy(2);
     game.players[0]
         .hand
         .push(relic_card(Relic::KeepersArchive, "keepersArchive-1"));
@@ -4596,7 +4612,7 @@ fn oracle_buys_from_a_deck_into_your_hand() {
         (Row::Cheap, &[]),
     ]);
     let rows = game.market.rows.clone();
-    game.players[0].resources = Resources::FREE.matter(5).energy(5);
+    game.players[0].resources = Resources::FREE.matter(4).energy(4);
     for id in ["oracleOfTheUnmade-1", "oracleOfTheUnmade-2"] {
         game.players[0]
             .hand
@@ -4627,7 +4643,7 @@ fn oracle_buys_from_a_deck_into_your_hand() {
         },
     );
     assert!(ids(&game.players[0].hand).contains(&"ionThrusters-3".to_string()));
-    assert_eq!(game.players[0].resources, Resources::FREE.matter(5));
+    assert_eq!(game.players[0].resources, Resources::FREE.matter(4));
     assert_eq!(game.market.rows, rows, "the face-up cards stay");
     deal(
         &mut game,
@@ -4955,10 +4971,7 @@ fn the_canonical_rulebook_prints_the_same_numbers() {
         number_after("Archaeologist</span></th><td>A Probe / Excavate card</td><td>"),
         n.explorer_limit
     );
-    assert_eq!(
-        number_after("Destroyer</span></th><td>No card</td><td>"),
-        n.fleet_limit
-    );
+    assert!(RULEBOOK.contains("Destroyer</span></th><td>No card</td><td>None</td>"));
     assert_eq!(
         number_after("holds the world and scores "),
         n.colony_prestige
@@ -5236,11 +5249,9 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         n.expensive_price
     ));
     says(format!(
-        "<tr><th>Enhancements</th><td>{} or {}, or at least {} of one resource below {}</td>",
+        "<tr><th>Enhancements</th><td>{} to {}</td>",
         n.moderate_price,
-        n.expensive_price - 1,
-        n.moderate_single,
-        n.expensive_price
+        n.expensive_price - 1
     ));
     for (row, name) in [
         (Row::Expensive, "Breakthroughs"),
@@ -5257,10 +5268,12 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
             .iter()
             .filter(|d| rules.row(&d.cost) == row)
             .collect();
-        assert!(
-            listed.contains(&format!("<td>{} (", designs.len())),
-            "{name}: {listed}"
-        );
+        let copies = match row {
+            Row::Cheap => n.utility_copies,
+            _ => n.market_copies,
+        } as usize;
+        let counted = format!("<td>{} ({})", designs.len(), designs.len() * copies);
+        assert!(listed.contains(&counted), "{name}: {listed}");
         for design in designs {
             assert!(
                 listed.contains(design.title),
@@ -5275,6 +5288,14 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
     says("A bought military card joins your <a href=\"#military-deck\">military deck</a> and becomes usable next round; every other card enters your discard.".into());
     says("A Wonder gives its Prestige the moment you buy it".into());
     // #buy: upgrades and trashing.
+    assert_eq!(
+        price_after("<tr><th>Buy another Move I</th>"),
+        Cost::FREE.energy(n.move_price)
+    );
+    assert_eq!(
+        price_after("<tr><th>Buy another Construct I</th>"),
+        Cost::FREE.matter(n.construct_price)
+    );
     assert_eq!(
         any_one_after("<tr><th>Upgrade a starter, I → II</th>"),
         n.upgrade_price
@@ -5585,9 +5606,8 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
     let word = |n: u32| WORDS[n as usize];
     // #alien-relics
     says(format!(
-        "Before escapes, either side may take one enemy Destroyer. It fights for you and stays yours if it survives. Requires room below {} Destroyers here and {} in your faction.",
-        word(n.fleets_per_hex),
-        word(n.fleet_limit)
+        "Before escapes, either side may take one enemy Destroyer. It fights for you and stays yours if it survives. Requires room below {} Destroyers here.",
+        word(n.fleets_per_hex)
     ));
     says("Before the first tactic commitments, take one enemy tactic for this battle. Only you may use that copy; ownership returns after battle.".into());
     says(format!(
@@ -5596,17 +5616,13 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
     ));
     says("Play during battle, before committing your tactic. Recover one of your tactics used in this battle so you may choose it again.".into());
     says("Play during battle before committing your tactic. Prevent all damage to your side for that volley; your side attacks normally.".into());
-    says(format!(
-        "After battle, rebuild up to {} ships you lost in that battle at one friendly, enemy-free Shipyard, for free. Component limits apply. Restored ships grant no bundled cards.",
-        word(n.phoenix_ships)
-    ));
+    says("After battle, rebuild any or all ships you lost in that battle at one friendly, enemy-free Shipyard, for free. Ship limits apply. Restored ships grant no bundled cards.".into());
     // #relic-timing
     says("A battle relic is optional: play it from your regular hand, and it stays in play until cleanup.".into());
     says("Before escapes, the attacker and then the defender may play opening relics or carry on. In this window Horizon Sail can reinforce only the defender.".into());
     says(format!(
-        "You need fewer than {} Destroyers on the battle hex and fewer than {} of your Destroyers on the map. For example, an attacking group of {} cannot take a sixth Destroyer. Losing a Destroyer later does not reopen the start-of-battle window.",
+        "You need fewer than {} Destroyers on the battle hex. For example, an attacking group of {} cannot take a sixth Destroyer. Losing a Destroyer later does not reopen the start-of-battle window.",
         word(n.fleets_per_hex),
-        word(n.fleet_limit),
         word(n.fleets_per_hex)
     ));
     says("War-Song and The Silent Hour are played before your own tactic in any volley. They do not replace the tactic.".into());
@@ -5653,8 +5669,8 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     step_says(
         StepKind::Setup,
         &format!(
-            "Each market row's deck holds {} copies of each design of that row",
-            n.market_copies
+            "Each market row's deck holds {} copies of each design of that row, or {} in the Cheap row",
+            n.market_copies, n.utility_copies
         ),
     );
     step_says(
@@ -5758,10 +5774,14 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     let face_up = game.market.face_up().len() as u32;
     assert_eq!(face_up, 3 * n.market_slots);
     let in_decks: usize = game.market.decks.values().map(Vec::len).sum();
-    assert_eq!(
-        face_up as usize + in_decks,
-        DesignKind::ALL.len() * n.market_copies as usize
-    );
+    let cheap = rules
+        .designs
+        .iter()
+        .filter(|d| rules.row(&d.cost) == Row::Cheap)
+        .count();
+    let others = DesignKind::ALL.len() - cheap;
+    let market_cards = others * n.market_copies as usize + cheap * n.utility_copies as usize;
+    assert_eq!(face_up as usize + in_decks, market_cards);
     assert_eq!(game.relics.row.len() as u32, n.face_up_relics);
     let mut relics: Vec<Card> = game
         .relics
@@ -5780,10 +5800,7 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     assert_eq!((game.round.first_player, game.round.active), (0, 0));
     assert_eq!(game.target, n.victory_target);
     // Every id is the card's key and the table's serial, as app.js names them.
-    assert_eq!(
-        game.next_card,
-        1 + 4 * 6 + 2 * DesignKind::ALL.len() as u64 + 16
-    );
+    assert_eq!(game.next_card, 1 + 4 * 6 + market_cards as u64 + 16);
     assert!(
         game.players[0]
             .hand
@@ -5922,13 +5939,61 @@ fn a_buy_turn_with_a_choice_waits() {
     // Enough for a Capacity Module.
     game.players[0].resources = Resources::each(n.module_price);
     assert_eq!(automatic(&game, 0), None);
-    // One short in Data, with spare Matter to trade at the bank.
-    game.players[0].resources = Resources::each(n.module_price)
-        .data(0)
-        .matter(n.module_price + n.bank_rate);
+    // One short in Data, with spare Life to trade at the bank.
+    let short = Resources::each(n.module_price).data(0);
+    game.players[0].resources = short.life(n.module_price + n.bank_rate);
     assert_eq!(automatic(&game, 0), None, "a bank exchange pays for it");
-    game.players[0].resources.matter = n.module_price + n.bank_rate - 1;
+    game.players[0].resources = short.life(n.bank_rate - 1);
     assert_eq!(automatic(&game, 0), Some(CommandKind::FinishBuy));
+    // Enough for another starter.
+    game.players[0].resources = Resources::FREE.energy(n.move_price);
+    assert_eq!(automatic(&game, 0), None);
+}
+
+#[test]
+fn another_level_one_starter_is_always_for_sale() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::BuyStarter,
+        &format!(
+            "buy a level I Move for {} Energy or a level I Construct for {} Matter, as many as you can pay for; each enters your discard",
+            n.move_price, n.construct_price
+        ),
+    );
+    deal_says(
+        DecisionKind::BuyStarter,
+        "A bought starter converts and upgrades as the ones you began with do.",
+    );
+    let mut game = buying_table([
+        (Row::Expensive, &[]),
+        (Row::Moderate, &[]),
+        (Row::Cheap, &[]),
+    ]);
+    game.players[0].resources = Resources::FREE
+        .energy(2 * n.move_price)
+        .matter(n.construct_price);
+    let (buy_move, buy_construct) = (
+        Choice::BuyStarter(Card::Move),
+        Choice::BuyStarter(Card::Construct),
+    );
+    assert_eq!(
+        deals(&game, 0, DecisionKind::BuyStarter),
+        [buy_move.clone(), buy_construct.clone()]
+    );
+    let before = game.players[0].discard.len();
+    deal(&mut game, 0, buy_move.clone());
+    deal(&mut game, 0, buy_move);
+    deal(&mut game, 0, buy_construct);
+    assert_eq!(game.players[0].resources, Resources::FREE);
+    let bought: Vec<Card> = game.players[0].discard[before..]
+        .iter()
+        .map(|h| h.card)
+        .collect();
+    assert_eq!(bought, [Card::Move, Card::Move, Card::Construct]);
+    assert!(deals(&game, 0, DecisionKind::BuyStarter).is_empty());
+    // Bought copies upgrade like the first ones.
+    game.players[0].resources = Resources::FREE.data(n.upgrade_price);
+    assert!(deals(&game, 0, DecisionKind::Upgrade).len() >= bought.len());
 }
 
 #[test]
@@ -6067,10 +6132,16 @@ fn the_canonical_rulebook_states_the_same_setup() {
     ));
     // #market-tiers
     let designs = DesignKind::ALL.len();
+    let cheap = rules
+        .designs
+        .iter()
+        .filter(|d| rules.row(&d.cost) == Row::Cheap)
+        .count();
     says(format!(
-        "At setup, shuffle each deck and deal its row. Each deck holds {} copies of each of its designs, normal and military mixed: {designs} designs, {} cards in all.",
+        "At setup, shuffle each deck and deal its row. Breakthroughs and Enhancements hold {} copies of each of their designs and Utilities holds {}, normal and military mixed: {designs} designs, {} cards in all.",
         spelled(n.market_copies as usize),
-        designs * n.market_copies as usize
+        spelled(n.utility_copies as usize),
+        (designs - cheap) * n.market_copies as usize + cheap * n.utility_copies as usize
     ));
     // The relic row.
     says(format!(

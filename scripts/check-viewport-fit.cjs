@@ -351,7 +351,7 @@ const CASES = [
   { name: 'Keeper opens the face-up market', save: relicPurchaseState('keepersArchive'), click: ['[data-order-card="relic-purchase-test"]'], expect: 'keeperMarket', guidanceOff: true, sizes: ['1280x720'] },
   { name: 'Oracle shows the illustrated market tiers', save: relicPurchaseState('oracleOfTheUnmade'), click: ['[data-order-card="relic-purchase-test"]'], expect: 'oracleMarket', guidanceOff: true, sizes: ['1280x720'] },
   { name: 'relics card (operations)', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), click: ['#relics-handle', '.phone-drawers [data-supply="relics"]'], marketView: 'relics', extraSizes: true, devices: true },
-  { name: 'excavate, choose buttons match card width', save: relicChoiceState(), expect: 'relicChooseWidth', guidanceOff: true, devices: true },
+  { name: 'excavate, relics enlarge to choose', save: relicChoiceState(), expect: 'relicChoice', guidanceOff: true, devices: true },
   { name: 'buy, whole-card market', save: buyState(chunks[0], { matter: 8, energy: 8, biomass: 8, data: 8 }), marketView: 'full', buyVisible: true, wholeCards: true, extraSizes: true, devices: true },
   { name: 'buy, whole-card market, long names and a long hand', save: (() => { const s = buyState(longNames, { matter: 8, energy: 8, biomass: 8, data: 8 }); s.players[0].hand = fanHand(10).map(key => card(key, { starter: key === 'move' || key === 'construct' })); return s; })(), marketView: 'full', buyVisible: true, wholeCards: true, extraSizes: true, devices: true },
   { name: 'operations, market panel (shaded)', save: operationsState(['move', 'construct']), click: ['#market-tab', '#market-handle'] },
@@ -1335,27 +1335,23 @@ async function runCase(browser, origin, testCase, viewport) {
       sheets.length>0 && sheets.every(sheet=>sheet.getBoundingClientRect().width>40)
       ? [] : ['Oracle should show three browsable rows of illustrated market cards'];
   })()`));
-  if (testCase.expect === 'relicChooseWidth') problems.push(...await browser.evaluate(`(() => {
-    const choices = [...document.querySelectorAll('#relic-row [data-excavate-relic]')];
-    if (choices.length !== 3) return ['expected three Excavate choices'];
-    return choices.flatMap(button => {
-      const art = button.parentElement.querySelector('.cf-sheet').getBoundingClientRect();
-      const choice = button.getBoundingClientRect();
-      return art.width > 0 && Math.abs(art.width - choice.width) < 1 && Math.abs(art.left - choice.left) < 1
-        ? [] : ['the Choose button must match the visible card: ' + choice.width + ' vs ' + art.width];
-    });
+  if (testCase.expect === 'relicChoice') problems.push(...await browser.evaluate(`(() => {
+    const choices = [...document.querySelectorAll('#relic-row > [data-excavate-relic]')];
+    if (choices.length !== 3) return ['expected three relics to choose from'];
+    return choices.some(choice => choice.querySelector('button')) ? ['a relic has no button of its own: the card is the choice'] : [];
   })()`));
-  if (testCase.expect === 'relicChooseWidth' && !testCase.device) {
-    const sheets = () => browser.evaluate(`[...document.querySelectorAll('#relic-row .cf-sheet')].map(e=>{
-      const r=e.getBoundingClientRect();return [r.left,r.right];
-    })`);
-    const resting = await sheets();
+  if (testCase.expect === 'relicChoice' && !testCase.device) {
+    const width = pos => browser.evaluate(`document.querySelector('#relic-row > div:${pos} .cf-sheet').getBoundingClientRect().width`);
     for (const pos of ['first-child', 'last-child']) {
-      const at = await centre(`#relic-row > div:${pos} > button[data-excavate-relic]`);
+      await mouse('mouseMoved',1,1);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const resting = await width(pos);
+      const at = await centre(`#relic-row > div:${pos}`);
       await mouse('mouseMoved',at.x,at.y);
-      const hovered = await sheets();
-      if (hovered.some((rect,index)=>rect.some((edge,i)=>Math.abs(edge-resting[index][i])>1)))
-        problems.push('hovering a Choose button shifts the relic cards');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      if (await width(pos) <= resting) problems.push('pointing at a relic does not enlarge it');
+      if (!await browser.evaluate(`document.querySelector('#relic-row > div:${pos}').contains(document.elementFromPoint(${at.x},${at.y}))`))
+        problems.push('the enlarged relic is covered');
     }
     await mouse('mouseMoved',1,1);
   }

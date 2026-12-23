@@ -292,8 +292,8 @@ impl Card {
                     | (Card::ConstructTwo | Card::ConstructThree, Card::Construct)
             )
     }
-    /// A starter's level (`starterLevel`): one of the six original Move and
-    /// Construct cards, at level I, II or III. No other card has one.
+    /// A starter's level (`starterLevel`): a Move or Construct card, at level I, II
+    /// or III. No other card has one.
     pub const fn level(self) -> Option<u32> {
         match self {
             Card::Move | Card::Construct => Some(1),
@@ -951,16 +951,13 @@ impl Ruleset {
             .expect("every design kind is declared")
     }
     /// `marketTier`: the market row a price puts a card in, as the market step
-    /// states it. A price below Expensive with enough of one resource is Moderate.
+    /// states it. Only the total counts.
     pub fn row(&self, cost: &Cost) -> Row {
         let n = &self.numbers;
         let total = cost.total();
-        let single = Resource::ALL
-            .iter()
-            .any(|&r| cost.get(r) >= n.moderate_single);
         if total >= n.expensive_price {
             Row::Expensive
-        } else if total >= n.moderate_price || single {
+        } else if total >= n.moderate_price {
             Row::Moderate
         } else {
             Row::Cheap

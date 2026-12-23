@@ -174,7 +174,10 @@ fn choose(game: &GalacticReach, seat: usize, legal: &[Value], dice: &mut Dice) -
     if !convert.is_empty() {
         return pick(dice, &convert);
     }
-    let buy = of(&|a| kind(a) == "buy");
+    // Starters are always for sale, and a deck full of them never lets a match end:
+    // the driver leaves them (their legality is compared all the same), and
+    // `upgrades_and_trashing_agree_in_both_engines` buys them.
+    let buy = of(&|a| kind(a) == "buy" && a["source"] != "starter");
     if !buy.is_empty() && dice.chance(20) {
         return pick(dice, &buy);
     }
@@ -186,7 +189,11 @@ fn choose(game: &GalacticReach, seat: usize, legal: &[Value], dice: &mut Dice) -
         "construct_draw",
         "resource",
     ];
-    let rest = of(&|a| !kind(a).starts_with("trade_") && !housekeeping.contains(&kind(a)));
+    let rest = of(&|a| {
+        !kind(a).starts_with("trade_")
+            && !housekeeping.contains(&kind(a))
+            && a["source"] != "starter"
+    });
     if !rest.is_empty() {
         return pick(dice, &rest);
     }
@@ -885,6 +892,11 @@ fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
             amount: amount("amount")?,
         }),
         "buy" if action["source"] == "capacity" => Some(Choice::BuyModule),
+        "buy" if action["source"] == "starter" => match action["key"].as_str()? {
+            "move" => Some(Choice::BuyStarter(Card::Move)),
+            "construct" => Some(Choice::BuyStarter(Card::Construct)),
+            _ => None,
+        },
         "buy" if action["source"] == "market" => {
             let index = action["index"].as_u64()? as usize;
             let card = game.market.face_up().get(index)?.id.clone();
@@ -1001,6 +1013,7 @@ fn decision(choice: &Choice) -> DecisionKind {
         Choice::Discard { .. } => DecisionKind::DiscardResources,
         Choice::Buy { .. } => DecisionKind::BuyCard,
         Choice::BuyModule => DecisionKind::BuyModule,
+        Choice::BuyStarter(_) => DecisionKind::BuyStarter,
         Choice::Upgrade { .. } => DecisionKind::Upgrade,
         Choice::Trash { .. } => DecisionKind::Trash,
         Choice::Exchange { .. } => DecisionKind::PlayExchange,
@@ -2395,10 +2408,10 @@ fn whole_match(seed: u8, decisions: usize) -> Match {
 
 /// Rules #setup, #cleanup-draw and #automatic-turns, and every rule a match
 /// reaches: a whole match, dealt in both engines from one seed and played to its
-/// end on each engine's own state, here seed 3, a match with battles.
+/// end on each engine's own state, here seed 7, a match with battles.
 #[test]
 fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
-    let agreed = whole_match(3, 2000);
+    let agreed = whole_match(7, 2000);
     println!("{agreed:?}");
     assert!(agreed.decisions > 0);
     assert!(agreed.reshuffles > 0, "no deck was reshuffled: {agreed:?}");
@@ -2601,21 +2614,35 @@ fn automatic_buy_turns_agree_in_both_engines() {
     );
     assert_eq!(both.automatic("nothing left to do"), Some(FinishBuy));
 
-    // No Data for a Capacity Module, but four spare Matter for the bank: the Buy
-    // turn waits.
-    let (snapshot, _) = holding(&[], [5, 1, 1, 0], 0);
+    // No Data for a Capacity Module, but four spare Life for the bank: the Buy turn
+    // waits.
+    let (snapshot, _) = holding(&[], [1, 1, 5, 0], 0);
     let mut both = Both::new(&snapshot);
     assert_eq!(
         both.automatic("an exchange that pays for nothing"),
         Some(Pass)
     );
     assert_eq!(both.automatic("a bank exchange pays for a module"), None);
-    both.step("Matter for Data", banking("matter", "data"));
+    both.step("Life for Data", banking("biomass", "data"));
     assert_eq!(both.automatic("a module to buy"), None);
     both.step("a module", |a| {
         kind(a) == "buy" && a["source"] == "capacity"
     });
     assert_eq!(both.automatic("nothing left to buy"), Some(FinishBuy));
+
+    // Two Energy buys a Move and nothing else: the Buy turn waits for it, then ends.
+    let (snapshot, seat) = holding(&[], [1, 2, 0, 0], 0);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(both.automatic("nothing to play"), Some(Pass));
+    assert_eq!(both.automatic("a Move to buy"), None);
+    both.step("a Move", starter_sale("move"));
+    let bought = both.ours.players[seat].discard.last().unwrap();
+    assert_eq!(bought.card, Card::Move);
+}
+
+/// A level I starter bought from the supply.
+fn starter_sale(key: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "buy" && a["source"] == "starter" && a["key"] == key
 }
 
 /// Rules #victory-target: a save made before tables chose a target keeps its
@@ -2886,9 +2913,12 @@ struct Both {
 
 impl Both {
     fn new(snapshot: &Value) -> Self {
+        let mut ours = live(&snapshot["state"]);
+        // A starter bought is upgradeable at once, by the id both engines give it.
+        ours.next_card = snapshot["cardSerial"].as_u64().unwrap();
         Self {
             js: resume(snapshot),
-            ours: live(&snapshot["state"]),
+            ours,
         }
     }
 
@@ -4667,6 +4697,25 @@ fn passing_converts_starters_before_buy_in_both_engines() {
     assert_eq!(player.hand[0].id, "construct-901");
 }
 
+/// Rules #buy: a starter whose resource would go over the limit stays in hand.
+#[test]
+fn passing_leaves_overflowing_starters_in_hand_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900"), ("move", "move-901")]);
+    let player = &mut snapshot["state"]["players"][seat];
+    player["hand"] = json!([
+        {"key": "move", "id": "move-900", "starter": true},
+        {"key": "move", "id": "move-901", "starter": true},
+    ]);
+    let limit = Ruleset::standard().numbers.starting_limit;
+    player["resources"]["energy"] = json!(limit - 1);
+    let mut both = Both::new(&snapshot);
+    both.step("Pass & buy converts one Move", command_named("pass"));
+    let player = &both.ours.players[seat];
+    assert_eq!(player.resources.get(Resource::Energy), limit);
+    assert_eq!(player.in_play[0].id, "move-900");
+    assert_eq!(player.hand[0].id, "move-901");
+}
+
 /// Rules #buy where the recorded games never go: starters are upgraded, and cards
 /// held when the Buy turn began are trashed, from the hand, the discard or in play;
 /// a card converted during the Buy turn cannot be. Checked on the JavaScript engine
@@ -4728,6 +4777,14 @@ fn upgrades_and_trashing_agree_in_both_engines() {
             .any(|h| h.id == "construct-902" && h.card == Card::ConstructThree)
     );
     assert!(player.in_play.iter().all(|h| h.id != "move-903"));
+    // Level I starters are for sale, and one just bought can be upgraded.
+    both.step("another Move", starter_sale("move"));
+    both.step("another Construct", starter_sale("construct"));
+    let bought = both.ours.players[seat].discard.last().unwrap().clone();
+    assert_eq!(bought.card, Card::Construct);
+    both.step("the bought Construct upgraded", move |a| {
+        kind(a) == "upgrade" && a["card"] == bought.id && a["resource"] == "biomass"
+    });
     both.step("Finish Buy", command_named("finish_buy"));
 }
 

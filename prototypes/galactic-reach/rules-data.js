@@ -9,8 +9,6 @@ globalThis.heirsRules = {
     settler_limit: 8,
     // Most Explorers one faction may have on the map.
     explorer_limit: 5,
-    // Most Fleets one faction may have on the map.
-    fleet_limit: 10,
     // Most of one faction's Fleets that may share a hex. Settlers and Explorers use none of these places.
     fleets_per_hex: 5,
     // Prestige a held Colony scores.
@@ -35,8 +33,10 @@ globalThis.heirsRules = {
     starting_life: 2,
     // Data each faction begins with. A faction begins with no Matter or Energy.
     starting_data: 2,
-    // Copies of each market card's design in its row's deck.
+    // Copies of each Expensive or Moderate design in its row's deck.
     market_copies: 2,
+    // Copies of each Cheap design in its row's deck.
+    utility_copies: 4,
     // Relics dealt face up to the relic row at setup.
     face_up_relics: 3,
     // How much of its resource each world hex a faction owns produces for it each round.
@@ -98,9 +98,7 @@ globalThis.heirsRules = {
     // A card's total price from which it is in the Expensive row.
     expensive_price: 8,
     // A card's total price from which, below Expensive, it is in the Moderate row.
-    moderate_price: 6,
-    // Of any one resource, the amount in a price that puts a card below Expensive in the Moderate row, whatever its total.
-    moderate_single: 5,
+    moderate_price: 4,
     // Capacity Modules in the supply the table shares.
     module_supply: 20,
     // Of each resource, the price of a Capacity Module.
@@ -109,6 +107,10 @@ globalThis.heirsRules = {
     module_points: 4,
     // The most any resource's limit may reach.
     max_limit: 16,
+    // Energy, the price of another level I Move.
+    move_price: 2,
+    // Matter, the price of another level I Construct.
+    construct_price: 2,
     // Of any one resource, the price of upgrading a level I starter to level II.
     upgrade_price: 2,
     // Of any one resource, the price of upgrading a level II starter to level III.
@@ -141,8 +143,6 @@ globalThis.heirsRules = {
     gravity_reach: 3,
     // Resources Keepers' Archive takes off a market card's price, in all.
     keepers_discount: 2,
-    // Most ships Phoenix Crucible rebuilds.
-    phoenix_ships: 3,
   },
   orders: {
     Colonize: { title: "Colonize", section: "colonies", cost: { biomass: 3 } },
