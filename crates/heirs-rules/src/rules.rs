@@ -143,10 +143,7 @@ crate::numbers! {
     /// A card's total price from which it is in the Expensive row.
     expensive_price = 8;
     /// A card's total price from which, below Expensive, it is in the Moderate row.
-    moderate_price = 6;
-    /// Of any one resource, the amount in a price that puts a card below Expensive
-    /// in the Moderate row, whatever its total.
-    moderate_single = 5;
+    moderate_price = 4;
     /// Capacity Modules in the supply the table shares.
     module_supply = 20;
     /// Of each resource, the price of a Capacity Module.
@@ -654,10 +651,9 @@ crate::steps! {
     /// The market. It has three rows, Expensive, Moderate and Cheap, each with its
     /// own deck, and each deals from its deck until it shows {market_slots} face-up
     /// cards. A card's row is set by its total printed price: {expensive_price} or
-    /// more is Expensive; {moderate_price} or more, or at least {moderate_single} of
-    /// one resource, is Moderate. Every other card is Cheap: below {moderate_price},
-    /// with less than {moderate_single} of each resource. A discount changes what you
-    /// pay, never a card's row.
+    /// more is Expensive; {moderate_price} or more is Moderate. Every other card is
+    /// Cheap: below {moderate_price}. A discount changes what you pay, never a card's
+    /// row.
     Market {
         section: "market-tiers",
         chapter: Chapter::Market,
@@ -2262,7 +2258,7 @@ crate::designs! {
     IonThrusters {
         name: "Ion Thrusters",
         section: "cards",
-        cost: Cost::FREE.energy(5),
+        cost: Cost::FREE.energy(4),
         gives: Gives::Move { range: 2, avoids_hostile: false },
     }
 
@@ -2271,7 +2267,7 @@ crate::designs! {
     SlipstreamCharts {
         name: "Slipstream Charts",
         section: "cards",
-        cost: Cost::FREE.data(5),
+        cost: Cost::FREE.data(4),
         gives: Gives::Move { range: 3, avoids_hostile: true },
     }
 
@@ -2279,7 +2275,7 @@ crate::designs! {
     FoldSpaceGate {
         name: "Fold-Space Gate",
         section: "cards",
-        cost: Cost::FREE.energy(6).data(1),
+        cost: Cost::FREE.energy(5).data(1),
         gives: Gives::Move { range: 5, avoids_hostile: false },
     }
 
@@ -2307,7 +2303,7 @@ crate::designs! {
     StrategyCore {
         name: "Strategy Core",
         section: "cards",
-        cost: Cost::FREE.energy(1).data(5),
+        cost: Cost::FREE.energy(1).data(4),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 3, trash: false },
     }
 
@@ -2324,7 +2320,7 @@ crate::designs! {
     CargoExpansion {
         name: "Cargo Expansion",
         section: "cards",
-        cost: Cost::FREE.matter(1).life(5),
+        cost: Cost::FREE.matter(1).life(4),
         gives: Gives::Effect { limits: 2, prestige: 0, draw: 0, trash: true },
     }
 
@@ -2441,7 +2437,7 @@ crate::designs! {
     RailBattery {
         name: "Rail Battery",
         section: "cards",
-        cost: Cost::FREE.matter(5),
+        cost: Cost::FREE.matter(4),
         tactic: TacticKind::RailBattery,
     }
 
@@ -2449,7 +2445,7 @@ crate::designs! {
     DeflectorGrid {
         name: "Deflector Grid",
         section: "cards",
-        cost: Cost::FREE.energy(5),
+        cost: Cost::FREE.energy(4),
         tactic: TacticKind::DeflectorGrid,
     }
 
@@ -2457,7 +2453,7 @@ crate::designs! {
     FlakScreen {
         name: "Flak Screen",
         section: "cards",
-        cost: Cost::FREE.matter(1).life(5),
+        cost: Cost::FREE.matter(1).life(4),
         tactic: TacticKind::FlakScreen,
     }
 
@@ -2465,7 +2461,7 @@ crate::designs! {
     TorpedoSpread {
         name: "Torpedo Spread",
         section: "cards",
-        cost: Cost::FREE.energy(5).data(1),
+        cost: Cost::FREE.energy(4).data(1),
         tactic: TacticKind::TorpedoSpread,
     }
 
@@ -2473,7 +2469,7 @@ crate::designs! {
     HardlightBulwark {
         name: "Hardlight Bulwark",
         section: "cards",
-        cost: Cost::FREE.matter(5).energy(1),
+        cost: Cost::FREE.matter(4).energy(1),
         tactic: TacticKind::HardlightBulwark,
     }
 

@@ -100,6 +100,7 @@ After either, remove the case's sentence from the pull request's `changes/` entr
 - **The rule now:** the market rows table's Cheap cell reads "Below 6, with less than 5 of each resource (each of its designs costs 3)".
 - **Pull request:** https://github.com/CardBoardStudio/HeirsAdAstra/pull/230
 - **Commit:** 3971dfb, on `main`
+- **Since then:** the Enhancements cards cost one less, and the total alone sets a card's row: 4 to 7 is Moderate, and below 4 is Cheap.
 
 ## 11. You may discard resources on your own turn
 
