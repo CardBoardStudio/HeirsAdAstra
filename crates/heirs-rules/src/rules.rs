@@ -44,8 +44,6 @@ crate::numbers! {
     settler_limit = 8;
     /// Most Explorers one faction may have on the map.
     explorer_limit = 5;
-    /// Most Fleets one faction may have on the map.
-    fleet_limit = 10;
     /// Most of one faction's Fleets that may share a hex. Settlers and Explorers
     /// use none of these places.
     fleets_per_hex = 5;
@@ -157,6 +155,10 @@ crate::numbers! {
     module_points = 4;
     /// The most any resource's limit may reach.
     max_limit = 16;
+    /// Energy, the price of another level I Move.
+    move_price = 2;
+    /// Matter, the price of another level I Construct.
+    construct_price = 2;
     /// Of any one resource, the price of upgrading a level I starter to level II.
     upgrade_price = 2;
     /// Of any one resource, the price of upgrading a level II starter to level III.
@@ -193,8 +195,6 @@ crate::numbers! {
     gravity_reach = 3;
     /// Resources Keepers' Archive takes off a market card's price, in all.
     keepers_discount = 2;
-    /// Most ships Phoenix Crucible rebuilds.
-    phoenix_ships = 3;
 }
 
 crate::steps! {
@@ -933,17 +933,15 @@ crate::orders! {
     }
 
     /// Commission a Fleet. Play {card} and pay {cost} at a Shipyard you own. The
-    /// Fleet joins your units on that hex and brings no card. You may have at most
-    /// {fleet_limit} Fleets on the map, and at most {fleets_per_hex} on one hex. If
-    /// enemy ships are on the hex, the new Fleet attacks at once.
+    /// Fleet joins your units on that hex and brings no card. You may have any number
+    /// of Fleets on the map, and at most {fleets_per_hex} on one hex. If enemy ships
+    /// are on the hex, the new Fleet attacks at once.
     CommissionFleet {
         section: "building",
         card: Card::Construct,
         cost: Cost::FREE.matter(2).energy(2),
         condition: |g, seat, &Play { hex, .. }| {
-            g.owns_shipyard(hex, seat)
-                && g.count(seat, Unit::Fleet) < g.n().fleet_limit
-                && g.units(hex, seat).fleet < g.n().fleets_per_hex
+            g.owns_shipyard(hex, seat) && g.units(hex, seat).fleet < g.n().fleets_per_hex
         },
         effect: |g, seat, &Play { hex, ref card, .. }| {
             g.commission(hex, seat, Unit::Fleet);
@@ -1146,9 +1144,8 @@ crate::decisions! {
     /// Crown of the Usurper. In the opening window, attacking or defending, play it to
     /// take one of the enemy's Fleets still fighting: it fights for you, and stays
     /// yours if it survives. You need fewer than {fleets_per_hex} of your Fleets on
-    /// the battle hex and fewer than {fleet_limit} on the map. Taking it earns no
-    /// Prestige. Destroying every enemy unit that remains still earns a decisive
-    /// victory if one of them is a Fleet.
+    /// the battle hex. Taking it earns no Prestige. Destroying every enemy unit that
+    /// remains still earns a decisive victory if one of them is a Fleet.
     CrownOfTheUsurper {
         section: "alien-relics",
         options: |g, seat| match g.deciding(seat, Stage::Opening) {
@@ -1263,9 +1260,9 @@ crate::decisions! {
         },
     }
 
-    /// Phoenix Crucible. After the battle, play it to rebuild up to {phoenix_ships}
-    /// ships your side lost in that battle, for free, at one of your Shipyards free
-    /// of enemy ships, anywhere on the map. Your unit limits apply, and at most
+    /// Phoenix Crucible. After the battle, play it to rebuild any or all of the ships
+    /// your side lost in that battle, for free, at one of your Shipyards free of
+    /// enemy ships, anywhere on the map. Your unit limits apply, and at most
     /// {fleets_per_hex} of your Fleets may then stand there. Restoring ships is not
     /// commissioning: they bring no cards, and change neither the battle's outcome
     /// nor its score. The ships your side lost are those destroyed fighting on it: a
@@ -1438,6 +1435,36 @@ crate::decisions! {
         },
     }
 
+    /// Buy a starter. On your Buy turn, buy a level I Move for {move_price} Energy or
+    /// a level I Construct for {construct_price} Matter, as many as you can pay for;
+    /// each enters your discard. They are always for sale: they use no market slot
+    /// and never run out. A bought starter converts and upgrades as the ones you
+    /// began with do.
+    BuyStarter {
+        section: "buy",
+        chapter: Chapter::Market,
+        options: |g, seat| {
+            if !g.buying(seat) {
+                return vec![];
+            }
+            let held = g.players[seat].resources;
+            g.starter_prices()
+                .into_iter()
+                .filter(|(_, price)| held.covers(price))
+                .map(|(card, _)| Choice::BuyStarter(card))
+                .collect()
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::BuyStarter(card) = choice {
+                let prices = g.starter_prices();
+                let price = prices.iter().find(|(sold, _)| *sold == card);
+                let (_, price) = price.expect("a starter for sale");
+                g.spend(seat, price);
+                g.gain(seat, card);
+            }
+        },
+    }
+
     /// Play a Capacity Module. On an Operations turn, as your action, split
     /// {module_points} capacity points among your limits, taking none above
     /// {max_limit}. If fewer points fit across all four limits, assign only those.
@@ -1473,9 +1500,9 @@ crate::decisions! {
 
     /// Upgrade a starter. On your Buy turn, pay {upgrade_price} of any one resource
     /// to raise a level I starter to level II, or {top_upgrade_price} to raise a
-    /// level II starter to level III. Your starters are your original Move and
-    /// Construct cards, in your hand, discard or in play. An upgrade is not a
-    /// purchase and draws no card, and an upgraded starter never converts.
+    /// level II starter to level III. Your starters are your Move and Construct
+    /// cards, those you bought included, in your hand, discard or in play. An upgrade
+    /// is not a purchase and draws no card, and an upgraded starter never converts.
     Upgrade {
         section: "buy",
         chapter: Chapter::Market,

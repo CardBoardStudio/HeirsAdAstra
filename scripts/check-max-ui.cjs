@@ -38,7 +38,7 @@ async function main() {
       requestAnimationFrame(tick);
     }))`);
   }
-  async function click(selector) {
+  async function click(selector, clickCount = 1) {
     const point = await evaluate(`(() => { const e = document.querySelector(${source(selector)}); if (!e?.checkVisibility() || e.disabled) return null; const r = e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y); return {x,y,covered:!e.contains(hit),hit:hit?.outerHTML.slice(0,200)}; })()`);
     assert(point, 'visible, enabled control: ' + selector);
     if(/data-(score|faction)-player|data-excavate-relic|cancel-excavate/.test(selector))assert(!point.covered,'Uncovered control '+selector+': '+JSON.stringify(point));
@@ -49,8 +49,8 @@ async function main() {
       await settle(); return;
     }
     await browser.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
-    await browser.send('Input.dispatchMouseEvent', {type:'mousePressed', button:'left', clickCount:1, ...point});
-    await browser.send('Input.dispatchMouseEvent', {type:'mouseReleased', button:'left', clickCount:1, ...point});
+    await browser.send('Input.dispatchMouseEvent', {type:'mousePressed', button:'left', clickCount, ...point});
+    await browser.send('Input.dispatchMouseEvent', {type:'mouseReleased', button:'left', clickCount, ...point});
     await settle();
   }
   async function key(key) {
@@ -247,7 +247,8 @@ async function main() {
     assert.deepEqual((await saved()).players[0],beforeCancel.players[0],'Cancelling spends no cards or resources');
     await load(dig);if(!phone)await click(`.hex[data-coord="${coord}"]`);
     if(phone){await evaluate('document.querySelector("[data-excavate-relic]").scrollIntoView({block:"center"})');await settle();}
-    await click('[data-excavate-relic]');
+    await click('[data-excavate-relic]');if(!touch)assert(!(await saved()).planets[coord].relicClaimed,'One click reads a relic without choosing it');
+    await click('[data-excavate-relic]', 2);
     const dug=await saved();assert(dug.planets[coord].relicClaimed);assert(!await open());
     console.log(`ok - ${width}x${height}: excavation toolbar is uncovered, Escape and Cancel preserve payment, reward resolves`);
     }

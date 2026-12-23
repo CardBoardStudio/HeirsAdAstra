@@ -145,7 +145,7 @@ function createDom(timers) {
       button.dataset[key] = match[1];
       const tag=parent.innerHTML.slice(parent.innerHTML.lastIndexOf('<',match.index),parent.innerHTML.indexOf('>',match.index)+1);
       for(const [,name,value] of tag.matchAll(/data-([a-z-]+)="([^"]*)"/g))button.dataset[name.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=value;
-      button.disabled=/\sdisabled(?:\s|>|=)/.test(tag);
+      button.disabled=/\sdisabled(?:\s|>|=)|\saria-disabled="true"/.test(tag);
       return button;
     }));
     queried.set(selector, found);
@@ -1132,26 +1132,26 @@ const legendRow = (html, kind) => html.match(new RegExp(`data-cost-kind="${kind}
 test('Map legend: its prices and limits are the rules crate\'s, in both interfaces', () => {
   const shown = boot(createStorage());
   assert.match(legendRow(shown.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="2 Matter, 2 Energy"/);
-  assert.match(shown.dom.element('symbol-legend').innerHTML, /up to 10 Destroyers on the map, with at most 5 on one hex/);
+  assert.match(shown.dom.element('symbol-legend').innerHTML, /any number of Destroyers on the map, with at most 5 on one hex/);
   assert.match(shown.dom.element('symbol-legend').innerHTML, /Produces 2 of its hex’s resource per round/);
   // A changed price or limit in the crate's data reaches both legends, with nothing else edited.
   const changed = rulesData(data => {
     data.orders.CommissionFleet.cost = { matter: 3, energy: 2 };
-    data.numbers.fleet_limit = 12;
+    data.numbers.fleets_per_hex = 4;
     return data;
   });
   const standard = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed });
   assert.match(legendRow(standard.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="3 Matter, 2 Energy"/);
-  assert.match(standard.dom.element('symbol-legend').innerHTML, /up to 12 Destroyers on the map/);
+  assert.match(standard.dom.element('symbol-legend').innerHTML, /any number of Destroyers on the map, with at most 4 on one hex/);
   const max = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed, backgroundStars: true });
   assert.match(max.dom.element('map-legend-corner').innerHTML, /<b>Destroyer<\/b><\/button><\/th><td>3<\/td><td>2<\/td><td><\/td><td><\/td><\/tr>/);
-  assert.match(max.dom.element('symbol-legend').innerHTML, /up to 12 Destroyers on the map/);
+  assert.match(max.dom.element('symbol-legend').innerHTML, /any number of Destroyers on the map, with at most 4 on one hex/);
 });
 test('Rules data: the engine plays with the rules crate\'s prices and limits', () => {
   const data = rulesData(), start = source.indexOf('\n  if (headless) {\n    state = newState();');
   assert(start > 0, 'the headless start of app.js');
   const context = vm.createContext({});
-  vm.runInContext(`${adapterSource}\n${source.slice(0, start)}\nreturn { SHIP_STATS, STRUCTURES, colonyTerms, COLONY_LIFE_COST, EXCAVATION_COST, MAX_FLEETS_PER_GROUP, HARVESTER_YIELD, MAX_RESOURCE_LIMIT, canPlaceShip, newState, set state(next) { state = next; } };\n}`, context);
+  vm.runInContext(`${adapterSource}\n${source.slice(0, start)}\nreturn { SHIP_STATS, STRUCTURES, colonyTerms, COLONY_LIFE_COST, EXCAVATION_COST, MAX_FLEETS_PER_GROUP, HARVESTER_YIELD, MAX_RESOURCE_LIMIT, STARTER_PRICES, canPlaceShip, newState, set state(next) { state = next; } };\n}`, context);
   const engine = context.createGalacticReach({ headless: true, random: seededRandom(1) }), plain = value => JSON.parse(JSON.stringify(value));
   const prices = {
     Colonize: { biomass: engine.colonyTerms(null, false).biomass }, Capture: { biomass: engine.colonyTerms(null, true).biomass },
@@ -1167,15 +1167,18 @@ test('Rules data: the engine plays with the rules crate\'s prices and limits', (
   assert.equal(engine.MAX_FLEETS_PER_GROUP, data.numbers.fleets_per_hex, 'fleets_per_hex');
   assert.equal(engine.HARVESTER_YIELD, data.numbers.harvester_yield, 'harvester_yield');
   assert.equal(engine.MAX_RESOURCE_LIMIT, data.numbers.max_limit, 'max_limit');
+  assert.deepEqual(plain(engine.STARTER_PRICES), { move: { energy: data.numbers.move_price }, construct: { matter: data.numbers.construct_price } }, 'starter prices');
   // A faction may place a unit one below its limit, and none at it.
   const state = engine.newState();
   engine.state = state;
-  for (const [type, limit] of [['settler', data.numbers.settler_limit], ['explorer', data.numbers.explorer_limit], ['fleet', data.numbers.fleet_limit]]) {
+  for (const [type, limit] of [['settler', data.numbers.settler_limit], ['explorer', data.numbers.explorer_limit]]) {
     state.fleets = { '0,0': { 0: { [type]: limit - 1 } } };
     assert(engine.canPlaceShip(0, type), `${type}: one below the limit`);
     state.fleets['0,0'][0][type] = limit;
     assert(!engine.canPlaceShip(0, type), `${type}: at the limit`);
   }
+  state.fleets = { '0,0': { 0: { fleet: 40 } } };
+  assert(engine.canPlaceShip(0, 'fleet'), 'Destroyers have no faction limit');
 });
 test('Resource card: a clock face per resource reads stock, next round up to the limit, and the limit',()=>{
  const storage=createStorage(),state=boot(storage).saved();
@@ -1402,6 +1405,31 @@ test('Hand Excavate opens Relics with disabled choices, permits conversions, and
   for(const id of ['tab-matter','tab-energy','tab-extra']){resumed.dom.lastQuery('[data-resource-card]').find(b=>b.dataset.resourceCard===id).click();assertTab(resumed,'market');}
   assert.equal(resumed.saved().actionMode,'excavate');resumed.click('relics-tab');assert(resumed.dom.lastQuery('[data-excavate-relic]').every(b=>!b.disabled));
   const ready=resumed.saved();resumed.click('cancel-excavate');assertTab(resumed,'market');assert.equal(resumed.saved().actionMode,null);assert.deepEqual(resumed.saved().players,ready.players);assert.deepEqual(resumed.saved().fleets,before.fleets);assert.deepEqual(resumed.saved().relicRow,before.relicRow);
+});
+test('A relic takes a double-click: one click, or clicks on two relics, choose nothing',()=>{
+  const {storage,coord}=excavationStorage({affordable:true}),game=boot(storage);
+  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='tab-dig').click();
+  game.dom.hex(coord).click();
+  const [first,second]=game.dom.lastQuery('[data-excavate-relic]'),click=(node,detail)=>node.listeners.click.forEach(listener=>listener({detail,preventDefault(){},stopPropagation(){}}));
+  click(first,1);assert(!game.saved().planets[coord].relicClaimed,'one click only reads the card');
+  click(second,1);assert(!game.saved().planets[coord].relicClaimed,'a click on another relic is not a double-click');
+  click(second,2);game.settle();
+  const after=game.saved();assert(after.planets[coord].relicClaimed);
+  assert(after.players[0].discard.some(card=>card.id===second.dataset.excavateRelic));
+});
+test('Buy turn: Move I and Construct I sell for 2 Energy and 2 Matter, in any number',()=>{
+  const storage=createStorage(),state=boot(storage).saved();
+  Object.assign(state,{phase:'buy',activePlayer:0,market:[]});
+  state.players[0].resources={matter:2,energy:4,biomass:0,data:0};writeSave(storage,state);
+  const game=boot(storage),before=game.saved().players[0].discard.length;
+  const offer=key=>game.dom.lastQuery('[data-starter-offer]').find(b=>b.dataset.starterOffer===key);
+  offer('move').click();game.settle();offer('move').click();game.settle();
+  assert.equal(game.saved().players[0].resources.energy,0);
+  offer('construct').click();game.settle();
+  const player=game.saved().players[0],bought=player.discard.slice(before);
+  assert.deepEqual(bought.map(card=>card.key).sort(),['construct','move','move']);
+  assert(bought.every(card=>card.starter&&!card.upgraded),'bought copies are level I starters');
+  assert.equal(player.resources.matter,0);
 });
 test('Context Excavate and selecting a valid active site open Relics without redirecting other inspection',()=>{
   for(const path of ['context','site']){

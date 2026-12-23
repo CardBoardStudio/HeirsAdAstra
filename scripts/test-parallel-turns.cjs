@@ -195,7 +195,7 @@ for(const key of ['colonize','worldseed']) {
   assert.equal(game.hints(0).marketAvailable,true,'a starter upgrade counts');
   starter.level=3;
   starter.upgraded=true;
-  buyer.resources.matter=3;
+  buyer.resources={matter:0,energy:0,biomass:3,data:0};
   assert(!game.legalActions(0).some(a=>a.type==='upgrade'||a.type==='buy'));
   assert(game.legalActions(0).some(a=>a.type==='decommission'));
   assert.equal(game.hints(0).marketAvailable,true,'trashing counts on its own');

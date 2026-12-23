@@ -669,7 +669,7 @@
     const banks = {
       relics: { node: $('#relics-panel'), title: 'Relics', help: 'The three face-up rewards. Excavate at a located relic to claim one.' },
       market: { node: $('#market-panel'), title: 'Market', help: 'Purchased cards enter their normal piles.' },
-      basics: { node: $('#upgrade-group'), title: 'Basics', help: 'Improve your starters, add a Capacity Module, or inspect the Trash pile.' }
+      basics: { node: $('#upgrade-group'), title: 'Basics', help: 'Buy or improve Move and Construct, add a Capacity Module, or inspect the Trash pile.' }
     };
     const buttons = [...document.querySelectorAll('[data-card-bank]')];
     for (const bank of Object.values(banks)) {
@@ -731,7 +731,7 @@
       cancelAnimationFrame(fitFrame);
       fitFrame = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
       const buy = buying(), choosing = excavating();
-      const dig = choosing && (relicsRequested || !!$('#relic-row [data-excavate-relic]:not(:disabled)'));
+      const dig = choosing && (relicsRequested || !!$('#relic-row [data-excavate-relic]:not([aria-disabled="true"])'));
       $('#max-bank-finish').hidden = !buy;
       $('#max-bank-status').textContent = buy ? 'Your Buy turn · choose cards or finish when ready.' : choosing ? $('#relic-row-help').textContent : 'Browse freely · the usual turn and resource costs apply.';
       if (dig && (!wasExcavating || relicsRequested)) relicsRequested = !open('relics');
@@ -759,7 +759,7 @@
     document.addEventListener('close', event => {
       if (event.target === dialog || !enabled) return;
       if (!dialog.open && !document.querySelector('dialog[open]')) {
-        if (excavating() && (relicsRequested || $('#relic-row [data-excavate-relic]:not(:disabled)'))) { relicsRequested = !open('relics'); }
+        if (excavating() && (relicsRequested || $('#relic-row [data-excavate-relic]:not([aria-disabled="true"])'))) { relicsRequested = !open('relics'); }
         else if (buying()) open('market');
       }
     }, true);

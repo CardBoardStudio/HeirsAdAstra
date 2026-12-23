@@ -387,42 +387,53 @@ fn units_are_commissioned_at_your_shipyard_up_to_the_faction_limits() {
         (
             OrderKind::CommissionSettler,
             Unit::Settler,
-            n.settler_limit,
+            Some(n.settler_limit),
             "Settlers",
             Some(Card::Colonize),
         ),
         (
             OrderKind::CommissionExplorer,
             Unit::Explorer,
-            n.explorer_limit,
+            Some(n.explorer_limit),
             "Explorers",
             Some(Card::ProbeExcavate),
         ),
         (
             OrderKind::CommissionFleet,
             Unit::Fleet,
-            n.fleet_limit,
+            None,
             "Fleets",
             None,
         ),
     ];
     for (kind, unit, limit, plural, brings) in cases {
         says(kind, &format!("pay {} at a Shipyard you own", cost(kind)));
-        says(kind, &format!("at most {limit} {plural} on the map"));
+        let allowed = match limit {
+            Some(limit) => format!("at most {limit} {plural} on the map"),
+            None => format!("any number of {plural} on the map"),
+        };
+        says(kind, &allowed);
+        assert_eq!(unit.limit(&n), limit);
+        // Without a limit, thirty on the map leave room for more.
+        let most = limit.unwrap_or(30);
 
         let (mut game, yard) = shipyard();
         assert!(!can(&game, kind, CENTER), "{kind:?}: only at a Shipyard");
-        spread(&mut game, unit, limit - 1);
+        spread(&mut game, unit, most - 1);
         play(&mut game, kind, yard);
         assert_eq!(paid(&game), cost(kind));
-        assert_eq!(game.count(0, unit), limit);
+        assert_eq!(game.count(0, unit), most);
         assert_eq!(
             game.players[0].discard.first().map(|h| h.card),
             brings,
             "{kind:?}"
         );
         hold(&mut game, 0, Card::Construct, "construct-2");
-        assert!(!can(&game, kind, yard), "{kind:?}: the limit is {limit}");
+        assert_eq!(
+            can(&game, kind, yard),
+            limit.is_none(),
+            "{kind:?}: {allowed}"
+        );
     }
 }
 
@@ -2179,8 +2190,8 @@ fn crown_of_the_usurper_needs_an_enemy_fleet_and_room_for_it() {
     decision_says(
         DecisionKind::CrownOfTheUsurper,
         &format!(
-            "You need fewer than {} of your Fleets on the battle hex and fewer than {} on the map. Taking it earns no Prestige.",
-            n.fleets_per_hex, n.fleet_limit
+            "You need fewer than {} of your Fleets on the battle hex. Taking it earns no Prestige.",
+            n.fleets_per_hex
         ),
     );
     let crowned = |game: &Game| {
@@ -2200,14 +2211,14 @@ fn crown_of_the_usurper_needs_an_enemy_fleet_and_room_for_it() {
     assert!(!crowned(&relic_battle(full, units(0, 0, 1), &crown)));
     let one_short = units(0, 0, n.fleets_per_hex - 1);
     assert!(crowned(&relic_battle(one_short, units(0, 0, 1), &crown)));
-    // No room on the map.
+    // Fleets elsewhere on the map never count.
     let mut game = moving_table();
-    place(&mut game, FAR, 0, units(0, 0, n.fleet_limit - 1));
+    place(&mut game, FAR, 0, units(0, 0, 30));
     place(&mut game, SPACE, 1, units(0, 0, 1));
     game.players[0]
         .hand
         .push(relic_card(Relic::CrownOfTheUsurper, "crown-1"));
-    assert!(!crowned(&attack(&mut game, units(0, 0, 1))));
+    assert!(crowned(&attack(&mut game, units(0, 0, 1))));
 
     // Taking the enemy's last unit ends the battle once both windows close, with no
     // volley and no Prestige.
@@ -2326,10 +2337,7 @@ fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
     let n = Ruleset::standard().numbers;
     decision_says(
         DecisionKind::PhoenixCrucible,
-        &format!(
-            "rebuild up to {} ships your side lost in that battle, for free, at one of your Shipyards free of enemy ships",
-            n.phoenix_ships
-        ),
+        "rebuild any or all of the ships your side lost in that battle, for free, at one of your Shipyards free of enemy ships",
     );
     decision_says(
         DecisionKind::PhoenixCrucible,
@@ -2366,25 +2374,31 @@ fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
             _ => None,
         })
         .collect();
-    let expected: BTreeSet<Units> = [(0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1)]
-        .into_iter()
-        .map(|(settler, fleet)| units(settler, 0, fleet))
-        .collect();
-    assert_eq!(
-        rebuilt, expected,
-        "up to three of two Fleets and two Settlers"
-    );
+    let expected: BTreeSet<Units> = [
+        (0, 1),
+        (0, 2),
+        (1, 0),
+        (1, 1),
+        (1, 2),
+        (2, 0),
+        (2, 1),
+        (2, 2),
+    ]
+    .into_iter()
+    .map(|(settler, fleet)| units(settler, 0, fleet))
+    .collect();
+    assert_eq!(rebuilt, expected, "any or all of what was lost");
     assert!(choices(&game, 1).contains(&Choice::CarryOn));
     game.choose(
         1,
         &Choice::Phoenix {
             card: "phoenix-1".into(),
             to: MOON,
-            units: units(1, 0, 2),
+            units: units(2, 0, 2),
         },
     )
     .unwrap();
-    assert_eq!(game.units(MOON, 1), units(1, 0, 2));
+    assert_eq!(game.units(MOON, 1), units(2, 0, 2));
     assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
     assert_eq!(game.round.active, 1, "the Move's turn ended after it");
     assert!(
@@ -2392,18 +2406,22 @@ fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
         "no cards come with them"
     );
 
-    // Unit limits apply: with nine Fleets elsewhere, one more fits.
+    // Unit limits apply: one short of the Settler limit elsewhere, one more fits.
+    // Fleets have none, so both come back.
     let mut table = moving_table();
-    place(&mut table, FAR, 1, units(0, 0, n.fleet_limit - 1));
+    place(&mut table, FAR, 1, units(n.settler_limit - 1, 0, 30));
     let game = fight(&mut table);
-    let most = choices(&game, 1)
-        .into_iter()
-        .filter_map(|c| match c {
-            Choice::Phoenix { units, .. } => Some(units.fleet),
-            _ => None,
-        })
-        .max();
-    assert_eq!(most, Some(1));
+    let most = |unit: Unit| {
+        choices(&game, 1)
+            .into_iter()
+            .filter_map(|c| match c {
+                Choice::Phoenix { units, .. } => Some(unit.get(&units)),
+                _ => None,
+            })
+            .max()
+    };
+    assert_eq!(most(Unit::Settler), Some(1));
+    assert_eq!(most(Unit::Fleet), Some(2));
     // A Shipyard with enemy ships on it takes none.
     let mut table = moving_table();
     place(&mut table, MOON, 0, units(0, 0, 1));
@@ -4955,10 +4973,7 @@ fn the_canonical_rulebook_prints_the_same_numbers() {
         number_after("Archaeologist</span></th><td>A Probe / Excavate card</td><td>"),
         n.explorer_limit
     );
-    assert_eq!(
-        number_after("Destroyer</span></th><td>No card</td><td>"),
-        n.fleet_limit
-    );
+    assert!(RULEBOOK.contains("Destroyer</span></th><td>No card</td><td>None</td>"));
     assert_eq!(
         number_after("holds the world and scores "),
         n.colony_prestige
@@ -5276,6 +5291,14 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
     says("A Wonder gives its Prestige the moment you buy it".into());
     // #buy: upgrades and trashing.
     assert_eq!(
+        price_after("<tr><th>Buy another Move I</th>"),
+        Cost::FREE.energy(n.move_price)
+    );
+    assert_eq!(
+        price_after("<tr><th>Buy another Construct I</th>"),
+        Cost::FREE.matter(n.construct_price)
+    );
+    assert_eq!(
         any_one_after("<tr><th>Upgrade a starter, I → II</th>"),
         n.upgrade_price
     );
@@ -5585,9 +5608,8 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
     let word = |n: u32| WORDS[n as usize];
     // #alien-relics
     says(format!(
-        "Before escapes, either side may take one enemy Destroyer. It fights for you and stays yours if it survives. Requires room below {} Destroyers here and {} in your faction.",
-        word(n.fleets_per_hex),
-        word(n.fleet_limit)
+        "Before escapes, either side may take one enemy Destroyer. It fights for you and stays yours if it survives. Requires room below {} Destroyers here.",
+        word(n.fleets_per_hex)
     ));
     says("Before the first tactic commitments, take one enemy tactic for this battle. Only you may use that copy; ownership returns after battle.".into());
     says(format!(
@@ -5596,17 +5618,13 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
     ));
     says("Play during battle, before committing your tactic. Recover one of your tactics used in this battle so you may choose it again.".into());
     says("Play during battle before committing your tactic. Prevent all damage to your side for that volley; your side attacks normally.".into());
-    says(format!(
-        "After battle, rebuild up to {} ships you lost in that battle at one friendly, enemy-free Shipyard, for free. Component limits apply. Restored ships grant no bundled cards.",
-        word(n.phoenix_ships)
-    ));
+    says("After battle, rebuild any or all ships you lost in that battle at one friendly, enemy-free Shipyard, for free. Ship limits apply. Restored ships grant no bundled cards.".into());
     // #relic-timing
     says("A battle relic is optional: play it from your regular hand, and it stays in play until cleanup.".into());
     says("Before escapes, the attacker and then the defender may play opening relics or carry on. In this window Horizon Sail can reinforce only the defender.".into());
     says(format!(
-        "You need fewer than {} Destroyers on the battle hex and fewer than {} of your Destroyers on the map. For example, an attacking group of {} cannot take a sixth Destroyer. Losing a Destroyer later does not reopen the start-of-battle window.",
+        "You need fewer than {} Destroyers on the battle hex. For example, an attacking group of {} cannot take a sixth Destroyer. Losing a Destroyer later does not reopen the start-of-battle window.",
         word(n.fleets_per_hex),
-        word(n.fleet_limit),
         word(n.fleets_per_hex)
     ));
     says("War-Song and The Silent Hour are played before your own tactic in any volley. They do not replace the tactic.".into());
@@ -5922,13 +5940,61 @@ fn a_buy_turn_with_a_choice_waits() {
     // Enough for a Capacity Module.
     game.players[0].resources = Resources::each(n.module_price);
     assert_eq!(automatic(&game, 0), None);
-    // One short in Data, with spare Matter to trade at the bank.
-    game.players[0].resources = Resources::each(n.module_price)
-        .data(0)
-        .matter(n.module_price + n.bank_rate);
+    // One short in Data, with spare Life to trade at the bank.
+    let short = Resources::each(n.module_price).data(0);
+    game.players[0].resources = short.life(n.module_price + n.bank_rate);
     assert_eq!(automatic(&game, 0), None, "a bank exchange pays for it");
-    game.players[0].resources.matter = n.module_price + n.bank_rate - 1;
+    game.players[0].resources = short.life(n.bank_rate - 1);
     assert_eq!(automatic(&game, 0), Some(CommandKind::FinishBuy));
+    // Enough for another starter.
+    game.players[0].resources = Resources::FREE.energy(n.move_price);
+    assert_eq!(automatic(&game, 0), None);
+}
+
+#[test]
+fn another_level_one_starter_is_always_for_sale() {
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::BuyStarter,
+        &format!(
+            "buy a level I Move for {} Energy or a level I Construct for {} Matter, as many as you can pay for; each enters your discard",
+            n.move_price, n.construct_price
+        ),
+    );
+    deal_says(
+        DecisionKind::BuyStarter,
+        "A bought starter converts and upgrades as the ones you began with do.",
+    );
+    let mut game = buying_table([
+        (Row::Expensive, &[]),
+        (Row::Moderate, &[]),
+        (Row::Cheap, &[]),
+    ]);
+    game.players[0].resources = Resources::FREE
+        .energy(2 * n.move_price)
+        .matter(n.construct_price);
+    let (buy_move, buy_construct) = (
+        Choice::BuyStarter(Card::Move),
+        Choice::BuyStarter(Card::Construct),
+    );
+    assert_eq!(
+        deals(&game, 0, DecisionKind::BuyStarter),
+        [buy_move.clone(), buy_construct.clone()]
+    );
+    let before = game.players[0].discard.len();
+    deal(&mut game, 0, buy_move.clone());
+    deal(&mut game, 0, buy_move);
+    deal(&mut game, 0, buy_construct);
+    assert_eq!(game.players[0].resources, Resources::FREE);
+    let bought: Vec<Card> = game.players[0].discard[before..]
+        .iter()
+        .map(|h| h.card)
+        .collect();
+    assert_eq!(bought, [Card::Move, Card::Move, Card::Construct]);
+    assert!(deals(&game, 0, DecisionKind::BuyStarter).is_empty());
+    // Bought copies upgrade like the first ones.
+    game.players[0].resources = Resources::FREE.data(n.upgrade_price);
+    assert!(deals(&game, 0, DecisionKind::Upgrade).len() >= bought.len());
 }
 
 #[test]

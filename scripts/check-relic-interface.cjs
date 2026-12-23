@@ -90,9 +90,9 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
  const evaluate=x=>b.evaluate(x),wait=x=>evaluate(`new Promise((resolve,reject)=>{const start=Date.now();const poll=()=>{if(${x})resolve(true);else if(Date.now()-start>6000)reject(new Error('Relic UI did not settle'));else setTimeout(poll,30);};poll();})`);
  const saved=()=>evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(saveKey)}))`);
  const click=selector=>evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.disabled)throw new Error('Missing control '+${JSON.stringify(selector)});e.click();})()`);
- const pointer=async(selector,touch)=>{const point=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.disabled)throw new Error('Missing enabled control '+${JSON.stringify(selector)});e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);if(!e.contains(hit))throw new Error('Covered control '+${JSON.stringify(selector)}+' at '+JSON.stringify({x,y,hit:hit?.outerHTML.slice(0,250)}));return {x,y};})()`);
+ const pointer=async(selector,touch,clickCount=1)=>{const point=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.disabled)throw new Error('Missing enabled control '+${JSON.stringify(selector)});e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);if(!e.contains(hit))throw new Error('Covered control '+${JSON.stringify(selector)}+' at '+JSON.stringify({x,y,hit:hit?.outerHTML.slice(0,250)}));return {x,y};})()`);
   if(touch){await b.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});await b.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
-  else{await b.send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});await b.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});}
+  else{await b.send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount,...point});await b.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount,...point});}
  };
  const select=(selector,text)=>evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),o=[...e.options].find(o=>o.textContent.includes(${JSON.stringify(text)}));if(!o)throw new Error('Missing choice '+${JSON.stringify(text)});e.value=o.value;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  const fit=async()=>{const r=await evaluate('(()=>{const d=[...document.querySelectorAll("dialog[open]")].at(-1),r=d.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:innerWidth,height:innerHeight,scroll:d.scrollHeight,client:d.clientHeight,scrollWidth:d.scrollWidth,clientWidth:d.clientWidth,id:d.id,overflow:getComputedStyle(d).overflowY};})()');assert(r.left>=-1&&r.top>=-1&&r.right<=r.width+1&&r.bottom<=r.height+1,JSON.stringify(r));assert(r.scrollWidth<=r.clientWidth+2,'No horizontal dialog overflow');if(r.id==='relic-card-dialog'){const clipped=await evaluate('[...document.querySelectorAll("#relic-card-options .game-card")].filter(e=>e.scrollHeight>e.clientHeight+2).map(e=>e.querySelector(".card-name").textContent)');assert.deepEqual(clipped,[],'Card text stays inside its frame');}if(r.id==='combat-dialog'){const clipped=await evaluate('[...document.querySelectorAll("body.background-stars .combat-unit")].filter(e=>{const unit=e.getBoundingClientRect(),hull=e.querySelector(".combat-hull").getBoundingClientRect();return hull.left<unit.left-1||hull.right>unit.right+1}).length');assert.equal(clipped,0,'Each ship keeps its own hull bar inside its figure');}if(r.id!=='combat-dialog'&&Math.min(r.width,r.height)>=600)assert(r.scroll<=r.client+2,'The relic dialog fits without page/dialog scrolling: '+JSON.stringify(r));else if(r.scroll>r.client+2)assert(['auto','scroll'].includes(r.overflow),'Phone battle content remains scrollable');};
@@ -140,35 +140,34 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
       assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /Play Excavate with an Archaeologist/);
      }
      await load('choose-reward',stars);
-     await wait('document.querySelector("[data-excavate-relic]:enabled")?.checkVisibility()');
-     const buttons='[data-excavate-relic]:enabled';
+     await wait('document.querySelector("[data-excavate-relic]:not([aria-disabled=true])")?.checkVisibility()');
+     const buttons='[data-excavate-relic]:not([aria-disabled=true])';
      const selected=await evaluate(`(() => {
       const choices=[...document.querySelectorAll('${buttons}')];
-      if(choices.length!==3 || choices.some(el=>el.scrollWidth>el.clientWidth || el.scrollHeight>el.clientHeight)) throw new Error('Reward button label overflows');
+      if(choices.length!==3) throw new Error('Expected three relics to choose from');
       return choices[0].dataset.excavateRelic;
      })()`);
      if(!touch){
+      // Pointing at a relic enlarges it, whole and on top, as a market card does.
+      const card=`document.querySelector('[data-excavate-relic="${selected}"]')`;
+      const size=()=>evaluate(`(${card}.querySelector('.cf-sheet')||${card}).getBoundingClientRect().width`);
+      const resting=await size();
       const cardPoint=await evaluate(`(() => {
-       const r=document.querySelector('#relic-row .game-card').getBoundingClientRect();
+       const r=${card}.getBoundingClientRect();
        return {x:r.left+r.width/2,y:r.top+r.height/3};
       })()`);
       await b.send('Input.dispatchMouseEvent',{type:'mouseMoved',...cardPoint});
-      await wait("document.querySelector('#relic-row > div:hover')");
-      if(!stars && Math.min(width,height)>=600) {
-       const overlaps=await evaluate(`[...document.querySelectorAll('#relic-row > div')].flatMap(slot=>{
-        const card=slot.querySelector('.cf-sheet').getBoundingClientRect(), button=slot.querySelector('[data-excavate-relic]').getBoundingClientRect(), bounds=slot.getBoundingClientRect();
-        return card.width>0 && card.left>=bounds.left-1 && card.right<=bounds.right+1 && card.bottom<=button.top+1 ? [] : [{card:card.toJSON(),button:button.toJSON(),bounds:bounds.toJSON()}];
-       })`);
-       assert.deepEqual(overlaps,[],'Hover keeps each reward face above its own button and inside its column');
+      await wait(`${card}.matches(':hover')`);
+      await new Promise(resolve=>setTimeout(resolve,350));
+      if(Math.min(width,height)>=600) {
+       assert(await size()>=resting,'Pointing at a relic never shrinks it');
+       assert(await evaluate(`${card}.contains(document.elementFromPoint(${cardPoint.x},${cardPoint.y}))`),'The raised relic stays under the pointer');
       }
-      const rewardPoint=await evaluate(`(() => {
-       const r=document.querySelector('[data-excavate-relic="${selected}"]').getBoundingClientRect();
-       return {x:r.left+r.width/2,y:r.top+r.height/2};
-      })()`);
-      await b.send('Input.dispatchMouseEvent',{type:'mouseMoved',...rewardPoint});
-      assert(await evaluate("!!document.querySelector('#relic-row > div:hover > [data-excavate-relic]:hover')"),'The raised reward stays under the pointer');
      }
      await pointer(`[data-excavate-relic="${selected}"]`,touch);
+     // A second tap must follow within half a second, so touch sends both at once.
+     if(!touch)assert(!(await saved()).players[0].discard.some(card=>card.id===selected),'One click reads a relic without choosing it');
+     await pointer(`[data-excavate-relic="${selected}"]`,touch,2);
      assert((await saved()).players[0].discard.some(card=>card.id===selected),'The chosen relic goes to discard');
     }
    }
@@ -232,7 +231,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
     assert.equal(await evaluate('!!document.querySelector("#relic-map-units")'),false,'An ineligible hex cannot select a recovery destination');
     await pointer(`.hex[data-coord="${open}"]`,touch);await wait('document.querySelector("#relic-map-units")');
     assert.equal(await evaluate('document.querySelector("#relic-map-units").selectedIndex'),0);
-    assert.equal(await evaluate('document.querySelector("#relic-map-units").selectedOptions[0].textContent'),'3 Destroyers','Largest legal recovery is the default');
+    assert.equal(await evaluate('document.querySelector("#relic-map-units").selectedOptions[0].textContent'),'1 Settler, 3 Destroyers','Largest legal recovery is the default');
     assert.deepEqual(await saved(),before,'Choosing a map hex spends nothing');
     // A narrower destination recomputes its maximum without losing the card.
     await pointer(`.hex[data-coord="${limited}"]`,touch);
