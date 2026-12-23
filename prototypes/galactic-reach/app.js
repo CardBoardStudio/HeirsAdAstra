@@ -8862,7 +8862,8 @@ function createGalacticReach(options = {}) {
       event.preventDefault();
       bankTrade(ME,bankSelection.give,bankSelection.get);
     });
-    window.addEventListener('resize',positionSectorScan);
+    // The map refits after this listener runs: follow it, so the scan stays off a Move's hexes.
+    window.addEventListener('resize',()=>{positionSectorScan();settleSectorScan();});
     $('#close-sector-scan').addEventListener('click',event=>{if(scanCanCancelOrder()){event.preventDefault();dismissSectorScan();}});
     document.addEventListener('keydown',event=>{
       if (event.key==='Escape' && $('#sector-popover').matches(':popover-open') && scanCanCancelOrder()) {
