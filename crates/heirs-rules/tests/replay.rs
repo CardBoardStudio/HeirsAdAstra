@@ -189,7 +189,11 @@ fn choose(game: &GalacticReach, seat: usize, legal: &[Value], dice: &mut Dice) -
         "construct_draw",
         "resource",
     ];
-    let rest = of(&|a| !kind(a).starts_with("trade_") && !housekeeping.contains(&kind(a)));
+    let rest = of(&|a| {
+        !kind(a).starts_with("trade_")
+            && !housekeeping.contains(&kind(a))
+            && a["source"] != "starter"
+    });
     if !rest.is_empty() {
         return pick(dice, &rest);
     }
@@ -2404,10 +2408,10 @@ fn whole_match(seed: u8, decisions: usize) -> Match {
 
 /// Rules #setup, #cleanup-draw and #automatic-turns, and every rule a match
 /// reaches: a whole match, dealt in both engines from one seed and played to its
-/// end on each engine's own state, here seed 3, a match with battles.
+/// end on each engine's own state, here seed 4, a match with battles.
 #[test]
 fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
-    let agreed = whole_match(3, 2000);
+    let agreed = whole_match(4, 2000);
     println!("{agreed:?}");
     assert!(agreed.decisions > 0);
     assert!(agreed.reshuffles > 0, "no deck was reshuffled: {agreed:?}");
