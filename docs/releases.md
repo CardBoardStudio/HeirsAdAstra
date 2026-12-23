@@ -2,6 +2,19 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 44.49 · Playtest 2026-12-23
+
+<!-- release after 9c13b653c5a7a335253a757d81f41c274c68dd4d -->
+Rules-changing release: start a new game. Unfinished 43.48 games and tables keep the archived 43.48 Playtest 2026-12-23 engine.
+- **Six Utilities, no wasted 2:1 cards, and new capacity and battle windows** (rules change): The market shows [six Utilities](rulebook.html#market-tiers) at once, a second [2:1 card](rulebook.html#trade) can't be played on a resource that already trades at 2:1 this turn, and cards that would overflow your limits stay in your hand when [Buy begins](rulebook.html#buy). The [Capacity Module](rulebook.html#storage-allocation) window now shows your limits as bars, the [battle report](rulebook.html#combat) leads with the result, a raised hand card stays raised while rivals move, and Zoom map fills the table again in Max's UI.
+- **World Engine and Prefab Yards build at their printed price**: A build with either card no longer asks you to hold the [full price](rulebook.html#construct-two-builds) first. World Engine builds even when you hold no resources.
+- **Victory and defeat window**: When a game ends, a new window says whether you won or lost and shows where every faction's Prestige came from. Close it to look over the final board, and select **Standings** to bring it back. [How to win](rulebook.html#victory).
+- **Buy Move and Construct, double-click relics, bigger fleets** (rules change): Move I (2 Energy) and Construct I (2 Matter) are [always for sale](rulebook.html#buy-starters), there is [no limit on Destroyers](rulebook.html#building) beyond five on a hex, and Phoenix Crucible rebuilds [every ship you lost](rulebook.html#alien-relics). Relics grow when you point at them and a double-click [chooses one](rulebook.html#excavation); hand cards rise above the market, and the Move box no longer covers highlighted hexes.
+- **MaxBot saves for Prestige cards** (rules change): MaxBot now keeps the price of a card such as Dyson Lattice instead of spending it on ships, and saves for it over several rounds. New games only. [MaxBot](rulebook.html#maxbot).
+- **Enhancements cost one less** (rules change): Every card in the [Enhancements row](rulebook.html#market-tiers) costs one less of its main resource: 4 instead of 5, and Fold-Space Gate costs 5 Energy and 1 Data. All but Fold-Space Gate now [fit your starting limits](rulebook.html#capacity-cards). New games only.
+- **The Move box stays off highlighted hexes when the window changes size**: Resizing the window while a Move's unit box is open no longer leaves the box over [hexes you can move to](rulebook.html#movement).
+- **Three Utilities on show, twice as many in the deck** (rules change): The market shows [three Utilities](rulebook.html#market-tiers) at a time, as before, not six. Their deck is twice as big instead: four copies of each design, 32 cards in all, so it lasts longer and the same card comes up more often.
+
 ## 43.48 · Playtest 2026-12-23
 
 <!-- release after 2a493232de1ff6b90ce41580c7d0cec8774de924 -->
