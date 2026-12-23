@@ -5774,17 +5774,14 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     let face_up = game.market.face_up().len() as u32;
     assert_eq!(face_up, 3 * n.market_slots);
     let in_decks: usize = game.market.decks.values().map(Vec::len).sum();
-    let rules = &game.rules;
     let cheap = rules
         .designs
         .iter()
         .filter(|d| rules.row(&d.cost) == Row::Cheap)
         .count();
     let others = DesignKind::ALL.len() - cheap;
-    assert_eq!(
-        face_up as usize + in_decks,
-        others * n.market_copies as usize + cheap * n.utility_copies as usize
-    );
+    let market_cards = others * n.market_copies as usize + cheap * n.utility_copies as usize;
+    assert_eq!(face_up as usize + in_decks, market_cards);
     assert_eq!(game.relics.row.len() as u32, n.face_up_relics);
     let mut relics: Vec<Card> = game
         .relics
@@ -5803,10 +5800,7 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     assert_eq!((game.round.first_player, game.round.active), (0, 0));
     assert_eq!(game.target, n.victory_target);
     // Every id is the card's key and the table's serial, as app.js names them.
-    assert_eq!(
-        game.next_card,
-        1 + 4 * 6 + 2 * DesignKind::ALL.len() as u64 + 16
-    );
+    assert_eq!(game.next_card, 1 + 4 * 6 + market_cards as u64 + 16);
     assert!(
         game.players[0]
             .hand

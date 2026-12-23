@@ -989,3 +989,8 @@ body.background-stars .upgrade-group #upgrade-market > .trash-pile { order: 3; }
   body.background-stars #max-bank-dialog .relic-row > [data-excavate-relic]:nth-child(3n + 1) { transform-origin: 0 50%; }
   body.background-stars #max-bank-dialog .relic-row > [data-excavate-relic]:nth-child(3n) { transform-origin: 100% 50%; }
 }
+/* The longest market text (Victory Doctrine) needs all of its card in the card bank. */
+@media (min-width: 600px) and (min-height: 721px){
+body.background-stars :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) > .game-card.game-card{ padding-block: 10px !important; }
+body.background-stars :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) > .game-card.game-card .card-effect{ font-size: 13px !important; line-height: 1.25 !important; }
+}
