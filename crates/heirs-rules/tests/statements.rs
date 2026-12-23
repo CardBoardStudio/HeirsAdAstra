@@ -5024,13 +5024,13 @@ fn the_canonical_rulebook_states_the_same_movement() {
 fn the_canonical_rulebook_states_the_parallel_round() {
     let n = Ruleset::standard().numbers;
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
-    says("Secretly pick Action, Move or End Round &amp; Buy. Reveal together.".into());
+    says("Secretly pick Action, Move or End round &amp; buy. Reveal together.".into());
     says(
         "Action players act together. Movers and buyers each use their own turn-order queue."
             .into(),
     );
-    says("Once you choose End Round &amp; Buy, you leave Operations for that round.".into());
-    says("The host alone can use Undo Turn from the game menu. It returns everyone to just before the secret choices for this set.".into());
+    says("Once you choose End round &amp; buy, you leave Operations for that round.".into());
+    says("The host alone can use Undo turn from the game menu. It returns everyone to just before the secret choices for this set.".into());
     says(format!(
         "everyone draws {} and the first player moves one seat on.",
         n.hand_size
