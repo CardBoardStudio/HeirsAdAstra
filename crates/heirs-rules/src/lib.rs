@@ -951,16 +951,13 @@ impl Ruleset {
             .expect("every design kind is declared")
     }
     /// `marketTier`: the market row a price puts a card in, as the market step
-    /// states it. A price below Expensive with enough of one resource is Moderate.
+    /// states it. Only the total counts.
     pub fn row(&self, cost: &Cost) -> Row {
         let n = &self.numbers;
         let total = cost.total();
-        let single = Resource::ALL
-            .iter()
-            .any(|&r| cost.get(r) >= n.moderate_single);
         if total >= n.expensive_price {
             Row::Expensive
-        } else if total >= n.moderate_price || single {
+        } else if total >= n.moderate_price {
             Row::Moderate
         } else {
             Row::Cheap
