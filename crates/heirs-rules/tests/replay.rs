@@ -4664,10 +4664,6 @@ fn buying_from_the_market_agrees_in_both_engines() {
     both.step("a Capacity Module", |a| {
         kind(a) == "buy" && a["source"] == "capacity"
     });
-    both.step("another Move", starter_sale("move"));
-    both.step("another Construct", starter_sale("construct"));
-    let bought = &both.ours.players[seat].discard;
-    assert!(bought.iter().any(|h| h.card == Card::Construct));
     both.step("a Wonder", buying("dysonLattice"));
     let wonder = Ruleset::standard()
         .design(DesignKind::DysonLattice)
@@ -4755,6 +4751,14 @@ fn upgrades_and_trashing_agree_in_both_engines() {
             .any(|h| h.id == "construct-902" && h.card == Card::ConstructThree)
     );
     assert!(player.in_play.iter().all(|h| h.id != "move-903"));
+    // Level I starters are for sale, and one just bought can be upgraded.
+    both.step("another Move", starter_sale("move"));
+    both.step("another Construct", starter_sale("construct"));
+    let bought = both.ours.players[seat].discard.last().unwrap().clone();
+    assert_eq!(bought.card, Card::Construct);
+    both.step("the bought Construct upgraded", move |a| {
+        kind(a) == "upgrade" && a["card"] == bought.id && a["resource"] == "biomass"
+    });
     both.step("Finish Buy", command_named("finish_buy"));
 }
 
