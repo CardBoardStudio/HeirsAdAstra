@@ -72,8 +72,10 @@ crate::numbers! {
     starting_life = 2;
     /// Data each faction begins with. A faction begins with no Matter or Energy.
     starting_data = 2;
-    /// Copies of each market card's design in its row's deck.
+    /// Copies of each Expensive or Moderate design in its row's deck.
     market_copies = 2;
+    /// Copies of each Cheap design in its row's deck.
+    utility_copies = 4;
     /// Relics dealt face up to the relic row at setup.
     face_up_relics = 3;
     /// How much of its resource each world hex a faction owns produces for it each
@@ -138,10 +140,8 @@ crate::numbers! {
     escape_cost = 1;
     /// Permanent Prestige a decisive victory scores.
     victory_prestige = 1;
-    /// Face-up cards in the Expensive row and in the Moderate row.
+    /// Face-up cards in each market row.
     market_slots = 3;
-    /// Face-up cards in the Cheap row.
-    utility_slots = 6;
     /// A card's total price from which it is in the Expensive row.
     expensive_price = 8;
     /// A card's total price from which, below Expensive, it is in the Moderate row.
@@ -238,7 +238,8 @@ crate::steps! {
     /// Energy. Each faction draws {opening_hand}.
     ///
     /// Each market row's deck holds {market_copies} copies of each design of that
-    /// row, normal and military mixed, shuffled; each row then deals from its deck.
+    /// row, or {utility_copies} in the Cheap row, normal and military mixed,
+    /// shuffled; each row then deals from its deck.
     /// The relic deck holds one card of each relic, shuffled, and {face_up_relics}
     /// lie face up in the relic row. The Capacity Module supply holds
     /// {module_supply}. The first seat is the first player, and the first round
@@ -651,11 +652,11 @@ crate::steps! {
     }
 
     /// The market. It has three rows, Expensive, Moderate and Cheap, each with its
-    /// own deck, and each deals from its deck until it shows its number of face-up
-    /// cards: {market_slots} in Expensive and in Moderate, {utility_slots} in Cheap.
-    /// A card's row is set by its total printed price: {expensive_price} or more is
-    /// Expensive; {moderate_price} or more is Moderate. Every other card is Cheap:
-    /// below {moderate_price}. A discount changes what you pay, never a card's row.
+    /// own deck, and each deals from its deck until it shows {market_slots} face-up
+    /// cards. A card's row is set by its total printed price: {expensive_price} or
+    /// more is Expensive; {moderate_price} or more is Moderate. Every other card is
+    /// Cheap: below {moderate_price}. A discount changes what you pay, never a card's
+    /// row.
     Market {
         section: "market-tiers",
         chapter: Chapter::Market,

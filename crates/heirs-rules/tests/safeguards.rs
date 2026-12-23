@@ -324,6 +324,7 @@ fn a_changed_starting_kit_and_decks_reach_the_printed_setup_and_the_deal_with_no
     changed.numbers.opening_hand = 6;
     changed.numbers.starting_data = 3;
     changed.numbers.market_copies = 3;
+    changed.numbers.utility_copies = 3;
     changed.numbers.face_up_relics = 2;
     changed.numbers.portal_reach = 2;
     let before = render(&standard).unwrap();

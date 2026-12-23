@@ -2776,8 +2776,8 @@ fn the_market_deals_three_rows_by_total_price() {
     step_says(
         StepKind::Market,
         &format!(
-            "each deals from its deck until it shows its number of face-up cards: {} in Expensive and in Moderate, {} in Cheap",
-            n.market_slots, n.utility_slots
+            "each deals from its deck until it shows {} face-up cards",
+            n.market_slots
         ),
     );
     step_says(
@@ -2805,7 +2805,7 @@ fn the_market_deals_three_rows_by_total_price() {
 
     // Each row deals from the top of its own deck, and no further than its slots.
     let mut game = Game::new(Ruleset::standard(), 2);
-    let cheap: Vec<HeldCard> = (0..=n.utility_slots)
+    let cheap: Vec<HeldCard> = (0..4)
         .map(|i| design_card(DesignKind::SignalRelay, &format!("relay-{i}")))
         .collect();
     game.market.decks.insert(Row::Cheap, cheap);
@@ -2814,11 +2814,10 @@ fn the_market_deals_three_rows_by_total_price() {
         vec![design_card(DesignKind::IonThrusters, "ion-1")],
     );
     game.run(StepKind::Market);
-    let dealt: Vec<String> = (1..=n.utility_slots)
-        .rev()
-        .map(|i| format!("relay-{i}"))
-        .collect();
-    assert_eq!(face_up(&game, Row::Cheap), dealt);
+    assert_eq!(
+        face_up(&game, Row::Cheap),
+        ["relay-3", "relay-2", "relay-1"]
+    );
     assert_eq!(face_up(&game, Row::Moderate), ["ion-1"]);
     assert_eq!(face_up(&game, Row::Expensive), Vec::<String>::new());
     assert_eq!(game.market.decks[&Row::Cheap].len(), 1);
@@ -5242,8 +5241,8 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
     }
     // #market-tiers: the rows, and the designs each holds.
     says(format!(
-        "each with its own face-up row: <strong>{} face-up cards</strong> in Breakthroughs and in Enhancements, and <strong>{}</strong> in Utilities.",
-        WORDS[n.market_slots as usize], WORDS[n.utility_slots as usize]
+        "each with its own row of <strong>{} face-up cards</strong>",
+        WORDS[n.market_slots as usize]
     ));
     says(format!(
         "<tr><th>Breakthroughs</th><td>{} or more</td>",
@@ -5269,10 +5268,12 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
             .iter()
             .filter(|d| rules.row(&d.cost) == row)
             .collect();
-        assert!(
-            listed.contains(&format!("<td>{} (", designs.len())),
-            "{name}: {listed}"
-        );
+        let copies = match row {
+            Row::Cheap => n.utility_copies,
+            _ => n.market_copies,
+        } as usize;
+        let counted = format!("<td>{} ({})", designs.len(), designs.len() * copies);
+        assert!(listed.contains(&counted), "{name}: {listed}");
         for design in designs {
             assert!(
                 listed.contains(design.title),
@@ -5668,8 +5669,8 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     step_says(
         StepKind::Setup,
         &format!(
-            "Each market row's deck holds {} copies of each design of that row",
-            n.market_copies
+            "Each market row's deck holds {} copies of each design of that row, or {} in the Cheap row",
+            n.market_copies, n.utility_copies
         ),
     );
     step_says(
@@ -5771,11 +5772,18 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     }
     // The decks.
     let face_up = game.market.face_up().len() as u32;
-    assert_eq!(face_up, 2 * n.market_slots + n.utility_slots);
+    assert_eq!(face_up, 3 * n.market_slots);
     let in_decks: usize = game.market.decks.values().map(Vec::len).sum();
+    let rules = &game.rules;
+    let cheap = rules
+        .designs
+        .iter()
+        .filter(|d| rules.row(&d.cost) == Row::Cheap)
+        .count();
+    let others = DesignKind::ALL.len() - cheap;
     assert_eq!(
         face_up as usize + in_decks,
-        DesignKind::ALL.len() * n.market_copies as usize
+        others * n.market_copies as usize + cheap * n.utility_copies as usize
     );
     assert_eq!(game.relics.row.len() as u32, n.face_up_relics);
     let mut relics: Vec<Card> = game
@@ -6130,10 +6138,16 @@ fn the_canonical_rulebook_states_the_same_setup() {
     ));
     // #market-tiers
     let designs = DesignKind::ALL.len();
+    let cheap = rules
+        .designs
+        .iter()
+        .filter(|d| rules.row(&d.cost) == Row::Cheap)
+        .count();
     says(format!(
-        "At setup, shuffle each deck and deal its row. Each deck holds {} copies of each of its designs, normal and military mixed: {designs} designs, {} cards in all.",
+        "At setup, shuffle each deck and deal its row. Breakthroughs and Enhancements hold {} copies of each of their designs and Utilities holds {}, normal and military mixed: {designs} designs, {} cards in all.",
         spelled(n.market_copies as usize),
-        designs * n.market_copies as usize
+        spelled(n.utility_copies as usize),
+        (designs - cheap) * n.market_copies as usize + cheap * n.utility_copies as usize
     ));
     // The relic row.
     says(format!(

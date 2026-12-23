@@ -2734,7 +2734,7 @@ body.background-stars #resource-grid > .ring-key .unavailable i { background: #4
    effect as fits, a cut line fading out. Point at a card for the whole card. ==== */
 @media (min-width: 600px) and (min-height: 600px) {
   #market-row { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; grid-template-rows: repeat(3, var(--mrow-h, auto)) !important; grid-auto-rows: var(--mrow-h, auto) !important; align-content: start; gap: 5px !important; }
-  .market-cards #market-row > .game-card { grid-column: span var(--tier-span, 4) !important; grid-row: var(--tier-sheet-row, auto) !important; align-self: stretch !important; justify-self: stretch; width: auto; }
+  .market-cards #market-row > .game-card { grid-column: span var(--tier-span, 4) !important; grid-row: var(--tier-row, auto) !important; align-self: stretch !important; justify-self: stretch; width: auto; }
   .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) { height: 100% !important; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto !important; }
   .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) .card-effect { align-self: stretch; min-height: 0; max-height: 100%; -webkit-line-clamp: 8 !important; line-clamp: 8 !important; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 6px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 6px), transparent); }
   #market-row .card-name { hyphens: auto; overflow-wrap: break-word; }
@@ -3753,7 +3753,7 @@ body.background-stars :is(.gr-coach-eyebrow, .gr-coach-rule) { color: #b0cfff; }
   grid-column: var(--tier-column) !important;
   grid-row: var(--tier-row) !important;
 }
-.max-market-tier-label { grid-column: 1; grid-row: var(--tier-row) / span var(--tier-lines, 1); }
+.max-market-tier-label { grid-column: 1; grid-row: var(--tier-row); }
 @media (max-width: 599px), (max-height: 599px) {
   .market-tier-title { font-size: 13px; }
   .market-tier-tagline { font-size: 11px; }
@@ -3765,7 +3765,7 @@ body.background-stars :is(.gr-coach-eyebrow, .gr-coach-rule) { color: #b0cfff; }
     grid-column: var(--tier-phone-column) !important;
     grid-row: var(--tier-phone-row) !important;
   }
-  .max-market-tier-label { grid-row: calc(2 * var(--tier-row) - 1) / span var(--tier-phone-lines, 2); align-self: start; padding-top: 8px; }
+  .max-market-tier-label { grid-row: calc(2 * var(--tier-row) - 1) / span 2; align-self: start; padding-top: 8px; }
 }
 /* Phones keep the three banks above their drawers; guidance leaves those controls clear. */
 @media (max-width: 599px), (max-height: 599px) {
