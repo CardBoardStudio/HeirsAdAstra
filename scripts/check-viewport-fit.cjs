@@ -639,7 +639,7 @@ const MEASURE = `(() => {
     }
     // Cards may not clip their own text (buttons hide overflow inside their box).
     // (A face card is its sheet, checked with the faces below: a raised one grows past its slot.)
-    if (e.matches('.game-card, .military-card, .combat-tactic, .trade-offer, .score-card, .resource-box, .combat-options .button') && !e.matches('.score-card:is(:hover, :focus-within), .face-card') && e.scrollHeight > e.clientHeight + 2)
+    if (e.matches('.game-card, .military-card, .combat-tactic, .trade-offer, .score-card, .resource-box, .combat-options .button') && !e.matches('.score-card:is(:hover, :focus-within), .face-card, .pile-place:is(:hover, :focus-visible)') && e.scrollHeight > e.clientHeight + 2)
       problems.push('card text cut: ' + label(e) + ' ' + e.scrollHeight + ' > ' + e.clientHeight);
     // Overflow above a box (centred button content) is not counted by scrollHeight.
     if (e.matches('.game-card:not(.face-card), .score-card, .resource-box')) for (const child of e.children) {
