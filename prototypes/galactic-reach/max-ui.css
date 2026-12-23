@@ -985,8 +985,8 @@ body.background-stars .upgrade-group #upgrade-market > .trash-pile { order: 3; }
 @media (hover: hover) and (min-width: 600px) and (min-height: 600px) {
   body.background-stars #max-bank-dialog .relic-row > [data-excavate-relic] { transition: scale .12s ease; }
   body.background-stars #max-bank-dialog .relic-row > [data-excavate-relic]:is(:hover, :focus-visible) { scale: 1.1; }
-  /* Upward, so the bank never gains a scrollbar. */
-  body.background-stars #max-bank-dialog .relic-row > [data-excavate-relic] { transform-origin: 50% 100%; }
-  body.background-stars #max-bank-dialog .relic-row > [data-excavate-relic]:nth-child(3n + 1) { transform-origin: 0 100%; }
-  body.background-stars #max-bank-dialog .relic-row > [data-excavate-relic]:nth-child(3n) { transform-origin: 100% 100%; }
+  /* Room for the growth, so it neither covers the bar above nor makes the bank scroll. */
+  body.background-stars #max-bank-dialog #max-bank-content #relics-panel .relic-row:has(> [data-excavate-relic]) { box-sizing: border-box; padding-block: clamp(20px, 2.8vh, 30px) !important; }
+  body.background-stars #max-bank-dialog .relic-row > [data-excavate-relic]:nth-child(3n + 1) { transform-origin: 0 50%; }
+  body.background-stars #max-bank-dialog .relic-row > [data-excavate-relic]:nth-child(3n) { transform-origin: 100% 50%; }
 }
