@@ -2783,8 +2783,8 @@ fn the_market_deals_three_rows_by_total_price() {
     step_says(
         StepKind::Market,
         &format!(
-            "{} or more is Expensive; {} or more, or at least {} of one resource, is Moderate",
-            n.expensive_price, n.moderate_price, n.moderate_single
+            "{} or more is Expensive; {} or more is Moderate",
+            n.expensive_price, n.moderate_price
         ),
     );
     step_says(
@@ -2795,7 +2795,7 @@ fn the_market_deals_three_rows_by_total_price() {
     // Total eight or more.
     assert_eq!(row(DesignKind::WorldEngine), Row::Expensive);
     assert_eq!(row(DesignKind::NovaBarrage), Row::Expensive);
-    // Six or seven in all, or five of one resource below eight.
+    // Four to seven in all.
     assert_eq!(row(DesignKind::FoldSpaceGate), Row::Moderate);
     assert_eq!(row(DesignKind::IonThrusters), Row::Moderate);
     assert_eq!(row(DesignKind::FlakScreen), Row::Moderate);
@@ -2830,25 +2830,17 @@ fn every_other_card_is_cheap() {
     let n = rules.numbers;
     step_says(
         StepKind::Market,
-        &format!(
-            "Every other card is Cheap: below {}, with less than {} of each resource",
-            n.moderate_price, n.moderate_single
-        ),
+        &format!("Every other card is Cheap: below {}", n.moderate_price),
     );
-    // Below the Moderate total with less than the Moderate amount of each resource,
-    // whatever the total: not only the price every Cheap design has.
+    // Only the total counts, whether it is one resource or several.
     let below = n.moderate_price - 1;
-    let spread = Cost::FREE.matter(2).energy(2).life(below - 4);
+    let spread = Cost::FREE.matter(1).energy(1).life(below - 2);
     assert_eq!(spread.total(), below);
     assert_eq!(rules.row(&spread), Row::Cheap);
-    assert_eq!(
-        rules.row(&Cost::FREE.data(n.moderate_single - 1)),
-        Row::Cheap
-    );
-    assert_eq!(
-        rules.row(&Cost::FREE.data(n.moderate_single)),
-        Row::Moderate
-    );
+    assert_eq!(rules.row(&spread.data(1)), Row::Moderate);
+    assert_eq!(rules.row(&Cost::FREE.data(below)), Row::Cheap);
+    let single = Cost::FREE.data(n.moderate_price);
+    assert_eq!(rules.row(&single), Row::Moderate);
     assert_eq!(rules.row(&Cost::FREE), Row::Cheap);
 
     // rulebook.html#market-tiers says so, and that each Cheap design costs the same.
@@ -2862,8 +2854,8 @@ fn every_other_card_is_cheap() {
         panic!("every Cheap design costs the same");
     };
     assert!(RULEBOOK.contains(&format!(
-        "<tr><th>Utilities</th><td>Below {}, with less than {} of each resource (each of its designs costs {price})</td>",
-        n.moderate_price, n.moderate_single
+        "<tr><th>Utilities</th><td>Below {} (each of its designs costs {price})</td>",
+        n.moderate_price
     )));
 }
 
@@ -4569,7 +4561,7 @@ fn keepers_archive_buys_a_face_up_card_for_less() {
         face_up(&game, Row::Moderate),
         ["ionThrusters-1", "ionThrusters-2", "slipstreamCharts-1"]
     );
-    game.players[0].resources = Resources::FREE.energy(3);
+    game.players[0].resources = Resources::FREE.energy(2);
     game.players[0]
         .hand
         .push(relic_card(Relic::KeepersArchive, "keepersArchive-1"));
@@ -4621,7 +4613,7 @@ fn oracle_buys_from_a_deck_into_your_hand() {
         (Row::Cheap, &[]),
     ]);
     let rows = game.market.rows.clone();
-    game.players[0].resources = Resources::FREE.matter(5).energy(5);
+    game.players[0].resources = Resources::FREE.matter(4).energy(4);
     for id in ["oracleOfTheUnmade-1", "oracleOfTheUnmade-2"] {
         game.players[0]
             .hand
@@ -4652,7 +4644,7 @@ fn oracle_buys_from_a_deck_into_your_hand() {
         },
     );
     assert!(ids(&game.players[0].hand).contains(&"ionThrusters-3".to_string()));
-    assert_eq!(game.players[0].resources, Resources::FREE.matter(5));
+    assert_eq!(game.players[0].resources, Resources::FREE.matter(4));
     assert_eq!(game.market.rows, rows, "the face-up cards stay");
     deal(
         &mut game,
@@ -5258,11 +5250,9 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         n.expensive_price
     ));
     says(format!(
-        "<tr><th>Enhancements</th><td>{} or {}, or at least {} of one resource below {}</td>",
+        "<tr><th>Enhancements</th><td>{} to {}</td>",
         n.moderate_price,
-        n.expensive_price - 1,
-        n.moderate_single,
-        n.expensive_price
+        n.expensive_price - 1
     ));
     for (row, name) in [
         (Row::Expensive, "Breakthroughs"),

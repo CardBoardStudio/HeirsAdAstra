@@ -98,9 +98,7 @@ globalThis.heirsRules = {
     // A card's total price from which it is in the Expensive row.
     expensive_price: 8,
     // A card's total price from which, below Expensive, it is in the Moderate row.
-    moderate_price: 6,
-    // Of any one resource, the amount in a price that puts a card below Expensive in the Moderate row, whatever its total.
-    moderate_single: 5,
+    moderate_price: 4,
     // Capacity Modules in the supply the table shares.
     module_supply: 20,
     // Of each resource, the price of a Capacity Module.

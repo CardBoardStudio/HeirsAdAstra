@@ -1,7 +1,7 @@
 // Rules #market-tiers and #cards: approved prices and a 10:6 draw/exchange supply.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {freshEngine}=require('./check-viewport-fit.cjs');
-const expected={signalRelay:{matter:1,energy:2},surveyNetwork:{energy:1,biomass:2},tacticalBriefing:{matter:1,data:2},exchangeProtocol:{matter:2,biomass:1},barterNetwork:{biomass:2,data:1},clearingHouse:{energy:1,data:2},cargoExpansion:{matter:1,biomass:5},flakScreen:{matter:1,biomass:5},logisticsBriefing:{matter:2,energy:1},livingArchives:{matter:1,biomass:2}};
+const expected={signalRelay:{matter:1,energy:2},surveyNetwork:{energy:1,biomass:2},tacticalBriefing:{matter:1,data:2},exchangeProtocol:{matter:2,biomass:1},barterNetwork:{biomass:2,data:1},clearingHouse:{energy:1,data:2},cargoExpansion:{matter:1,biomass:4},flakScreen:{matter:1,biomass:4},logisticsBriefing:{matter:2,energy:1},livingArchives:{matter:1,biomass:2}};
 const plain=x=>JSON.parse(JSON.stringify(x));
 const book=fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach/rulebook.html'),'utf8');
 const {engine:e,state:s}=freshEngine();
