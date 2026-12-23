@@ -124,7 +124,7 @@ async function act(s) {
   }
   if (s.dialog) return page.press('Escape');
   // A relic takes a double-click.
-  if (/relic-choice/.test(s.target?.cls || '')) { await page.click('.gr-coach-target'); return page.click('.gr-coach-target'); }
+  if (s.id === 'choose-relic') { await page.click('.gr-coach-target'); return page.click('.gr-coach-target'); }
   if (s.id === 'scan-close') return page.click('#close-sector-scan');
   if (!s.target) return null;
   if (s.target.card) {
