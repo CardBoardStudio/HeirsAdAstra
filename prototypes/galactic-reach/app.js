@@ -4575,7 +4575,7 @@ function createGalacticReach(options = {}) {
 
   // #maxbot: habits read from Max's own games (docs/rules/maxbot-from-max-games.md). A study may override them.
   const MAXBOT_POLICY = Object.freeze({drawSchedule:[2,6,11],firstDrawValue:25,laterDrawValue:-20,upgradeRound:6,moveFirst:true,convertAll:true,bankOverflow:true,
-    repeatPrestige:true,repeatDelay:.2,closer:30,closerEarly:5,bank:0,settlers:1,lateRound:10,lateShare:.65,fleets:8,fleetScore:30,fleetFirst:false,raids:-40,doctrine:true,warehouse:80,lean:0,saveRounds:3,...(options.maxbotPolicy||{})});
+    repeatPrestige:true,repeatDelay:.2,closer:30,closerEarly:5,bank:0,settlers:1,lateRound:10,lateShare:.65,fleets:8,fleetScore:30,fleetFirst:false,raids:-40,doctrine:true,warehouse:80,lean:0,saveRounds:3,room:2,roomFor:['maxbot'],...(options.maxbotPolicy||{})});
   function maxBotPlays(playerId) { return state.players[playerId].strategy==='maxbot'; }
   function maxBotDraws(playerId) { return aiCards(playerId).filter(c=>(ALL_CARDS[c.key].effect?.draw||0)>=2).length; }
   // One draw card once Data is being produced, a second and a third later on (first round for each in drawSchedule).
@@ -4597,6 +4597,15 @@ function createGalacticReach(options = {}) {
     if(rounds===0)return {key:target.key,cost:price};
     if(rounds>MAXBOT_POLICY.saveRounds||rounds>aiInvestmentHorizon())return null;
     return {key:target.key,cost:Object.fromEntries(RESOURCES.map(r=>[r,Math.min(p.resources[r],price[r]||0)])),saving:true};
+  }
+  // #maxbot: production its limits could not hold even if this Buy turn left only 1 of each resource.
+  function aiWastedProduction(playerId) {
+    const income=aiIncome(playerId),limits=resourceLimits(playerId);
+    return RESOURCES.reduce((n,r)=>n+Math.max(0,income[r]+1-limits[r]),0);
+  }
+  function aiWantsRoom(playerId) {
+    return MAXBOT_POLICY.room>0&&MAXBOT_POLICY.roomFor.includes(state.players[playerId].strategy)&&state.capacitySupply>0
+      &&aiInvestmentHorizon()>=2&&!aiUnplayedModules(playerId)&&aiWastedProduction(playerId)>=MAXBOT_POLICY.room;
   }
   function maxBotRepeats(key) { return Boolean(ALL_CARDS[key]?.effect?.prestige||ALL_CARDS[key]?.colonyPrestige); }
 
@@ -4715,6 +4724,7 @@ function createGalacticReach(options = {}) {
       ||p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(playerId).forward)return null;
     const closer=maxBotCloserPlan(playerId);
     if(closer)return closer;
+    if(aiWantsRoom(playerId)&&canAfford(p,storageUpgradeCost(playerId)))return {key:'capacityModule',cost:storageUpgradeCost(playerId)};
     const keep=aiImmediateProtection(playerId);
     const budget=cost=>Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)+Math.min(keep[r]||0,p.resources[r])]));
     const card=marketOffers().map(card=>({key:card.key,score:aiBuyValue(playerId,card.key),cost:purchaseCost(p,card.key)}))
@@ -5357,6 +5367,7 @@ function createGalacticReach(options = {}) {
     const marketChoices=()=>marketOffers().map((card,index)=>({source:catalogMarketEnabled()?'catalog':'market',index,key:card.key})).map(x=>({...x,score:aiBuyValue(id,x.key),bank:bankPlanForCost(p,purchaseCost(p,x.key),maxBotCloses(id,x.key)?{}:immediate)})).filter(x=>x.score>0&&preservesPayment(x)).sort((a,b)=>b.score-a.score||a.bank.length-b.bank.length);
     const purchase=choice=>choice&&choice.bank.every(t=>bankTrade(id,t.giveType,t.getType))&&buyCard(id,choice.source,choice.source==='catalog'?choice.key:choice.index);
     const horizon=victoryTarget()-Math.max(...state.players.map((_,i)=>calculatePrestige(i)));
+    if(aiWantsRoom(id)&&!maxBotCloserPlan(id))buyCapacity(id);
     const early=marketChoices()[0];
     const established=aiCards(id).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2);
     const openingMoveNeeded=()=>p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(id).forward
