@@ -194,9 +194,12 @@ pub struct Player {
     /// Its Storage pile: every Capacity Module it has played, with the split of its
     /// points (`storage`).
     pub storage: Vec<Stored>,
-    /// The resources an exchange card has improved until its Buy turn ends, in the
-    /// order chosen (`bankExchangeResources`).
+    /// The resources it has chosen for an exchange card since its last Buy turn
+    /// ended, in the order chosen (`bankExchangeResources`).
     pub exchange: Vec<Resource>,
+    /// Those of them it has traded at the improved rate, which serves once each
+    /// (`bankExchangeUsed`).
+    pub exchange_used: Vec<Resource>,
     /// Whether it has offered a trade this round (`tradeUsed`).
     pub trade_used: bool,
     /// The cards in its hand, in play and in its discard when its Buy turn began
@@ -1895,10 +1898,17 @@ impl Game {
             && !self.game_over()
     }
 
+    /// Whether the seat's next trade of this resource has an exchange card's rate: it
+    /// has chosen the resource and not traded it at that rate yet.
+    pub fn improved(&self, seat: Seat, resource: Resource) -> bool {
+        let player = &self.players[seat];
+        player.exchange.contains(&resource) && !player.exchange_used.contains(&resource)
+    }
+
     /// `bankTradeRate`: how many of a resource the seat gives the bank for one of
     /// another.
     pub fn bank_rate(&self, seat: Seat, resource: Resource) -> u32 {
-        if self.players[seat].exchange.contains(&resource) {
+        if self.improved(seat, resource) {
             self.n().exchange_rate
         } else {
             self.n().bank_rate
@@ -1972,8 +1982,12 @@ impl Game {
     /// `fillMarket`: each row deals from its own deck until it shows as many cards
     /// as a row holds, or its deck is empty.
     pub fn fill_market(&mut self) {
-        let slots = self.n().market_slots as usize;
+        let n = self.n();
         for row in Row::ALL {
+            let slots = match row {
+                Row::Cheap => n.utility_slots,
+                _ => n.market_slots,
+            } as usize;
             let deck = self.market.decks.entry(row).or_default();
             let shown = self.market.rows.entry(row).or_default();
             while shown.len() < slots {
@@ -3094,8 +3108,8 @@ impl Game {
     /// `bankPlanForCost`: the bank exchanges, each one resource given for one of
     /// another, that would let the seat pay `cost`, found greedily resource by
     /// resource: each time giving the resource with the best rate, then the one it
-    /// has most of beyond the cost. None if it cannot, or if the cost is above a
-    /// limit.
+    /// has most of beyond the cost. An exchange card's rate serves one exchange. None
+    /// if it cannot, or if the cost is above a limit.
     pub fn bank_plan(&self, seat: Seat, cost: &Cost) -> Option<Vec<(Resource, Resource)>> {
         let player = &self.players[seat];
         if Resource::ALL
@@ -3104,11 +3118,15 @@ impl Game {
         {
             return None;
         }
-        let rate = |r| i64::from(self.bank_rate(seat, r));
         let mut held = player.resources;
-        let mut plan = vec![];
+        let mut plan: Vec<(Resource, Resource)> = vec![];
         for get in Resource::ALL {
             while held.get(get) < cost.get(get) {
+                let price = |r: Resource| match plan.iter().any(|&(given, _)| given == r) {
+                    true => self.n().bank_rate,
+                    false => self.bank_rate(seat, r),
+                };
+                let rate = |r| i64::from(price(r));
                 let spare =
                     |r: Resource, held: &Resources| i64::from(held.get(r)) - i64::from(cost.get(r));
                 let mut givers: Vec<Resource> = Resource::ALL
@@ -3121,7 +3139,7 @@ impl Game {
                         .then(spare(b, &held).cmp(&spare(a, &held)))
                 });
                 let give = *givers.first()?;
-                *held.get_mut(give) -= self.bank_rate(seat, give);
+                *held.get_mut(give) -= price(give);
                 *held.get_mut(get) += 1;
                 plan.push((give, get));
             }

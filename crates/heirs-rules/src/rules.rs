@@ -138,8 +138,10 @@ crate::numbers! {
     escape_cost = 1;
     /// Permanent Prestige a decisive victory scores.
     victory_prestige = 1;
-    /// Face-up cards in each market row.
+    /// Face-up cards in the Expensive row and in the Moderate row.
     market_slots = 3;
+    /// Face-up cards in the Cheap row.
+    utility_slots = 6;
     /// A card's total price from which it is in the Expensive row.
     expensive_price = 8;
     /// A card's total price from which, below Expensive, it is in the Moderate row.
@@ -652,12 +654,13 @@ crate::steps! {
     }
 
     /// The market. It has three rows, Expensive, Moderate and Cheap, each with its
-    /// own deck, and each deals from its deck until it shows {market_slots} face-up
-    /// cards. A card's row is set by its total printed price: {expensive_price} or
-    /// more is Expensive; {moderate_price} or more, or at least {moderate_single} of
-    /// one resource, is Moderate. Every other card is Cheap: below {moderate_price},
-    /// with less than {moderate_single} of each resource. A discount changes what you
-    /// pay, never a card's row.
+    /// own deck, and each deals from its deck until it shows its number of face-up
+    /// cards: {market_slots} in Expensive and in Moderate, {utility_slots} in Cheap.
+    /// A card's row is set by its total printed price: {expensive_price} or more is
+    /// Expensive; {moderate_price} or more, or at least {moderate_single} of one
+    /// resource, is Moderate. Every other card is Cheap: below {moderate_price}, with
+    /// less than {moderate_single} of each resource. A discount changes what you pay,
+    /// never a card's row.
     Market {
         section: "market-tiers",
         chapter: Chapter::Market,
@@ -681,7 +684,8 @@ crate::commands! {
     /// another action. You leave Operations for the rest of the round, give up any
     /// bonus turns you have left, and take your Buy turn at once. When the last
     /// faction passes, every open trade offer expires before its Buy turn. Each remaining
-    /// level I starter converts before Buy, with excess resources lost at the limit.
+    /// level I starter converts before Buy while its resource has room under the limit;
+    /// one that would overflow stays in your hand.
     Pass {
         section: "round",
         condition: |g, seat| g.taking_turn(seat) && g.pending_build.is_none(),
@@ -692,8 +696,12 @@ crate::commands! {
                     .iter()
                     .filter_map(|held| Some((held.id.clone(), held.card.converts_to()?)))
                     .collect();
+                let gain = g.n().conversion_yield;
                 for (card, resource) in starters {
-                    g.convert_card(seat, &card, resource);
+                    let player = &g.players[seat];
+                    if player.resources.get(resource) + gain <= player.limits.get(resource) {
+                        g.convert_card(seat, &card, resource);
+                    }
                 }
             }
             g.players[seat].passed = true;
@@ -713,6 +721,7 @@ crate::commands! {
         condition: |g, seat| g.buying(seat),
         effect: |g, seat| {
             g.players[seat].exchange.clear();
+            g.players[seat].exchange_used.clear();
             g.round.phase = Phase::Operations;
             g.end_turn();
         },
@@ -1319,8 +1328,8 @@ crate::decisions! {
     }
 
     /// Trade with the bank. Give {bank_rate} of one resource for one of a different
-    /// resource, as often as you can pay; a resource your exchange card improved
-    /// costs only {exchange_rate}. It is free, any time in Operations or Buy, even on
+    /// resource, as often as you can pay; the first trade of a resource
+    /// your exchange card improved costs only {exchange_rate}. It is free, any time in Operations or Buy, even on
     /// another faction's turn, but not while a battle is fought. Whatever you receive
     /// above its limit is lost.
     BankExchange {
@@ -1344,6 +1353,9 @@ crate::decisions! {
         effect: |g, seat, choice| {
             if let &Choice::Bank { give, get } = choice {
                 let rate = g.bank_rate(seat, give);
+                if g.improved(seat, give) {
+                    g.players[seat].exchange_used.push(give);
+                }
                 *g.players[seat].resources.get_mut(give) -= rate;
                 let mut gain = Resources::FREE;
                 *gain.get_mut(get) = 1;
@@ -1575,10 +1587,10 @@ crate::decisions! {
     }
 
     /// Play an exchange card. Play one from your hand as your Operations action, or
-    /// free on your own Buy turn, and choose a resource. Until your Buy turn ends,
-    /// the bank takes {exchange_rate} of it for one of a different resource, also
-    /// between your Operations actions and off turn. The card stays in play until
-    /// cleanup. A second copy can improve a different resource.
+    /// free on your own Buy turn, and choose a resource you have not chosen this turn.
+    /// Once before your Buy turn ends, the bank takes {exchange_rate} of it for one of
+    /// a different resource, also between your Operations actions and off turn. The
+    /// card stays in play until cleanup. A second copy needs a different resource.
     PlayExchange {
         section: "exchange-orders",
         chapter: Chapter::Market,
@@ -1587,16 +1599,19 @@ crate::decisions! {
             if !operations && !g.buying(seat) {
                 return vec![];
             }
+            let player = &g.players[seat];
             let mut deals = vec![];
-            for held in &g.players[seat].hand {
+            for held in &player.hand {
                 let Some(design) = Game::design_of(held) else {
                     continue;
                 };
                 if g.rules.design(design).exchange() {
-                    deals.extend(Resource::ALL.map(|resource| Choice::Exchange {
-                        card: held.id.clone(),
-                        resource,
-                    }));
+                    for resource in Resource::ALL {
+                        if !player.exchange.contains(&resource) {
+                            let card = held.id.clone();
+                            deals.push(Choice::Exchange { card, resource });
+                        }
+                    }
                 }
             }
             deals
@@ -1604,10 +1619,7 @@ crate::decisions! {
         effect: |g, seat, choice| {
             if let &Choice::Exchange { ref card, resource } = choice {
                 g.into_play(seat, card);
-                let improved = &mut g.players[seat].exchange;
-                if !improved.contains(&resource) {
-                    improved.push(resource);
-                }
+                g.players[seat].exchange.push(resource);
                 if g.round.phase == Phase::Operations {
                     g.complete(Then::CountAction);
                 }
@@ -2408,8 +2420,8 @@ crate::designs! {
     }
 
     /// Exchange Protocol, an exchange card. Play it in Operations or on your own Buy turn,
-    /// and choose a resource: until your Buy ends, the bank takes {exchange_rate} of
-    /// it for one of another.
+    /// and choose a resource you have not chosen this turn: once before your Buy ends,
+    /// the bank takes {exchange_rate} of it for one of another.
     ExchangeProtocol {
         name: "Exchange Protocol",
         section: "cards",
@@ -2418,8 +2430,8 @@ crate::designs! {
     }
 
     /// Barter Network, an exchange card. Play it in Operations or on your own Buy turn,
-    /// and choose a resource: until your Buy ends, the bank takes {exchange_rate} of
-    /// it for one of another.
+    /// and choose a resource you have not chosen this turn: once before your Buy ends,
+    /// the bank takes {exchange_rate} of it for one of another.
     BarterNetwork {
         name: "Barter Network",
         section: "cards",
@@ -2428,8 +2440,8 @@ crate::designs! {
     }
 
     /// Clearing House, an exchange card. Play it in Operations or on your own Buy turn,
-    /// and choose a resource: until your Buy ends, the bank takes {exchange_rate} of
-    /// it for one of another.
+    /// and choose a resource you have not chosen this turn: once before your Buy ends,
+    /// the bank takes {exchange_rate} of it for one of another.
     ClearingHouse {
         name: "Clearing House",
         section: "cards",

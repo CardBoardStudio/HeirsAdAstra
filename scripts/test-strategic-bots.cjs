@@ -124,7 +124,7 @@ for(const profile of ['expansion','military','market','economy']) {
 console.log('Strategic rivals: upgrades, scoring reserves, defense, useful cards/rewards, production investment, market-first budgeting, reachable targets and privacy passed.');
 
 {
- const g=game();g.p.resources={matter:2,energy:2,biomass:8,data:0};g.p.hand=[{id:'bank',key:'exchangeProtocol'}];
+ const g=game();g.p.resources={matter:0,energy:2,biomass:10,data:0};g.p.hand=[{id:'bank',key:'exchangeProtocol'}];
  assert.equal(g.e.aiExchangeResource(1),null,'A reserve deficit without a concrete goal is insufficient');
  g.p.hand.push({id:'probe-order',key:'probe'});g.s.fleets={[g.home]:{1:{explorer:1}}};
  Object.assign(g.s.planets[g.home],{special:'relic',relicClaimed:false});g.s.clusters[g.s.planets[g.home].cluster].scannedBy=[1];
@@ -136,10 +136,10 @@ console.log('Strategic rivals: upgrades, scoring reserves, defense, useful cards
  assert(!g.a.observe(1).tradeGoals.some(x=>x.kind==='excavate'),'Unknown relics must not create a private planning signal');
  g.s.clusters[g.s.planets[g.home].cluster].scannedBy=[1];
  g.p.resources.biomass=2;assert.equal(g.e.aiGoalTradePlan(1),null,'A partial payment is not a funded scoring plan');
- g.p.resources.biomass=8;
+ g.p.resources.biomass=10;
 
  g.p.resources.biomass=1;assert.equal(g.e.aiExchangeResource(1),null,'Next round production is not current stock');
  g.p.resources={matter:50,energy:50,biomass:50,data:50};assert.equal(g.e.aiExchangeResource(1),null,'No spending deficit means no wasted exchange order');
- g.p.resources={matter:2,energy:2,biomass:8,data:0};g.p.bankExchangeResources=['biomass'];assert.equal(g.e.aiExchangeResource(1),null,'Use the already active discount first');
+ g.p.resources={matter:2,energy:2,biomass:10,data:0};g.p.bankExchangeResources=['biomass'];assert.equal(g.e.aiExchangeResource(1),null,'Use the already active discount first');
  g.p.resources.energy=8;const plan=g.e.bankPlanForCost(g.p,{data:1});assert.equal(plan[0].giveType,'biomass','Prefer2:1to an available4:1giver');
 }

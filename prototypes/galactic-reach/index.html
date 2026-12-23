@@ -467,18 +467,19 @@
 
   <dialog id="storage-allocation-dialog" class="storage-allocation-dialog" aria-labelledby="storage-allocation-title" aria-describedby="storage-allocation-help">
     <div class="dialog-heading"><div><div class="eyebrow">YOUR RESOURCE LIMITS</div><h2 id="storage-allocation-title">Allocate capacity</h2></div><button type="button" class="button button-ghost dialog-close" id="storage-allocation-cancel">Cancel</button></div>
-    <p id="storage-allocation-help">Each point raises one resource limit by 1. Choose a split before paying.</p>
-    <p id="storage-allocation-cost"></p>
+    <p id="storage-allocation-help">Each point raises one resource limit by 1.</p>
     <form id="storage-allocation-form">
+      <div class="capacity-row capacity-head" aria-hidden="true"><span>Resource</span><span id="storage-allocation-points-label">Points</span><span>Limit</span><span>Now → new</span></div>
       <div id="storage-allocation-options" class="storage-allocation-grid"></div>
-      <p id="storage-allocation-status" role="status" aria-live="polite"></p>
-      <button type="submit" class="button button-primary" id="storage-allocation-confirm" disabled>Confirm allocation</button>
+      <div class="capacity-row capacity-axis" aria-hidden="true"><span></span><span></span><span class="capacity-scale"><i>0</i><i>4</i><i>8</i><i>12</i><i>16 max</i></span><span></span></div>
+      <div class="capacity-actions"><button type="submit" class="button button-primary" id="storage-allocation-confirm" disabled>Confirm allocation</button>
+      <p id="storage-allocation-status" role="status" aria-live="polite"></p></div>
     </form>
   </dialog>
 
   <dialog id="exchange-resource-dialog" class="choice-dialog" aria-labelledby="exchange-resource-title" aria-describedby="exchange-resource-help">
     <div class="dialog-heading"><h2 id="exchange-resource-title">Choose your exchange resource</h2><button type="button" class="button" id="exchange-resource-cancel">Cancel</button></div>
-    <p id="exchange-resource-help">Give two of your chosen resource for one other resource until your Buy turn ends. Choosing plays the card.</p>
+    <p id="exchange-resource-help">Once before your Buy turn ends, give two of your chosen resource for one other resource. You can choose each resource once per turn. Choosing plays the card.</p>
     <div id="exchange-resource-options" class="bank-resource-options"></div>
   </dialog>
 
@@ -551,7 +552,8 @@
     <div class="dialog-heading"><div><div class="eyebrow" id="message-kicker">EVENT</div><h2 id="message-title">Title</h2></div></div>
     <p id="message-body"></p>
     <div id="message-details" class="message-details"></div>
-    <button class="button button-primary button-wide" id="message-continue" type="button">Continue</button>
+    <div class="message-actions"><button class="button button-primary button-wide" id="message-continue" type="button">Continue</button><button class="button" id="message-more" type="button" aria-expanded="false" aria-controls="message-more-body" hidden>Show volleys</button></div>
+    <div id="message-more-body" hidden></div>
   </dialog>
 
   <dialog id="game-end-dialog" aria-labelledby="game-end-title" aria-describedby="game-end-summary">

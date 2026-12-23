@@ -366,7 +366,7 @@ const CASES = [
   // A pointed-at upgrade rises over the market beside it, its pay chips still in reach.
   { name: 'buy, pointed-at upgrade', save: buyState(chunks[0]), hover: '#upgrade-market > [data-upgrade-offer="move"][data-upgrade-level="2"]' },
   { name: 'buy, wrapped affordability tooltip', save: buyState(['clearingHouse'], { matter: 4, energy: 0, biomass: 4, data: 0 }), hover: '#market-row button:has([data-art=clearingHouse])', expect: 'wrappedCardTooltip', guidanceOff: true, sizes: ['1280x720'] },
-  { name: 'buy, raised Trash pile', save: buyState(chunks[0]), hover: '[data-trash-pile]', expect: 'raisedTrash', guidanceOff: true, sizes: ['1280x720'] },
+  { name: 'buy, raised Trash pile', save: buyState(chunks[0]), hover: '[data-trash-pile] .po-name', expect: 'raisedTrash', guidanceOff: true, sizes: ['1280x720'] },
   { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'], expect: 'trashCards', devices: true },
   { name: 'buy, raised market card (bottom row)', save: buyState(chunks[2], { matter: 8, energy: 8, biomass: 8, data: 8 }), focus: '#market-row .game-card:not(:disabled)', focusLast: true },
   // Trade pulls out from the left edge; open, it may lie over the map's edge, like an opened comms card.

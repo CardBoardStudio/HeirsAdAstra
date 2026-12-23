@@ -7,20 +7,24 @@ function play(g,key,resource,id='exchange'){g.s.phase='operations';g.s.activePla
  const g=game();g.p.resources={matter:4,energy:4,biomass:4,data:0};g.s.phase='operations';g.s.activePlayer=0;g.p.hand=[{id:'exchange',key:'exchangeProtocol'}];
  const choices=g.a.legalActions(0).filter(a=>a.type==='special'&&a.card==='exchange');assert.equal(choices.length,4);const before=JSON.stringify(g.a.snapshotState());assert.throws(()=>g.a.applyAction(0,{...choices[0],resource:'credits'}),/Illegal/);assert.equal(JSON.stringify(g.a.snapshotState()),before);
  g.a.applyAction(0,choices.find(a=>a.resource==='biomass'));assert.equal(g.e.bankTradeRate(0,'biomass'),2);assert.equal(g.e.bankTradeRate(1,'biomass'),4);assert.equal(g.e.bankTradeRate(0,'energy'),4);assert(g.p.inPlay.some(c=>c.id==='exchange'));assert.equal(g.s.activePlayer,0);assert.equal(g.s.operationsTurn.used,1,'Playing uses one non-movement action');
- for(let i=0;i<2;i++)g.a.applyAction(0,{type:'bank_trade',giveType:'biomass',getType:'data'});assert.equal(g.p.resources.biomass,0);assert.equal(g.p.resources.data,2,'Off-turn exchanges repeat at2:1');
- const resumed=game({resume:g.a.snapshotState()});assert.equal(resumed.e.bankTradeRate(0,'biomass'),2);assert.equal(resumed.a.privateState(1).players[0].bankExchangeResources[0],'biomass');
- play(g,'clearingHouse','energy','second');assert.equal(g.e.bankTradeRate(0,'energy'),2);assert.equal(g.e.bankTradeRate(0,'biomass'),2);
- play(g,'barterNetwork','energy','third');assert.equal(g.p.bankExchangeResources.length,2,'Duplicate selection never stacks below2:1');
+ g.a.applyAction(0,{type:'bank_trade',giveType:'biomass',getType:'data'});assert.equal(g.p.resources.biomass,2);assert.equal(g.p.resources.data,1,'An off-turn exchange uses 2:1');
+ assert.equal(g.e.bankTradeRate(0,'biomass'),4,'The improved rate serves one exchange');assert.equal(g.e.canBankTrade(0,'biomass','data'),false);
+ const resumed=game({resume:g.a.snapshotState()});assert.equal(resumed.e.bankTradeRate(0,'biomass'),4,'A reload keeps the used exchange');assert.equal(resumed.a.privateState(1).players[0].bankExchangeResources[0],'biomass');
+ play(g,'clearingHouse','energy','second');assert.equal(g.e.bankTradeRate(0,'energy'),2);assert.equal(g.e.bankTradeRate(0,'biomass'),4);
+ g.s.phase='operations';g.s.activePlayer=0;g.p.hand=[{id:'third',key:'barterNetwork'}];
+ assert.deepEqual(plain(g.a.legalActions(0).filter(a=>a.type==='special'&&a.card==='third').map(a=>a.resource)),['matter','data'],'A resource is chosen once per turn');
+ assert.throws(()=>g.a.applyAction(0,{type:'special',card:'third',resource:'energy'}),/Illegal/);
+ g.p.bankExchangeResources=['matter','energy','biomass','data'];assert.equal(g.e.canPlayExchange(0,'third'),false,'Nothing left to choose');
  g.s.phase='buy';g.s.activePlayer=0;g.e.nextBuyPlayer();assert.equal(g.e.bankTradeRate(0,'biomass'),4);assert.equal(g.e.bankTradeRate(0,'energy'),4,'Both choices expire at Buy end');
 }
 {
  const g=game();g.p.resources={matter:4,energy:4,biomass:2,data:4};play(g,'exchangeProtocol','biomass');g.a.applyAction(0,{type:'bank_trade',giveType:'biomass',getType:'data'});assert.equal(g.p.resources.biomass,0);assert.equal(g.p.resources.data,4,'Normal automatic overflow still applies');
 }
 {
- const g=game();rich(g.p);g.s.phase='buy';const before=JSON.stringify(g.a.snapshotState());assert(!g.a.legalActions(0).some(a=>a.source==='catalog'));assert.throws(()=>g.a.applyAction(0,{type:'buy',source:'catalog',key:'strategyCore'}),/Illegal/);assert.equal(JSON.stringify(g.a.snapshotState()),before);assert.equal(g.a.observe(0).market.length,9,'Ordinary games retain three rows');
+ const g=game();rich(g.p);g.s.phase='buy';const before=JSON.stringify(g.a.snapshotState());assert(!g.a.legalActions(0).some(a=>a.source==='catalog'));assert.throws(()=>g.a.applyAction(0,{type:'buy',source:'catalog',key:'strategyCore'}),/Illegal/);assert.equal(JSON.stringify(g.a.snapshotState()),before);assert.equal(g.a.observe(0).market.length,12,'Ordinary games retain three rows');
 }
 {
- const g=game({simulationCatalogMarket:true});rich(g.p);g.s.phase='buy';const obs=g.a.observe(0);assert.equal(obs.market.length,29);assert.equal(g.s.market.length,9);assert.equal(obs.marketCosts.length,29);assert.equal(obs.marketPaymentCosts.length,29);assert(Object.values(obs.catalogCounts).every(n=>n===2));
+ const g=game({simulationCatalogMarket:true});rich(g.p);g.s.phase='buy';const obs=g.a.observe(0);assert.equal(obs.market.length,29);assert.equal(g.s.market.length,12);assert.equal(g.s.market.filter(c=>g.e.marketTier(c.key)==='cheap').length,6);assert.equal(obs.marketCosts.length,29);assert.equal(obs.marketPaymentCosts.length,29);assert(Object.values(obs.catalogCounts).every(n=>n===2));
  const key=Object.keys(g.e.MARKET_CARDS).find(k=>!g.s.market.some(c=>c.key===k));assert(key);const cost=g.e.ALL_CARDS[key].cost,stock={...g.p.resources};
  g.a.applyAction(0,{type:'buy',source:'catalog',key});for(const r of g.e.RESOURCES)assert.equal(g.p.resources[r],stock[r]-(cost[r]||0));assert.equal(g.e.marketCopiesRemaining(key),1);
  const p1=g.s.players[1];rich(p1);g.s.activePlayer=1;g.a.applyAction(1,{type:'buy',source:'catalog',key});assert.equal(g.e.marketCopiesRemaining(key),0);assert(!g.a.observe(1).market.some(c=>c.key===key));

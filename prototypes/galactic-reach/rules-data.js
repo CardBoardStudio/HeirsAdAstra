@@ -91,8 +91,10 @@ globalThis.heirsRules = {
     escape_cost: 1,
     // Permanent Prestige a decisive victory scores.
     victory_prestige: 1,
-    // Face-up cards in each market row.
+    // Face-up cards in the Expensive row and in the Moderate row.
     market_slots: 3,
+    // Face-up cards in the Cheap row.
+    utility_slots: 6,
     // A card's total price from which it is in the Expensive row.
     expensive_price: 8,
     // A card's total price from which, below Expensive, it is in the Moderate row.

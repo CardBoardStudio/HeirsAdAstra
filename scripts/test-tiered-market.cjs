@@ -41,13 +41,13 @@ const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g
   assert.deepEqual(split.expensive, ['aegisLattice', 'ascendancyCodex', 'commandNexus', 'dysonLattice', 'genesisCharter', 'hyperspaceVaults', 'monumentOfAccord', 'novaBarrage', 'phaseLance', 'victoryDoctrine', 'worldEngine']);
 }
 
-// Setup: three decks of two copies per design, three face-up cards from each, in row order.
+// Setup: three decks of two copies per design, three face-up cards from each and six Utilities, in row order.
 {
   const { s, e } = game();
-  assert.equal(s.market.length, 9, 'Nine market cards: three rows of three');
-  assert.deepEqual(plain(s.market.map(c => e.marketTier(c.key))), ['expensive', 'expensive', 'expensive', 'medium', 'medium', 'medium', 'cheap', 'cheap', 'cheap']);
+  assert.equal(s.market.length, 12, 'Twelve market cards: three, three and six');
+  assert.deepEqual(plain(s.market.map(c => e.marketTier(c.key))), ['expensive', 'expensive', 'expensive', 'medium', 'medium', 'medium', 'cheap', 'cheap', 'cheap', 'cheap', 'cheap', 'cheap']);
   assert.deepEqual(Object.keys(s.marketDecks), tiers);
-  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 17, cheap: 13 });
+  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 17, cheap: 10 });
   for (const t of tiers) assert(s.marketDecks[t].every(c => e.marketTier(c.key) === t), `the ${t} deck holds only ${t} cards`);
   const supply = [...s.market, ...Object.values(s.marketDecks).flat()].map(c => c.key);
   assert.equal(supply.length, 58);
@@ -55,13 +55,13 @@ const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g
   assert(!('advancedDeck' in s) && !('marketDiscard' in s), 'The single mixed supply is gone');
 }
 
-// A purchase refills its own slot from its own deck; the other eight cards stay where they were.
-for (const at of [0, 4, 8]) {
+// A purchase refills its own slot from its own deck; the other eleven cards stay where they were.
+for (const at of [0, 4, 8, 11]) {
   const g = game(), { s, e } = g; startBuy(g);
   const tier = e.marketTier(s.market[at].key), next = s.marketDecks[tier].at(-1), before = plain(s.market);
   const action = g.a.legalActions(0).find(a => a.type === 'buy' && a.index === at);
   assert(action, `slot ${at} can be bought`); g.a.applyAction(0, action);
-  assert.equal(s.market.length, 9);
+  assert.equal(s.market.length, 12);
   assert.equal(s.market[at].id, next.id, `slot ${at} refills from the top of the ${tier} deck`);
   assert.deepEqual(plain(s.market).filter((_, i) => i !== at), before.filter((_, i) => i !== at), 'other slots do not move');
 }
@@ -74,8 +74,8 @@ for (const at of [0, 4, 8]) {
   const bought = s.market[7];
   g.a.applyAction(0, g.a.legalActions(0).find(a => a.type === 'buy' && a.index === 7));
   assert(g.p.discard.some(c => c.id === bought.id) || g.p.military.some(c => c.id === bought.id));
-  assert.equal(s.market.length, 8);
-  assert.deepEqual(plain(s.market.map(c => e.marketTier(c.key))), ['expensive', 'expensive', 'expensive', 'medium', 'medium', 'medium', 'cheap', 'cheap']);
+  assert.equal(s.market.length, 11);
+  assert.deepEqual(plain(s.market.map(c => e.marketTier(c.key))), ['expensive', 'expensive', 'expensive', 'medium', 'medium', 'medium', 'cheap', 'cheap', 'cheap', 'cheap', 'cheap']);
   assert.deepEqual({ expensive: s.marketDecks.expensive.length, medium: s.marketDecks.medium.length }, others, 'other decks are untouched');
   g.p.resources={matter:100,energy:100,biomass:100,data:100};g.p.resourceLimits={matter:100,energy:100,biomass:100,data:100};
   // Buy out the rest of the Cheap row: the Expensive and Moderate rows still refill.
@@ -106,15 +106,15 @@ for (const at of [0, 4, 8]) {
   assert.equal(mark(), still, 'An empty slot reveals nothing');
 }
 
-// Rivals shop every row: the observation lists all nine cards with their printed prices.
+// Rivals shop every row: the observation lists all twelve cards with their printed prices.
 {
   const g = game(), { s, a } = g;
   const view = plain(a.observe(1));
-  assert.equal(view.market.length, 9); assert.equal(view.marketCosts.length, 9);
+  assert.equal(view.market.length, 12); assert.equal(view.marketCosts.length, 12);
   startBuy(g);
   const keys = new Set(a.legalActions(0).filter(x => x.type === 'buy' && x.source === 'market').map(x => x.index));
-  assert.deepEqual([...keys].sort(), [0, 1, 2, 3, 4, 5, 6, 7, 8], 'A rich faction may buy from any row');
+  assert.deepEqual([...keys].sort((x, y) => x - y), [...Array(12).keys()], 'A rich faction may buy from any row');
   assert.equal(s.round, 1);
 }
 
-console.log('Tiered market: price split 8/10/11 designs, Expensive/Moderate/Cheap rows of three, in-place refills from each tier deck, empty slots when a deck runs out, hidden tier decks with public sizes and Undo reveals passed.');
+console.log('Tiered market: price split 8/10/11 designs, Expensive/Moderate/Cheap rows of three, three and six, in-place refills from each tier deck, empty slots when a deck runs out, hidden tier decks with public sizes and Undo reveals passed.');

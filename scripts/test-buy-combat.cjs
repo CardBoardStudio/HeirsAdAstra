@@ -55,7 +55,7 @@ for(const blocked of ['wrong-seat','production','cleanup','winner','pendingComba
 {
  const g=game(),p=g.s.players[1],yard=g.s.clusters[1].coords[1];g.s.activePlayer=1;p.passed=true;p.strategy='market';
  Object.assign(g.s.planets[yard],{owner:1,upgrade:'starbase'});p.hand=[{id:'bot-exchange',key:'clearingHouse'},{id:'engine',key:'construct',starter:true,upgraded:true,level:3}];p.inPlay=[];p.discard=[];
- p.resources={matter:0,energy:14,biomass:0,data:0};p.resourceLimits={matter:20,energy:20,biomass:20,data:20};g.s.market=[{id:'target',key:'commandNexus'}];g.s.marketDecks={cheap:[],medium:[],expensive:[]};
+ p.resources={matter:0,energy:16,biomass:0,data:2};p.resourceLimits={matter:20,energy:20,biomass:20,data:20};g.s.market=[{id:'target',key:'commandNexus'}];g.s.marketDecks={cheap:[],medium:[],expensive:[]};
  g.e.runAiBuy();assert(p.inPlay.some(c=>c.id==='bot-exchange'),'Browser rivals can activate a useful held exchange in Buy');assert(p.discard.some(c=>c.id==='target'),'The improved rate funds the intended purchase');
 }
 console.log('Buy/combat: Fleet-first hits, civilian ordering, Buy exchange choices and continuation, persistence, expiry, guards, purchase/trash timing and browser rival use passed.');

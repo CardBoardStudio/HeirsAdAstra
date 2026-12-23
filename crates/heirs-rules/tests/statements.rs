@@ -2776,8 +2776,8 @@ fn the_market_deals_three_rows_by_total_price() {
     step_says(
         StepKind::Market,
         &format!(
-            "each deals from its deck until it shows {} face-up cards",
-            n.market_slots
+            "each deals from its deck until it shows its number of face-up cards: {} in Expensive and in Moderate, {} in Cheap",
+            n.market_slots, n.utility_slots
         ),
     );
     step_says(
@@ -3291,18 +3291,18 @@ fn you_may_discard_resources_on_your_own_turn() {
 }
 
 #[test]
-fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
+fn the_bank_takes_four_of_one_or_once_two_of_a_resource_an_exchange_card_improved() {
     let n = Ruleset::standard().numbers;
     deal_says(
         DecisionKind::BankExchange,
         &format!(
-            "Give {} of one resource for one of a different resource, as often as you can pay; a resource your exchange card improved costs only {}",
+            "Give {} of one resource for one of a different resource, as often as you can pay; the first trade of a resource your exchange card improved costs only {}",
             n.bank_rate, n.exchange_rate
         ),
     );
     deal_says(
         DecisionKind::PlayExchange,
-        "Play one from your hand as your Operations action, or free on your own Buy turn, and choose a resource",
+        "Play one from your hand as your Operations action, or free on your own Buy turn, and choose a resource you have not chosen this turn",
     );
     command_says(
         CommandKind::FinishBuy,
@@ -3338,6 +3338,8 @@ fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
     assert_eq!(game.bank_rate(0, Resource::Data), n.bank_rate);
     deal(&mut game, 0, bank(Resource::Life, Resource::Matter));
     assert_eq!(game.players[0].resources, Resources::FREE.matter(1).data(1));
+    // The improved rate serves one trade.
+    assert_eq!(game.bank_rate(0, Resource::Life), n.bank_rate);
     // Free on the Buy turn; the rates end with it.
     give(&mut game, 0, CommandKind::Pass);
     hold(
@@ -3347,6 +3349,8 @@ fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
         "clearing-1",
     );
     let actions = game.round.actions_taken;
+    // Life was chosen this turn, so only the three others are left.
+    assert_eq!(deals(&game, 0, DecisionKind::PlayExchange).len(), 3);
     deal(
         &mut game,
         0,
@@ -3359,6 +3363,7 @@ fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
     assert_eq!(game.players[0].exchange, [Resource::Life, Resource::Data]);
     give(&mut game, 0, CommandKind::FinishBuy);
     assert!(game.players[0].exchange.is_empty());
+    assert!(game.players[0].exchange_used.is_empty());
     assert_eq!(game.bank_rate(0, Resource::Life), n.bank_rate);
 }
 
@@ -5243,8 +5248,8 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
     }
     // #market-tiers: the rows, and the designs each holds.
     says(format!(
-        "each with its own row of <strong>{} face-up cards</strong>",
-        WORDS[n.market_slots as usize]
+        "each with its own face-up row: <strong>{} face-up cards</strong> in Breakthroughs and in Enhancements, and <strong>{}</strong> in Utilities.",
+        WORDS[n.market_slots as usize], WORDS[n.utility_slots as usize]
     ));
     says(format!(
         "<tr><th>Breakthroughs</th><td>{} or more</td>",
@@ -5335,7 +5340,7 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         n.bank_rate
     ));
     says(format!(
-        "<td>{} of your chosen resource for 1 of another</td>",
+        "<td>{} of your chosen resource for 1 of another, once</td>",
         n.exchange_rate
     ));
     says(format!(
@@ -5774,7 +5779,7 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     }
     // The decks.
     let face_up = game.market.face_up().len() as u32;
-    assert_eq!(face_up, 3 * n.market_slots);
+    assert_eq!(face_up, 2 * n.market_slots + n.utility_slots);
     let in_decks: usize = game.market.decks.values().map(Vec::len).sum();
     assert_eq!(
         face_up as usize + in_decks,
@@ -6054,6 +6059,9 @@ fn bank_exchanges_are_planned_greedily_within_the_limits() {
         game.bank_plan(0, &data),
         Some(vec![(Resource::Energy, Resource::Data)])
     );
+    // It serves one exchange, so a second takes four again.
+    game.players[0].resources = Resources::FREE.energy(2 * n.exchange_rate);
+    assert_eq!(game.bank_plan(0, &Cost::FREE.data(2)), None);
 }
 
 #[test]
