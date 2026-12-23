@@ -4316,11 +4316,13 @@ function createGalacticReach(options = {}) {
     const player=state.players[playerId],limits=resourceLimits(playerId),income=aiIncome(playerId),protection=aiStorageProtection(playerId);
     const allocation=Object.fromEntries(RESOURCES.map(r=>[r,0]));
     const nextPrice=storageUpgradeCost(playerId).matter;
+    // #rival-prestige-engine: Economy's capacity goes first to the limits its target card's price needs.
+    const aim=player.strategy==='economy'&&state.market?aiTargetCard(playerId):null,room=aim?purchaseCost(player,aim.key):{};
     for(let n=0;n<capacityPoints(playerId,points);n++) {
       const score=r=>{
         const limit=limits[r]+allocation[r],need=player.resources[r]-(payment[r]||0)+(extraGain[r]||0)+income[r]*2-limit;
         const nextPayment=Math.max(0,nextPrice+(protection[r]||0)-limit);
-        return (nextPayment>0?100:0)+Math.min(1,Math.max(0,need))*10+income[r]/(limit+1)+1/(limit+1);
+        return (nextPayment>0?100:0)+(room[r]>limit?200:0)+Math.min(1,Math.max(0,need))*10+income[r]/(limit+1)+1/(limit+1);
       };
       const resource=RESOURCES.filter(r=>limits[r]+allocation[r]<MAX_RESOURCE_LIMIT).sort((a,b)=>score(b)-score(a)||RESOURCES.indexOf(a)-RESOURCES.indexOf(b))[0];allocation[resource]++;
     }
@@ -4576,6 +4578,8 @@ function createGalacticReach(options = {}) {
     const acquisition=Math.min(1,Math.max(0,horizon-Math.ceil(p.deck.length/5))/horizon);
     const drawValue=acquisition*draw*(7+Math.min(cards.length,18)*.25)*Math.min(1,horizon/2);
     let value=6+(def.gainPrestige||0)*9+(effect.prestige||0)*Math.min(4,horizon)*8;
+    // Worth its plays over the rest of the game, and the first one most.
+    if(aiPrestigeEngine(playerId,key))value+=effect.prestige*Math.max(0,Math.min(8,horizon*2)-Math.min(4,horizon))*8+(cards.some(c=>ALL_CARDS[c.key].effect?.prestige)?0:25);
     value+=drawValue;
     if(effect.bankRate){const income=aiIncome(playerId);value-=cards.filter(c=>ALL_CARDS[c.key].effect?.bankRate).length*10;value+=Math.max(...RESOURCES.map(r=>RESOURCES.some(get=>get!==r&&p.resources[get]+income[get]*2<resourceLimits(playerId)[get])?Math.min(3,Math.max(0,Math.min(resourceLimits(playerId)[r],p.resources[r]+income[r]*2)-2)/2):0))*4*Math.min(3,horizon*5/Math.max(5,cards.length));}
     if (effect.limits) value+=RESOURCES.reduce((n,r)=>n+Math.min(2,effect.limits[r]||0),0)*1.5;
@@ -4638,6 +4642,9 @@ function createGalacticReach(options = {}) {
     return value;
   }
 
+  // #rival-prestige-engine: Economy seeks a card that scores every time it is played, and waits and makes room for one.
+  function aiPrestigeEngine(playerId, key) { return state.players[playerId].strategy==='economy'&&Boolean(ALL_CARDS[key]?.effect?.prestige); }
+
   // The market card a rival is saving toward: its best-valued card, if any is worth buying.
   function aiTargetCard(playerId) {
     const p=state.players[playerId],income=aiIncome(playerId),limits=resourceLimits(playerId);
@@ -4645,7 +4652,7 @@ function createGalacticReach(options = {}) {
       const cost=purchaseCost(p,card.key),room=RESOURCES.reduce((n,r)=>n+Math.max(0,(cost[r]||0)-limits[r]),0);
       const saving=Math.max(...RESOURCES.map(r=>Math.max(0,(cost[r]||0)-p.resources[r])/Math.max(.5,income[r])));
       const delay=saving+(room?Math.ceil(room/4)*2:0);
-      return {card,score:aiBuyValue(playerId,card.key)/(1+delay*(maxBotPlays(playerId)&&MAXBOT_POLICY.repeatPrestige&&maxBotRepeats(card.key)?MAXBOT_POLICY.repeatDelay:.55))};
+      return {card,score:aiBuyValue(playerId,card.key)/(1+delay*(maxBotPlays(playerId)&&MAXBOT_POLICY.repeatPrestige&&maxBotRepeats(card.key)?MAXBOT_POLICY.repeatDelay:aiPrestigeEngine(playerId,card.key)?.2:.55))};
     }).filter(x=>x.score>0)
       .sort((a,b)=>b.score-a.score||a.card.id.localeCompare(b.card.id))[0]?.card||null;
   }
@@ -5315,7 +5322,7 @@ function createGalacticReach(options = {}) {
       &&(FOCUSED_MILITARY_POLICY.moveBeforeSettler||countPlacedShips(id,'settler')>0)
       &&aiCards(id).filter(c=>c.starter&&c.key==='move'&&starterLevel(c)>=2).length<FOCUSED_MILITARY_POLICY.openingMoves;
     if((yard&&established||early&&maxBotOpeningCard(id,early.key))&&early&&early.score>=18&&!(p.strategy==='militaryFocused'&&FOCUSED_MILITARY_POLICY.deferOpeningBuys&&openingMoveNeeded()))purchase(early);
-    if((established||maxBotPlays(id)&&MAXBOT_POLICY.repeatPrestige&&maxBotRepeats(aiTargetCard(id)?.key))&&!openingMoveNeeded())aiCapacityForTarget(id);
+    if((established||aiPrestigeEngine(id,aiTargetCard(id)?.key)||maxBotPlays(id)&&MAXBOT_POLICY.repeatPrestige&&maxBotRepeats(aiTargetCard(id)?.key))&&!openingMoveNeeded())aiCapacityForTarget(id);
     for(let n=0;yard&&n<4&&horizon>3&&!(maxBotPlays(id)&&state.round<MAXBOT_POLICY.upgradeRound);n++) {
       const savings=aiBuyInvestment(id),keep=savings?.saving?savings.cost:immediate;
       const candidates=[...p.hand,...p.discard,...p.inPlay].filter(c=>c.starter&&starterLevel(c)<3);

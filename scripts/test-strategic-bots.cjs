@@ -3,7 +3,7 @@ const read=n=>fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach'
 const plain=x=>JSON.parse(JSON.stringify(x));
 function game(strategy='economy') {
   const c=vm.createContext({});
-  const source=read('app.js').replace('      clone, deckContents,','      runAiBuy, runAiOperation, bankPlanForCost, chooseAiBuild, chooseAiMove, aiTargetCard, aiBuyValue, aiCardUtility, aiColonyDefense, clone, deckContents,');
+  const source=read('app.js').replace('      clone, deckContents,','      runAiBuy, runAiOperation, bankPlanForCost, chooseAiBuild, chooseAiMove, aiTargetCard, aiStorageAllocation, aiBuyValue, aiCardUtility, aiColonyDefense, clone, deckContents,');
   vm.runInContext(read('adapter.js')+source,c);
   let e,seed=73;const f=c.createGalacticAdapter;c.createGalacticAdapter=x=>{e=x;return f(x);};
   const a=c.createGalacticReach({headless:true,random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)});
@@ -112,11 +112,14 @@ for(const strategy of ['military','economy','expansion']) {
   assert.equal(g.p.cardsPurchased,1);
 }
 // A costly distant target must not hide a useful near-term card from capacity planning.
-{
-  const g=game();g.p.resources={matter:0,energy:2,biomass:0,data:1};
+// Economy is the exception (#rival-prestige-engine): it saves for its first card that scores on every use.
+for(const profile of ['expansion','military','market','economy']) {
+  const g=game(profile);g.p.resources={matter:0,energy:2,biomass:0,data:1};
   g.p.resourceLimits={matter:4,energy:4,biomass:4,data:4};
   g.s.market=[{id:'far',key:'ascendancyCodex'},{id:'near',key:'signalRelay'}];
-  assert.equal(g.e.aiTargetCard(1).id,'near');
+  assert.equal(g.e.aiTargetCard(1).id,profile==='economy'?'far':'near',profile);
+  if(profile!=='economy')continue;
+  assert.equal(g.e.aiStorageAllocation(1,4).data,4,'Capacity goes first to the limit the target card needs');
 }
 console.log('Strategic rivals: upgrades, scoring reserves, defense, useful cards/rewards, production investment, market-first budgeting, reachable targets and privacy passed.');
 
