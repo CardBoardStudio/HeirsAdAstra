@@ -2906,9 +2906,12 @@ struct Both {
 
 impl Both {
     fn new(snapshot: &Value) -> Self {
+        let mut ours = live(&snapshot["state"]);
+        // A starter bought is upgradeable at once, by the id both engines give it.
+        ours.next_card = snapshot["cardSerial"].as_u64().unwrap();
         Self {
             js: resume(snapshot),
-            ours: live(&snapshot["state"]),
+            ours,
         }
     }
 

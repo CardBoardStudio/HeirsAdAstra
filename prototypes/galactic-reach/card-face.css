@@ -407,6 +407,10 @@ body:not(.background-stars) #relic-card-options .game-card.face-card {
   body:not(.background-stars) .upgrade-group #upgrade-market > [data-starter-offer="construct"] { grid-column: 5; grid-row: 2; }
 }
 
+@media (min-width: 600px) and (max-width: 1100px) and (min-height: 600px) and (orientation: landscape) {
+  #upgrade-market > .starter-offer .starter-name { font-size: 10px; }
+}
+
 /* A raised hand card lies over an open market or relics card and its buttons, and a raised market,
    relic or upgrade card over those buttons too: what you point at is always whole. */
 @media (min-width: 600px) and (min-height: 600px) {
