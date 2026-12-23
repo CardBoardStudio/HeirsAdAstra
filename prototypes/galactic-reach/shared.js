@@ -61,7 +61,9 @@
         undoNote.hidden = true;
         return;
       }
-      const mine = active === view.seat || pendingVolley(view) !== null;
+      const turn = view.state.parallelTurns?.status;
+      // In parallel turns several seats act at once; a battle's status covers waiting for the enemy too.
+      const mine = active === view.seat || !!turn && turn !== 'combat' || pendingVolley(view) !== null;
       if (view.ai_error) status.textContent = `${view.ai_error} Reload to retry; if it persists, tell the host.`;
       else if (view.status === 'finished') status.textContent = 'Game over. Export game report now includes every hidden card.';
       else if (!busy) status.textContent = mine ? 'Your move.' : `Waiting for ${view.seats[active]?.name || 'the table'}…`;
@@ -88,24 +90,40 @@
       return JSON.stringify([state.round, state.operationsTurn?.serial, battle.coord, battle.origin, battle.attackerId, battle.defenderId, battle.volley]);
     }
 
+    // Everything this seat can see and do except who has chosen a turn yet. While it is
+    // unchanged, a refused command was only beaten to the table by another player's choice.
+    function position(view) {
+      const {turnClock, ...state} = view.state;
+      return JSON.stringify([{...state, parallelTurns: state.parallelTurns && {...state.parallelTurns, ready: null}}, view.hints]);
+    }
+    // A turn or relic choice still stands while the same choice is open to this seat.
+    function openChoice(view, intent) {
+      if (!['choose_turn', 'pick_relic'].includes(intent.type)) return null;
+      const open = (view.hints?.parallel || []).some(action => action.type === intent.type && action.lane === intent.lane && action.relic === intent.relic);
+      return open ? view.state.parallelTurns?.serial : null;
+    }
+
     function send(intents) {
       if (watchSeat !== null) return readOnly();
       if (busy || !current) { status.textContent = 'Still sending your last choice…'; return false; }
       busy = true;
       status.textContent = 'Sending…';
-      const seq = current.seq;
+      const seq = current.seq, before = current.state.parallelTurns ? position(current) : null;
+      const choice = intents.length === 1 ? openChoice(current, intents[0]) : null;
       const volley = intents.length === 1 && ['combat_tactic', 'combat_relic'].includes(intents[0].type)
         ? pendingVolley(current) : null;
       const submit = at => api(endpoint('act'), {seq: at, actions: intents});
-      submit(seq)
-        .catch(async error => {
-          if (error.status !== 409 || !volley) throw error;
-          await refresh();
-          // Both sides may have submitted from the same table sequence. Retry
-          // only while our original volley still awaits this seat's choice.
-          if (current.seq > seq && pendingVolley(current) === volley) return submit(current.seq);
-          throw error;
-        })
+      // Several players may submit from the same table sequence. Retry only while our volley
+      // or choice still awaits this seat, or others have done nothing but choose a turn.
+      const stands = () => volley ? pendingVolley(current) === volley
+        : choice !== null ? openChoice(current, intents[0]) === choice : before !== null && position(current) === before;
+      const attempt = (at, left) => submit(at).catch(async error => {
+        if (error.status !== 409 || !left || !volley && before === null) throw error;
+        await refresh();
+        if (current.seq > at && stands()) return attempt(current.seq, left - 1);
+        throw error;
+      });
+      attempt(seq, 4)
         .then(result => {
           busy = false;
           adopt(result.view);
@@ -114,7 +132,8 @@
         .catch(async error => {
           busy = false;
           status.textContent = error.message;
-          try { await refresh(); status.textContent = error.message; } catch { /* The live stream resyncs on reconnect. */ }
+          // A menu that closed on this choice opens again, even when the table cannot be reached.
+          try { await refresh(); status.textContent = error.message; } catch { game?.sync(current); }
         });
       return true;
     }

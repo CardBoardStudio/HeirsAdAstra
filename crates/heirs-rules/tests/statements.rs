@@ -5030,6 +5030,11 @@ fn the_canonical_rulebook_states_the_parallel_round() {
             .into(),
     );
     says("Once you choose End round &amp; buy, you leave Operations for that round.".into());
+    says(
+        "If you choose Action, start playing at once, even while others are still choosing.".into(),
+    );
+    says("No battle starts before the reveal".into());
+    says("If your pick has gone, refill the row to three from the relic deck".into());
     says("The host alone can use Undo turn from the game menu. It returns everyone to just before the secret choices for this set.".into());
     says(format!(
         "everyone draws {} and the first player moves one seat on.",
