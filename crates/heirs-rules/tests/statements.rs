@@ -3086,6 +3086,8 @@ fn starters_are_upgraded_on_the_buy_turn_for_any_one_resource() {
         deals(&game, 0, DecisionKind::Upgrade).is_empty(),
         "not in Operations"
     );
+    // Room under the limits, so both level I starters convert.
+    game.players[0].resources = Resources::FREE;
     give(&mut game, 0, CommandKind::Pass);
     game.players[0].resources = Resources::FREE
         .energy(n.upgrade_price)
@@ -3158,6 +3160,8 @@ fn trashing_takes_only_cards_held_when_the_buy_turn_began() {
         vec![design_card(TacticalBriefing, "briefing-1")],
     );
     game.run(StepKind::Market);
+    // Room under the limits, so both level I starters convert.
+    game.players[0].resources = Resources::FREE;
     give(&mut game, 0, CommandKind::Pass);
     game.players[0].resources = Resources::FREE.matter(10).data(10);
     game.players[0].limits = Resources::each(n.max_limit);
