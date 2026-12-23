@@ -1982,11 +1982,11 @@ impl Game {
     /// `fillMarket`: each row deals from its own deck until it shows as many cards
     /// as a row holds, or its deck is empty.
     pub fn fill_market(&mut self) {
-        let n = self.n();
+        let (utilities, others) = (self.n().utility_slots, self.n().market_slots);
         for row in Row::ALL {
             let slots = match row {
-                Row::Cheap => n.utility_slots,
-                _ => n.market_slots,
+                Row::Cheap => utilities,
+                _ => others,
             } as usize;
             let deck = self.market.decks.entry(row).or_default();
             let shown = self.market.rows.entry(row).or_default();
