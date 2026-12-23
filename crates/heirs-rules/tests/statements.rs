@@ -2805,7 +2805,7 @@ fn the_market_deals_three_rows_by_total_price() {
 
     // Each row deals from the top of its own deck, and no further than its slots.
     let mut game = Game::new(Ruleset::standard(), 2);
-    let cheap: Vec<HeldCard> = (0..4)
+    let cheap: Vec<HeldCard> = (0..=n.utility_slots)
         .map(|i| design_card(DesignKind::SignalRelay, &format!("relay-{i}")))
         .collect();
     game.market.decks.insert(Row::Cheap, cheap);
@@ -2814,10 +2814,11 @@ fn the_market_deals_three_rows_by_total_price() {
         vec![design_card(DesignKind::IonThrusters, "ion-1")],
     );
     game.run(StepKind::Market);
-    assert_eq!(
-        face_up(&game, Row::Cheap),
-        ["relay-3", "relay-2", "relay-1"]
-    );
+    let dealt: Vec<String> = (1..=n.utility_slots)
+        .rev()
+        .map(|i| format!("relay-{i}"))
+        .collect();
+    assert_eq!(face_up(&game, Row::Cheap), dealt);
     assert_eq!(face_up(&game, Row::Moderate), ["ion-1"]);
     assert_eq!(face_up(&game, Row::Expensive), Vec::<String>::new());
     assert_eq!(game.market.decks[&Row::Cheap].len(), 1);
