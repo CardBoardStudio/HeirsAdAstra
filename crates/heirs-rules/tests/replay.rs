@@ -174,7 +174,10 @@ fn choose(game: &GalacticReach, seat: usize, legal: &[Value], dice: &mut Dice) -
     if !convert.is_empty() {
         return pick(dice, &convert);
     }
-    let buy = of(&|a| kind(a) == "buy");
+    // Starters are always for sale, and a deck full of them never lets a match end:
+    // the driver leaves them (their legality is compared all the same), and
+    // `upgrades_and_trashing_agree_in_both_engines` buys them.
+    let buy = of(&|a| kind(a) == "buy" && a["source"] != "starter");
     if !buy.is_empty() && dice.chance(20) {
         return pick(dice, &buy);
     }
