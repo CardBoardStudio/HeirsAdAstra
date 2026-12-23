@@ -1247,16 +1247,49 @@ body.background-stars .board-stage.map-zoomed .max-resource-legend {
 
 /* Each resource owns its limit; capacity points are assigned before payment. */
 .resource-limit { display:block; color:var(--muted); font-size:10px; line-height:1.4; overflow-wrap:anywhere; }
-.storage-allocation-dialog { width:600px; max-width:calc(100vw - 40px); }
-.storage-allocation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:20px 0; }
-.storage-allocation-option { display:flex; align-items:center; gap:10px; padding:14px; border:1px solid var(--line-bright); border-radius:7px; background:#162d30; }
-.storage-allocation-option>span:not(.resource-symbol) { flex:1; font-weight:650; }
-.storage-allocation-option small { display:block; margin-top:5px; color:var(--muted); font-weight:400; font-size:12px; }
-.storage-allocation-option input { width:64px; min-height:42px; padding:8px; }
-@media (max-width:599px) {
-  .storage-allocation-grid { grid-template-columns:minmax(0,1fr); }
-}
+.storage-allocation-dialog { width:780px; max-width:calc(100vw - 40px); }
+.capacity-row { display:grid; grid-template-columns:104px 132px minmax(0,1fr) 92px; column-gap:20px; align-items:center; }
+.capacity-head { margin-top:18px; padding-bottom:8px; color:var(--muted); font-size:14px; }
+.capacity-head span:nth-child(2) { text-align:center; }
+.capacity-head span:last-child { text-align:right; }
+.storage-allocation-option { min-height:62px; border-top:1px solid #3c4b4a; }
+.capacity-name { display:flex; align-items:center; gap:10px; font-size:16px; font-weight:650; }
+.capacity-name .resource-symbol { width:26px; height:26px; }
+.capacity-points { display:flex; align-items:center; justify-content:space-between; }
+.capacity-points .capacity-step { flex:none; width:44px; min-width:44px; height:44px; min-height:44px; padding:0; border:1px solid #62756d; border-radius:7px; background:#2d4142; font-size:20px; line-height:1; }
+.capacity-points .capacity-step:disabled { opacity:.4; }
+.capacity-points input { width:40px; min-height:44px; padding:0; border:0; background:none; color:inherit; font-size:20px; font-weight:700; text-align:center; appearance:textfield; -moz-appearance:textfield; }
+.capacity-points input::-webkit-inner-spin-button, .capacity-points input::-webkit-outer-spin-button { appearance:none; margin:0; }
+/* Solid up to the limit kept, striped for the points being added; a limit being lowered leaves
+   an empty outline where it stood. Quarter lines mark 4, 8 and 12 of 16. */
+.capacity-bar { position:relative; display:block; height:28px; background:repeating-linear-gradient(90deg,#3c4b4a 0 1px,transparent 1px 25%); border-right:1px solid #3c4b4a; }
+.capacity-bar i { position:absolute; top:0; bottom:0; box-sizing:border-box; transition:left .16s, width .16s; }
+.capacity-kept { left:0; width:var(--kept,0%); background:var(--resource); }
+.capacity-change { left:var(--kept,0%); width:calc(var(--reach,0%) - var(--kept,0%)); }
+.capacity-bar:not(.shrinks) .capacity-change { box-shadow:inset 0 0 0 2px var(--resource); background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--resource) 60%,transparent) 0 5px,transparent 5px 10px); }
+.capacity-bar.shrinks .capacity-change { box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--resource) 55%,transparent); }
+.capacity-limit { font-size:18px; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.capacity-limit b { font-size:22px; }
+.capacity-limit b.changed { color:var(--resource); }
+.capacity-axis { color:var(--muted); font-size:14px; }
+.capacity-scale { position:relative; height:20px; }
+.capacity-scale i { position:absolute; font-style:normal; white-space:nowrap; transform:translateX(-50%); }
+.capacity-scale i:nth-child(1) { left:0; transform:none; }
+.capacity-scale i:nth-child(2) { left:25%; }
+.capacity-scale i:nth-child(3) { left:50%; }
+.capacity-scale i:nth-child(4) { left:75%; }
+.capacity-scale i:nth-child(5) { left:auto; right:0; transform:none; }
+.capacity-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px 18px; margin-top:20px; }
+.capacity-actions p { margin:0; font-size:16px; }
 #storage-allocation-status { color:var(--gold); }
+body:not(.background-stars) .storage-allocation-dialog { border:1px solid rgba(164,156,111,.6); border-radius:10px; background:#1b2b2d; }
+@media (max-width:599px) {
+  .capacity-row { grid-template-columns:minmax(0,1fr) 132px 74px; column-gap:10px; }
+  .capacity-head span:nth-child(3), .capacity-axis { display:none; }
+  .storage-allocation-option { padding:6px 0 10px; }
+  .capacity-bar { grid-column:1/-1; grid-row:2; height:16px; margin-top:6px; }
+}
+@media (prefers-reduced-motion:reduce) { .capacity-bar i { transition:none; } }
 .archive-purge-options { border:0; margin:16px 0; padding:0; }
 #archive-purge-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .archive-purge-option { display:flex; align-items:center; gap:10px; padding:12px 14px; border:1px solid var(--line-bright); border-radius:7px; background:#162d30; font-weight:650; }
@@ -1330,7 +1363,6 @@ body.background-stars .board-stage.map-zoomed .max-resource-legend {
   .game-card .resource-chip strong { font-size:13px; }
   .decommission-list, .decommission-list label, .decommission-list .button { font-size:14px; }
   .dialog-close { font-size:14px; }
-  .storage-allocation-option small { font-size:14px; }
 }
 @media (min-width:761px) and (max-width:1380px) {
   .board-canvas { min-width:840px; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(5,auto); }
@@ -2702,7 +2734,7 @@ body.background-stars #resource-grid > .ring-key .unavailable i { background: #4
    effect as fits, a cut line fading out. Point at a card for the whole card. ==== */
 @media (min-width: 600px) and (min-height: 600px) {
   #market-row { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; grid-template-rows: repeat(3, var(--mrow-h, auto)) !important; grid-auto-rows: var(--mrow-h, auto) !important; align-content: start; gap: 5px !important; }
-  .market-cards #market-row > .game-card { grid-column: span var(--tier-span, 4) !important; grid-row: var(--tier-row, auto) !important; align-self: stretch !important; justify-self: stretch; width: auto; }
+  .market-cards #market-row > .game-card { grid-column: span var(--tier-span, 4) !important; grid-row: var(--tier-sheet-row, auto) !important; align-self: stretch !important; justify-self: stretch; width: auto; }
   .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) { height: 100% !important; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto !important; }
   .market-cards #market-row > .game-card:not(:hover):not(:focus):not(:focus-within) .card-effect { align-self: stretch; min-height: 0; max-height: 100%; -webkit-line-clamp: 8 !important; line-clamp: 8 !important; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 6px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 6px), transparent); }
   #market-row .card-name { hyphens: auto; overflow-wrap: break-word; }
@@ -3715,23 +3747,25 @@ body.background-stars :is(.gr-coach-eyebrow, .gr-coach-rule) { color: #b0cfff; }
 .market-tier-tagline { max-width: 138px; font-size: 12px; color: var(--muted); }
 :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) {
   grid-template-columns: minmax(128px, max-content) repeat(3, minmax(0, 1fr)) !important;
+  grid-template-rows: repeat(4, minmax(0, 1fr)) !important;
 }
 :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) > .game-card {
   grid-column: var(--tier-column) !important;
   grid-row: var(--tier-row) !important;
 }
-.max-market-tier-label { grid-column: 1; grid-row: var(--tier-row); }
+.max-market-tier-label { grid-column: 1; grid-row: var(--tier-row) / span var(--tier-lines, 1); }
 @media (max-width: 599px), (max-height: 599px) {
   .market-tier-title { font-size: 13px; }
   .market-tier-tagline { font-size: 11px; }
   :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) {
     grid-template-columns: 110px repeat(2, minmax(0, 1fr)) !important;
+    grid-template-rows: none !important;
   }
   :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) #market-row:has(> .max-market-tier-label) > .game-card {
     grid-column: var(--tier-phone-column) !important;
     grid-row: var(--tier-phone-row) !important;
   }
-  .max-market-tier-label { grid-row: calc(2 * var(--tier-row) - 1) / span 2; align-self: start; padding-top: 8px; }
+  .max-market-tier-label { grid-row: calc(2 * var(--tier-row) - 1) / span var(--tier-phone-lines, 2); align-self: start; padding-top: 8px; }
 }
 /* Phones keep the three banks above their drawers; guidance leaves those controls clear. */
 @media (max-width: 599px), (max-height: 599px) {
@@ -3846,6 +3880,18 @@ body.background-stars #resource-grid.resource-grid .mat-rings .mat-pips.now i {
 }
 @media (min-width: 600px) and (min-height: 600px) {
   body.background-stars .board-stage:not(.map-zoomed) .galaxy-board { width: var(--map-w, min(100cqw, 100cqh * 1.0543)) !important; min-width: 0; }
+}
+/* Zoom map (Max's UI): the map keeps its place on the table, and its window scrolls over a board
+   drawn larger than fitMap's size. The stage around it stays out of the table's grid, as unzoomed. */
+@media (min-width: 600px) and (min-height: 600px) {
+  body.background-stars .board-stage.map-zoomed { display: contents; }
+  body.background-stars .board-stage.map-zoomed .board-map-region {
+    display: block; place-items: start !important; align-self: stretch !important; justify-self: stretch !important; min-width: 0; min-height: 0; max-height: none; height: auto;
+    overflow: auto !important; overscroll-behavior: contain; pointer-events: auto; border-radius: 12px !important;
+  }
+  body.background-stars .board-stage.map-zoomed .board-map-region > .galaxy-board {
+    width: max(1500px, 160cqw) !important; min-width: 0; max-width: none; margin: 0 !important; padding: 0;
+  }
 }
 @media (min-width: 600px) and (min-height: 600px) {
   body.background-stars .toast { left: calc(40px * var(--table-zoom, 1)) !important; width: min(calc(210px * var(--table-zoom, 1)), calc(20vw - 16px)) !important; }
@@ -4450,7 +4496,50 @@ body:not(.background-stars) .battle-piece-record { columns: 3; padding-left: 24p
   body:not(.background-stars) .battle-supply { grid-column: 1 / -1; }
 }
 
-body:not(.background-stars) #message-dialog.battle-report { width: min(760px, calc(100vw - 24px)); }
+/* The battle report: the result first and largest, then what each side has left; volleys on request.
+   Max's UI keeps the report as text. */
+body.background-stars #message-dialog :is(#message-details, #message-more, #message-more-body) { display: none; }
+body:not(.background-stars) #message-dialog.battle-report { width: min(580px, calc(100vw - 24px)); padding: 28px 32px; border: 1px solid #7598c3; border-radius: 14px; background: #111c2e; color: #f0f4fb; }
+body:not(.background-stars) .battle-report #message-body { display: none; }
+body:not(.background-stars) .battle-report .dialog-heading { margin: 0; }
+body:not(.background-stars) .battle-report #message-kicker { color: #a9b9d2; font: 500 14px/1.4 var(--font-ui, Inter, ui-sans-serif, system-ui, sans-serif); letter-spacing: 0; text-transform: none; }
+body:not(.background-stars) .battle-report #message-title { margin: 6px 0 0; color: #d5deec; font-family: Georgia, serif; font-size: 46px; font-weight: 400; line-height: 1.1; }
+body:not(.background-stars) .battle-report.battle-won #message-title { color: #f0d497; }
+body:not(.background-stars) .battle-report #message-details { margin: 0; padding: 0; border: 0; background: none; }
+body:not(.background-stars) #message-dialog .report-award { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; color: #f0d497; font-size: 26px; font-weight: 700; }
+body:not(.background-stars) .battle-report .report-award svg { width: 30px; height: 30px; }
+body:not(.background-stars) #message-dialog .report-result { margin: 12px 0 0; color: #c6d2e6; font-size: 18px; line-height: 1.4; }
+.report-forces { margin-top: 22px; border-bottom: 1px solid #2c3c56; }
+.report-force { display: grid; grid-template-columns: 154px minmax(0, 1fr) 92px; align-items: center; column-gap: 16px; min-height: 78px; padding: 8px 0; border-top: 1px solid #2c3c56; }
+.report-force > strong { color: var(--force); font-size: 17px; font-weight: 650; line-height: 1.25; }
+.report-units { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.report-unit { display: block; color: var(--force); }
+.report-unit svg { display: block; width: 48px; height: 48px; }
+.report-units.many svg { width: 34px; height: 34px; }
+.report-unit.lost { color: #8797b0; }
+.report-unit.lost svg * { fill: none; stroke: currentColor; stroke-width: .7; stroke-linejoin: round; }
+.report-left { color: #a9b9d2; font-size: 15px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.report-left b { color: #f0f4fb; font-size: 30px; }
+.report-left b.none { color: #a9b9d2; }
+.report-left small { display: block; font-size: 14px; }
+.battle-report .message-actions { display: flex; gap: 12px; margin-top: 22px; }
+.battle-report .message-actions .button { min-height: 48px; margin: 0; border-radius: 8px; font-size: 16px; }
+.battle-report #message-continue { flex: 1; width: auto; }
+.battle-report #message-more { width: 150px; border-color: #6f8fba; background: transparent; color: #e6edf8; font-size: 15px; }
+body:not(.background-stars) .battle-report #message-more-body { margin-top: 20px; }
+.report-volleys { width: 100%; border-collapse: collapse; table-layout: fixed; color: #a9b9d2; font-size: 14px; text-align: left; }
+.report-volleys th { padding: 0 0 7px; font-weight: 400; }
+.report-volleys th:first-child { width: 40px; }
+.report-volleys tbody :is(th, td) { padding: 9px 16px 9px 0; border-top: 1px solid #2c3c56; vertical-align: baseline; }
+.report-volleys b { margin-right: 6px; color: #f0f4fb; font-size: 20px; font-variant-numeric: tabular-nums; }
+body:not(.background-stars) #message-dialog #message-more-body p { margin: 0; padding-top: 12px; color: #c6d2e6; font-size: 14px; line-height: 1.45; }
+.report-volleys + p { border-top: 1px solid #2c3c56; }
+@media (max-width: 599px) {
+  body:not(.background-stars) #message-dialog.battle-report { padding: 20px; }
+  body:not(.background-stars) .battle-report #message-title { font-size: 34px; }
+  .report-force { grid-template-columns: minmax(0, 1fr) 84px; }
+  .report-units { grid-column: 1 / -1; grid-row: 2; }
+}
 
 @media (min-height: 600px) and (max-height: 800px) {
   body:not(.background-stars) .combat-dialog.combat-mats { padding: 8px 14px; }

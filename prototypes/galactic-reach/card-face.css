@@ -394,11 +394,17 @@ body:not(.background-stars) #relic-card-options .game-card.face-card {
   body:not(.background-stars) .upgrade-group #upgrade-market > .starter-offer { order: 0; }
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  /* The four rows are exactly as tall as the market's three rows of cards beside them. */
+  /* The three rows are exactly as tall as the market's first two rows of cards beside them. */
   :root.market-drawer.market-full body:not(.background-stars) .upgrade-group #upgrade-market {
-    --starter-h: 46px; height: calc(3 * var(--card-h) + 2 * var(--card-gap));
-    grid-template-rows: var(--starter-h) repeat(3, minmax(0, 1fr)) !important; }
+    --starter-h: 46px; height: calc(2 * var(--card-h) + var(--card-gap));
+    grid-template-rows: var(--starter-h) repeat(2, minmax(0, 1fr)) !important; }
   :root.market-drawer.market-full body:not(.background-stars) .upgrade-group #upgrade-market > .game-card { height: 100% !important; }
+}
+@media (min-width: 600px) and (min-height: 600px) {
+  /* The Trash pile stands at the table's top edge, so it grows downward. */
+  :root.market-drawer.market-full #upgrade-market > .pile-place .po-face { transform-origin: top right; }
+  /* The six Utilities share the bottom row, so each grows upward. */
+  :root.market-drawer.market-full #market-row > .game-card.face-card[data-market-tier="cheap"]:is(:hover, :focus, :focus-within) .cf-sheet { top: auto; bottom: 0; translate: var(--tx, -50%) 0; }
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   /* Upright, they share a fourth column beside the upgrades' two rows. */
@@ -409,6 +415,8 @@ body:not(.background-stars) #relic-card-options .game-card.face-card {
 
 @media (min-width: 600px) and (max-width: 1100px) and (min-height: 600px) and (orientation: landscape) {
   #upgrade-market > .starter-offer .starter-name { font-size: 10px; }
+  /* Too short for its sentence, which its dialog repeats: the pile keeps its name and price. */
+  :root.market-drawer.market-full #upgrade-market > .pile-place .po-text { display: none; }
 }
 
 /* A raised hand card lies over an open market or relics card and its buttons, and a raised market,

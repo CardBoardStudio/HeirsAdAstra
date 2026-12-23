@@ -2776,8 +2776,8 @@ fn the_market_deals_three_rows_by_total_price() {
     step_says(
         StepKind::Market,
         &format!(
-            "each deals from its deck until it shows {} face-up cards",
-            n.market_slots
+            "each deals from its deck until it shows its number of face-up cards: {} in Expensive and in Moderate, {} in Cheap",
+            n.market_slots, n.utility_slots
         ),
     );
     step_says(
@@ -2805,7 +2805,7 @@ fn the_market_deals_three_rows_by_total_price() {
 
     // Each row deals from the top of its own deck, and no further than its slots.
     let mut game = Game::new(Ruleset::standard(), 2);
-    let cheap: Vec<HeldCard> = (0..4)
+    let cheap: Vec<HeldCard> = (0..=n.utility_slots)
         .map(|i| design_card(DesignKind::SignalRelay, &format!("relay-{i}")))
         .collect();
     game.market.decks.insert(Row::Cheap, cheap);
@@ -2814,10 +2814,11 @@ fn the_market_deals_three_rows_by_total_price() {
         vec![design_card(DesignKind::IonThrusters, "ion-1")],
     );
     game.run(StepKind::Market);
-    assert_eq!(
-        face_up(&game, Row::Cheap),
-        ["relay-3", "relay-2", "relay-1"]
-    );
+    let dealt: Vec<String> = (1..=n.utility_slots)
+        .rev()
+        .map(|i| format!("relay-{i}"))
+        .collect();
+    assert_eq!(face_up(&game, Row::Cheap), dealt);
     assert_eq!(face_up(&game, Row::Moderate), ["ion-1"]);
     assert_eq!(face_up(&game, Row::Expensive), Vec::<String>::new());
     assert_eq!(game.market.decks[&Row::Cheap].len(), 1);
@@ -3078,6 +3079,8 @@ fn starters_are_upgraded_on_the_buy_turn_for_any_one_resource() {
         deals(&game, 0, DecisionKind::Upgrade).is_empty(),
         "not in Operations"
     );
+    // Room under the limits, so both level I starters convert.
+    game.players[0].resources = Resources::FREE;
     give(&mut game, 0, CommandKind::Pass);
     game.players[0].resources = Resources::FREE
         .energy(n.upgrade_price)
@@ -3150,6 +3153,8 @@ fn trashing_takes_only_cards_held_when_the_buy_turn_began() {
         vec![design_card(TacticalBriefing, "briefing-1")],
     );
     game.run(StepKind::Market);
+    // Room under the limits, so both level I starters convert.
+    game.players[0].resources = Resources::FREE;
     give(&mut game, 0, CommandKind::Pass);
     game.players[0].resources = Resources::FREE.matter(10).data(10);
     game.players[0].limits = Resources::each(n.max_limit);
@@ -3294,7 +3299,7 @@ fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
     );
     deal_says(
         DecisionKind::PlayExchange,
-        "Play one from your hand as your Operations action, or free on your own Buy turn, and choose a resource",
+        "Play one from your hand as your Operations action, or free on your own Buy turn, and choose a resource you have not chosen this turn",
     );
     command_says(
         CommandKind::FinishBuy,
@@ -3339,6 +3344,8 @@ fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
         "clearing-1",
     );
     let actions = game.round.actions_taken;
+    // Life was chosen this turn, so only the three others are left.
+    assert_eq!(deals(&game, 0, DecisionKind::PlayExchange).len(), 3);
     deal(
         &mut game,
         0,
@@ -5235,8 +5242,8 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
     }
     // #market-tiers: the rows, and the designs each holds.
     says(format!(
-        "each with its own row of <strong>{} face-up cards</strong>",
-        WORDS[n.market_slots as usize]
+        "each with its own face-up row: <strong>{} face-up cards</strong> in Breakthroughs and in Enhancements, and <strong>{}</strong> in Utilities.",
+        WORDS[n.market_slots as usize], WORDS[n.utility_slots as usize]
     ));
     says(format!(
         "<tr><th>Breakthroughs</th><td>{} or more</td>",
@@ -5764,7 +5771,7 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     }
     // The decks.
     let face_up = game.market.face_up().len() as u32;
-    assert_eq!(face_up, 3 * n.market_slots);
+    assert_eq!(face_up, 2 * n.market_slots + n.utility_slots);
     let in_decks: usize = game.market.decks.values().map(Vec::len).sum();
     assert_eq!(
         face_up as usize + in_decks,

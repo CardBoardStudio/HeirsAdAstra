@@ -116,8 +116,15 @@ async function main() {
       assert(await evaluate('document.querySelector("#combat-history details").open'));
       await load(fixture('report'));
       assert(await evaluate('document.querySelector("#message-dialog").open'));
-      assert.match(await evaluate('document.querySelector("#message-body").textContent'),/Volley 3/i);
+      assert.equal(await evaluate('document.querySelector("#message-more-body").hidden'),true,'The report opens on the result, volleys closed');
+      assert.equal(await evaluate('document.querySelectorAll(".report-force").length'),2,'One row per side');
       await shot(`report-${width}x${height}`);
+      await pointer('#message-more',touch);
+      assert.match(await evaluate('document.querySelector("#message-more-body tbody tr:last-child").innerText'),/Volley\s*3/);
+      assert.equal(await evaluate('document.querySelector("#message-more").textContent'),'Hide volleys');
+      const report=await evaluate('(()=>{const e=document.querySelector("#message-dialog");return [e.scrollHeight-e.clientHeight,e.scrollWidth-e.clientWidth]})()');
+      assert(report[1]<=2,'The report never scrolls sideways');if(height>=700)assert(report[0]<=2,'The open report fits '+report);
+      await shot(`report-open-${width}x${height}`);
       await load(fixture('secret'),true);
       assert.equal(await evaluate('document.querySelectorAll(".combat-unit").length'),22);
       assert.equal(await evaluate('document.querySelector("#combat-forces").innerHTML'),secretHtml,'Both table styles use the same encounter');

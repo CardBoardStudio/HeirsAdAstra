@@ -186,15 +186,14 @@ function createGalacticReach(options = {}) {
   };
 
   // Basic cards are not for sale. Cheap supplies draw-two and exchange designs.
-  // Tiered market (rules #market): three decks by a card's total price, each with three
-  // face-up slots, listed in table order (the relic row lies above Expensive).
+  // Tiered market (rules #market): three decks by a card's total price, each with its own
+  // number of face-up slots (Utilities has twice as many), listed in table order (the relic row lies above Expensive).
   const MARKET_TIERS = [
-    { id: 'expensive', name: 'Breakthroughs', tagline: 'High-cost game changers', minPrice: 8 },
-    { id: 'medium', name: 'Enhancements', tagline: 'Mid-cost boosts', minPrice: 4 },
-    { id: 'cheap', name: 'Utilities', tagline: 'Low-cost draw and trade', minPrice: 0 }
+    { id: 'expensive', name: 'Breakthroughs', tagline: 'High-cost game changers', minPrice: 8, slots: 3 },
+    { id: 'medium', name: 'Enhancements', tagline: 'Mid-cost boosts', minPrice: 4, slots: 3 },
+    { id: 'cheap', name: 'Utilities', tagline: 'Low-cost draw and trade', minPrice: 0, slots: 6 }
   ];
-  const MARKET_TIER_SLOTS = 3;
-  const MARKET_SIZE = MARKET_TIERS.length * MARKET_TIER_SLOTS;
+  const MARKET_SIZE = MARKET_TIERS.reduce((total, tier) => total + tier.slots, 0);
   const MARKET_COPIES = 2;
   const STARTING_LIMIT = 4;
   const DEFAULT_VICTORY_TARGET = 30;
@@ -877,7 +876,7 @@ function createGalacticReach(options = {}) {
   // Card data only, for the card gallery page: no galaxy, state, timers or storage.
   if (options.catalog === true) return {
     rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS:EXPERIMENT_RELIC_CARDS,
-    MARKET_SIZE, MARKET_COPIES, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
+    MARKET_SIZE, MARKET_COPIES, MARKET_TIERS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
     // Shared, state-free presentation for the gallery's costs and card descriptions.
     resourceDots, iconText, maxCardFace, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS, sortedHand
   };
@@ -1996,12 +1995,12 @@ function createGalacticReach(options = {}) {
     return card;
   }
 
-  // Rules #market: the face-up market lists Expensive, Moderate, then Cheap cards, three slots
-  // each. Each tier refills only from its own deck; an empty deck leaves its slots empty.
+  // Rules #market: the face-up market lists Expensive, Moderate, then Cheap cards: three slots
+  // each, and six for Cheap (Utilities). Each tier refills only from its own deck; an empty deck leaves its slots empty.
   function fillMarket() {
     MARKET_TIERS.forEach(tier => {
       const deck = state.marketDecks[tier.id];
-      while (deck.length && state.market.filter(card => marketTier(card.key) === tier.id).length < MARKET_TIER_SLOTS) {
+      while (deck.length && state.market.filter(card => marketTier(card.key) === tier.id).length < tier.slots) {
         const order = MARKET_TIERS.indexOf(tier);
         const at = state.market.filter(card => MARKET_TIERS.findIndex(t => t.id === marketTier(card.key)) <= order).length;
         state.market.splice(at, 0, deck.pop());
@@ -2236,7 +2235,7 @@ function createGalacticReach(options = {}) {
     const context=state.parallelTurns.contexts[seat], player=state.players[seat];
     if(context.started)return;
     context.started=true;
-    if(state.convertOnBuyPass)for(const card of [...player.hand])convertCard(seat,card.id);
+    if(state.convertOnBuyPass)convertBeforeBuy(seat);
     player.passed=true;
     player.buyStartDiscardIds=player.discard.map(card=>card.id);
     player.buyStartInPlayIds=player.inPlay.map(card=>card.id);
@@ -2491,9 +2490,7 @@ function createGalacticReach(options = {}) {
     const player = state.players[playerId];
     if (!player || player.passed) return false;
     if(state.parallelTurns){finishParallelSeat(playerId);return true;}
-    if (state.convertOnBuyPass) {
-      for (const card of [...player.hand]) convertCard(playerId, card.id);
-    }
+    if (state.convertOnBuyPass) convertBeforeBuy(playerId);
     if (playerId === ME) completeHumanTurn();
     if(state.chainedActions?.playerId===playerId)state.chainedActions=null;
     player.passed = true;
@@ -2565,6 +2562,15 @@ function createGalacticReach(options = {}) {
     logEvent(`${player.name} converted ${ALL_CARDS[card.key].name} into resources.`);
     queueTurnAutomation();
     return true;
+  }
+  // Rules #buy: the step into Buy converts a starter only while its resource has room. One that
+  // would go over the limit stays in hand, to convert once you have spent or raised the limit.
+  function convertBeforeBuy(playerId) {
+    const player=state.players[playerId];
+    for (const card of [...player.hand]) {
+      const gain=conversionGain(card),limits=resourceLimits(playerId);
+      if (RESOURCES.every(r=>!gain[r]||player.resources[r]+gain[r]<=limits[r])) convertCard(playerId,card.id);
+    }
   }
   function drawStarterBonus(playerId,card) {
     // Called only after committing an order, before any draw can reshuffle it.
@@ -3258,14 +3264,19 @@ function createGalacticReach(options = {}) {
     const player=state.players[playerId],card=player?.hand.find(c=>c.id===cardId);
     return Boolean(card && ALL_CARDS[card.key]?.effect?.bankRate && state.activePlayer===playerId
       && canManageResources(playerId) && !state.pendingConstruct && !state.pendingColonyBuild && !state.pendingMove
-      && (state.phase==='buy' || state.phase==='operations'&&!player.passed));
+      && (state.phase==='buy' || state.phase==='operations'&&!player.passed) && exchangeResources(playerId).length);
+  }
+  // Each resource can be chosen for a 2:1 exchange once, until your Buy turn ends.
+  function exchangeResources(playerId) {
+    const chosen=state.players[playerId]?.bankExchangeResources||[];
+    return RESOURCES.filter(r=>!chosen.includes(r));
   }
 
   function resolveCardEffect(playerId, card, definition, choice = null) {
     const player = state.players[playerId], effect = definition.effect;
     if (state.pendingCombat || !player.hand.some(c=>c.id===card.id)) return false;
     if(effect.bankRate && !canPlayExchange(playerId,card.id))return false;
-    if(effect.bankRate && !RESOURCES.includes(choice)) { if(!headless&&playerId===ME)openExchangeResource(card.id);return false; }
+    if(effect.bankRate && !exchangeResources(playerId).includes(choice)) { if(!headless&&playerId===ME)openExchangeResource(card.id);return false; }
     if (effect.trashStarters && !validArchivePurgeChoice(playerId,choice,effect.trashStarters)) {
       if (!headless && playerId===ME) openArchivePurge(card.id);
       return false;
@@ -3279,7 +3290,7 @@ function createGalacticReach(options = {}) {
     // Capacity Module: the card and its chosen split stay in the permanent Storage pile.
     if (effect.store) player.storage.push({...played, allocation: {...choice}});
     const notes = [];
-    if(effect.bankRate){player.bankExchangeResources=[...new Set([...(player.bankExchangeResources||[]),choice])];notes.push(`enabled 2:1 ${RESOURCE_NAMES[choice]} bank exchanges until its Buy ends`);}
+    if(effect.bankRate){player.bankExchangeResources=[...(player.bankExchangeResources||[]),choice];notes.push(`enabled 2:1 ${RESOURCE_NAMES[choice]} bank exchanges until its Buy ends`);}
     if (effect.allocate) { addStorageCapacity(playerId,choice); player.storageUpgrades += 1; notes.push(`added ${RESOURCES.reduce((n,r)=>n+choice[r],0)} capacity points (${RESOURCES.filter(r=>choice[r]).map(r=>`+${choice[r]} ${RESOURCE_NAMES[r]}`).join(', ')}) and stored the card`); }
     if (effect.limits) { addStorageCapacity(playerId,effect.limits); notes.push(`raised its limits (${RESOURCES.filter(r=>effect.limits[r]).map(r=>`+${effect.limits[r]} ${RESOURCE_NAMES[r]}`).join(', ')})`); }
     if (effect.trashStarters) {
@@ -3781,7 +3792,16 @@ function createGalacticReach(options = {}) {
   function finalizeCombat() {
     const b=state.pendingCombat;if(!b)return;
     const {attackerId,defenderId,coord,outcome,prestigeWinner}=b;
-    state.lastCombat={attackerId,defenderId,coord,summary:b.summary,volleys:b.volleys,outcome,prestigeWinner,system:'secret-fixed-hand'};
+    // Each side's units at the end, by type, with those destroyed, for the battle report.
+    const forces=Object.fromEntries(['attacker','defender'].map(side=>{
+      const units={};
+      for(const piece of b[`${side}Pieces`]) {
+        units[piece.type]||={total:0,lost:0};units[piece.type].total++;
+        if(piece.damage>=piece.hull)units[piece.type].lost++;
+      }
+      return [side,{units,escaped:b.escapedUnits?.[side]||0}];
+    }));
+    state.lastCombat={attackerId,defenderId,coord,summary:b.summary,volleys:b.volleys,outcome,prestigeWinner,forces,system:'secret-fixed-hand'};
     if(state.parallelTurns) {
       state.parallelLastCombat??={};
       for(const seat of [attackerId,defenderId])state.parallelLastCombat[seat]=state.lastCombat;
@@ -4527,7 +4547,7 @@ function createGalacticReach(options = {}) {
       if(goal.kind==='market'&&goal.utility<18)continue;
       const budget=Object.fromEntries(RESOURCES.map(r=>[r,(goal.cost[r]||0)+((goal.cost[r]||0)>0?(goal.keep?.[r]||0):Math.min(goal.keep?.[r]||0,p.resources[r]))]));
       if(RESOURCES.some(r=>budget[r]>limits[r]))continue;
-      for(const enable of [null,...(canEnable?RESOURCES.filter(r=>rates[r]>2):[])]){
+      for(const enable of [null,...(canEnable?exchangeResources(playerId):[])]){
         const funds={...p.resources},plan=[],trial={...rates,...(enable?{[enable]:2}:{})};let lost=0;
         for(const get of RESOURCES){
           while(funds[get]<budget[get]){
@@ -5651,8 +5671,15 @@ function createGalacticReach(options = {}) {
       :'Choose different resources and whole amounts from 1 to 5 that you can supply. Publish during your action, once per round.';
   }
 
+  // What only the battle report adds to the shared message window.
+  function clearMessageExtras() {
+    $('#message-details').innerHTML='';$('#message-more-body').innerHTML='';
+    $('#message-more-body').hidden=true;$('#message-more').hidden=true;
+    $('#message-dialog').classList.remove('battle-report','battle-won');
+  }
   function showMessage(kicker,title,body) {
     if (headless) return;
+    clearMessageExtras();
     $('#message-kicker').textContent = kicker;
     $('#message-title').textContent = title;
     $('#message-body').textContent = body;
@@ -6807,6 +6834,37 @@ function createGalacticReach(options = {}) {
     button.title = topName ? `${button.dataset.title}. Top card: ${topName}.` : button.dataset.title;
   }
 
+  // Draws the hand, but leaves the card you are pointing at (or have focused) in place, updated
+  // where it changed: replacing it would drop it back to its small size whenever anyone moves.
+  // Returns that card if it needed no change at all, buttons included.
+  function drawHand(markups, empty) {
+    const row=$('#hand-row'), html=markups.join('')||empty, browser=typeof CSS!=='undefined';
+    const held=browser?row.querySelector(':scope > .game-card[data-card-id]:is(:hover, :focus-within)'):null;
+    const fresh=held?document.createElement('template'):null;
+    if (fresh) fresh.innerHTML=html;
+    const cards=fresh?[...fresh.content.childNodes]:[], at=cards.findIndex(card=>card.dataset?.cardId===held.dataset.cardId);
+    let same=false;
+    if (at<0) row.innerHTML=html;
+    else {
+      const next=cards[at];
+      same=held.drawnMarkup===markups[at];
+      if (!same) {
+        // The card feel's own properties (its place in the fan) stay on the card.
+        for (const {name} of [...held.attributes]) if (name!=='style'&&!next.hasAttribute(name)) held.removeAttribute(name);
+        for (const {name,value} of next.attributes) if (name!=='style') held.setAttribute(name,value);
+        for (const name of next.style) held.style.setProperty(name,next.style.getPropertyValue(name));
+        held.replaceChildren(...next.childNodes);
+      }
+      // Its neighbours are drawn anew around it; the card itself never leaves the page.
+      while (held.previousSibling) row.removeChild(held.previousSibling);
+      while (held.nextSibling) row.removeChild(held.nextSibling);
+      held.before(...cards.slice(0,at));
+      held.after(...cards.slice(at+1));
+    }
+    if (browser) [...row.children].forEach((card,index)=>{card.drawnMarkup=markups[index];});
+    return same?held:null;
+  }
+
   function renderHand() {
     const player=state.players[viewSeat];
     // Replays record pile sizes, not the order or contents of deck and discard.
@@ -6828,17 +6886,19 @@ function createGalacticReach(options = {}) {
     $('#in-play-dialog-count').textContent=player.inPlay.length;
     $('#in-play-row').innerHTML=player.inPlay.length?player.inPlay.map(card=>cardMarkup(card,'inPlay')).join(''):'<p class="muted discard-empty">No cards in play. Used cards stay here until the shared round cleanup.</p>';
     $('#discard-dialog-count').textContent=discardCount;
-    $('#hand-row').innerHTML=player.hand.length?sortedHand(player.hand).map(card=>cardMarkup(card,'hand')).join(''):`<p class="muted">${replayMode?`${esc(player.name)}’s hand is empty.`:'Your hand is empty.'}</p>`;
+    const keptCard=drawHand(sortedHand(player.hand).map(card=>cardMarkup(card,'hand')),`<p class="muted">${replayMode?`${esc(player.name)}’s hand is empty.`:'Your hand is empty.'}</p>`);
+    // A card kept as it stands already has its listeners.
+    const drawn=selector=>$$(selector).filter(button=>!keptCard?.contains(button));
     $('#discard-row').innerHTML=replayMode?'<p class="muted discard-empty">Replays record discard pile size, not its cards.</p>':player.discard.length?[...player.discard].reverse().map(card=>cardMarkup(card,'discard')).join(''):'<p class="muted discard-empty">Your discard pile is empty.</p>';
-    $$('[data-resource-card]').forEach(button=>button.addEventListener('click',()=>playResourceMode(button.dataset.resourceCard)));
-    $$('[data-order-card]').forEach(button=>button.addEventListener('click',()=>{
+    drawn('[data-resource-card]').forEach(button=>button.addEventListener('click',()=>playResourceMode(button.dataset.resourceCard)));
+    drawn('[data-order-card]').forEach(button=>button.addEventListener('click',()=>{
       playOrder(button.dataset.orderCard,button.dataset.orderMode);
       if (['move','construct','colonize','probe'].includes(state.actionMode)) $('#table-board')?.scrollIntoView?.({block:'start'});
     }));
-    $$('[data-construct-draw]').forEach(button=>button.addEventListener('click',()=>useConstructDraw(ME,button.dataset.constructDraw)));
-    $$('[data-order-draw]').forEach(button=>button.addEventListener('click',()=>useOrderDraw(ME,button.dataset.orderDraw)));
-    $$('[data-buy-effect]').forEach(button=>button.addEventListener('click',()=>useBuyEffect(button.dataset.buyEffect,ME)));
-    $$('[data-trash-hand]').forEach(button=>button.addEventListener('click',()=>$('#open-trash').click()));
+    drawn('[data-construct-draw]').forEach(button=>button.addEventListener('click',()=>useConstructDraw(ME,button.dataset.constructDraw)));
+    drawn('[data-order-draw]').forEach(button=>button.addEventListener('click',()=>useOrderDraw(ME,button.dataset.orderDraw)));
+    drawn('[data-buy-effect]').forEach(button=>button.addEventListener('click',()=>useBuyEffect(button.dataset.buyEffect,ME)));
+    drawn('[data-trash-hand]').forEach(button=>button.addEventListener('click',()=>$('#open-trash').click()));
     const prep=state.phase==='operations'&&state.activePlayer===ME&&state.turnStage==='prep';
     const convertAll = $('#convert-all-button');
     // Shown only when it can do something: you may convert now and hold a level I starter.
@@ -6890,12 +6950,12 @@ function createGalacticReach(options = {}) {
     $('#basic-market').innerHTML='';
     const labels = $('.market-tier-labels');
     if (labels) labels.innerHTML = replayMode ? '' : MARKET_TIERS.map((tier, index) =>
-      `<span class="market-tier-label" data-tier="${tier.id}" style="--tier-row: ${index + 1}"><strong class="market-tier-title">${tier.name}</strong><small class="market-tier-tagline">${tier.tagline}</small></span>`
+      `<span class="market-tier-label" data-tier="${tier.id}" style="--tier-row: ${index + 1}; --tier-lines: ${Math.ceil(tier.slots / 3)}; --tier-phone-lines: ${Math.ceil(tier.slots / 2)}"><strong class="market-tier-title">${tier.name}</strong><small class="market-tier-tagline">${tier.tagline}</small></span>`
     ).join('');
-    // Rules #market: three slots per tier, most to least expensive. An exhausted deck shows empty slots.
+    // Rules #market: three slots per tier and six for Utilities, most to least expensive. An exhausted deck shows empty slots.
     const slots=MARKET_TIERS.flatMap(tier=>{
       const cards=state.market.map((card,index)=>({card,index,tier})).filter(slot=>marketTier(slot.card.key)===tier.id);
-      return [...cards,...Array.from({length:Math.max(0,MARKET_TIER_SLOTS-cards.length)},()=>({tier}))];
+      return [...cards,...Array.from({length:Math.max(0,tier.slots-cards.length)},()=>({tier}))];
     });
     $('#market-row').innerHTML=replayMode?'<p class="muted">Replays record purchases in the game log, not the market row.</p>':slots.map(({card,index,tier})=>{
       if(!card)return `<div class="game-card unavailable market-empty" data-market-tier="${tier.id}" role="note" aria-label="${tier.name} deck empty: this slot stays empty"><span class="card-type">${tier.name}</span><span class="card-name">Deck empty</span></div>`;
@@ -6992,17 +7052,20 @@ function createGalacticReach(options = {}) {
     return [...player.hand,...player.discard,...player.inPlay].filter(card=>card.key===key&&card.starter&&starterLevel(card)<3);
   }
   const LEVEL_NAMES = ['','I','II','III'];
-  // Keep each group of three cards or empty slots beside its label, even when narrow
-  // drawers wrap a tier onto two lines (rules #market-tiers).
+  // Keep each tier's cards and empty slots beside its label (rules #market-tiers). On the table a
+  // tier shares one row (--tier-sheet-row); Max's card bank and wide drawers place three cards to a
+  // line (--tier-row), narrow drawers two.
   function tierMarket() {
     [...($('#market-row')?.children || [])].forEach((card, place) => {
       const row = MARKET_TIERS.findIndex(tier => tier.id === card.dataset?.marketTier);
       if (row < 0) return;
-      const slot = place % MARKET_TIER_SLOTS;
+      const slot = place - MARKET_TIERS.slice(0, row).reduce((sum, tier) => sum + tier.slots, 0);
       card.dataset.tier = MARKET_TIERS[row].id;
-      card.style.setProperty('--tier-row', String(row + 1));
-      card.style.setProperty('--tier-span', '4');
-      card.style.setProperty('--tier-column', String(slot + 2));
+      card.style.setProperty('--tier-row', String(row + Math.floor(slot / 3) + 1));
+      card.style.setProperty('--tier-sheet-row', String(row + 1));
+      card.style.setProperty('--tier-sheet-column', String(slot + (slot < 3 ? 1 : 2)));
+      card.style.setProperty('--tier-span', String(12 / MARKET_TIERS[row].slots));
+      card.style.setProperty('--tier-column', String(slot % 3 + 2));
       card.style.setProperty('--tier-phone-column', String(slot % 2 + 2));
       card.style.setProperty('--tier-phone-row', String(row * 2 + Math.floor(slot / 2) + 1));
       card.style.setProperty('order', String(place));
@@ -7427,21 +7490,46 @@ function createGalacticReach(options = {}) {
       return true;
     } finally {reservoirCommitting=false;render();}
   }
+  // One resource's row: symbol and name, its points between - and +, its limit as a bar on a
+  // scale of 0 to 16, then the limit now and the limit it would become.
+  function capacityRow(r,{min,max,value,label}) {
+    const name=RESOURCE_NAMES[r];
+    const step=(by,sign,words)=>`<button type="button" class="button capacity-step" id="storage-${by<0?'less':'more'}-${r}" data-capacity-step="${by}" data-capacity-resource="${r}" aria-label="${words} ${name}">${sign}</button>`;
+    return `<div class="storage-allocation-option capacity-row" style="--resource:var(--${r})"><span class="capacity-name">${resourceDot(r)}<span>${name}</span></span><span class="capacity-points">${step(-1,'−','One point less for')}<input id="storage-points-${r}" aria-label="${name} ${label}" aria-describedby="storage-limit-${r}" type="number" min="${min}" max="${max}" step="1" value="${value}" required>${step(1,'+','One point more for')}</span><span class="capacity-bar" id="storage-bar-${r}" aria-hidden="true"><i class="capacity-kept"></i><i class="capacity-change"></i></span><span class="capacity-limit" id="storage-limit-${r}"></span></div>`;
+  }
+  function wireCapacityRows() {
+    RESOURCES.forEach(r=>$(`#storage-points-${r}`).addEventListener('input',updateStorageAllocation));
+    $$('[data-capacity-step]').forEach(button=>button.addEventListener('click',()=>{
+      const input=$(`#storage-points-${button.dataset.capacityResource}`),next=(Number(input.value)||0)+Number(button.dataset.capacityStep);
+      if(next<Number(input.min)||next>Number(input.max))return;
+      input.value=String(next);updateStorageAllocation();
+    }));
+  }
+  function showCapacityRow(r,now,change,left) {
+    const next=Number.isSafeInteger(change)?now+change:NaN,known=Number.isSafeInteger(next),input=$(`#storage-points-${r}`);
+    $(`#storage-limit-${r}`).innerHTML=`<span class="sr-only">Current </span>${now} → <b${known&&next!==now?' class="changed"':''}>${known?next:'—'}</b>`;
+    const bar=$(`#storage-bar-${r}`),share=n=>`${Math.max(0,Math.min(MAX_RESOURCE_LIMIT,n))/MAX_RESOURCE_LIMIT*100}%`,to=known?next:now;
+    bar.style?.setProperty?.('--kept',share(Math.min(now,to)));bar.style?.setProperty?.('--reach',share(Math.max(now,to)));
+    bar.classList.toggle('shrinks',to<now);
+    $(`#storage-less-${r}`).disabled=(Number(input.value)||0)<=Number(input.min);
+    $(`#storage-more-${r}`).disabled=(Number(input.value)||0)>=Number(input.max)||left<=0;
+  }
   function updateStorageAllocation() {
     if (!storageAllocationDraft) return;
     const allocation=storageAllocationValues();
     const total=RESOURCES.reduce((n,r)=>n+allocation[r],0);
     if(storageAllocationDraft.redistribute) {
       const base=storageAllocationDraft.base,limits=Object.fromEntries(RESOURCES.map(r=>[r,base[r]+allocation[r]]));
-      RESOURCES.forEach(r=>{$(`#storage-limit-${r}`).textContent=`Current ${base[r]} → ${Number.isSafeInteger(limits[r])?limits[r]:'—'}`;});
+      RESOURCES.forEach(r=>showCapacityRow(r,base[r],allocation[r],1));
       const sameBase=RESOURCES.every(r=>base[r]===resourceLimits(ME)[r]);
       const valid=sameBase&&!!reservoirCommands(limits);
       $('#storage-allocation-status').textContent=!Number.isSafeInteger(total)?'Enter whole-number changes.':`Net change: ${total>0?'+':''}${total}${valid?' · Balanced':total!==0?' · Must be 0':' · Keep every limit at least 4 and high enough for your resources.'}`;
       $('#storage-allocation-confirm').disabled=!valid;
       return;
     }
-    RESOURCES.forEach(r=>{$(`#storage-limit-${r}`).textContent=`Current ${resourceLimits(ME)[r]} → ${resourceLimits(ME)[r]+(Number.isInteger(allocation[r])&&allocation[r]>=0?allocation[r]:0)}`;});
-    $('#storage-allocation-status').textContent=`${Number.isFinite(total)?total:0} of ${storageAllocationDraft.points} points assigned`;
+    const assigned=Number.isFinite(total)?total:0,left=storageAllocationDraft.points-assigned;
+    RESOURCES.forEach(r=>showCapacityRow(r,resourceLimits(ME)[r],allocation[r],left));
+    $('#storage-allocation-status').textContent=`${assigned} of ${storageAllocationDraft.points} points assigned${left>0?` · ${left} left`:left<0?` · ${-left} too many`:''}`;
     const data = storageAllocationDraft.tutorialData;
     $('#storage-allocation-confirm').disabled = !validCapacityAllocation(ME, allocation, storageAllocationDraft.points)
       || (data != null && allocation.data !== data);
@@ -7459,27 +7547,28 @@ function createGalacticReach(options = {}) {
       const base=clone(resourceLimits(ME)),p=state.players[ME],total=RESOURCES.reduce((n,r)=>n+base[r],0);
       storageAllocationDraft={cardId,redistribute:true,base};
       $('#storage-allocation-title').textContent='Redistribute capacity';
-      $('#storage-allocation-help').textContent='Move capacity between resources. Positive and negative changes must add to zero. Keep each limit at least 4 and high enough for the resources you hold.';
-      $('#storage-allocation-cost').textContent=`Prismatic Reservoir · ${total} total capacity · uses your Operations action.`;
+      $('#storage-allocation-help').textContent='Move capacity between resources. The changes must add to zero. Keep each limit at least 4 and high enough for the resources you hold. This uses your Operations action.';
+      $('#storage-allocation-points-label').textContent='Change';
       $('#storage-allocation-confirm').textContent='Play Prismatic Reservoir';
       $('#storage-allocation-options').innerHTML=RESOURCES.map(r=>{
         const min=Math.max(STARTING_LIMIT,p.resources[r])-base[r],max=Math.min(MAX_RESOURCE_LIMIT,total-RESOURCES.filter(other=>other!==r).reduce((n,other)=>n+Math.max(STARTING_LIMIT,p.resources[other]),0))-base[r];
         const value=(state.pendingRelic?.limits[r]??base[r])-base[r];
-        return `<label class="storage-allocation-option" for="storage-points-${r}">${resourceDot(r)}<span>${RESOURCE_NAMES[r]}<small id="storage-limit-${r}"></small></span><input id="storage-points-${r}" aria-label="${RESOURCE_NAMES[r]} capacity change" aria-describedby="storage-limit-${r}" type="number" min="${min}" max="${max}" step="1" value="${value}" required></label>`;
+        return capacityRow(r,{min,max,value,label:'capacity change'});
       }).join('');
-      RESOURCES.forEach(r=>{const input=$(`#storage-points-${r}`);input.value=String((state.pendingRelic?.limits[r]??base[r])-base[r]);input.addEventListener('input',updateStorageAllocation);});
+      RESOURCES.forEach(r=>{const input=$(`#storage-points-${r}`);input.value=String((state.pendingRelic?.limits[r]??base[r])-base[r]);});wireCapacityRows();
       updateStorageAllocation();$('#storage-allocation-dialog').showModal();return true;
     }
     storageAllocationDraft={cardId,points:capacityPoints(ME,cradle?RELIC_STORAGE_POINTS:definition.effect.allocate)};
     if (TUTORIAL && card.key === 'capacityModule') storageAllocationDraft.tutorialData = Math.min(4, MAX_RESOURCE_LIMIT - resourceLimits(ME).data);
     $('#storage-allocation-title').textContent='Allocate capacity';
-    $('#storage-allocation-help').textContent=`Assign all ${storageAllocationDraft.points} points. Each point raises one chosen resource limit by 1. You may put several points into the same resource.`;
-    $('#storage-allocation-cost').innerHTML=cradle?'Cradle of Lost Suns · no resource payment. Gain 2 Life and draw one card after confirming.':'Capacity Module · uses your Operations action. After confirming, the card goes to your Storage pile.';
+    const points=storageAllocationDraft.points;
+    $('#storage-allocation-points-label').textContent='Points';
+    $('#storage-allocation-help').textContent=`Assign ${points===1?'your 1 point':`all ${points} points`}. Each point raises that resource’s limit by 1. ${cradle?'Playing the relic also gains 2 Life and draws one card.':'This uses your Operations action, then the card goes to your Storage pile.'}`;
     $('#storage-allocation-confirm').textContent=cradle?'Play relic and add capacity':'Play Capacity Module';
-    $('#storage-allocation-options').innerHTML=RESOURCES.map(r=>`<label class="storage-allocation-option" for="storage-points-${r}">${resourceDot(r)}<span>${RESOURCE_NAMES[r]}<small id="storage-limit-${r}"></small></span><input id="storage-points-${r}" aria-label="${RESOURCE_NAMES[r]} capacity points" aria-describedby="storage-limit-${r}" type="number" min="0" max="${Math.min(storageAllocationDraft.points,Math.max(0,MAX_RESOURCE_LIMIT-resourceLimits(ME)[r]))}" step="1" value="0" required></label>`).join('');
+    $('#storage-allocation-options').innerHTML=RESOURCES.map(r=>capacityRow(r,{min:0,max:Math.min(points,Math.max(0,MAX_RESOURCE_LIMIT-resourceLimits(ME)[r])),value:0,label:'capacity points'})).join('');
     const options = capacityAllocations(ME, storageAllocationDraft.points);
     const initial = storageAllocationDraft.tutorialData != null ? {} : options.find(allocation => RESOURCES.every(resource => allocation[resource] === 1)) || options[0];
-    RESOURCES.forEach(r=>{const input=$(`#storage-points-${r}`);input.value=String(initial[r] ?? 0);input.addEventListener('input',updateStorageAllocation);});
+    RESOURCES.forEach(r=>{const input=$(`#storage-points-${r}`);input.value=String(initial[r] ?? 0);});wireCapacityRows();
     updateStorageAllocation();$('#storage-allocation-dialog').showModal();return true;
   }
 
@@ -7497,7 +7586,8 @@ function createGalacticReach(options = {}) {
   function openExchangeResource(cardId) {
     const card=state.players[ME].hand.find(c=>c.id===cardId);
     if(!canPlayExchange(ME,cardId))return false;
-    $('#exchange-resource-options').innerHTML=RESOURCES.map(r=>`<button type="button" class="button" data-exchange-resource="${r}"><span>Give 2 ${RESOURCE_NAMES[r]} for 1 other</span><span class="exchange-resource-icons" aria-hidden="true">${resourceDot(r)}${resourceDot(r)} <b>→ ?</b></span></button>`).join('');
+    const open=exchangeResources(ME);
+    $('#exchange-resource-options').innerHTML=RESOURCES.map(r=>`<button type="button" class="button" data-exchange-resource="${r}" ${open.includes(r)?'':'disabled title="Already chosen for a 2:1 exchange this turn"'}><span>Give 2 ${RESOURCE_NAMES[r]} for 1 other</span><span class="exchange-resource-icons" aria-hidden="true">${resourceDot(r)}${resourceDot(r)} <b>→ ?</b></span></button>`).join('');
     $$('[data-exchange-resource]').forEach(button=>button.addEventListener('click',()=>{const resource=button.dataset.exchangeResource;$('#exchange-resource-dialog').close();resolveHumanSpecial(card,ALL_CARDS[card.key],ME,resource);}));
     $('#exchange-resource-dialog').showModal();return true;
   }
@@ -7526,16 +7616,51 @@ function createGalacticReach(options = {}) {
     if (headless || replayMode || !state.pendingCombatReport || state.pendingCombat || overflowPlayer()>=0) return;
     const report=state.pendingCombatReport;
     displayingCombatReport=true;
-    const title = report.prestigeWinner === ME ? `You won the battle · +${COMBAT_VICTORY_PRESTIGE} Prestige`
-      : Number.isInteger(report.prestigeWinner) ? `${state.players[report.prestigeWinner].name} won the battle`
-      : 'Battle ended';
-    showMessage(`COMBAT REPORT · ${nameForCoord(report.coord)}`, title, [report.outcome, ...report.summary].join('\n\n'));
+    const {title,award,result,rows,volleys,notes}=combatReportParts(report);
+    const place=state.planets[report.coord]?`Battle at ${nameForCoord(report.coord)}`:'Battle in empty space';
+    // Max's UI reads the report as text; the default look shows it as a drawing, with the volleys on request.
+    showMessage(place, title, [report.outcome, ...report.summary].join('\n\n'));
+    $('#message-dialog').classList.add('battle-report');
+    $('#message-dialog').classList.toggle('battle-won', report.prestigeWinner===ME);
+    $('#message-details').innerHTML=`${award?`<p class="report-award">${icon('prestige')}<span>+${award} Prestige</span></p>`:`<p class="report-result">${esc(result)}</p>`}${rows.length?`<div class="report-forces">${rows.join('')}</div>`:''}`;
+    const more=$('#message-more'), body=$('#message-more-body');
+    body.innerHTML=`${volleys}${notes.map(line=>`<p>${esc(line)}</p>`).join('')}`;
+    const show=open=>{combatReportOpen=open;body.hidden=!open;more.setAttribute('aria-expanded',String(open));more.textContent=`${open?'Hide':'Show'} ${report.volleys?.length?'volleys':'details'}`;};
+    more.hidden=!volleys&&!notes.length;
+    more.onclick=()=>show(!combatReportOpen);
+    show(combatReportOpen);
+  }
+
+  // What the battle report says, from the saved report. Reports saved before units were counted have no rows.
+  let combatReportOpen = false;
+  function combatReportParts(report) {
+    const mine=report.attackerId===ME?'attacker':'defender', sides=[mine,mine==='attacker'?'defender':'attacker'];
+    const seat=side=>report[`${side}Id`], name=side=>state.players[seat(side)].name;
+    const winner=Number.isInteger(report.prestigeWinner)?report.prestigeWinner:null;
+    const winnerSide=winner===null?null:winner===report.attackerId?'attacker':'defender';
+    const bonuses=winnerSide?(report.volleys||[]).map(volley=>MILITARY_CARDS[volley[winnerSide]?.tactic]).filter(card=>card?.victoryPrestige):[];
+    const total=winnerSide?COMBAT_VICTORY_PRESTIGE+bonuses.reduce((n,card)=>n+card.victoryPrestige,0):0;
+    const title=winner===null?'Battle ended':winner===ME?'You won the battle':'You lost the battle';
+    const result=winner===null?report.outcome:`${state.players[winner].name} gains ${total} Prestige`;
+    const rows=!report.forces?[]:sides.map(side=>{
+      const {units,escaped}=report.forces[side], pieces=['fleet','settler','explorer','starbase'].flatMap(type=>{
+        const {total:n=0,lost=0}=units[type]||{};
+        return Array.from({length:n},(_,index)=>({type,lost:index>=n-lost}));
+      });
+      const left=pieces.filter(piece=>!piece.lost).length;
+      return `<div class="report-force" style="--force:${playerColor(seat(side))}"><strong>${seat(side)===ME?'You':esc(name(side))}</strong><div class="report-units${pieces.length>4?' many':''}" aria-hidden="true">${pieces.map(piece=>`<span class="report-unit${piece.lost?' lost':''}">${boardGlyph(piece.type,false)}</span>`).join('')}</div><span class="report-left"><b${left?'':' class="none"'}>${left}</b> of ${pieces.length} left${escaped?`<small>${escaped} escaped</small>`:''}</span></div>`;
+    });
+    const cell=result=>`<td><b>${result.damage}</b> ${esc(MILITARY_CARDS[result.tactic]?.name||'')}</td>`;
+    const volleys=report.volleys?.length?`<table class="report-volleys"><thead><tr><th scope="col"><span class="sr-only">Volley</span></th>${sides.map(side=>`<th scope="col">${seat(side)===ME?'Your':esc(name(side))} damage</th>`).join('')}</tr></thead><tbody>${report.volleys.map(volley=>`<tr><th scope="row"><span class="sr-only">Volley </span>${volley.number}</th>${sides.map(side=>cell(volley[side])).join('')}</tr>`).join('')}</tbody></table>`:'';
+    // Everything else the battle did: relics, escapes, an Emergency Jump, gains. The volleys and the Prestige are shown above.
+    const notes=(report.summary||[]).filter(line=>!/^Volley \d+:/.test(line)&&!/ gained \d+ (more )?Prestige /.test(line));
+    if(winnerSide)notes.push(`Prestige: ${COMBAT_VICTORY_PRESTIGE} for destroying the whole enemy fleet${bonuses.map(card=>`, ${card.victoryPrestige} from ${card.name}`).join('')}.`);
+    return {title,award:winner===ME?total:0,result,rows,volleys,notes};
   }
 
   function acknowledgeCombatReport() {
     if (!displayingCombatReport) return;
-    $('#message-details').innerHTML='';
-    $('#message-dialog').classList.remove('battle-report');
+    clearMessageExtras();combatReportOpen=false;
     displayingCombatReport=false;state.pendingCombatReport=null;saveGame();render();
     queueTurnAutomation();
     if (state.pendingCombat) scheduleCombatAi();
@@ -8603,13 +8728,14 @@ function createGalacticReach(options = {}) {
     root.style.setProperty('--supply-w', drawer ? '0px' : `${cardW * 3 + CARD_GAP * 2}px`);
     if (sheet) fitMarketSheet(box.width / zoom, height + front);
   }
-  // The whole-card sheet: the market's three rows of three cards in real card proportions (63:88)
-  // as tall as the column allows, the Upgrades in two columns beside them; on a narrower table the
+  // The whole-card sheet: the market's three rows in real card proportions (63:88) as tall as the
+  // column allows. The Upgrades lie in three columns beside the first two rows, and the six
+  // Utilities run along the foot under both; on a narrower table the
   // cards shrink so the sheet leaves the left-hand column and a strip of the map uncovered.
   // The sheet is just as wide as its cards (--sheet-w), at the table's right edge, so the cards
   // use all of it. Notes can use the clear strip beside the lower left column.
   // The sheet's label column includes the gap between each label and its cards.
-  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 160;
+  const SHEET_PAD = 12, SHEET_SPLIT = 18, SHEET_GAP = 8, SHEET_TIER = 128;
   function fitMarketSheet(tableW, height) {
     const root = document.documentElement, shell = $('.app-shell'), style = getComputedStyle(shell);
     const left = parseFloat(style.getPropertyValue('--left-w')) || 250, side = parseFloat(style.paddingRight) || 16, gapX = parseFloat(style.columnGap) || 14;
@@ -8626,11 +8752,11 @@ function createGalacticReach(options = {}) {
     // Willem's UI keeps your resources at the table's right (styles.css): the sheet ends left of them.
     const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((tableRect(shell).right - card.left) / zoom) - side + gapX) : 0;
     root.style.setProperty('--sheet-right', `${reserve}px`);
-    const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
+    const room = tableW - 2 * side - left - gapX - inset - reserve, columns = 6, frame = 2 * SHEET_PAD + SHEET_SPLIT + 4 * SHEET_GAP + SHEET_TIER;
     let cardH = Math.floor((height - dialogueOffset - 2 * SHEET_PAD - 2 * SHEET_GAP) / 3), cardW = Math.floor(cardH * 63 / 88);
-    const fitW = Math.min(cardW, Math.floor((room - frame) / 5));
+    const fitW = Math.min(cardW, Math.floor((room - frame) / columns));
     if (fitW < cardW) { cardW = fitW; cardH = Math.floor(cardW * 88 / 63); }
-    const strip = (room - 5 * cardW - frame) * zoom;
+    const strip = (room - columns * cardW - frame) * zoom;
     root.style.setProperty('--sheet-note-w', `${Math.max(174, Math.min(320, Math.floor(strip - 24)))}px`);
     root.style.setProperty('--card-h', `${cardH}px`);
     root.style.setProperty('--card-w', `${cardW}px`);
@@ -8638,7 +8764,7 @@ function createGalacticReach(options = {}) {
     root.style.setProperty('--sheet-pad', `${SHEET_PAD}px`);
     root.style.setProperty('--tier-w', `${SHEET_TIER}px`);
     root.style.setProperty('--sheet-split', `${SHEET_SPLIT}px`);
-    root.style.setProperty('--sheet-w', `${5 * cardW + 3 * SHEET_GAP + SHEET_SPLIT + 2 * SHEET_PAD + SHEET_TIER}px`);
+    root.style.setProperty('--sheet-w', `${columns * cardW + frame}px`);
   }
   // On a portrait table the market's three cost rows share the market panel's height (each row's
   // own height follows its cards, so the space is measured down to the panel's bottom).
@@ -9321,7 +9447,7 @@ function createGalacticReach(options = {}) {
       parallelOrder, runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
       operationAllowed, operationsUsed, movementOperation, canEndOperationsTurn, endOperationsTurn, humanBuyHasChoice, bankPlanForCost,
       advanceTurnClock, turnClockSeat, turnTimeMs, formatTurnTime,
-      clone, deckContents, canPlayExchange, COLONY_LIFE_COST, colonyTerms, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, EXCAVATION_COST, nearestProbeRelic,
+      clone, deckContents, canPlayExchange, exchangeResources, COLONY_LIFE_COST, colonyTerms, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, EXCAVATION_COST, nearestProbeRelic,
       canAfford, canConvertCard, cardResources, resourceGainTotal, remainingResourceCapacity, addResources,
       removeHandCard, passOperations, completeAction, nextBuyPlayer, buyCard, upgradeStarter,
       decommission, trashEligibleCards, excavatedRelicCount, useBuyEffect, resolveHumanSpecial,

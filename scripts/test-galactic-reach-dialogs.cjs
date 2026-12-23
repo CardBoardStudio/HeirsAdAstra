@@ -1890,7 +1890,7 @@ test('Max UI Reservoir uses capacity controls and requires a zero-sum legal draf
  for(const r of ['matter','energy','biomass','data'])assert.equal(game.dom.element('storage-points-'+r).value,'0');
  reservoirInput(game,'matter',3);assert(game.dom.element('storage-allocation-confirm').disabled);assert.match(game.dom.element('storage-allocation-status').textContent,/Net change: \+3/);
  fire(game.dom.element('storage-allocation-form'),'submit',{cancelable:true});assert.deepEqual(game.saved(),before);
- reservoirInput(game,'data',-3);assert(!game.dom.element('storage-allocation-confirm').disabled);assert.match(game.dom.element('storage-limit-data').textContent,/Current 8 → 5/);
+ reservoirInput(game,'data',-3);assert(!game.dom.element('storage-allocation-confirm').disabled);assert.match(game.dom.element('storage-limit-data').innerHTML.replace(/<[^>]*>/g,''),/Current 8 → 5/);
  reservoirInput(game,'matter',4);reservoirInput(game,'data',-4);assert(game.dom.element('storage-allocation-confirm').disabled,'Held Data forbids reducing its limit to 4');
  reservoirInput(game,'matter',3.5);reservoirInput(game,'data',-3.5);assert(game.dom.element('storage-allocation-confirm').disabled,'Fractional changes cannot confirm');
  game.click('storage-allocation-cancel');assert.deepEqual(game.saved(),before,'Cancel spends no card or action');

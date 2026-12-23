@@ -4697,6 +4697,25 @@ fn passing_converts_starters_before_buy_in_both_engines() {
     assert_eq!(player.hand[0].id, "construct-901");
 }
 
+/// Rules #buy: a starter whose resource would go over the limit stays in hand.
+#[test]
+fn passing_leaves_overflowing_starters_in_hand_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[("move", "move-900"), ("move", "move-901")]);
+    let player = &mut snapshot["state"]["players"][seat];
+    player["hand"] = json!([
+        {"key": "move", "id": "move-900", "starter": true},
+        {"key": "move", "id": "move-901", "starter": true},
+    ]);
+    let limit = Ruleset::standard().numbers.starting_limit;
+    player["resources"]["energy"] = json!(limit - 1);
+    let mut both = Both::new(&snapshot);
+    both.step("Pass & buy converts one Move", command_named("pass"));
+    let player = &both.ours.players[seat];
+    assert_eq!(player.resources.get(Resource::Energy), limit);
+    assert_eq!(player.in_play[0].id, "move-900");
+    assert_eq!(player.hand[0].id, "move-901");
+}
+
 /// Rules #buy where the recorded games never go: starters are upgraded, and cards
 /// held when the Buy turn began are trashed, from the hand, the discard or in play;
 /// a card converted during the Buy turn cannot be. Checked on the JavaScript engine

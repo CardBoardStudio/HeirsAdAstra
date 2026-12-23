@@ -465,7 +465,7 @@
           : 'You’ve played or converted every card in your hand. The game switches you from Operations to Buy automatically when you run out of cards. If you pass with level I starters left in your hand, they turn into resources you can spend in Buy.',
         show: () => ({ spotlight: [$('.phase-stepper')] }) },
       { id: 'buy-overview-market', title: 'The market rows', rule: 'market-tiers', buy: true, info: true,
-        text: () => 'The market has Breakthroughs, Enhancements, and Utilities rows. Each row has its own deck. Utilities either draw two cards or give you a 2:1 bank trade. A bought slot refills from its own row. Ordinary purchases go to discard. Military cards go into your military deck.',
+        text: () => 'The market has Breakthroughs, Enhancements, and Utilities rows. Each row has its own deck. The six Utilities either draw two cards or give you a 2:1 bank trade. A bought slot refills from its own row. Ordinary purchases go to discard. Military cards go into your military deck.',
         show: () => ({ spotlight: [$('#market-row'), ...$$('.market-tier-labels > span')] }) },
       { id: 'buy-overview-upgrades', title: 'Starter cards and upgrades', rule: 'buy', buy: true, info: true,
         text: () => 'You can buy another Move I for 2 Energy or Construct I for 2 Matter. The upgrades strengthen the Move and Construct cards you already own. Pay 2 of one resource to upgrade a level I starter to level II, or 3 of one resource to reach level III. Upgraded starters can no longer convert.',
