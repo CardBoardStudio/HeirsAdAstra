@@ -292,8 +292,8 @@ impl Card {
                     | (Card::ConstructTwo | Card::ConstructThree, Card::Construct)
             )
     }
-    /// A starter's level (`starterLevel`): one of the six original Move and
-    /// Construct cards, at level I, II or III. No other card has one.
+    /// A starter's level (`starterLevel`): a Move or Construct card, at level I, II
+    /// or III. No other card has one.
     pub const fn level(self) -> Option<u32> {
         match self {
             Card::Move | Card::Construct => Some(1),

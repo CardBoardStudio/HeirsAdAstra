@@ -88,7 +88,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
 {
  const g=battle({attackCards:['crownOfTheUsurper'],attacker:1,defender:2});assert.equal(g.s.pendingCombat.stage,'opening');act(g,'combat_relic',a=>a.ability==='crown');assert.equal(g.s.fleets[g.coord][0].fleet,2);assert.equal(g.s.fleets[g.coord][1].fleet,1);assert.equal(g.s.pendingCombat.stage,'tactic');checkpoint(g);
 }
-// Crown is symmetrical; the five-Fleet hex cap and ten-Fleet component cap still apply.
+// Crown is symmetrical; the five-Fleet hex cap still applies, and Fleets elsewhere never count.
 {
  const defending=battle({defendCards:['crownOfTheUsurper'],attacker:2,defender:1});
  act(defending,'combat_relic',a=>a.ability==='crown',1);assert.equal(defending.s.fleets[defending.coord][1].fleet,2);
@@ -96,8 +96,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
  assert(!legal(full).some(a=>a.ability==='crown'));assert(full.p.hand.some(c=>c.key==='crownOfTheUsurper'));
  const limit=battle({attackCards:['crownOfTheUsurper'],attacker:4,defender:3}),home=limit.s.clusters[0];
  limit.s.fleets[home.coords[1]]={0:{fleet:3}};limit.s.fleets[home.coords[2]]={0:{fleet:3}};
- assert(!legal(limit).some(a=>a.ability==='crown'));
- delete limit.s.fleets[home.coords[2]];assert(legal(limit).some(a=>a.ability==='crown'));
+ assert(legal(limit).some(a=>a.ability==='crown'));
  act(limit,'combat_continue');assert(!legal(limit).some(a=>a.ability==='crown'),'Passing opening relics closes the Crown window');
 }
 {
@@ -119,6 +118,13 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
  act(g,'combat_relic',a=>a.ability==='phoenix'&&a.destination===yard&&a.units.fleet===1&&a.units.explorer===1,1);assert(!g.s.pendingCombat);assert.equal(g.s.fleets[yard][1].fleet,1);assert.equal(g.s.fleets[yard][1].explorer,1);assert.equal(g.s.players[1].discard.length,beforeCards);assert.equal(g.s.players[0].combatVictories,1);checkpoint(g);
 }
 // Attackers recover too, even after losing; reloading preserves the authoritative window.
+{
+ // Five ships lost, and all five come back at once.
+ const all=battle({defendCards:['phoenixCrucible'],attacker:5,defender:1,defendExtra:{settler:2,explorer:2}}),home=friendlyYard(all,1);
+ for(let i=0;i<3&&all.s.pendingCombat?.stage!=='aftermath';i++)tactics(all);
+ act(all,'combat_relic',a=>a.ability==='phoenix'&&a.destination===home&&a.units.fleet===1&&a.units.settler===2&&a.units.explorer===2,1);
+ assert.deepEqual([all.s.fleets[home][1].fleet,all.s.fleets[home][1].settler,all.s.fleets[home][1].explorer],[1,2,2]);
+}
 {
  const g=battle({attackCards:['phoenixCrucible'],attacker:1,defender:3}),yard=friendlyYard(g,0);tactics(g);
  assert.equal(g.s.pendingCombat.stage,'aftermath');assert.equal(g.e.combatActor(),0);

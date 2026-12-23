@@ -885,6 +885,11 @@ fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
             amount: amount("amount")?,
         }),
         "buy" if action["source"] == "capacity" => Some(Choice::BuyModule),
+        "buy" if action["source"] == "starter" => match action["key"].as_str()? {
+            "move" => Some(Choice::BuyStarter(Card::Move)),
+            "construct" => Some(Choice::BuyStarter(Card::Construct)),
+            _ => None,
+        },
         "buy" if action["source"] == "market" => {
             let index = action["index"].as_u64()? as usize;
             let card = game.market.face_up().get(index)?.id.clone();
@@ -1001,6 +1006,7 @@ fn decision(choice: &Choice) -> DecisionKind {
         Choice::Discard { .. } => DecisionKind::DiscardResources,
         Choice::Buy { .. } => DecisionKind::BuyCard,
         Choice::BuyModule => DecisionKind::BuyModule,
+        Choice::BuyStarter(_) => DecisionKind::BuyStarter,
         Choice::Upgrade { .. } => DecisionKind::Upgrade,
         Choice::Trash { .. } => DecisionKind::Trash,
         Choice::Exchange { .. } => DecisionKind::PlayExchange,
@@ -2601,21 +2607,35 @@ fn automatic_buy_turns_agree_in_both_engines() {
     );
     assert_eq!(both.automatic("nothing left to do"), Some(FinishBuy));
 
-    // No Data for a Capacity Module, but four spare Matter for the bank: the Buy
-    // turn waits.
-    let (snapshot, _) = holding(&[], [5, 1, 1, 0], 0);
+    // No Data for a Capacity Module, but four spare Life for the bank: the Buy turn
+    // waits.
+    let (snapshot, _) = holding(&[], [1, 1, 5, 0], 0);
     let mut both = Both::new(&snapshot);
     assert_eq!(
         both.automatic("an exchange that pays for nothing"),
         Some(Pass)
     );
     assert_eq!(both.automatic("a bank exchange pays for a module"), None);
-    both.step("Matter for Data", banking("matter", "data"));
+    both.step("Life for Data", banking("biomass", "data"));
     assert_eq!(both.automatic("a module to buy"), None);
     both.step("a module", |a| {
         kind(a) == "buy" && a["source"] == "capacity"
     });
     assert_eq!(both.automatic("nothing left to buy"), Some(FinishBuy));
+
+    // Two Energy buys a Move and nothing else: the Buy turn waits for it, then ends.
+    let (snapshot, seat) = holding(&[], [1, 2, 0, 0], 0);
+    let mut both = Both::new(&snapshot);
+    assert_eq!(both.automatic("nothing to play"), Some(Pass));
+    assert_eq!(both.automatic("a Move to buy"), None);
+    both.step("a Move", starter_sale("move"));
+    let bought = both.ours.players[seat].discard.last().unwrap();
+    assert_eq!(bought.card, Card::Move);
+}
+
+/// A level I starter bought from the supply.
+fn starter_sale(key: &'static str) -> impl Fn(&Value) -> bool {
+    move |a| kind(a) == "buy" && a["source"] == "starter" && a["key"] == key
 }
 
 /// Rules #victory-target: a save made before tables chose a target keeps its
@@ -4641,6 +4661,10 @@ fn buying_from_the_market_agrees_in_both_engines() {
     both.step("a Capacity Module", |a| {
         kind(a) == "buy" && a["source"] == "capacity"
     });
+    both.step("another Move", starter_sale("move"));
+    both.step("another Construct", starter_sale("construct"));
+    let bought = &both.ours.players[seat].discard;
+    assert!(bought.iter().any(|h| h.card == Card::Construct));
     both.step("a Wonder", buying("dysonLattice"));
     let wonder = Ruleset::standard()
         .design(DesignKind::DysonLattice)

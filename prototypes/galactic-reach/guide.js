@@ -738,6 +738,24 @@
     const area = (o, r) => Math.max(0, Math.min(o.left + width, r.right) - Math.max(o.left, r.left)) * Math.max(0, Math.min(o.top + height, r.bottom) - Math.max(o.top, r.top));
     const hexRects = $$('.hex').map(h => h.getBoundingClientRect());
     const overHexes = o => hexRects.reduce((n, r) => n + (r.right > o.left && r.left < o.left + width && r.bottom > o.top && r.top < o.top + height ? 1 : 0), 0);
+    // The Sector Scan never lies on a hex you may choose next (a Move's reachable hexes, an order's
+    // sites): where no place beside its hex is clear of them all, it takes the nearest clear place on
+    // the table instead, without its arrow (rules #movement).
+    if (besideOnly) {
+      const lit = $$('.hex.target, .hex.cf-drop-target').map(h => h.getBoundingClientRect());
+      const blocks = o => lit.some(r => area(o, r) > 0);
+      if (lit.length && options.every(o => !o.fits || blocks(o))) {
+        const own = anchor.getBoundingClientRect(), kept = extraAvoid.map(el => el.getBoundingClientRect()), step = 16, clear = [];
+        for (let left = margin; left + width <= vw - margin; left += step) for (let top = margin; top + height <= vh - margin; top += step) {
+          const o = { side: 'none', left, top, fits: true, slide: 0 };
+          if (blocks(o) || area(o, own) > 0) continue;
+          o.away = Math.hypot(left + width / 2 - (own.left + own.width / 2), top + height / 2 - (own.top + own.height / 2)) + (kept.some(r => area(o, r) > 0) ? vw + vh : 0);
+          clear.push(o);
+        }
+        clear.sort((x, y) => x.away - y.away);
+        if (clear.length) { options.length = 0; options.push(clear[0]); }
+      } else if (lit.length) options.forEach(o => { if (blocks(o)) o.fits = false; });
+    }
     options.forEach(o => { o.cost = Math.round(covered(o) / 100) * 10 + raised.reduce((n, r) => n + area(o, r), 0) / 10 + texty.reduce((n, r) => n + area(o, r), 0) / 15 + overHexes(o); });
     options.sort((x, y) => (x.cost + x.slide * 3) - (y.cost + y.slide * 3) || sides.indexOf(x.side) - sides.indexOf(y.side));
     // The note keeps its place while that place is about as good as the best: an invited card breathes

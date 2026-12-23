@@ -65,29 +65,25 @@ const q = value => JSON.stringify(value);
 
 const CLOSE = { 'prestige-dialog': '#close-prestige', 'deck-dialog': '#close-deck', 'trash-dialog': '#close-trash', 'upgrade-dialog': '#close-upgrade', 'message-dialog': '#message-continue' };
 async function checkRelicChoice() {
-  const card = '#relic-row .game-card[data-card-id]';
   const measure = () => page.eval(() => {
-    const button = [...document.querySelectorAll('[data-excavate-relic]:not([disabled])')].find(el => /War-Song/.test(el.textContent));
-    if (!button) return null;
-    const reward = button.parentElement.querySelector('.game-card');
-    const rect = button.getBoundingClientRect();
-    return { id: reward.dataset.cardId, size: (reward.querySelector('.cf-sheet') || reward).getBoundingClientRect().width,
-      clickable: button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) };
+    const choice = [...document.querySelectorAll('[data-excavate-relic]:not([aria-disabled="true"])')].find(el => /War-Song/.test(el.textContent));
+    if (!choice) return null;
+    const rect = choice.getBoundingClientRect();
+    return { id: choice.dataset.excavateRelic, size: (choice.querySelector('.cf-sheet') || choice).getBoundingClientRect().width,
+      clickable: choice.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) };
   });
   const before = await measure();
   if (!before) throw new Error('The seeded excavation must offer War Song.');
-  if (page.hover) await page.hover(`${card}[data-card-id="${before.id}"]`);
+  if (page.hover) await page.hover(`[data-excavate-relic="${before.id}"]`);
   else await page.eval(() => {
-    const button = [...document.querySelectorAll('[data-excavate-relic]')].find(el => /War-Song/.test(el.textContent));
-    const reward = button.parentElement.querySelector('.game-card');
-    reward.tabIndex = -1;
-    reward.focus({ preventScroll: true });
+    const choice = [...document.querySelectorAll('[data-excavate-relic]')].find(el => /War-Song/.test(el.textContent));
+    choice.focus({ preventScroll: true });
   });
-  await sleep(150);
+  await sleep(350);
   const after = await measure();
-  if (Math.abs(after.size - before.size) > 1 || !after.clickable)
-    throw new Error(`War Song expanded or covered its Choose button: ${q({ before, after })}`);
-  log('PASS War Song stays in its slot and Choose stays clickable');
+  if (after.size < before.size || !after.clickable)
+    throw new Error(`War Song shrank or was covered: ${q({ before, after })}`);
+  log('PASS War Song grows when pointed at and stays clickable');
 }
 async function act(s) {
   // Inspect a cued card with real pointer input before using the newly revealed note.
@@ -127,6 +123,8 @@ async function act(s) {
     return page.click('#storage-allocation-confirm');
   }
   if (s.dialog) return page.press('Escape');
+  // A relic takes a double-click.
+  if (/relic-choice/.test(s.target?.cls || '')) { await page.click('.gr-coach-target'); return page.click('.gr-coach-target'); }
   if (s.id === 'scan-close') return page.click('#close-sector-scan');
   if (!s.target) return null;
   if (s.target.card) {

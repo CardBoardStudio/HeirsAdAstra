@@ -111,6 +111,8 @@ function createGalacticAdapter(e) {
       });
       // Rules #storage-allocation: the Upgrades tray's Capacity Module pile.
       if (e.canBuyCapacity(seat)) actions.push({ type: 'buy', source: 'capacity', key: 'capacityModule' });
+      // Rules #buy: Move I and Construct I, always for sale beside it.
+      for (const key of Object.keys(e.STARTER_PRICES)) if (e.canBuyStarter(seat,key)) actions.push({ type: 'buy', source: 'starter', key });
       [...p.hand, ...p.discard, ...p.inPlay].forEach(card => {
         if (card.starter && e.starterLevel(card)<3) for (const resource of e.RESOURCES)
           if (p.resources[resource] >= e.upgradePrice(card)) actions.push({type:'upgrade',card:card.id,resource});
