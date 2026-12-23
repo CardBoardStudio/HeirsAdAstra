@@ -2232,6 +2232,29 @@ test('parallel combat report precedes a fresh full turn chooser',()=>{
  assert(game.dom.element('reopen-turn-choice').hidden);
 });
 
+test('a turn choice closes its menu at once, and reopens it only if the table refuses',()=>{
+ const state=boot(createStorage()).saved();
+ Object.assign(state,{phase:'choose',activePlayer:0,parallelTurns:{serial:1,status:'choose',number:1,choices:{}}});
+ const hints={parallel:['action','move','buy'].map(lane=>({type:'choose_turn',lane}))},sent=[];
+ let busy=false;
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state,hints},busy:()=>busy,
+  act:intents=>{sent.push(intents[0].lane);busy=true;return true;}};
+ const game=boot(createStorage(),1729,undefined,{network}),dialog=game.dialog('parallel-turn');
+ const pick=lane=>game.dom.lastQuery('[data-parallel-choice]')[['action','move','buy'].indexOf(lane)].click();
+ assert(dialog.open);pick('move');
+ assert.deepEqual(sent,['move']);
+ assert(!dialog.open,'closed before the table answers');
+ game.sync({seq:2,state:JSON.parse(JSON.stringify(state)),hints});
+ assert(!dialog.open,'another player choosing meanwhile does not reopen it');
+ busy=false;game.sync({seq:2,state:JSON.parse(JSON.stringify(state)),hints});
+ assert(dialog.open,'a refused choice can be made again');
+ pick('move');busy=false;
+ const chosen=JSON.parse(JSON.stringify(state));Object.assign(chosen.parallelTurns,{status:null,choices:{0:'move'}});
+ game.sync({seq:3,state:chosen,hints:{}});
+ assert(!dialog.open);
+ assert.equal(game.dom.element('turn-instruction').textContent,'Move chosen. Waiting for the others to choose.');
+});
+
 // Rulebook #view-as: a page viewing another person's seat (shared.js &as=<seat>) reports itself
 // always busy, so the engine never tries that seat's automatic Pass; a click still asks, and
 // shared.js refuses it (act returns false and sends nothing), leaving the screen as it was.

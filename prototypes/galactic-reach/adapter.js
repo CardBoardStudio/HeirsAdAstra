@@ -16,7 +16,10 @@ function createGalacticAdapter(e) {
       const status=parallelStatus(seat);
       return status&&(status!=='combat'||e.withParallelSeat(seat,()=>e.combatActor()===seat));
     });
-    return ready.find(seat=>s().players[seat].controller==='ai')??ready[0]??null;
+    // Before the reveal, rivals hold their Action turns and choices come first.
+    const choosing=ready.filter(seat=>parallelStatus(seat)==='choose');
+    const next=choosing.length?choosing:ready;
+    return next.find(seat=>s().players[seat].controller==='ai')??next[0]??null;
   };
   const visible = (coord, seat) => e.clusterKnown(s().clusters[s().planets[coord].cluster], seat);
   let cached = null;
@@ -62,7 +65,7 @@ function createGalacticAdapter(e) {
     if(!Number.isInteger(seat)||seat<0||seat>=s().players.length)return [];
     const status=parallelStatus(seat);
     if(status==='choose')return ['action','move','buy'].map(lane=>({type:'choose_turn',lane}));
-    if(!s().parallelTurns.revealed)return [];
+    if(!s().parallelTurns.revealed&&status!=='action')return [];
     if(status==='relic')return s().relicRow.map(card=>({type:'pick_relic',relic:card.id}));
     if(!status)return e.withParallelSeat(seat,()=>turnActions(seat), 'free');
     return e.withParallelSeat(seat,()=>parallelTurnActions(seat,status,allowFutureMovement));
@@ -355,7 +358,7 @@ function createGalacticAdapter(e) {
     const state=s(), turns=state.parallelTurns;
     if(!turns||state.winner!==null)return [];
     return state.players.filter(p=>{
-      if(!turns.revealed)return !p.passed;
+      if(!turns.revealed)return !p.passed&&!turns.contexts[p.id]?.finished;
       if(parallelStatus(p.id)==='combat'||turns.repick?.seat===p.id)return true;
       return turns.contexts[p.id]&&!turns.contexts[p.id].finished;
     }).map(p=>p.id);
@@ -375,6 +378,8 @@ function createGalacticAdapter(e) {
         ready:s().players.map(p=>p.passed||turns.choices[p.id]!==undefined),
         colonyOwners:{...turns.colonyOwners}, foundedOwners:{...turns.foundedOwners},
         unawardedRelics:turns.rewards.length,
+        relicPicks:turns.rewards.filter(reward=>reward.seat===seat).map(reward=>reward.pick),
+        revealWait:!!turns.waits[seat]?.reveal,
         ownerWait:turns.waits[seat]?.owner
       };
       if(status==='choose'||status==='relic'||status==='combat')state.activePlayer=seat;

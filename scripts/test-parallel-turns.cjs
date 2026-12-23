@@ -155,13 +155,17 @@ function finishBattle(game, attacker, defender) {
   play(game,1,'excavate',a=>a.relic===pick);
   play(game,0,'excavate',a=>a.relic===pick);
   assert.equal(state.relicRow[0].id,pick);
+  assert.deepEqual([0,1,2].map(seat=>game.privateState(seat).parallelTurns.relicPicks),[[pick],[pick],[]]);
   assert.equal(engine.excavatedRelicCount(0),1);
   assert(!state.players[1].discard.some(c=>c.id===pick));
   play(game,0,'end_turn');
   play(game,1,'end_turn');
   assert(state.players[0].discard.some(c=>c.id===pick));
   assert.equal(game.privateState(1).parallelTurns.status,'relic');
-  assert.equal(state.relicRow.length,2);
+  // #parallel-relics: the slot refills before the player whose pick has gone chooses again.
+  assert.equal(state.relicRow.length,3);
+  assert.equal(game.legalActions(1).filter(a=>a.type==='pick_relic').length,3);
+  assert.equal(state.relicRow.length+state.relicDeck.length,14);
   play(game,1,'pick_relic',a=>a.relic===fallback);
   assert(state.players[1].discard.some(c=>c.id===fallback));
   assert.equal(state.relicRow.length,3);
@@ -245,4 +249,75 @@ for(const key of ['colonize','worldseed']) {
   assert.equal(restored.engine.tacticHand(0).railBattery,1);
 }
 
-console.log('Parallel turns: secret choices, ordered queues, owner-specific wait, simultaneous battles, reload, relic priority, and capture building rights passed.');
+// #parallel-early-action: an Action turn starts before the others have chosen; nothing else does.
+{
+  const {game,engine,state}=fixture();
+  const home=state.clusters.find(c=>state.planets[c.center].owner===0);
+  const [open,contested]=home.coords.filter(at=>at!==home.center);
+  state.players[0].resources={matter:4,energy:4,biomass:4,data:4};
+  state.players[0].hand=['a','b'].map(id=>({key:'construct',id:`early-${id}`,starter:true}));
+  state.fleets[contested]={1:{fleet:1}};
+  choose(game,['action']);
+  assert.equal(state.parallelTurns.revealed,undefined);
+  assert.equal(game.privateState(0).parallelTurns.status,'action');
+  assert.equal(game.privateState(0).phase,'operations');
+  assert(!game.legalActions(0).some(a=>a.type==='move'||a.type==='pass'));
+  play(game,0,'build',a=>a.coord===open&&a.kind==='harvester');
+  assert.equal(state.planets[open].upgrade,'harvester');
+  // The others still choose, and see the board but not the choice.
+  assert.equal(game.privateState(1).phase,'choose');
+  assert.equal(game.privateState(1).planets[open].upgrade,'harvester');
+  assert.deepEqual(game.privateState(1).parallelTurns.choices,{});
+  assert.deepEqual(game.legalActions(1).map(a=>a.type),['choose_turn','choose_turn','choose_turn']);
+  // Movers and buyers wait for the reveal.
+  play(game,2,'choose_turn',a=>a.lane==='move');
+  play(game,3,'choose_turn',a=>a.lane==='buy');
+  assert.deepEqual(game.legalActions(2),[]);
+  assert.deepEqual(game.legalActions(3),[]);
+  // A build that would start a battle is held, unpaid, until everyone has chosen.
+  const before=JSON.stringify([state.players[0].resources,state.players[0].hand]);
+  play(game,0,'build',a=>a.coord===contested&&a.kind==='starbase');
+  assert.equal(JSON.stringify([state.players[0].resources,state.players[0].hand]),before);
+  assert.equal(game.privateState(0).parallelTurns.revealWait,true);
+  assert.deepEqual(game.legalActions(0),[]);
+  const restored=fixture(game.snapshotState());
+  play(restored.game,1,'choose_turn',a=>a.lane==='buy');
+  assert(restored.state.parallelTurns.revealed);
+  assert.equal(readyForBattle(restored.game,0).coord,contested);
+  finishBattle(restored.game,1,0);
+  assert.equal(restored.state.parallelTurns.contexts[0].operationsTurn.used,2,'the early build still counts');
+}
+
+// Finishing early stops that clock, keeps the set open and settles rewards only after the reveal.
+{
+  const {game,state}=fixture();
+  const pick=state.relicRow[0].id;
+  const at=Object.keys(state.planets).find(key=>state.planets[key].special==='relic');
+  state.players[0].hand.push({key:'probe',id:'early-probe'});
+  state.players[0].resources={matter:0,energy:2,biomass:0,data:4};
+  state.fleets[at]={0:{explorer:1}};
+  state.clusters[state.planets[at].cluster].scannedBy=[0];
+  choose(game,['action']);
+  play(game,0,'excavate',a=>a.relic===pick);
+  play(game,0,'end_turn');
+  assert.deepEqual(game.undoMark().clockSeats,[1,2,3]);
+  assert.deepEqual(game.legalActions(0),[]);
+  assert(!state.players[0].discard.some(card=>card.id===pick));
+  choose(game,[null,'buy','buy','buy']);
+  assert(state.players[0].discard.some(card=>card.id===pick));
+  assert.deepEqual(game.privateState(0).parallelTurns.relicPicks,[]);
+  for(const seat of [1,2,3])play(game,seat,'finish_buy');
+  assert.equal(game.privateState(0).parallelTurns.status,'choose');
+}
+
+// Computer rivals hold their Action turns until the reveal.
+{
+  const {game,state}=fixture();
+  state.players[1].controller='ai';
+  choose(game,[null,'action']);
+  assert.notEqual(game.activeSeat(),1);
+  choose(game,['action',null,'buy','buy']);
+  assert.equal(game.activeSeat(),1);
+}
+
+console.log('Parallel turns: early Action turns, secret choices, ordered queues, owner-specific wait, simultaneous battles, reload, relic priority, and capture building rights passed.');
