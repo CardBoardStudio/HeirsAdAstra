@@ -221,7 +221,7 @@
       const construct = card('construct');
       const yardHex = c.shipyards[0] && hex(c.shipyards[0]);
       if (construct && c.shipyards.length && !c.myUnits.settler.length) {
-        const settler = port.canAfford(port.ships.settler.cost), explorer = !c.myUnits.explorer.length && port.canAfford(port.ships.explorer.cost);
+        const settler = port.canAfford(port.ships.settler.cost), explorer = !c.myUnits.explorer.length && port.relicsRemain() && port.canAfford(port.ships.explorer.cost);
         if (settler || explorer) return { title: settler ? 'Construct a Settler' : 'Construct an Archaeologist', text: `Drag this Construct card onto your Shipyard and choose ${settler ? 'Settler: it founds Colonies (3★ each)' : 'Archaeologist: it finds relics (2★ each)'}.`,
           anchor: handCard(construct.card.id), show: { ghost: { from: handCard(construct.card.id), to: yardHex }, callouts: [{ el: yardHex, label: 'Your Shipyard' }] } };
         const short = Object.entries(port.ships.settler.cost).filter(([r, n]) => c.player.resources[r] < n).map(([r]) => r);

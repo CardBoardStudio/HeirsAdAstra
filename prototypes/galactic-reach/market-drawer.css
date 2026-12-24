@@ -252,7 +252,6 @@ body:not(.background-stars) #relics-panel:not(:has(#cancel-excavate:not([hidden]
   color: var(--table-panel-ink);
   pointer-events: auto;
 }
-#keeper-payment-options { height: auto; }
 
 /* Reserve the top of the desktop tutorial table for dialogue above a card bank. */
 @media (min-width: 900px) and (min-height: 600px) and (orientation: landscape) {

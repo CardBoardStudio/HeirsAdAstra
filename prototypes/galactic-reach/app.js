@@ -2153,8 +2153,10 @@ function createGalacticReach(options = {}) {
     const serial=++turnSerial;
     const previous=state.parallelTurns;
     const emptyLanes=previous.round===state.round?previous.emptyLanes:{};
+    // The standings keep each faction's last turn type until it chooses again.
+    const lastChoices={...previous.lastChoices,...previous.choices};
     state.parallelTurns={
-      serial, round:state.round, number:previous.round===state.round?(previous.number||1)+1:1, emptyLanes, foundedOwners:{}, choices:{}, contexts:{}, moves:[], buys:[], waits:{}, nextWait:0, rewards:[],
+      serial, round:state.round, number:previous.round===state.round?(previous.number||1)+1:1, emptyLanes, lastChoices, foundedOwners:{}, choices:{}, contexts:{}, moves:[], buys:[], waits:{}, nextWait:0, rewards:[],
       colonyOwners:Object.fromEntries(Object.values(state.planets).filter(p=>p.hasColony).map(p=>[p.cluster,p.owner]))
     };
     state.phase='choose';
@@ -2323,7 +2325,8 @@ function createGalacticReach(options = {}) {
       if(index<0) {
         // Rules #parallel-relics: a player whose pick has gone chooses from a full row.
         dealRelicRow();
-        turns.repick={seat:reward.seat};
+        const own=state.players[reward.seat].discard.some(card=>card.id===reward.pick);
+        turns.repick={seat:reward.seat,...(!own&&reward.key?{taken:reward.key}:{})};
         return;
       }
       const [card]=state.relicRow.splice(index,1);
@@ -3068,12 +3071,41 @@ function createGalacticReach(options = {}) {
     const plans=availableRelicChoices().filter(action=>action.purchase===id);
     if(plans.length===1){finishKeeperPurchase(plans[0]);return;}
     if(!plans.length)return;
-    const dialog=$('#keeper-payment-dialog'), options=$('#keeper-payment-options');
+    const dialog=$('#keeper-payment-dialog'), largest=plan=>Math.max(...RESOURCES.map(r=>plan.discount[r]));
     dialog.dataset.offer=id;
-    $('#keeper-payment-card').textContent=ALL_CARDS[plans[0].key].name;
-    options.innerHTML=plans.map(plan=>`<option value="${keeperDiscountKey(plan)}">${esc(relicActionLabel(plan).replace(/^.*? · pay /,'Pay '))}</option>`).join('');
-    options.value=keeperDiscountKey(plans[0]);
+    // Opens on a discount you can pay for, spread as evenly as the price allows.
+    keeperDiscount={...[...plans].sort((a,b)=>largest(a)-largest(b))[0].discount};
+    renderKeeperPayment();
     if(!dialog.open)dialog.showModal();
+  }
+  // Keepers' Archive's window (rules #relic-purchases): one tile per resource in the price. − takes
+  // one off it and + puts one back; Buy needs the whole discount used and a price you can pay.
+  let keeperDiscount=null;
+  function renderKeeperPayment() {
+    const dialog=$('#keeper-payment-dialog'),plans=availableRelicChoices().filter(action=>action.purchase===dialog.dataset.offer);
+    if(!plans.length||!keeperDiscount){dialog.close();return;}
+    const total=RESOURCES.reduce((n,r)=>n+plans[0].discount[r],0),left=total-RESOURCES.reduce((n,r)=>n+keeperDiscount[r],0);
+    const player=state.players[ME],cost=purchaseCost(player,plans[0].key),price=r=>(cost[r]||0)-keeperDiscount[r];
+    const box=$('#keeper-payment-tiles'),focused=document.activeElement?.closest?.('#keeper-payment-tiles')&&document.activeElement.dataset;
+    $('#keeper-payment-title').textContent=ALL_CARDS[plans[0].key].name;
+    $('#keeper-payment-total').textContent=total;
+    $('#keeper-payment-left').textContent=`${left} left to take off`;
+    box.innerHTML=RESOURCES.filter(r=>cost[r]).map(r=>`<div class="keeper-tile ${r}" style="--resource:var(--${r})" role="group" aria-label="${RESOURCE_NAMES[r]}: pay ${price(r)} instead of ${cost[r]}"><span class="keeper-tile-name">${resourceDot(r,'',true)}<b>${RESOURCE_NAMES[r]}</b></span><span class="keeper-tile-count"><button type="button" data-keeper-step="-1" data-resource="${r}" aria-label="Take 1 ${RESOURCE_NAMES[r]} off"${left&&price(r)?'':' disabled'}>−</button><span>${keeperDiscount[r]?`<s>${cost[r]}</s>`:''}<strong>${price(r)}</strong></span><button type="button" data-keeper-step="1" data-resource="${r}" aria-label="Put 1 ${RESOURCE_NAMES[r]} back"${keeperDiscount[r]?'':' disabled'}>+</button></span></div>`).join('');
+    for(const button of box.querySelectorAll?.('[data-keeper-step]')||[])button.addEventListener('click',()=>{
+      keeperDiscount[button.dataset.resource]-=Number(button.dataset.keeperStep);
+      renderKeeperPayment();
+    });
+    const missing=RESOURCES.filter(r=>price(r)>player.resources[r]).map(r=>`${price(r)-player.resources[r]} ${RESOURCE_NAMES[r]}`);
+    $('#keeper-payment-need').textContent=!left&&missing.length?`You need ${missing.join(' and ')} more.`:'';
+    const due=RESOURCES.filter(price),confirm=$('#keeper-payment-confirm');
+    confirm.disabled=!plans.some(plan=>keeperDiscountKey(plan)===keeperDiscountKey({discount:keeperDiscount}));
+    confirm.innerHTML=due.length?`<span>Buy for</span>${due.map(r=>`<span class="keeper-due">${resourceDot(r,'',true)}${price(r)}</span>`).join('')}`:'<span>Buy for free</span>';
+    confirm.setAttribute('aria-label',due.length?`Buy for ${due.map(r=>`${price(r)} ${RESOURCE_NAMES[r]}`).join(', ')}`:'Buy for free');
+    // A button that just ran out hands the keyboard to the other one on its tile.
+    if(focused?.resource){
+      const tile=step=>box.querySelector(`[data-resource="${focused.resource}"][data-keeper-step="${step}"]:not(:disabled)`);
+      (tile(focused.keeperStep)||tile(-focused.keeperStep))?.focus();
+    }
   }
   function closeRelicCards() {
     const dialog=$('#relic-card-dialog');
@@ -4127,6 +4159,12 @@ function createGalacticReach(options = {}) {
     return shipRoom(playerId,type) > 0;
   }
 
+  // Rules #building: an Archaeologist is for sale only while the map still holds a relic. A seat's
+  // own view hides the sites it has not located, so a shared table's server says whether any remain.
+  function relicsRemain() {
+    return network ? state.probeStatus !== 'none_remaining' : remainingRelicSites().length > 0;
+  }
+
   function buildUpgrade(playerId, coord, type, discountMatter = 0, dryRun = false, discountResource = null, fullCost = false) {
     if (!STRUCTURES[type]) return false;
     const player = state.players[playerId];
@@ -4225,7 +4263,7 @@ function createGalacticReach(options = {}) {
     const relic=state.relicRow[index];
     if(state.parallelTurns) {
       const rewards=state.parallelTurns.rewards;
-      rewards.push({seat:playerId,pick:relicId,number:rewards.length});
+      rewards.push({seat:playerId,pick:relicId,key:relic.key,number:rewards.length});
     } else {
       state.relicRow.splice(index,1);
       gainCard(player,relic);
@@ -4250,7 +4288,7 @@ function createGalacticReach(options = {}) {
     const planet = state.planets[coord];
     const fleet = getFleet(coord,playerId);
     if (!planet || planet.owner !== playerId) return false;
-    if (type === 'explorer' ? !canLaunchExplorer(playerId,coord) : planet.upgrade !== 'starbase') return false;
+    if (type === 'explorer' ? !canLaunchExplorer(playerId,coord) || !relicsRemain() : planet.upgrade !== 'starbase') return false;
     if (!canPlaceShip(playerId,type) || !canJoinFleet(coord,playerId,{[type]:1}) || !canAfford(player,discountedCost(SHIP_STATS[type].cost,discountResource),0,0,discountEnergy)) return false;
     if (dryRun) return true;
     payCost(player,discountedCost(SHIP_STATS[type].cost,discountResource),0,0,discountEnergy);
@@ -6425,7 +6463,15 @@ function createGalacticReach(options = {}) {
     // standings table's row header for screen readers).
     const progress=state.parallelTurns;
     const laneLabels={action:'ACT',move:'MOVE',buy:'BUY'};
-    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${progress?.done?.[id]?' turn-done':''}${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${laneLabels[progress?.choices?.[id]]?`<span class="turn-lane">${laneLabels[progress.choices[id]]}</span>`:''}${turnClockMarkup(id)}</button>`).join('');
+    // The label has a place of its own, so the panel keeps its size as labels come and go. It stays
+    // until that faction chooses its next turn; a choice not yet revealed leaves the place empty.
+    const laneSlot=(player,id)=>{
+      const chosen=laneLabels[progress?.choices?.[id]];
+      if(maxUI||!progress)return chosen?`<span class="turn-lane">${chosen}</span>`:'';
+      const last=!chosen&&(player.passed||!progress.ready?.[id])?laneLabels[progress.lastChoices?.[id]]:'';
+      return `<span class="turn-lane${last?' last-turn':''}"${last?' title="Last turn"':''}>${chosen||last||''}</span>`;
+    };
+    const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${progress?.done?.[id]?' turn-done':''}${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${laneSlot(player,id)}${turnClockMarkup(id)}</button>`).join('');
     // In Willem’s UI the source counts follow the race lanes in the same panel.
     const goal = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span>`, line = `<div class="prestige-line">${ticks}${lanes}</div>`, sources = standingsTable(tag);
     $('#prestige-track').innerHTML = SCORE_ONE_CARD.includes(scoreboardLayout) && !maxUI
@@ -6828,6 +6874,11 @@ function createGalacticReach(options = {}) {
             const cost=constructionCost(ME,key,kind,discount), price=RESOURCES.filter(r=>cost?.[r]).map(r=>`${cost[r]} ${RESOURCE_NAMES[r]}`).join(', ');
             button.setAttribute('aria-label',`Construct ${SHIP_STATS[kind].name}${kind==='settler'?' + Colonize':kind==='explorer'?' + Probe / Excavate':''}: ${price||'free'}`);
             button.insertAdjacentHTML('afterbegin',boardGlyph(kind,false));
+            if (kind==='explorer' && !relicsRemain()) {
+              button.title='No relics are left to excavate';
+              button.setAttribute('aria-label',`Construct ${SHIP_STATS[kind].name}: no relics are left to excavate`);
+              button.insertAdjacentHTML('beforeend','<small class="commission-reason">No relics left</small>');
+            }
             group.appendChild(button);
           }
           if (typeof actions.prepend==='function') actions.prepend(group); else actions.appendChild(group);
@@ -8240,7 +8291,9 @@ function createGalacticReach(options = {}) {
     dialog.classList.toggle('turn-picker',choosing);
     $('#parallel-turn-help').hidden=false;
     dialog.classList.toggle('relic-picker',!choosing);
-    if(!choosing)$('#parallel-turn-help').textContent='Click a relic to choose it.';
+    const taken=!choosing&&ALL_CARDS[state.parallelTurns?.takenRelic]?.name;
+    if(!choosing)$('#parallel-turn-help').textContent=taken?`${taken} was claimed first, choose another:`:'Click a relic to choose it.';
+    $('#parallel-turn-help').classList.toggle('relic-taken',!!taken);
     if(choosing)$('#parallel-turn-help').textContent=`Round ${state.round}, Turn ${state.parallelTurns.number||1}`;
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
     const choices=$('#parallel-turn-choices');
@@ -8326,7 +8379,7 @@ function createGalacticReach(options = {}) {
       ordersAt: (coord, cardId = null) => availableContextOrders(coord, cardId),
       canAfford: cost => canAfford(me(), cost), purchaseCost: key => purchaseCost(me(), key),
       canConvertCards, canConvertCard, canBuyCapacity: () => canBuyCapacity(ME), capacityCost: () => storageUpgradeCost(ME),
-      starterLevel, upgradePrice, canBankTrade: (give, get) => canBankTrade(ME, give, get), overflow: () => overflowPlayer(),
+      relicsRemain, starterLevel, upgradePrice, canBankTrade: (give, get) => canBankTrade(ME, give, get), overflow: () => overflowPlayer(),
       limits: () => resourceLimits(ME), maxLimit: MAX_RESOURCE_LIMIT, prestige: id => calculatePrestige(id), prestigeBreakdown, victoryTarget, trashEligible: () => trashEligibleCards(me()),
       relicKnown: cluster => relicKnown(cluster, ME), clusterKnown: cluster => clusterKnown(cluster, ME), canConstructDraw: card => canConstructDraw(ME, card),
       captureCheckpoint: TUTORIAL ? () => {
@@ -9607,7 +9660,7 @@ function createGalacticReach(options = {}) {
     $('#keeper-payment-confirm').addEventListener('click',()=>{
       if(!keeperMarketActive())return;
       const plans=availableRelicChoices().filter(action=>action.purchase===$('#keeper-payment-dialog').dataset.offer);
-      const action=plans.find(plan=>keeperDiscountKey(plan)===$('#keeper-payment-options').value);
+      const action=keeperDiscount&&plans.find(plan=>keeperDiscountKey(plan)===keeperDiscountKey({discount:keeperDiscount}));
       if(action)finishKeeperPurchase(action);
     });
     $('#relic-card-close').addEventListener('click',cancelRelicChoice);

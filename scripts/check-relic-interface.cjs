@@ -298,7 +298,12 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
    await pointer('#keeper-payment-back',touch);await pointer('#keeper-market-cancel',touch);
    s=await saved();assert.equal(s.players[0].resources.matter,10);assert(s.players[0].hand.some(c=>c.key==='keepersArchive'));
    await click('[data-order-card]');await wait('document.querySelector("#keeper-market-help").checkVisibility()');
-   await pointer(keeperOffer,touch);await select('#keeper-payment-options','Pay 4 Matter');await pointer('#keeper-payment-confirm',touch);
+   await pointer(keeperOffer,touch);
+   // World Engine's discount moves between resources with plus and minus; Buy waits until all of it is used.
+   for(const r of ['energy','biomass','data'])for(;;){const plus=`[data-keeper-step="1"][data-resource="${r}"]:not(:disabled)`;if(!await evaluate(`!!document.querySelector('${plus}')`))break;await pointer(plus,touch);}
+   for(;;){const minus='[data-keeper-step="-1"][data-resource="matter"]:not(:disabled)';if(!await evaluate(`!!document.querySelector('${minus}')`))break;assert(await evaluate('document.querySelector("#keeper-payment-confirm").disabled'));await pointer(minus,touch);}
+   assert.equal(await evaluate('document.querySelector("#keeper-payment-left").textContent'),'0 left to take off');
+   await pointer('#keeper-payment-confirm',touch);
    s=await saved();assert.equal(s.players[0].resources.matter,6);assert(s.players[0].discard.some(c=>c.key==='worldEngine'));
    // Both table styles use the signed deltas in the same four-row allocation form.
    await load('reservoir');await click('[data-order-card]');await wait('document.querySelector("#storage-allocation-dialog").open');await fit();
