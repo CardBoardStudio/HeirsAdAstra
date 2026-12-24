@@ -2934,6 +2934,12 @@ function createGalacticReach(options = {}) {
     const p=state.players[seat],income=aiIncome(seat),target=aiTargetCard(seat),cost=target?purchaseCost(p,target.key):{};
     return RESOURCES.reduce((n,r)=>n+Math.min(limits[r],Math.max(STARTING_LIMIT,p.resources[r],Math.min(income[r]*2,12),cost[r]||0))*4,0);
   }
+  // Worldseed founds a Colony anywhere: prefer a world near the seat's own Colonies, and leave a world its Settler can take next to that Settler.
+  function worldseedReach(seat,destination) {
+    const near=Math.min(20,...colonyPlanets(seat).map(([at])=>travelDistance(at,destination)));
+    const settler=Object.entries(state.fleets).some(([at,groups])=>groups[seat]?.settler&&travelDistance(at,destination)<=3);
+    return near+(settler?4:0);
+  }
   function relicAiValue(seat,a) {
     const p=state.players[seat];
     if(a.type==='relic_shift') {
@@ -2943,7 +2949,7 @@ function createGalacticReach(options = {}) {
     if(a.type==='relic_confirm')return .1;
     if(a.type==='relic_cancel')return -1;
     if(a.ability==='echoes')return a.cards.reduce((n,id)=>{const c=p.inPlay.find(c=>c.id===id),d=ALL_CARDS[c.key];return n+(d.relicAbility?12:d.effect?.draw?d.effect.draw*4:d.order==='colonize'?countPlacedShips(seat,'settler')?12:0:d.order==='construct'?8:d.order==='move'?6:1)+(starterLevel(c)===3?3:0);},0);
-    if(a.ability==='worldseed')return p.strategy==='militaryFocused'&&aiFocusedMilitaryWorlds(seat).forward?0:65-aiThreat(seat,{settler:0,explorer:0,fleet:0},a.destination)*25;
+    if(a.ability==='worldseed')return p.strategy==='militaryFocused'&&aiFocusedMilitaryWorlds(seat).forward?0:65-aiThreat(seat,{settler:0,explorer:0,fleet:0},a.destination)*25-worldseedReach(seat,a.destination);
     if(a.ability==='hourglass')return p.hand.filter(c=>c.id!==a.card&&ALL_CARDS[c.key].order&&!ALL_CARDS[c.key].battleRelic).length>=2?30:0;
     if(a.ability==='keepers'||a.ability==='oracle')return aiCardUtility(seat,a.key)-Object.values(ALL_CARDS[a.key].cost).reduce((n,x)=>n+x,0)*1.5+(a.ability==='keepers'?5:2);
     if(a.ability==='compass')return state.planets[a.source]?.special==='relic'&&relicKnown(state.clusters[state.planets[a.source].cluster],seat)?0:42-a.units.explorer;
