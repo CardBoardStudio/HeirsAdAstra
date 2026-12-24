@@ -94,6 +94,12 @@ In the second game the human produced 180 resources and lost 10 to limits. The M
 
 No game failed or was left unfinished. Holding two unplayed modules, valuing Cargo Expansion more, buying cards before starter upgrades and a denser draw schedule each did no better than habit 8 alone, so they are left out. The same habit gave Economy +3.1 ± 5.8, Expansion +3.1 ± 5.8 and Military Focused +2.1 ± 5.6 (192 games each), too small to be sure of; those profiles are unchanged.
 
+## Module splits
+
+A later report (44.49+dev.2, exact replay) had three MaxBots with habit 8. The human lost 27 to 30 in round 17. The MaxBots still lost 22% to 33% of their production to limits: up to 35 splits of a Capacity Module tied on score, and the first one listed put all 4 points on Data. One MaxBot had limits of 4, 4, 4 and 16. Ties now go to the split that leaves the largest shortfalls smallest, for every rival.
+
+This corrects a mistake; it is not a measured gain. Over 96 maps in parallel turns (384 games per version), MaxBot won 52.9% before, 52.6% with the fix for MaxBot alone (-0.3 ± 4.6) and 55.5% with it for all four profiles (+2.6 ± 5.1). MaxBot's highest and lowest limits ended 3.1 apart instead of 4.9.
+
 ## Limits
 
 - The gain is measured against computer rivals in one lineup. It says nothing direct about play against people.
