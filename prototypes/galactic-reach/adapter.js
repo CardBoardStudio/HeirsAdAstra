@@ -228,11 +228,15 @@ function createGalacticAdapter(e) {
     return {type:'pass'};
   }
   // Rules #automatic-turns: a simultaneous Action or Move turn with nothing left to do but trade
-  // counts down to its end. A Move I or Construct I still in hand holds it open.
+  // counts down to its end, and so does a Buy turn with nothing left to choose and at most one
+  // resource. A Move I or Construct I still in hand holds any of them open.
   function idleTurn(seat) {
-    if(!s().parallelTurns?.revealed||!['action','move'].includes(parallelStatus(seat))||s().players[seat].hand.some(e.canConvertCard))return false;
-    const actions=legalActions(seat),ignored=new Set(['pass','end_turn','trade_offer','trade_cancel','discard_resources','bank_trade']);
-    return actions.some(a=>a.type==='end_turn')&&actions.every(a=>ignored.has(a.type));
+    const status=s().parallelTurns?.revealed?parallelStatus(seat):null,p=s().players[seat];
+    if(!['action','move','buy'].includes(status)||p.hand.some(e.canConvertCard))return false;
+    if(status==='buy'&&e.totalResources(p)>1)return false;
+    const end=status==='buy'?'finish_buy':'end_turn';
+    const actions=legalActions(seat),ignored=new Set(['pass',end,'trade_offer','trade_cancel','discard_resources','bank_trade']);
+    return actions.some(a=>a.type===end)&&actions.every(a=>ignored.has(a.type));
   }
   function bankFundsOperation(seat) {
     const state=s(),p=state.players[seat],held=p.resources;

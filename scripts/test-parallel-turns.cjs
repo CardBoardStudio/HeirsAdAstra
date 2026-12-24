@@ -205,6 +205,32 @@ for(const key of ['colonize','worldseed']) {
   assert.equal(game.hints(0).marketAvailable,true,'trashing counts on its own');
 }
 
+// #end-turn-countdown: a Buy turn counts down with nothing left to choose and at most one resource.
+{
+  const {game,state}=fixture();
+  const buyer=state.players[0];
+  buyer.hand=[];buyer.discard=[];buyer.inPlay=[];
+  buyer.resources={matter:0,energy:1,biomass:0,data:0};
+  choose(game,['buy','action','action','action']);
+  assert.equal(game.hints(0).idle,true,'one resource buys nothing');
+  buyer.resources.energy=0;
+  assert.equal(game.hints(0).idle,true,'no resources');
+  buyer.resources={matter:0,energy:0,biomass:1,data:1};
+  assert.equal(game.hints(0).marketAvailable,false);
+  assert.equal(game.hints(0).idle,false,'two resources wait for the player');
+  buyer.resources={matter:0,energy:1,biomass:0,data:0};
+  buyer.hand=[{key:'move',id:'convertible',starter:true}];
+  assert.equal(game.hints(0).idle,false,'a Move I can still be converted');
+  for(const key of ['procurementHub','exchangeProtocol']) {
+    buyer.hand=[{key,id:'buy-card'}];
+    assert.equal(game.hints(0).idle,false,`${key} can still be played`);
+  }
+  buyer.hand=[{key:'signalRelay',id:'operations-card'}];
+  assert.equal(game.hints(0).idle,true,'a card with no use in Buy does not hold the turn');
+  play(game,0,'finish_buy');
+  assert.equal(game.hints(0).idle,false);
+}
+
 {
   const {game,state}=fixture();
   const home=state.clusters.find(c=>state.planets[c.center].owner===0);
