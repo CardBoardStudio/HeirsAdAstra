@@ -167,6 +167,14 @@ for(const key of ['firstDawnEchoes','worldseed','hourglassOfTwoSuns','keepersArc
  const seed=setup(key);seed.p.strategy='economy';seed.p.hand.push(card('signalRelay'),card('construct'));seed.p.inPlay=[card('foldedWarehouse'),card('move')];for(const r of seed.e.RESOURCES)seed.p.resources[r]=12;friendlyYard(seed,0);const at=seed.s.clusters[4].center;seed.s.fleets[at]={1:{fleet:1,settler:1,explorer:0}};
  const snapshot=seed.fresh().snapshotState(),direct=game(snapshot),server=game(snapshot);direct.e.runAiOperation();server.fresh().browserStep(0,'economy');assert.deepEqual(plain(server.fresh().snapshotState()),plain(direct.fresh().snapshotState()),key+' policy parity');
 }
+// #rival-worldseed: rivals found the closest safe world, and leave one their own Settler is reaching.
+for(const strategy of ['maxbot','economy','expansion']){
+ const run=ship=>{const g=setup('worldseed');g.p.strategy=strategy;for(const r of g.e.RESOURCES)g.p.resources[r]=4;const home=g.s.clusters.find(c=>c.kind==='world'&&g.s.planets[c.center].owner===0).center;
+  if(ship)g.s.fleets[ship]={0:{fleet:0,settler:1,explorer:0}};const free=g.s.clusters.filter(c=>c.kind==='world'&&g.s.planets[c.center].owner===null).map(c=>c.center),far=at=>g.e.travelDistance(home,at);
+  g.e.runAiOperation();return {far,free,best:Math.min(...free.map(far)),took:free.filter(at=>g.s.planets[at].owner===0)};};
+ const plainRun=run(null);assert.equal(plainRun.took.length,1,strategy);assert.equal(plainRun.far(plainRun.took[0]),plainRun.best,`${strategy} founds a closest world`);
+ const nearest=plainRun.free.filter(at=>plainRun.far(at)===plainRun.best);assert(nearest.length>1);assert.deepEqual(run(plainRun.took[0]).took.length,1);assert.notEqual(run(plainRun.took[0]).took[0],plainRun.took[0],`${strategy} leaves its Settler's world`);
+}
 // Restored/tampered allocation drafts cannot manufacture capacity or strand the player.
 {
  const g=setup('prismaticReservoir');g.p.resourceLimits.data=24;act(g,'relic');g.s.pendingRelic.limits.matter+=100;reject(g,0,{type:'relic_confirm'});assert.deepEqual(plain(legal(g)),[{type:'relic_cancel'}]);act(g,'relic_cancel');assert.equal(g.p.resourceLimits.matter,20);assert(g.p.hand.some(c=>c.key==='prismaticReservoir'));

@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101d22">
+  <title>Heirs Ad Astra · 45.50 · Playtest 2026-12-23</title>
+  <meta name="description" content="Play Heirs Ad Astra against three computer-controlled rival factions.">
+  <script type="importmap">{"imports":{
+    "@aztec/bb.js":"/galactic-reach/zk/vendor/bb.js/index.js",
+    "@noir-lang/noir_js":"/galactic-reach/zk/vendor/noir_js/index.mjs",
+    "@noir-lang/acvm_js":"/galactic-reach/zk/vendor/acvm_js/acvm_js.js",
+    "@noir-lang/noirc_abi":"/galactic-reach/zk/vendor/noirc_abi/noirc_abi_wasm.js",
+    "pako":"/galactic-reach/zk/vendor/pako/pako.esm.mjs"
+  }}</script>
+  <!-- The loading screen: inline, so it paints with the first bytes of this page, before the
+       stylesheets below (they sit in the body for that reason), the scripts and any image. -->
+  <style>
+    .table-loading { position: fixed; inset: 0; z-index: 2147482000; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px 16px;
+      background: radial-gradient(circle at 15% -10%, rgba(72,160,218,.16), transparent 34rem), radial-gradient(circle at 90% 10%, rgba(133,82,199,.12), transparent 30rem), #060911; color: #f0ebdd; text-align: center;
+      font: 600 17px/1.4 Georgia, 'Times New Roman', serif; transition: opacity .22s ease-out; }
+    html.table-loading-on .app-shell { visibility: hidden; }
+    html.table-loading-on .table-save-bar { position: relative; z-index: 2147482001; }
+    .table-loading.is-done { pointer-events: none; }
+    .table-loading.is-leaving { opacity: 0; }
+    /* Nothing shows for the first 200 ms, so a quick load never flickers. */
+    .table-loading-sky, .table-loading-text { opacity: 0; animation: table-loading-appear .3s ease-out .2s forwards; }
+    .table-loading-text { max-width: 22em; margin: 0; text-wrap: balance; }
+    /* A constellation of the game's four-point stars: its lines draw in turn and each star
+       twinkles after the last. Only opacity and transform move, so it keeps going while scripts run.
+       The faint outline is an inline SVG: Safari paints a loading page only once it shows an image
+       or a few hundred characters, and this lets it paint the constellation at once. */
+    .table-loading-sky { position: relative; width: 132px; height: 76px; margin: 16px 0; scale: 1.4; }
+    .table-loading-sky svg { position: absolute; inset: 0; }
+    .table-loading-sky b { position: absolute; height: 1.5px; margin-top: -.75px; transform-origin: 0 50%; }
+    .table-loading-sky b i { display: block; height: 100%; background: #d9bd80b3; transform-origin: 0 50%; transform: scaleX(0); animation: table-loading-line 4s ease-in-out infinite; }
+    .table-loading-sky b:nth-of-type(1) { left: 14px; top: 58px; width: 52px; transform: rotate(-46.5deg); }
+    .table-loading-sky b:nth-of-type(2) { left: 50px; top: 20px; width: 44px; transform: rotate(30.1deg); }
+    .table-loading-sky b:nth-of-type(3) { left: 88px; top: 42px; width: 44px; transform: rotate(-46.8deg); }
+    .table-loading-sky b:nth-of-type(2) i { animation-delay: .5s; }
+    .table-loading-sky b:nth-of-type(3) i { animation-delay: 1s; }
+    .table-loading-sky s { position: absolute; width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); opacity: .45;
+      background: linear-gradient(135deg, #f2d9a0, #d9bd80 55%, #b8964f); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+      animation: table-loading-twinkle 4s ease-in-out infinite; }
+    .table-loading-sky s:nth-of-type(1) { left: 14px; top: 58px; --size: 15px; }
+    .table-loading-sky s:nth-of-type(2) { left: 50px; top: 20px; --size: 24px; animation-delay: .5s; }
+    .table-loading-sky s:nth-of-type(3) { left: 88px; top: 42px; --size: 17px; animation-delay: 1s; }
+    .table-loading-sky s:nth-of-type(4) { left: 118px; top: 10px; --size: 12px; animation-delay: 1.5s; }
+    @keyframes table-loading-appear { to { opacity: 1; } }
+    @keyframes table-loading-line { 0% { transform: scaleX(0); opacity: 1; } 14%, 78% { transform: scaleX(1); opacity: 1; } 94%, 100% { transform: scaleX(1); opacity: 0; } }
+    @keyframes table-loading-twinkle { 0%, 30%, 100% { opacity: .45; transform: scale(.82); } 12% { opacity: 1; transform: scale(1.12); } }
+    /* Reduced motion, a failed load or no JavaScript: the whole constellation, still. */
+    .table-loading.is-failed .table-loading-sky * { animation: none; }
+    .table-loading.is-failed .table-loading-sky b i { transform: none; }
+    .table-loading.is-failed .table-loading-sky s { opacity: .9; transform: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .table-loading-sky b i, .table-loading-sky s, .table-loading { animation: none; transition: none; }
+      .table-loading-sky b i { transform: none; }
+      .table-loading-sky s { opacity: .9; transform: none; }
+      .table-loading-sky, .table-loading-text { animation: table-loading-appear 1ms linear .2s forwards; }
+    }
+    .table-loading-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    .table-loading-actions[hidden] { display: none; }
+    .table-loading-actions :is(button, a) { min-height: 44px; padding: 0 18px; border: 1px solid #d9bd80; border-radius: 5px; background: #d9bd80; color: #24302d;
+      font: 700 14px/42px ui-sans-serif, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+    .table-loading-actions a { background: transparent; color: #f0ebdd; }
+    .table-loading-actions :is(button, a):focus-visible { outline: 2px solid #85d0c4; outline-offset: 2px; }
+    .table-loading-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div class="table-loading" id="table-loading">
+    <div class="table-loading-sky" aria-hidden="true"><svg viewBox="0 0 132 76" width="132" height="76"><path d="M14 58 50 20 88 42 118 10" fill="none" stroke="#d9bd80" stroke-opacity=".22" stroke-width="1.5"/></svg><b><i></i></b><b><i></i></b><b><i></i></b><s></s><s></s><s></s><s></s></div>
+    <p class="table-loading-text" id="table-loading-text" aria-hidden="true">Setting the table…</p>
+    <noscript><style>.table-loading-sky * { animation: none !important; transform: none !important; opacity: .9 !important; } #table-loading-text { display: none; }</style><p class="table-loading-text">Heirs Ad Astra needs JavaScript to set the table. Turn it on in your browser and reload this page.</p></noscript>
+    <div class="table-loading-actions" hidden><button type="button" id="table-loading-retry">Try again</button><a href="/">Home</a></div>
+  </div>
+  <p class="table-loading-status" id="table-loading-status" role="status"></p>
+  <script>
+    // The loading screen leaves when the table can be used: the boot that owns this page calls
+    // galacticReachLoading.ready() (a game in this browser, below app.js; an account table,
+    // table.js; a shared table, shared.js), or fail(message) to say what went wrong.
+    (() => {
+      const root = document.documentElement, loading = document.getElementById('table-loading');
+      const text = document.getElementById('table-loading-text'), say = document.getElementById('table-loading-status');
+      const actions = loading.querySelector('.table-loading-actions'), retry = document.getElementById('table-loading-retry');
+      let state = 'loading', shown = false, problem = '';
+      root.classList.add('table-loading-on');
+      retry.addEventListener('click', () => location.reload());
+      const message = words => { text.textContent = words; say.textContent = words; };
+      const timers = [
+        setTimeout(() => { if (state === 'loading') { shown = true; say.textContent = 'Setting the table…'; } }, 200),
+        setTimeout(() => { if (state === 'loading') message('Still setting the table. This is taking longer than usual.'); }, 8000),
+        setTimeout(() => stop('The table has not opened after 45 seconds. The connection may be slow, or the server is not answering.'), 45000)
+      ];
+      function stop(words) {
+        if (state !== 'loading') return;
+        state = 'failed'; timers.forEach(clearTimeout);
+        loading.classList.add('is-failed'); text.removeAttribute('aria-hidden'); actions.hidden = false;
+        message(words); retry.focus();
+      }
+      // A script that did not download, or an error thrown while the table was being set.
+      addEventListener('error', event => {
+        if (state !== 'loading') return;
+        if (event.target?.tagName === 'SCRIPT') problem ||= 'Part of the game did not download.';
+        else if (event.message) problem ||= event.message;
+      }, true);
+      addEventListener('unhandledrejection', event => { if (state === 'loading') problem ||= String(event.reason?.message || event.reason || ''); });
+      function ready() {
+        if (state === 'ready') return;
+        state = 'ready'; timers.forEach(clearTimeout);
+        // The table takes input at once; the screen still covers it for two frames while the
+        // table lays itself out, then goes.
+        root.classList.remove('table-loading-on');
+        loading.classList.add('is-done');
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (!shown) { loading.remove(); return; }
+          say.textContent = 'The table is ready.';
+          loading.classList.add('is-leaving');
+          setTimeout(() => loading.remove(), 260);
+          setTimeout(() => { say.textContent = ''; }, 4000);
+        }));
+      }
+      globalThis.galacticReachLoading = {
+        ready,
+        fail: words => stop(`The table could not open. ${words || problem || 'Something went wrong while setting it.'}`),
+        // Called below app.js on a page that plays the game kept in this browser: the engine has run.
+        engineRan() {
+          if (globalThis.drawingBoardTableBoot) return;
+          if (document.querySelector('.hex')) ready();
+          else globalThis.galacticReachLoading.fail();
+        }
+      };
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=fewer-clicks">
+  <link rel="stylesheet" href="card-feel.css?v=3">
+  <link rel="stylesheet" href="playtest-notes.css?v=1">
+  <link rel="stylesheet" href="change-queue.css?v=1">
+  <!-- Report an issue: from the server this page came from, so a table kept on an older
+       revision files its reports the same way (report-issue.js). -->
+  <link rel="stylesheet" href="/galactic-reach/report-issue.css?v=1">
+  <link rel="stylesheet" href="guide.css?v=8">
+  <link rel="stylesheet" href="tabletop-controls.css">
+  <link rel="stylesheet" href="market-drawer.css?v=4">
+  <link rel="stylesheet" href="max-ui.css?v=2">
+  <link rel="stylesheet" href="phone.css?v=9">
+  <link rel="stylesheet" href="card-face.css?v=fewer-clicks">
+  <!-- Phones are played sideways (rules #shared-board): held upright, a phone sees only this (phone.js). -->
+  <div class="rotate-prompt" id="rotate-prompt" role="dialog" aria-modal="true" aria-labelledby="rotate-prompt-text" aria-hidden="true">
+    <img class="rotate-prompt-emblem" src="/lab/heirs-emblem-mark.svg" alt="" width="56" height="56">
+    <svg class="rotate-prompt-icon" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect class="rotate-from" x="33" y="12" width="30" height="54" rx="6"/><rect class="rotate-to" x="21" y="48" width="58" height="32" rx="6"/><path class="rotate-arrow" d="M70 18c8 5 13 13 14 23"/><path class="rotate-arrow" d="m78 39 6 4 4-7"/></svg>
+    <p id="rotate-prompt-text">Turn your phone sideways to play.</p>
+  </div>
+  <a class="skip-link" href="#console">Skip to player controls</a>
+  <div class="starfield" aria-hidden="true"></div>
+  <main class="app-shell">
+    <header class="topbar" id="table-menu" data-holds-table-bar>
+      <div class="brand-block">
+        <div class="brand-seal" aria-hidden="true">✦</div>
+        <div><div class="eyebrow">A GAME OF EXPLORATION &amp; EMPIRE</div>
+        <h1>Heirs Ad Astra</h1></div>
+        <small class="rules-badge">45.50 · playtest</small>
+      </div>
+      <div class="header-actions">
+        <a class="button button-ghost" href="/" style="text-decoration:none">Home</a>
+        <button class="button button-ghost" id="guide-toggle" type="button" aria-pressed="true">Guidance: on</button>
+        <button class="button button-ghost" id="undo-turn-button" type="button" disabled title="Available after you complete a turn">Undo turn</button>
+        <button class="button button-ghost" id="rules-button" type="button">Rules</button>
+        <button class="button button-ghost" id="statistics-toggle" type="button" aria-pressed="true">Statistics table: on</button>
+        <button class="button button-ghost" id="symbol-legend-toggle" type="button" aria-pressed="true">Symbol legend: on</button>
+        <button class="button button-ghost" id="background-toggle" type="button" aria-pressed="false">Max’s UI</button>
+        <button class="button button-ghost" id="open-relic-catalog" type="button" aria-label="Preview the alien relics">Alien relics</button>
+        <a class="button button-ghost" id="card-gallery-link" data-card-gallery href="cards.html" target="_blank" rel="noopener" style="text-decoration:none">Card gallery</a>
+        <button class="button button-ghost" id="new-game-button" type="button">New game</button>
+        <a class="button button-ghost" id="learn-to-play" href="?tutorial=1" style="text-decoration:none">Max's tutorial</a>
+      </div>
+      <p class="site-footer" id="site-footer"><span id="site-footer-version">Heirs Ad Astra</span> · Card art: public-domain works from the National Gallery of Art, Washington (open access, CC0). Use does not imply endorsement by the Gallery. <a href="cards.html#card-art-credits" target="_blank" rel="noopener">Credits</a></p>
+      <script>document.querySelector('#site-footer-version').textContent = `Heirs Ad Astra ${document.querySelector('.rules-badge').textContent.trim()}`;</script>
+    </header>
+    <button class="table-menu-button" id="table-menu-button" type="button" aria-expanded="false" aria-controls="table-menu" aria-label="Game menu"><span aria-hidden="true"></span></button>
+    <details class="playtest-changes" id="playtest-changes">
+      <summary><span class="new-feature">New in this playtest</span> <span class="summary-text"><!-- release:summary -->45.50 Playtest 2026-12-23: Fewer clicks, an End turn countdown and an empty relic row<!-- /release:summary --></span> <span class="summary-hint">View changes</span></summary>
+      <ul><!-- release:items -->
+        <li><strong>Fewer clicks, an End turn countdown and an empty relic row:</strong> With no card left to play, <a href="rulebook.html#end-turn-countdown">a large End turn button counts down from 10</a>; click it to end now, or pause it. <a href="rulebook.html#reading-the-map">Hexes skip steps with nothing to choose</a>, one click takes a relic, and every menu now says <strong>Construct</strong>. After capturing a Colony you may <a href="rulebook.html#building">build a Shipyard over an enemy Harvester</a>. Once the board has no relics left, <a href="rulebook.html#excavation">the relic row empties</a>.</li>
+        <li><strong>Start Action turns at once, and three relics to pick from again:</strong> Choose Action and <a href="rulebook.html#parallel-early-action">start playing right away</a>, without waiting for the others to choose. Players still choosing can see what you build, and a build that would start a battle waits for the reveal. Computer rivals wait for it too. If a rival takes the relic you picked, <a href="rulebook.html#parallel-relics">the row refills to three</a> before you pick again. A relic you have paid for is marked <strong>Selected</strong>. The turn menu closes as soon as you choose, and Worldseed offers just <strong>Found colony</strong> and <strong>Cancel</strong>.</li>
+        <li><strong>Hexes open faster:</strong> Selecting a hex opens its Sector Scan sooner, most noticeably late in a game and after it ends. <a href="rulebook.html#shared-board">The table</a>.</li>
+        <li><strong>Rivals spread their storage:</strong> Computer rivals now split a Capacity Module between the resources that need room, instead of often putting all 4 points on Data. New games only. <a href="rulebook.html#rival-cards">Rivals and cards</a>.</li>
+        <li><strong>MaxBot stops wasting production:</strong> MaxBot now buys Capacity Modules before its worlds produce more than it can store. New games only. <a href="rulebook.html#maxbot">MaxBot</a>.</li>
+        <li><strong>Windows that match, and Card gallery off the Trash pile:</strong> In Willem's interface every window is now navy, with a gold main button at the lower left and <a href="rulebook.html#game-windows">Close or Cancel</a> at the upper right, and dropdowns match. <strong>Card gallery</strong> no longer covers the Trash pile in the market. Archive Purge now says that Move I and Construct I are <a href="rulebook.html#buy-starters">always for sale</a>, and the home pages wear the game's navy.</li>
+        <li><strong>Your hand stays still when others move:</strong> Your cards no longer drop flat and swing back each time another player acts. Market and upgrade cards that did not change stay in place too. <a href="rulebook.html#shared-board">The table</a>.</li>
+        <!-- /release:items -->
+      </ul>
+      <p>Start a new game for 45.50. Existing tables keep their archived rules. The adopted Balance Package rules are retained. <a href="rulebook.html#free-economy">Current rules</a> · <a href="rules/44.49/">Continue a 44.49 game</a> · <a href="rules/43.48/">Continue a 43.48 game</a> · <a href="rules/42.47/">Continue a 42.47 game</a> · <a href="rules/41.46/">Continue a 41.46 game</a> · <a href="rules/40.45/">Continue a 40.45 game</a> · <a href="rules/39.44/">Continue a 39.44 game</a> · <a href="rules/38.43/">Continue a 38.43 game</a> · <a href="rules/37.42/">Continue a 37.42 game</a> · <a href="rules/33.38/">Continue a 33.38 game</a>.</p>
+    </details>
+
+    <nav class="max-bank-nav" id="max-bank-nav" aria-label="Card banks">
+      <span class="max-bank-label">CARD BANKS</span>
+      <button type="button" data-card-bank="relics" aria-haspopup="dialog" aria-controls="max-bank-dialog" aria-expanded="false"><span class="hx-slot" data-hx-slot="excavate" aria-hidden="true"></span>Relics<span aria-hidden="true">↗</span></button>
+      <button type="button" data-card-bank="market" aria-haspopup="dialog" aria-controls="max-bank-dialog" aria-expanded="false"><span aria-hidden="true">▤</span>Market<span aria-hidden="true">↗</span></button>
+      <button type="button" data-card-bank="basics" aria-haspopup="dialog" aria-controls="max-bank-dialog" aria-expanded="false"><span aria-hidden="true">⌘</span>Basics<span aria-hidden="true">↗</span></button>
+    </nav>
+    <section class="game-layout">
+      <div class="board-column" id="table-board" tabindex="-1">
+        <div class="board-toolbar">
+          <div role="status">
+            <span class="status-dot" id="turn-dot"></span>
+            <strong id="turn-title">Preparing the galaxy</strong>
+            <span id="turn-instruction">Please wait…</span>
+          </div>
+          <a class="table-jump" href="#console">Your cards ↓</a>
+          <button class="button button-ghost" id="report-button" type="button" hidden>Combat report</button>
+        </div>
+        <div class="board-stage">
+          <div class="board-canvas">
+            <div class="board-heading">
+              <div class="board-inscription" aria-hidden="true"><span>THE REACH</span><span>CHARTED WORLDS · UNCHARTED POSSIBILITIES</span></div>
+      <div class="round-block" aria-live="polite">
+        <div><span class="label">Round</span><strong id="round-value">1</strong></div>
+        <div><span class="label">Phase</span><strong id="phase-value">Production</strong></div>
+        <div><span class="label">Active</span><strong id="active-value">You</strong></div>
+        <div><span class="label">Goal</span><strong id="round-goal">30 Prestige</strong></div>
+      </div>
+            </div>
+      <aside class="board-shared" aria-label="Shared table information">
+
+        <section class="board-key" aria-labelledby="board-key-title">
+          <div class="eyebrow">AT A GLANCE</div><h2 id="board-key-title">Galaxy key</h2>
+          <ul class="board-resource-key">
+            <li><span class="resource-swatch matter" aria-hidden="true"></span>Matter</li>
+            <li><span class="resource-swatch energy" aria-hidden="true"></span>Energy</li>
+            <li><span class="resource-swatch biomass" aria-hidden="true"></span>Life</li>
+            <li><span class="resource-swatch data" aria-hidden="true"></span>Data</li>
+          </ul>
+          <p>Worlds are public. Moons and unlocated relics stay hidden.</p><p class="territory-key"><span class="territory-swatch" aria-hidden="true"><i style="--territory:#55d9f4"></i><i style="--territory:#ff9f6e"></i><i style="--territory:#a58cff"></i><i style="--territory:#f2cf66"></i></span>A ring in a faction’s colour marks its planets; buildings wear their owner’s colour.</p><p class="portal-key"><span aria-hidden="true">⇄</span> Marked corner portals: 2 movement to cross.</p>
+          <a href="rulebook.html#movement" target="_blank" rel="noopener">Reading the galaxy ↗</a>
+        </section>
+        <div class="board-reference">
+        <section class="panel prestige-legend" aria-labelledby="prestige-legend-title">
+          <div class="prestige-legend-heading">
+            <h2 id="prestige-legend-title">Victory points · Prestige</h2>
+            <a href="rulebook.html#victory" target="_blank" rel="noopener">Rules</a>
+          </div>
+          <dl>
+            <dt>Colonies</dt><dd>3 each. No pair bonus.</dd>
+            <dt>Relics</dt><dd>2 per relic excavated.</dd>
+            <dt>Combat</dt><dd>2 per fight won with all enemy units destroyed. None if any escape or retreat.</dd>
+            <dt>Cards</dt><dd>Permanent Prestige printed on Wonders, Ascendancy Codex, Genesis Charter and Victory Doctrine.</dd>
+          </dl>
+          <p>Reach <strong id="victory-target-text">30 Prestige</strong>, set when this game was created. Victory is checked at round end.</p>
+        </section>
+        <section class="panel log-panel" id="comms-panel" aria-label="Comms">
+          <div class="panel-heading">
+            <div><div class="eyebrow">COMMS FEED</div><h2>Game log</h2></div>
+          </div>
+          <button type="button" class="log-toggle" id="log-toggle" aria-expanded="false" aria-controls="game-log"><span>Comms</span><small>Show all</small></button>
+          <ol id="game-log" tabindex="0" aria-label="Comms feed" class="game-log" aria-live="polite"></ol>
+        </section>
+        </div>
+      </aside>
+            <nav class="phase-stepper" id="phase-stepper" aria-label="Round phases"><strong id="stepper-round">Round 1</strong><ol id="phase-stepper-steps"></ol></nav>
+            <div class="prestige-track" id="prestige-track" role="group" aria-label="Faction standings: the race to the Prestige goal"></div>
+            <div class="board-map-region">
+              <div class="galaxy-board" id="galaxy-board" role="group" aria-label="Interactive galaxy map" aria-describedby="resource-legend symbol-legend"></div>
+              <div class="max-resource-legend" role="group" aria-label="Board resource colours">
+                <span><i class="resource-swatch matter" aria-hidden="true"></i>Matter</span>
+                <span><i class="resource-swatch energy" aria-hidden="true"></i>Energy</span>
+                <span><i class="resource-swatch biomass" aria-hidden="true"></i>Life</span>
+                <span><i class="resource-swatch data" aria-hidden="true"></i>Data</span>
+              </div>
+            </div>
+            <div class="map-legend-corner" id="map-legend-corner" role="group" aria-label="Buildings, units and excavation"></div>
+          </div>
+        </div>
+        <div class="map-tools"><span class="map-pan-hint">Scroll or swipe to explore the board</span><button class="button button-ghost guide-switch" type="button" id="guide-switch" data-guide-switch aria-pressed="true" aria-label="Guidance"><svg class="guide-switch-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="guide-switch-bubble" d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6a1.5 1.5 0 0 1-1.5 1.5H8.2L5 14v-2.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5z"/><path class="guide-switch-lines" d="M4.5 5.5h7M4.5 8.2h4.5"/><path class="guide-switch-slash" d="M1.8 1.8l12.4 12.4"/></svg><span class="guide-switch-text" aria-hidden="true">Guidance <span class="guide-switch-state"><span class="guide-switch-on">on</span><span class="guide-switch-off">off</span></span></span></button><label id="development-tools" hidden><input type="checkbox" id="reveal-entire-map"> Reveal entire map <small>Development</small></label><button class="button button-ghost" type="button" id="open-map-key" aria-label="Map key: resources, units and costs" title="Resources, units and costs">Map key</button><button class="button button-ghost" type="button" id="map-zoom" aria-pressed="false">Zoom map</button></div>
+      </div>
+
+
+    </section>
+
+    <section class="player-tableau" aria-label="Your player mat">
+      <section class="panel resource-panel">
+        <div class="panel-heading">
+          <div><div class="eyebrow" id="command-eyebrow">YOUR COMMAND</div><h2>Your reserves</h2></div>
+          <div class="storage-summary">
+            <span class="capacity" id="capacity-value">Four separate resource limits</span>
+
+          </div>
+        </div>
+        <section class="upgrade-group market-cards" id="upgrade-group" aria-label="Upgrades">
+          <div class="upgrade-market" id="upgrade-market" role="group" aria-label="Upgrades: Move I and Construct I, starter upgrades, Capacity Modules and the Trash pile"></div>
+          <button class="button" id="open-trash" type="button" hidden>Trash a card</button>
+        </section>
+        <div class="resource-grid" id="resource-grid"></div>
+        <div class="pile-stats" role="group" aria-label="Your card piles">
+          <button id="deck-button" type="button" title="Inspect remaining cards without revealing draw order"><span class="pile-card" aria-hidden="true"></span><span class="pile-label">Deck</span> <strong id="deck-count">0</strong></button>
+          <span>Hand <strong id="hand-pile-count">0</strong></span>
+          <button id="in-play-button" type="button" title="Inspect used cards held outside discard until shared cleanup"><span class="pile-card" aria-hidden="true"></span><span class="pile-label">In play</span> <strong id="in-play-count">0</strong></button>
+          <!-- Rules #military-deck: owned military cards, a pile of their own that is never drawn or discarded. -->
+          <button id="military-button" type="button" title="Inspect your military deck: the tactics you add to every battle"><span class="pile-card" aria-hidden="true"></span><span class="pile-label">Military</span> <strong id="military-count">0</strong></button>
+          <button id="discard-button" type="button" title="Browse your discard pile"><span class="pile-card" aria-hidden="true"></span><span class="pile-label">Discard</span> <strong id="discard-count">0</strong></button>
+        </div>
+        <!-- Rules #storage-pile: played Capacity Modules, on the mat where the +4 token was (its
+             former classes and ids keep that placement; the words are hidden on the desktop table). -->
+        <div class="storage-upgrade-control">
+          <button class="button storage-upgrade-button" id="storage-pile" type="button" aria-label="Storage pile: 0 Capacity Modules" aria-describedby="storage-upgrade-help"><b aria-hidden="true">▤</b><strong id="storage-pile-count">0</strong><span id="storage-upgrade-cost">in Storage</span></button>
+          <p class="muted" id="storage-upgrade-help">Storage pile: played Capacity Modules stay here for good. Your next one costs 1 + this count, of each resource.</p>
+        </div>
+        <details class="resource-tools" id="resource-tools">
+          <summary>Bank &amp; discards</summary>
+          <p id="resource-tools-help">Free during your Operations or Buy turn.</p>
+          <form id="bank-trade-form" class="bank-trade-form">
+            <div class="bank-resource-picker">
+              <fieldset><legend id="bank-give-rate">Give 4</legend><div class="bank-resource-options" id="bank-give-options"></div></fieldset>
+              <span class="bank-resource-arrow" aria-hidden="true">→</span>
+              <fieldset><legend>Receive 1</legend><div class="bank-resource-options" id="bank-get-options"></div></fieldset>
+            </div>
+            <div id="bank-exchange-preview" class="resource-exchange-preview" role="status"></div>
+            <button class="button button-primary" id="bank-exchange-button" type="submit" disabled>Convert</button>
+          </form>
+        </details>
+        <div class="personal-report">
+          <button class="button button-ghost" id="export-game-report" type="button">Export game report</button>
+          <p class="muted" id="history-status" role="status"></p>
+        </div>
+      </section>
+      <section class="console" id="console" tabindex="-1" aria-label="Player controls">
+        <div class="console-nav">
+          <div class="console-tabs" role="tablist" aria-label="Player controls">
+            <button class="console-tab active" id="market-tab" type="button" data-tab="market" role="tab" aria-selected="true" aria-controls="market-panel" tabindex="0">Market</button>
+            <button class="console-tab" id="relics-tab" type="button" data-tab="relics" role="tab" aria-selected="false" aria-controls="relics-panel" tabindex="-1">Relics</button>
+          </div>
+        </div>
+        <!-- The market drawer (rules #shared-board): two buttons under your resource card, Market and
+             Relics, each open and close its own card over the map from where they stand. -->
+        <div class="market-sheet" aria-hidden="true"></div>
+        <div class="market-handles" id="market-handles" hidden>
+          <button class="market-handle" id="market-handle" type="button" aria-expanded="false" aria-controls="market-panel upgrade-group"><span>Market</span></button>
+          <button class="market-handle relics-handle" id="relics-handle" type="button" aria-expanded="false" aria-controls="relics-panel"><span>Relics</span></button>
+          <a class="market-size market-gallery" id="market-gallery" data-card-gallery href="cards.html" target="_blank" rel="noopener" hidden><span>Card gallery ↗</span></a>
+        </div>
+        <div class="console-body">
+          <div class="tab-panel chain-panel" id="chain-panel" data-panel="chain" aria-label="Testnet seat" hidden>
+            <div class="panel-heading"><div><div class="eyebrow">STELLAR TESTNET · PROTOTYPE</div><h2>Play this seat on chain</h2><p>Your hand stays private. The table checks every draw, so nobody can stack a deck, including you.</p></div>
+              <div class="hand-tools"><button class="button" id="chain-sit" type="button">Sit with Nido</button></div></div>
+            <div id="chain-approval" class="chain-approval"></div>
+            <p id="chain-status" class="chain-status" role="status">One approval seats you for 24 hours. After that, moves need no prompts.</p>
+            <div class="card-row" id="chain-hand"></div>
+            <details class="chain-details"><summary>Table record</summary><ol id="chain-log" class="chain-log"></ol></details>
+          </div>
+          <div class="hand-panel" id="hand-panel" role="region" aria-labelledby="hand-title">
+            <div class="section-intro">
+              <div><div class="eyebrow">YOUR NEXT MOVE</div><h2 id="hand-title">Your hand</h2><p id="hand-help">Convert cards during Operations or Buy, including off turn. Play orders on your Operations turn.</p><p class="turn-notice" id="turn-notice" role="status" hidden></p></div>
+              <div class="hand-tools"><button class="button guide-switch guide-switch-phone" type="button" id="guide-switch-phone" data-guide-switch aria-pressed="true" aria-label="Guidance"><svg class="guide-switch-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="guide-switch-bubble" d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6a1.5 1.5 0 0 1-1.5 1.5H8.2L5 14v-2.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5z"/><path class="guide-switch-lines" d="M4.5 5.5h7M4.5 8.2h4.5"/><path class="guide-switch-slash" d="M1.8 1.8l12.4 12.4"/></svg><span class="guide-switch-text" aria-hidden="true">Guidance <span class="guide-switch-state"><span class="guide-switch-on">on</span><span class="guide-switch-off">off</span></span></span></button><button class="button" id="end-turn-button" type="button" hidden>End turn</button><button class="button button-ghost" id="pass-rest-button" type="button" hidden>End round &amp; buy</button><button class="button button-danger" id="pass-button" type="button" hidden>End round &amp; buy</button><button class="button button-primary" id="hand-finish-buy-button" type="button" hidden>Finish Buy</button><a class="table-jump" href="#table-board">Board ↑</a><button class="button" id="convert-all-button" type="button" aria-label="Convert all level I starters" title="Convert all level I starters, left to right">Convert all</button><button class="button" id="finish-construct" hidden>Finish after one</button><button class="button" id="skip-colony-build" hidden>Finish without constructing</button><button class="button board-primary" id="board-primary" type="button" hidden>End round &amp; buy</button>
+                <button class="button" id="tutorial-end-turn" type="button" disabled hidden>End turn</button>
+              </div>
+            </div>
+            <div class="card-row" id="hand-row"></div>
+          </div>
+          <div class="tab-panel active" id="market-panel" data-panel="market" role="tabpanel" aria-labelledby="market-tab" tabindex="0">
+            <div class="section-intro">
+              <div><div class="eyebrow">THE SHARED SUPPLY</div><h2>Acquisition market</h2><p id="market-help">Buy one of ten cards during your Buy turn. Normal cards enter discard; military cards join your military deck.</p><p class="turn-notice" id="market-notice" role="status" hidden></p></div>
+              <div class="hand-tools"><a class="button button-ghost" data-card-gallery href="cards.html" target="_blank" rel="noopener">Card gallery ↗</a><button class="button button-primary" id="finish-buy-button" type="button" hidden>Finish Buy</button></div>
+            </div>
+            <div id="keeper-market-help" hidden>
+              <span>Keepers’ Archive · Choose a highlighted card</span>
+              <button type="button" class="button" id="keeper-market-cancel">Cancel</button>
+            </div>
+            <div class="basic-market" id="basic-market"></div>
+            <div class="market-cards">
+              <div class="market-tier-labels"></div>
+              <div class="card-row market-row" id="market-row"></div><p id="market-empty-notice" role="status" hidden>Nothing available to buy</p>
+            </div>
+          </div>
+          <div class="tab-panel" id="relics-panel" data-panel="relics" role="tabpanel" aria-labelledby="relics-tab" tabindex="0" hidden>
+            <div class="section-intro"><div><h2 id="relic-row-title">Alien relics</h2><p id="relic-deck-count"></p></div><a class="button button-ghost" data-card-gallery href="cards.html?deck=relic" target="_blank" rel="noopener" aria-label="Open relic card gallery">Gallery ↗</a><button class="button" id="cancel-excavate" type="button" hidden>Cancel Excavate</button></div>
+            <p class="muted" id="relic-row-help">Browse rewards here. Use Excavate with your Archaeologist at a relic to choose one.</p>
+            <p class="relic-payment">Excavation cost <span id="relic-cost"></span></p>
+            <div class="relic-row" id="relic-row"></div>
+          </div>
+        </div>
+      </section>
+    </section>
+  <button type="button" class="button" id="reopen-turn-choice" aria-haspopup="dialog" aria-controls="parallel-turn-dialog" hidden>Choose your turn</button>
+  <dialog id="parallel-turn-dialog" aria-labelledby="parallel-turn-title" aria-describedby="parallel-turn-help" style="--turn-choice-image: url('card-art/turn-choice-art.jpg');
+      --turn-choice-action-art: url('card-art/turn-choice-action.svg');
+      --turn-choice-move-art: url('card-art/turn-choice-move.svg');
+      --turn-choice-buy-art: url('card-art/turn-choice-buy.svg')">
+    <button type="button" class="button button-ghost" id="close-turn-choice" aria-label="Close turn choices" hidden>×</button>
+    <h2 id="parallel-turn-title" tabindex="-1">Choose your turn</h2>
+    <p id="parallel-turn-help" hidden>Choices are revealed together.</p>
+    <div id="parallel-turn-choices" class="dialog-actions"></div>
+
+  </dialog>
+  </main>
+  <div class="end-countdown" id="end-countdown" role="group" aria-label="Nothing left to play" hidden>
+    <button class="end-countdown-bar" id="end-countdown-bar" type="button"><span class="end-countdown-fill" aria-hidden="true"></span><span class="end-countdown-word">End turn</span><span class="end-countdown-number" id="end-countdown-number" aria-hidden="true">10</span></button>
+    <button class="end-countdown-pause" id="end-countdown-pause" type="button">Click to pause</button>
+    <span class="sr-only" id="end-countdown-status" role="status"></span>
+  </div>
+  <span class="turn-star" aria-hidden="true"></span>
+
+  <dialog id="max-bank-dialog" aria-labelledby="max-bank-title" aria-describedby="max-bank-help">
+    <header class="max-bank-heading">
+      <div><div class="eyebrow">THE SHARED SUPPLY</div><h2 id="max-bank-title">Market</h2></div>
+      <div class="max-bank-actions"><a class="button button-ghost" data-card-gallery href="cards.html" target="_blank" rel="noopener">Card gallery ↗</a><button class="button button-ghost" type="button" id="max-bank-close" autofocus aria-label="Close card bank">Close <span aria-hidden="true">×</span></button></div>
+    </header>
+    <nav class="max-bank-tabs" aria-label="Choose a card bank">
+      <button type="button" data-card-bank="relics" aria-pressed="false">Relics</button>
+      <button type="button" data-card-bank="market" aria-pressed="true">Market</button>
+      <button type="button" data-card-bank="basics" aria-pressed="false">Basics</button>
+    </nav>
+    <p id="max-bank-help"></p>
+    <div id="max-bank-content"></div>
+    <footer class="max-bank-footer"><span id="max-bank-status" role="status"></span><button class="button button-primary" id="max-bank-finish" type="button" hidden>Finish Buy</button></footer>
+  </dialog>
+
+  <nav class="phone-drawers" aria-label="Table drawers"><button type="button" data-drawer="hand" aria-pressed="false">Hand</button><button type="button" data-drawer="supply" data-supply="market" aria-pressed="false"><span class="drawer-name-shared">Market</span><span class="drawer-name-max">Supply</span></button><button type="button" data-drawer="supply" data-supply="relics" aria-pressed="false">Relics</button><button type="button" data-drawer="mat" aria-pressed="false">Mat</button><button type="button" data-drawer="comms" aria-pressed="false">Comms</button><button type="button" data-drawer="table" aria-pressed="false">Table</button></nav>
+
+  <dialog id="new-game-dialog" aria-labelledby="new-game-title">
+    <form method="dialog" id="new-game-form">
+      <div class="dialog-heading"><div><div class="eyebrow">GAME SETTINGS</div><h2 id="new-game-title">Start a new game</h2></div></div>
+      <p>This replaces your current guest save.</p>
+      <label for="new-game-target">Prestige target</label>
+      <select id="new-game-target"></select>
+      <p class="muted">The highest Prestige at or above the target wins when a round ends. The usual target is 30.</p>
+      <div id="new-game-rivals" hidden>
+        <div><label for="new-game-rival-1">Ember Directorate</label><select id="new-game-rival-1"></select></div>
+        <div><label for="new-game-rival-2">Violet Assembly</label><select id="new-game-rival-2"></select></div>
+        <div><label for="new-game-rival-3">Helios Compact</label><select id="new-game-rival-3"></select></div>
+        <p class="muted">Choose each rival's strategy. Repeated strategies are allowed.</p>
+      </div>
+      <!-- Kept engines use these controls with the current shared markup. -->
+      <div id="new-game-legacy-rivals">
+        <label><input type="checkbox" id="new-game-maxbot"> Play against MaxBot instead of the Economy rival</label>
+        <label for="new-game-military-profile">Military rival</label>
+        <select id="new-game-military-profile"><option value="military">Military</option><option value="militaryFocused">Military Focused</option></select>
+      </div>
+      <p id="new-game-neighbor" class="new-game-neighbor"></p>
+      <div class="dialog-actions"><button class="button button-ghost" value="cancel" type="submit">Cancel</button><button class="button button-primary" value="start" type="submit" id="new-game-start">Start new game</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="prestige-dialog" aria-labelledby="prestige-title">
+    <div class="dialog-heading"><div><div class="eyebrow">POINT BREAKDOWN</div><h2 id="prestige-title">Prestige</h2></div><button class="button button-ghost dialog-close" id="close-prestige" type="button" aria-label="Close point breakdown">Close</button></div>
+    <section class="faction-profile" aria-labelledby="faction-profile-name"><h3 id="faction-profile-name"></h3><p id="faction-profile-description"></p></section>
+    <p class="prestige-stats" id="prestige-stats"></p>
+    <dl class="prestige-breakdown" id="prestige-breakdown"></dl>
+    <p class="muted">Each Colony scores 3 and each excavated relic 2. A decisive victory scores 1 only against a group containing an enemy Destroyer. Civilian-only fights give no combat or Victory Doctrine Prestige. Relic, combat and card points are permanent.</p>
+    <p><a href="rulebook.html#victory" target="_blank" rel="noopener">Scoring rules ↗</a></p>
+  </dialog>
+
+  <dialog id="rules-dialog" aria-labelledby="rules-title">
+    <div class="dialog-heading"><div><div class="eyebrow">QUICK REFERENCE</div><h2 id="rules-title">How to command your faction</h2></div><button class="button button-ghost dialog-close" id="close-rules" type="button" aria-label="Close rules">Close</button></div>
+    <p><a class="button button-primary" href="rulebook.html" target="_blank" rel="noopener">Read the rulebook · 45.50 ↗</a></p>
+    <div class="rules-grid">
+      <section><h3>Your turn</h3><p id="quick-turn-rule">Convert level I starters for resources for free. Take any number of non-movement actions, or one movement action alone. End turn keeps you in Operations; End round &amp; buy starts your Buy turn. Turns without playable choices finish automatically.</p></section>
+      <section><h3>Your round</h3><p id="quick-round-rule">Produce → Operations (pass → your Buy turn) → everyone finishes → cleanup → victory check → draw five → next round.</p></section>
+      <section><h3>Your deck</h3><p>Buy as many cards as you can afford during your Buy turn. Upgrade original starters to II for two of one resource, then III for three of one resource; III draws one card when used as an order. Only level I starters convert to resources. Trash eligible discarded cards, including starters, for three of one chosen resource type each. There is no one-card trash limit. Gained cards go to discard. Played and converted cards stay in play until shared cleanup. Buy a Capacity Module from the Upgrades tray (1 of each resource, every time); play it during Operations to add 4 capacity points, and it stays in your permanent Storage pile. Successful Colonize, Excavate and Cargo Expansion are permanently trashed. Probe keeps its combined card. Stored resources carry forward.</p></section>
+      <section><h3>Your goal</h3><p>Reach the table’s Prestige target (30 unless chosen otherwise when the game was created) at the end of a round. Colonies, excavated relics, and decisive combat victories contribute. Click a point total to see its breakdown. The rulebook includes costs, scoring, and current card clarifications.</p></section>
+    </div>
+  </dialog>
+
+  <dialog id="combat-dialog" class="choice-dialog combat-dialog" aria-labelledby="combat-title" aria-describedby="combat-status">
+    <div class="dialog-heading"><div><div class="eyebrow">TACTICAL COMBAT</div><h2 id="combat-title">Battle</h2><p id="combat-status" role="status" aria-live="polite"></p></div><span id="combat-volley" class="combat-volley" hidden></span></div>
+    <div id="combat-forces" class="combat-forces"></div>
+    <p id="combat-help" role="status" aria-live="polite"></p>
+    <div id="combat-options" class="combat-options"></div>
+    <div id="combat-history" class="combat-history"></div>
+    <p class="muted combat-save-note">Finish the battle before normal play resumes. Your committed choices are saved.</p>
+  </dialog>
+
+  <dialog id="battle-reference-dialog" class="battle-reference" aria-labelledby="battle-reference-title">
+    <div class="dialog-heading"><div><div class="eyebrow default-only">TACTICAL COMBAT</div><h2 id="battle-reference-title">Battle record</h2></div><button type="button" class="button" id="battle-reference-close">Close</button></div>
+    <div id="battle-reference-body"></div>
+  </dialog>
+
+  <dialog id="storage-allocation-dialog" class="storage-allocation-dialog" aria-labelledby="storage-allocation-title" aria-describedby="storage-allocation-help">
+    <div class="dialog-heading"><div><div class="eyebrow">YOUR RESOURCE LIMITS</div><h2 id="storage-allocation-title">Allocate capacity</h2></div><button type="button" class="button button-ghost dialog-close" id="storage-allocation-cancel">Cancel</button></div>
+    <p id="storage-allocation-help">Each point raises one resource limit by 1.</p>
+    <form id="storage-allocation-form">
+      <div class="capacity-row capacity-head" aria-hidden="true"><span>Resource</span><span id="storage-allocation-points-label">Points</span><span>Limit</span><span>Now → new</span></div>
+      <div id="storage-allocation-options" class="storage-allocation-grid"></div>
+      <div class="capacity-row capacity-axis" aria-hidden="true"><span></span><span></span><span class="capacity-scale"><i>0</i><i>4</i><i>8</i><i>12</i><i>16 max</i></span><span></span></div>
+      <div class="capacity-actions"><button type="submit" class="button button-primary" id="storage-allocation-confirm" disabled>Confirm allocation</button>
+      <p id="storage-allocation-status" role="status" aria-live="polite"></p></div>
+    </form>
+  </dialog>
+
+  <dialog id="exchange-resource-dialog" class="choice-dialog" aria-labelledby="exchange-resource-title" aria-describedby="exchange-resource-help">
+    <div class="dialog-heading"><div><div class="eyebrow default-only">BANK EXCHANGE</div><h2 id="exchange-resource-title">Choose your exchange resource</h2></div><button type="button" class="button" id="exchange-resource-cancel">Cancel</button></div>
+    <p id="exchange-resource-help">Give two of your chosen resource for one other resource until your Buy turn ends. Choosing plays the card.</p>
+    <div id="exchange-resource-options" class="bank-resource-options"></div>
+  </dialog>
+
+  <dialog id="archive-purge-dialog" class="choice-dialog" aria-labelledby="archive-purge-title" aria-describedby="archive-purge-help">
+    <div class="dialog-heading"><div><div class="eyebrow">ARCHIVE PURGE</div><h2 id="archive-purge-title">Choose starters to trash</h2></div><button type="button" class="button button-ghost dialog-close" id="archive-purge-cancel">Cancel</button></div>
+    <p id="archive-purge-help">Choose up to two level I starter cards in your discard pile. They leave your deck for good. Then draw one card. Move I and Construct I are always for sale in the market if you need one back.</p>
+    <form id="archive-purge-form">
+      <fieldset class="archive-purge-options"><legend class="sr-only">Level I starters in your discard pile</legend><div id="archive-purge-options"></div></fieldset>
+      <p id="archive-purge-status" role="status" aria-live="polite"></p>
+      <button type="submit" class="button button-primary" id="archive-purge-confirm">Trash and draw</button>
+    </form>
+  </dialog>
+
+  <dialog id="consortium-dialog" class="choice-dialog" aria-labelledby="consortium-title">
+    <div class="dialog-heading"><div><div class="eyebrow">TRADE CONSORTIUM</div><h2 id="consortium-title">Choose your resources</h2><p id="consortium-status" aria-live="polite"></p></div></div>
+    <h3>Gain one resource</h3>
+    <div id="consortium-gains" class="consortium-gains"></div>
+    <h3>Or exchange two for one</h3>
+    <form id="consortium-form" class="resource-form">
+      <label class="tiles-select">Give 2 <select id="consortium-give"></select></label>
+      <div class="resource-tiles-box" id="consortium-give-tiles"></div>
+      <label class="tiles-select">Get 1 <select id="consortium-get"></select></label>
+      <div class="resource-tiles-box" id="consortium-get-tiles"></div>
+      <div id="consortium-exchange-preview" class="resource-exchange-preview" aria-live="polite"></div>
+      <button class="button button-primary" id="consortium-exchange-button" type="submit">Exchange 2 for 1</button>
+    </form>
+    <p class="muted">Each exchange uses two of the same resource. Up to two exchanges;</p>
+    <div class="consortium-footer">
+      <button class="button" id="consortium-cancel" type="button">Cancel · keep card</button>
+      <button class="button button-primary" id="consortium-finish" type="button" hidden>Finish after one exchange</button>
+    </div>
+  </dialog>
+
+
+  <dialog id="upgrade-dialog" class="choice-dialog upgrade-dialog" aria-labelledby="upgrade-dialog-title" aria-describedby="upgrade-dialog-status">
+    <div class="dialog-heading"><div><div class="eyebrow">STARTER UPGRADE</div><h2 id="upgrade-dialog-title">Upgrade a starter</h2><p id="upgrade-dialog-status" role="status" aria-live="polite"></p></div><button class="button button-ghost dialog-close" id="close-upgrade" type="button">Cancel</button></div>
+    <label class="upgrade-resource-label tiles-select" for="upgrade-resource"><span class="willem-upgrade-copy">Pay with</span><span class="max-upgrade-copy">Pay 2 of</span> <select id="upgrade-resource"></select></label>
+    <div class="resource-tiles-box" id="upgrade-resource-tiles"></div>
+    <p class="muted max-upgrade-copy">Choose which original starter becomes level II. It stays where it is.</p>
+    <label id="upgrade-pile-label" class="upgrade-resource-label" for="upgrade-pile" hidden>From <select id="upgrade-pile"></select></label>
+    <div id="upgrade-options" class="upgrade-options"></div>
+  </dialog>
+
+  <!-- Trade (rules #trade): a panel that pulls out from the table's left edge by its handle. It
+       stays open beside the map (non-modal) until the handle, Close or Escape tucks it back. -->
+  <aside class="trade-drawer" id="trade-drawer" aria-label="Trade and Comms">
+    <button class="trade-handle comms-handle" id="open-comms" type="button" aria-expanded="false" aria-controls="comms-panel">Comms</button>
+    <button class="trade-handle" id="open-trade" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="trade-dialog">Trade</button>
+    <section id="trade-panel" class="trade-panel" aria-labelledby="trade-dialog-title"></section>
+  </aside>
+  <!-- Older retained dev engines keep their dialog. The current engine moves these
+       same controls into trade-panel during setup; their IDs remain unique. -->
+  <dialog id="trade-dialog" class="choice-dialog trade-dialog" aria-labelledby="trade-dialog-title">
+      <div class="dialog-heading trade-heading"><div><div class="eyebrow">OPERATIONS</div><h2 id="trade-dialog-title">Trade channel</h2><p>Publish one open offer per round as your action. Each other faction can accept or reject on its turn, without spending an action. First acceptance settles the trade. Offers expire when Operations end; resources must still be available when accepted.</p></div><button class="button button-ghost dialog-close" id="close-trade" type="button">Close</button></div>
+      <form id="trade-form" class="trade-form">
+        <label class="tiles-select">You give<select id="trade-give-type"></select></label>
+        <div class="resource-tiles-box" id="trade-give-type-tiles"></div>
+        <label>Amount to give<input id="trade-give-amount" type="number" min="1" max="5" value="1"></label>
+        <label class="tiles-select">You receive<select id="trade-get-type"></select></label>
+        <div class="resource-tiles-box" id="trade-get-type-tiles"></div>
+        <label>Amount to receive<input id="trade-get-amount" type="number" min="1" max="5" value="1"></label>
+        <button class="button button-primary" id="publish-trade" type="submit">Publish open offer</button>
+      </form>
+      <div class="trade-response" id="trade-response" role="status"></div>
+      <div id="trade-offers" role="group" class="trade-offers" aria-label="Open trade offers"></div>
+      <div class="trade-ledger" id="trade-ledger" role="group" aria-label="Completed trades by rival"></div>
+  </dialog>
+
+  <dialog id="trash-dialog" class="choice-dialog trash-dialog" aria-labelledby="trash-dialog-title">
+    <div class="dialog-heading"><div><div class="eyebrow">YOUR BUY TURN</div><h2 id="trash-dialog-title">Trash a card</h2><p>Permanently remove cards that were in your hand, discard or in play when this Buy turn began. Each costs 3 of one resource.</p></div><button class="button button-ghost dialog-close" id="close-trash" type="button">Close</button></div>
+    <div class="decommission" id="decommission-area"></div>
+  </dialog>
+
+  <dialog id="message-dialog" aria-labelledby="message-title">
+    <div class="dialog-heading"><div><div class="eyebrow" id="message-kicker">EVENT</div><h2 id="message-title">Title</h2></div></div>
+    <p id="message-body"></p>
+    <div id="message-details" class="message-details"></div>
+    <div class="message-actions"><button class="button button-primary button-wide" id="message-continue" type="button">Continue</button><button class="button" id="message-more" type="button" aria-expanded="false" aria-controls="message-more-body" hidden>Show volleys</button></div>
+    <div id="message-more-body" hidden></div>
+  </dialog>
+
+  <dialog id="game-end-dialog" aria-labelledby="game-end-title" aria-describedby="game-end-summary">
+    <div class="game-end-heading"><svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3L15.06 8.94L21 12L15.06 15.06L12 21L8.94 15.06L3 12L8.94 8.94ZM4.5 2L5.52 3.98L7.5 5L5.52 6.02L4.5 8L3.48 6.02L1.5 5L3.48 3.98ZM19.5 3.5L20.35 5.15L22 6L20.35 6.85L19.5 8.5L18.65 6.85L17 6L18.65 5.15ZM18.5 15.6L19.66 17.84L21.9 19L19.66 20.16L18.5 22.4L17.34 20.16L15.1 19L17.34 17.84ZM5.5 15.5L6.35 17.15L8 18L6.35 18.85L5.5 20.5L4.65 18.85L3 18L4.65 17.15Z"/></svg><div><h2 id="game-end-title" tabindex="-1" autofocus>Victory</h2><p id="game-end-summary"></p></div></div>
+    <table id="game-end-table" aria-label="Final standings: Prestige by source"></table>
+    <div class="game-end-actions"><button class="button button-primary" id="game-end-new" type="button">New game</button><button class="button button-ghost" id="game-end-board" type="button">View final board</button><button class="button button-ghost" id="game-end-export" type="button">Export game report</button><span id="game-end-round"></span></div>
+  </dialog>
+
+  <dialog id="deck-dialog" class="pile-dialog" aria-labelledby="deck-dialog-title">
+    <div class="dialog-heading">
+      <div><div class="eyebrow">YOUR CARDS</div><h2 id="deck-dialog-title">Deck <span id="deck-dialog-count">0</span></h2><p>Remaining cards grouped by name and level. Draw order is hidden.</p></div>
+      <button class="button button-ghost dialog-close" id="close-deck" type="button" aria-label="Close deck">Close</button>
+    </div>
+    <div class="discard-scroll"><div class="card-row discard-row" id="deck-row"></div></div>
+  </dialog>
+
+  <dialog id="in-play-dialog" class="pile-dialog" aria-labelledby="in-play-title">
+    <div class="panel-heading"><div><div class="eyebrow">USED THIS ROUND</div><h2 id="in-play-title">In play <span id="in-play-dialog-count">0</span></h2><p>These cards cannot be drawn or recovered from discard. They enter discard at the shared round cleanup.</p></div><button class="button button-ghost" id="close-in-play" type="button">Close</button></div>
+    <div id="in-play-row" class="card-row"></div>
+  </dialog>
+
+  <dialog id="military-dialog" class="pile-dialog military-dialog" aria-labelledby="military-dialog-title">
+    <div class="dialog-heading">
+      <div><div class="eyebrow">YOUR TACTICS</div><h2 id="military-dialog-title">Military deck <span id="military-dialog-count">0</span></h2><p id="military-dialog-help"></p></div>
+      <button class="button button-ghost dialog-close" id="close-military" type="button" aria-label="Close military deck">Close</button>
+    </div>
+    <div class="discard-scroll">
+      <div class="card-row discard-row" id="military-row"></div>
+      <div class="military-legacy-basic"><h3 class="military-basic-title">Basic tactics in every battle</h3><div class="military-card-grid" id="military-basic-row"></div></div>
+    </div>
+  </dialog>
+
+  <dialog id="discard-dialog" class="pile-dialog" aria-labelledby="discard-title">
+    <div class="dialog-heading">
+      <div><div class="eyebrow">YOUR CARDS</div><h2 id="discard-title">Discard pile <span id="discard-dialog-count">0</span></h2><p>Most recently discarded cards appear first.</p></div>
+      <button class="button button-ghost dialog-close" id="close-discard" type="button" aria-label="Close discard pile">Close</button>
+    </div>
+    <div class="discard-scroll"><div class="card-row discard-row" id="discard-row"></div></div>
+  </dialog>
+
+        <!-- The Sector Scan is a guide bubble (guide.css .gr-bubble) laid beside the chosen hex, its arrow aimed at it. -->
+        <section class="inspector-panel sector-popover gr-bubble" id="sector-popover" popover="auto" role="dialog" aria-labelledby="inspect-title">
+          <div class="scan-body">
+            <div class="panel-heading">
+              <!-- The title line: resource, name, then a symbol per fact (owner, building, ships); wraps rather than truncates. -->
+              <div class="scan-title-line"><span id="inspect-kind" class="scan-kind"></span><h2 class="gr-coach-title" id="inspect-title">Select a hex</h2><span id="inspect-facts" class="scan-facts"></span></div>
+              <button class="scan-close" id="close-sector-scan" type="button" aria-label="Close" title="Close (Esc)" popovertarget="sector-popover" popovertargetaction="hide"><span aria-hidden="true">×</span></button>
+            </div>
+            <div id="inspect-detail" class="scan-notes muted">Choose a planet or space hex to inspect fleets, control, and possible actions.</div>
+            <div id="context-actions" class="context-actions"></div>
+          </div>
+          <span class="gr-coach-arrow" aria-hidden="true"></span>
+        </section>
+        <!-- A unit's or building's information (rules #shared-board): the same bubble, beside the piece
+             you point at on the map, or beside the Sector Scan when you choose the piece there (app.js pieceInfo). -->
+        <section class="gr-bubble piece-popover" id="piece-popover" popover="manual" role="dialog" aria-labelledby="piece-title">
+          <div class="scan-body">
+            <div class="panel-heading">
+              <div class="piece-head"><span id="piece-symbol" class="piece-symbol" aria-hidden="true"></span><div><h2 class="gr-coach-title" id="piece-title"></h2><span id="piece-owner" class="piece-owner"></span></div></div>
+              <button class="scan-close" id="close-piece-info" type="button" aria-label="Close" title="Close (Esc)"><span aria-hidden="true">×</span></button>
+            </div>
+            <div id="piece-prices" class="piece-prices"></div>
+            <p id="piece-text" class="piece-text"></p>
+          </div>
+          <span class="gr-coach-arrow" aria-hidden="true"></span>
+        </section>
+
+  <dialog id="map-key-dialog" class="map-key-dialog" aria-labelledby="map-key-title">
+    <div class="dialog-heading"><div><div class="eyebrow">HEIRS AD ASTRA</div><h2 id="map-key-title">Map key</h2></div><button class="button button-ghost dialog-close" id="close-map-key" type="button" aria-label="Close map key">Close</button></div>
+        <div class="map-legend" id="resource-legend" role="group" aria-label="Map legend">
+          <span><i class="resource-swatch matter"></i>Matter</span>
+          <span><i class="resource-swatch energy"></i>Energy</span>
+          <span><i class="resource-swatch biomass"></i>Life</span>
+          <span><i class="resource-swatch data"></i>Data</span>
+          <span><span class="hx-slot" data-hx-slot="excavate" aria-hidden="true"></span>Located relic</span><span>● Gray moon · no production</span><span>Fog hides unvisited worlds</span>
+        </div>
+        <div class="map-legend symbol-legend" id="symbol-legend" role="group" aria-label="Ship and building symbol legend"></div>
+        <div class="map-legend card-frame-legend" role="group" aria-label="Card frame colours">
+          <span class="legend-heading">Card frames</span>
+          <span><i class="frame-swatch" style="--swatch:var(--matter)"></i>Matter</span>
+          <span><i class="frame-swatch" style="--swatch:var(--energy)"></i>Energy · movement</span>
+          <span><i class="frame-swatch" style="--swatch:var(--biomass)"></i>Life · expansion</span>
+          <span><i class="frame-swatch" style="--swatch:var(--data)"></i>Data · deckcraft &amp; relics</span>
+          <span><i class="frame-swatch" style="--swatch:var(--gold)"></i>Capacity, Buy &amp; Prestige</span>
+          <span><i class="frame-swatch" style="--swatch:var(--red)"></i>Military &amp; attack</span>
+        </div>
+  </dialog>
+
+  <dialog id="relic-catalog-dialog" class="relic-catalog-dialog" aria-labelledby="relic-catalog-title">
+    <div class="dialog-heading"><div><div class="eyebrow">TECHNOLOGY FROM LOST CIVILIZATIONS</div><h2 id="relic-catalog-title">Alien relic deck</h2><p>There is one of each card. Use Excavate at a relic to choose one of the three face-up cards for your discard pile.</p></div><button class="button button-ghost" id="close-relic-catalog" type="button" aria-label="Close relic preview">Close</button></div>
+    <div class="relic-catalog-grid" id="relic-catalog-grid"></div>
+  </dialog>
+
+  <dialog id="relic-action-dialog" class="choice-dialog relic-choice-dialog" aria-labelledby="relic-choice-title">
+    <div class="eyebrow default-only">ALIEN RELIC</div>
+    <h2 id="relic-choice-title">Choose a relic action</h2>
+    <p id="relic-choice-help"></p>
+    <label for="relic-choice-filter">Find a card or location<input type="search" id="relic-choice-filter" autocomplete="off"></label>
+    <label for="relic-choice-options">Available choices<select id="relic-choice-options" size="7"></select></label>
+    <p id="relic-choice-detail" aria-live="polite" hidden></p>
+    <div class="dialog-actions"><button class="button button-primary" id="relic-choice-confirm" type="button">Play relic</button><button class="button" id="relic-choice-cancel" type="button">Cancel</button></div>
+  </dialog>
+
+  <dialog id="keeper-payment-dialog" class="relic-choice-dialog" aria-labelledby="keeper-payment-title">
+    <div class="eyebrow default-only">KEEPERS’ ARCHIVE</div>
+    <h2 id="keeper-payment-title">Choose a discount</h2>
+    <label for="keeper-payment-options"><span id="keeper-payment-card"></span><select id="keeper-payment-options"></select></label>
+    <div class="dialog-actions">
+      <button type="button" class="button" id="keeper-payment-back">Back to market</button>
+      <button type="button" class="button button-primary" id="keeper-payment-confirm">Buy card</button>
+    </div>
+  </dialog>
+  <dialog id="relic-card-dialog" class="market-choice-dialog" aria-labelledby="relic-card-title" aria-describedby="relic-card-help">
+    <div class="max-bank-heading"><div><div class="eyebrow">CHOOSE YOUR CARDS</div><h2 id="relic-card-title"></h2></div><button class="button button-ghost" id="relic-card-close" type="button">Cancel</button></div>
+    <p id="relic-card-help"></p>
+    <div id="relic-card-options" class="market-choice-content"></div>
+    <div class="card-choice-footer">
+      <p id="relic-card-status" role="status" aria-live="polite"></p>
+      <label id="relic-card-payment-label" hidden>Discounted payment<select id="relic-card-payment"></select></label>
+      <button class="button button-primary" id="relic-card-confirm" type="button" disabled>Choose a card</button>
+    </div>
+  </dialog>
+
+  <script src="phone.js?v=1"></script>
+  <script src="channel.js"></script>
+  <script src="icons.js?v=1"></script>
+  <script src="table.js?v=fewer-clicks"></script>
+  <script src="tabletop-controls.js"></script>
+  <script src="shared.js?v=fewer-clicks"></script>
+  <script src="replay.js?v=playtest-2026-12-23-45-50"></script>
+  <script src="card-feel.js?v=double-click"></script>
+  <script src="tutorial.js?v=fewer-clicks"></script>
+  <script src="guide.js?v=fewer-clicks"></script>
+  <!-- The prices and limits the legend shows, written by crates/heirs-rules (rules-data.js). -->
+  <script src="rules-data.js?v=2"></script>
+  <script src="adapter.js?v=fewer-clicks"></script>
+  <script src="app.js?v=fewer-clicks"></script>
+  <script>globalThis.galacticReachLoading?.engineRan();</script>
+  <!-- The Testnet seat (zk/web/seat.mjs) and its prover load only in a browser that has a seat: one
+       kept from an earlier visit, or a return from Nido. Any other table makes no request for them.
+       The script stays on one line: a shared table's seat page drops every line naming the zk
+       directory (crates/server/src/tabletop/phones.rs), so it must go whole. Try again reloads the
+       page, as the loading screen's does: a module that failed to download stays failed in this page. -->
+  <script>(() => { const zk = '/galactic-reach/zk/', status = document.getElementById('chain-status'); const load = () => { document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: zk + 'seat.css' })); import(zk + 'seat.js').catch(error => { console.error(error); const retry = Object.assign(document.createElement('button'), { type: 'button', className: 'button button-ghost', textContent: 'Try again' }); retry.addEventListener('click', () => location.reload()); status.replaceChildren('The Testnet seat did not download. Check the connection, then try again. ', retry); }); }; if (['nido_address', 'nido_connect', 'delegation'].some(key => new URLSearchParams(location.search).has(key))) return load(); try { const open = indexedDB.open('galactic-reach-testnet-seat', 1); open.onupgradeneeded = () => open.transaction.abort(); open.onerror = event => event.preventDefault(); open.onsuccess = () => { const db = open.result; try { const get = db.transaction('kv').objectStore('kv').get('seat'); get.onsuccess = () => { db.close(); if (get.result) load(); }; get.onerror = () => db.close(); } catch { db.close(); } }; } catch { /* no IndexedDB, so no seat */ } })();</script>
+  <script src="playtest-notes.js?v=2" data-game="Heirs Ad Astra" data-rules="45.50"></script>
+  <script src="change-queue.js?v=1"></script>
+  <script src="/galactic-reach/report-issue.js?v=1"></script>
+</body>
+</html>

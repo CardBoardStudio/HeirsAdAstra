@@ -2,6 +2,15 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 46.51 · Playtest 2026-12-24
+
+<!-- release after 15b58aee329dd7e86364e84c4ef17d3bc548f251 -->
+Rules-changing release: start a new game. Unfinished 45.50 games and tables keep the archived 45.50 Playtest 2026-12-23 engine.
+- **See what you could buy at any time, and a countdown on Buy turns**: The market now lights [the cards your resources would buy](rulebook.html#market) even when it is not your Buy turn. [The End turn countdown](rulebook.html#end-turn-countdown) also starts on a Buy turn once you have nothing to buy and at most one resource left. The hex window closes by itself after you construct, the Action tile shows a hammer, and the 2:1 mark on a resource is larger.
+- **No Archaeologists without relics, and a steadier table** (rules change): Once the last relic is excavated, [nobody can construct an Archaeologist](rulebook.html#last-archaeologist). [Keepers’ Archive](rulebook.html#relic-purchases) now has plus and minus buttons to spread its discount. The Prestige tracker keeps its size and shows each player's last turn type until they choose again, and your cards stay still during [the End turn countdown](rulebook.html#end-turn-countdown), which a 2:1 card with nothing to trade no longer holds back. If a rival gets your relic first, [the window says which one](rulebook.html#parallel-relics).
+- **The hex window closes itself after every action**: [The hex window](rulebook.html#reading-the-map) now closes by itself after you found or capture a Colony, probe, or finish without a second construction, as it already did after you construct. It also no longer opens on the hex you just moved to. The Trade panel closes itself once you publish an offer or answer the last one, and the Trash window closes once you cannot trash another card.
+- **Rivals use Worldseed close to home** (rules change): A rival playing [Worldseed](rulebook.html#rival-worldseed) now founds its Colony on the nearest safe world, instead of always the first one in a fixed list, which could be across the map.
+
 ## 45.50 · Playtest 2026-12-23
 
 <!-- release after 7f9278bf682c3f6ee08933a171c6064ffdf531a6 -->

@@ -10,8 +10,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/tutorial.js'), 'utf8');
 const PROGRESS = 'galactic-reach-tutorial-progress-v1';
 const RULES = /const RULES = '([^']+)'/.exec(source)[1];
-const PRACTICE = ['galactic-reach-tutorial-save-v45', 'galactic-reach-tutorial-history-v45', 'galactic-reach-tutorial-turn-history-v45'];
-const GUEST = ['galactic-reach-save-v45', 'galactic-reach-history-v45', 'galactic-reach-turn-history-v45', 'galactic-reach-guide-v1'];
+const PRACTICE = ['galactic-reach-tutorial-save-v46', 'galactic-reach-tutorial-history-v46', 'galactic-reach-tutorial-turn-history-v46'];
+const GUEST = ['galactic-reach-save-v46', 'galactic-reach-history-v46', 'galactic-reach-turn-history-v46', 'galactic-reach-guide-v1'];
 
 // localStorage keeps its entries as own enumerable keys: tutorial.js lists them with Object.keys.
 function storage(entries, { blocked = false } = {}) {
@@ -121,8 +121,8 @@ assert.equal(open({ entries: {}, blocked: true }).context.galacticReachTutorial.
 {
   const page = open({ entries: practice({ step: 12, stepId: 'shipyard-aim' }) });
   page.fire('storage', { key: PROGRESS, newValue: JSON.stringify({ step: 13 }) });
-  page.fire('storage', { key: 'galactic-reach-tutorial-save-v45', newValue: null });
-  page.fire('storage', { key: 'galactic-reach-save-v45', newValue: null });
+  page.fire('storage', { key: 'galactic-reach-tutorial-save-v46', newValue: null });
+  page.fire('storage', { key: 'galactic-reach-save-v46', newValue: null });
   assert.equal(page.reloads(), 0);
   page.fire('storage', { key: PROGRESS, newValue: null });
   assert.equal(page.reloads(), 1);

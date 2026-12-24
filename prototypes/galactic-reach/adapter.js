@@ -228,11 +228,17 @@ function createGalacticAdapter(e) {
     return {type:'pass'};
   }
   // Rules #automatic-turns: a simultaneous Action or Move turn with nothing left to do but trade
-  // counts down to its end. A Move I or Construct I still in hand holds it open.
+  // counts down to its end, and so does a Buy turn with nothing left to choose and at most one
+  // resource, or with a 2:1 card that has no pair to trade. A Move I or Construct I still in hand
+  // holds any of them open.
   function idleTurn(seat) {
-    if(!s().parallelTurns?.revealed||!['action','move'].includes(parallelStatus(seat))||s().players[seat].hand.some(e.canConvertCard))return false;
-    const actions=legalActions(seat),ignored=new Set(['pass','end_turn','trade_offer','trade_cancel','discard_resources','bank_trade']);
-    return actions.some(a=>a.type==='end_turn')&&actions.every(a=>ignored.has(a.type));
+    const status=s().parallelTurns?.revealed?parallelStatus(seat):null,p=s().players[seat];
+    if(!['action','move','buy'].includes(status)||p.hand.some(e.canConvertCard))return false;
+    const stuckExchange=status==='buy'&&e.RESOURCES.every(r=>p.resources[r]<2)&&(a=>e.ALL_CARDS[a.key]?.effect?.bankRate);
+    if(status==='buy'&&e.totalResources(p)>1&&!(stuckExchange&&p.hand.some(stuckExchange)))return false;
+    const end=status==='buy'?'finish_buy':'end_turn';
+    const actions=legalActions(seat),ignored=new Set(['pass',end,'trade_offer','trade_cancel','discard_resources','bank_trade']);
+    return actions.some(a=>a.type===end)&&actions.every(a=>ignored.has(a.type)||a.type==='special'&&stuckExchange&&stuckExchange(a));
   }
   function bankFundsOperation(seat) {
     const state=s(),p=state.players[seat],held=p.resources;
@@ -383,6 +389,8 @@ function createGalacticAdapter(e) {
         done:s().players.map(p=>!running.includes(p.id)),
         choices:turns.revealed?{...turns.choices}:turns.choices[seat]?{[seat]:turns.choices[seat]}:{},
         ready:s().players.map(p=>p.passed||turns.choices[p.id]!==undefined),
+        lastChoices:{...turns.lastChoices},
+        ...(status==='relic'&&turns.repick?.taken?{takenRelic:turns.repick.taken}:{}),
         colonyOwners:{...turns.colonyOwners}, foundedOwners:{...turns.foundedOwners},
         unawardedRelics:turns.rewards.length,
         relicPicks:turns.rewards.filter(reward=>reward.seat===seat).map(reward=>reward.pick),
@@ -528,6 +536,6 @@ function createGalacticAdapter(e) {
     const seat = activeSeat();
     return { active: seat, observation: seat === null ? null : observe(seat), legal: legalActions(seat), scores: scores() };
   }
-  return { automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/45.50', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
+  return { automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/46.51', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = createGalacticAdapter;
