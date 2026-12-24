@@ -7458,7 +7458,6 @@ function createGalacticReach(options = {}) {
     const maxUI = document.body?.classList?.contains('background-stars');
     const phases = maxUI ? ROUND_PHASES : PLAYER_PHASES;
     const current = phases.indexOf(state.phase);
-    steps.style?.setProperty('--round-step', String(Math.max(0, current)));
     steps.innerHTML = phases.map((phase, index) => `<li${index === current ? ' class="current" aria-current="step"' : ''}>${phaseLabel(phase)}</li>`).join('');
   }
   // Rules #automatic-turns: with nothing left to play in an Action or Move turn, a large End turn
