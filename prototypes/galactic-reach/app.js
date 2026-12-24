@@ -5568,7 +5568,9 @@ function createGalacticReach(options = {}) {
   function aiModuleAllocation(playerId, points = STORAGE_UPGRADE.capacity) {
     const target=aiTargetCard(playerId),cost=target?purchaseCost(state.players[playerId],target.key):{},limits=resourceLimits(playerId),income=aiIncome(playerId);
     const score=a=>RESOURCES.reduce((n,r)=>n+Math.min(a[r],Math.max(0,(cost[r]||0)-limits[r]))*20+Math.min(a[r],Math.max(0,state.players[playerId].resources[r]+income[r]*2-limits[r]))*3,0);
-    return capacityAllocations(playerId,points).sort((a,b)=>score(b)-score(a))[0];
+    // Many splits tie on that score; prefer the one that leaves the largest shortfalls smallest.
+    const short=a=>RESOURCES.reduce((n,r)=>n+Math.max(0,income[r]*2+1-limits[r]-a[r])**2,0);
+    return capacityAllocations(playerId,points).sort((a,b)=>score(b)-score(a)||short(a)-short(b))[0];
   }
 
   function discardResources(playerId, resource, amount) {
