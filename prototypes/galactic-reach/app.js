@@ -3503,9 +3503,10 @@ function createGalacticReach(options = {}) {
       && !state.reachable.includes(key) && !fleetCount(getFleet(key,ME))) { autoMoveCard = null; clearAction(); render(); }
     state.selected = key;
     if (startOnlyMove(key)) { render(); saveGame(); return false; }
+    let acted = false;
     if (state.phase === 'operations' && state.activePlayer === ME && state.turnStage === 'action' && state.actionMode) {
-      if (state.actionMode === 'move') handleHumanMoveSelection(key);
-      else if (state.actionMode === 'probe' && !probeRelic(ME,key,state.actionCardId)) toast(getFleet(key,ME)?.explorer ? probeUnavailableMessage() : 'Select your Archaeologist’s hex. Probe can locate a relic from empty space, a home world or a Shipyard.');
+      if (state.actionMode === 'move') acted = handleHumanMoveSelection(key);
+      else if (state.actionMode === 'probe' && !(acted = probeRelic(ME,key,state.actionCardId))) toast(getFleet(key,ME)?.explorer ? probeUnavailableMessage() : 'Select your Archaeologist’s hex. Probe can locate a relic from empty space, a home world or a Shipyard.');
     }
     const opened=openExcavationRewards();
     // Looking at a hex changes only which hex is marked and what its window says, so the hand,
@@ -3515,23 +3516,29 @@ function createGalacticReach(options = {}) {
     if(lookOnly)renderSelection();
     else render();
     saveGame();
+    // The hex you just moved to or probed from has nothing left to answer, so its scan stays shut.
+    if (acted && document.body?.classList?.contains('background-stars') === false) {
+      const scan = $('#sector-popover');
+      if (scan.matches(':popover-open')) scan.hidePopover();
+      return true;
+    }
     return opened;
   }
 
   function handleHumanMoveSelection(key) {
     if (state.moveSource && state.reachable.includes(key)) {
       const card=state.players[ME].hand.find(c=>c.id===state.actionCardId);
-      performMoveOrder(ME,state.moveSource,key,card,state.actionOptions);
-      return;
+      return performMoveOrder(ME,state.moveSource,key,card,state.actionOptions);
     }
-    if (state.moveSource===key) return;
+    if (state.moveSource===key) return false;
     // Rules #movement: selecting one of your hexes chooses it as the source, with every
     // combat ship ticked (or the Archaeologist team when no combat ship is there).
     if (!fleetCount(getFleet(key,ME))) {
       toast(state.moveSource ? 'That destination is outside the chosen units’ range.' : 'Select a hex containing one of your fleets.');
-      return;
+      return false;
     }
     prepareHumanMove(key);
+    return false;
   }
 
   // Ticks `units` (counts per type, or a whole 'ships'/'explorer' group; default: all
@@ -4256,37 +4263,38 @@ function createGalacticReach(options = {}) {
     return true;
   }
 
-  // Rules #shared-board: a build chosen in the Sector Scan closes it once the build goes through.
-  // A shared table answers later, so the scan waits for `built` and stays open if it is refused.
-  let scanBuild = null;
-  function buildFromScan(build, built) {
-    scanBuild = { coord: state.selected, built };
-    const sent = build();
-    if (sent === false) scanBuild = null;
-    closeBuiltScan();
+  // Rules #shared-board: an action chosen in the Sector Scan closes it once the action goes through.
+  // A shared table answers later, so the scan waits for `done` and stays open if it is refused.
+  let scanAction = null;
+  function actFromScan(act, done) {
+    scanAction = { coord: state.selected, done };
+    const sent = act();
+    if (sent === false) scanAction = null;
+    closeDoneScan();
     return sent;
   }
-  function closeBuiltScan() {
-    if (!scanBuild) return;
-    const scan = $('#sector-popover'), open = scan?.matches?.(':popover-open') && state.selected === scanBuild.coord;
-    if (open && !scanBuild.built()) return;
-    scanBuild = null;
+  function closeDoneScan() {
+    if (!scanAction) return;
+    const scan = $('#sector-popover'), open = scan?.matches?.(':popover-open') && state.selected === scanAction.coord;
+    if (open && !scanAction.done()) return;
+    scanAction = null;
     if (open && !document.body?.classList?.contains('background-stars')) scan.hidePopover();
   }
+  const cardPlayed = id => () => !state.players[ME].hand.some(card => card.id === id);
 
   // `directCard` builds straight from the Sector Scan, with no order started first.
   function contextBuild(kind, coord, directCard = null) {
     if (state.pendingCombat || !directCard&&state.actionMode!=='construct' || state.activePlayer!==ME)return;
-    if(state.pendingConstruct) {if(!buildFromScan(()=>finishConstruct(ME,coord,kind),()=>!state.pendingConstruct))toast('That second build is not legal or affordable.');return;}
+    if(state.pendingConstruct) {if(!actFromScan(()=>finishConstruct(ME,coord,kind),()=>!state.pendingConstruct))toast('That second build is not legal or affordable.');return;}
     const card=state.players[ME].hand.find(c=>c.id===(directCard||state.actionCardId));
-    if(!buildFromScan(()=>performConstructOrder(ME,coord,kind,card),()=>!state.players[ME].hand.some(c=>c.id===card?.id)))toast('That build is not legal or affordable.');
+    if(!actFromScan(()=>performConstructOrder(ME,coord,kind,card),cardPlayed(card?.id)))toast('That build is not legal or affordable.');
   }
 
   function contextColonize(coord) {
     if (state.pendingCombat) return;
     if (state.actionMode !== 'colonize' || state.activePlayer !== ME) return;
     const card=state.players[ME].hand.find(c=>c.id===state.actionCardId);
-    if (!applyColonizeOrder(ME,coord,card)) toast('You need an eligible Settler on the world’s center hex and the required resources.');
+    if (!actFromScan(()=>applyColonizeOrder(ME,coord,card),cardPlayed(card?.id))) toast('You need an eligible Settler on the world’s center hex and the required resources.');
   }
 
 
@@ -5758,11 +5766,26 @@ function createGalacticReach(options = {}) {
     const give=$(`#${giveId}`), get=$(`#${getId}`);
     if (give.value===get.value) get.value=RESOURCES.find(resource=>resource!==give.value);
   }
+  // The Trade panel closes itself once your offer is published or your last answer is in (rules
+  // #trades). A shared table answers later, so it waits for `done`. Max's UI keeps the panel open.
+  let tradeDone = null;
+  function closeDoneTrade() {
+    if (!tradeDone?.()) return;
+    tradeDone = null;
+    const drawer = $('#trade-drawer');
+    if (!drawer?.classList?.contains?.('open') || document.body?.classList?.contains('background-stars') !== false) return;
+    drawer.classList.remove('open');
+    $('#open-trade').setAttribute('aria-expanded', 'false');
+  }
   function submitTrade(event) {
     event.preventDefault();
+    tradeDone=()=>state.players[ME].tradeUsed;
     const terms={giveType:$('#trade-give-type').value,getType:$('#trade-get-type').value,
       giveAmount:Number($('#trade-give-amount').value),getAmount:Number($('#trade-get-amount').value)};
-    $('#trade-response').textContent=offerTrade(ME,terms)
+    const published=offerTrade(ME,terms);
+    if(!published)tradeDone=null;
+    else if(document.body?.classList?.contains('background-stars')===false)toast('Offer published. Withdraw it from Trade.');
+    $('#trade-response').textContent=published
       ?'Offer published. Other factions can respond on their turns. First acceptance completes the trade.'
       :'Choose different resources and whole amounts from 1 to 5 that you can supply. Publish during your action, once per round.';
   }
@@ -6631,7 +6654,7 @@ function createGalacticReach(options = {}) {
   // Founds or captures with this card straight from the Sector Scan, with no order started first.
   function colonizeFromMap(cardId, coord) {
     if (state.pendingCombat || state.activePlayer !== ME) return;
-    if (!applyColonizeOrder(ME,coord,state.players[ME].hand.find(card => card.id === cardId))) toast('You need an eligible Settler on the world’s center hex and the required resources.');
+    if (!actFromScan(() => applyColonizeOrder(ME,coord,state.players[ME].hand.find(card => card.id === cardId)), cardPlayed(cardId))) toast('You need an eligible Settler on the world’s center hex and the required resources.');
   }
 
   // Your Move turn, a hex with your units, and one kind of Move card in hand: that card is chosen
@@ -6692,7 +6715,11 @@ function createGalacticReach(options = {}) {
         button.setAttribute('aria-label', `${order.label}: ${cost.biomass ? `${cost.biomass} Life` : 'free'}${button.disabled ? `, you have ${have}` : ''}`);
         button.insertAdjacentHTML('beforeend', button.disabled ? `<span class="scan-colonize-price">${resourceDots(cost)}<small>You have ${have}</small></span>` : `<span class="scan-colonize-price">${resourceDots(cost)}</span>`);
         button.addEventListener('click', () => colonizeFromMap(order.card, coord));
-      } else button.addEventListener('click', () => startContextOrder(order.card, coord, order.group));
+      } else button.addEventListener('click', () => {
+        // Probe has nothing more to choose, so it is done with this click; the others go on from here.
+        if (order.type === 'probe') actFromScan(() => { startContextOrder(order.card, coord, order.group); }, cardPlayed(order.card));
+        else startContextOrder(order.card, coord, order.group);
+      });
       for (const type of ['pointerenter', 'focus']) button.addEventListener(type, () => { pointedOrderCard = order.card; syncPlaysHere(); });
       for (const type of ['pointerleave', 'blur']) button.addEventListener(type, () => { if (pointedOrderCard === order.card) { pointedOrderCard = null; syncPlaysHere(); } });
       list.appendChild(button);
@@ -6762,13 +6789,13 @@ function createGalacticReach(options = {}) {
       detail.insertAdjacentHTML('beforeend', notes.map(([label,text])=>`<div class="fact"><span>${label}</span><strong>${text}</strong></div>`).join(''));
       return;
     }
-    if(state.pendingConstruct?.playerId===ME) actions.appendChild(actionButton('Finish after one',()=>finishConstruct(ME)));
+    if(state.pendingConstruct?.playerId===ME) actions.appendChild(actionButton('Finish after one',()=>actFromScan(()=>finishConstruct(ME),()=>!state.pendingConstruct)));
     if(state.pendingColonyBuild?.playerId===ME) {
       for(const kind of Object.keys(STRUCTURES)) {
         if(adjacentKeys(state.pendingColonyBuild.colony).includes(key) && canBuildStructureAt(ME,key))
-          actions.appendChild(actionButton(`Construct ${STRUCTURES[kind].name}`,()=>buildFromScan(()=>finishColonyBuild(ME,key,kind),()=>!state.pendingColonyBuild),canColonyBuild(ME,key,kind),constructionCost(ME,key,kind,null,true)));
+          actions.appendChild(actionButton(`Construct ${STRUCTURES[kind].name}`,()=>actFromScan(()=>finishColonyBuild(ME,key,kind),()=>!state.pendingColonyBuild),canColonyBuild(ME,key,kind),constructionCost(ME,key,kind,null,true)));
       }
-      actions.appendChild(actionButton('Finish without constructing',()=>finishColonyBuild(ME)));
+      actions.appendChild(actionButton('Finish without constructing',()=>actFromScan(()=>finishColonyBuild(ME),()=>!state.pendingColonyBuild)));
     }
     const directCard=directConstructCard(key);
     if (!state.pendingCombat && state.phase==='operations' && state.activePlayer===ME && (directCard || ['action','construct-again'].includes(state.turnStage))) {
@@ -6777,9 +6804,9 @@ function createGalacticReach(options = {}) {
         if (picker) actions.appendChild(picker);
         if (hostileAt(key,ME)) actions.appendChild(actionButton('Fight again here · use Move',()=>humanSelectHex(key),state.reachable.includes(key)));
         if (exit&&state.reachable.includes(exit)) actions.appendChild(actionButton('Cross portal · 2 movement',()=>{
-          humanSelectHex(exit);
+          const moved=humanSelectHex(exit);
           $(`.hex[data-coord="${exit}"]`)?.scrollIntoView?.({block:'center',inline:'center'});
-          if(!state.pendingCombat)showSectorScan(true);
+          if(!moved&&!state.pendingCombat)showSectorScan(true);
         }));
       }
       if ((state.actionMode==='construct' || directCard) && planet) {
@@ -7143,6 +7170,7 @@ function createGalacticReach(options = {}) {
   }
   const PREVIEW_OFFER = 'aria-disabled="true" aria-description="Not your buy turn"';
 
+  let trashedCard = null;
   function renderMarket() {
     const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME, preview=supplyPreview(), shop=humanBuy||preview;
     const empty=!!state.parallelTurns&&humanBuy&&serverHints.marketAvailable===false;
@@ -7198,7 +7226,11 @@ function createGalacticReach(options = {}) {
     }).join('');
     $('#open-trash').hidden=!humanBuy;
     $('#open-trash').textContent=`Trash a card${eligible.length?` (${eligible.length} eligible)`:''}`;
-    if (!humanBuy && $('#trash-dialog').open) $('#trash-dialog').close();
+    // After a trash, the window stays only while you could trash another card (Max's UI keeps it).
+    const trashed = trashedCard && ![player.hand,player.discard,player.inPlay].some(pile=>pile.some(card=>card.id===trashedCard));
+    if (trashed) trashedCard = null;
+    const trashOver = trashed && document.body?.classList?.contains('background-stars')===false && !(eligible.length && RESOURCES.some(canPayTrash));
+    if ((!humanBuy || trashOver) && $('#trash-dialog').open) $('#trash-dialog').close();
     $('#decommission-area').innerHTML = humanBuy ? `
       <div class="decommission-list">
         <label class="tiles-select">Pay 3 <select id="trash-resource">${trashOptions}</select></label>
@@ -7207,7 +7239,7 @@ function createGalacticReach(options = {}) {
       ${trashButtons ? `<div class="trash-card-grid">${trashButtons}</div>` : '<p class="muted">No eligible cards in hand, discard or in play</p>'}` : '';
     $('#trash-resource')?.addEventListener('change',renderMarket);
     if (humanBuy) renderResourceTiles('trash-resource', 'Pay 3 of', resource => needMore(resource,3));
-    $$('[data-trash]').forEach(button=>button.addEventListener('click',()=>{if(decommission(ME,button.dataset.trash,$('#trash-resource').value)){render();saveGame();}}));
+    $$('[data-trash]').forEach(button=>button.addEventListener('click',()=>{trashedCard=button.dataset.trash;if(decommission(ME,trashedCard,$('#trash-resource').value)){render();saveGame();}}));
     renderUpgradeOffers(humanBuy,preview);
     tierMarket();
   }
@@ -7487,11 +7519,15 @@ function createGalacticReach(options = {}) {
     }).join(''):'<p class="muted">No offers this round. Publish one to open negotiations.</p>';
     for (const response of ['accept','reject','cancel']) $$(`[data-trade-${response}]`).forEach(button=>button.addEventListener('click',()=>{
       const id=Number(button.getAttribute(`data-trade-${response}`));
-      if (response==='cancel') cancelTrade(ME,id); else respondTrade(ME,id,response);
+      if (response==='cancel') cancelTrade(ME,id); else {
+        tradeDone=()=>!state.tradeOffers.some(o=>o.status==='open'&&o.from!==ME&&o.responses[ME]==='pending');
+        if(respondTrade(ME,id,response)===false)tradeDone=null;
+      }
     }));
     const pending=state.tradeOffers.filter(o=>o.status==='open'&&(replayMode||o.from!==ME&&o.responses[ME]==='pending')).length;
     $('#open-trade').textContent=pending?`Trade (${pending} open)`:'Trade';
     $('#trade-ledger').innerHTML=state.players.filter(player=>player.id!==viewSeat).map(player=>`<div><span>${esc(player.name)}</span><strong>${state.players[viewSeat].tradesWith[player.id]} completed</strong></div>`).join('');
+    closeDoneTrade();
   }
 
   // Board edges: the round's phases and the primary action.
@@ -9790,7 +9826,7 @@ function createGalacticReach(options = {}) {
       switchTab(state.phase === 'buy' ? 'market' : 'hand');
       if (!autoTurn) autoNotice = '';
     }
-    closeBuiltScan();
+    closeDoneScan();
     if (!keepOrder && $('#consortium-dialog').open && !state.pendingConsortium) $('#consortium-dialog').close();
     render();
     resumePendingChoice();
