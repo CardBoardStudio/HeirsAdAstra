@@ -447,6 +447,12 @@ function serve(request, response) {
 async function launch(chrome) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-fit-'));
   const proc = spawn(chrome, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  // A run that is stopped early must not leave its browser drawing in the background.
+  const stop = () => { proc.kill(); };
+  const interrupted = () => process.exit(1);
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  process.on('exit', stop); signals.forEach(name => process.on(name, interrupted));
+  proc.on('exit', () => { process.off('exit', stop); signals.forEach(name => process.off(name, interrupted)); });
   // A CI runner's first Chrome start reads the browser from a cold disk and can take well over
   // 15 s (later starts take 0.2 s), so wait while Chrome is starting rather than for a fixed
   // guess; stop as soon as it exits, or after a minute, and say what it printed.

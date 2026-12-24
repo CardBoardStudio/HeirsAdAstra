@@ -63,6 +63,12 @@ The discussed battle redesign is not approved by this refinement work. Do not ch
 - Run the relevant Heirs Ad Astra mechanic, dialog, and replay suites for changes affecting their behavior. Rust changes require workspace tests, formatting, and Clippy; build/package changes require the Wasm build and container smoke. See `.github/workflows/ci.yml` for exact commands.
 - In the PR, state the rule sections, gameplay impact, compatibility label, verification performed, and verified game and rulebook URLs when available. Distinguish tests run from checks still pending.
 
+## Close test windows
+
+- Always close every browser or window you open for a test, including headless ones, as soon as the test ends, fails or is stopped. Leftover windows keep drawing the game and slow down the whole computer.
+- Close the browser in a `finally` block, and also when the script is interrupted (see `launch` in `scripts/check-viewport-fit.cjs`). Stop a running check with Ctrl+C or SIGTERM, never SIGKILL, which skips that cleanup.
+- Before you finish, check that none of yours are left. The layout checks' browsers show up with `pgrep -fl gr-fit-`. Quit only the ones you started; report any others.
+
 ## Bot simulation retention
 
 - Every bot study must retain complete per-game archives, including failures and interrupted games. Never keep only aggregate summaries or seeds.

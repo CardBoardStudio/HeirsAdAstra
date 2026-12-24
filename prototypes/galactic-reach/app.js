@@ -3473,7 +3473,12 @@ function createGalacticReach(options = {}) {
       else if (state.actionMode === 'probe' && !probeRelic(ME,key,state.actionCardId)) toast(getFleet(key,ME)?.explorer ? probeUnavailableMessage() : 'Select your Archaeologist’s hex. Probe can locate a relic from empty space, a home world or a Shipyard.');
     }
     const opened=openExcavationRewards();
-    render();
+    // Looking at a hex changes only which hex is marked and what its window says, so the hand,
+    // market and map keep their places and are not drawn or fitted again. Max's UI draws it all.
+    const lookOnly=!opened&&!state.actionMode&&!state.pendingMove&&!state.pendingConstruct&&!state.pendingColonyBuild
+      &&!state.pendingCombat&&!state.pendingCombatReport&&document.body?.classList?.contains('background-stars')===false;
+    if(lookOnly)renderSelection();
+    else render();
     saveGame();
     return opened;
   }
@@ -6096,6 +6101,20 @@ function createGalacticReach(options = {}) {
 
   function relicKnownToViewer(planet) {
     return Boolean(planet?.special==='relic' && (replayMode || revealEntireMap || relicKnown(state.clusters[planet.cluster],viewSeat)));
+  }
+
+  // The marks a selected hex carries: its own outline and the portal it leads to (as renderBoard).
+  function markSelectedHex() {
+    const exit = state.selected ? portalExit(state.selected) : null;
+    $$('.hex').forEach(hex => {
+      hex.classList.toggle('selected', hex.dataset.coord === state.selected);
+      hex.classList.toggle('portal-pair', Boolean(exit) && hex.dataset.coord === exit);
+    });
+  }
+  function renderSelection() {
+    if (headless) return;
+    drawEach({ markSelectedHex, renderInspector, renderRelicRow, syncPlaysHere, positionSectorScan, settleSectorScan,
+      guide: () => guide?.rendered?.(guidePort()) });
   }
 
   function selectHex(key) {
@@ -8952,12 +8971,27 @@ function createGalacticReach(options = {}) {
     globalThis.galacticReachGuide?.anchorBubble?.(panel, hex, $$('#hand-row > .game-card.cf-plays-here, #board-primary:not([hidden]), #gr-coach:not([hidden]), .toast'));
   }
   // The map refits just after a render and may move the hex: follow it for a few frames.
-  let scanSettling = 0;
+  // Weighing every place it could take is slow on a full table, so it is placed again only in a
+  // frame where something it is laid against has moved, appeared or gone.
+  let scanSettling = 0, scanSettledAt = '';
+  function scanLayoutKey() {
+    const panel = $('#sector-popover');
+    if (!panel?.matches(':popover-open') || !state.selected) return '';
+    const around = $$(`.hex[data-coord="${state.selected}"], #galaxy-board, #hand-row, #hand-row > .game-card, .pile-stats > button, #board-primary:not([hidden]), #gr-coach:not([hidden]), .toast, #resource-grid, #open-trade, #prestige-track, #map-legend-corner, .market-sheet`)
+      .map(element => { const r = element.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); });
+    return [state.selected, innerWidth, innerHeight, panel.offsetWidth, panel.offsetHeight, $$('.hex.target, .hex.cf-drop-target').length,
+      $$('#hand-row > .game-card.cf-plays-here').map(card => card.dataset.cardId).join(), ...around].join('|');
+  }
   function settleSectorScan() {
     const already = scanSettling > 0;
     scanSettling = 20;
+    scanSettledAt = '';
     if (already || typeof requestAnimationFrame !== 'function') return;
-    const step = () => { positionSectorScan(); if (--scanSettling > 0) requestAnimationFrame(step); };
+    const step = () => {
+      const key = document.body.classList.contains('background-stars') ? '' : scanLayoutKey();
+      if (!key || key !== scanSettledAt) { scanSettledAt = key; positionSectorScan(); }
+      if (--scanSettling > 0) requestAnimationFrame(step);
+    };
     requestAnimationFrame(step);
   }
 
