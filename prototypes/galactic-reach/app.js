@@ -2686,7 +2686,10 @@ function createGalacticReach(options = {}) {
         render();saveGame();return;
       }
     }
-    toast(definition.order === 'move' ? 'Select a hex with your units. Untick any you want to leave behind.' : definition.order === 'construct' ? 'Select an empty planet hex adjacent to your Colony, an existing structure, or a Shipyard.' : definition.order === 'probe' ? 'Select one of your Archaeologists anywhere on the map to locate its closest undiscovered relic.' : definition.order === 'excavate' ? 'Select your Archaeologist’s located relic site, then choose a reward in the Relics tab.' : 'Select an eligible planet containing your Settler.');
+    const moveHint = globalThis.document?.body?.classList?.contains('background-stars')
+      ? 'Select a hex with your units. Untick any you want to leave behind.'
+      : 'Select a hex with your units, then choose how many to move.';
+    toast(definition.order === 'move' ? moveHint : definition.order === 'construct' ? 'Select an empty planet hex adjacent to your Colony, an existing structure, or a Shipyard.' : definition.order === 'probe' ? 'Select one of your Archaeologists anywhere on the map to locate its closest undiscovered relic.' : definition.order === 'excavate' ? 'Select your Archaeologist’s located relic site, then choose a reward in the Relics tab.' : 'Select an eligible planet containing your Settler.');
     render();
     saveGame();
   }
@@ -3587,7 +3590,14 @@ function createGalacticReach(options = {}) {
     state.actionOptions.moveGroup = moving.explorer ? 'explorer' : 'ships';
     const range = movementRange(moving,state.actionOptions);
     state.reachable = reachableFrom(key,ME,range,avoidsHostile(state.actionOptions.tag),moving);
-    toast(`${formatFleet(moving)} has ${range} movement. Portal crossing costs 2. Select a highlighted destination, or untick units in Sector Scan.`);
+    if (globalThis.document?.body?.classList?.contains('background-stars')) {
+      toast(`${formatFleet(moving)} has ${range} movement. Portal crossing costs 2. Select a highlighted destination, or untick units in Sector Scan.`);
+    } else if (phoneLayout()) {
+      // The picker shows the count and speed. A second notice would hide destinations.
+      document.querySelector('.toast')?.remove();
+    } else {
+      toast(`Moving ${formatFleet(moving)} · speed ${range}. Portal crossing costs 2. Pick a highlighted hex.`);
+    }
     render();
     return true;
   }
@@ -3598,7 +3608,8 @@ function createGalacticReach(options = {}) {
     const fleet=getFleet(state.moveSource,ME), current=state.actionOptions.units;
     if (!fleet || !current || !SHIP_STATS[type]) return false;
     const active=document.activeElement;
-    const focusSelector=active?.dataset?.moveUnit===type ? `[data-move-unit="${type}"]` : active?.dataset?.moveCount===type ? `[data-move-count="${type}"]` : null;
+    const focusSelector=active?.dataset?.moveUnit===type ? `[data-move-unit="${type}"]`
+      : active?.dataset?.moveCount===type ? `[data-move-count="${type}"]${active.type==='radio'?':checked':''}` : null;
     const restoreFocus=()=>{if(focusSelector)document.querySelector(focusSelector)?.focus();};
     const next={...current,[type]:Math.max(0,Math.min(fleet[type]||0,amount))};
     if (type==='explorer' && next.explorer) { next.settler=0; next.fleet=0; }
@@ -3609,29 +3620,67 @@ function createGalacticReach(options = {}) {
     return prepared;
   }
 
-  // Sector Scan checklist: one row per unit type at the chosen source. The box ticks the
-  // whole type; with several units of a type, the number sets how many of them move.
+  // Native radio groups keep each count one tap away and support arrow keys.
+  function moveCountChoices(type, total, moving) {
+    const counts=document.createElement('div');
+    counts.className='move-counts';
+    counts.style.setProperty('--columns',total>5 ? Math.ceil(total/2) : total);
+    for (let n=1;n<=total;n++) {
+      const choice=document.createElement('label');
+      const input=document.createElement('input');
+      input.type='radio';
+      input.name=`move-${type}`;
+      input.dataset.moveCount=type;
+      input.value=String(n);
+      input.checked=n===moving;
+      input.setAttribute('aria-label',`Move ${n} of ${total} ${SHIP_STATS[type].name}s`);
+      input.addEventListener('change',()=>setMoveUnits(type,n));
+      choice.append(input,total<=3 ? `Move ${n}` : String(n));
+      counts.appendChild(choice);
+    }
+    return counts;
+  }
+
+  // A checkbox changes the whole type. With only one type on the hex there
+  // is no legal way to untick it, so offer just the counts in Willem's UI.
   function moveUnitPicker(key) {
     const fleet=getFleet(key,ME), chosen=state.actionOptions.units;
     if (!fleet || !chosen) return null;
     const box=document.createElement('fieldset');
     box.className='move-picker';
     const range=movementRange(chosen,state.actionOptions);
-    box.innerHTML=`<legend>Units moving · speed ${range}</legend><p class="muted">Untick units to leave them here. The group moves at its slowest chosen unit’s speed. Archaeologists travel as their own team.</p>`;
-    for (const type of Object.keys(SHIP_STATS)) {
-      const total=fleet[type]||0;
-      if (!total) continue;
+    const maxUI=document.body.classList.contains('background-stars');
+    const types=Object.keys(SHIP_STATS).filter(type=>fleet[type]>0);
+    const mixed=types.length>1;
+    let help=types.some(type=>fleet[type]>1) ? 'Choose how many to move. ' : '';
+    if (mixed) help+='Untick a type to leave it here. ';
+    if (mixed && fleet.explorer) help+='Archaeologists travel separately. ';
+    help+='Pick a highlighted hex.';
+    if (maxUI) help='Untick units to leave them here. The group moves at its slowest chosen unit’s speed. Archaeologists travel as their own team.';
+    box.innerHTML=`<legend>Units moving · speed ${range}</legend><p class="muted">${help}</p>`;
+    for (const type of types) {
+      const total=fleet[type];
       const row=document.createElement('div');
       row.className='move-picker-row';
-      const label=document.createElement('label');
-      const tick=document.createElement('input');
-      tick.type='checkbox';
-      tick.checked=chosen[type]>0;
-      tick.dataset.moveUnit=type;
-      tick.addEventListener('change',()=>setMoveUnits(type,tick.checked?total:0));
-      label.append(tick,` ${SHIP_STATS[type].name}${total===1?'':'s'} · speed ${SHIP_STATS[type].move}`);
-      row.appendChild(label);
-      if (total>1) {
+      const name=SHIP_STATS[type].name+(total===1?'':'s');
+      if (mixed || maxUI) {
+        const label=document.createElement('label');
+        const tick=document.createElement('input');
+        tick.type='checkbox';
+        tick.checked=chosen[type]>0;
+        tick.dataset.moveUnit=type;
+        tick.addEventListener('change',()=>setMoveUnits(type,tick.checked?total:0));
+        label.append(tick,` ${name} · speed ${SHIP_STATS[type].move}`);
+        row.appendChild(label);
+      } else row.append(name);
+      if (total>1 && !maxUI) {
+        const left=total-chosen[type];
+        const status=document.createElement('span');
+        status.className='move-left';
+        status.setAttribute('role','status');
+        status.textContent=left ? `${left} ${left===1?'stays':'stay'} here` : 'All moving';
+        row.append(status,moveCountChoices(type,total,chosen[type]));
+      } else if (total>1) {
         // A select commits on choice; a number field would wait for blur and lose a quick map click.
         const count=document.createElement('select');
         for (let n=1;n<=total;n++) count.add(new Option(String(n),String(n),false,n===(chosen[type]||total)));
@@ -8970,7 +9019,12 @@ function createGalacticReach(options = {}) {
     for (const layout of SCOREBOARD_LAYOUTS) {
       setScoreboard(layout, symbol);
       const cards = [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(tableRect).filter(r => r.width);
-      if (!cards.some(card => card.right > window.innerWidth || hexes.some(h => meets(card, h)) || tools.some(t => meets(card, t)))) return;
+      if (!cards.some(card => card.right > window.innerWidth || hexes.some(h => meets(card, h)) || tools.some(t => meets(card, t)))) {
+        // In portrait the standings extend past their panel. Keep notices such as
+        // the current Move count below the actual last row of player buttons.
+        setRootPlace('--portrait-notice-top', `${Math.ceil(Math.max(0, ...cards.map(card => card.bottom))) + 6}px`);
+        return;
+      }
     }
   }
   function fitMap() {
