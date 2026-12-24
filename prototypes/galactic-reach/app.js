@@ -6863,35 +6863,53 @@ function createGalacticReach(options = {}) {
     button.title = topName ? `${button.dataset.title}. Top card: ${topName}.` : button.dataset.title;
   }
 
-  // Draws the hand, but leaves the card you are pointing at (or have focused) in place, updated
-  // where it changed: replacing it would drop it back to its small size whenever anyone moves.
-  // Returns that card if it needed no change at all, buttons included.
+  // Updates a card already on the table to new markup without replacing it.
+  function updateHeldCard(held, next) {
+    // The card feel's own properties (its place in the fan) stay on the card.
+    for (const {name} of [...held.attributes]) if (name!=='style'&&!next.hasAttribute(name)) held.removeAttribute(name);
+    for (const {name,value} of next.attributes) if (name!=='style'&&held.getAttribute(name)!==value) held.setAttribute(name,value);
+    for (const name of next.style) held.style.setProperty(name,next.style.getPropertyValue(name));
+    held.replaceChildren(...next.childNodes);
+  }
+
+  // Draws the hand, but leaves every card that is still in it in place, updated only where it
+  // changed: a replaced card would fall flat, swing back into the fan and restart its glow, so the
+  // whole hand would blink whenever anyone moves. Max's UI keeps only the card you point at or
+  // have focused. Returns the cards that needed no change at all, buttons included.
   function drawHand(markups, empty) {
-    const row=$('#hand-row'), html=markups.join('')||empty, browser=typeof CSS!=='undefined';
-    const held=browser?row.querySelector(':scope > .game-card[data-card-id]:is(:hover, :focus-within)'):null;
-    const fresh=held?document.createElement('template'):null;
-    if (fresh) fresh.innerHTML=html;
-    const cards=fresh?[...fresh.content.childNodes]:[], at=cards.findIndex(card=>card.dataset?.cardId===held.dataset.cardId);
-    let same=false;
-    if (at<0) row.innerHTML=html;
-    else {
-      const next=cards[at];
-      same=held.drawnMarkup===markups[at];
-      if (!same) {
-        // The card feel's own properties (its place in the fan) stay on the card.
-        for (const {name} of [...held.attributes]) if (name!=='style'&&!next.hasAttribute(name)) held.removeAttribute(name);
-        for (const {name,value} of next.attributes) if (name!=='style') held.setAttribute(name,value);
-        for (const name of next.style) held.style.setProperty(name,next.style.getPropertyValue(name));
-        held.replaceChildren(...next.childNodes);
-      }
-      // Its neighbours are drawn anew around it; the card itself never leaves the page.
-      while (held.previousSibling) row.removeChild(held.previousSibling);
-      while (held.nextSibling) row.removeChild(held.nextSibling);
-      held.before(...cards.slice(0,at));
-      held.after(...cards.slice(at+1));
-    }
-    if (browser) [...row.children].forEach((card,index)=>{card.drawnMarkup=markups[index];});
-    return same?held:null;
+    const row=$('#hand-row'), same=new Set();
+    if (typeof CSS==='undefined') { row.innerHTML=markups.join('')||empty; return same; }
+    const maxUI=document.body.classList.contains('background-stars');
+    const kept=new Map([...row.querySelectorAll(`:scope > .game-card[data-card-id]${maxUI?':is(:hover, :focus-within)':''}`)].map(card=>[card.dataset.cardId,card]));
+    const fresh=document.createElement('template');
+    fresh.innerHTML=markups.join('')||empty;
+    const cards=[...fresh.content.childNodes].map((next,index)=>{
+      const held=next.dataset?.cardId&&kept.get(next.dataset.cardId);
+      if (!held) { next.drawnMarkup=markups[index]; return next; }
+      if (held.drawnMarkup===markups[index]) same.add(held);
+      else { updateHeldCard(held,next); held.drawnMarkup=markups[index]; }
+      return held;
+    });
+    const staying=new Set(cards);
+    for (const node of [...row.childNodes]) if (!staying.has(node)) row.removeChild(node);
+    // Moving a card in the page also restarts it, so only cards out of order are moved, and the
+    // card you point at (or have focused) never is: the others go around it.
+    const anchor=cards.findIndex(card=>row.contains(card)&&card.matches?.(':hover, :focus-within'));
+    if (anchor>=0) {
+      for (let i=anchor-1;i>=0;i--) if (cards[i+1].previousSibling!==cards[i]) cards[i+1].before(cards[i]);
+      for (let i=anchor+1;i<cards.length;i++) if (cards[i-1].nextSibling!==cards[i]) cards[i-1].after(cards[i]);
+    } else cards.forEach((card,i)=>{if (row.childNodes[i]!==card) row.insertBefore(card,row.childNodes[i]||null);});
+    return same;
+  }
+
+  // Draws a row of supply cards only when it changed. Returns whether it was drawn, so its
+  // buttons need their listeners.
+  function drawSupply(row, html, key='') {
+    const markup=key+html;
+    if (typeof CSS!=='undefined' && row.drawnMarkup===markup && !document.body.classList.contains('background-stars')) return false;
+    row.innerHTML=html;
+    row.drawnMarkup=markup;
+    return true;
   }
 
   function renderHand() {
@@ -6915,9 +6933,9 @@ function createGalacticReach(options = {}) {
     $('#in-play-dialog-count').textContent=player.inPlay.length;
     $('#in-play-row').innerHTML=player.inPlay.length?player.inPlay.map(card=>cardMarkup(card,'inPlay')).join(''):'<p class="muted discard-empty">No cards in play. Used cards stay here until the shared round cleanup.</p>';
     $('#discard-dialog-count').textContent=discardCount;
-    const keptCard=drawHand(sortedHand(player.hand).map(card=>cardMarkup(card,'hand')),`<p class="muted">${replayMode?`${esc(player.name)}’s hand is empty.`:'Your hand is empty.'}</p>`);
-    // A card kept as it stands already has its listeners.
-    const drawn=selector=>$$(selector).filter(button=>!keptCard?.contains(button));
+    const keptCards=drawHand(sortedHand(player.hand).map(card=>cardMarkup(card,'hand')),`<p class="muted">${replayMode?`${esc(player.name)}’s hand is empty.`:'Your hand is empty.'}</p>`);
+    // Cards kept as they stand already have their listeners.
+    const drawn=selector=>$$(selector).filter(button=>!keptCards.has(button.closest?.('#hand-row > .game-card')));
     $('#discard-row').innerHTML=replayMode?'<p class="muted discard-empty">Replays record discard pile size, not its cards.</p>':player.discard.length?[...player.discard].reverse().map(card=>cardMarkup(card,'discard')).join(''):'<p class="muted discard-empty">Your discard pile is empty.</p>';
     drawn('[data-resource-card]').forEach(button=>button.addEventListener('click',()=>playResourceMode(button.dataset.resourceCard)));
     drawn('[data-order-card]').forEach(button=>button.addEventListener('click',()=>{
@@ -6986,15 +7004,15 @@ function createGalacticReach(options = {}) {
       const cards=state.market.map((card,index)=>({card,index,tier})).filter(slot=>marketTier(slot.card.key)===tier.id);
       return [...cards,...Array.from({length:Math.max(0,MARKET_TIER_SLOTS-cards.length)},()=>({tier}))];
     });
-    $('#market-row').innerHTML=replayMode?'<p class="muted">Replays record purchases in the game log, not the market row.</p>':slots.map(({card,index,tier})=>{
+    const marketDrawn=drawSupply($('#market-row'),replayMode?'<p class="muted">Replays record purchases in the game log, not the market row.</p>':slots.map(({card,index,tier})=>{
       if(!card)return `<div class="game-card unavailable market-empty" data-market-tier="${tier.id}" role="note" aria-label="${tier.name} deck empty: this slot stays empty"><span class="card-type">${tier.name}</span><span class="card-name">Deck empty</span></div>`;
       const cost=purchaseCost(me0,card.key);
       const enabled=keeper?keeperOffers.has(card.id):humanBuy&&canAfford(me0,cost);
       const reason=marketBlockReason(me0,cost,humanBuy);
       const why=enabled?'':keeper?'No affordable purchase with Keepers’ Archive.':[reason.turn,reason.card].filter(Boolean).join(' ')||'You cannot buy this card now.';
       return marketCardMarkup(card,{...tier,name:tier.name+' market'},cost,enabled,why,`data-buy-market="${index}" data-market-tier="${tier.id}" data-card-id="${card.id}"`);
-    }).join('');
-    $$('[data-buy-market]').forEach(button=>button.addEventListener('click',()=>{
+    }).join(''),keeper?'keeper ':'');
+    if (marketDrawn) $$('[data-buy-market]').forEach(button=>button.addEventListener('click',()=>{
       if(keeper){chooseKeeperOffer(button.dataset.cardId);return;}
       if(buyCard(ME,'market',Number(button.dataset.buyMarket))){render();saveGame();}
     }));
@@ -7101,7 +7119,7 @@ function createGalacticReach(options = {}) {
     const me=state.players[ME], area=$('#upgrade-market'),maxUI=globalThis.document?.body?.classList?.contains('background-stars');
     area.hidden=replayMode;
     if (replayMode) { area.innerHTML=''; return; }
-    area.innerHTML=Object.keys(STARTER_PRICES).map(key=>starterOffer(key,humanBuy)).join('')+UPGRADE_STARTERS.flatMap(key=>[2,3].map(level=>{
+    const drawn=drawSupply(area,Object.keys(STARTER_PRICES).map(key=>starterOffer(key,humanBuy)).join('')+UPGRADE_STARTERS.flatMap(key=>[2,3].map(level=>{
       // Level II upgrades a level I copy for 2 of one resource; level III a level II copy for 3.
       const def=ALL_CARDS[key], ready=upgradeableStarters(me,key).filter(card=>starterLevel(card)===level-1), price=level===2?2:3;
       const inDeck=me.deck.filter(card=>card.key===key&&card.starter&&starterLevel(card)===level-1).length;
@@ -7118,12 +7136,14 @@ function createGalacticReach(options = {}) {
       if (!maxUI) return `<button class="game-card upgrade-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="${label}"><span class="card-name sr-only">${def.name} ${LEVEL_NAMES[level]}</span>${cardFace(def,copy,{anyPrice:price,hidden:true})}<span class="offer-side"><span class="upgrade-price pay-options" aria-hidden="true">${payChips}</span><span class="offer-note">${note}</span></span></button>`;
       const effect=iconText(`${upgradedOrderText(copy)}${extraDraw?' Draws one card when used as an order.':''}`);
       return `<button class="game-card upgrade-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="${label}"><span class="card-name">${def.name} ${LEVEL_NAMES[level]}</span>${cardIllustration(def)}<span class="card-effect">${effect}</span><span class="card-footer"><small>Upgrade</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${price}</strong>${payChips}</span><span class="sr-only">${price} of one resource</span></span><span class="card-limit-note">${note}</span></button>`;
-    })).join('')+capacityOffer(humanBuy)+trashPile(humanBuy);
+    })).join('')+capacityOffer(humanBuy)+trashPile(humanBuy));
+    if (drawn) {
     $$('[data-upgrade-offer]').forEach(button=>button.addEventListener('click',event=>openUpgradeChoice(button.dataset.upgradeOffer,event.target.closest?.('.pay-chip.can')?.dataset.pay,Number(button.dataset.upgradeLevel))));
     $$('[data-capacity-offer]').forEach(button=>button.addEventListener('click',()=>{if(buyCard(ME,'capacity','capacityModule')){render();saveGame();}}));
     $$('[data-starter-offer]').forEach(button=>button.addEventListener('click',()=>{if(buyCard(ME,'starter',button.dataset.starterOffer)){render();saveGame();}}));
     $('[data-trash-pile]')?.addEventListener('click',()=>$('#open-trash')?.click());
     $$('#upgrade-market > .face-offer').forEach(button=>['pointerenter','focusin'].forEach(type=>button.addEventListener(type,()=>placeRaisedOffer(button))));
+    }
     if ($('#upgrade-dialog').open) renderUpgradeChoice();
   }
   // A raised upgrade face grows leftward from its right edge (card-face.css), clear of its pay chips.
