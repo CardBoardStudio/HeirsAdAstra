@@ -26,7 +26,7 @@ function fixture() {
 }
 {
   const {e,a,s}=game();
-  assert.equal(a.rulesVersion,'galactic-reach/44.49');
+  assert.equal(a.rulesVersion,'galactic-reach/45.50');
   assert.equal(s.clusters.filter(c=>c.kind==='world').length,13);
   assert.equal(s.clusters.filter(c=>c.kind==='moon').length,4);
   assert.equal(Object.values(s.planets).filter(p=>p.special==='relic').length,13);
@@ -73,7 +73,7 @@ for (const bad of ['missingExplorer','missingCost','wrongSeat','buy','alreadyCla
   assert(!g.e.excavate(0,g.coord,'dig',g.s.relicRow[0]?.id),bad);
   assert.equal(JSON.stringify(g.s),before,`${bad} is atomic`);
 }
-// Recover all thirteen physical sites; three of the sixteen rewards remain face-up.
+// Recover all thirteen physical sites. Three rewards stay face-up while a site is left; then none do.
 {
   const g=game(), sites=Object.keys(g.s.planets).filter(k=>g.s.planets[k].special==='relic'), rewards=new Set();
   for(let n=0;n<sites.length;n++) {
@@ -83,10 +83,10 @@ for (const bad of ['missingExplorer','missingCost','wrongSeat','buy','alreadyCla
     const choice=g.s.relicRow[Math.min(n%3,g.s.relicRow.length-1)];rewards.add(choice.key);
     const a=g.freshAdapter(), action=a.legalActions(0).find(a=>a.type==='excavate'&&a.coord===coord&&a.relic===choice.id);
     assert(action);a.applyAction(0,action);
-    assert.equal(g.s.relicRow.length,Math.min(3,15-n));
+    assert.equal(g.s.relicRow.length,n===sites.length-1?0:3,'three on display until the last relic is excavated');
     assert.equal(g.p.relicsExcavated,n+1);
   }
-  assert.equal(rewards.size,13);assert.equal(g.s.relicRow.length,3);assert.equal(g.s.relicDeck.length,0);
+  assert.equal(rewards.size,13);assert.equal(g.s.relicRow.length,0);assert.equal(g.s.relicDeck.length,0);
   assert.equal(Object.values(g.s.planets).filter(p=>p.special==='relic').length,0);
   assert.equal(g.e.calculatePrestige(0),29,'Relic Prestige persists after its reward leaves the hand');
 }

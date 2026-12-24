@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(globalThis.location?.search || '');
-  const RULES = 'galactic-reach/44.49';
+  const RULES = 'galactic-reach/45.50';
   const CHECKPOINT = 'galactic-reach-tutorial-checkpoint-';
   const PROGRESS = 'galactic-reach-tutorial-progress-v1';
   if (params.get('tutorial') !== '1') {
@@ -172,7 +172,7 @@
     : globalThis.galacticReachGuide.firstShown?.('#board-primary[data-target="pass-button"]:not([hidden])', '#pass-button:not([hidden])', '#pass-rest-button:not([hidden])')
       || globalThis.galacticReachGuide.turnButton();
   const drawNextRound = state => myBuy(state) ? 'Choose Finish Buy to draw a fresh hand.' : 'Choose End round & buy, then finish buying to draw a fresh hand.';
-  const scanBuildOrder = () => scanOpen() ? $('#sector-popover [data-scan-order-card][aria-label^="Build"]:not([disabled])') : null;
+  const scanBuildOrder = () => scanOpen() ? $('#sector-popover [data-scan-order-card][aria-label^="Construct"]:not([disabled])') : null;
   const hexAt = coord => coord && globalThis.galacticReachGuide.hex(coord);
   // The battle window's next control for you, in the order you use them: Stay and fight, then a
   // tactic (each one you may pick), then Commit.
@@ -221,16 +221,16 @@
     const build = scanButton(/Harvester/);
     const choosing = () => scanOpen() && Boolean(build());
     return [
-      { id: `harvester-aim${suffix}`, title: `Build on ${name}`, rule: 'orders', aimAt: site,
+      { id: `harvester-aim${suffix}`, title: `Construct on ${name}`, rule: 'orders', aimAt: site,
         ensure: s => { ensureHand(s, ['construct']); ensureResources(s, s.STRUCTURES.harvester.cost); return 'Supplied: a Construct card and the price of a Harvester.'; },
         needsEnsure: (state, port) => myOps(state) && !built(state) && (!handHas(state, 'construct') || !port.canAfford(port.structures.harvester.cost)),
-        text: () => clickHex ? `Click the ringed ${name} hex to open its build options. You can play Construct directly from this menu.` : `Hover over Construct, then drag it onto the ringed ${name} hex.`,
+        text: () => clickHex ? `Click the ringed ${name} hex to see what you can construct there.` : `Hover over Construct, then drag it onto the ringed ${name} hex.`,
         show: state => ({ spotlight: [hand('construct')(state), hexAt(site(state)), $('#resource-grid')], ghost: clickHex ? null : { from: hand('construct')(state), to: hexAt(site(state)) }, callouts: [{ el: hexAt(site(state)), label: `+2 ${name} every round` }, { el: $('#resource-grid'), label: 'Costs 1 Matter, 1 Energy, 1 Data', side: 'left' }] }),
         anchor: state => clickHex ? scanBuildOrder() || hexAt(site(state)) : hand('construct')(state), marks: state => [hexAt(site(state))],
         done: state => built(state) || choosing() },
-      { id: `harvester-build${suffix}`, title: 'Build a Harvester', rule: 'building',
+      { id: `harvester-build${suffix}`, title: 'Construct a Harvester', rule: 'building',
         fallback: state => !built(state) && !choosing(),
-        text: () => `Choose Build Harvester. This hex will produce 2 ${name} at the start of each round.`,
+        text: () => `Choose Construct Harvester. This hex will produce 2 ${name} at the start of each round.`,
         show: () => ({ callouts: [{ el: build(), label: 'This one' }] }),
         anchor: build, done: built },
     ];
@@ -238,13 +238,13 @@
 
   function commission(id, type, name, count = 1) {
     const button = () => scanOpen()
-      ? $(`#sector-popover .commission-unit[aria-label^="Commission ${name}"]:not([disabled])`)
+      ? $(`#sector-popover .commission-unit[aria-label^="Construct ${name}"]:not([disabled])`)
       : null;
     const unit = count === 2 ? `your second ${name}` : type === 'explorer' ? 'an Archaeologist' : `a ${name}`;
     const purpose = type === 'explorer' ? ' Archaeologists find relics, which give you powerful cards to add to your deck. Let’s see how.' : '';
     const done = state => unitCount(state, type) >= count;
     return {
-      id, title: `Commission ${unit}`, rule: 'building', aimAt: yard,
+      id, title: `Construct ${unit}`, rule: 'building', aimAt: yard,
       needsEnsure: (state, port) => myOps(state) && (!yard(state) || !port.canAfford(port.ships[type].cost)),
       ensure: s => {
         const suppliedYard = !yard(s.state);
@@ -253,8 +253,8 @@
         return `Supplied: ${suppliedYard ? 'a Shipyard, ' : ''}the price of ${unit}.`;
       },
       text: state => (!handHas(state, 'construct') ? drawNextRound(state)
-        : button() ? `Choose ${name} under Commission.`
-        : scanBuildOrder() ? 'Choose Build in the Sector Scan to play a Construct card from your hand.'
+        : button() ? `Choose ${name} under Construct.`
+        : scanBuildOrder() ? 'Choose Construct in the Sector Scan to play a Construct card from your hand.'
         : 'Click the Shipyard hex to open its Sector Scan.') + purpose,
       anchor: state => button() || scanBuildOrder() || (handHas(state, 'construct') ? hexAt(yard(state)) : passForDraw(state)),
       done,
@@ -500,7 +500,7 @@
         anchor: () => $('#deck-button') },
     ] },
     { id: 'units', title: 'Ships', steps: [
-      { id: 'shipyard-aim', title: 'Build a Shipyard', rule: 'building', orderCorner: '[data-order-card]', aimAt: state => shipyardSite(state), marks: state => [hexAt(shipyardSite(state))],
+      { id: 'shipyard-aim', title: 'Construct a Shipyard', rule: 'building', orderCorner: '[data-order-card]', aimAt: state => shipyardSite(state), marks: state => [hexAt(shipyardSite(state))],
         prepare: s => {
           const yardCost = s.STRUCTURES.starbase.cost, settlerCost = s.SHIP_STATS.settler.cost;
           ensureResources(s, Object.fromEntries(RES.map(resource => [resource, (yardCost[resource] || 0) + (settlerCost[resource] || 0)])));
@@ -511,14 +511,14 @@
         text: () => 'To play Construct, hover over the card and choose Use order. Then click the ringed hex for your Shipyard.',
         show: state => ({ spotlight: [hand('construct')(state), hexAt(shipyardSite(state))], callouts: [{ el: hexAt(shipyardSite(state)), label: 'Shipyard here' }] }),
         anchor: hand('construct'), done: state => Boolean(yard(state)) || (scanOpen() && Boolean(scanButton(/Shipyard/)())) },
-      { id: 'shipyard-build', title: 'Build a Shipyard', rule: 'building',
+      { id: 'shipyard-build', title: 'Construct a Shipyard', rule: 'building',
         // Closed the Sector Scan, or built something else instead: go back to choosing the hex.
         fallback: state => !yard(state) && !(scanOpen() && scanButton(/Shipyard/)()),
-        text: () => 'Choose Build Shipyard.',
+        text: () => 'Choose Construct Shipyard.',
         show: () => ({ callouts: [{ el: scanButton(/Shipyard/)(), label: 'This one' }] }),
         anchor: scanButton(/Shipyard/), done: state => Boolean(yard(state)) },
       { id: 'settler-site', title: 'Open your Shipyard', rule: 'building', closeScan: true,
-        text: () => 'Click your Shipyard hex to open its Sector Scan. You’ll commission a Settler here.',
+        text: () => 'Click your Shipyard hex to open its Sector Scan. You’ll construct a Settler here.',
         anchor: state => hexAt(yard(state)), marks: state => [hexAt(yard(state))],
         done: state => unitCount(state, 'settler') > 0 || !yard(state) || (scanOpen() && state.selected === yard(state)) },
       commission('settler', 'settler', 'Settler'),
@@ -553,7 +553,7 @@
           s.ensureFleet(center, 0).settler += 1;
           return 'Tutorial fast-forward: your Settler is now on the planet center.';
         },
-        text: state => `Your Settler is at the center. Commissioning it added Colonize to discard. ${drawNextRound(state)} You’ll draw Colonize and can found the Colony right away.`,
+        text: state => `Your Settler is at the center. Constructing it added Colonize to discard. ${drawNextRound(state)} You’ll draw Colonize and can found the Colony right away.`,
         anchor: passForDraw, done: state => Boolean(handHas(state, 'colonize')) || coloniesOf(state) > 1 },
       { id: 'colonize', title: 'Found a Colony', rule: 'orders', aimAt: state => targetWorld(state)?.center,
         ensure: s => { ensureResources(s, { biomass: s.COLONY_LIFE_COST }); return `Supplied: ${s.COLONY_LIFE_COST} Life for founding a Colony.`; },
@@ -578,13 +578,13 @@
       commission('relic-archaeologist', 'explorer', 'Archaeologist'),
       { id: 'draw-probe', title: 'Draw Probe / Excavate', rule: 'gaining-cards', buy: true,
         text: state => archivesReady(state) && myOps(state)
-          ? 'Commissioning your Archaeologist added Probe / Excavate to your discard pile. Play Living Archives to draw two cards and look for Probe / Excavate.'
-          : `Commissioning your Archaeologist added Probe / Excavate to your discard pile. ${drawNextRound(state)}`,
+          ? 'Constructing your Archaeologist added Probe / Excavate to your discard pile. Play Living Archives to draw two cards and look for Probe / Excavate.'
+          : `Constructing your Archaeologist added Probe / Excavate to your discard pile. ${drawNextRound(state)}`,
         orderCorner: '[data-order-card]',
         anchor: state => myOps(state) && archivesReady(state) ? hand('livingArchives')(state) : passForDraw(state),
         done: state => Boolean(handHas(state, 'probe')) || me(state).relicsExcavated > 0 },
       { id: 'probe-drawn', title: 'Your Archaeologist’s card', rule: 'gaining-cards', info: true,
-        text: () => 'Commissioning your Archaeologist added Probe / Excavate to your deck. Play this card as Probe to locate the nearest hidden relic.',
+        text: () => 'Constructing your Archaeologist added Probe / Excavate to your deck. Play this card as Probe to locate the nearest hidden relic.',
         anchor: hand('probe') },
       { id: 'probe', title: 'Probe for a relic', rule: 'movement', orderCorner: '[data-order-mode="probe"]', aimAt: state => unitsAt(state, 'explorer')[0], wait: state => !myOps(state),
         text: state => handHas(state, 'probe') ? 'Drag the Probe / Excavate card onto your Archaeologist and choose Probe. It finds the nearest hidden relic. The card stays in play until cleanup.' : drawNextRound(state),
@@ -615,8 +615,8 @@
       { id: 'choose-relic', title: 'Choose a relic card', rule: 'alien-relics',
         // Cancelled Excavate (or never chose a card): go back and play it again.
         fallback: state => me(state).relicsExcavated === 0 && state.actionMode !== 'excavate',
-        text: () => 'Point at a relic to read it. Double-click one to put it in your discard pile and gain 2 Prestige. Finishing uses up your Archaeologist and trashes Probe / Excavate.',
-        show: () => ({ callouts: [{ el: $('[data-excavate-relic]:not([aria-disabled="true"])'), label: 'Double-click one' }] }),
+        text: () => 'Point at a relic to read it. Click one to put it in your discard pile and gain 2 Prestige. Finishing uses up your Archaeologist and trashes Probe / Excavate.',
+        show: () => ({ callouts: [{ el: $('[data-excavate-relic]:not([aria-disabled="true"])'), label: 'Click one' }] }),
         anchor: () => $('[data-excavate-relic]:not([aria-disabled="true"])') || $('#relic-row'), done: state => me(state).relicsExcavated > 0 },
     ] },
     { id: 'buy', title: 'Your Buy turn', steps: [

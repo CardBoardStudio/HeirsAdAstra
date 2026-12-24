@@ -272,9 +272,14 @@ fn harvesters_are_built_beside_a_held_colony_or_replace_an_enemy_one() {
         can(&game, OrderKind::BuildHarvester, enemy),
         "replace an enemy Harvester"
     );
-    assert!(
-        !can(&game, OrderKind::BuildShipyard, enemy),
-        "a Shipyard never replaces one"
+    let mut replaced = game.clone();
+    play(&mut replaced, OrderKind::BuildShipyard, enemy);
+    assert_eq!(paid(&replaced), cost(OrderKind::BuildShipyard));
+    let site = replaced.site(enemy).unwrap();
+    assert_eq!(
+        (site.owner, site.building),
+        (Some(0), Some(Building::Shipyard)),
+        "or build a Shipyard over it"
     );
 
     play(&mut game, OrderKind::BuildHarvester, beside);
@@ -4091,13 +4096,16 @@ fn excavate_takes_a_relic_and_refills_its_slot() {
     assert_eq!(game.units(MOON, 0), units(0, 1, 1), "one Explorer used up");
     assert_eq!(game.players[0].trash[0].id, "probe-1");
 
-    // With the relic deck empty, a slot stays empty; with the row empty, none.
+    // The last relic on the map clears the row and the deck; with the row empty, none.
+    says(
+        OrderKind::Excavate,
+        "Once no relic is left on the map, the cards still in the row and the deck leave the game.",
+    );
     game.locate(0, 2);
     place(&mut game, FAR, 0, EXPLORER);
     hold(&mut game, 0, Card::ProbeExcavate, "probe-2");
     play_with(&mut game, OrderKind::Excavate, FAR, "probe-2");
-    assert_eq!(game.relics.row.len(), 2);
-    game.relics.row.clear();
+    assert!(game.relics.row.is_empty() && game.relics.deck.is_empty());
     game.sites.get_mut(&MOON).unwrap().relic = true;
     hold(&mut game, 0, Card::ProbeExcavate, "probe-3");
     assert!(legal_with(&game, OrderKind::Excavate, MOON, "probe-3").is_none());
@@ -5024,13 +5032,18 @@ fn the_canonical_rulebook_states_the_same_movement() {
 fn the_canonical_rulebook_states_the_parallel_round() {
     let n = Ruleset::standard().numbers;
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
-    says("Secretly pick Action, Move or End Round &amp; Buy. Reveal together.".into());
+    says("Secretly pick Action, Move or End round &amp; buy. Reveal together.".into());
     says(
         "Action players act together. Movers and buyers each use their own turn-order queue."
             .into(),
     );
-    says("Once you choose End Round &amp; Buy, you leave Operations for that round.".into());
-    says("The host alone can use Undo Turn from the game menu. It returns everyone to just before the secret choices for this set.".into());
+    says("Once you choose End round &amp; buy, you leave Operations for that round.".into());
+    says(
+        "If you choose Action, start playing at once, even while others are still choosing.".into(),
+    );
+    says("No battle starts before the reveal".into());
+    says("If your pick has gone, refill the row to three from the relic deck".into());
+    says("The host alone can use Undo turn from the game menu. It returns everyone to just before the secret choices for this set.".into());
     says(format!(
         "everyone draws {} and the first player moves one seat on.",
         n.hand_size

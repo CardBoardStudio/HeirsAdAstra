@@ -26,6 +26,7 @@ Only the MaxBot profile changes ([MaxBot](../../prototypes/galactic-reach/rulebo
 5. Commission one Settler at a time (`settlers`).
 6. From round 10, or at 65% of the target, gather Destroyers and hunt enemy ones, and value Victory Doctrine (`raids`, `doctrine`).
 7. Keep the whole price of a card with permanent Prestige through builds for up to three rounds, ahead of a relic or ship reserve (`saveRounds`).
+8. Buy a Capacity Module when the next production would waste at least 2 resources even with only 1 of each kept, one unplayed module at a time (`room`).
 
 ## Evidence
 
@@ -78,6 +79,26 @@ Several other ideas from that game were tried with it (rules 43.48, parallel tur
 | The same, and hunt more once it is owned | +0.5 ± 3.5 |
 | The same from round 6 | +2.1 ± 4.0 |
 | Keep Destroyers further from a rival with Victory Doctrine | -0.3 ± 2.0 |
+
+## Storage before waste
+
+Two later parallel-turn reports from the same player were replayed. The first (43.48+dev.2, won 30 to 19 in round 14 against Military Focused, Economy and Expansion) matched exactly; the second (43.48+dev.4, won in round 15 against three MaxBots) matched until one rival move in the last round.
+
+In the second game the human produced 180 resources and lost 10 to limits. The MaxBots produced 290, 199 and 188 and lost 93, 68 and 47. Two of them kept every limit at 4 all game: MaxBot bought modules only toward a card that did not fit. Habit 8 corrects this.
+
+| MaxBot's wins, usual lineup, code of 23 December | Games per version | Without habit 8 | With it | Difference |
+| --- | ---: | ---: | ---: | ---: |
+| Parallel turns, 48 maps used to choose it | 192 | 42.2% | 52.6% | +10.4 ± 8.2 |
+| Parallel turns, 96 new maps | 384 | 46.1% | 52.9% | +6.8 ± 6.2 |
+| Classic turns, 48 of the new maps | 192 | 41.1% | 46.9% | +5.7 ± 9.4 |
+
+No game failed or was left unfinished. Holding two unplayed modules, valuing Cargo Expansion more, buying cards before starter upgrades and a denser draw schedule each did no better than habit 8 alone, so they are left out. The same habit gave Economy +3.1 ± 5.8, Expansion +3.1 ± 5.8 and Military Focused +2.1 ± 5.6 (192 games each), too small to be sure of; those profiles are unchanged.
+
+## Module splits
+
+A later report (44.49+dev.2, exact replay) had three MaxBots with habit 8. The human lost 27 to 30 in round 17. The MaxBots still lost 22% to 33% of their production to limits: up to 35 splits of a Capacity Module tied on score, and the first one listed put all 4 points on Data. One MaxBot had limits of 4, 4, 4 and 16. Ties now go to the split that leaves the largest shortfalls smallest, for every rival.
+
+This corrects a mistake; it is not a measured gain. Over 96 maps in parallel turns (384 games per version), MaxBot won 52.9% before, 52.6% with the fix for MaxBot alone (-0.3 ± 4.6) and 55.5% with it for all four profiles (+2.6 ± 5.1). MaxBot's highest and lowest limits ended 3.1 apart instead of 4.9.
 
 ## Limits
 

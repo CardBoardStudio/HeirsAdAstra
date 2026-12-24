@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach',f),'utf8');
-function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('adapter.js')+read('app.js').replace('      clone, deckContents,','      maxBotLate, maxBotWarehouse, maxBotDrawsDue, maxBotWantsDraw, maxBotOpeningCard, maxBotBankOverflow, aiBuyInvestment, aiImmediateProtection, aiTargetCard, purchaseCost, aiIncome, resourceLimits, runAiOperation, chooseAiBuild, aiCardUtility, clone, deckContents,'),c);const real=c.createGalacticAdapter;c.createGalacticAdapter=p=>{e=p;return real(p);};const a=c.createGalacticReach({headless:true,maxbot:true,random:()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32)});return {c,e,a,s:e.state};}
+function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('adapter.js')+read('app.js').replace('      clone, deckContents,','      maxBotLate, maxBotWarehouse, maxBotDrawsDue, maxBotWantsDraw, maxBotOpeningCard, maxBotBankOverflow, aiBuyInvestment, aiWastedProduction, aiWantsRoom, runAiBuy, aiModuleAllocation, aiImmediateProtection, aiTargetCard, purchaseCost, aiIncome, resourceLimits, runAiOperation, chooseAiBuild, aiCardUtility, clone, deckContents,'),c);const real=c.createGalacticAdapter;c.createGalacticAdapter=p=>{e=p;return real(p);};const a=c.createGalacticReach({headless:true,maxbot:true,random:()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32)});return {c,e,a,s:e.state};}
 {
  const {e,a,s}=game(),p=s.players[2];assert.equal(p.name,'MaxBot');assert.equal(p.strategy,'maxbot');assert.equal(s.players.filter(p=>p.strategy==='maxbot').length,1);
  const restored=game().c.createGalacticReach({headless:true,resume:a.snapshotState()}).snapshotState().state;assert.equal(restored.players[2].name,'MaxBot');assert.equal(restored.players[2].strategy,'maxbot');
@@ -50,4 +50,28 @@ function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('ad
  p.resources.energy=1;const income=e.aiIncome(2).energy;assert(income>0&&(cost.energy-1)/income<=3);
  plan=e.aiBuyInvestment(2);assert.equal(plan.key,'dysonLattice');assert(plan.saving);assert.equal(plan.cost.matter,4);assert.equal(plan.cost.energy,1);
 }
-console.log('MaxBot: optional name/profile, saved identity, late scoring switch, reusable storage valuation/play, scheduled draw cards, overflow exchange, saving for permanent Prestige and per-colony Shipyards passed.');
+{
+ // #maxbot: buy a Capacity Module before production outgrows the limits, one unplayed module at a time.
+ const {e,s}=game(),p=s.players[2];s.activePlayer=2;s.round=8;s.fleets={};s.market=[];for(const tier of Object.keys(s.marketDecks))s.marketDecks[tier]=[];
+ s.players.forEach(p=>{p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});p.resourceLimits={matter:4,energy:4,biomass:4,data:4};p.resources={matter:2,energy:2,biomass:2,data:2};
+ s.clusters[2].coords.forEach((c,i)=>Object.assign(s.planets[c],{owner:2,upgrade:i===1?'starbase':null}));
+ assert.equal(e.aiWastedProduction(2),0);assert(!e.aiWantsRoom(2),'No module while the limits hold production');
+ const matter=Object.values(s.planets).filter(x=>x.type==='matter'&&x.owner!==2).slice(0,3);for(const planet of matter)Object.assign(planet,{owner:2,upgrade:'harvester'});
+ assert(e.aiIncome(2).matter>=6);assert(e.aiWastedProduction(2)>=2);assert(e.aiWantsRoom(2));
+ s.phase='operations';assert.equal(e.aiBuyInvestment(2).key,'capacityModule','Builds leave the module payment');
+ s.phase='buy';const supply=s.capacitySupply;e.runAiBuy();assert.equal(s.capacitySupply,supply-1);assert(p.discard.some(c=>c.key==='capacityModule'));
+ assert(!e.aiWantsRoom(2),'Play the first module before buying another');
+}
+{
+ // #rival-cards: with no target price to reach, every rival splits a Capacity Module toward the largest shortfalls, not all on one resource.
+ const {e,s}=game(),p=s.players[2];s.market=[];s.fleets={};
+ for(const planet of Object.values(s.planets))if(planet.owner===2)planet.owner=null;
+ for(const r of e.RESOURCES)for(const planet of Object.values(s.planets).filter(x=>x.type===r&&x.owner===null).slice(0,2))Object.assign(planet,{owner:2,upgrade:'harvester'});
+ const income=e.aiIncome(2);for(const r of e.RESOURCES)assert.equal(income[r],income.matter);
+ for(const strategy of ['maxbot','economy','expansion','militaryFocused']) {
+  p.strategy=strategy;p.resources={matter:4,energy:4,biomass:4,data:4};p.resourceLimits={matter:4,energy:4,biomass:4,data:4};
+  let a=e.aiModuleAllocation(2);for(const r of e.RESOURCES)assert.equal(a[r],1,`${strategy} splits evenly between equal shortfalls`);
+  p.resourceLimits.data=16;a=e.aiModuleAllocation(2);assert.equal(a.data,0,`${strategy} adds no room where there is plenty`);assert(Math.max(...e.RESOURCES.map(r=>a[r]))<=2);
+ }
+}
+console.log('MaxBot: optional name/profile, saved identity, late scoring switch, reusable storage valuation/play, scheduled draw cards, overflow exchange, saving for permanent Prestige, storage before waste, even module splits and per-colony Shipyards passed.');

@@ -812,7 +812,7 @@ test('Construct III offers a separate draw-only control and keeps its used card 
  state.players[0].deck=[{id:'new-card',key:'signalRelay'}];state.players[0].discard=[];
  state.players[0].resources={matter:0,energy:0,biomass:0,data:0};writeSave(storage,state);
  const game=boot(storage),buttons=game.dom.lastQuery('[data-construct-draw]');assert.equal(buttons.length,1);assert.equal(buttons[0].dataset.constructDraw,'iii');
- assert(game.dom.element('hand-row').innerHTML.includes('Play Construct III to draw one card without building'));
+ assert(game.dom.element('hand-row').innerHTML.includes('Play Construct III to draw one card without constructing'));
  buttons[0].click();game.settle();const after=game.saved();
  assert(after.players[0].inPlay.some(c=>c.id==='iii'));assert(after.players[0].hand.some(c=>c.id==='new-card'));assert.equal(after.pendingConstruct,null);
  assert.deepEqual(after.players[0].resources,state.players[0].resources);
@@ -1066,8 +1066,10 @@ test('Standings table shows public counts and the military deck is a pile of its
   }
   for(const label of ['Settlers','Archaeologists','Destroyers','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
   const sharedRow=shared.split('role="row"').find(part=>part.includes(`<span class="sr-only">${state.players[1].name}</span>`));
-  for(const [label,value] of [['Prestige from Colonies',3],['Prestige from relics',2],['Prestige from battles',2],['Prestige from cards',1]])
+  for(const [label,value] of [['Prestige from Colonies',3],['Prestige from relics',2],['Prestige from battles',2]])
     assert(sharedRow.includes(`: ${value} ${label}"`),`${label} is ${value}`);
+  // Rules #scoring: the points from cards name each card.
+  assert(sharedRow.includes(': 1 Prestige from cards. Earlier card awards (not recorded) 1"')&&sharedRow.includes('class="card-points-box"'),'Prestige from cards is 1, by named card');
   // Max's UI keeps its public counts.
   const game=boot(storage,undefined,undefined,{},{backgroundStars:true});
   const track=game.dom.element('prestige-track').innerHTML;
@@ -1361,7 +1363,7 @@ test('Shared-table discounted builds need only their discounted price', () => {
     const game = boot(createStorage(), 1729, undefined, {network});
     game.dom.lastQuery('[data-order-card]').find(button => button.dataset.orderCard === 'discounted').click();
     game.dom.hex(site).click();
-    const button = game.dom.contextButton('Build Shipyard');
+    const button = game.dom.contextButton('Construct Shipyard');
     assert(button && !button.disabled, `${key} offers the Shipyard`);
     button.click();
     const command = sent.flat().find(action => action.type === 'build');
@@ -1440,14 +1442,13 @@ test('Hand Excavate opens Relics with disabled choices, permits conversions, and
   assert.equal(resumed.saved().actionMode,'excavate');resumed.click('relics-tab');assert(resumed.dom.lastQuery('[data-excavate-relic]').every(b=>!b.disabled));
   const ready=resumed.saved();resumed.click('cancel-excavate');assertTab(resumed,'market');assert.equal(resumed.saved().actionMode,null);assert.deepEqual(resumed.saved().players,ready.players);assert.deepEqual(resumed.saved().fleets,before.fleets);assert.deepEqual(resumed.saved().relicRow,before.relicRow);
 });
-test('A relic takes a double-click: one click, or clicks on two relics, choose nothing',()=>{
+test('A relic takes one click: the only located site is chosen for you, and a second click does nothing',()=>{
   const {storage,coord}=excavationStorage({affordable:true}),game=boot(storage);
   game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='tab-dig').click();
-  game.dom.hex(coord).click();
-  const [first,second]=game.dom.lastQuery('[data-excavate-relic]'),click=(node,detail)=>node.listeners.click.forEach(listener=>listener({detail,preventDefault(){},stopPropagation(){}}));
-  click(first,1);assert(!game.saved().planets[coord].relicClaimed,'one click only reads the card');
-  click(second,1);assert(!game.saved().planets[coord].relicClaimed,'a click on another relic is not a double-click');
-  click(second,2);game.settle();
+  assertTab(game,'relics');assert.equal(game.saved().selected,coord,'the one Archaeologist on a located relic needs no click');
+  const [,second]=game.dom.lastQuery('[data-excavate-relic]'),click=(node,detail)=>node.listeners.click.forEach(listener=>listener({detail,preventDefault(){},stopPropagation(){}}));
+  assert(!game.saved().planets[coord].relicClaimed);
+  click(second,1);game.settle();
   const after=game.saved();assert(after.planets[coord].relicClaimed);
   assert(after.players[0].discard.some(card=>card.id===second.dataset.excavateRelic));
 });
@@ -1469,7 +1470,7 @@ test('Context Excavate and selecting a valid active site open Relics without red
   for(const path of ['context','site']){
     const {storage,coord}=excavationStorage({selected:path==='context',affordable:true}),game=boot(storage);
     if(path==='context'){game.dom.contextButton('Excavate relic · Excavate').click();}
-    else{game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='tab-dig').click();assertTab(game,'market');game.dom.hex(game.saved().clusters[0].center).click();assertTab(game,'market');game.dom.hex(coord).click();}
+    else{game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='tab-dig').click();assertTab(game,'relics');game.click('market-tab');game.dom.hex(game.saved().clusters[0].center).click();assertTab(game,'market');game.dom.hex(coord).click();}
     assertTab(game,'relics');assert(game.dom.lastQuery('[data-excavate-relic]').every(b=>!b.disabled));assert.equal(game.saved().activePlayer,0);assert.equal(game.saved().players[0].hand.length,4);
   }
 });
@@ -1599,8 +1600,8 @@ test('Buildings have no upgrade actions; Shipyard still offers commissions', () 
  const yard=boot(storage);
  yard.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='yard-order').click();
  assert.equal(yard.dom.contextButton('Upgrade Shipyard to II'),undefined);
- assert(yard.dom.contextButton('Commission Destroyer'));
- assert(yard.dom.contextButton('Commission Archaeologist + Probe / Excavate'));
+ assert(yard.dom.contextButton('Construct Destroyer'));
+ assert(yard.dom.contextButton('Construct Archaeologist + Probe / Excavate'));
  assert.equal(yard.dom.contextButton('Choose another order'),undefined);
  assert.equal(yard.dom.element('close-sector-scan').getAttribute('aria-label'),'Cancel order');
  yard.click('close-sector-scan');
@@ -2000,7 +2001,7 @@ test('storage allocation fills limits up to 16 and no further',()=>{
 });
 
 function constructTwoSave(){const storage=createStorage(),state=boot(storage).saved(),coord=state.clusters[0].coords[1];Object.assign(state,{activePlayer:0,phase:'operations',turnStage:'prep',selected:coord});state.players[0].resources={matter:4,energy:4,biomass:3,data:2};state.players[0].hand=[{id:'two-builds',key:'construct',starter:true,upgraded:true},{id:'fund-more',key:'construct'}];writeSave(storage,state);return{storage,coord};}
-function startFirstBuild(game){game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='two-builds').click();const button=game.dom.contextButton('Build Shipyard');assert(button&&!button.disabled);button.click();game.settle();}
+function startFirstBuild(game){game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='two-builds').click();const button=game.dom.contextButton('Construct Shipyard');assert(button&&!button.disabled);button.click();game.settle();}
 test('a rival resumes its optional second build after commissioning into an enemy rival',()=>{
  const storage=createStorage(),c=vm.createContext({});vm.runInContext(adapterSource+source,c);
  let e;const f=c.createGalacticAdapter;c.createGalacticAdapter=x=>(e=x,f(x));
@@ -2019,7 +2020,7 @@ test('a rival resumes its optional second build after commissioning into an enem
 test('Construct II saves its optional second build and commits only once',()=>{
  const {storage,coord}=constructTwoSave(),game=boot(storage);startFirstBuild(game);let state=game.saved();assert(state.pendingConstruct);assert.equal(state.activePlayer,0);assert.equal(state.players[0].resources.matter,2);assert.equal(state.players[0].inPlay.filter(c=>c.id==='two-builds').length,1);assert(!game.dom.element('finish-construct').hidden);assert(game.dom.element('undo-turn-button').disabled);
  game.click('export-game-report');assert(game.downloads.at(-1).save.state.pendingConstruct);assert(game.downloads.at(-1).save.gameHistory.events.some(e=>e.changes.some(c=>c.path.join('.')==='pendingConstruct')));
- const reload=boot(storage);assert.deepEqual(reload.saved().pendingConstruct,state.pendingConstruct);const fleet=reload.dom.contextButton('Commission Destroyer');assert(fleet&&!fleet.disabled);fleet.click();reload.settle();state=reload.saved();assert(!state.pendingConstruct);assert.equal(state.fleets[coord][0].fleet,1);assert.equal(state.players[0].inPlay.filter(c=>c.id==='two-builds').length,1);assert.equal(state.players[0].resources.matter,0);
+ const reload=boot(storage);assert.deepEqual(reload.saved().pendingConstruct,state.pendingConstruct);const fleet=reload.dom.contextButton('Construct Destroyer');assert(fleet&&!fleet.disabled);fleet.click();reload.settle();state=reload.saved();assert(!state.pendingConstruct);assert.equal(state.fleets[coord][0].fleet,1);assert.equal(state.players[0].inPlay.filter(c=>c.id==='two-builds').length,1);assert.equal(state.players[0].resources.matter,0);
  reload.click('undo-turn-button');assert(!reload.saved().pendingConstruct);assert(!reload.saved().planets[coord].upgrade);assert(!reload.saved().fleets[coord]?.[0]);assert.equal(reload.saved().players[0].inPlay.length,0);
 });
 test('Construct II can finish after one build following a reload',()=>{
@@ -2230,6 +2231,29 @@ test('parallel combat report precedes a fresh full turn chooser',()=>{
  game.click('message-continue');
  assert(game.dialog('parallel-turn').open);
  assert(game.dom.element('reopen-turn-choice').hidden);
+});
+
+test('a turn choice closes its menu at once, and reopens it only if the table refuses',()=>{
+ const state=boot(createStorage()).saved();
+ Object.assign(state,{phase:'choose',activePlayer:0,parallelTurns:{serial:1,status:'choose',number:1,choices:{}}});
+ const hints={parallel:['action','move','buy'].map(lane=>({type:'choose_turn',lane}))},sent=[];
+ let busy=false;
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state,hints},busy:()=>busy,
+  act:intents=>{sent.push(intents[0].lane);busy=true;return true;}};
+ const game=boot(createStorage(),1729,undefined,{network}),dialog=game.dialog('parallel-turn');
+ const pick=lane=>game.dom.lastQuery('[data-parallel-choice]')[['action','move','buy'].indexOf(lane)].click();
+ assert(dialog.open);pick('move');
+ assert.deepEqual(sent,['move']);
+ assert(!dialog.open,'closed before the table answers');
+ game.sync({seq:2,state:JSON.parse(JSON.stringify(state)),hints});
+ assert(!dialog.open,'another player choosing meanwhile does not reopen it');
+ busy=false;game.sync({seq:2,state:JSON.parse(JSON.stringify(state)),hints});
+ assert(dialog.open,'a refused choice can be made again');
+ pick('move');busy=false;
+ const chosen=JSON.parse(JSON.stringify(state));Object.assign(chosen.parallelTurns,{status:null,choices:{0:'move'}});
+ game.sync({seq:3,state:chosen,hints:{}});
+ assert(!dialog.open);
+ assert.equal(game.dom.element('turn-instruction').textContent,'Move chosen. Waiting for the others to choose.');
 });
 
 // Rulebook #view-as: a page viewing another person's seat (shared.js &as=<seat>) reports itself

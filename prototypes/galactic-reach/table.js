@@ -1,7 +1,7 @@
 // Private solo tables keep the existing browser rules and guest save intact.
 (() => {
   // Each released or archived rules version and the page that plays it.
-  const VERSIONS={'galactic-reach/4.9':{format:4,path:'/galactic-reach/rules/4.9/'},'galactic-reach/5.10':{format:5,path:'/galactic-reach/rules/5.10/'},'galactic-reach/6.11':{format:6,path:'/galactic-reach/rules/6.11/'},'galactic-reach/7.12':{format:7,path:'/galactic-reach/rules/7.12/'},'galactic-reach/8.13':{format:8,path:'/galactic-reach/rules/8.13/'},'galactic-reach/9.14':{format:9,path:'/galactic-reach/rules/9.14/'},'galactic-reach/10.15':{format:10,path:'/galactic-reach/rules/10.15/'},'galactic-reach/11.16':{format:11,path:'/galactic-reach/rules/11.16/'},'galactic-reach/12.17':{format:12,path:'/galactic-reach/rules/12.17/'},'galactic-reach/13.18':{format:13,path:'/galactic-reach/rules/13.18/'},'galactic-reach/14.19':{format:14,path:'/galactic-reach/rules/14.19/'},'galactic-reach/15.20':{format:15,path:'/galactic-reach/rules/15.20/'},'galactic-reach/16.21':{format:16,path:'/galactic-reach/rules/16.21/'},'galactic-reach/17.22':{format:17,path:'/galactic-reach/rules/17.22/'},'galactic-reach/18.23':{format:18,path:'/galactic-reach/rules/18.23/'},'galactic-reach/19.24':{format:19,path:'/galactic-reach/rules/19.24/'},'galactic-reach/20.25':{format:20,path:'/galactic-reach/rules/20.25/'},'galactic-reach/21.26':{format:21,path:'/galactic-reach/rules/21.26/'},'galactic-reach/22.27':{format:22,path:'/galactic-reach/rules/22.27/'},'galactic-reach/23.28':{format:23,path:'/galactic-reach/rules/23.28/'},'galactic-reach/24.29':{format:24,path:'/galactic-reach/rules/24.29/'},'galactic-reach/25.30':{format:25,path:'/galactic-reach/rules/25.30/'},'galactic-reach/26.31':{format:26,path:'/galactic-reach/rules/26.31/'},'galactic-reach/27.32':{format:27,path:'/galactic-reach/rules/27.32/'},'galactic-reach/28.33':{format:28,path:'/galactic-reach/rules/28.33/'},'galactic-reach/29.34':{format:29,path:'/galactic-reach/rules/29.34/'},'galactic-reach/30.35':{format:30,path:'/galactic-reach/rules/30.35/'},'galactic-reach/31.36':{format:31,path:'/galactic-reach/rules/31.36/'},'galactic-reach/32.37':{format:32,path:'/galactic-reach/rules/32.37/'},'galactic-reach/33.38':{format:33,path:'/galactic-reach/rules/33.38/'},'galactic-reach/34.39':{format:34,path:'/galactic-reach/rules/34.39/'},'galactic-reach/35.40':{format:35,path:'/galactic-reach/rules/35.40/'},'galactic-reach/36.41':{format:36,path:'/galactic-reach/rules/36.41/'},'galactic-reach/37.42':{format:37,path:'/galactic-reach/rules/37.42/'},'galactic-reach/38.43':{format:38,path:'/galactic-reach/rules/38.43/'},'galactic-reach/39.44':{format:39,path:'/galactic-reach/rules/39.44/'},'galactic-reach/40.45':{format:40,path:'/galactic-reach/rules/40.45/'},'galactic-reach/41.46':{format:41,path:'/galactic-reach/rules/41.46/'},'galactic-reach/42.47':{format:42,path:'/galactic-reach/rules/42.47/'},'galactic-reach/43.48':{format:43,path:'/galactic-reach/rules/43.48/'},'galactic-reach/44.49':{format:44,path:'/galactic-reach/'}};
+  const VERSIONS={'galactic-reach/4.9':{format:4,path:'/galactic-reach/rules/4.9/'},'galactic-reach/5.10':{format:5,path:'/galactic-reach/rules/5.10/'},'galactic-reach/6.11':{format:6,path:'/galactic-reach/rules/6.11/'},'galactic-reach/7.12':{format:7,path:'/galactic-reach/rules/7.12/'},'galactic-reach/8.13':{format:8,path:'/galactic-reach/rules/8.13/'},'galactic-reach/9.14':{format:9,path:'/galactic-reach/rules/9.14/'},'galactic-reach/10.15':{format:10,path:'/galactic-reach/rules/10.15/'},'galactic-reach/11.16':{format:11,path:'/galactic-reach/rules/11.16/'},'galactic-reach/12.17':{format:12,path:'/galactic-reach/rules/12.17/'},'galactic-reach/13.18':{format:13,path:'/galactic-reach/rules/13.18/'},'galactic-reach/14.19':{format:14,path:'/galactic-reach/rules/14.19/'},'galactic-reach/15.20':{format:15,path:'/galactic-reach/rules/15.20/'},'galactic-reach/16.21':{format:16,path:'/galactic-reach/rules/16.21/'},'galactic-reach/17.22':{format:17,path:'/galactic-reach/rules/17.22/'},'galactic-reach/18.23':{format:18,path:'/galactic-reach/rules/18.23/'},'galactic-reach/19.24':{format:19,path:'/galactic-reach/rules/19.24/'},'galactic-reach/20.25':{format:20,path:'/galactic-reach/rules/20.25/'},'galactic-reach/21.26':{format:21,path:'/galactic-reach/rules/21.26/'},'galactic-reach/22.27':{format:22,path:'/galactic-reach/rules/22.27/'},'galactic-reach/23.28':{format:23,path:'/galactic-reach/rules/23.28/'},'galactic-reach/24.29':{format:24,path:'/galactic-reach/rules/24.29/'},'galactic-reach/25.30':{format:25,path:'/galactic-reach/rules/25.30/'},'galactic-reach/26.31':{format:26,path:'/galactic-reach/rules/26.31/'},'galactic-reach/27.32':{format:27,path:'/galactic-reach/rules/27.32/'},'galactic-reach/28.33':{format:28,path:'/galactic-reach/rules/28.33/'},'galactic-reach/29.34':{format:29,path:'/galactic-reach/rules/29.34/'},'galactic-reach/30.35':{format:30,path:'/galactic-reach/rules/30.35/'},'galactic-reach/31.36':{format:31,path:'/galactic-reach/rules/31.36/'},'galactic-reach/32.37':{format:32,path:'/galactic-reach/rules/32.37/'},'galactic-reach/33.38':{format:33,path:'/galactic-reach/rules/33.38/'},'galactic-reach/34.39':{format:34,path:'/galactic-reach/rules/34.39/'},'galactic-reach/35.40':{format:35,path:'/galactic-reach/rules/35.40/'},'galactic-reach/36.41':{format:36,path:'/galactic-reach/rules/36.41/'},'galactic-reach/37.42':{format:37,path:'/galactic-reach/rules/37.42/'},'galactic-reach/38.43':{format:38,path:'/galactic-reach/rules/38.43/'},'galactic-reach/39.44':{format:39,path:'/galactic-reach/rules/39.44/'},'galactic-reach/40.45':{format:40,path:'/galactic-reach/rules/40.45/'},'galactic-reach/41.46':{format:41,path:'/galactic-reach/rules/41.46/'},'galactic-reach/42.47':{format:42,path:'/galactic-reach/rules/42.47/'},'galactic-reach/43.48':{format:43,path:'/galactic-reach/rules/43.48/'},'galactic-reach/44.49':{format:44,path:'/galactic-reach/rules/44.49/'},'galactic-reach/45.50':{format:45,path:'/galactic-reach/'}};
   // The keys the page's engine reads its save from. An engine older than
   // createGalacticReach.storageKeys (an archived release, or a dev revision kept from
   // before it) derives them exactly this way: the save format, plus `-<revision>` on a
@@ -108,7 +108,25 @@
       ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])) : value;
     return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
   }
-  globalThis.galacticReachTable = {engineKeys,seededStorage,tablePage,accountSaves,sameSave};
+  // Where a table's own controls sit (rules #game-windows): inside the game menu, and only while
+  // something needs you (a save that failed, a lost connection, a refused choice) as a notice over
+  // the map, outside the page part a stopped table turns off. Max's UI keeps the bar above the
+  // table, and so does a kept page whose menu cannot hold it. `banner` is always in view.
+  function tableBar(bar, shell, {menu = document.querySelector('#table-menu[data-holds-table-bar]'), banner = () => null} = {}) {
+    let trouble = false;
+    function place() {
+      const inMenu = !!menu && !document.body.classList.contains('background-stars'), flag = banner();
+      document.body.classList.toggle('table-bar-in-menu', inMenu);
+      if (inMenu && !trouble) { if (bar.parentElement !== menu) menu.querySelector('.header-actions').after(bar); }
+      else if (bar.nextElementSibling !== shell) shell.before(bar);
+      if (flag && inMenu && flag.parentElement !== document.body) document.body.append(flag);
+      else if (flag && !inMenu && flag.parentElement !== bar) bar.append(flag);
+    }
+    window.addEventListener('galactic-reach-themechange', place);
+    place();
+    return {place, trouble(on) { if (trouble !== on) { trouble = on; place(); } }};
+  }
+  globalThis.galacticReachTable = {engineKeys,seededStorage,tablePage,accountSaves,sameSave,tableBar};
   // Play alone without an account (home page, ?new=1): once the game in this browser
   // has loaded, offer the engine's own New game choices (Prestige target, rivals).
   const query = new URLSearchParams(location.search);
@@ -124,7 +142,7 @@
     const bar = document.createElement('section');
     bar.className = 'table-save-bar';
     bar.innerHTML = '<a class="button button-ghost" href="/?game=galactic-reach#tables">← Your tables</a><strong id="saved-table-name">Opening table…</strong><span id="table-rules" class="rules-badge"></span><span id="table-sync" role="status">Connecting…</span><button class="button button-ghost" id="table-retry" hidden>Retry save</button><button class="button button-ghost" id="table-reload" hidden>Load latest saved table</button><button class="button button-ghost" id="table-download" hidden>Download local copy</button>';
-    shell.before(bar);
+    const home = tableBar(bar, shell);
     const status = bar.querySelector('#table-sync');
     const retry = bar.querySelector('#table-retry');
     const reload = bar.querySelector('#table-reload');
@@ -136,7 +154,7 @@
     const saves = accountSaves({
       send: text => { say('Saving to your account…'); return api(`/api/tables/${id}/save`,`{"revision":${revision},"save":${text}}`).then(result => { revision = result.revision; }); },
       keep: () => { backup(); if (saves.pending) say('Saving to your account…'); },
-      saved: () => { say(saves.pending ? 'Saving to your account…' : 'Saved to your account'); retry.hidden = true; download.hidden = true; },
+      saved: () => { home.trouble(false); say(saves.pending ? 'Saving to your account…' : 'Saved to your account'); retry.hidden = true; download.hidden = true; },
       failed,
       blocked: () => conflict
     });
@@ -155,6 +173,7 @@
       return data;
     }
     function failed(error) {
+      home.trouble(true);
       status.textContent = error.message || 'Connection lost. Your changes are backed up in this browser.';
       conflict = [401,403,404,409].includes(error.status);
       if (conflict) { shell.inert = true; document.querySelectorAll('dialog[open]').forEach(d=>d.close()); }

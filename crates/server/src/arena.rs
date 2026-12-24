@@ -20,7 +20,7 @@ impl GameKind {
     fn pool(self) -> &'static str {
         match self {
             Self::Voidwright => "voidwright/2:duel:20-rounds:policies-v1",
-            Self::GalacticReach => "galactic-reach/44.49:four-player:placement:browser-v1",
+            Self::GalacticReach => "galactic-reach/45.50:four-player:placement:browser-v1",
         }
     }
     fn seats(self) -> usize {

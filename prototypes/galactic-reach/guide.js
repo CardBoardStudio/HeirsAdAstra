@@ -98,7 +98,7 @@
   const anyHand = c => c.player.hand.find(card => port.cards[card.key].order === 'colonize');
   const EXPLAINERS = [
     { id: 'welcome', when: c => c.ops && c.state.round === 1 && c.state.turnStage === 'prep', title: 'Welcome, commander', rule: 'start',
-      text: c => `Race to ${port.victoryTarget()}★. ${c.state.parallelTurns?'Choose Action, Move, or End Round & Buy before each set of turns.':"Each turn, play one card’s order or pass."}`,
+      text: c => `Race to ${port.victoryTarget()}★. ${c.state.parallelTurns?'Choose Action, Move, or End round & buy before each set of turns.':"Each turn, play one card’s order or pass."}`,
       anchor: () => firstShown('[data-score-player="0"]'), show: () => ({ callouts: [{ el: firstShown('[data-score-player="0"]'), label: 'You: 3★ from your Colony', side: 'right' }] }),
       buttons: [{ action: 'learn', label: walkthroughInProgress() ? "Resume Max's tutorial" : "Max's tutorial", primary: true }] },
     { id: 'hand-lifetime', when: c => c.ops && prefs.seen.welcome, title: 'This round’s hand', rule: 'cleanup-draw',
@@ -126,7 +126,7 @@
       text: () => 'A Capacity Module card raises your resource limits once you play it.',
       anchor: () => firstShown('[data-capacity-offer]:not([disabled])'), show: () => ({ callouts: [{ el: firstShown('#resource-grid .mat-pips.now i.cap, #resource-grid [data-dial~="limit"]'), label: 'Your limit', side: 'left' }] }) },
     { id: 'shipyard', when: c => c.ops && c.shipyards.length > 0, title: 'Your Shipyard', rule: 'building',
-      text: () => 'Use a Construct card’s order here to commission ships.',
+      text: () => 'Use a Construct card’s order here to construct ships.',
       anchor: c => hex(c.shipyards[0]), show: c => ({ callouts: [{ el: hex(c.shipyards[0]), label: 'Your Shipyard' }] }) },
     { id: 'settler', when: c => c.ops && c.myUnits.settler.length > 0, title: 'Your Settler', rule: 'orders',
       text: c => { const g = nearestFreeWorld(c, c.myUnits.settler); return g ? `It founds a Colony on a world’s center: ${g.name} is nearest, ${g.distance} hexes away.` : 'It founds a Colony on the center hex of a world nobody holds.'; },
@@ -167,7 +167,7 @@
     if (s.winner !== null || port.overflow() >= 0) return null;
     if (s.pendingCombat) return null;
     if (c.ops) {
-      if (s.pendingConstruct) return { title: 'Build again?', text: 'You may pay for a second build now: choose a lit hex. Or choose Finish to end your turn.', anchor: firstShown('#finish-construct') };
+      if (s.pendingConstruct) return { title: 'Construct again?', text: 'You may pay for a second Construct now: choose a lit hex. Or choose Finish to end your turn.', anchor: firstShown('#finish-construct') };
       if (s.actionMode && ['move', 'construct', 'colonize'].includes(s.actionMode)) {
         const target = firstShown('.hex.cf-drop-target', '.hex.target');
         return { title: 'Choose a lit hex', text: !target ? 'No hex can take this order now: choose Cancel order on the card.' : s.moveSource ? 'Choose a lit hex to move there (your own hex just stays put).' : 'Choose a lit hex for this order.', anchor: target };
@@ -179,8 +179,8 @@
       const goals = [];
       const dataHex = c.colonies.flatMap(col => Object.keys(s.planets).filter(k => s.planets[k].cluster === s.planets[col].cluster && hexDistance(k, col) === 1 && s.planets[k].type === 'data' && !s.planets[k].upgrade))[0];
       const yardSite = c.colonies.flatMap(col => Object.keys(s.planets).filter(k => s.planets[k].cluster === s.planets[col].cluster && hexDistance(k, col) === 1 && !s.planets[k].upgrade && s.planets[k].type !== 'data'))[0] || null;
-      if (!c.harvesters.length && dataHex) goals.push({ kind: 'harvester', name: 'Data Harvester', button: 'Build Harvester', cost: port.structures.harvester.cost, site: dataHex, why: '+2 Data every round' });
-      if (!c.shipyards.length) goals.push({ kind: 'starbase', name: 'Shipyard', button: 'Build Shipyard', cost: port.structures.starbase.cost, site: yardSite, why: 'Shipyard: builds ships' });
+      if (!c.harvesters.length && dataHex) goals.push({ kind: 'harvester', name: 'Data Harvester', button: 'Construct Harvester', cost: port.structures.harvester.cost, site: dataHex, why: '+2 Data every round' });
+      if (!c.shipyards.length) goals.push({ kind: 'starbase', name: 'Shipyard', button: 'Construct Shipyard', cost: port.structures.starbase.cost, site: yardSite, why: 'Shipyard: constructs ships' });
       const goal = goals[0];
       const matRow = r => firstShown(`#resource-grid .resource-box[data-resource="${r}"]`);
       if (goal) {
@@ -188,7 +188,7 @@
         const siteHex = goal.site ? hex(goal.site) : null;
         const show = target => ({ ghost: target, callouts: siteHex ? [{ el: siteHex, label: goal.why }] : [] });
         if (construct && port.canAfford(goal.cost))
-          return { title: `Build a ${goal.name}`, text: `Drag this Construct card onto the ringed hex, then choose ${goal.button}.`,
+          return { title: `Construct a ${goal.name}`, text: `Drag this Construct card onto the ringed hex, then choose ${goal.button}.`,
             anchor: handCard(construct.card.id), marks: siteHex ? [siteHex] : [], avoid: siteHex ? [siteHex] : [], show: show(siteHex ? { from: handCard(construct.card.id), to: siteHex } : null) };
         const short = Object.entries(goal.cost).filter(([r, n]) => c.player.resources[r] < n).map(([r]) => r);
         // Only suggest converting when it really pays for the build this turn (keeping a Construct card to build with).
@@ -222,7 +222,7 @@
       const yardHex = c.shipyards[0] && hex(c.shipyards[0]);
       if (construct && c.shipyards.length && !c.myUnits.settler.length) {
         const settler = port.canAfford(port.ships.settler.cost), explorer = !c.myUnits.explorer.length && port.canAfford(port.ships.explorer.cost);
-        if (settler || explorer) return { title: settler ? 'Commission a Settler' : 'Commission an Archaeologist', text: `Drag this Construct card onto your Shipyard and choose ${settler ? 'Settler: it founds Colonies (3★ each)' : 'Archaeologist: it finds relics (2★ each)'}.`,
+        if (settler || explorer) return { title: settler ? 'Construct a Settler' : 'Construct an Archaeologist', text: `Drag this Construct card onto your Shipyard and choose ${settler ? 'Settler: it founds Colonies (3★ each)' : 'Archaeologist: it finds relics (2★ each)'}.`,
           anchor: handCard(construct.card.id), show: { ghost: { from: handCard(construct.card.id), to: yardHex }, callouts: [{ el: yardHex, label: 'Your Shipyard' }] } };
         const short = Object.entries(port.ships.settler.cost).filter(([r, n]) => c.player.resources[r] < n).map(([r]) => r);
         const conv = c.canConvert ? c.convertible.find(card => short.some(r => (port.cards[card.key].resource || {})[r])) : null;

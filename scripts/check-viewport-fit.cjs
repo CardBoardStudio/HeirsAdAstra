@@ -447,6 +447,12 @@ function serve(request, response) {
 async function launch(chrome) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-fit-'));
   const proc = spawn(chrome, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  // A run that is stopped early must not leave its browser drawing in the background.
+  const stop = () => { proc.kill(); };
+  const interrupted = () => process.exit(1);
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  process.on('exit', stop); signals.forEach(name => process.on(name, interrupted));
+  proc.on('exit', () => { process.off('exit', stop); signals.forEach(name => process.off(name, interrupted)); });
   // A CI runner's first Chrome start reads the browser from a cold disk and can take well over
   // 15 s (later starts take 0.2 s), so wait while Chrome is starting rather than for a fixed
   // guess; stop as soon as it exits, or after a minute, and say what it printed.
@@ -1620,10 +1626,16 @@ async function runCase(browser, origin, testCase, viewport) {
     if (s.left < h.right - 2 && s.right > h.left + 2 && s.top < h.bottom - 2 && s.bottom > h.top + 2) problems.push('the Sector Scan covers the hex it describes');
     const raisedCard = document.querySelector('#hand-row [data-card-id="' + card + '"]').getBoundingClientRect();
     if (s.left < raisedCard.right && s.right > raisedCard.left && s.top < raisedCard.bottom && s.bottom > raisedCard.top) problems.push('the Sector Scan covers the raised card');
-    const order = scan.querySelector('.scan-order[data-scan-order-card="' + card + '"]');
-    if (!order || !order.querySelector('.scan-order-art .card-art')) return [...problems, 'the Sector Scan does not list the card with its picture'];
     const arrow = scan.querySelector('.gr-coach-arrow');
     if (innerWidth >= 600 && innerHeight >= 500 && (!['top', 'bottom', 'left', 'right'].includes(scan.dataset.side) || getComputedStyle(arrow).display === 'none')) problems.push('the Sector Scan has no arrow at its hex');
+    // Where Construct is all you could do, the scan opens straight to its buttons (rules #reading-the-map).
+    const constructs = [...scan.querySelectorAll('button:not([disabled])')].filter(button => button.checkVisibility() && /^Construct (Harvester|Shipyard)/.test(button.textContent.trim()));
+    if (constructs.length) {
+      if (document.querySelector('#hand-row .order-selected')) problems.push('opening the hex started the order before anything was constructed');
+      return problems;
+    }
+    const order = scan.querySelector('.scan-order[data-scan-order-card="' + card + '"]');
+    if (!order || !order.querySelector('.scan-order-art .card-art')) return [...problems, 'the Sector Scan does not list the card with its picture'];
     order.click();
     if (!document.querySelector('#hand-row [data-card-id="' + card + '"].order-selected')) problems.push('choosing the order in the Sector Scan did not start it');
     return problems;
