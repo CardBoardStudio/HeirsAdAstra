@@ -276,7 +276,9 @@
         <p>Resolve each successful excavation and tentatively pick a reward. Keep the face-up row unchanged while Action players finish. Settle reward picks in normal turn order. If your pick has gone, refill the row to three from the relic deck, then choose again. For example, if a rival earlier in turn order takes the relic you picked, a new one joins the two that are left and you choose from all three. The window names the relic you lost: “Omniscient Chorus was claimed first, choose another:”. Until rewards settle, a relic you have paid for stays in the row. On your own screen, Willem’s interface grays it slightly and marks it <strong>Selected</strong>. The row and deck must have enough cards left to cover each pending excavation. An unsuccessful attempt spends nothing.</p>
         <h3 id="parallel-close">Finishing or undoing a set</h3>
         <p>All participating clocks run at the same time, including while players choose or wait in a queue. Your clock stops when you finish your part of the set. The prestige tracker shows your own turn type once you choose it, and each other player’s after the choices are revealed. In Willem’s interface, <strong>ACT</strong>, <strong>MOVE</strong> or <strong>BUY</strong> has a place of its own beside each name and stays there, dimmed, after the set ends, until that player chooses the next turn. When a player finishes, Willem’s interface dims their name, turn type, and clock together. Max’s interface dims their name.</p>
-        <p>A trade goes to the first valid confirmed acceptance. Both players must still have the offered resources and room for what they receive. The host alone can use Undo turn from the game menu. It returns everyone to just before the secret choices for this set. When all players have finished Buy and any battles and relic choices have resolved, run Cleanup, check victory and draw as usual.</p>
+        <p>A trade goes to the first valid confirmed acceptance. Both players must still have the offered resources and room for what they receive. When all players have finished Buy and any battles and relic choices have resolved, run Cleanup, check victory and draw as usual.</p>
+        <p>In a solo game, or as the host of a shared table, choose <strong>Undo turn</strong> in the game menu to return everyone to the start of the set, before the secret choices. If the next set has just opened, you can still undo the set you finished. In Willem’s interface, you can also choose <strong>Undo last set</strong> right on the turn chooser.</p>
+        <p>As soon as any human chooses again, Undo applies to the new set. Bot choices alone don’t close your chance to go back. You can undo only one set at a time and can’t keep stepping back through earlier sets. Undo never crosses into a previous round or rewinds the clocks.</p>
       </section>
 
       <section id="orders">
@@ -942,7 +944,7 @@
           <tbody>
             <tr><th scope="row">Hidden cards</th><td>Your browser receives only what your faction may see: your hand (and the next one, at cleanup), your deck’s contents but not their order, and public information. Other hands, every deck order, unlocated relics and an opponent’s committed tactic stay with the table service. In this playtest, <a href="#view-as">viewing another player’s screen</a> shows what their faction may see, their hand included.</td></tr>
             <tr><th scope="row">Waiting</th><td>The header shows your turn or which group you are waiting for. The table updates as players act. Reloading returns you to the current position.</td></tr>
-            <tr><th scope="row">Undo</th><td>Only the host can use <strong>Undo turn</strong>. It restores the start of the set for every faction, before the secret choices. Everyone chooses again. Production and earlier sets stay in place.</td></tr>
+            <tr><th scope="row">Undo</th><td>Only the host can use <strong>Undo turn</strong>. Everyone chooses again from the <a href="#parallel-close">start of the set</a>. The last completed set is still available until a human chooses in the next set of the same round. Production and earlier sets stay in place.</td></tr>
             <tr><th scope="row">Automatic turns</th><td>As in a solo game (<a href="#automatic-turns">automatic turns</a>).</td></tr>
             <tr><th scope="row">Computer rivals</th><td>Played by the table service with the same decisions as solo play (<a href="#computer-rivals">computer rivals</a>), at a pace you can follow.</td></tr>
             <tr><th scope="row">Game report</th><td>Every seat may export it once the game ends (<a href="#game-report">game reports</a>).</td></tr>
@@ -951,7 +953,7 @@
           </tbody>
         </table>
         </div>
-        <p class="rb-eg">Ada chose Action and Bo chose Move. If the host chooses <strong>Undo turn</strong> while that set is underway, both players return to the secret choice with their cards and resources restored.</p>
+        <p class="rb-eg">Ada chose Action and Bo chose Move. Bo moved one of two Archaeologists and the turn chooser reopened. Before either player chooses again, the host can undo that set. Both Archaeologists return to their starting hex. Ada’s action is undone too, and both players get their cards and resources back.</p>
       </section>
 
       <section id="clarifications" class="rb-appendix">

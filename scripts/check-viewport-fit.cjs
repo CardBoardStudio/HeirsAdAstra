@@ -200,10 +200,14 @@ function relicPurchaseState(kind) {
 function splitMoveState() {
   const { adapter, state } = freshEngine(1729, { parallelTurns: true, controllers: ['human', 'human', 'human', 'human'] });
   state.fleets['0,0'] = { 0: { settler: 0, explorer: 2, fleet: 0 } };
+  // Everyone else has finished Buy, so this Move immediately opens the next set.
+  for (const player of state.players.slice(1)) player.passed = true;
   const checkpoint = clone(adapter.snapshotState());
-  for (let seat = 0; seat < 4; seat++) adapter.applyAction(seat, { type: 'choose_turn', lane: 'move' });
+  const action = { type: 'choose_turn', lane: 'move' };
+  adapter.applyAction(0, action);
   const { turnSerial, cardSerial } = adapter.snapshotState();
-  return { ...state, parallelLocal: { turnSerial, cardSerial, seed: 1729, checkpoint, checkpointSeed: 1729, events: [] } };
+  const events = [{ serial: turnSerial, seat: 0, action }];
+  return { ...state, parallelLocal: { turnSerial, cardSerial, seed: 1729, checkpoint, checkpointSeed: 1729, events } };
 }
 function parallelBuyState(empty = false) {
   const {adapter,engine,state}=freshEngine(1729,{parallelTurns:true,controllers:['human','human','human','human']});
@@ -1852,6 +1856,17 @@ async function runCase(browser, origin, testCase, viewport) {
       const fleets = await browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).fleets`);
       if (fleets['0,0']?.[0]?.explorer !== 1 || fleets['2,0']?.[0]?.explorer !== 1)
         problems.push('one Archaeologist should arrive and one should remain at the source');
+      if (!await browser.evaluate(`(() => {
+        const dialog = document.querySelector('#parallel-turn-dialog'), undo = document.querySelector('#undo-last-set');
+        return dialog.open && dialog.scrollHeight <= dialog.clientHeight + 1 &&
+          undo.checkVisibility() && !undo.disabled && undo.getBoundingClientRect().bottom <= innerHeight;
+      })()`)) problems.push('Undo last set is not accessible on the next turn chooser without scrolling');
+      else {
+        await tap('#undo-last-set');
+        const restored = await browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).fleets`);
+        if (restored['0,0']?.[0]?.explorer !== 2 || restored['2,0']?.[0]?.explorer)
+          problems.push('Undo last set did not bring the Archaeologist back');
+      }
     }
   }
   lastSlack = slack;

@@ -85,6 +85,12 @@
       game?.sync(view);
       controls?.update(view);
     }
+    function completeCommand(view) {
+      busy = false;
+      // A live update can overtake the reply. Refresh Undo and the chooser
+      // with the latest position now that the command is no longer pending.
+      adopt(view.seq < current.seq ? current : view);
+    }
     async function refresh() { adopt(await api(viewing(''))); }
     function readOnly() { warn(`Viewing as ${current?.watching?.name || 'another player'}: read only. Choose Back to your seat to play.`); return false; }
     function pendingVolley(view) {
@@ -130,8 +136,7 @@
       });
       attempt(seq, 4)
         .then(result => {
-          busy = false;
-          adopt(result.view);
+          completeCommand(result.view);
           if (result.stopped) warn(`${result.applied} of ${intents.length} applied. ${result.stopped}`);
         })
         .catch(async error => {
@@ -148,7 +153,7 @@
       busy = true;
       say('Undoing…');
       api(endpoint('undo'), {seq: current.seq})
-        .then(result => { busy = false; adopt(result.view); say(`Took back ${result.undone} choice${result.undone === 1 ? '' : 's'}.`); })
+        .then(result => { completeCommand(result.view); say(`Took back ${result.undone} choice${result.undone === 1 ? '' : 's'}.`); })
         .catch(async error => { busy = false; warn(error.message); try { await refresh(); warn(error.message); } catch { /* The live stream resyncs on reconnect. */ } });
       return true;
     }

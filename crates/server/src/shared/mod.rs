@@ -132,9 +132,11 @@ impl Played {
 
 /// What Undo would take back for a seat right now.
 struct UndoWindow {
-    /// Undo cancels this seat's actions after this sequence number.
+    /// Undo cancels all actions after this sequence number.
     to: u64,
     actions: usize,
+    /// The target is the last completed set, before the next human choice.
+    previous: bool,
     /// Why Undo cannot reach the start of the turn, when a reveal stops it.
     stop: Option<String>,
 }
@@ -170,6 +172,7 @@ struct Live {
     head: u64,
     agents: HashMap<usize, Box<dyn PlayerAgent<GalacticReach>>>,
     played: Vec<Played>,
+    last_undo: u64,
     turn_clock: TurnClock,
 }
 impl Live {
@@ -198,17 +201,36 @@ impl Live {
                 return Err("Only the host can undo a set of turns.".into());
             }
             let turn = mark["turn"].as_u64();
-            let played: Vec<_> = self
+            let mut target = turn;
+            // #parallel-close: the next set's bot choices roll back with the
+            // last human's set. Stop at production and at any prior Undo.
+            // Archived adapters omit parallelSet and rewind only the open set.
+            if let (Some(set), Some(serial)) = (mark["parallelSet"].as_u64(), turn) {
+                let earliest = if set > 1 {
+                    serial.saturating_sub(1)
+                } else {
+                    serial
+                };
+                target = self
+                    .played
+                    .iter()
+                    .rev()
+                    .take_while(|p| p.seq > self.last_undo && p.turn.is_some_and(|t| t >= earliest))
+                    .find(|p| self.table.seats[p.seat].human())
+                    .ok_or("There are no human choices to undo yet.")?
+                    .turn;
+            }
+            return self
                 .played
                 .iter()
                 .rev()
-                .take_while(|p| p.turn == turn)
-                .collect();
-            return played
+                .take_while(|p| p.turn == turn || p.turn == target)
+                .enumerate()
                 .last()
-                .map(|first| UndoWindow {
+                .map(|(index, first)| UndoWindow {
                     to: first.seq - 1,
-                    actions: played.len(),
+                    actions: index + 1,
+                    previous: target != turn,
                     stop: None,
                 })
                 .ok_or_else(|| "There are no choices to undo in this set yet.".into());
@@ -252,6 +274,7 @@ impl Live {
                 .map(|seq| UndoWindow {
                     to: seq - 1,
                     actions: self.played.iter().filter(|p| p.seq >= seq).count(),
+                    previous: false,
                     stop: None,
                 })
                 .ok_or_else(|| "Nothing to undo before another human acted.".into());
@@ -276,6 +299,7 @@ impl Live {
             (Some(seq), stop) => Ok(UndoWindow {
                 to: seq - 1,
                 actions: self.played.iter().filter(|p| p.seq >= seq).count(),
+                previous: false,
                 stop,
             }),
             (None, Some(r)) => Err(format!(
@@ -319,7 +343,7 @@ fn build(
     if table.authority != authority.name() {
         return Err(format!("This table was dealt by {}.", table.authority));
     }
-    // An `undo` event cancels its seat's actions after `to`.
+    // An `undo` event cancels the actions and shuffles between `to` and itself.
     let undone: Vec<(u64, u64)> = events
         .iter()
         .filter(|e| e.kind == "undo")
@@ -346,9 +370,8 @@ fn build(
     fold(&table, &events, None, &undone, authority, engine)
 }
 
-/// Replays `events` after `from` (a snapshot and the event it was taken after),
-/// or from a fresh deal. Undo never reaches a shuffle, so every logged
-/// permutation after the starting point is still consumed in order.
+/// Replays from a snapshot or a fresh deal. Skip canceled actions and
+/// shuffles, keeping the latter available if players repeat the same draws.
 fn fold(
     table: &Table,
     events: &[Event],
@@ -446,6 +469,7 @@ fn fold(
         head,
         agents: HashMap::new(),
         played: vec![],
+        last_undo: undone.last().map_or(0, |&(_, seq)| seq),
         turn_clock,
     };
     for event in events
@@ -697,7 +721,7 @@ impl Tables {
         let undo = match live.undo_window(seat, is_host) {
             _ if watching.is_some() => json!({"available": false, "reason": "Read only."}),
             Ok(w) => {
-                json!({"available": true, "actions": w.actions, "stop": w.stop, "host": is_host})
+                json!({"available": true, "actions": w.actions, "stop": w.stop, "host": is_host, "previous": w.previous})
             }
             Err(reason) => json!({"available": false, "reason": reason, "host": is_host}),
         };
@@ -802,8 +826,8 @@ impl Tables {
         let head = self.commit(id, events)?;
         Ok(json!({"seq": head, "applied": applied, "stopped": stopped}))
     }
-    /// Takes back the seat's choices this turn, as far as the last reveal. The
-    /// undo is itself appended; the next fold skips the actions it cancels.
+    /// Append an Undo boundary under the table's pinned rules. The next fold
+    /// skips the actions it cancels.
     fn undo(&mut self, id: &str, account: &str, seq: u64) -> Result<Value, Refusal> {
         let is_host = self.log.host(id).map_err(broken)?.as_deref() == Some(account);
         let live = self.live(id)?;
@@ -1455,7 +1479,7 @@ pub async fn act(
 pub struct Undo {
     seq: u64,
 }
-/// Undo the signed-in seat's choices this turn, back to its last reveal.
+/// Request Undo as the signed-in player. Only the host may rewind a parallel set.
 pub async fn undo(
     State(app): State<App>,
     headers: HeaderMap,

@@ -107,6 +107,7 @@ function createDom(timers) {
     querySelector(selector) { return (this.childQueries ||= new Map()).get(selector) || (this.childQueries.set(selector,new FakeElement()),this.childQueries.get(selector)); }
     querySelectorAll() { return []; }
     appendChild(child) { return child; }
+    append(...children) { children.forEach(child => this.appendChild(child)); }
     insertAdjacentHTML(_, html) { this.innerHTML += html; }
     setAttribute(key,value) { (this.attributes ||= {})[key]=String(value); }
     getAttribute(key) { return this.attributes?.[key] ?? null; }
@@ -2210,6 +2211,25 @@ test('returning to the same shared table updates the clock without rebuilding th
  game.sync(changed);
  assert(rebuilds>0,'a changed position still renders even with the same sequence');
 });
+test('shared Undo is enabled when the Move reply catches up with the live turn chooser',()=>{
+ const state=boot(createStorage()).saved();
+ Object.assign(state,{phase:'choose',activePlayer:null,parallelTurns:{serial:2,status:'choose',number:2}});
+ const hints={parallel:['action','move','buy'].map(lane=>({type:'choose_turn',lane}))};
+ const view=()=>({seq:5,state:JSON.parse(JSON.stringify(state)),hints,undo:{host:true,available:true,previous:true}});
+ const desktop={innerWidth:1280,innerHeight:720,addEventListener(){},matchMedia:query=>({matches:query==='(min-width: 600px) and (min-height: 600px)'})};
+ let busy=true;
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:view(),busy:()=>busy};
+ const game=boot(createStorage(),1729,undefined,{network},{window:desktop});
+ const menu=game.dom.element('undo-turn-button'),chooser=game.dom.element('undo-last-set');
+ assert(menu.disabled&&chooser.disabled);
+ busy=false;
+ game.sync(view());
+ assert(!menu.disabled&&!chooser.disabled&&!chooser.hidden);
+ game.sync({...view(),seq:6,undo:{host:false,available:false}});
+ assert(chooser.hidden);
+ game.click('close-turn-choice').click('table-menu-button');
+ assert(menu.hidden);
+});
 test('parallel combat report precedes a fresh full turn chooser',()=>{
  const state=boot(createStorage()).saved();
  Object.assign(state,{phase:'choose',activePlayer:null,parallelTurns:{serial:1,status:'choose',number:1}});
@@ -2340,6 +2360,81 @@ test('Parallel solo choices stay private and host Undo restores the set across r
  assert.equal(after.round,before.round);
  assert.deepEqual(after.players[0].resources,before.players[0].resources);
  assert.equal(after.parallelTurns.choices[0],undefined);
+});
+
+// #parallel-close: a Move can finish its set before the player gets another chance to open
+// the game menu. Let the real rivals choose again before reloading at the next chooser.
+function soloAfterMove() {
+ const storage=createStorage();
+ let now=1000;
+ const load=()=>boot(storage,1729,undefined,{parallelTurns:true,storage,clockNow:()=>now});
+ const before=load().saved();
+ for(const position of [before,before.parallelLocal.checkpoint.state,before.parallelLocal.initial.snapshot.state])
+   position.fleets['0,0']={0:{settler:0,explorer:1,fleet:0}};
+ writeSave(storage,before);
+ const game=load();
+ game.dom.lastQuery('[data-parallel-choice]')[1].click();
+ game.settle();
+ now+=4500;
+ game.dom.hex('0,0').click();
+ game.dom.hex('1,0').click();
+ game.settle();
+ const moved=game.saved();
+ assert.equal(moved.fleets['1,0'][0].explorer,1);
+ assert.equal(moved.players[0].inPlay[0].key,'move');
+ assert.equal(moved.parallelTurns.number,before.parallelTurns.number+1);
+ assert.equal(moved.parallelTurns.choices[0],undefined);
+ assert(Object.keys(moved.parallelTurns.choices).length>0,'rivals have already chosen again');
+ return {before,moved,load};
+}
+
+for(const button of ['undo-last-set','undo-turn-button']) {
+ test(`Solo ${button} restores a completed Move after rival choices and a reload`,()=>{
+   const {before,moved,load}=soloAfterMove();
+   const game=load();
+   assert(game.dialog('parallel-turn').open);
+   if(button==='undo-turn-button')game.click('close-turn-choice').click('table-menu-button');
+   assert(!game.dom.element(button).hidden && !game.dom.element(button).disabled);
+   game.click(button);
+   const restored=game.saved();
+   assert(game.dialog('parallel-turn').open);
+   assert.equal(restored.parallelTurns.serial,before.parallelTurns.serial);
+   assert.equal(restored.parallelTurns.choices[0],undefined);
+   assert.deepEqual(restored.fleets,before.fleets);
+   assert.deepEqual(restored.players,before.players,'the Move card and every faction’s resources return');
+   assert.equal(restored.turnClock.elapsedMs[0],4500);
+   assert.deepEqual(restored.turnClock.elapsedMs,moved.turnClock.elapsedMs);
+   assert.deepEqual(restored.parallelLocal.events,before.parallelLocal.events,'the undone move is absent from replay');
+ });
+}
+
+test('A new solo choice moves Undo to the new set and prevents stepping back twice',()=>{
+ const {moved,load}=soloAfterMove();
+ const game=load();
+ game.dom.lastQuery('[data-parallel-choice]')[0].click();
+ game.settle();
+ assert.equal(game.saved().parallelTurns.choices[0],'action');
+ game.click('table-menu-button').click('undo-turn-button');
+ const restored=load();
+ assert.equal(restored.saved().parallelTurns.serial,moved.parallelTurns.serial);
+ assert.equal(restored.saved().parallelTurns.choices[0],undefined);
+ assert.deepEqual(restored.saved().fleets,moved.fleets);
+ assert.deepEqual(restored.saved().players[0].hand,moved.players[0].hand);
+ assert(restored.dom.element('undo-last-set').hidden);
+ restored.click('close-turn-choice').click('table-menu-button');
+ assert(restored.dom.element('undo-turn-button').disabled,'bot choices cannot reopen the earlier Move');
+});
+
+test('Solo Undo stops at production even after rivals choose in the new round',()=>{
+ const {moved,load}=soloAfterMove();
+ const game=load();
+ game.dom.lastQuery('[data-parallel-choice]')[2].click();
+ game.settle().click('finish-buy-button');
+ assert.equal(game.saved().round,moved.round+1);
+ assert(game.dialog('parallel-turn').open);
+ assert(game.dom.element('undo-last-set').hidden);
+ game.click('close-turn-choice').click('table-menu-button');
+ assert(game.dom.element('undo-turn-button').disabled);
 });
 
 for (const { name, body } of tests) {

@@ -7788,9 +7788,15 @@ function createGalacticReach(options = {}) {
       undoButton.hidden=!!state.parallelTurns&&(!serverUndo.host||$('#table-menu-button').getAttribute('aria-expanded')!=='true');
       if(state.parallelTurns)undoButton.textContent='Undo turn';
       undoButton.disabled=!serverUndo.available || network.busy();
-      undoButton.title=serverUndo.available
-        ? (state.parallelTurns?'Restore the start of this set for everyone.':serverUndo.stop ? `Take back your choices since ${serverUndo.stop} (Undo cannot go back past that).` : 'Restore your latest turn and any later bot turns, until another human acts.')
-        : serverUndo.reason || 'Available until another human acts.';
+      if(state.parallelTurns) {
+        undoButton.title=serverUndo.available
+          ? `Restore the start of ${serverUndo.previous?'the last':'this'} set for everyone.`
+          : serverUndo.reason || 'Available after a player chooses a turn.';
+      } else {
+        undoButton.title=serverUndo.available
+          ? (serverUndo.stop ? `Take back your choices since ${serverUndo.stop} (Undo cannot go back past that).` : 'Restore your latest turn and any later bot turns, until another human acts.')
+          : serverUndo.reason || 'Available until another human acts.';
+      }
     }
   }
 
@@ -8347,6 +8353,10 @@ function createGalacticReach(options = {}) {
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
     const choices=$('#parallel-turn-choices');
     const maxUI = document.body.classList.contains('background-stars');
+    const undo=$('#undo-last-set');
+    const undoFocused=document.activeElement===undo;
+    undo.hidden=maxUI||!choosing||!serverUndo.host||!serverUndo.available||!serverUndo.previous;
+    undo.disabled=!!network?.busy();
     // A turn you hold no card for is grayed out (rules #parallel-turns-experiment); ending the round never is.
     const held=state.players[ME].hand.map(card=>ALL_CARDS[card.key]);
     const lanes={
@@ -8386,8 +8396,8 @@ function createGalacticReach(options = {}) {
         });
       });
     }
-    if(!dialog.open) {
-      dialog.showModal();
+    if(!dialog.open||undoFocused&&undo.hidden) {
+      if(!dialog.open)dialog.showModal();
       if(choosing)choices.querySelector('button:not(:disabled)')?.focus();
       else $('#parallel-turn-title').focus?.();
     }
@@ -9572,6 +9582,7 @@ function createGalacticReach(options = {}) {
     $('#export-game-report').addEventListener('click',()=>downloadGameReport());
     $('#close-prestige').addEventListener('click',()=>$('#prestige-dialog').close());
     $('#undo-turn-button').addEventListener('click',()=>undoLastTurn());
+    $('#undo-last-set').addEventListener('click',()=>undoLastTurn());
     $('#parallel-turn-dialog')?.addEventListener('keydown',event=>{
       if(event.key==='Escape'&&event.repeat)event.preventDefault();
     });
@@ -9889,7 +9900,9 @@ function createGalacticReach(options = {}) {
     // Keep the existing DOM and its geometry when the rendered state is unchanged.
     if (!network.local && willemDesktop() && Number.isInteger(view.seq)) {
       const {turnClock, ...position} = next;
-      const snapshot = JSON.stringify([position,serverHints,serverUndo]);
+      // A live update can arrive while the same command is still in flight.
+      // Refresh disabled controls once its response clears the busy flag.
+      const snapshot = JSON.stringify([position,serverHints,serverUndo,network.busy()]);
       if (lastSharedRender?.seq === view.seq && lastSharedRender.snapshot === snapshot) {
         state.turnClock = turnClock;
         tickTurnClocks();
@@ -10005,17 +10018,22 @@ function createGalacticReach(options = {}) {
   }
 
   function makeLocalParallelTable(saved) {
-    let authority, seed, initial, checkpoint, checkpointSeed, serial, seq=0, timer, events=[], turnClock;
+    let authority, seed, initial, checkpoint, checkpointSeed, previousSet, serial, seq=0, timer, events=[], turnClock;
     const create = resume => createGalacticReach({
       headless:true, parallelTurns:true, browserPolicy:true, controllers:['human','ai','ai','ai'],
       lineup:newGameSettings.lineup, homeOrder:newGameSettings.homeOrder,
       victoryTarget:newGameSettings.victoryTarget, newGameSettings, resume,
       random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)
     });
+    const humanPlayed = () => events.some(event=>event.serial===serial&&event.seat===0);
     function rememberSet() {
       const snapshot=authority.snapshotState();
-      if(snapshot.state.parallelTurns.serial!==serial) {
-        serial=snapshot.state.parallelTurns.serial;
+      const turns=snapshot.state.parallelTurns;
+      if(turns.serial!==serial) {
+        // Keep one completed set while bots make their next choices. The new
+        // checkpoint is also needed if the player chooses before using Undo.
+        previousSet=turns.number>1&&humanPlayed()?{checkpoint,checkpointSeed}:null;
+        serial=turns.serial;
         checkpoint=snapshot;
         checkpointSeed=seed;
       }
@@ -10030,14 +10048,15 @@ function createGalacticReach(options = {}) {
     }
     function view() {
       sampleClock();
-      return {seq,state:{...authority.privateState(0),turnClock:clone(turnClock)},hints:authority.hints(0),
-        undo:{host:true,available:authority.snapshotState().state.winner===null&&events.some(event=>event.serial===serial)}};
+      const position=authority.privateState(0);
+      return {seq,state:{...position,turnClock:clone(turnClock)},hints:authority.hints(0),
+        undo:{host:true,previous:!!previousSet,available:position.winner===null&&(!!previousSet||humanPlayed())}};
     }
     function persist() {
       const snapshot=authority.snapshotState();
       sampleClock();
       const saved={...snapshot.state,turnClock,...(CHANNEL?{devRules:RULES_ID}:{}),parallelLocal:{
-        turnSerial:snapshot.turnSerial,cardSerial:snapshot.cardSerial,seed,initial,checkpoint,checkpointSeed,events
+        turnSerial:snapshot.turnSerial,cardSerial:snapshot.cardSerial,seed,initial,checkpoint,checkpointSeed,previousSet,events
       }};
       const turnHistory={pending:null,undo:null};
       try {
@@ -10069,7 +10088,7 @@ function createGalacticReach(options = {}) {
     }
     function fresh() {
       seed=Math.floor(random()*2**32);
-      checkpoint=null;serial=null;events=[];turnClock=null;
+      checkpoint=null;previousSet=null;serial=null;events=[];turnClock=null;
       newGameSettings.homeOrder ||= rollHomeOrder();
       newGameSettings.lineup ||= rollLineup();
       authority=create();
@@ -10079,7 +10098,7 @@ function createGalacticReach(options = {}) {
     if(saved?.parallelLocal) {
       const {parallelLocal:runtime,...position}=saved;
       if(position.devRules&&position.devRules!==RULES_ID)throw new Error('This save belongs to another playtest.');
-      ({seed,initial,checkpoint,checkpointSeed,events}=runtime);
+      ({seed,initial,checkpoint,checkpointSeed,previousSet,events}=runtime);
       turnClock=position.turnClock;
       if(turnClock)turnClock.startedAt=options.clockNow?.()??Date.now();
       authority=create({state:position,turnSerial:runtime.turnSerial,cardSerial:runtime.cardSerial});
@@ -10098,6 +10117,7 @@ function createGalacticReach(options = {}) {
             .every(([key,value])=>JSON.stringify(action[key])===JSON.stringify(value)));
           if(matches.length!==1)break;
           authority.applyAction(0,matches[0]);
+          previousSet=null;
           events.push({serial,seat:0,action:matches[0]});
           rememberSet();
           applied=true;
@@ -10116,6 +10136,11 @@ function createGalacticReach(options = {}) {
       },
       undo(){
         if(!view().undo.available||options.paused?.())return;
+        if(previousSet) {
+          ({checkpoint,checkpointSeed}=previousSet);
+          previousSet=null;
+          serial=checkpoint.state.parallelTurns.serial;
+        }
         seed=checkpointSeed;
         authority=create(checkpoint);
         events=events.filter(event=>event.serial<serial);
