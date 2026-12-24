@@ -2,6 +2,18 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 45.50 · Playtest 2026-12-23
+
+<!-- release after 7f9278bf682c3f6ee08933a171c6064ffdf531a6 -->
+Rules-changing release: start a new game. Unfinished 44.49 games and tables keep the archived 44.49 Playtest 2026-12-23 engine.
+- **Fewer clicks, an End turn countdown and an empty relic row** (rules change): With no card left to play, [a large End turn button counts down from 10](rulebook.html#end-turn-countdown); click it to end now, or pause it. [Hexes skip steps with nothing to choose](rulebook.html#reading-the-map), one click takes a relic, and every menu now says **Construct**. After capturing a Colony you may [build a Shipyard over an enemy Harvester](rulebook.html#building). Once the board has no relics left, [the relic row empties](rulebook.html#excavation).
+- **Start Action turns at once, and three relics to pick from again** (rules change): Choose Action and [start playing right away](rulebook.html#parallel-early-action), without waiting for the others to choose. Players still choosing can see what you build, and a build that would start a battle waits for the reveal. Computer rivals wait for it too. If a rival takes the relic you picked, [the row refills to three](rulebook.html#parallel-relics) before you pick again. A relic you have paid for is marked **Selected**. The turn menu closes as soon as you choose, and Worldseed offers just **Found colony** and **Cancel**.
+- **Hexes open faster**: Selecting a hex opens its Sector Scan sooner, most noticeably late in a game and after it ends. [The table](rulebook.html#shared-board).
+- **Rivals spread their storage** (rules change): Computer rivals now split a Capacity Module between the resources that need room, instead of often putting all 4 points on Data. New games only. [Rivals and cards](rulebook.html#rival-cards).
+- **MaxBot stops wasting production** (rules change): MaxBot now buys Capacity Modules before its worlds produce more than it can store. New games only. [MaxBot](rulebook.html#maxbot).
+- **Windows that match, and Card gallery off the Trash pile**: In Willem's interface every window is now navy, with a gold main button at the lower left and [Close or Cancel](rulebook.html#game-windows) at the upper right, and dropdowns match. **Card gallery** no longer covers the Trash pile in the market. Archive Purge now says that Move I and Construct I are [always for sale](rulebook.html#buy-starters), and the home pages wear the game's navy.
+- **Your hand stays still when others move**: Your cards no longer drop flat and swing back each time another player acts. Market and upgrade cards that did not change stay in place too. [The table](rulebook.html#shared-board).
+
 ## 44.49 · Playtest 2026-12-23
 
 <!-- release after 9c13b653c5a7a335253a757d81f41c274c68dd4d -->

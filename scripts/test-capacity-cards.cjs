@@ -38,7 +38,7 @@ const prices = Object.values(cards).map(c => Object.values(c.cost).reduce((n, x)
 assert.equal(Math.min(...prices), 3, 'The cheapest draw cards still cost three resources');
 assert.equal(Math.max(...prices), 14, 'Top cards stay aspirational');
 assert.equal(prices.reduce((n, p) => n + p, 0), 215, 'The ten Enhancements each cost one less than under price v1 (225)');
-assert.equal(catalog.rulesVersion, 'galactic-reach/44.49');
+assert.equal(catalog.rulesVersion, 'galactic-reach/45.50');
 
 // Setup: nine face-up cards (three per price tier) from 74 cards that mix both decks; target defaults to 30.
 {
