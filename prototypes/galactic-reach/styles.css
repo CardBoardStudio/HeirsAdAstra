@@ -5607,7 +5607,7 @@ body:not(.background-stars) .phase-stepper { filter: none; }
 /* An exchange card in play: this resource trades at 2:1 until your Buy turn ends. */
 #resource-grid .resource-face > .dial-exchange {
   position: absolute; z-index: 1; top: 0; left: 0; color: var(--resource); pointer-events: none;
-  font-size: calc(15px * var(--card-scale, 1)); font-weight: 800; line-height: 1; letter-spacing: 0;
+  font-size: calc(20px * var(--card-scale, 1)); font-weight: 800; line-height: 1; letter-spacing: 0;
 }
 
 /* Point at a faction's points from cards, or tap them: each card by name with its points. */
@@ -5667,6 +5667,14 @@ body:not(.background-stars) #upgrade-dialog .button-primary small { color: #2430
   .resource-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .resource-tile { min-height: 48px; padding: 5px 8px; }
   .resource-tile > .resource-symbol { width: 28px; height: 28px; }
+}
+
+/* A supply card chosen outside your Buy turn: the notice pops up over the market. */
+@media (min-width: 600px) and (min-height: 600px) {
+  :root body:not(.background-stars) .toast.market-toast {
+    top: var(--market-toast-y) !important; right: auto !important; bottom: auto !important; left: var(--market-toast-x) !important; z-index: 70; translate: -50% -50%; box-sizing: border-box; width: max-content !important; max-width: calc(100vw - 32px);
+    padding: 14px 22px !important; border: 1px solid #7598c3; border-radius: 8px; background: #111c2e; color: #e6edf8; font-size: clamp(20px, 2.2vw, 30px) !important; font-weight: 700; line-height: 1.2 !important; pointer-events: none;
+  }
 }
 
 /* Nothing left to play: a large End turn button under the board, counting down from ten. */

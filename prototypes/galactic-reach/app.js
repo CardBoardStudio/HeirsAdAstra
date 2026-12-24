@@ -4250,12 +4250,30 @@ function createGalacticReach(options = {}) {
     return true;
   }
 
+  // Rules #shared-board: a build chosen in the Sector Scan closes it once the build goes through.
+  // A shared table answers later, so the scan waits for `built` and stays open if it is refused.
+  let scanBuild = null;
+  function buildFromScan(build, built) {
+    scanBuild = { coord: state.selected, built };
+    const sent = build();
+    if (sent === false) scanBuild = null;
+    closeBuiltScan();
+    return sent;
+  }
+  function closeBuiltScan() {
+    if (!scanBuild) return;
+    const scan = $('#sector-popover'), open = scan?.matches?.(':popover-open') && state.selected === scanBuild.coord;
+    if (open && !scanBuild.built()) return;
+    scanBuild = null;
+    if (open && !document.body?.classList?.contains('background-stars')) scan.hidePopover();
+  }
+
   // `directCard` builds straight from the Sector Scan, with no order started first.
   function contextBuild(kind, coord, directCard = null) {
     if (state.pendingCombat || !directCard&&state.actionMode!=='construct' || state.activePlayer!==ME)return;
-    if(state.pendingConstruct) {if(!finishConstruct(ME,coord,kind))toast('That second build is not legal or affordable.');return;}
+    if(state.pendingConstruct) {if(!buildFromScan(()=>finishConstruct(ME,coord,kind),()=>!state.pendingConstruct))toast('That second build is not legal or affordable.');return;}
     const card=state.players[ME].hand.find(c=>c.id===(directCard||state.actionCardId));
-    if(!performConstructOrder(ME,coord,kind,card))toast('That build is not legal or affordable.');
+    if(!buildFromScan(()=>performConstructOrder(ME,coord,kind,card),()=>!state.players[ME].hand.some(c=>c.id===card?.id)))toast('That build is not legal or affordable.');
   }
 
   function contextColonize(coord) {
@@ -6742,7 +6760,7 @@ function createGalacticReach(options = {}) {
     if(state.pendingColonyBuild?.playerId===ME) {
       for(const kind of Object.keys(STRUCTURES)) {
         if(adjacentKeys(state.pendingColonyBuild.colony).includes(key) && canBuildStructureAt(ME,key))
-          actions.appendChild(actionButton(`Construct ${STRUCTURES[kind].name}`,()=>finishColonyBuild(ME,key,kind),canColonyBuild(ME,key,kind),constructionCost(ME,key,kind,null,true)));
+          actions.appendChild(actionButton(`Construct ${STRUCTURES[kind].name}`,()=>buildFromScan(()=>finishColonyBuild(ME,key,kind),()=>!state.pendingColonyBuild),canColonyBuild(ME,key,kind),constructionCost(ME,key,kind,null,true)));
       }
       actions.appendChild(actionButton('Finish without constructing',()=>finishColonyBuild(ME)));
     }
@@ -7099,8 +7117,28 @@ function createGalacticReach(options = {}) {
     return `<button type="button" class="game-card face-card ${def.military?'military-market-card':''} ${disabled?'unavailable':''}${cardEffectParts(def,card).length?' has-symbols':''}" style="--card-accent:${def.accent}" ${attributes} ${disabled?'disabled':''} aria-label="${esc(tier.name)}: ${esc(def.code||'')} ${esc(def.name+level)}${def.military?', military deck':''}${cost?`, price ${RESOURCES.filter(r=>cost[r]).map(r=>`${cost[r]} ${RESOURCE_NAMES[r]}${priceMarks[r].label}`).join(', ')}`:''}${disabled?`. Unavailable: ${esc(why)}`:''}"><span class="card-name sr-only">${def.name}${level}</span>${cardFace(def,card,{price:cost||null,priceMarks,hidden:true,note})}</button>`;
   }
 
+  // Rules #market: outside your Buy turn the supply still lights what your resources would buy.
+  // Choosing one says why it cannot be bought yet.
+  function supplyPreview() {
+    return !replayMode && !TUTORIAL && !headless && !myBuyTurn() && state.winner===null && !network?.initial?.watching
+      && !globalThis.document?.body?.classList?.contains('background-stars');
+  }
+  function notBuyTurn() {
+    if (!supplyPreview()) return false;
+    toast('Not your buy turn');
+    // Shown over the market, where you are looking, rather than in the notices' usual corner.
+    const node = document.querySelector('.toast'), market = $('#market-panel')?.getBoundingClientRect?.();
+    if (node?.style && market?.width) {
+      node.classList.add('market-toast');
+      node.style.setProperty('--market-toast-x', `${market.left + market.width / 2}px`);
+      node.style.setProperty('--market-toast-y', `${market.top + market.height / 2}px`);
+    }
+    return true;
+  }
+  const PREVIEW_OFFER = 'aria-disabled="true" aria-description="Not your buy turn"';
+
   function renderMarket() {
-    const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME;
+    const humanBuy=!replayMode&&state.phase==='buy'&&state.activePlayer===ME, preview=supplyPreview(), shop=humanBuy||preview;
     const empty=!!state.parallelTurns&&humanBuy&&serverHints.marketAvailable===false;
     $('#market-empty-notice').hidden=!empty;
     $('#market-row').classList.toggle('no-affordable-market',empty);
@@ -7122,13 +7160,14 @@ function createGalacticReach(options = {}) {
     const marketDrawn=drawSupply($('#market-row'),replayMode?'<p class="muted">Replays record purchases in the game log, not the market row.</p>':slots.map(({card,index,tier})=>{
       if(!card)return `<div class="game-card unavailable market-empty" data-market-tier="${tier.id}" role="note" aria-label="${tier.name} deck empty: this slot stays empty"><span class="card-type">${tier.name}</span><span class="card-name">Deck empty</span></div>`;
       const cost=purchaseCost(me0,card.key);
-      const enabled=keeper?keeperOffers.has(card.id):humanBuy&&canAfford(me0,cost);
-      const reason=marketBlockReason(me0,cost,humanBuy);
+      const enabled=keeper?keeperOffers.has(card.id):shop&&canAfford(me0,cost);
+      const reason=marketBlockReason(me0,cost,shop);
       const why=enabled?'':keeper?'No affordable purchase with Keepers’ Archive.':[reason.turn,reason.card].filter(Boolean).join(' ')||'You cannot buy this card now.';
-      return marketCardMarkup(card,{...tier,name:tier.name+' market'},cost,enabled,why,`data-buy-market="${index}" data-market-tier="${tier.id}" data-card-id="${card.id}"`);
+      return marketCardMarkup(card,{...tier,name:tier.name+' market'},cost,enabled,why,`data-buy-market="${index}" data-market-tier="${tier.id}" data-card-id="${card.id}"${preview&&enabled&&!keeper?` ${PREVIEW_OFFER}`:''}`);
     }).join(''),keeper?'keeper ':'');
     if (marketDrawn) $$('[data-buy-market]').forEach(button=>button.addEventListener('click',()=>{
       if(keeper){chooseKeeperOffer(button.dataset.cardId);return;}
+      if(notBuyTurn())return;
       if(buyCard(ME,'market',Number(button.dataset.buyMarket))){render();saveGame();}
     }));
     $('#finish-buy-button').hidden=!humanBuy;
@@ -7163,7 +7202,7 @@ function createGalacticReach(options = {}) {
     $('#trash-resource')?.addEventListener('change',renderMarket);
     if (humanBuy) renderResourceTiles('trash-resource', 'Pay 3 of', resource => needMore(resource,3));
     $$('[data-trash]').forEach(button=>button.addEventListener('click',()=>{if(decommission(ME,button.dataset.trash,$('#trash-resource').value)){render();saveGame();}}));
-    renderUpgradeOffers(humanBuy);
+    renderUpgradeOffers(humanBuy,preview);
     tierMarket();
   }
 
@@ -7251,17 +7290,18 @@ function createGalacticReach(options = {}) {
       card.style.setProperty('order', String(place));
     });
   }
-  function renderUpgradeOffers(humanBuy) {
+  function renderUpgradeOffers(humanBuy, preview = false) {
+    const shop=humanBuy||preview;
     const me=state.players[ME], area=$('#upgrade-market'),maxUI=globalThis.document?.body?.classList?.contains('background-stars');
     area.hidden=replayMode;
     if (replayMode) { area.innerHTML=''; return; }
-    const drawn=drawSupply(area,Object.keys(STARTER_PRICES).map(key=>starterOffer(key,humanBuy)).join('')+UPGRADE_STARTERS.flatMap(key=>[2,3].map(level=>{
+    const drawn=drawSupply(area,Object.keys(STARTER_PRICES).map(key=>starterOffer(key,shop,preview)).join('')+UPGRADE_STARTERS.flatMap(key=>[2,3].map(level=>{
       // Level II upgrades a level I copy for 2 of one resource; level III a level II copy for 3.
       const def=ALL_CARDS[key], ready=upgradeableStarters(me,key).filter(card=>starterLevel(card)===level-1), price=level===2?2:3;
       const inDeck=me.deck.filter(card=>card.key===key&&card.starter&&starterLevel(card)===level-1).length;
       const note=[ready.length?`${ready.length} ready`:'',inDeck?`${inDeck} in deck`:''].filter(Boolean).join(' · ')||`No level ${LEVEL_NAMES[level-1]} copy`;
       const canPay=RESOURCES.some(resource=>me.resources[resource]>=price);
-      const reason=!humanBuy?'Upgrade during your Buy turn.':!ready.length?`No level ${LEVEL_NAMES[level-1]} ${def.name} in hand, discard or in play.`:!canPay?`Needs ${price} of one resource.`:'';
+      const reason=!shop?'Upgrade during your Buy turn.':!ready.length?`No level ${LEVEL_NAMES[level-1]} ${def.name} in hand, discard or in play.`:!canPay?`Needs ${price} of one resource.`:'';
       // The printed text of the copy you get, in the card vocabulary. A card with no conversion box
       // cannot convert, so it says nothing about conversion.
       const copy={key,starter:true,upgraded:true,level}, extraDraw=level===3&&key!=='construct';
@@ -7269,14 +7309,14 @@ function createGalacticReach(options = {}) {
       const payChips=RESOURCES.map(resource=>`<span class="pay-chip ${me.resources[resource]>=price?'can':'cannot'}" data-pay="${resource}"${maxUI?'':` title="Pay ${price} ${RESOURCE_NAMES[resource]}"`}>${resourceDot(resource)}</span>`).join('');
       // Willem's UI: the copy you get, as its printed face with "N of any one" as its price; the pay
       // chips beside it choose the resource (rules #card-face).
-      if (!maxUI) return `<button class="game-card upgrade-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="${label}"><span class="card-name sr-only">${def.name} ${LEVEL_NAMES[level]}</span>${cardFace(def,copy,{anyPrice:price,hidden:true})}<span class="offer-side"><span class="upgrade-price pay-options" aria-hidden="true">${payChips}</span><span class="offer-note">${note}</span></span></button>`;
+      if (!maxUI) return `<button class="game-card upgrade-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:preview?PREVIEW_OFFER:''} aria-label="${label}"><span class="card-name sr-only">${def.name} ${LEVEL_NAMES[level]}</span>${cardFace(def,copy,{anyPrice:price,hidden:true})}<span class="offer-side"><span class="upgrade-price pay-options" aria-hidden="true">${payChips}</span><span class="offer-note">${note}</span></span></button>`;
       const effect=iconText(`${upgradedOrderText(copy)}${extraDraw?' Draws one card when used as an order.':''}`);
       return `<button class="game-card upgrade-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="${label}"><span class="card-name">${def.name} ${LEVEL_NAMES[level]}</span>${cardIllustration(def)}<span class="card-effect">${effect}</span><span class="card-footer"><small>Upgrade</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${price}</strong>${payChips}</span><span class="sr-only">${price} of one resource</span></span><span class="card-limit-note">${note}</span></button>`;
-    })).join('')+capacityOffer(humanBuy)+trashPile(humanBuy));
+    })).join('')+capacityOffer(shop,preview)+trashPile(humanBuy));
     if (drawn) {
-    $$('[data-upgrade-offer]').forEach(button=>button.addEventListener('click',event=>openUpgradeChoice(button.dataset.upgradeOffer,event.target.closest?.('.pay-chip.can')?.dataset.pay,Number(button.dataset.upgradeLevel))));
-    $$('[data-capacity-offer]').forEach(button=>button.addEventListener('click',()=>{if(buyCard(ME,'capacity','capacityModule')){render();saveGame();}}));
-    $$('[data-starter-offer]').forEach(button=>button.addEventListener('click',()=>{if(buyCard(ME,'starter',button.dataset.starterOffer)){render();saveGame();}}));
+    $$('[data-upgrade-offer]').forEach(button=>button.addEventListener('click',event=>notBuyTurn()||openUpgradeChoice(button.dataset.upgradeOffer,event.target.closest?.('.pay-chip.can')?.dataset.pay,Number(button.dataset.upgradeLevel))));
+    $$('[data-capacity-offer]').forEach(button=>button.addEventListener('click',()=>{if(!notBuyTurn()&&buyCard(ME,'capacity','capacityModule')){render();saveGame();}}));
+    $$('[data-starter-offer]').forEach(button=>button.addEventListener('click',()=>{if(!notBuyTurn()&&buyCard(ME,'starter',button.dataset.starterOffer)){render();saveGame();}}));
     $('[data-trash-pile]')?.addEventListener('click',()=>$('#open-trash')?.click());
     $$('#upgrade-market > .face-offer').forEach(button=>['pointerenter','focusin'].forEach(type=>button.addEventListener(type,()=>placeRaisedOffer(button))));
     }
@@ -7313,10 +7353,10 @@ function createGalacticReach(options = {}) {
     return `<button class="game-card upgrade-offer trash-pile ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="card-name">Trash pile</span><span class="card-effect">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span></button>`;
   }
   // Rules #buy: another level I Move or Construct, at its fixed price. Choosing it buys one.
-  function starterOffer(key, humanBuy) {
+  function starterOffer(key, shop, preview = false) {
     const me=state.players[ME],def=ALL_CARDS[key],cost=STARTER_PRICES[key],resource=RESOURCES.find(r=>cost[r]),name=`${def.name} I`;
-    const price=`${cost[resource]} ${RESOURCE_NAMES[resource]}`,reason=!humanBuy?'Buy during your Buy turn.':!canAfford(me,cost)?`Needs ${price}.`:'';
-    const attributes=`style="--card-accent:${def.accent}" data-starter-offer="${key}" ${reason?`disabled title="${reason}"`:''} aria-label="Buy ${esc(name)} for ${price}${reason?`. Unavailable: ${reason}`:''}"`;
+    const price=`${cost[resource]} ${RESOURCE_NAMES[resource]}`,reason=!shop?'Buy during your Buy turn.':!canAfford(me,cost)?`Needs ${price}.`:'';
+    const attributes=`style="--card-accent:${def.accent}" data-starter-offer="${key}" ${reason?`disabled title="${reason}"`:preview?PREVIEW_OFFER:''} aria-label="Buy ${esc(name)} for ${price}${reason?`. Unavailable: ${reason}`:''}"`;
     // Willem's UI: a short tile above the upgrades; pointing at it raises the whole card.
     if (!globalThis.document?.body?.classList?.contains('background-stars')) {
       const priceMarks={[resource]:{mark:me.resources[resource]<cost[resource]?'short':'',title:price}};
@@ -7326,14 +7366,14 @@ function createGalacticReach(options = {}) {
   }
   // Rules #capacity-module: the shared Capacity Module pile lies with the starter upgrades,
   // showing the fixed price (1 of each resource). Choosing it buys one.
-  function capacityOffer(humanBuy) {
+  function capacityOffer(shop, preview = false) {
     const me=state.players[ME],def=SUPPLY_CARDS.capacityModule,left=state.capacitySupply||0,cost=storageUpgradeCost(ME),stored=(me.storage||[]).length;
-    const reason=!humanBuy?'Buy during your Buy turn.':!left?'The capacity pile is empty.':capacityPoints(ME,1)===0?`All resource capacities are at ${MAX_RESOURCE_LIMIT}.`:!canAfford(me,cost)?`Needs ${cost.matter} of each resource.`:'';
+    const reason=!shop?'Buy during your Buy turn.':!left?'The capacity pile is empty.':capacityPoints(ME,1)===0?`All resource capacities are at ${MAX_RESOURCE_LIMIT}.`:!canAfford(me,cost)?`Needs ${cost.matter} of each resource.`:'';
     // Willem's UI: the module's printed face, its price marked where you hold too little; how many
     // are left and stored beside it.
     if (!globalThis.document?.body?.classList?.contains('background-stars')) {
       const priceMarks=Object.fromEntries(RESOURCES.filter(resource=>cost[resource]).map(resource=>[resource,{mark:me.resources[resource]<cost[resource]?'short':'',title:`${cost[resource]} ${RESOURCE_NAMES[resource]}${me.resources[resource]<cost[resource]?` · you hold ${me.resources[resource]}`:''}`}]));
-      return `<button class="game-card upgrade-offer capacity-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-name sr-only">${def.name}</span>${cardFace(def,{},{price:cost,priceMarks,hidden:true})}<span class="offer-side"><span class="offer-note">${left} left · ${stored} stored</span></span></button>`;
+      return `<button class="game-card upgrade-offer capacity-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:preview?PREVIEW_OFFER:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-name sr-only">${def.name}</span>${cardFace(def,{},{price:cost,priceMarks,hidden:true})}<span class="offer-side"><span class="offer-note">${left} left · ${stored} stored</span></span></button>`;
     }
     return `<button class="game-card upgrade-offer capacity-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-type">${left} left</span><span class="card-name">${def.name}</span><span class="card-effect">${iconText('Play in Operations: split 4 points among your resource limits, then store this card.')}</span><span class="card-footer"><small>${stored} stored</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${cost.matter}</strong>${RESOURCES.map(resource => `<span class="pay-chip ${me.resources[resource]>=cost[resource]?'can':'cannot'}">${resourceDot(resource)}</span>`).join('')}</span><span class="sr-only">${cost.matter} of each resource</span></span></button>`;
   }
@@ -7460,13 +7500,14 @@ function createGalacticReach(options = {}) {
     const current = phases.indexOf(state.phase);
     steps.innerHTML = phases.map((phase, index) => `<li${index === current ? ' class="current" aria-current="step"' : ''}>${phaseLabel(phase)}</li>`).join('');
   }
-  // Rules #automatic-turns: with nothing left to play in an Action or Move turn, a large End turn
-  // button takes the hand's place and ends the turn after ten seconds, unless you pause it.
+  // Rules #automatic-turns: with nothing left to play in an Action or Move turn, or to buy in a Buy
+  // turn, a large End turn button takes the hand's place and ends the turn after ten seconds,
+  // unless you pause it.
   const END_COUNTDOWN = 10;
   let countdown = null;
   function countdownTurn() {
     if (headless || replayMode || TUTORIAL || !network || network.initial?.watching || !serverHints.idle || state.winner !== null
-      || document.body?.classList?.contains('background-stars') || !canEndOperationsTurn(ME)) return null;
+      || document.body?.classList?.contains('background-stars') || !(myBuyTurn() ? overflowPlayer() < 0 : canEndOperationsTurn(ME))) return null;
     return `${state.round}:${state.operationsTurn?.serial ?? ''}:${state.parallelTurns?.choices?.[ME] ?? ''}`;
   }
   // An open window or an order under way is still a choice, so the seconds wait for it.
@@ -7478,7 +7519,7 @@ function createGalacticReach(options = {}) {
     if (turn !== (countdown?.turn ?? null)) {
       clearInterval(countdown?.timer);
       countdown = turn && { turn, left: END_COUNTDOWN, paused: false, last: performance.now(), timer: setInterval(tickEndCountdown, 100) };
-      $('#end-countdown-status').textContent = turn ? `Nothing left to play. Your turn ends in ${END_COUNTDOWN} seconds unless you pause it.` : '';
+      $('#end-countdown-status').textContent = turn ? `Nothing left to ${myBuyTurn() ? 'buy' : 'play'}. Your turn ends in ${END_COUNTDOWN} seconds unless you pause it.` : '';
     }
     document.body.classList.toggle('counting-down', !!countdown);
     box.hidden = !countdown;
@@ -7525,7 +7566,7 @@ function createGalacticReach(options = {}) {
     if (!countdown || countdownTurn() !== countdown.turn) return;
     // A refused command leaves the bar there, paused, instead of asking again every tick.
     countdown.left = END_COUNTDOWN; countdown.paused = true;
-    endOperationsTurn(ME);
+    if (myBuyTurn()) finishHumanBuy(); else endOperationsTurn(ME);
   }
   function pauseEndCountdown() {
     if (!countdown) return;
@@ -9743,6 +9784,7 @@ function createGalacticReach(options = {}) {
       switchTab(state.phase === 'buy' ? 'market' : 'hand');
       if (!autoTurn) autoNotice = '';
     }
+    closeBuiltScan();
     if (!keepOrder && $('#consortium-dialog').open && !state.pendingConsortium) $('#consortium-dialog').close();
     render();
     resumePendingChoice();
