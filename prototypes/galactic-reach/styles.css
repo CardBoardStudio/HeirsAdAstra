@@ -5709,3 +5709,15 @@ body:not(.background-stars) .table-save-bar { border-color: #2f4566; background:
 .table-bar-in-menu > .view-as-banner { position: fixed; z-index: 2147482550; top: 10px; left: 50%; margin: 0; background: #14233b; transform: translateX(-50%); }
 body:not(.background-stars) .trade-panel .trade-form > label:has(> input) { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 body:not(.background-stars) .trade-panel .trade-form > label > input { width: 84px; min-height: 36px; margin: 0; }
+/* A short window: the whole Trade panel still fits without scrolling. */
+@media (max-height: 800px) and (min-height: 600px) {
+  body:not(.background-stars) .trade-panel .trade-form { row-gap: 5px; }
+  body:not(.background-stars) .trade-panel .resource-tiles-box { margin-bottom: 0; }
+  body:not(.background-stars) .trade-panel .resource-tiles-label { margin-bottom: 4px; }
+  body:not(.background-stars) .trade-panel .resource-tiles { gap: 6px; }
+  body:not(.background-stars) .trade-panel .resource-tile { min-height: 40px; padding: 2px 8px; }
+  body:not(.background-stars) .trade-panel .resource-tile b { font-size: 13px; line-height: 1.15; }
+  body:not(.background-stars) .trade-panel .resource-tile small { font-size: 11px; line-height: 1.2; }
+  body:not(.background-stars) .trade-panel .trade-form > label > input { min-height: 32px; padding-block: 2px; }
+  body:not(.background-stars) .trade-panel .trade-heading p { margin-right: -74px; font-size: 12px !important; line-height: 1.35; }
+}
