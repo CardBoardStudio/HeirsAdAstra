@@ -226,7 +226,7 @@ body:not(.background-stars) .relic-row > div:is(:hover, :focus-within) > .game-c
   .game-card.face-card .cf-sheet { transition: none; }
 }
 /* Choosing a relic (Excavate): the relic row is laid out as it is for browsing. A relic you can
-   take is its own control: it rises as a market card does, and a double-click takes it. */
+   take is its own control: it rises as a market card does, and a click takes it. */
 .relic-row > [data-excavate-relic], .relic-choice { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 :is(.relic-row > [data-excavate-relic], .relic-choice)[aria-disabled="true"] { cursor: not-allowed; }
 .relic-row > [data-excavate-relic][aria-disabled="true"] > .game-card { opacity: .75; }

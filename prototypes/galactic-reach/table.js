@@ -108,7 +108,25 @@
       ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])) : value;
     return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
   }
-  globalThis.galacticReachTable = {engineKeys,seededStorage,tablePage,accountSaves,sameSave};
+  // Where a table's own controls sit (rules #game-windows): inside the game menu, and only while
+  // something needs you (a save that failed, a lost connection, a refused choice) as a notice over
+  // the map, outside the page part a stopped table turns off. Max's UI keeps the bar above the
+  // table, and so does a kept page whose menu cannot hold it. `banner` is always in view.
+  function tableBar(bar, shell, {menu = document.querySelector('#table-menu[data-holds-table-bar]'), banner = () => null} = {}) {
+    let trouble = false;
+    function place() {
+      const inMenu = !!menu && !document.body.classList.contains('background-stars'), flag = banner();
+      document.body.classList.toggle('table-bar-in-menu', inMenu);
+      if (inMenu && !trouble) { if (bar.parentElement !== menu) menu.querySelector('.header-actions').after(bar); }
+      else if (bar.nextElementSibling !== shell) shell.before(bar);
+      if (flag && inMenu && flag.parentElement !== document.body) document.body.append(flag);
+      else if (flag && !inMenu && flag.parentElement !== bar) bar.append(flag);
+    }
+    window.addEventListener('galactic-reach-themechange', place);
+    place();
+    return {place, trouble(on) { if (trouble !== on) { trouble = on; place(); } }};
+  }
+  globalThis.galacticReachTable = {engineKeys,seededStorage,tablePage,accountSaves,sameSave,tableBar};
   // Play alone without an account (home page, ?new=1): once the game in this browser
   // has loaded, offer the engine's own New game choices (Prestige target, rivals).
   const query = new URLSearchParams(location.search);
@@ -124,7 +142,7 @@
     const bar = document.createElement('section');
     bar.className = 'table-save-bar';
     bar.innerHTML = '<a class="button button-ghost" href="/?game=galactic-reach#tables">← Your tables</a><strong id="saved-table-name">Opening table…</strong><span id="table-rules" class="rules-badge"></span><span id="table-sync" role="status">Connecting…</span><button class="button button-ghost" id="table-retry" hidden>Retry save</button><button class="button button-ghost" id="table-reload" hidden>Load latest saved table</button><button class="button button-ghost" id="table-download" hidden>Download local copy</button>';
-    shell.before(bar);
+    const home = tableBar(bar, shell);
     const status = bar.querySelector('#table-sync');
     const retry = bar.querySelector('#table-retry');
     const reload = bar.querySelector('#table-reload');
@@ -136,7 +154,7 @@
     const saves = accountSaves({
       send: text => { say('Saving to your account…'); return api(`/api/tables/${id}/save`,`{"revision":${revision},"save":${text}}`).then(result => { revision = result.revision; }); },
       keep: () => { backup(); if (saves.pending) say('Saving to your account…'); },
-      saved: () => { say(saves.pending ? 'Saving to your account…' : 'Saved to your account'); retry.hidden = true; download.hidden = true; },
+      saved: () => { home.trouble(false); say(saves.pending ? 'Saving to your account…' : 'Saved to your account'); retry.hidden = true; download.hidden = true; },
       failed,
       blocked: () => conflict
     });
@@ -155,6 +173,7 @@
       return data;
     }
     function failed(error) {
+      home.trouble(true);
       status.textContent = error.message || 'Connection lost. Your changes are backed up in this browser.';
       conflict = [401,403,404,409].includes(error.status);
       if (conflict) { shell.inert = true; document.querySelectorAll('dialog[open]').forEach(d=>d.close()); }

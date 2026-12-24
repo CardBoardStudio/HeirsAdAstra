@@ -880,9 +880,9 @@ crate::orders! {
     }
 
     /// Build a Shipyard. Play {card} and pay {cost}. Build it where you could build
-    /// a Harvester, except in place of another faction's Harvester, or on a moon
-    /// you have surveyed, where you have a ship, that nobody owns, with no building
-    /// and no enemy ships or Shipyard; a moon needs no Colony. The hex becomes yours.
+    /// a Harvester, in place of another faction's Harvester too, or on a moon you
+    /// have surveyed, where you have a ship, that nobody owns, with no building and
+    /// no enemy ships or Shipyard; a moon needs no Colony. The hex becomes yours.
     /// A Shipyard commissions units. If enemy ships are on the hex, they attack the
     /// new Shipyard at once, and it defends with your units there. If more than one
     /// other faction has ships there, only the one in the earliest seat attacks.
@@ -890,7 +890,11 @@ crate::orders! {
         section: "building",
         card: Card::Construct,
         cost: Cost::FREE.matter(2).energy(2).data(1),
-        condition: |g, seat, &Play { hex, .. }| g.may_build_on_world(hex, seat) || g.may_build_on_moon(hex, seat),
+        condition: |g, seat, &Play { hex, .. }| {
+            g.may_build_on_world(hex, seat)
+                || g.enemy_harvester_on_held_world(hex, seat)
+                || g.may_build_on_moon(hex, seat)
+        },
         effect: |g, seat, &Play { hex, ref card, .. }| {
             g.build(hex, seat, Building::Shipyard);
             g.defend_if_hostile(hex, seat);
@@ -1029,8 +1033,8 @@ crate::orders! {
     /// in your discard pile; its slot in the relic row refills at once from the
     /// relic deck, or with that deck empty, stays empty. The relic leaves the map,
     /// you gain {excavation_prestige} permanent Prestige, one of your Explorers there
-    /// is used up, and {card} is trashed. Your other units there stay. With the row
-    /// empty, no more relics can be excavated.
+    /// is used up, and {card} is trashed. Your other units there stay. Once no relic
+    /// is left on the map, the cards still in the row and the deck leave the game.
     Excavate {
         section: "excavation",
         card: Card::ProbeExcavate,

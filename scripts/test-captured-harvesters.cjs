@@ -14,13 +14,13 @@ function game(){
 }
 {
  const {e,a,s,center,coord,p}=game();
- assert(!e.constructAt(0,coord,'harvester',null,true),'Cannot overwrite before capturing');
+ assert(!e.constructAt(0,coord,'harvester',null,true)&&!e.constructAt(0,coord,'starbase',null,true),'Cannot overwrite before capturing');
  assert(e.colonizePlanet(0,center));assert.equal(p.owner,1,'Capture alone preserves enemy production');
  const before=JSON.stringify(s);assert(e.constructAt(0,coord,'harvester',null,true));assert.equal(JSON.stringify(s),before,'Dry run is pure');
- assert(!e.constructAt(0,coord,'starbase',null,true));assert(!e.constructAt(0,center,'harvester',null,true));
+ assert(e.constructAt(0,coord,'starbase',null,true),'A Shipyard may take an enemy Harvester’s hex');assert.equal(JSON.stringify(s),before,'Dry run is pure');assert(!e.constructAt(0,center,'harvester',null,true));
  const income=e.aiIncome(0)[p.type],enemyIncome=e.aiIncome(1)[p.type],resources={...s.players[0].resources};
  const action=a.legalActions(0).find(x=>x.type==='build'&&x.kind==='harvester'&&x.coord===coord);assert(action,'Adapter exposes replacement');
- assert(!a.legalActions(0).some(x=>x.type==='build'&&x.kind==='starbase'&&x.coord===coord));
+ assert(a.legalActions(0).some(x=>x.type==='build'&&x.kind==='starbase'&&x.coord===coord),'Adapter exposes the Shipyard too');
  a.applyAction(0,action);assert.equal(p.owner,0);assert.equal(p.upgrade,'harvester');assert.equal(p.upgradeLevel,1);
  for(const r of e.RESOURCES)assert.equal(s.players[0].resources[r],resources[r]-(e.STRUCTURES.harvester.cost[r]||0));
  assert.equal(e.aiIncome(0)[p.type],income+e.HARVESTER_YIELD);assert.equal(e.aiIncome(1)[p.type],enemyIncome-e.HARVESTER_YIELD);
@@ -34,7 +34,15 @@ function captureResume(resume){const c=vm.createContext({});vm.runInContext(read
 {
  const {e,s,center,coord,p}=game();assert(e.colonizePlanet(0,center));s.players[0].resources={matter:0,energy:0,biomass:0,data:0};
  const before=JSON.stringify(s);assert(!e.constructAt(0,coord,'harvester'));assert.equal(JSON.stringify(s),before,'Unaffordable replacement is atomic');
- p.upgrade='starbase';assert(!e.constructAt(0,coord,'harvester',null,true),'Cannot replace enemy Shipyard');
+ p.upgrade='starbase';for(const kind of ['harvester','starbase'])assert(!e.constructAt(0,coord,kind,'free',true),'Cannot replace enemy Shipyard');
  p.upgrade='harvester';s.planets[center].owner=1;assert(!e.constructAt(0,coord,'harvester','free',true),'Recapture revokes permission');
 }
-console.log('Captured Harvesters: capture, legal adapter action, normal payment, production transfer, save/resume and atomic rejection passed.');
+{
+ // A Shipyard over an enemy Harvester: normal price, and the enemy stops producing there.
+ const {e,a,s,center,coord,p}=game();assert(e.colonizePlanet(0,center));
+ const enemyIncome=e.aiIncome(1)[p.type],resources={...s.players[0].resources};
+ a.applyAction(0,a.legalActions(0).find(x=>x.type==='build'&&x.kind==='starbase'&&x.coord===coord));
+ assert.equal(p.owner,0);assert.equal(p.upgrade,'starbase');assert.equal(e.aiIncome(1)[p.type],enemyIncome-e.HARVESTER_YIELD);
+ for(const r of e.RESOURCES)assert.equal(s.players[0].resources[r],resources[r]-(e.STRUCTURES.starbase.cost[r]||0));
+}
+console.log('Captured Harvesters: capture, replacement by a Harvester or a Shipyard, legal adapter action, normal payment, production transfer, save/resume and atomic rejection passed.');

@@ -272,9 +272,14 @@ fn harvesters_are_built_beside_a_held_colony_or_replace_an_enemy_one() {
         can(&game, OrderKind::BuildHarvester, enemy),
         "replace an enemy Harvester"
     );
-    assert!(
-        !can(&game, OrderKind::BuildShipyard, enemy),
-        "a Shipyard never replaces one"
+    let mut replaced = game.clone();
+    play(&mut replaced, OrderKind::BuildShipyard, enemy);
+    assert_eq!(paid(&replaced), cost(OrderKind::BuildShipyard));
+    let site = replaced.site(enemy).unwrap();
+    assert_eq!(
+        (site.owner, site.building),
+        (Some(0), Some(Building::Shipyard)),
+        "or build a Shipyard over it"
     );
 
     play(&mut game, OrderKind::BuildHarvester, beside);
@@ -4091,13 +4096,16 @@ fn excavate_takes_a_relic_and_refills_its_slot() {
     assert_eq!(game.units(MOON, 0), units(0, 1, 1), "one Explorer used up");
     assert_eq!(game.players[0].trash[0].id, "probe-1");
 
-    // With the relic deck empty, a slot stays empty; with the row empty, none.
+    // The last relic on the map clears the row and the deck; with the row empty, none.
+    says(
+        OrderKind::Excavate,
+        "Once no relic is left on the map, the cards still in the row and the deck leave the game.",
+    );
     game.locate(0, 2);
     place(&mut game, FAR, 0, EXPLORER);
     hold(&mut game, 0, Card::ProbeExcavate, "probe-2");
     play_with(&mut game, OrderKind::Excavate, FAR, "probe-2");
-    assert_eq!(game.relics.row.len(), 2);
-    game.relics.row.clear();
+    assert!(game.relics.row.is_empty() && game.relics.deck.is_empty());
     game.sites.get_mut(&MOON).unwrap().relic = true;
     hold(&mut game, 0, Card::ProbeExcavate, "probe-3");
     assert!(legal_with(&game, OrderKind::Excavate, MOON, "probe-3").is_none());

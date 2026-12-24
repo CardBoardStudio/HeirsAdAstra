@@ -133,7 +133,7 @@
       };
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=double-click">
+  <link rel="stylesheet" href="styles.css?v=fewer-clicks">
   <link rel="stylesheet" href="card-feel.css?v=3">
   <link rel="stylesheet" href="playtest-notes.css?v=1">
   <link rel="stylesheet" href="change-queue.css?v=1">
@@ -145,7 +145,7 @@
   <link rel="stylesheet" href="market-drawer.css?v=4">
   <link rel="stylesheet" href="max-ui.css?v=2">
   <link rel="stylesheet" href="phone.css?v=9">
-  <link rel="stylesheet" href="card-face.css?v=7">
+  <link rel="stylesheet" href="card-face.css?v=fewer-clicks">
   <!-- Phones are played sideways (rules #shared-board): held upright, a phone sees only this (phone.js). -->
   <div class="rotate-prompt" id="rotate-prompt" role="dialog" aria-modal="true" aria-labelledby="rotate-prompt-text" aria-hidden="true">
     <img class="rotate-prompt-emblem" src="/lab/heirs-emblem-mark.svg" alt="" width="56" height="56">
@@ -155,7 +155,7 @@
   <a class="skip-link" href="#console">Skip to player controls</a>
   <div class="starfield" aria-hidden="true"></div>
   <main class="app-shell">
-    <header class="topbar" id="table-menu">
+    <header class="topbar" id="table-menu" data-holds-table-bar>
       <div class="brand-block">
         <div class="brand-seal" aria-hidden="true">✦</div>
         <div><div class="eyebrow">A GAME OF EXPLORATION &amp; EMPIRE</div>
@@ -352,7 +352,7 @@
           <div class="hand-panel" id="hand-panel" role="region" aria-labelledby="hand-title">
             <div class="section-intro">
               <div><div class="eyebrow">YOUR NEXT MOVE</div><h2 id="hand-title">Your hand</h2><p id="hand-help">Convert cards during Operations or Buy, including off turn. Play orders on your Operations turn.</p><p class="turn-notice" id="turn-notice" role="status" hidden></p></div>
-              <div class="hand-tools"><button class="button guide-switch guide-switch-phone" type="button" id="guide-switch-phone" data-guide-switch aria-pressed="true" aria-label="Guidance"><svg class="guide-switch-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="guide-switch-bubble" d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6a1.5 1.5 0 0 1-1.5 1.5H8.2L5 14v-2.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5z"/><path class="guide-switch-lines" d="M4.5 5.5h7M4.5 8.2h4.5"/><path class="guide-switch-slash" d="M1.8 1.8l12.4 12.4"/></svg><span class="guide-switch-text" aria-hidden="true">Guidance <span class="guide-switch-state"><span class="guide-switch-on">on</span><span class="guide-switch-off">off</span></span></span></button><button class="button" id="end-turn-button" type="button" hidden>End turn</button><button class="button button-ghost" id="pass-rest-button" type="button" hidden>End round &amp; buy</button><button class="button button-danger" id="pass-button" type="button" hidden>End round &amp; buy</button><button class="button button-primary" id="hand-finish-buy-button" type="button" hidden>Finish Buy</button><a class="table-jump" href="#table-board">Board ↑</a><button class="button" id="convert-all-button" type="button" aria-label="Convert all level I starters" title="Convert all level I starters, left to right">Convert all</button><button class="button" id="finish-construct" hidden>Finish after one build</button><button class="button" id="skip-colony-build" hidden>Finish without building</button><button class="button board-primary" id="board-primary" type="button" hidden>End round &amp; buy</button>
+              <div class="hand-tools"><button class="button guide-switch guide-switch-phone" type="button" id="guide-switch-phone" data-guide-switch aria-pressed="true" aria-label="Guidance"><svg class="guide-switch-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="guide-switch-bubble" d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6a1.5 1.5 0 0 1-1.5 1.5H8.2L5 14v-2.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5z"/><path class="guide-switch-lines" d="M4.5 5.5h7M4.5 8.2h4.5"/><path class="guide-switch-slash" d="M1.8 1.8l12.4 12.4"/></svg><span class="guide-switch-text" aria-hidden="true">Guidance <span class="guide-switch-state"><span class="guide-switch-on">on</span><span class="guide-switch-off">off</span></span></span></button><button class="button" id="end-turn-button" type="button" hidden>End turn</button><button class="button button-ghost" id="pass-rest-button" type="button" hidden>End round &amp; buy</button><button class="button button-danger" id="pass-button" type="button" hidden>End round &amp; buy</button><button class="button button-primary" id="hand-finish-buy-button" type="button" hidden>Finish Buy</button><a class="table-jump" href="#table-board">Board ↑</a><button class="button" id="convert-all-button" type="button" aria-label="Convert all level I starters" title="Convert all level I starters, left to right">Convert all</button><button class="button" id="finish-construct" hidden>Finish after one</button><button class="button" id="skip-colony-build" hidden>Finish without constructing</button><button class="button board-primary" id="board-primary" type="button" hidden>End round &amp; buy</button>
                 <button class="button" id="tutorial-end-turn" type="button" disabled hidden>End turn</button>
               </div>
             </div>
@@ -394,6 +394,11 @@
 
   </dialog>
   </main>
+  <div class="end-countdown" id="end-countdown" role="group" aria-label="Nothing left to play" hidden>
+    <button class="end-countdown-bar" id="end-countdown-bar" type="button"><span class="end-countdown-fill" aria-hidden="true"></span><span class="end-countdown-word">End turn</span><span class="end-countdown-number" id="end-countdown-number" aria-hidden="true">10</span></button>
+    <button class="end-countdown-pause" id="end-countdown-pause" type="button">Click to pause</button>
+    <span class="sr-only" id="end-countdown-status" role="status"></span>
+  </div>
   <span class="turn-star" aria-hidden="true"></span>
 
   <dialog id="max-bank-dialog" aria-labelledby="max-bank-title" aria-describedby="max-bank-help">
@@ -505,8 +510,10 @@
     <div id="consortium-gains" class="consortium-gains"></div>
     <h3>Or exchange two for one</h3>
     <form id="consortium-form" class="resource-form">
-      <label>Give 2 <select id="consortium-give"></select></label>
-      <label>Get 1 <select id="consortium-get"></select></label>
+      <label class="tiles-select">Give 2 <select id="consortium-give"></select></label>
+      <div class="resource-tiles-box" id="consortium-give-tiles"></div>
+      <label class="tiles-select">Get 1 <select id="consortium-get"></select></label>
+      <div class="resource-tiles-box" id="consortium-get-tiles"></div>
       <div id="consortium-exchange-preview" class="resource-exchange-preview" aria-live="polite"></div>
       <button class="button button-primary" id="consortium-exchange-button" type="submit">Exchange 2 for 1</button>
     </form>
@@ -520,7 +527,8 @@
 
   <dialog id="upgrade-dialog" class="choice-dialog upgrade-dialog" aria-labelledby="upgrade-dialog-title" aria-describedby="upgrade-dialog-status">
     <div class="dialog-heading"><div><div class="eyebrow">STARTER UPGRADE</div><h2 id="upgrade-dialog-title">Upgrade a starter</h2><p id="upgrade-dialog-status" role="status" aria-live="polite"></p></div><button class="button button-ghost dialog-close" id="close-upgrade" type="button">Cancel</button></div>
-    <label class="upgrade-resource-label" for="upgrade-resource"><span class="willem-upgrade-copy">Pay with</span><span class="max-upgrade-copy">Pay 2 of</span> <select id="upgrade-resource"></select></label>
+    <label class="upgrade-resource-label tiles-select" for="upgrade-resource"><span class="willem-upgrade-copy">Pay with</span><span class="max-upgrade-copy">Pay 2 of</span> <select id="upgrade-resource"></select></label>
+    <div class="resource-tiles-box" id="upgrade-resource-tiles"></div>
     <p class="muted max-upgrade-copy">Choose which original starter becomes level II. It stays where it is.</p>
     <label id="upgrade-pile-label" class="upgrade-resource-label" for="upgrade-pile" hidden>From <select id="upgrade-pile"></select></label>
     <div id="upgrade-options" class="upgrade-options"></div>
@@ -538,11 +546,13 @@
   <dialog id="trade-dialog" class="choice-dialog trade-dialog" aria-labelledby="trade-dialog-title">
       <div class="dialog-heading trade-heading"><div><div class="eyebrow">OPERATIONS</div><h2 id="trade-dialog-title">Trade channel</h2><p>Publish one open offer per round as your action. Each other faction can accept or reject on its turn, without spending an action. First acceptance settles the trade. Offers expire when Operations end; resources must still be available when accepted.</p></div><button class="button button-ghost dialog-close" id="close-trade" type="button">Close</button></div>
       <form id="trade-form" class="trade-form">
-        <label>You give<select id="trade-give-type"></select></label>
+        <label class="tiles-select">You give<select id="trade-give-type"></select></label>
+        <div class="resource-tiles-box" id="trade-give-type-tiles"></div>
         <label>Amount to give<input id="trade-give-amount" type="number" min="1" max="5" value="1"></label>
-        <label>You receive<select id="trade-get-type"></select></label>
+        <label class="tiles-select">You receive<select id="trade-get-type"></select></label>
+        <div class="resource-tiles-box" id="trade-get-type-tiles"></div>
         <label>Amount to receive<input id="trade-get-amount" type="number" min="1" max="5" value="1"></label>
-        <button class="button button-primary" type="submit">Publish open offer</button>
+        <button class="button button-primary" id="publish-trade" type="submit">Publish open offer</button>
       </form>
       <div class="trade-response" id="trade-response" role="status"></div>
       <div id="trade-offers" role="group" class="trade-offers" aria-label="Open trade offers"></div>
@@ -686,17 +696,17 @@
   <script src="phone.js?v=1"></script>
   <script src="channel.js"></script>
   <script src="icons.js?v=1"></script>
-  <script src="table.js?v=guest-dev-resume"></script>
+  <script src="table.js?v=fewer-clicks"></script>
   <script src="tabletop-controls.js"></script>
-  <script src="shared.js?v=simultaneous-tactics"></script>
+  <script src="shared.js?v=fewer-clicks"></script>
   <script src="replay.js?v=playtest-2026-12-23-44-49"></script>
   <script src="card-feel.js?v=double-click"></script>
-  <script src="tutorial.js?v=14"></script>
-  <script src="guide.js?v=12"></script>
+  <script src="tutorial.js?v=fewer-clicks"></script>
+  <script src="guide.js?v=fewer-clicks"></script>
   <!-- The prices and limits the legend shows, written by crates/heirs-rules (rules-data.js). -->
   <script src="rules-data.js?v=2"></script>
-  <script src="adapter.js?v=double-click"></script>
-  <script src="app.js?v=double-click"></script>
+  <script src="adapter.js?v=fewer-clicks"></script>
+  <script src="app.js?v=fewer-clicks"></script>
   <script>globalThis.galacticReachLoading?.engineRan();</script>
   <!-- The Testnet seat (zk/web/seat.mjs) and its prover load only in a browser that has a seat: one
        kept from an earlier visit, or a return from Nido. Any other table makes no request for them.

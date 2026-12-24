@@ -5172,24 +5172,10 @@ body:not(.background-stars) #hand-row > .face-card > .card-symbols:not(.corner-b
     border-radius: 8px !important; background: var(--table-panel-fill) !important;
   }
   :root body:not(.background-stars) #stepper-round { font-size: 17px !important; line-height: 1.15; text-align: center; }
+  /* The box shows the round alone; the phase stays for screen readers. */
   :root body:not(.background-stars) #phase-stepper-steps {
-    position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(2, 1fr);
-    gap: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important;
-    text-align: center;
+    position: absolute !important; width: 1px; height: 1px; padding: 0 !important; overflow: hidden; clip-path: inset(50%);
   }
-  :root body:not(.background-stars) #phase-stepper-steps::before {
-    content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: 50%;
-    border-radius: 4px; background: #324c71; visibility: hidden;
-    transform: translateX(calc(var(--round-step, 0) * 100%)); transition: transform .2s ease;
-  }
-  :root body:not(.background-stars) #phase-stepper-steps:has(> li.current)::before { visibility: visible; }
-  :root body:not(.background-stars) #phase-stepper-steps > li {
-    padding: 3px 6px !important; border: 0; background: none !important; font-size: 10px !important;
-  }
-  :root body:not(.background-stars) #phase-stepper-steps > li::before { content: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  :root body:not(.background-stars) #phase-stepper-steps::before { transition: none; }
 }
 
 /* Keep a gap between the race lanes and the source breakdown. */
@@ -5607,3 +5593,131 @@ body:not(.background-stars) .relic-row > .relic-picked > .relic-picked-label {
 }
 body:not(.background-stars) .relic-row > .relic-picked:is(:hover, :focus-within) > .relic-picked-label { display: none; }
 body:not(.background-stars) .relic-row > .relic-picked:not(:hover):not(:focus-within) > .relic-picked-label { display: block; }
+
+/* The Round box shares its neighbours' panel: same fill, edge and shadow, undimmed. */
+body:not(.background-stars) .phase-stepper { filter: none; }
+@media (min-width: 600px) and (min-height: 600px) {
+  :root body:not(.background-stars) #phase-stepper { box-shadow: inset 0 0 0 1px var(--table-panel-edge), 0 8px 24px #0004; }
+}
+
+/* A turn you hold no card for. */
+.turn-choice-tile:disabled { opacity: .38; filter: grayscale(1); cursor: not-allowed; }
+.turn-choice-tile:disabled:hover { border-color: #7598c388; background: #1b2a3e; }
+
+/* An exchange card in play: this resource trades at 2:1 until your Buy turn ends. */
+#resource-grid .resource-face > .dial-exchange {
+  position: absolute; z-index: 1; top: 0; left: 0; color: var(--resource); pointer-events: none;
+  font-size: calc(15px * var(--card-scale, 1)); font-weight: 800; line-height: 1; letter-spacing: 0;
+}
+
+/* Point at a faction's points from cards, or tap them: each card by name with its points. */
+#prestige-track .card-points { position: relative; }
+#prestige-track .card-points[tabindex] { cursor: help; }
+#prestige-track .card-points[tabindex]:focus-visible { outline: 1px solid var(--table-panel-accent, var(--cyan)); outline-offset: 1px; }
+#prestige-track .card-points-box {
+  position: absolute; z-index: 45; top: calc(100% + 4px); left: 0; display: none; gap: 5px; box-sizing: border-box; width: max-content; min-width: 170px; max-width: min(280px, 60vw);
+  padding: 10px 12px; border: 1px solid #7598c3; border-radius: 8px; background: #111c2e; box-shadow: 0 14px 30px #000a;
+  color: #e6edf8; font-size: 13px; font-weight: 400; line-height: 1.3; text-align: left; pointer-events: none;
+}
+#prestige-track .card-points:is(:hover, :focus) > .card-points-box { display: grid; }
+#prestige-track:has(.card-points:is(:hover, :focus)) { z-index: 45 !important; }
+#prestige-track .card-points-box strong { color: var(--player); font-size: 12px; }
+#prestige-track .card-points-box > span { display: flex; justify-content: space-between; gap: 18px; }
+#prestige-track .card-points-box i { font-style: normal; }
+#prestige-track .card-points-box b { color: #f0d497; }
+
+/* The Sector Scan's one-press Colony button, and the card a direct build uses. */
+.scan-colonize-price { display: grid; justify-items: end; gap: 2px; margin-left: auto; }
+.scan-colonize-price small { font-size: 11px; }
+.scan-using { flex: 1 1 100%; margin: 0; color: var(--coach-muted, var(--muted)); font-size: 12px; }
+body:not(.background-stars) .combat-dialog .combat-options { flex-wrap: wrap; gap: 10px; }
+
+/* Choosing a resource: four tiles, each in its colour, with its symbol, name and what you hold. */
+.resource-tiles-box:empty { display: none; }
+body:not(.background-stars) .tiles-select:has(+ :is(.resource-tiles-box, #trash-resource-tiles):not(:empty)) { display: none !important; }
+.resource-tiles-box:not(:empty) { grid-column: 1 / -1; margin-bottom: 14px; }
+.resource-tiles-label { display: block; margin: 0 0 8px; font-size: 15px; }
+.resource-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.resource-tile {
+  position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 62px; padding: 9px 12px; border: 2px solid color-mix(in srgb, var(--resource) 55%, #111c2e);
+  border-radius: 9px; background: color-mix(in srgb, var(--resource) 13%, #111c2e); color: #e6edf8; font: inherit; text-align: left; cursor: pointer;
+}
+.resource-tile > .resource-symbol { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; background: none; box-shadow: none; color: var(--resource); }
+.resource-tile > .resource-symbol svg { width: 100%; height: 100%; }
+.resource-tile > span:last-child { min-width: 0; }
+.resource-tile b { display: block; font-size: 16px; line-height: 1.25; }
+.resource-tile small { display: block; color: #b9c7dd; font-size: 13px; line-height: 1.3; }
+.resource-tile:hover:not(:disabled) { background: color-mix(in srgb, var(--resource) 24%, #111c2e); }
+.resource-tile:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.resource-tile[aria-pressed="true"]:not(:disabled) { border-color: var(--resource); background: color-mix(in srgb, var(--resource) 32%, #111c2e); box-shadow: 0 0 0 2px #111c2e, 0 0 0 4px var(--resource); }
+.resource-tile[aria-pressed="true"]:not(:disabled)::after { content: '✓'; position: absolute; top: -9px; right: -7px; width: 22px; height: 22px; border-radius: 50%; background: var(--resource); color: #111c2e; font: 800 14px/22px system-ui, sans-serif; text-align: center; }
+.resource-tile:disabled { border-style: dashed; border-color: #52627c; background: #111c2e; cursor: not-allowed; }
+.resource-tile:disabled b { color: #93a3bc; }
+.resource-tile:disabled > .resource-symbol { opacity: .45; }
+.decommission-list #trash-resource-tiles { flex: 1 1 100%; }
+body:not(.background-stars) #upgrade-dialog .button-primary small { color: #24302d; }
+.trade-panel .resource-tiles-box { margin-bottom: 4px; }
+.trade-panel .resource-tiles-label { margin-bottom: 6px; font-size: 13px; }
+.trade-panel .resource-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.trade-panel .resource-tile { gap: 8px; min-height: 48px; padding: 5px 8px; }
+.trade-panel .resource-tile > .resource-symbol { width: 28px; height: 28px; }
+.trade-panel .resource-tile b { font-size: 14px; }
+.trade-panel .resource-tile small { font-size: 12px; }
+@media (max-width: 599px), (max-height: 599px) {
+  .resource-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .resource-tile { min-height: 48px; padding: 5px 8px; }
+  .resource-tile > .resource-symbol { width: 28px; height: 28px; }
+}
+
+/* Nothing left to play: a large End turn button under the board, counting down from ten. */
+.end-countdown { position: fixed; z-index: 60; bottom: 8px; left: var(--countdown-x, 50%); display: flex; flex-direction: column; align-items: center; gap: 8px; transform: translateX(-50%) scale(var(--countdown-size, 1)); transform-origin: 50% 100%; }
+.end-countdown[hidden], body.background-stars .end-countdown { display: none; }
+.end-countdown button { box-sizing: border-box; font-family: inherit; cursor: pointer; }
+.end-countdown-bar {
+  position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 22px; width: min(460px, calc(100vw - 32px)); height: 82px; padding: 0;
+  border: 2px solid #ffe08a; border-radius: 14px; background: #b3913a; box-shadow: 0 0 26px 3px #f2c94c66, 0 8px 20px #0009; color: #1b1405;
+}
+.end-countdown-fill { position: absolute; inset: 0; background: #f2c94c; transform: scaleX(var(--left, 1)); transform-origin: 0 50%; }
+.end-countdown-bar:hover .end-countdown-fill { background: #ffd864; }
+.end-countdown-word { position: relative; font-size: 36px; font-weight: 800; line-height: 1; letter-spacing: .01em; }
+.end-countdown-number { position: relative; display: grid; place-items: center; min-width: 52px; height: 52px; border-radius: 50%; background: #101b2e; color: #ffe08a; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.end-countdown-pause { min-height: 32px; padding: 0 20px; border: 1px solid #4a6288; border-radius: 9px; background: #14233b; color: #e8eefb; font-size: 15px; font-weight: 700; }
+.end-countdown-pause:hover { background: #20365a; }
+.end-countdown.paused .end-countdown-bar { border-color: #c9a94f; background: #a08540; box-shadow: 0 8px 20px #0009; }
+.end-countdown.paused .end-countdown-fill { background: #d9b44a; }
+.end-countdown.paused .end-countdown-pause { border-color: #f2c94c; color: #ffe08a; }
+.end-countdown button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (pointer: coarse) { .end-countdown-pause { min-height: 44px; } }
+body.counting-down:not(.background-stars) #board-primary { visibility: hidden; }
+body.counting-down:not(.background-stars) #hand-row > .muted { visibility: hidden; }
+body.counting-down:not(.background-stars) #hand-row > .game-card { translate: var(--idle-x, 0) 0; scale: var(--idle-size, .45); transform-origin: 0 100% !important; opacity: .55; }
+body.counting-down.no-hand-room:not(.background-stars) #hand-row { visibility: hidden; }
+
+body:not(.background-stars) .table-save-bar { border-color: #2f4566; background: #14233b; }
+/* A table's own controls sit in the game menu; only trouble comes out, as a notice over the map. */
+.table-bar-in-menu .topbar .table-save-bar { flex: none; gap: 8px 12px; margin: 12px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid #2f4566; background: none; color: var(--text); }
+.table-bar-in-menu .table-save-bar > :is(a:first-child, .rules-badge, .shared-seats) { display: none; }
+.table-bar-in-menu .topbar .table-save-bar #table-sync { flex: 1 1 160px; min-width: 0; color: #b9c7dd; font-size: 13px; }
+.table-bar-in-menu .topbar .table-save-bar .button { min-height: 36px; font-size: 14px; }
+.table-bar-in-menu > .table-save-bar {
+  position: fixed !important; z-index: 2147482600 !important; top: 10px; left: 50%; box-sizing: border-box; width: max-content; max-width: min(720px, calc(100vw - 24px)); padding: 10px 16px; gap: 8px 12px;
+  border: 1px solid #f2c94c; border-radius: 10px; background: #14233b; box-shadow: 0 10px 30px #000a; color: #e8eefb; transform: translateX(-50%);
+}
+.table-bar-in-menu > .table-save-bar > strong { display: none; }
+.table-bar-in-menu > .table-save-bar #table-sync { flex: 1 1 auto; min-width: 0; font-size: 14px; }
+.table-bar-in-menu > .table-save-bar .button { min-height: 36px; font-size: 14px; }
+.table-bar-in-menu > .view-as-banner { position: fixed; z-index: 2147482550; top: 10px; left: 50%; margin: 0; background: #14233b; transform: translateX(-50%); }
+body:not(.background-stars) .trade-panel .trade-form > label:has(> input) { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+body:not(.background-stars) .trade-panel .trade-form > label > input { width: 84px; min-height: 36px; margin: 0; }
+/* A short window: the whole Trade panel still fits without scrolling. */
+@media (max-height: 800px) and (min-height: 600px) {
+  body:not(.background-stars) .trade-panel .trade-form { row-gap: 5px; }
+  body:not(.background-stars) .trade-panel .resource-tiles-box { margin-bottom: 0; }
+  body:not(.background-stars) .trade-panel .resource-tiles-label { margin-bottom: 4px; }
+  body:not(.background-stars) .trade-panel .resource-tiles { gap: 6px; }
+  body:not(.background-stars) .trade-panel .resource-tile { min-height: 40px; padding: 2px 8px; }
+  body:not(.background-stars) .trade-panel .resource-tile b { font-size: 13px; line-height: 1.15; }
+  body:not(.background-stars) .trade-panel .resource-tile small { font-size: 11px; line-height: 1.2; }
+  body:not(.background-stars) .trade-panel .trade-form > label > input { min-height: 32px; padding-block: 2px; }
+  body:not(.background-stars) .trade-panel .trade-heading p { margin-right: -74px; font-size: 12px !important; line-height: 1.35; }
+}
