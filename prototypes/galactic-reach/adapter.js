@@ -227,6 +227,13 @@ function createGalacticAdapter(e) {
     if(actions.some(a=>a.type==='bank_trade')&&bankFundsOperation(seat))return null;
     return {type:'pass'};
   }
+  // Rules #automatic-turns: a simultaneous Action or Move turn with nothing left to do but trade
+  // counts down to its end. A Move I or Construct I still in hand holds it open.
+  function idleTurn(seat) {
+    if(!s().parallelTurns?.revealed||!['action','move'].includes(parallelStatus(seat))||s().players[seat].hand.some(e.canConvertCard))return false;
+    const actions=legalActions(seat),ignored=new Set(['pass','end_turn','trade_offer','trade_cancel','discard_resources','bank_trade']);
+    return actions.some(a=>a.type==='end_turn')&&actions.every(a=>ignored.has(a.type));
+  }
   function bankFundsOperation(seat) {
     const state=s(),p=state.players[seat],held=p.resources;
     let funded;
@@ -484,7 +491,7 @@ function createGalacticAdapter(e) {
   // Legal choices a seat's browser cannot check from its private view alone.
   function hints(seat) {
     const actions=legalActions(seat);
-    return { auto:automaticTurnAction(seat), marketAvailable:actions.some(a=>['buy','upgrade','decommission','buy_effect'].includes(a.type)||a.type==='relic'&&a.ability==='keepers'), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
+    return { auto:automaticTurnAction(seat), idle:idleTurn(seat), marketAvailable:actions.some(a=>['buy','upgrade','decommission','buy_effect'].includes(a.type)||a.type==='relic'&&a.ability==='keepers'), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
   }
   // Server-only entry point: a registered AI seat uses the unmodified browser policy.
   // Invalidate cached native commands before and after direct browser mutations.

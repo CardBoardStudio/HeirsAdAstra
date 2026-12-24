@@ -247,8 +247,9 @@ async function main() {
     assert.deepEqual((await saved()).players[0],beforeCancel.players[0],'Cancelling spends no cards or resources');
     await load(dig);if(!phone)await click(`.hex[data-coord="${coord}"]`);
     if(phone){await evaluate('document.querySelector("[data-excavate-relic]").scrollIntoView({block:"center"})');await settle();}
-    await click('[data-excavate-relic]');if(!touch)assert(!(await saved()).planets[coord].relicClaimed,'One click reads a relic without choosing it');
-    await click('[data-excavate-relic]', 2);
+    await click('[data-excavate-relic]');
+    // One click chooses; on a touch screen the first tap raises the card to read it.
+    if(touch&&!(await saved()).planets[coord].relicClaimed)await click('[data-excavate-relic]');
     const dug=await saved();assert(dug.planets[coord].relicClaimed);assert(!await open());
     console.log(`ok - ${width}x${height}: excavation toolbar is uncovered, Escape and Cancel preserve payment, reward resolves`);
     }

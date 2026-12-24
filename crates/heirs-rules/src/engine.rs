@@ -2429,7 +2429,8 @@ impl Game {
 
     /// `excavate`: one of the seat's Explorers on the relic's hex is used up, the
     /// relic card enters its discard and its slot in the row refills from the relic
-    /// deck, and the relic leaves the map.
+    /// deck, and the relic leaves the map. The map's last relic clears the row and the
+    /// deck (`fillRelicRow`).
     pub fn excavate(&mut self, seat: Seat, hex: Hex, relic: &str) {
         self.use_up(hex, seat, Unit::Explorer);
         let row = &mut self.relics.row;
@@ -2447,6 +2448,9 @@ impl Game {
             .get_mut(&hex)
             .expect("a relic lies on a site")
             .relic = false;
+        if self.remaining_relics().is_empty() {
+            self.relics = Relics::default();
+        }
     }
 
     /// Prestige from excavated relics (part of `prestigeBreakdown`).

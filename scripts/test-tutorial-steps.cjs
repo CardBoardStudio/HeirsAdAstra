@@ -30,7 +30,7 @@ function open(stepId, staged = {}) {
   const hex = coord => (hexes[coord] ||= element({ coord }));
   const querySelector = selector => {
     if (selector === '#sector-popover') return scan.el;
-    if (selector === '#sector-popover .commission-unit[aria-label^="Commission Destroyer"]:not([disabled])') return scan.commission;
+    if (selector === '#sector-popover .commission-unit[aria-label^="Construct Destroyer"]:not([disabled])') return scan.commission;
     const one = /^\.hex\.cf-drop-target\[data-coord="([^"]+)"\]/.exec(selector);
     if (one) return lit.has(one[1]) ? hex(one[1]) : null;
     if (selector === '.hex.cf-drop-target, .hex.target') return lit.size ? hex([...lit][0]) : null;
@@ -148,7 +148,7 @@ const unitsOf = state => Object.entries(state.fleets).flatMap(([coord, f]) => Ob
 console.log('Tutorial steps: Sector Scan stays open when selected, existing ships stay in place, and movement waits for a fresh turn when required.');
 
 
-// With a Destroyer at the Shipyard, the Scan may offer Move before opening Build.
+// With a Destroyer at the Shipyard, the Scan may offer Move before opening Construct.
 {
   const page = open('combat-second-fleet');
   const state = table({ fleets: { '1,0': { 0: { fleet: 1 } } }, hand: [{ id: 'construct-1', key: 'construct' }] });

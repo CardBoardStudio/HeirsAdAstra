@@ -165,9 +165,11 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
       }
      }
      await pointer(`[data-excavate-relic="${selected}"]`,touch);
-     // A second tap must follow within half a second, so touch sends both at once.
-     if(!touch)assert(!(await saved()).players[0].discard.some(card=>card.id===selected),'One click reads a relic without choosing it');
-     await pointer(`[data-excavate-relic="${selected}"]`,touch,2);
+     // One click chooses. The first tap raises the card to read it and the second chooses it.
+     if(touch) {
+      assert(!(await saved()).players[0].discard.some(card=>card.id===selected),'One tap reads a relic without choosing it');
+      await pointer(`[data-excavate-relic="${selected}"]`,touch);
+     }
      assert((await saved()).players[0].discard.some(card=>card.id===selected),'The chosen relic goes to discard');
     }
    }
@@ -286,7 +288,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
    await load('echoes');await click('[data-order-card]');await wait('document.querySelector("#relic-card-dialog").open');await fit();
    const willemEchoes=await evaluate('[...document.querySelectorAll("#relic-card-options .face-card[data-relic-card]")].map(e=>e.dataset.relicCard)');
    assert.equal(willemEchoes.length,2);
-   for(const id of willemEchoes)await pointer(`[data-relic-card="${id}"]`,touch);
+   assert.deepEqual(await evaluate('[...document.querySelectorAll("#relic-card-options [data-relic-card]")].map(e=>e.getAttribute("aria-pressed"))'),['true','true'],'Two or fewer cards open already picked');
    await pointer('#relic-card-confirm',touch);
    await wait('!document.querySelector("#relic-card-dialog").open');let s=await saved();assert.equal(s.players[0].hand.length,2);assert(s.players[0].inPlay.some(c=>c.key==='firstDawnEchoes'));
    await load('keepers');await click('[data-order-card]');
@@ -331,7 +333,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
    s=await saved();assert(s.players[0].hand.some(c=>c.key==='signalRelay'));assert(s.players[0].inPlay.some(c=>c.key==='oracleOfTheUnmade'));assert(!s.marketDecks.cheap.some(c=>c.key==='signalRelay'));
    await load('oracle-empty',true);await click('[data-order-card]');await wait('document.querySelector("#relic-card-dialog").open');assert.equal(await evaluate('document.querySelector("[data-relic-card=signalRelay]")'),null,'Oracle hides a design with no remaining deck copy');await click('#relic-card-close');
    await load('keepers',true);await click('[data-order-card]');await wait('document.querySelector("#relic-card-dialog").open');await fit();const beforeKeeper=await saved();await pointer('[data-relic-card=worldEngine]',touch);assert.deepEqual(await saved(),beforeKeeper);assert.equal(await evaluate('document.querySelector("#relic-card-payment-label").hidden'),false);const printed=await evaluate('document.querySelector("[data-relic-card=worldEngine] .card-footer").innerHTML');await select('#relic-card-payment','Pay 4 Matter');assert.equal(await evaluate('document.querySelector("[data-relic-card=worldEngine] .card-footer").innerHTML'),printed);await fit();await shot(`keepers-cards-${width}x${height}`);await pointer('#relic-card-confirm',touch);s=await saved();assert.equal(s.players[0].resources.matter,6);assert(s.players[0].discard.some(c=>c.key==='worldEngine'));
-   await load('echoes',true);await click('[data-order-card]');await wait('document.querySelector("#relic-card-dialog").open');await fit();const beforeEchoes=await saved();const ids=await evaluate('[...document.querySelectorAll("[data-relic-card]")].map(e=>e.dataset.relicCard)');assert.equal(ids.length,2);for(const id of ids)await pointer(`[data-relic-card="${id}"]`,touch);assert.deepEqual(await saved(),beforeEchoes);assert((await evaluate('document.querySelector("#relic-card-status").textContent')).includes('2 of 2'));await shot(`echoes-cards-${width}x${height}`);await pointer('#relic-card-confirm',touch);s=await saved();assert.equal(s.players[0].hand.length,2);assert(s.players[0].hand.some(c=>c.key==='construct'&&c.level===3));
+   await load('echoes',true);await click('[data-order-card]');await wait('document.querySelector("#relic-card-dialog").open');await fit();const beforeEchoes=await saved();const ids=await evaluate('[...document.querySelectorAll("[data-relic-card]")].map(e=>e.dataset.relicCard)');assert.equal(ids.length,2);await pointer(`[data-relic-card="${ids[0]}"]`,touch);assert((await evaluate('document.querySelector("#relic-card-status").textContent')).includes('1 of 2'),'A picked card can be unpicked');await pointer(`[data-relic-card="${ids[0]}"]`,touch);assert.deepEqual(await saved(),beforeEchoes);assert((await evaluate('document.querySelector("#relic-card-status").textContent')).includes('2 of 2'));await shot(`echoes-cards-${width}x${height}`);await pointer('#relic-card-confirm',touch);s=await saved();assert.equal(s.players[0].hand.length,2);assert(s.players[0].hand.some(c=>c.key==='construct'&&c.level===3));
    await load('battle-five',true);await wait('document.querySelector("#combat-dialog").open');await fit();assert.equal(await evaluate('document.querySelectorAll(".combat-enemy .combat-unit").length'),5);assert.equal(await evaluate('document.querySelectorAll(".combat-own .combat-unit").length'),1);assert(!(await evaluate('document.querySelector(".combat-enemy .combat-units").textContent')).includes('×'));await shot(`battle-five-${width}x${height}`);
    await load('battle-many',true);await wait('document.querySelector("#combat-dialog").open');await fit();assert.equal(await evaluate('document.querySelectorAll(".combat-enemy .combat-unit").length'),18);assert.equal(await evaluate('document.querySelectorAll(".combat-own .combat-unit").length'),18);await shot(`battle-many-${width}x${height}`);
    await load('tactics');await wait('document.querySelector("#combat-dialog").open');await fit();

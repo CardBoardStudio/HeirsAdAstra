@@ -22,7 +22,9 @@
     bar.className = 'table-save-bar shared-table-bar';
     bar.setAttribute('aria-label', 'Shared table');
     bar.innerHTML = '<a class="button button-ghost" href="/?game=galactic-reach#tables">← Your tables</a><strong id="saved-table-name">Opening shared table…</strong><span id="table-rules" class="rules-badge"></span><ol class="shared-seats" id="shared-seats" aria-label="Seats"></ol><span id="table-sync" role="status" aria-live="polite">Connecting…</span><span id="shared-undo-note" class="shared-undo-note" hidden></span>';
-    shell.before(bar);
+    // A tabletop seat keeps its strip: its private planning tools live there.
+    let banner = null;
+    const home = globalThis.galacticReachTable.tableBar(bar, shell, {banner: () => banner, ...(tabletop ? {menu: null} : {})});
     const boardButton = document.createElement('button');
     boardButton.className = 'button button-ghost'; boardButton.textContent = 'Pair public board';
     const boardLink = document.createElement('a'); boardLink.hidden = true; boardLink.target = '_blank'; boardLink.rel = 'noopener'; boardLink.textContent = 'Open public board';
@@ -31,14 +33,17 @@
     if (!tabletop && watchSeat === null) bar.append(boardButton, boardLink, revokeBoard);
     boardButton.addEventListener('click', async () => {
       try { const result = await api(`/api/tabletop/${id}/board-grant`, {}); boardLink.href = result.url; boardLink.hidden = false;
-        status.textContent = 'Open this link on the tablet, or copy it there. It pairs one public board.';
-      } catch (error) { status.textContent = error.message; }
+        say('Open this link on the tablet, or copy it there. It pairs one public board.');
+      } catch (error) { warn(error.message); }
     });
     revokeBoard.addEventListener('click', async () => {
-      try { await api(`/api/tabletop/${id}/board-revoke`, {}); boardLink.hidden = true; boardLink.removeAttribute('href'); status.textContent = 'Public board access revoked.'; }
-      catch (error) { status.textContent = error.message; }
+      try { await api(`/api/tabletop/${id}/board-revoke`, {}); boardLink.hidden = true; boardLink.removeAttribute('href'); say('Public board access revoked.'); }
+      catch (error) { warn(error.message); }
     });
     const status = bar.querySelector('#table-sync');
+    // What the table is doing, and what went wrong: only the second leaves the game menu.
+    const say = text => { home.trouble(false); status.textContent = text; };
+    const warn = text => { home.trouble(true); status.textContent = text; };
     const seatList = bar.querySelector('#shared-seats');
     const undoNote = bar.querySelector('#shared-undo-note');
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -56,7 +61,7 @@
       seatList.innerHTML = view.seats.map(seat => `<li class="${seat.seat === active ? 'acting' : ''}${seat.you ? ' you' : ''}${seat.seat === watched?.seat ? ' watched' : ''}" style="--player:${['#55d9f4','#ff9f6e','#a58cff','#f2cf66'][seat.seat]}">${esc(seat.name)}<small>${seat.you ? 'you' : seat.human ? 'player' : 'AI rival'}${seat.seat === watched?.seat ? ' · viewing' : ''}${seat.seat === active ? ' · to move' : ''}</small></li>`).join('');
       watchers.update(view);
       if (watched) {
-        status.textContent = view.status === 'finished' ? 'Game over.' : active === watched.seat ? `${watched.name} to move.` : `Waiting for ${view.seats[active]?.name || 'the table'}…`;
+        say(view.status === 'finished' ? 'Game over.' : active === watched.seat ? `${watched.name} to move.` : `Waiting for ${view.seats[active]?.name || 'the table'}…`);
         document.title = `Viewing as ${watched.name} · ${view.name} · Heirs Ad Astra`;
         undoNote.hidden = true;
         return;
@@ -64,9 +69,9 @@
       const turn = view.state.parallelTurns?.status;
       // In parallel turns several seats act at once; a battle's status covers waiting for the enemy too.
       const mine = active === view.seat || !!turn && turn !== 'combat' || pendingVolley(view) !== null;
-      if (view.ai_error) status.textContent = `${view.ai_error} Reload to retry; if it persists, tell the host.`;
-      else if (view.status === 'finished') status.textContent = 'Game over. Export game report now includes every hidden card.';
-      else if (!busy) status.textContent = mine ? 'Your move.' : `Waiting for ${view.seats[active]?.name || 'the table'}…`;
+      if (view.ai_error) warn(`${view.ai_error} Reload to retry; if it persists, tell the host.`);
+      else if (view.status === 'finished') say('Game over. Export game report now includes every hidden card.');
+      else if (!busy) say(mine ? 'Your move.' : `Waiting for ${view.seats[active]?.name || 'the table'}…`);
       document.title = `${mine && view.status !== 'finished' ? '● Your move · ' : ''}${view.name} · Heirs Ad Astra`;
       // Say why Undo stops short of the start of the turn: a reveal is final.
       const undo = view.undo || {};
@@ -81,7 +86,7 @@
       controls?.update(view);
     }
     async function refresh() { adopt(await api(viewing(''))); }
-    function readOnly() { status.textContent = `Viewing as ${current?.watching?.name || 'another player'}: read only. Choose Back to your seat to play.`; return false; }
+    function readOnly() { warn(`Viewing as ${current?.watching?.name || 'another player'}: read only. Choose Back to your seat to play.`); return false; }
     function pendingVolley(view) {
       const state = view.state, battle = state.pendingCombat;
       if (battle?.stage !== 'tactic') return null;
@@ -105,9 +110,9 @@
 
     function send(intents) {
       if (watchSeat !== null) return readOnly();
-      if (busy || !current) { status.textContent = 'Still sending your last choice…'; return false; }
+      if (busy || !current) { warn('Still sending your last choice…'); return false; }
       busy = true;
-      status.textContent = 'Sending…';
+      say('Sending…');
       const seq = current.seq, before = current.state.parallelTurns ? position(current) : null;
       const choice = intents.length === 1 ? openChoice(current, intents[0]) : null;
       const volley = intents.length === 1 && ['combat_tactic', 'combat_relic'].includes(intents[0].type)
@@ -127,13 +132,13 @@
         .then(result => {
           busy = false;
           adopt(result.view);
-          if (result.stopped) status.textContent = `${result.applied} of ${intents.length} applied. ${result.stopped}`;
+          if (result.stopped) warn(`${result.applied} of ${intents.length} applied. ${result.stopped}`);
         })
         .catch(async error => {
           busy = false;
-          status.textContent = error.message;
+          warn(error.message);
           // A menu that closed on this choice opens again, even when the table cannot be reached.
-          try { await refresh(); status.textContent = error.message; } catch { game?.sync(current); }
+          try { await refresh(); warn(error.message); } catch { game?.sync(current); }
         });
       return true;
     }
@@ -141,10 +146,10 @@
       if (watchSeat !== null) return readOnly();
       if (busy || !current) return false;
       busy = true;
-      status.textContent = 'Undoing…';
+      say('Undoing…');
       api(endpoint('undo'), {seq: current.seq})
-        .then(result => { busy = false; adopt(result.view); status.textContent = `Took back ${result.undone} choice${result.undone === 1 ? '' : 's'}.`; })
-        .catch(async error => { busy = false; status.textContent = error.message; try { await refresh(); status.textContent = error.message; } catch { /* The live stream resyncs on reconnect. */ } });
+        .then(result => { busy = false; adopt(result.view); say(`Took back ${result.undone} choice${result.undone === 1 ? '' : 's'}.`); })
+        .catch(async error => { busy = false; warn(error.message); try { await refresh(); warn(error.message); } catch { /* The live stream resyncs on reconnect. */ } });
       return true;
     }
     async function report() {
@@ -153,7 +158,7 @@
         const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
         const link = document.createElement('a'); link.href = url; link.download = `galactic-reach-shared-${id}.json`; link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (error) { status.textContent = error.message; }
+      } catch (error) { warn(error.message); }
     }
     // Live updates. The server sends `view` after every change and a `ping {seq}`
     // every 10 s when quiet. A proxy can leave a stream open but silent after the
@@ -165,7 +170,7 @@
     // with an earlier build of the rules): show why and stop retrying.
     function halt(message) {
       halted = true; stream?.close(); stream = null; clearTimeout(retryTimer);
-      status.textContent = message; shell.inert = true;
+      warn(message); shell.inert = true;
     }
     function resync() {
       refresh().catch(error => { if (error.status === 409 || error.status === 404 || (tabletop && [401,403].includes(error.status))) halt(error.message); });
@@ -173,7 +178,7 @@
     function reconnect(reason) {
       if (halted) return;
       stream?.close(); stream = null; clearTimeout(retryTimer);
-      if (reason) status.textContent = reason;
+      if (reason) warn(reason);
       retryTimer = setTimeout(listen, Math.min(10000, 1000 * 2 ** retry++));
     }
     function listen() {
@@ -194,7 +199,7 @@
         // EventSource retries by itself unless the response was an error page (a
         // 502 while the server restarts), which closes it for good.
         if (stream?.readyState === EventSource.CLOSED) { reconnect('Connection lost. Reconnecting…'); resync(); }
-        else status.textContent = 'Connection lost. Reconnecting…';
+        else warn('Connection lost. Reconnecting…');
       });
     }
     setInterval(() => {
@@ -239,13 +244,13 @@
       picker.querySelector('[data-close]').addEventListener('click', () => picker.close());
       document.body.append(picker);
       // In the table's bar on a desktop or tablet; a fixed strip at the top of a sideways phone.
-      const banner = document.createElement('div');
+      banner = document.createElement('div');
       banner.className = 'view-as-banner'; banner.setAttribute('role', 'status'); banner.hidden = true;
       const named = document.createElement('strong'), note = document.createElement('span'), back = document.createElement('a');
       note.textContent = 'read only';
       back.className = 'button button-primary'; back.textContent = 'Back to your seat'; back.href = seatPage(null);
       banner.append(named, note, back);
-      bar.append(banner);
+      bar.append(banner); home.place();
       entry.addEventListener('click', () => {
         if (watchSeat !== null) { location.assign(seatPage(null)); return; }
         const list = picker.querySelector('.view-as-seats');
@@ -299,7 +304,7 @@
       globalThis.galacticReachLoading?.ready();
       listen();
     } catch (error) {
-      status.textContent = error.message;
+      warn(error.message);
       globalThis.galacticReachLoading?.fail(error.message);
       if (error.status === 401 && !tabletop) {
         const link = document.createElement('a'); link.className = 'button button-ghost'; link.textContent = 'Sign in to open this table';
