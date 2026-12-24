@@ -162,6 +162,9 @@ function finishBattle(game, attacker, defender) {
   play(game,1,'end_turn');
   assert(state.players[0].discard.some(c=>c.id===pick));
   assert.equal(game.privateState(1).parallelTurns.status,'relic');
+  // Only the player who lost the relic is told which one it was.
+  assert.equal(game.privateState(1).parallelTurns.takenRelic,state.players[0].discard.find(c=>c.id===pick).key);
+  assert.equal(game.privateState(0).parallelTurns.takenRelic,undefined);
   // #parallel-relics: the slot refills before the player whose pick has gone chooses again.
   assert.equal(state.relicRow.length,3);
   assert.equal(game.legalActions(1).filter(a=>a.type==='pick_relic').length,3);
@@ -169,6 +172,41 @@ function finishBattle(game, attacker, defender) {
   play(game,1,'pick_relic',a=>a.relic===fallback);
   assert(state.players[1].discard.some(c=>c.id===fallback));
   assert.equal(state.relicRow.length,3);
+}
+
+// #parallel-close: each player's last turn type stays known until that player chooses again, and a
+// new choice stays secret until the reveal.
+{
+  const {game,state}=fixture();
+  choose(game,['action','action','buy','buy']);
+  play(game,0,'end_turn');play(game,1,'end_turn');
+  play(game,2,'finish_buy');play(game,3,'finish_buy');
+  let turns=game.privateState(0).parallelTurns;
+  assert.deepEqual({...turns.lastChoices},{0:'action',1:'action',2:'buy',3:'buy'});
+  assert.deepEqual({...turns.choices},{});
+  play(game,1,'choose_turn',a=>a.lane==='move');
+  turns=game.privateState(0).parallelTurns;
+  assert.deepEqual({...turns.choices},{},'the new choice is still secret');
+  assert.equal(turns.ready[1],true);
+  assert.equal(turns.lastChoices[1],'action');
+  assert(state.players[2].passed);
+}
+
+// #last-archaeologist: no Archaeologist is for sale once the map holds no relic.
+{
+  const {game,state}=fixture();
+  const home=state.clusters.find(c=>state.planets[c.center].owner===0),yard=home.coords.find(at=>at!==home.center);
+  Object.assign(state.planets[yard],{owner:0,upgrade:'starbase',upgradeLevel:1});
+  state.players[0].hand=[{key:'construct',id:'construct-fixture',starter:true}];
+  state.players[0].resources={matter:4,energy:4,biomass:4,data:4};
+  choose(game,['action','action','action','action']);
+  const ships=()=>game.legalActions(0).filter(a=>a.type==='build'&&a.coord===yard).map(a=>a.kind).filter(kind=>['settler','explorer','fleet'].includes(kind));
+  const sites=Object.values(state.planets).filter(p=>p.special==='relic');
+  for(const site of sites.slice(1))Object.assign(site,{special:null,relicClaimed:true});
+  assert.deepEqual(ships(),['settler','explorer','fleet'],'one relic is left');
+  Object.assign(sites[0],{special:null,relicClaimed:true});
+  assert.deepEqual(ships(),['settler','fleet']);
+  assert.equal(game.privateState(0).probeStatus,'none_remaining');
 }
 
 // Founding unlocks regular Construct immediately, including through Worldseed.
@@ -218,13 +256,21 @@ for(const key of ['colonize','worldseed']) {
   buyer.resources={matter:0,energy:0,biomass:1,data:1};
   assert.equal(game.hints(0).marketAvailable,false);
   assert.equal(game.hints(0).idle,false,'two resources wait for the player');
+  assert.equal(game.hints(0).idle,false,'two resources wait for the player');
+  // A 2:1 card without a pair to trade does not hold the count; with a pair it does.
+  buyer.hand=[{key:'exchangeProtocol',id:'exchange'}];
+  assert(game.legalActions(0).some(a=>a.type==='special'));
+  assert.equal(game.hints(0).idle,true,'a 2:1 card has no pair to trade');
+  buyer.hand.push({key:'procurementHub',id:'hub'});
+  assert.equal(game.hints(0).idle,false,'another Buy card still holds the turn');
+  buyer.hand.pop();
+  buyer.resources={matter:0,energy:0,biomass:2,data:0};
+  assert.equal(game.hints(0).idle,false,'a pair can be traded 2:1');
   buyer.resources={matter:0,energy:1,biomass:0,data:0};
   buyer.hand=[{key:'move',id:'convertible',starter:true}];
   assert.equal(game.hints(0).idle,false,'a Move I can still be converted');
-  for(const key of ['procurementHub','exchangeProtocol']) {
-    buyer.hand=[{key,id:'buy-card'}];
-    assert.equal(game.hints(0).idle,false,`${key} can still be played`);
-  }
+  buyer.hand=[{key:'procurementHub',id:'buy-card'}];
+  assert.equal(game.hints(0).idle,false,'Procurement Hub can still be played');
   buyer.hand=[{key:'signalRelay',id:'operations-card'}];
   assert.equal(game.hints(0).idle,true,'a card with no use in Buy does not hold the turn');
   play(game,0,'finish_buy');

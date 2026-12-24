@@ -924,14 +924,17 @@ crate::orders! {
     /// Commission an Explorer. Play {card} and pay {cost} at a Shipyard you own.
     /// The Explorer joins your units on that hex and brings a Probe / Excavate card
     /// into your discard; the price covers it. You may have at most
-    /// {explorer_limit} Explorers on the map. If enemy ships are on the hex, the new
-    /// Explorer attacks at once.
+    /// {explorer_limit} Explorers on the map, and once the map's last relic is
+    /// excavated nobody may commission another. If enemy ships are on the hex, the
+    /// new Explorer attacks at once.
     CommissionExplorer {
         section: "building",
         card: Card::Construct,
         cost: Cost::FREE.energy(1).data(2),
         condition: |g, seat, &Play { hex, .. }| {
-            g.owns_shipyard(hex, seat) && g.count(seat, Unit::Explorer) < g.n().explorer_limit
+            g.owns_shipyard(hex, seat)
+                && g.count(seat, Unit::Explorer) < g.n().explorer_limit
+                && !g.remaining_relics().is_empty()
         },
         effect: |g, seat, &Play { hex, ref card, .. }| {
             g.commission(hex, seat, Unit::Explorer);

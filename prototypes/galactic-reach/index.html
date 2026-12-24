@@ -675,7 +675,9 @@
   <dialog id="keeper-payment-dialog" class="relic-choice-dialog" aria-labelledby="keeper-payment-title">
     <div class="eyebrow default-only">KEEPERS’ ARCHIVE</div>
     <h2 id="keeper-payment-title">Choose a discount</h2>
-    <label for="keeper-payment-options"><span id="keeper-payment-card"></span><select id="keeper-payment-options"></select></label>
+    <p id="keeper-payment-help">Take <span id="keeper-payment-total">3</span> off the price. <strong id="keeper-payment-left" role="status"></strong></p>
+    <div id="keeper-payment-tiles" class="keeper-tiles"></div>
+    <p id="keeper-payment-need" role="status"></p>
     <div class="dialog-actions">
       <button type="button" class="button" id="keeper-payment-back">Back to market</button>
       <button type="button" class="button button-primary" id="keeper-payment-confirm">Buy card</button>

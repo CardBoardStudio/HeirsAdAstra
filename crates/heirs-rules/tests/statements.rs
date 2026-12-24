@@ -423,6 +423,7 @@ fn units_are_commissioned_at_your_shipyard_up_to_the_faction_limits() {
         let most = limit.unwrap_or(30);
 
         let (mut game, yard) = shipyard();
+        game.sites.get_mut(&MOON).unwrap().relic = true;
         assert!(!can(&game, kind, CENTER), "{kind:?}: only at a Shipyard");
         spread(&mut game, unit, most - 1);
         play(&mut game, kind, yard);
@@ -440,6 +441,24 @@ fn units_are_commissioned_at_your_shipyard_up_to_the_faction_limits() {
             "{kind:?}: {allowed}"
         );
     }
+}
+
+#[test]
+fn no_explorers_are_commissioned_once_the_last_relic_is_excavated() {
+    let kind = OrderKind::CommissionExplorer;
+    says(
+        kind,
+        "once the map's last relic is excavated nobody may commission another",
+    );
+    let (mut game, yard) = shipyard();
+    game.sites.get_mut(&MOON).unwrap().relic = true;
+    assert!(can(&game, kind, yard), "a relic is left");
+    game.sites.get_mut(&MOON).unwrap().relic = false;
+    assert!(!can(&game, kind, yard), "no relic is left");
+    assert!(
+        can(&game, OrderKind::CommissionSettler, yard),
+        "other units are still for sale"
+    );
 }
 
 #[test]
