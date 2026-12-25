@@ -56,8 +56,8 @@ function game(key){const g=freshEngine(171);g.s=g.state;g.e=g.engine;g.p=g.s.pla
 }
 {
  const g=game('ascendancyCodex');g.p.deck=[card('move')];assert(g.e.resolveHumanSpecial(g.p.hand[0],g.e.ALL_CARDS.ascendancyCodex,0));
- assert.equal(g.p.cardPrestigeSources.ascendancyCodex,2);assert.equal(g.p.cardPrestige,2);assert(g.p.hand.some(c=>c.key==='move'),'Codex draws after its restored Prestige gain');
- const snap=g.adapter.snapshotState();assert.equal(snap.state.players[0].cardPrestigeSources.ascendancyCodex,2);
+ assert.equal(g.p.cardPrestigeSources.ascendancyCodex,1);assert.equal(g.p.cardPrestige,1);assert(g.p.hand.some(c=>c.key==='move'),'Codex draws after its restored Prestige gain');
+ const snap=g.adapter.snapshotState();assert.equal(snap.state.players[0].cardPrestigeSources.ascendancyCodex,1);
 }
 // #relic-targeting: every nonempty subset is legal, ownership and unchosen ships stay put.
 for(const units of [{settler:0,explorer:0,fleet:1},{settler:1,explorer:1,fleet:1}]) {

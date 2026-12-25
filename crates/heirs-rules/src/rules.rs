@@ -35,7 +35,7 @@
 //! Excavate.
 use crate::{
     Answer, Building, Card, Chapter, Choice, Cost, Draft, Game, Gives, Hex, Outcome, Phase,
-    PieceKind, Play, Relic, Resource, Resources, Role, Stage, Status, Stored, Tactic, Targets,
+    PieceKind, Play, Relic, Resource, Resources, Role, Row, Stage, Status, Stored, Tactic, Targets,
     Terms, Then, Unit,
 };
 
@@ -142,10 +142,6 @@ crate::numbers! {
     victory_prestige = 1;
     /// Face-up cards in each market row.
     market_slots = 3;
-    /// A card's total price from which it is in the Expensive row.
-    expensive_price = 8;
-    /// A card's total price from which, below Expensive, it is in the Moderate row.
-    moderate_price = 4;
     /// Capacity Modules in the supply the table shares.
     module_supply = 20;
     /// Of each resource, the price of a Capacity Module.
@@ -653,10 +649,8 @@ crate::steps! {
 
     /// The market. It has three rows, Expensive, Moderate and Cheap, each with its
     /// own deck, and each deals from its deck until it shows {market_slots} face-up
-    /// cards. A card's row is set by its total printed price: {expensive_price} or
-    /// more is Expensive; {moderate_price} or more is Moderate. Every other card is
-    /// Cheap: below {moderate_price}. A discount changes what you pay, never a card's
-    /// row.
+    /// cards. Each design belongs to one row, whatever its price. A discount changes
+    /// what you pay, never a card's row.
     Market {
         section: "market-tiers",
         chapter: Chapter::Market,
@@ -2209,7 +2203,7 @@ crate::tactics! {
     DeflectorGrid {
         section: "cards",
         attack: 0,
-        shield: 3,
+        shield: 4,
     }
 
     /// Flak Screen, a military card. +{attack} hit and prevent {shield} hits this
@@ -2223,7 +2217,7 @@ crate::tactics! {
     /// Torpedo Spread, a military card. +{attack} hits this volley.
     TorpedoSpread {
         section: "cards",
-        attack: 3,
+        attack: 4,
         shield: 0,
     }
 
@@ -2231,7 +2225,7 @@ crate::tactics! {
     HardlightBulwark {
         section: "cards",
         attack: 0,
-        shield: 5,
+        shield: 6,
     }
 
     /// Phase Lance, a military card. +{attack} hits this volley. The opponent's
@@ -2246,7 +2240,7 @@ crate::tactics! {
     /// Nova Barrage, a military card. +{attack} hits this volley.
     NovaBarrage {
         section: "cards",
-        attack: 5,
+        attack: 10,
         shield: 0,
     }
 
@@ -2254,7 +2248,7 @@ crate::tactics! {
     AegisLattice {
         section: "cards",
         attack: 0,
-        shield: 8,
+        shield: 10,
     }
 
     /// Victory Doctrine, a military card. +{attack} hits this volley. If your side
@@ -2273,6 +2267,7 @@ crate::designs! {
     IonThrusters {
         name: "Ion Thrusters",
         section: "cards",
+        row: Row::Moderate,
         cost: Cost::FREE.energy(4),
         gives: Gives::Move { range: 2, avoids_hostile: false },
     }
@@ -2282,14 +2277,16 @@ crate::designs! {
     SlipstreamCharts {
         name: "Slipstream Charts",
         section: "cards",
-        cost: Cost::FREE.data(4),
-        gives: Gives::Move { range: 3, avoids_hostile: true },
+        row: Row::Moderate,
+        cost: Cost::FREE.data(3),
+        gives: Gives::Move { range: 4, avoids_hostile: true },
     }
 
     /// Fold-Space Gate, a movement card. Move one group with +{range} range.
     FoldSpaceGate {
         name: "Fold-Space Gate",
         section: "cards",
+        row: Row::Moderate,
         cost: Cost::FREE.energy(5).data(1),
         gives: Gives::Move { range: 5, avoids_hostile: false },
     }
@@ -2300,7 +2297,8 @@ crate::designs! {
     WorldEngine {
         name: "World Engine",
         section: "cards",
-        cost: Cost::FREE.matter(6).energy(1).life(1),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(5).energy(1).life(1),
         gives: Gives::FreeBuild { draw: 1 },
     }
 
@@ -2310,7 +2308,8 @@ crate::designs! {
     GenesisCharter {
         name: "Genesis Charter",
         section: "cards",
-        cost: Cost::FREE.matter(2).life(8).data(1),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(2).life(5).data(1),
         gives: Gives::Colonize { life: 0, keeps_settler: true, prestige: 2 },
     }
 
@@ -2318,7 +2317,8 @@ crate::designs! {
     StrategyCore {
         name: "Strategy Core",
         section: "cards",
-        cost: Cost::FREE.energy(1).data(4),
+        row: Row::Moderate,
+        cost: Cost::FREE.energy(1).data(3),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 3, trash: false },
     }
 
@@ -2326,7 +2326,8 @@ crate::designs! {
     CommandNexus {
         name: "Command Nexus",
         section: "cards",
-        cost: Cost::FREE.energy(2).data(6),
+        row: Row::Expensive,
+        cost: Cost::FREE.energy(2).data(5),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 4, trash: false },
     }
 
@@ -2335,6 +2336,7 @@ crate::designs! {
     CargoExpansion {
         name: "Cargo Expansion",
         section: "cards",
+        row: Row::Moderate,
         cost: Cost::FREE.matter(1).life(4),
         gives: Gives::Effect { limits: 2, prestige: 0, draw: 0, trash: true },
     }
@@ -2345,7 +2347,8 @@ crate::designs! {
     HyperspaceVaults {
         name: "Hyperspace Vaults",
         section: "cards",
-        cost: Cost::FREE.matter(2).energy(1).data(6),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(2).energy(1).data(5),
         gives: Gives::Effect { limits: 2, prestige: 0, draw: 1, trash: false },
     }
 
@@ -2355,6 +2358,7 @@ crate::designs! {
     MonumentOfAccord {
         name: "Monument of Accord",
         section: "cards",
+        row: Row::Expensive,
         cost: Cost::FREE.matter(6).life(2).data(2),
         prestige: 3,
     }
@@ -2365,6 +2369,7 @@ crate::designs! {
     DysonLattice {
         name: "Dyson Lattice",
         section: "cards",
+        row: Row::Expensive,
         cost: Cost::FREE.matter(4).energy(8).data(2),
         prestige: 5,
     }
@@ -2374,14 +2379,16 @@ crate::designs! {
     AscendancyCodex {
         name: "Ascendancy Codex",
         section: "cards",
+        row: Row::Expensive,
         cost: Cost::FREE.energy(2).life(4).data(8),
-        gives: Gives::Effect { limits: 0, prestige: 2, draw: 1, trash: false },
+        gives: Gives::Effect { limits: 0, prestige: 1, draw: 1, trash: false },
     }
 
     /// Signal Relay, a deckcraft card. Draw {draw} cards.
     SignalRelay {
         name: "Signal Relay",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.matter(1).energy(2),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2390,6 +2397,7 @@ crate::designs! {
     SurveyNetwork {
         name: "Survey Network",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.energy(1).life(2),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2398,6 +2406,7 @@ crate::designs! {
     TacticalBriefing {
         name: "Tactical Briefing",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.matter(1).data(2),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2406,6 +2415,7 @@ crate::designs! {
     LogisticsBriefing {
         name: "Logistics Briefing",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.matter(2).energy(1),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2414,6 +2424,7 @@ crate::designs! {
     LivingArchives {
         name: "Living Archives",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.matter(1).life(2),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2424,7 +2435,8 @@ crate::designs! {
     ExchangeProtocol {
         name: "Exchange Protocol",
         section: "cards",
-        cost: Cost::FREE.matter(2).life(1),
+        row: Row::Cheap,
+        cost: Cost::FREE.matter(1).life(1),
         gives: Gives::Exchange,
     }
 
@@ -2434,7 +2446,8 @@ crate::designs! {
     BarterNetwork {
         name: "Barter Network",
         section: "cards",
-        cost: Cost::FREE.life(2).data(1),
+        row: Row::Cheap,
+        cost: Cost::FREE.life(1).data(1),
         gives: Gives::Exchange,
     }
 
@@ -2444,7 +2457,8 @@ crate::designs! {
     ClearingHouse {
         name: "Clearing House",
         section: "cards",
-        cost: Cost::FREE.energy(1).data(2),
+        row: Row::Cheap,
+        cost: Cost::FREE.energy(1).data(1),
         gives: Gives::Exchange,
     }
 
@@ -2452,7 +2466,8 @@ crate::designs! {
     RailBattery {
         name: "Rail Battery",
         section: "cards",
-        cost: Cost::FREE.matter(4),
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(2),
         tactic: TacticKind::RailBattery,
     }
 
@@ -2460,7 +2475,8 @@ crate::designs! {
     DeflectorGrid {
         name: "Deflector Grid",
         section: "cards",
-        cost: Cost::FREE.energy(4),
+        row: Row::Moderate,
+        cost: Cost::FREE.energy(3),
         tactic: TacticKind::DeflectorGrid,
     }
 
@@ -2468,7 +2484,8 @@ crate::designs! {
     FlakScreen {
         name: "Flak Screen",
         section: "cards",
-        cost: Cost::FREE.matter(1).life(4),
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(1).life(3),
         tactic: TacticKind::FlakScreen,
     }
 
@@ -2476,7 +2493,8 @@ crate::designs! {
     TorpedoSpread {
         name: "Torpedo Spread",
         section: "cards",
-        cost: Cost::FREE.energy(4).data(1),
+        row: Row::Moderate,
+        cost: Cost::FREE.energy(3).data(1),
         tactic: TacticKind::TorpedoSpread,
     }
 
@@ -2484,7 +2502,8 @@ crate::designs! {
     HardlightBulwark {
         name: "Hardlight Bulwark",
         section: "cards",
-        cost: Cost::FREE.matter(4).energy(1),
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(3).energy(1),
         tactic: TacticKind::HardlightBulwark,
     }
 
@@ -2492,7 +2511,8 @@ crate::designs! {
     PhaseLance {
         name: "Phase Lance",
         section: "cards",
-        cost: Cost::FREE.energy(6).data(2),
+        row: Row::Expensive,
+        cost: Cost::FREE.energy(5).data(2),
         tactic: TacticKind::PhaseLance,
     }
 
@@ -2500,7 +2520,8 @@ crate::designs! {
     NovaBarrage {
         name: "Nova Barrage",
         section: "cards",
-        cost: Cost::FREE.matter(3).energy(7),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(3).energy(5),
         tactic: TacticKind::NovaBarrage,
     }
 
@@ -2508,7 +2529,8 @@ crate::designs! {
     AegisLattice {
         name: "Aegis Lattice",
         section: "cards",
-        cost: Cost::FREE.matter(7).energy(2),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(5).energy(2),
         tactic: TacticKind::AegisLattice,
     }
 
@@ -2516,6 +2538,7 @@ crate::designs! {
     VictoryDoctrine {
         name: "Victory Doctrine",
         section: "cards",
+        row: Row::Expensive,
         cost: Cost::FREE.matter(1).energy(2).data(6),
         tactic: TacticKind::VictoryDoctrine,
     }

@@ -33,7 +33,7 @@ function play(g,key,resource,id='exchange'){g.s.phase='operations';g.s.activePla
  const resumed=game({resume:g.a.snapshotState(),simulationCatalogMarket:true});assert.equal(resumed.e.marketCopiesRemaining(key),0);assert.equal(resumed.a.observe(0).market.length,28);
 }
 {
- const g=game({simulationCatalogMarket:true});rich(g.p);g.s.phase='buy';g.p.hand=[{id:'coupon',key:'tradeSyndicate'}];g.a.applyAction(0,{type:'buy_effect',card:'coupon'});const before={...g.p.resources};g.a.applyAction(0,{type:'buy',source:'catalog',key:'exchangeProtocol'});assert.equal(g.p.resources.matter,before.matter-1);assert.equal(g.p.resources.biomass,before.biomass);assert.equal(g.p.resources.energy,before.energy);assert.equal(g.p.resources.data,before.data);assert(g.p.discard.some(c=>c.key==='exchangeProtocol'),'Catalog normal card enters discard');
+ const g=game({simulationCatalogMarket:true});rich(g.p);g.s.phase='buy';g.p.hand=[{id:'coupon',key:'tradeSyndicate'}];g.a.applyAction(0,{type:'buy_effect',card:'coupon'});const before={...g.p.resources};g.a.applyAction(0,{type:'buy',source:'catalog',key:'exchangeProtocol'});assert.equal(g.p.resources.matter,before.matter);assert.equal(g.p.resources.biomass,before.biomass);assert.equal(g.p.resources.energy,before.energy);assert.equal(g.p.resources.data,before.data);assert(g.p.discard.some(c=>c.key==='exchangeProtocol'),'Catalog normal card enters discard');
  g.a.applyAction(0,{type:'buy',source:'catalog',key:'railBattery'});assert(g.p.military.some(c=>c.key==='railBattery'),'Catalog military card enters military deck');
 }
 console.log('Exchange orders and simulation catalog: choices,authority,timing,off-turn rates,repeat/stack/expiry,reload,overflow,finite stock,prices,discounts,piles and deck privacy passed.');

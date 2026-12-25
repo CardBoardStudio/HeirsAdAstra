@@ -301,7 +301,7 @@ for(const key of ['colonize','worldseed']) {
   assert.equal(state.relicRow.length+state.relicDeck.length,15);
   assert(![...state.relicRow,...state.relicDeck].some(card=>card.key==='hourglassOfTwoSuns'));
   state.players[0].hand=[{key:'keepersArchive',id:'keepers-fixture'}];
-  state.players[0].resources={matter:3,energy:1,biomass:1,data:0};
+  state.players[0].resources={matter:2,energy:1,biomass:1,data:0};
   state.market=[{key:'worldEngine',id:'keepers-offer'}];
   choose(game,['buy','action','action','action']);
   play(game,0,'relic',a=>a.ability==='keepers'&&a.discount.matter===3);

@@ -79,7 +79,7 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
     for design in &rules.designs {
         let terms = [
             format!("- Cost: {}\n", design.cost),
-            format!("- Row: {:?}\n", rules.row(&design.cost)),
+            format!("- Row: {:?}\n", design.row),
         ];
         out.push_str(&rule(design, rules, &terms)?);
     }

@@ -1966,7 +1966,7 @@ impl Game {
 
     /// The row a market design belongs in (`marketTier`).
     pub fn row_of(&self, design: crate::DesignKind) -> Row {
-        self.rules.row(&self.rules.design(design).cost)
+        self.rules.design(design).row
     }
 
     /// `fillMarket`: each row deals from its own deck until it shows as many cards

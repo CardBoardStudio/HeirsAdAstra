@@ -1,4 +1,4 @@
-// Rules #market-tiers: Expensive total 8+; Moderate total 4-7;
+// Rules #market-tiers: each design names its own row and keeps it whatever its price.
 // Cheap contains only five draw-two and three exchange designs, each with three face-up slots. A bought slot refills in place from its own
 // deck; once that deck runs out the slot stays empty.
 const assert = require('node:assert/strict');
@@ -22,16 +22,15 @@ const tiers = ['expensive', 'medium', 'cheap'];
 const rich = p => { p.resourceLimits = { matter: 30, energy: 30, biomass: 30, data: 30 }; p.resources = { matter: 30, energy: 30, biomass: 30, data: 30 }; };
 const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g.p.passed = true; rich(g.p); };
 
-// The split: printed price determines tiers within the active supply, and the table order is Expensive, Moderate, Cheap.
+// The split: each design's own row within the active supply, and the table order is Expensive, Moderate, Cheap.
 {
   const { e } = game();
   assert.deepEqual(plain(e.MARKET_TIERS.map(t => t.id)), tiers, 'Rows read Expensive, Moderate, Cheap below the relics');
   const designs = Object.keys({ ...e.ALL_CARDS }).filter(key => e.MARKET_CARDS[key]);
   const split = Object.fromEntries(tiers.map(t => [t, designs.filter(key => e.marketTier(key) === t).sort()]));
-  for (const key of designs) {
-    const total = price(e.MARKET_CARDS[key].cost);
-    assert.equal(e.marketTier(key), total >= 8 ? 'expensive' : total >= 4 ? 'medium' : 'cheap', key);
-  }
+  for (const key of designs) assert.equal(e.marketTier(key), e.MARKET_CARDS[key].row, `${key} names its own row`);
+  // Rail Battery costs no more than an exchange card and is still an Enhancement.
+  assert.equal(price(e.MARKET_CARDS.railBattery.cost), price(e.MARKET_CARDS.clearingHouse.cost));
   assert.deepEqual(split.cheap, ['barterNetwork', 'clearingHouse', 'exchangeProtocol', 'livingArchives', 'logisticsBriefing', 'signalRelay', 'surveyNetwork', 'tacticalBriefing']);
   assert.deepEqual(split.medium, ['cargoExpansion', 'deflectorGrid', 'flakScreen', 'foldSpaceGate', 'hardlightBulwark', 'ionThrusters', 'railBattery', 'slipstreamCharts', 'strategyCore', 'torpedoSpread']);
   for (const key of ['strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate','archivePurge']) {

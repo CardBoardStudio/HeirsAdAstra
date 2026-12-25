@@ -1,7 +1,7 @@
 // Rules #market-tiers and #cards: approved prices and a 20:12 draw/exchange supply.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {freshEngine}=require('./check-viewport-fit.cjs');
-const expected={signalRelay:{matter:1,energy:2},surveyNetwork:{energy:1,biomass:2},tacticalBriefing:{matter:1,data:2},exchangeProtocol:{matter:2,biomass:1},barterNetwork:{biomass:2,data:1},clearingHouse:{energy:1,data:2},cargoExpansion:{matter:1,biomass:4},flakScreen:{matter:1,biomass:4},logisticsBriefing:{matter:2,energy:1},livingArchives:{matter:1,biomass:2}};
+const expected={signalRelay:{matter:1,energy:2},surveyNetwork:{energy:1,biomass:2},tacticalBriefing:{matter:1,data:2},exchangeProtocol:{matter:1,biomass:1},barterNetwork:{biomass:1,data:1},clearingHouse:{energy:1,data:1},cargoExpansion:{matter:1,biomass:4},flakScreen:{matter:1,biomass:3},logisticsBriefing:{matter:2,energy:1},livingArchives:{matter:1,biomass:2}};
 const plain=x=>JSON.parse(JSON.stringify(x));
 const book=fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach/rulebook.html'),'utf8');
 const {engine:e,state:s}=freshEngine();
@@ -10,7 +10,7 @@ for(const [key,cost] of Object.entries(expected)){
  const row=book.match(new RegExp('<tr data-card="'+key+'">.*?</tr>'))?.[0];assert(row,key);
  const label=e.RESOURCES.filter(r=>cost[r]).map(r=>cost[r]+' '+({matter:'Matter',energy:'Energy',biomass:'Life',data:'Data'}[r])).join(', ');assert(row.includes('aria-label="'+label+'"'),key+' printed cost');
 }
-const cheap=Object.values(e.MARKET_CARDS).filter(d=>Object.values(d.cost).reduce((a,b)=>a+b,0)===3);
+const cheap=Object.keys(e.MARKET_CARDS).filter(key=>e.marketTier(key)==='cheap').map(key=>e.MARKET_CARDS[key]);
 assert.equal(cheap.filter(d=>d.effect?.draw===2).length,5);assert.equal(cheap.filter(d=>d.effect?.bankRate===2).length,3);
 const supply=[...s.market,...Object.values(s.marketDecks).flat()];assert.equal(supply.length,74);
 for(const key of ['logisticsBriefing','livingArchives']){

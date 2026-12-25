@@ -69,7 +69,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
  const a=act(g,'relic',a=>a.ability==='horizon'&&a.destination===home&&a.units.fleet===1&&!a.units.settler);assert.equal(g.s.fleets[source][0].fleet,1);assert.equal(g.s.fleets[home][0].fleet,1);assert.equal(g.s.fleets[source][0].explorer,1);assert(a.source!==a.destination);
 }
 {
- const g=setup('keepersArchive');const target=card('worldEngine');g.s.market=[target];g.p.resources={matter:4,energy:1,biomass:1,data:0};g.p.resourceLimits={matter:4,energy:4,biomass:4,data:4};
+ const g=setup('keepersArchive');const target=card('worldEngine');g.s.market=[target];g.p.resources={matter:3,energy:1,biomass:1,data:0};g.p.resourceLimits={matter:4,energy:4,biomass:4,data:4};
  const before=g.s.marketDecks.expensive.length;const choice=legal(g).find(a=>a.ability==='keepers'&&a.purchase===target.id);assert(choice);assert.equal(choice.discount.matter,2);
  reject(g,0,{...choice,discount:{matter:0,energy:0,biomass:0,data:2}});g.fresh().applyAction(0,choice);assert(g.p.discard.some(c=>c.id===target.id));assert.deepEqual(plain(g.p.resources),{matter:0,energy:0,biomass:0,data:0});assert(g.s.market.length>0);assert(g.s.marketDecks.expensive.length<before);
 }
@@ -160,7 +160,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
 }
 // A Reservoir rival finishes its private allocation instead of stalling its turn.
 {
- const g=setup('prismaticReservoir');friendlyYard(g,0);g.s.market=[card('worldEngine')];g.p.strategy='economy';g.p.resourceLimits={matter:4,energy:4,biomass:4,data:8};g.p.resources={matter:4,energy:1,biomass:1,data:0};g.e.runAiOperation();assert(g.s.pendingRelic);let guard=0;while(g.s.pendingRelic&&guard++<12)g.e.runAiOperation();assert(!g.s.pendingRelic);assert(g.p.resourceLimits.matter>=6);assert.equal(Object.values(g.p.resourceLimits).reduce((n,x)=>n+x,0),20);
+ const g=setup('prismaticReservoir');friendlyYard(g,0);g.s.market=[card('worldEngine')];g.p.strategy='economy';g.p.resourceLimits={matter:4,energy:4,biomass:4,data:8};g.p.resources={matter:4,energy:1,biomass:1,data:0};g.e.runAiOperation();assert(g.s.pendingRelic);let guard=0;while(g.s.pendingRelic&&guard++<12)g.e.runAiOperation();assert(!g.s.pendingRelic);assert(g.p.resourceLimits.matter>=5);assert.equal(Object.values(g.p.resourceLimits).reduce((n,x)=>n+x,0),20);
 }
 // Shared browser-policy commands make the same relic decision as solo decisions.
 for(const key of ['firstDawnEchoes','worldseed','hourglassOfTwoSuns','keepersArchive','oracleOfTheUnmade','gravityScepter']){

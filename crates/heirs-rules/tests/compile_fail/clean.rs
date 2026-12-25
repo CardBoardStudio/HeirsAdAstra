@@ -1,5 +1,5 @@
 // Control: correct declarations compile, so the other fixtures fail for their own reason.
-use heirs_rules::{Card, Cost, commands, decisions, designs, numbers, orders, steps, tactics};
+use heirs_rules::{Card, Cost, Row, commands, decisions, designs, numbers, orders, steps, tactics};
 
 numbers! {
     /// Most Settlers one faction may have on the map.
@@ -57,6 +57,7 @@ designs! {
     MonumentOfAccord {
         name: "Monument of Accord",
         section: "cards",
+        row: Row::Expensive,
         cost: Cost::FREE.matter(6).life(2).data(2),
         prestige: 3,
     }
