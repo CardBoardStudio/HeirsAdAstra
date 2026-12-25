@@ -3870,7 +3870,7 @@ fn draw_capacity_and_prestige_cards_are_actions_of_their_own() {
     );
     design_says(
         DesignKind::AscendancyCodex,
-        "Gain 2 permanent Prestige, then draw 1 card.",
+        "Gain 1 permanent Prestige, then draw 1 card.",
     );
     deal_says(
         DecisionKind::PlayCard,
@@ -3965,7 +3965,7 @@ fn draw_capacity_and_prestige_cards_are_actions_of_their_own() {
             card: "ascendancyCodex-1".into(),
         },
     );
-    assert_eq!(game.players[0].card_prestige, 2);
+    assert_eq!(game.players[0].card_prestige, 1);
     assert_eq!(
         ids(&game.players[0].in_play),
         ["hyperspaceVaults-1", "ascendancyCodex-1"]
