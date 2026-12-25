@@ -516,7 +516,9 @@ fn a_changed_bank_rate_and_card_price_reach_the_printed_rules_and_the_market_wit
     let standard = Ruleset::standard();
     let mut changed = standard.clone();
     changed.numbers.bank_rate = 3;
-    changed.design_mut(DesignKind::SignalRelay).cost = heirs_rules::Cost::FREE.energy(5);
+    let relay = changed.design_mut(DesignKind::SignalRelay);
+    relay.cost = heirs_rules::Cost::FREE.energy(5);
+    relay.row = Row::Moderate;
     let before = render(&standard).unwrap();
     let after = render(&changed).unwrap();
     assert!(before.contains("Give 4 of one resource for one of a different resource"));

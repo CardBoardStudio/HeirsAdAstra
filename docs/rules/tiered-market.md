@@ -1,4 +1,4 @@
-> Current supply: 29 designs. Cheap has only the five draw-two and three exchange designs, four copies each (8/32); the other rows hold two copies of each design. Medium is every card with a total price of 4–7 (10/20), each costing one less than before; Expensive remains total price 8+ (11/22). The historical design study below predates these changes. See [canonical market rows](../../prototypes/galactic-reach/rulebook.html#market-tiers).
+> Current supply: 29 designs. Cheap has only the five draw-two and three exchange designs, four copies each (8/32); the other rows hold two copies of each design. Medium holds 10/20 and Expensive 11/22. Each design now names its own row (`row` in `app.js`, `row:` in `rules.rs`) and keeps it whatever its price, so a card can be made cheaper without moving; totals currently run 7–14, 2–6 and 2–3. The historical design study below predates these changes. See [canonical market rows](../../prototypes/galactic-reach/rulebook.html#market-tiers).
 
 # Tiered market
 

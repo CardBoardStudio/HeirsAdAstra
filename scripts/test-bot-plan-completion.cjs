@@ -156,9 +156,9 @@ test('Planning is pure, ignores enemy private cards and does not inspect own dec
   g.s.players[0].hand=[{key:'novaBarrage',id:'secret'}];g.s.players[0].deck.reverse();g.p.deck.reverse();
   assert.deepEqual(plain(g.e.chooseAiMove(1,g.move)),move);assert.equal(g.calls(),calls);
 });
-test('Ascendancy Codex keeps its cost, scoring and draw effect',()=>{
+test('Ascendancy Codex keeps its cost, scores 1 per play and draws',()=>{
   const g=game(),def=g.e.ALL_CARDS.ascendancyCodex;
   assert.deepEqual(plain(def.cost),{energy:2,biomass:4,data:8});
-  assert.deepEqual(plain(def.effect),{prestige:2,draw:1});
-  assert.equal(def.text,'Gain 2 permanent Prestige, then draw one card.');
+  assert.deepEqual(plain(def.effect),{prestige:1,draw:1});
+  assert.equal(def.text,'Gain 1 permanent Prestige, then draw one card.');
 });

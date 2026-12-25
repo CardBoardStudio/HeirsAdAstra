@@ -2794,7 +2794,7 @@ fn face_up(game: &Game, row: Row) -> Vec<String> {
 }
 
 #[test]
-fn the_market_deals_three_rows_by_total_price() {
+fn the_market_deals_three_rows() {
     let rules = Ruleset::standard();
     let n = rules.numbers;
     step_says(
@@ -2806,24 +2806,24 @@ fn the_market_deals_three_rows_by_total_price() {
     );
     step_says(
         StepKind::Market,
-        &format!(
-            "{} or more is Expensive; {} or more is Moderate",
-            n.expensive_price, n.moderate_price
-        ),
+        "Each design belongs to one row, whatever its price",
     );
     step_says(
         StepKind::Market,
         "A discount changes what you pay, never a card's row",
     );
-    let row = |design| rules.row(&rules.design(design).cost);
-    // Total eight or more.
+    let row = |design| rules.design(design).row;
     assert_eq!(row(DesignKind::WorldEngine), Row::Expensive);
     assert_eq!(row(DesignKind::NovaBarrage), Row::Expensive);
-    // Four to seven in all.
     assert_eq!(row(DesignKind::FoldSpaceGate), Row::Moderate);
     assert_eq!(row(DesignKind::IonThrusters), Row::Moderate);
     assert_eq!(row(DesignKind::FlakScreen), Row::Moderate);
-    // Three in all.
+    // Its price is no higher than a Cheap card's, and its row is still its own.
+    assert_eq!(row(DesignKind::RailBattery), Row::Moderate);
+    assert_eq!(
+        rules.design(DesignKind::RailBattery).cost.total(),
+        rules.design(DesignKind::ClearingHouse).cost.total()
+    );
     assert_eq!(row(DesignKind::SignalRelay), Row::Cheap);
     assert_eq!(row(DesignKind::ClearingHouse), Row::Cheap);
 
@@ -2845,41 +2845,6 @@ fn the_market_deals_three_rows_by_total_price() {
     assert_eq!(face_up(&game, Row::Moderate), ["ion-1"]);
     assert_eq!(face_up(&game, Row::Expensive), Vec::<String>::new());
     assert_eq!(game.market.decks[&Row::Cheap].len(), 1);
-}
-
-#[test]
-fn every_other_card_is_cheap() {
-    let rules = Ruleset::standard();
-    let n = rules.numbers;
-    step_says(
-        StepKind::Market,
-        &format!("Every other card is Cheap: below {}", n.moderate_price),
-    );
-    // Only the total counts, whether it is one resource or several.
-    let below = n.moderate_price - 1;
-    let spread = Cost::FREE.matter(1).energy(1).life(below - 2);
-    assert_eq!(spread.total(), below);
-    assert_eq!(rules.row(&spread), Row::Cheap);
-    assert_eq!(rules.row(&spread.data(1)), Row::Moderate);
-    assert_eq!(rules.row(&Cost::FREE.data(below)), Row::Cheap);
-    let single = Cost::FREE.data(n.moderate_price);
-    assert_eq!(rules.row(&single), Row::Moderate);
-    assert_eq!(rules.row(&Cost::FREE), Row::Cheap);
-
-    // rulebook.html#market-tiers says so, and that each Cheap design costs the same.
-    let cheap: BTreeSet<u32> = rules
-        .designs
-        .iter()
-        .filter(|d| rules.row(&d.cost) == Row::Cheap)
-        .map(|d| d.cost.total())
-        .collect();
-    let [price] = cheap.into_iter().collect::<Vec<_>>()[..] else {
-        panic!("every Cheap design costs the same");
-    };
-    assert!(RULEBOOK.contains(&format!(
-        "<tr><th>Utilities</th><td>Below {} (each of its designs costs {price})</td>",
-        n.moderate_price
-    )));
 }
 
 #[test]
@@ -5278,15 +5243,6 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         "each with its own row of <strong>{} face-up cards</strong>",
         WORDS[n.market_slots as usize]
     ));
-    says(format!(
-        "<tr><th>Breakthroughs</th><td>{} or more</td>",
-        n.expensive_price
-    ));
-    says(format!(
-        "<tr><th>Enhancements</th><td>{} to {}</td>",
-        n.moderate_price,
-        n.expensive_price - 1
-    ));
     for (row, name) in [
         (Row::Expensive, "Breakthroughs"),
         (Row::Moderate, "Enhancements"),
@@ -5300,8 +5256,14 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         let designs: Vec<_> = rules
             .designs
             .iter()
-            .filter(|d| rules.row(&d.cost) == row)
+            .filter(|d| d.row == row)
             .collect();
+        let prices = || designs.iter().map(|d| d.cost.total());
+        let (least, most) = (prices().min().unwrap(), prices().max().unwrap());
+        assert!(
+            listed.starts_with(&format!("<td>{least} to {most}</td>")),
+            "{name}: {listed}"
+        );
         let copies = match row {
             Row::Cheap => n.utility_copies,
             _ => n.market_copies,
@@ -5811,7 +5773,7 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     let cheap = rules
         .designs
         .iter()
-        .filter(|d| rules.row(&d.cost) == Row::Cheap)
+        .filter(|d| d.row == Row::Cheap)
         .count();
     let others = DesignKind::ALL.len() - cheap;
     let market_cards = others * n.market_copies as usize + cheap * n.utility_copies as usize;
@@ -6169,7 +6131,7 @@ fn the_canonical_rulebook_states_the_same_setup() {
     let cheap = rules
         .designs
         .iter()
-        .filter(|d| rules.row(&d.cost) == Row::Cheap)
+        .filter(|d| d.row == Row::Cheap)
         .count();
     says(format!(
         "At setup, shuffle each deck and deal its row. Breakthroughs and Enhancements hold {} copies of each of their designs and Utilities holds {}, normal and military mixed: {designs} designs, {} cards in all.",

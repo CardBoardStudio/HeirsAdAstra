@@ -259,9 +259,9 @@ function continueCombat(game) {
   assert(action,'Must offer the human a legal continuation');action.click();game.settle();
 }
 
-// A stock that leaves Buy no choice (no starter upgrade is affordable), so a turn that
-// passes into Buy finishes it at once. Tests of what follows a turn pin it.
-const NO_BUY_CHOICE = { matter: 1, energy: 0, biomass: 1, data: 1 };
+// A stock that leaves Buy no choice (no starter upgrade or two-resource exchange card is
+// affordable), so a turn that passes into Buy finishes it at once. Tests of what follows a turn pin it.
+const NO_BUY_CHOICE = { matter: 1, energy: 0, biomass: 0, data: 1 };
 const tests = [];
 function test(name, body) {
  if(name.startsWith('Seed Ark ')||name.startsWith('Shared-table Seed Ark')){
@@ -1887,7 +1887,7 @@ test('Willem Keepers’ Archive opens the face-up market, asks only for ambiguou
  for(const ambiguous of [false,true]){
   const storage=cardChooserSave('keepers'),state=JSON.parse(storage.getItem(SAVE_KEY));
   state.market=[{id:'keeper-copy',key:'worldEngine'},{id:'other-copy',key:'signalRelay'}];
-  state.players[0].resources=ambiguous?{matter:6,energy:1,biomass:1,data:0}:{matter:4,energy:1,biomass:1,data:0};
+  state.players[0].resources=ambiguous?{matter:5,energy:1,biomass:1,data:0}:{matter:3,energy:1,biomass:1,data:0};
   state.players[0].resourceLimits={matter:6,energy:4,biomass:4,data:4};
   writeSave(storage,state);
   const game=boot(storage),before=game.saved();
@@ -1963,7 +1963,7 @@ for(const resumed of [false,true])test(`a rival finishes Reservoir without human
  state.pendingRelic=resumed?{playerId:1,card:'rival-reservoir',limits:{matter:5,energy:4,biomass:4,data:7}}:null;
  writeSave(storage,state);const game=boot(storage),after=game.saved();
  assert(!after.pendingRelic);assert.equal(after.activePlayer,0);assert.equal(after.round,state.round);
- assert(after.players[1].inPlay.some(c=>c.id==='rival-reservoir'));assert.equal(after.players[1].resourceLimits.matter,6);
+ assert(after.players[1].inPlay.some(c=>c.id==='rival-reservoir'));assert.equal(after.players[1].resourceLimits.matter,5,'World Engine needs 5 Matter');
  assert.deepEqual(after.players[1].resources,p.resources);assert.deepEqual(after.players[0].hand,state.players[0].hand);
  assert.equal(after.log.filter(l=>l.includes('redistributed its capacity')).length,1,'The action completes exactly once');
  assert(!game.dialog('relic-action').open);assert(!game.dialog('storage-allocation').open);

@@ -855,8 +855,8 @@ pub enum Gives {
 
 /// One rule: a market card's design (`MARKET_CARDS`), its price, what buying it
 /// gives, and what playing it gives. Declared with [`designs!`]; `K` is the design
-/// enum that macro declares beside it. Its row in the market follows from its price
-/// ([`Ruleset::row`]).
+/// enum that macro declares beside it. Its row in the market is its own, whatever its
+/// price.
 #[derive(Clone, Debug)]
 pub struct Design<K = DesignKind> {
     pub kind: K,
@@ -868,6 +868,8 @@ pub struct Design<K = DesignKind> {
     pub text: &'static str,
     /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
     pub section: &'static str,
+    /// The market row it is dealt to (`marketTier`).
+    pub row: Row,
     /// Its printed price.
     pub cost: Cost,
     /// Permanent Prestige it gives the moment it is bought (a Wonder's).
@@ -949,19 +951,6 @@ impl Ruleset {
             .iter_mut()
             .find(|d| d.kind == kind)
             .expect("every design kind is declared")
-    }
-    /// `marketTier`: the market row a price puts a card in, as the market step
-    /// states it. Only the total counts.
-    pub fn row(&self, cost: &Cost) -> Row {
-        let n = &self.numbers;
-        let total = cost.total();
-        if total >= n.expensive_price {
-            Row::Expensive
-        } else if total >= n.moderate_price {
-            Row::Moderate
-        } else {
-            Row::Cheap
-        }
     }
     pub fn decision(&self, kind: DecisionKind) -> &Decision {
         self.decisions
@@ -1335,6 +1324,7 @@ macro_rules! designs {
     ($( $(#[doc = $doc:literal])* $name:ident {
         name: $title:literal,
         section: $section:literal,
+        row: $row:expr,
         cost: $cost:expr
         $(, prestige: $prestige:expr)?
         $(, tactic: $tactic:expr)?
@@ -1373,6 +1363,7 @@ macro_rules! designs {
                     title: $title,
                     text: concat!($($doc, "\n"),*),
                     section: $section,
+                    row: $row,
                     cost: $cost,
                     prestige: $crate::__or!(0; $($prestige)?),
                     tactic: $crate::__or!(::core::option::Option::None; $(::core::option::Option::Some($tactic))?),

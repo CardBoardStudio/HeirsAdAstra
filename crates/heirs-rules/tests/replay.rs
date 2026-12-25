@@ -427,7 +427,7 @@ fn js_market(rules: &Ruleset, face_up: &Value, decks: &Value, modules: &Value) -
         let Card::Design(design) = held.card else {
             panic!("a market card that is not a design: {}", held.id);
         };
-        let row = rules.row(&rules.design(design).cost);
+        let row = rules.design(design).row;
         market.rows.entry(row).or_default().push(held);
     }
     for (key, row) in JS_ROWS {
