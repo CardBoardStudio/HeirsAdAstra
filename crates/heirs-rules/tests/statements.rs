@@ -5253,11 +5253,7 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
             .nth(1)
             .and_then(|rest| rest.split("</tr>").next())
             .unwrap();
-        let designs: Vec<_> = rules
-            .designs
-            .iter()
-            .filter(|d| d.row == row)
-            .collect();
+        let designs: Vec<_> = rules.designs.iter().filter(|d| d.row == row).collect();
         let prices = || designs.iter().map(|d| d.cost.total());
         let (least, most) = (prices().min().unwrap(), prices().max().unwrap());
         assert!(
@@ -5770,11 +5766,7 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     let face_up = game.market.face_up().len() as u32;
     assert_eq!(face_up, 3 * n.market_slots);
     let in_decks: usize = game.market.decks.values().map(Vec::len).sum();
-    let cheap = rules
-        .designs
-        .iter()
-        .filter(|d| d.row == Row::Cheap)
-        .count();
+    let cheap = rules.designs.iter().filter(|d| d.row == Row::Cheap).count();
     let others = DesignKind::ALL.len() - cheap;
     let market_cards = others * n.market_copies as usize + cheap * n.utility_copies as usize;
     assert_eq!(face_up as usize + in_decks, market_cards);
@@ -6128,11 +6120,7 @@ fn the_canonical_rulebook_states_the_same_setup() {
     ));
     // #market-tiers
     let designs = DesignKind::ALL.len();
-    let cheap = rules
-        .designs
-        .iter()
-        .filter(|d| d.row == Row::Cheap)
-        .count();
+    let cheap = rules.designs.iter().filter(|d| d.row == Row::Cheap).count();
     says(format!(
         "At setup, shuffle each deck and deal its row. Breakthroughs and Enhancements hold {} copies of each of their designs and Utilities holds {}, normal and military mixed: {designs} designs, {} cards in all.",
         spelled(n.market_copies as usize),
