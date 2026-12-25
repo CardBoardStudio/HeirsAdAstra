@@ -196,6 +196,19 @@ function relicPurchaseState(kind) {
   ];
   return state;
 }
+// A Move turn with only one kind of Move card. Tapping the source opens the count picker.
+function splitMoveState() {
+  const { adapter, state } = freshEngine(1729, { parallelTurns: true, controllers: ['human', 'human', 'human', 'human'] });
+  state.fleets['0,0'] = { 0: { settler: 0, explorer: 2, fleet: 0 } };
+  // Everyone else has finished Buy, so this Move immediately opens the next set.
+  for (const player of state.players.slice(1)) player.passed = true;
+  const checkpoint = clone(adapter.snapshotState());
+  const action = { type: 'choose_turn', lane: 'move' };
+  adapter.applyAction(0, action);
+  const { turnSerial, cardSerial } = adapter.snapshotState();
+  const events = [{ serial: turnSerial, seat: 0, action }];
+  return { ...state, parallelLocal: { turnSerial, cardSerial, seed: 1729, checkpoint, checkpointSeed: 1729, events } };
+}
 function parallelBuyState(empty = false) {
   const {adapter,engine,state}=freshEngine(1729,{parallelTurns:true,controllers:['human','human','human','human']});
   const holder=state.players[0];
@@ -323,6 +336,7 @@ const CASES = [
   { name: 'an Explorer chosen in the Sector Scan shows its information until closed', save: withFleet(operationsState(['move', 'construct', 'probe', 'construct', 'move'])), expect: 'piecePinned', guidanceOff: true, devices: true },
   { name: 'operations, pointed-at last of 8 cards opens whole', save: operationsState(longHand), hover: '#hand-row .game-card:last-child', expect: 'inspect' },
   { name: 'operations, drag Move onto your units', save: withFleet(operationsState(['move', 'construct', 'move'])), drag: '#hand-row .game-card[data-order="move"]', expect: 'dragged', devices: 'tablet' },
+  { name: 'operations, move one of two Archaeologists', expect: 'splitMove', devices: true, guidanceOff: true, save: splitMoveState() },
   { name: 'operations, drag Construct onto a hex', save: operationsState(['construct', 'move']), drag: '#hand-row .game-card[data-order="construct"]', expect: 'built' },
   { name: 'operations, drag a card onto your reserves', save: operationsState(['construct', 'move']), drag: '#hand-row .game-card[data-order="construct"]', dropOn: '.resource-box.cf-drop-yield', expect: 'converted', devices: 'tablet' },
   // A raised card is mostly its name and buttons: picking it up by a button must work too.
@@ -935,6 +949,11 @@ async function runCase(browser, origin, testCase, viewport) {
     await browser.evaluate('new Promise(r => setTimeout(r, 450))');
   }
   const problems0 = [];
+  if (testCase.expect === 'splitMove') {
+    // The map pans on small screens. Bring the units into view before tapping.
+    await browser.evaluate(`document.querySelector('.hex[data-coord="0,0"]').scrollIntoView({block:'center', inline:'center', behavior:'instant'})`);
+    if (!await tap('.hex[data-coord="0,0"]')) problems0.push('could not choose the source hex');
+  }
   // The board teaches what to play: pointing at a hex where a hand card's order can start raises
   // that card (as Use order does); a hex where nothing can start raises nothing. Choosing the hex
   // (a tap on touch) opens the Sector Scan beside it, never over it, with the card's picture.
@@ -1814,6 +1833,41 @@ async function runCase(browser, origin, testCase, viewport) {
     if (!steps[0]?.arrow || !steps[0]?.hover) problems.push('drag did not mark the hex under the pointer');
     if (!(await browser.evaluate('!!document.querySelector(".hex.source") && !!document.querySelector("#hand-row .game-card.order-selected") && !document.querySelector(".cf-drag-arrow, .cf-drop-target")')))
       problems.push('dropping Move on your units did not choose them as the move source');
+  }
+  if (testCase.expect === 'splitMove') {
+    const one = '[data-move-count="explorer"][value="1"]';
+    if (!await browser.evaluate(`document.querySelector('[data-move-count="explorer"]:checked')?.value === '2'`))
+      problems.push('both Archaeologists should start selected');
+    if (!await tap(one)) problems.push('no Move 1 option');
+    else problems.push(...await browser.evaluate(`(() => {
+      const choice = document.querySelector('${one}'), box = document.querySelector('#sector-popover');
+      if (!choice?.checked || box.querySelector('.move-left')?.textContent !== '1 stays here')
+        return ['choosing Move 1 did not leave one Archaeologist behind in Sector Scan'];
+      const panel = box.getBoundingClientRect();
+      for (const hex of document.querySelectorAll('.hex.target')) {
+        const r = hex.getBoundingClientRect();
+        if (panel.left < r.right - 1 && panel.right > r.left + 1 && panel.top < r.bottom - 1 && panel.bottom > r.top + 1)
+          return ['the move picker covers highlighted hex ' + hex.dataset.coord];
+      }
+      return [];
+    })()`));
+    if (!await tap('.hex.target[data-coord="2,0"]')) problems.push('the split team lost its destination');
+    else {
+      const fleets = await browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).fleets`);
+      if (fleets['0,0']?.[0]?.explorer !== 1 || fleets['2,0']?.[0]?.explorer !== 1)
+        problems.push('one Archaeologist should arrive and one should remain at the source');
+      if (!await browser.evaluate(`(() => {
+        const dialog = document.querySelector('#parallel-turn-dialog'), undo = document.querySelector('#undo-last-set');
+        return dialog.open && dialog.scrollHeight <= dialog.clientHeight + 1 &&
+          undo.checkVisibility() && !undo.disabled && undo.getBoundingClientRect().bottom <= innerHeight;
+      })()`)) problems.push('Undo last set is not accessible on the next turn chooser without scrolling');
+      else {
+        await tap('#undo-last-set');
+        const restored = await browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).fleets`);
+        if (restored['0,0']?.[0]?.explorer !== 2 || restored['2,0']?.[0]?.explorer)
+          problems.push('Undo last set did not bring the Archaeologist back');
+      }
+    }
   }
   lastSlack = slack;
   if (testCase.lobby && !(await browser.evaluate('!!document.querySelector(".lobby-seats")'))) problems.push('waiting room did not render');

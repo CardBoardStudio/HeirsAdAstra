@@ -2259,6 +2259,7 @@ body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-li
 /* Portrait notices: in the map's empty top-left corner. */
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   .toast { top: calc(124px * var(--table-zoom, 1)); bottom: auto; left: calc(16px * var(--table-zoom, 1)); width: calc(210px * var(--table-zoom, 1)); }
+  body:not(.background-stars) .toast { top: var(--portrait-notice-top, calc(124px * var(--table-zoom, 1))); }
 }
 
 /* ==== Phones (under 600 px in either direction): the map fills the screen and can be panned;
@@ -5239,6 +5240,22 @@ body:not(.background-stars) .hex.probe-reveal::before {
 }
 .turn-picker #parallel-turn-title { margin: 0; }
 .turn-picker #parallel-turn-help { margin: 4px 0 16px; color: #bccbde; }
+body:not(.background-stars) #undo-last-set {
+  margin-top: 12px;
+  min-height: max(44px, calc(44px / var(--table-zoom, 1)));
+  padding-inline: 18px;
+  font-size: 14px;
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  body:not(.background-stars) #undo-last-set {
+    position: absolute;
+    inset: 12px auto auto 12px;
+    margin: 0;
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 12px;
+  }
+}
 .turn-picker #parallel-turn-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -5547,9 +5564,26 @@ body:not(.background-stars) .gr-bubble .button { border-color: #6f8fba; backgrou
 body:not(.background-stars) .gr-bubble .button:hover:not(:disabled) { border-color: var(--gold); background: #263b56; }
 body:not(.background-stars) .gr-bubble .button-primary { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
 body:not(.background-stars) .gr-bubble .button-primary:hover:not(:disabled) { border-color: var(--gold-hover); background: var(--gold-hover); color: var(--on-gold); }
-body:not(.background-stars) .gr-bubble .move-picker { border-color: #7598c366; }
+body:not(.background-stars) .gr-bubble .move-picker { width: 100%; min-width: 0; border-color: #7598c366; }
 body:not(.background-stars) .gr-bubble :is(.move-picker legend, .context-order-list > strong), body:not(.background-stars) .piece-popover .piece-price-word { color: var(--gold); }
-body:not(.background-stars) .gr-bubble .move-picker-row select { border-color: #6f8fba; background: #1b2a40; }
+body:not(.background-stars) .move-picker-row { gap: 4px; font-weight: 600; }
+body:not(.background-stars) .move-picker-row + .move-picker-row { border-top: 1px solid #7598c366; padding-top: 6px; }
+body:not(.background-stars) .move-picker-row > label { min-height: 28px; }
+body:not(.background-stars) .move-left { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--coach-muted); }
+body:not(.background-stars) .move-counts { display: grid; flex-basis: 100%; grid-template-columns: repeat(var(--columns), 1fr); gap: 6px; }
+body:not(.background-stars) .move-counts label {
+  position: relative; justify-content: center; min-height: 44px;
+  background: #1b2a40; border: 1px solid #6f8fba; border-radius: 6px;
+}
+body:not(.background-stars) .move-counts input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+body:not(.background-stars) .move-counts label:hover { border-color: var(--gold); }
+body:not(.background-stars) .move-counts label:has(:checked) { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+body:not(.background-stars) .move-counts label:has(:focus-visible) { outline: 2px solid white; outline-offset: 1px; }
+@media (max-height: 599px) and (orientation: landscape) {
+  /* Leave the centre of the map free for a three-step move on either side. */
+  body:not(.background-stars) #sector-popover:has(.move-counts) { width: clamp(174px, 50vw - 162px, 300px); }
+  body:not(.background-stars) .move-counts { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
+}
 body:not(.background-stars) .gr-bubble .resource-chip { border-color: color-mix(in srgb, var(--chip-color) 55%, #2c3c56); background: #17243a; }
 body:not(.background-stars) .piece-popover .piece-symbol { background: #1b2a3e; }
 

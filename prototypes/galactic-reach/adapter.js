@@ -482,7 +482,9 @@ function createGalacticAdapter(e) {
     const state = s();
     return {
       turn: e.turnSerial,
-      ...(state.parallelTurns?{parallel:true,clockSeats:parallelProgress()}:{}),
+      // Set numbers restart after production. Older engines omit parallelSet
+      // and keep their original current-set-only Undo window.
+      ...(state.parallelTurns?{parallel:true,parallelSet:state.parallelTurns.number||1,clockSeats:parallelProgress()}:{}),
       reveal: {
         decks: state.players.map(p => p.deck.length), market: Object.values(state.marketDecks).reduce((n, deck) => n + deck.length, 0), relics: state.relicDeck.length,
         surveys: state.clusters.map(c => c.revealedBy.length), located: state.clusters.map(c => [...c.scannedBy].sort().join('.')),

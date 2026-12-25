@@ -5062,7 +5062,9 @@ fn the_canonical_rulebook_states_the_parallel_round() {
     );
     says("No battle starts before the reveal".into());
     says("If your pick has gone, refill the row to three from the relic deck".into());
-    says("The host alone can use Undo turn from the game menu. It returns everyone to just before the secret choices for this set.".into());
+    says("Only the host can use <strong>Undo turn</strong>.".into());
+    says("return everyone to the start of the set, before the secret choices.".into());
+    says("The last completed set is still available until a human chooses in the next set of the same round.".into());
     says(format!(
         "everyone draws {} and the first player moves one seat on.",
         n.hand_size

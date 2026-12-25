@@ -2686,7 +2686,10 @@ function createGalacticReach(options = {}) {
         render();saveGame();return;
       }
     }
-    toast(definition.order === 'move' ? 'Select a hex with your units. Untick any you want to leave behind.' : definition.order === 'construct' ? 'Select an empty planet hex adjacent to your Colony, an existing structure, or a Shipyard.' : definition.order === 'probe' ? 'Select one of your Archaeologists anywhere on the map to locate its closest undiscovered relic.' : definition.order === 'excavate' ? 'Select your Archaeologist’s located relic site, then choose a reward in the Relics tab.' : 'Select an eligible planet containing your Settler.');
+    const moveHint = globalThis.document?.body?.classList?.contains('background-stars')
+      ? 'Select a hex with your units. Untick any you want to leave behind.'
+      : 'Select a hex with your units, then choose how many to move.';
+    toast(definition.order === 'move' ? moveHint : definition.order === 'construct' ? 'Select an empty planet hex adjacent to your Colony, an existing structure, or a Shipyard.' : definition.order === 'probe' ? 'Select one of your Archaeologists anywhere on the map to locate its closest undiscovered relic.' : definition.order === 'excavate' ? 'Select your Archaeologist’s located relic site, then choose a reward in the Relics tab.' : 'Select an eligible planet containing your Settler.');
     render();
     saveGame();
   }
@@ -3587,7 +3590,14 @@ function createGalacticReach(options = {}) {
     state.actionOptions.moveGroup = moving.explorer ? 'explorer' : 'ships';
     const range = movementRange(moving,state.actionOptions);
     state.reachable = reachableFrom(key,ME,range,avoidsHostile(state.actionOptions.tag),moving);
-    toast(`${formatFleet(moving)} has ${range} movement. Portal crossing costs 2. Select a highlighted destination, or untick units in Sector Scan.`);
+    if (globalThis.document?.body?.classList?.contains('background-stars')) {
+      toast(`${formatFleet(moving)} has ${range} movement. Portal crossing costs 2. Select a highlighted destination, or untick units in Sector Scan.`);
+    } else if (phoneLayout()) {
+      // The picker shows the count and speed. A second notice would hide destinations.
+      document.querySelector('.toast')?.remove();
+    } else {
+      toast(`Moving ${formatFleet(moving)} · speed ${range}. Portal crossing costs 2. Pick a highlighted hex.`);
+    }
     render();
     return true;
   }
@@ -3598,7 +3608,8 @@ function createGalacticReach(options = {}) {
     const fleet=getFleet(state.moveSource,ME), current=state.actionOptions.units;
     if (!fleet || !current || !SHIP_STATS[type]) return false;
     const active=document.activeElement;
-    const focusSelector=active?.dataset?.moveUnit===type ? `[data-move-unit="${type}"]` : active?.dataset?.moveCount===type ? `[data-move-count="${type}"]` : null;
+    const focusSelector=active?.dataset?.moveUnit===type ? `[data-move-unit="${type}"]`
+      : active?.dataset?.moveCount===type ? `[data-move-count="${type}"]${active.type==='radio'?':checked':''}` : null;
     const restoreFocus=()=>{if(focusSelector)document.querySelector(focusSelector)?.focus();};
     const next={...current,[type]:Math.max(0,Math.min(fleet[type]||0,amount))};
     if (type==='explorer' && next.explorer) { next.settler=0; next.fleet=0; }
@@ -3609,29 +3620,67 @@ function createGalacticReach(options = {}) {
     return prepared;
   }
 
-  // Sector Scan checklist: one row per unit type at the chosen source. The box ticks the
-  // whole type; with several units of a type, the number sets how many of them move.
+  // Native radio groups keep each count one tap away and support arrow keys.
+  function moveCountChoices(type, total, moving) {
+    const counts=document.createElement('div');
+    counts.className='move-counts';
+    counts.style.setProperty('--columns',total>5 ? Math.ceil(total/2) : total);
+    for (let n=1;n<=total;n++) {
+      const choice=document.createElement('label');
+      const input=document.createElement('input');
+      input.type='radio';
+      input.name=`move-${type}`;
+      input.dataset.moveCount=type;
+      input.value=String(n);
+      input.checked=n===moving;
+      input.setAttribute('aria-label',`Move ${n} of ${total} ${SHIP_STATS[type].name}s`);
+      input.addEventListener('change',()=>setMoveUnits(type,n));
+      choice.append(input,total<=3 ? `Move ${n}` : String(n));
+      counts.appendChild(choice);
+    }
+    return counts;
+  }
+
+  // A checkbox changes the whole type. With only one type on the hex there
+  // is no legal way to untick it, so offer just the counts in Willem's UI.
   function moveUnitPicker(key) {
     const fleet=getFleet(key,ME), chosen=state.actionOptions.units;
     if (!fleet || !chosen) return null;
     const box=document.createElement('fieldset');
     box.className='move-picker';
     const range=movementRange(chosen,state.actionOptions);
-    box.innerHTML=`<legend>Units moving · speed ${range}</legend><p class="muted">Untick units to leave them here. The group moves at its slowest chosen unit’s speed. Archaeologists travel as their own team.</p>`;
-    for (const type of Object.keys(SHIP_STATS)) {
-      const total=fleet[type]||0;
-      if (!total) continue;
+    const maxUI=document.body.classList.contains('background-stars');
+    const types=Object.keys(SHIP_STATS).filter(type=>fleet[type]>0);
+    const mixed=types.length>1;
+    let help=types.some(type=>fleet[type]>1) ? 'Choose how many to move. ' : '';
+    if (mixed) help+='Untick a type to leave it here. ';
+    if (mixed && fleet.explorer) help+='Archaeologists travel separately. ';
+    help+='Pick a highlighted hex.';
+    if (maxUI) help='Untick units to leave them here. The group moves at its slowest chosen unit’s speed. Archaeologists travel as their own team.';
+    box.innerHTML=`<legend>Units moving · speed ${range}</legend><p class="muted">${help}</p>`;
+    for (const type of types) {
+      const total=fleet[type];
       const row=document.createElement('div');
       row.className='move-picker-row';
-      const label=document.createElement('label');
-      const tick=document.createElement('input');
-      tick.type='checkbox';
-      tick.checked=chosen[type]>0;
-      tick.dataset.moveUnit=type;
-      tick.addEventListener('change',()=>setMoveUnits(type,tick.checked?total:0));
-      label.append(tick,` ${SHIP_STATS[type].name}${total===1?'':'s'} · speed ${SHIP_STATS[type].move}`);
-      row.appendChild(label);
-      if (total>1) {
+      const name=SHIP_STATS[type].name+(total===1?'':'s');
+      if (mixed || maxUI) {
+        const label=document.createElement('label');
+        const tick=document.createElement('input');
+        tick.type='checkbox';
+        tick.checked=chosen[type]>0;
+        tick.dataset.moveUnit=type;
+        tick.addEventListener('change',()=>setMoveUnits(type,tick.checked?total:0));
+        label.append(tick,` ${name} · speed ${SHIP_STATS[type].move}`);
+        row.appendChild(label);
+      } else row.append(name);
+      if (total>1 && !maxUI) {
+        const left=total-chosen[type];
+        const status=document.createElement('span');
+        status.className='move-left';
+        status.setAttribute('role','status');
+        status.textContent=left ? `${left} ${left===1?'stays':'stay'} here` : 'All moving';
+        row.append(status,moveCountChoices(type,total,chosen[type]));
+      } else if (total>1) {
         // A select commits on choice; a number field would wait for blur and lose a quick map click.
         const count=document.createElement('select');
         for (let n=1;n<=total;n++) count.add(new Option(String(n),String(n),false,n===(chosen[type]||total)));
@@ -7739,9 +7788,15 @@ function createGalacticReach(options = {}) {
       undoButton.hidden=!!state.parallelTurns&&(!serverUndo.host||$('#table-menu-button').getAttribute('aria-expanded')!=='true');
       if(state.parallelTurns)undoButton.textContent='Undo turn';
       undoButton.disabled=!serverUndo.available || network.busy();
-      undoButton.title=serverUndo.available
-        ? (state.parallelTurns?'Restore the start of this set for everyone.':serverUndo.stop ? `Take back your choices since ${serverUndo.stop} (Undo cannot go back past that).` : 'Restore your latest turn and any later bot turns, until another human acts.')
-        : serverUndo.reason || 'Available until another human acts.';
+      if(state.parallelTurns) {
+        undoButton.title=serverUndo.available
+          ? `Restore the start of ${serverUndo.previous?'the last':'this'} set for everyone.`
+          : serverUndo.reason || 'Available after a player chooses a turn.';
+      } else {
+        undoButton.title=serverUndo.available
+          ? (serverUndo.stop ? `Take back your choices since ${serverUndo.stop} (Undo cannot go back past that).` : 'Restore your latest turn and any later bot turns, until another human acts.')
+          : serverUndo.reason || 'Available until another human acts.';
+      }
     }
   }
 
@@ -8298,6 +8353,10 @@ function createGalacticReach(options = {}) {
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
     const choices=$('#parallel-turn-choices');
     const maxUI = document.body.classList.contains('background-stars');
+    const undo=$('#undo-last-set');
+    const undoFocused=document.activeElement===undo;
+    undo.hidden=maxUI||!choosing||!serverUndo.host||!serverUndo.available||!serverUndo.previous;
+    undo.disabled=!!network?.busy();
     // A turn you hold no card for is grayed out (rules #parallel-turns-experiment); ending the round never is.
     const held=state.players[ME].hand.map(card=>ALL_CARDS[card.key]);
     const lanes={
@@ -8337,8 +8396,8 @@ function createGalacticReach(options = {}) {
         });
       });
     }
-    if(!dialog.open) {
-      dialog.showModal();
+    if(!dialog.open||undoFocused&&undo.hidden) {
+      if(!dialog.open)dialog.showModal();
       if(choosing)choices.querySelector('button:not(:disabled)')?.focus();
       else $('#parallel-turn-title').focus?.();
     }
@@ -8970,7 +9029,12 @@ function createGalacticReach(options = {}) {
     for (const layout of SCOREBOARD_LAYOUTS) {
       setScoreboard(layout, symbol);
       const cards = [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(tableRect).filter(r => r.width);
-      if (!cards.some(card => card.right > window.innerWidth || hexes.some(h => meets(card, h)) || tools.some(t => meets(card, t)))) return;
+      if (!cards.some(card => card.right > window.innerWidth || hexes.some(h => meets(card, h)) || tools.some(t => meets(card, t)))) {
+        // In portrait the standings extend past their panel. Keep notices such as
+        // the current Move count below the actual last row of player buttons.
+        setRootPlace('--portrait-notice-top', `${Math.ceil(Math.max(0, ...cards.map(card => card.bottom))) + 6}px`);
+        return;
+      }
     }
   }
   function fitMap() {
@@ -9518,6 +9582,7 @@ function createGalacticReach(options = {}) {
     $('#export-game-report').addEventListener('click',()=>downloadGameReport());
     $('#close-prestige').addEventListener('click',()=>$('#prestige-dialog').close());
     $('#undo-turn-button').addEventListener('click',()=>undoLastTurn());
+    $('#undo-last-set').addEventListener('click',()=>undoLastTurn());
     $('#parallel-turn-dialog')?.addEventListener('keydown',event=>{
       if(event.key==='Escape'&&event.repeat)event.preventDefault();
     });
@@ -9835,7 +9900,9 @@ function createGalacticReach(options = {}) {
     // Keep the existing DOM and its geometry when the rendered state is unchanged.
     if (!network.local && willemDesktop() && Number.isInteger(view.seq)) {
       const {turnClock, ...position} = next;
-      const snapshot = JSON.stringify([position,serverHints,serverUndo]);
+      // A live update can arrive while the same command is still in flight.
+      // Refresh disabled controls once its response clears the busy flag.
+      const snapshot = JSON.stringify([position,serverHints,serverUndo,network.busy()]);
       if (lastSharedRender?.seq === view.seq && lastSharedRender.snapshot === snapshot) {
         state.turnClock = turnClock;
         tickTurnClocks();
@@ -9951,17 +10018,22 @@ function createGalacticReach(options = {}) {
   }
 
   function makeLocalParallelTable(saved) {
-    let authority, seed, initial, checkpoint, checkpointSeed, serial, seq=0, timer, events=[], turnClock;
+    let authority, seed, initial, checkpoint, checkpointSeed, previousSet, serial, seq=0, timer, events=[], turnClock;
     const create = resume => createGalacticReach({
       headless:true, parallelTurns:true, browserPolicy:true, controllers:['human','ai','ai','ai'],
       lineup:newGameSettings.lineup, homeOrder:newGameSettings.homeOrder,
       victoryTarget:newGameSettings.victoryTarget, newGameSettings, resume,
       random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)
     });
+    const humanPlayed = () => events.some(event=>event.serial===serial&&event.seat===0);
     function rememberSet() {
       const snapshot=authority.snapshotState();
-      if(snapshot.state.parallelTurns.serial!==serial) {
-        serial=snapshot.state.parallelTurns.serial;
+      const turns=snapshot.state.parallelTurns;
+      if(turns.serial!==serial) {
+        // Keep one completed set while bots make their next choices. The new
+        // checkpoint is also needed if the player chooses before using Undo.
+        previousSet=turns.number>1&&humanPlayed()?{checkpoint,checkpointSeed}:null;
+        serial=turns.serial;
         checkpoint=snapshot;
         checkpointSeed=seed;
       }
@@ -9976,14 +10048,15 @@ function createGalacticReach(options = {}) {
     }
     function view() {
       sampleClock();
-      return {seq,state:{...authority.privateState(0),turnClock:clone(turnClock)},hints:authority.hints(0),
-        undo:{host:true,available:authority.snapshotState().state.winner===null&&events.some(event=>event.serial===serial)}};
+      const position=authority.privateState(0);
+      return {seq,state:{...position,turnClock:clone(turnClock)},hints:authority.hints(0),
+        undo:{host:true,previous:!!previousSet,available:position.winner===null&&(!!previousSet||humanPlayed())}};
     }
     function persist() {
       const snapshot=authority.snapshotState();
       sampleClock();
       const saved={...snapshot.state,turnClock,...(CHANNEL?{devRules:RULES_ID}:{}),parallelLocal:{
-        turnSerial:snapshot.turnSerial,cardSerial:snapshot.cardSerial,seed,initial,checkpoint,checkpointSeed,events
+        turnSerial:snapshot.turnSerial,cardSerial:snapshot.cardSerial,seed,initial,checkpoint,checkpointSeed,previousSet,events
       }};
       const turnHistory={pending:null,undo:null};
       try {
@@ -10015,7 +10088,7 @@ function createGalacticReach(options = {}) {
     }
     function fresh() {
       seed=Math.floor(random()*2**32);
-      checkpoint=null;serial=null;events=[];turnClock=null;
+      checkpoint=null;previousSet=null;serial=null;events=[];turnClock=null;
       newGameSettings.homeOrder ||= rollHomeOrder();
       newGameSettings.lineup ||= rollLineup();
       authority=create();
@@ -10025,7 +10098,7 @@ function createGalacticReach(options = {}) {
     if(saved?.parallelLocal) {
       const {parallelLocal:runtime,...position}=saved;
       if(position.devRules&&position.devRules!==RULES_ID)throw new Error('This save belongs to another playtest.');
-      ({seed,initial,checkpoint,checkpointSeed,events}=runtime);
+      ({seed,initial,checkpoint,checkpointSeed,previousSet,events}=runtime);
       turnClock=position.turnClock;
       if(turnClock)turnClock.startedAt=options.clockNow?.()??Date.now();
       authority=create({state:position,turnSerial:runtime.turnSerial,cardSerial:runtime.cardSerial});
@@ -10044,6 +10117,7 @@ function createGalacticReach(options = {}) {
             .every(([key,value])=>JSON.stringify(action[key])===JSON.stringify(value)));
           if(matches.length!==1)break;
           authority.applyAction(0,matches[0]);
+          previousSet=null;
           events.push({serial,seat:0,action:matches[0]});
           rememberSet();
           applied=true;
@@ -10062,6 +10136,11 @@ function createGalacticReach(options = {}) {
       },
       undo(){
         if(!view().undo.available||options.paused?.())return;
+        if(previousSet) {
+          ({checkpoint,checkpointSeed}=previousSet);
+          previousSet=null;
+          serial=checkpoint.state.parallelTurns.serial;
+        }
         seed=checkpointSeed;
         authority=create(checkpoint);
         events=events.filter(event=>event.serial<serial);
