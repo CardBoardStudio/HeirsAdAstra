@@ -4352,9 +4352,10 @@ function createGalacticReach(options = {}) {
 
   // Rules #shared-board: an action chosen in the Sector Scan closes it once the action goes through.
   // A shared table answers later, so the scan waits for `done` and stays open if it is refused.
+  // `stay` says whether the scan still has something to offer once the action is done.
   let scanAction = null;
-  function actFromScan(act, done) {
-    scanAction = { coord: state.selected, done };
+  function actFromScan(act, done, stay = () => false) {
+    scanAction = { coord: state.selected, done, stay };
     const sent = act();
     if (sent === false) scanAction = null;
     closeDoneScan();
@@ -4364,8 +4365,10 @@ function createGalacticReach(options = {}) {
     if (!scanAction) return;
     const scan = $('#sector-popover'), open = scan?.matches?.(':popover-open') && state.selected === scanAction.coord;
     if (open && !scanAction.done()) return;
+    const stay = scanAction.stay();
     scanAction = null;
-    if (open && !document.body?.classList?.contains('background-stars')) scan.hidePopover();
+    if (open && !stay && !document.body?.classList?.contains('background-stars')) scan.hidePopover();
+    renderConstructAgain();
   }
   const cardPlayed = id => () => !state.players[ME].hand.some(card => card.id === id);
 
@@ -4374,7 +4377,46 @@ function createGalacticReach(options = {}) {
     if (state.pendingCombat || !directCard&&state.actionMode!=='construct' || state.activePlayer!==ME)return;
     if(state.pendingConstruct) {if(!actFromScan(()=>finishConstruct(ME,coord,kind),()=>!state.pendingConstruct))toast('That second build is not legal or affordable.');return;}
     const card=state.players[ME].hand.find(c=>c.id===(directCard||state.actionCardId));
-    if(!actFromScan(()=>performConstructOrder(ME,coord,kind,card),cardPlayed(card?.id)))toast('That build is not legal or affordable.');
+    // Rules #construct-two-builds: after a ship the hex stays open for the second build.
+    const another=()=>!!SHIP_STATS[kind]&&!!state.pendingConstruct&&!state.pendingCombat;
+    if(!actFromScan(()=>performConstructOrder(ME,coord,kind,card),cardPlayed(card?.id),another))toast('That build is not legal or affordable.');
+  }
+  function stopConstruct() { actFromScan(()=>finishConstruct(ME),()=>!state.pendingConstruct); }
+
+  // Rules #construct-two-builds, Willem's interface: with one more build left and no hex open, ask
+  // once whether to use it. Yes, Escape or opening a hex answers it; No gives the build up.
+  let constructAnswered = null;
+  function renderConstructAgain() {
+    const box=$('#construct-again');
+    if(headless||!box?.showPopover)return;
+    const mine=!replayMode&&!network?.initial?.watching&&state.winner===null
+      &&state.pendingConstruct?.playerId===ME&&state.activePlayer===ME;
+    const pending=mine?state.pendingConstruct:null;
+    if(!pending)constructAnswered=null;
+    // The scan may be about to close: closeDoneScan asks again once it knows.
+    else if(!scanAction&&$('#sector-popover').matches(':popover-open'))constructAnswered=pending.cardId;
+    const ask=pending&&!scanAction&&constructAnswered!==pending.cardId&&!state.pendingCombat&&!state.pendingCombatReport
+      &&overflowPlayer()<0&&!document.body.classList.contains('background-stars');
+    const open=box.matches(':popover-open');
+    if(!ask){if(open)box.hidePopover();return;}
+    $('#construct-again-title').textContent=`Construct something else with ${pendingBuildName()}?`;
+    if(!open)box.showPopover();
+    positionConstructAgain();
+    if(!open)$('#construct-again-yes').focus({preventScroll:true});
+  }
+  function answerConstructAgain() {
+    constructAnswered=state.pendingConstruct?.cardId??null;
+    renderConstructAgain();
+  }
+  // Centered on the board, but always whole on the screen.
+  function positionConstructAgain() {
+    const box=$('#construct-again');
+    if(!box?.matches?.(':popover-open'))return;
+    const hexes=$$('#galaxy-board .hex').map(tableRect).filter(r=>r.width), view=document.documentElement;
+    if(!hexes.length)return;
+    const middle=(low,high,size,limit)=>Math.max(size/2+8,Math.min(limit-size/2-8,(low+high)/2));
+    box.style.left=`${middle(Math.min(...hexes.map(r=>r.left)),Math.max(...hexes.map(r=>r.right)),box.offsetWidth,view.clientWidth)}px`;
+    box.style.top=`${middle(Math.min(...hexes.map(r=>r.top)),Math.max(...hexes.map(r=>r.bottom)),box.offsetHeight,view.clientHeight)}px`;
   }
 
   function contextColonize(coord) {
@@ -6844,6 +6886,7 @@ function createGalacticReach(options = {}) {
     for (const card of $$('#hand-row > .game-card')) card.classList.toggle('cf-plays-here', ids.has(card.dataset.cardId));
   }
 
+  const stopLabel = () => document.body?.classList?.contains('background-stars') ? 'Finish after one' : 'Stop';
   function renderInspector() {
     const key = state.selected;
     const title = $('#inspect-title'); const scanKind = $('#inspect-kind'); const detail = $('#inspect-detail'); const facts = $('#inspect-facts'); const actions = $('#context-actions');
@@ -6884,7 +6927,7 @@ function createGalacticReach(options = {}) {
       detail.insertAdjacentHTML('beforeend', notes.map(([label,text])=>`<div class="fact"><span>${label}</span><strong>${text}</strong></div>`).join(''));
       return;
     }
-    if(state.pendingConstruct?.playerId===ME) actions.appendChild(actionButton('Finish after one',()=>actFromScan(()=>finishConstruct(ME),()=>!state.pendingConstruct)));
+    if(state.pendingConstruct?.playerId===ME) actions.appendChild(actionButton(stopLabel(),stopConstruct));
     if(state.pendingColonyBuild?.playerId===ME) {
       for(const kind of Object.keys(STRUCTURES)) {
         if(adjacentKeys(state.pendingColonyBuild.colony).includes(key) && canBuildStructureAt(ME,key))
@@ -7219,6 +7262,7 @@ function createGalacticReach(options = {}) {
     convertAll.disabled = convertAll.hidden;
     convertAll.innerHTML = `<span>Convert all</span><span class="conversion-symbols" aria-hidden="true">${['matter','energy'].map(resource => resourceDot(resource)).join('')}</span>`;
     $('#finish-construct').hidden=replayMode || !state.pendingConstruct || state.activePlayer!==ME;
+    $('#finish-construct').textContent=stopLabel();
     $('#skip-colony-build').hidden=replayMode || !state.pendingColonyBuild || state.activePlayer!==ME;
     if (replayMode) {
       $('#hand-title').textContent=`${player.name}’s hand`;
@@ -7790,7 +7834,7 @@ function createGalacticReach(options = {}) {
       undoButton.disabled=!serverUndo.available || network.busy();
       if(state.parallelTurns) {
         undoButton.title=serverUndo.available
-          ? `Restore the start of ${serverUndo.previous?'the last':'this'} set for everyone.`
+          ? `Restore the start of ${serverUndo.previous?'the last':'this'} turn for everyone.`
           : serverUndo.reason || 'Available after a player chooses a turn.';
       } else {
         undoButton.title=serverUndo.available
@@ -8412,7 +8456,7 @@ function createGalacticReach(options = {}) {
     $('#round-goal').textContent=`${victoryTarget()} Prestige`;
     // Each part of the table draws on its own: one failing part must never blank the market,
     // the relics or the turn's buttons. Failures are logged, shown once, and fail the checks.
-    drawEach({renderHeader, renderScoreboard, renderBoard, renderResources, renderInspector, renderLog, renderHand, renderMarket, renderMilitaryPile, renderTrade, renderRelicRow, renderOverflow, renderCombat, renderCombatReport, renderRelicChoice, renderBoardPrimary, renderEndCountdown, renderParallelChoice, renderGameEnd});
+    drawEach({renderHeader, renderScoreboard, renderBoard, renderResources, renderInspector, renderLog, renderHand, renderMarket, renderMilitaryPile, renderTrade, renderRelicRow, renderOverflow, renderCombat, renderCombatReport, renderRelicChoice, renderBoardPrimary, renderEndCountdown, renderParallelChoice, renderConstructAgain, renderGameEnd});
     drawEach({fitMarket, stackLeft, fitMap});
     settleFit();
     drawEach({syncPlaysHere, positionSectorScan, settleSectorScan});
@@ -9281,7 +9325,7 @@ function createGalacticReach(options = {}) {
   function settleFit() {
     if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined') return;
     cancelAnimationFrame(settleFrame);
-    settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionTurnChoice(); positionMaxResourceGuides(); });
+    settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionTurnChoice(); positionConstructAgain(); positionMaxResourceGuides(); });
   }
   // The left column: each piece lies under the one before it, in order (standings, comms, round).
   const LEFT_STACK = ['#prestige-track', '.log-panel', '.phase-stepper'];
@@ -9429,6 +9473,7 @@ function createGalacticReach(options = {}) {
     // A move that started a battle opens the battle window: the scan must not reopen over it.
     if (document.querySelector('dialog[open]:modal')) return;
     if (!panel.matches(':popover-open')) panel.showPopover();
+    renderConstructAgain();
     syncPlaysHere();
     positionSectorScan(); settleSectorScan();
     if (keyboard) $('#close-sector-scan').focus();
@@ -9504,6 +9549,9 @@ function createGalacticReach(options = {}) {
       if (event.key==='Escape' && $('#sector-popover').matches(':popover-open') && scanCanCancelOrder()) {
         event.preventDefault();
         dismissSectorScan();
+      } else if (event.key==='Escape' && $('#construct-again').matches(':popover-open')) {
+        event.preventDefault();
+        answerConstructAgain();
       }
     });
     // Light-dismiss and programmatic closes just lower the cards the scan raised.
@@ -9658,7 +9706,9 @@ function createGalacticReach(options = {}) {
       clearTurnHistory();
       state=newState(); fillMarket(); logEvent(`The four factions entered the Reach and drew their opening five cards. First to ${victoryTarget()} Prestige at a round's end wins.`); logNeighbor(); saveGame(); render(); beginRound();
     });
-    $('#finish-construct').addEventListener('click',()=>finishConstruct(ME));
+    $('#finish-construct').addEventListener('click',stopConstruct);
+    $('#construct-again-yes').addEventListener('click',answerConstructAgain);
+    $('#construct-again-no').addEventListener('click',stopConstruct);
     $('#skip-colony-build').addEventListener('click',()=>finishColonyBuild(ME));
     $('#finish-buy-button').addEventListener('click',()=>finishHumanBuy());
     $('#hand-finish-buy-button').addEventListener('click',()=>finishHumanBuy());
@@ -9921,7 +9971,10 @@ function createGalacticReach(options = {}) {
     next.reachable = next.reachable || [];
     const combat = next.lastCombat && previous && JSON.stringify(next.lastCombat) !== JSON.stringify(previous.lastCombat)
       && [next.lastCombat.attackerId,next.lastCombat.defenderId].includes(ME);
-    next.pendingCombatReport = combat ? next.lastCombat : previous?.pendingCombatReport || null;
+    // Undo brings back an older battle as the latest one: it has been reported already.
+    const was = previous?.parallelTurns, now = next.parallelTurns;
+    const rewound = !!was && !!now && (now.serial < was.serial || now.serial === was.serial && was.revealed && !now.revealed);
+    next.pendingCombatReport = rewound ? null : combat ? next.lastCombat : previous?.pendingCombatReport || null;
     next.turnStage = !myTurn ? 'waiting' : next.phase === 'buy' ? 'buy' : next.pendingConsortium ? 'consortium'
       : next.pendingConstruct?.playerId === ME ? 'construct-again'
       : next.pendingColonyBuild?.playerId === ME ? 'bonus-build' : keepOrder ? 'action' : 'prep';
@@ -10017,8 +10070,32 @@ function createGalacticReach(options = {}) {
     };
   }
 
+  // What turns snapshot `from` into `to`, both plain JSON: null when they match, [value] to
+  // replace it whole, or the changed children, plus the key order (an array's length) if that
+  // changed. The rules walk some objects in key order, so a restored position must keep it.
+  function snapshotDiff(from, to) {
+    if(from===to)return null;
+    const nested=value=>value!==null&&typeof value==='object';
+    if(!nested(from)||!nested(to)||Array.isArray(from)!==Array.isArray(to))return [to];
+    const keys=Object.keys(to), changed={};
+    for(const key of keys) {
+      const change=Object.hasOwn(from,key)?snapshotDiff(from[key],to[key]):[to[key]];
+      if(change)changed[key]=change;
+    }
+    const order=Array.isArray(to)?(to.length===from.length?null:to.length)
+      :Object.keys(from).join('\n')===keys.join('\n')?null:keys;
+    return order===null&&!Object.keys(changed).length?null:{changed,...(order===null?{}:{order})};
+  }
+  function snapshotPatch(from, diff) {
+    if(!diff)return from;
+    if(Array.isArray(diff))return diff[0];
+    const child=key=>Object.hasOwn(diff.changed,key)?snapshotPatch(from[key],diff.changed[key]):from[key];
+    if(Array.isArray(from))return Array.from({length:diff.order??from.length},(_,index)=>child(String(index)));
+    return Object.fromEntries((diff.order??Object.keys(from)).map(key=>[key,child(key)]));
+  }
+
   function makeLocalParallelTable(saved) {
-    let authority, seed, initial, checkpoint, checkpointSeed, previousSet, serial, seq=0, timer, events=[], turnClock;
+    let authority, seed, initial, checkpoint, checkpointSeed, past=[], serial, seq=0, timer, events=[], turnClock;
     const create = resume => createGalacticReach({
       headless:true, parallelTurns:true, browserPolicy:true, controllers:['human','ai','ai','ai'],
       lineup:newGameSettings.lineup, homeOrder:newGameSettings.homeOrder,
@@ -10026,17 +10103,23 @@ function createGalacticReach(options = {}) {
       random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)
     });
     const humanPlayed = () => events.some(event=>event.serial===serial&&event.seat===0);
+    // Rules #parallel-close: Undo goes back one more set each time, into earlier rounds too.
+    // Until you choose in the open set it returns to the last one you played.
+    function undoTarget() {
+      const played=events.filter(event=>event.seat===0).map(event=>event.serial).reverse();
+      const known=at=>at===serial||past.some(set=>set.serial===at);
+      const earlier=authority.undoMark().unchosen.includes(0)&&played.find(at=>at!==serial&&known(at));
+      return earlier||(humanPlayed()?serial:played.find(known))||null;
+    }
+    // `past` holds the start of every earlier set, each as its difference from the next one:
+    // whole positions would outgrow the browser's storage within one game.
     function rememberSet() {
+      if(authority.undoMark().turn===serial)return;
       const snapshot=authority.snapshotState();
-      const turns=snapshot.state.parallelTurns;
-      if(turns.serial!==serial) {
-        // Keep one completed set while bots make their next choices. The new
-        // checkpoint is also needed if the player chooses before using Undo.
-        previousSet=turns.number>1&&humanPlayed()?{checkpoint,checkpointSeed}:null;
-        serial=turns.serial;
-        checkpoint=snapshot;
-        checkpointSeed=seed;
-      }
+      if(checkpoint)past.push({serial,seed:checkpointSeed,back:snapshotDiff(snapshot,checkpoint)});
+      serial=snapshot.state.parallelTurns.serial;
+      checkpoint=snapshot;
+      checkpointSeed=seed;
     }
     function sampleClock() {
       const now=options.clockNow?.()??Date.now();
@@ -10048,15 +10131,15 @@ function createGalacticReach(options = {}) {
     }
     function view() {
       sampleClock();
-      const position=authority.privateState(0);
+      const position=authority.privateState(0), target=undoTarget();
       return {seq,state:{...position,turnClock:clone(turnClock)},hints:authority.hints(0),
-        undo:{host:true,previous:!!previousSet,available:position.winner===null&&(!!previousSet||humanPlayed())}};
+        undo:{host:true,previous:target!==null&&target!==serial,available:position.winner===null&&target!==null}};
     }
     function persist() {
       const snapshot=authority.snapshotState();
       sampleClock();
       const saved={...snapshot.state,turnClock,...(CHANNEL?{devRules:RULES_ID}:{}),parallelLocal:{
-        turnSerial:snapshot.turnSerial,cardSerial:snapshot.cardSerial,seed,initial,checkpoint,checkpointSeed,previousSet,events
+        turnSerial:snapshot.turnSerial,cardSerial:snapshot.cardSerial,seed,initial,checkpoint,checkpointSeed,past,events
       }};
       const turnHistory={pending:null,undo:null};
       try {
@@ -10088,7 +10171,7 @@ function createGalacticReach(options = {}) {
     }
     function fresh() {
       seed=Math.floor(random()*2**32);
-      checkpoint=null;previousSet=null;serial=null;events=[];turnClock=null;
+      checkpoint=null;past=[];serial=null;events=[];turnClock=null;
       newGameSettings.homeOrder ||= rollHomeOrder();
       newGameSettings.lineup ||= rollLineup();
       authority=create();
@@ -10098,7 +10181,7 @@ function createGalacticReach(options = {}) {
     if(saved?.parallelLocal) {
       const {parallelLocal:runtime,...position}=saved;
       if(position.devRules&&position.devRules!==RULES_ID)throw new Error('This save belongs to another playtest.');
-      ({seed,initial,checkpoint,checkpointSeed,previousSet,events}=runtime);
+      ({seed,initial,checkpoint,checkpointSeed,past=[],events}=runtime);
       turnClock=position.turnClock;
       if(turnClock)turnClock.startedAt=options.clockNow?.()??Date.now();
       authority=create({state:position,turnSerial:runtime.turnSerial,cardSerial:runtime.cardSerial});
@@ -10117,7 +10200,6 @@ function createGalacticReach(options = {}) {
             .every(([key,value])=>JSON.stringify(action[key])===JSON.stringify(value)));
           if(matches.length!==1)break;
           authority.applyAction(0,matches[0]);
-          previousSet=null;
           events.push({serial,seat:0,action:matches[0]});
           rememberSet();
           applied=true;
@@ -10136,10 +10218,11 @@ function createGalacticReach(options = {}) {
       },
       undo(){
         if(!view().undo.available||options.paused?.())return;
-        if(previousSet) {
-          ({checkpoint,checkpointSeed}=previousSet);
-          previousSet=null;
-          serial=checkpoint.state.parallelTurns.serial;
+        const target=undoTarget();
+        while(serial!==target) {
+          const set=past.pop();
+          checkpoint=snapshotPatch(checkpoint,set.back);
+          ({serial,seed:checkpointSeed}=set);
         }
         seed=checkpointSeed;
         authority=create(checkpoint);

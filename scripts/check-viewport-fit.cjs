@@ -1860,12 +1860,12 @@ async function runCase(browser, origin, testCase, viewport) {
         const dialog = document.querySelector('#parallel-turn-dialog'), undo = document.querySelector('#undo-last-set');
         return dialog.open && dialog.scrollHeight <= dialog.clientHeight + 1 &&
           undo.checkVisibility() && !undo.disabled && undo.getBoundingClientRect().bottom <= innerHeight;
-      })()`)) problems.push('Undo last set is not accessible on the next turn chooser without scrolling');
+      })()`)) problems.push('Undo last turn is not accessible on the next turn chooser without scrolling');
       else {
         await tap('#undo-last-set');
         const restored = await browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).fleets`);
         if (restored['0,0']?.[0]?.explorer !== 2 || restored['2,0']?.[0]?.explorer)
-          problems.push('Undo last set did not bring the Archaeologist back');
+          problems.push('Undo last turn did not bring the Archaeologist back');
       }
     }
   }

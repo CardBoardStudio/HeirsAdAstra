@@ -161,8 +161,9 @@ async fn parallel_choices_are_private_and_only_the_host_can_rewind_the_set() {
 // #parallel-close: a Move ends its turn immediately. When it also closes the
 // set, the host can recover the ship and its card from the next chooser.
 #[tokio::test]
-async fn parallel_undo_after_a_move_restores_the_board_once() {
+async fn parallel_undo_repeats_from_a_move_back_through_production() {
     let (service, _) = parallel_table(galactic_reach::RULES, false).await;
+    let dealt = service.refolded("parallel", 0).await;
     let buy = json!({"type":"choose_turn","lane":"buy"});
     // Bank the opening hands to build a Shipyard and a Settler in round two.
     for account in ["a", "b", "c", "d"] {
@@ -174,8 +175,8 @@ async fn parallel_undo_after_a_move_restores_the_board_once() {
     let next_round = service.view("parallel", "c").await.unwrap();
     assert_eq!(next_round["state"]["round"], 2);
     assert_eq!(
-        next_round["undo"]["available"], false,
-        "production is final"
+        next_round["undo"]["previous"], true,
+        "Undo reaches past production"
     );
     parallel_act(&service, "a", json!({"type":"choose_turn","lane":"action"})).await;
     for account in ["b", "c", "d"] {
@@ -210,13 +211,22 @@ async fn parallel_undo_after_a_move_restores_the_board_once() {
     let undone = service.undo("parallel", "c", seq).await.unwrap();
     assert_eq!(undone["undone"], 2);
     assert_eq!(service.refolded("parallel", 0).await, before);
-    assert_eq!(
-        service.view("parallel", "c").await.unwrap()["undo"]["available"],
-        false
-    );
+    // Again: the Action turn, then round one, where nothing is left to undo.
+    let again = service
+        .undo("parallel", "c", undone["seq"].as_u64().unwrap())
+        .await
+        .unwrap();
+    let round = service.refolded("parallel", 0).await;
+    assert_eq!(round["round"], 2);
+    assert_eq!(round["parallelTurns"]["number"], 1);
+    let first = service
+        .undo("parallel", "c", again["seq"].as_u64().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(service.refolded("parallel", 0).await, dealt);
     assert!(
         service
-            .undo("parallel", "c", undone["seq"].as_u64().unwrap())
+            .undo("parallel", "c", first["seq"].as_u64().unwrap())
             .await
             .is_err()
     );
@@ -265,9 +275,19 @@ async fn parallel_undo_includes_new_bot_choices_with_the_previous_set() {
 }
 
 #[tokio::test]
-async fn parallel_undo_stops_at_the_new_set_when_another_human_chooses() {
-    let (service, _) = parallel_after_bot_choice().await;
+async fn parallel_undo_passes_choices_others_made_before_the_host_chooses() {
+    let (service, before) = parallel_after_bot_choice().await;
     let seq = parallel_act(&service, "b", json!({"type":"choose_turn","lane":"move"})).await;
+    let host = service.view("parallel", "c").await.unwrap();
+    assert_eq!(host["undo"]["previous"], true);
+    service.undo("parallel", "c", seq).await.unwrap();
+    assert_eq!(service.refolded("parallel", 0).await, before);
+}
+
+#[tokio::test]
+async fn parallel_undo_returns_to_the_open_set_once_the_host_has_chosen() {
+    let (service, _) = parallel_after_bot_choice().await;
+    let seq = parallel_act(&service, "c", json!({"type":"choose_turn","lane":"move"})).await;
     let host = service.view("parallel", "c").await.unwrap();
     assert_eq!(host["undo"]["previous"], false);
     assert_eq!(host["undo"]["actions"], 2);
@@ -278,6 +298,26 @@ async fn parallel_undo_stops_at_the_new_set_when_another_human_chooses() {
         restored["parallelTurns"]["ready"],
         json!([false, false, false, false])
     );
+}
+
+/// A long rewind resumes from the stored start of its set, so those outlive the
+/// newest snapshots while Undo can still reach them.
+#[test]
+fn pruning_keeps_the_newest_snapshots_and_every_set_start() {
+    let log = SqliteTableLog(store_with(&["a"]));
+    log.create(&table("prune", &[("a", "Ada")])).unwrap();
+    for seq in 1..=100 {
+        log.save_snapshot("prune", seq, &json!({"seq": seq}))
+            .unwrap();
+    }
+    log.prune_snapshots("prune", &[3, 20]).unwrap();
+    let kept = |seq: u64| log.snapshots_to("prune", seq).unwrap();
+    assert_eq!(kept(100).len(), 64);
+    assert_eq!(kept(100)[0].0, 100);
+    assert_eq!(kept(36)[0].0, 20);
+    assert_eq!(kept(19), vec![(3, json!({"seq": 3}))]);
+    log.prune_snapshots("prune", &[]).unwrap();
+    assert!(kept(36).is_empty());
 }
 
 #[tokio::test]

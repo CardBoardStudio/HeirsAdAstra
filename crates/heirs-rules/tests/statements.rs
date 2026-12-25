@@ -5064,7 +5064,7 @@ fn the_canonical_rulebook_states_the_parallel_round() {
     says("If your pick has gone, refill the row to three from the relic deck".into());
     says("Only the host can use <strong>Undo turn</strong>.".into());
     says("return everyone to the start of the set, before the secret choices.".into());
-    says("The last completed set is still available until a human chooses in the next set of the same round.".into());
+    says("Each further Undo goes back one more set, into earlier rounds too, even if others have already chosen.".into());
     says(format!(
         "everyone draws {} and the first player moves one seat on.",
         n.hand_size
