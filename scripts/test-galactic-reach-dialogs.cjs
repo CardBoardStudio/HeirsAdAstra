@@ -2408,8 +2408,8 @@ for(const button of ['undo-last-set','undo-turn-button']) {
  });
 }
 
-test('A new solo choice moves Undo to the new set and prevents stepping back twice',()=>{
- const {moved,load}=soloAfterMove();
+test('Solo Undo repeats: first the open set you chose in, then the set before it',()=>{
+ const {before,moved,load}=soloAfterMove();
  const game=load();
  game.dom.lastQuery('[data-parallel-choice]')[0].click();
  game.settle();
@@ -2420,21 +2420,48 @@ test('A new solo choice moves Undo to the new set and prevents stepping back twi
  assert.equal(restored.saved().parallelTurns.choices[0],undefined);
  assert.deepEqual(restored.saved().fleets,moved.fleets);
  assert.deepEqual(restored.saved().players[0].hand,moved.players[0].hand);
- assert(restored.dom.element('undo-last-set').hidden);
- restored.click('close-turn-choice').click('table-menu-button');
- assert(restored.dom.element('undo-turn-button').disabled,'bot choices cannot reopen the earlier Move');
+ assert(!restored.dom.element('undo-last-set').hidden);
+ restored.click('undo-last-set');
+ assert.equal(restored.saved().parallelTurns.serial,before.parallelTurns.serial);
+ assert.deepEqual(restored.saved().fleets,before.fleets);
+ assert(restored.dom.element('undo-last-set').hidden,'nothing comes before the first turn');
 });
 
-test('Solo Undo stops at production even after rivals choose in the new round',()=>{
- const {moved,load}=soloAfterMove();
- const game=load();
- game.dom.lastQuery('[data-parallel-choice]')[2].click();
- game.settle().click('finish-buy-button');
- assert.equal(game.saved().round,moved.round+1);
- assert(game.dialog('parallel-turn').open);
- assert(game.dom.element('undo-last-set').hidden);
- game.click('close-turn-choice').click('table-menu-button');
- assert(game.dom.element('undo-turn-button').disabled);
+test('Solo Undo crosses into earlier rounds and restores each position exactly',()=>{
+ const {before,moved,load}=soloAfterMove();
+ const game=load(), starts=[before.parallelLocal.checkpoint,moved.parallelLocal.checkpoint];
+ for(let round=0;round<3;round++) {
+   game.dom.lastQuery('[data-parallel-choice]')[2].click();
+   game.settle().click('finish-buy-button').settle();
+   assert.equal(game.saved().round,moved.round+round+1);
+   starts.push(game.saved().parallelLocal.checkpoint);
+ }
+ const {past}=game.saved().parallelLocal;
+ assert(JSON.stringify(past).length/past.length<JSON.stringify(starts[0]).length/2,'earlier sets are stored compactly');
+ starts.pop();
+ const again=load();
+ while(starts.length) {
+   const start=starts.pop();
+   assert(again.dialog('parallel-turn').open);
+   assert(!again.dom.element('undo-last-set').hidden);
+   again.click('undo-last-set');
+   const saved=again.saved().parallelLocal;
+   // As text: the rules walk some objects in key order.
+   assert.equal(JSON.stringify(saved.checkpoint),JSON.stringify(start));
+   assert(saved.events.every(event=>event.serial<start.state.parallelTurns.serial||event.seat!==0));
+ }
+ assert(again.dom.element('undo-last-set').hidden);
+});
+
+test('An Undo that brings back an older battle does not report it again',()=>{
+ const state=boot(createStorage()).saved();
+ const battle=coord=>({attackerId:0,defenderId:1,coord,summary:[],volleys:[],outcome:`Battle at ${coord}`,forces:null});
+ const at=(serial,lastCombat)=>({...JSON.parse(JSON.stringify(state)),phase:'choose',activePlayer:null,lastCombat,parallelTurns:{serial,status:'choose',number:serial}});
+ const hints={parallel:['action','move','buy'].map(lane=>({type:'choose_turn',lane}))};
+ const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state:at(3,battle('1,0')),hints},busy:()=>false,act:()=>true};
+ const game=boot(createStorage(),1729,undefined,{network});
+ game.sync({seq:2,state:at(2,battle('0,0')),hints});
+ assert(game.dialog('parallel-turn').open,'the chooser is not held back by an old report');
 });
 
 for (const { name, body } of tests) {

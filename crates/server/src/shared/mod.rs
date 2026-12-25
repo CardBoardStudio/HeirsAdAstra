@@ -135,7 +135,7 @@ struct UndoWindow {
     /// Undo cancels all actions after this sequence number.
     to: u64,
     actions: usize,
-    /// The target is the last completed set, before the next human choice.
+    /// The target is an earlier set, not the open one.
     previous: bool,
     /// Why Undo cannot reach the start of the turn, when a reveal stops it.
     stop: Option<String>,
@@ -201,10 +201,43 @@ impl Live {
                 return Err("Only the host can undo a set of turns.".into());
             }
             let turn = mark["turn"].as_u64();
+            // #parallel-close: every Undo goes back one more set, into earlier
+            // rounds too. Until the host has chosen in the open set, other
+            // players' choices there never stop it. Sets that only computers
+            // played are skipped.
+            if let Some(unchosen) = mark["unchosen"].as_array() {
+                let humans: Vec<Option<u64>> = self
+                    .played
+                    .iter()
+                    .rev()
+                    .filter(|p| self.table.seats[p.seat].human())
+                    .map(|p| p.turn)
+                    .collect();
+                let mut target = *humans
+                    .first()
+                    .ok_or("There are no human choices to undo yet.")?;
+                if unchosen.contains(&json!(seat)) {
+                    target = humans.into_iter().find(|t| *t != turn).unwrap_or(target);
+                }
+                return self
+                    .played
+                    .iter()
+                    .rev()
+                    .take_while(|p| p.turn >= target)
+                    .enumerate()
+                    .last()
+                    .map(|(index, first)| UndoWindow {
+                        to: first.seq - 1,
+                        actions: index + 1,
+                        previous: target != turn,
+                        stop: None,
+                    })
+                    .ok_or_else(|| "There are no human choices to undo yet.".into());
+            }
             let mut target = turn;
-            // #parallel-close: the next set's bot choices roll back with the
-            // last human's set. Stop at production and at any prior Undo.
-            // Archived adapters omit parallelSet and rewind only the open set.
+            // Dev tables from before repeated Undo: only the last completed set,
+            // until production or a prior Undo. Adapters older still omit
+            // parallelSet and rewind only the open set.
             if let (Some(set), Some(serial)) = (mark["parallelSet"].as_u64(), turn) {
                 let earliest = if set > 1 {
                     serial.saturating_sub(1)
@@ -307,6 +340,18 @@ impl Live {
             )),
             (None, None) => Err("Nothing to undo this turn.".into()),
         }
+    }
+    /// The positions Undo can return to: just before each set still in effect.
+    fn set_starts(&self) -> Vec<u64> {
+        if !self.table.parallel_turns || self.table.status == "finished" {
+            return vec![];
+        }
+        let mut turn = None;
+        self.played
+            .iter()
+            .filter(|p| std::mem::replace(&mut turn, p.turn) != p.turn)
+            .map(|p| p.seq - 1)
+            .collect()
     }
     fn take_fresh(&self) -> Result<Vec<NewEvent>, String> {
         let mut feed = self.feed.borrow_mut();
@@ -646,7 +691,8 @@ impl Tables {
                 id,
                 live.head,
                 &json!({"engine": engine, "shuffles": shuffles, "turnClock":live.turn_clock}),
-            )
+            )?;
+            self.log.prune_snapshots(id, &live.set_starts())
         });
         if let Err(e) = saved {
             tracing::warn!(table=%id, error=%e, "could not store a shared-table snapshot");
@@ -858,7 +904,7 @@ impl Tables {
             private: None,
             hash: String::new(),
         });
-        let snapshots = self.log.snapshots(id).map_err(broken)?;
+        let snapshots = self.log.snapshots_to(id, window.to).map_err(broken)?;
         let engine = self
             .channel
             .engine(&table.rules)

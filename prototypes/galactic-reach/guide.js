@@ -167,7 +167,7 @@
     if (s.winner !== null || port.overflow() >= 0) return null;
     if (s.pendingCombat) return null;
     if (c.ops) {
-      if (s.pendingConstruct) return { title: 'Construct again?', text: 'You may pay for a second Construct now: choose a lit hex. Or choose Finish to end your turn.', anchor: firstShown('#finish-construct') };
+      if (s.pendingConstruct) return { title: 'Construct again?', text: 'You may pay for a second Construct now: choose a lit hex. Or stop after one.', anchor: firstShown('#finish-construct') };
       if (s.actionMode && ['move', 'construct', 'colonize'].includes(s.actionMode)) {
         const target = firstShown('.hex.cf-drop-target', '.hex.target');
         return { title: 'Choose a lit hex', text: !target ? 'No hex can take this order now: choose Cancel order on the card.' : s.moveSource ? 'Choose a lit hex to move there (your own hex just stays put).' : 'Choose a lit hex for this order.', anchor: target };
