@@ -4602,17 +4602,14 @@ fn the_chorus_and_worldseed_agree_in_both_engines() {
 /// from a dealt table, against this crate.
 #[test]
 fn starfarers_compass_agrees_in_both_engines() {
-    let (mut snapshot, seat) = dealt_with(&[
-        ("omniscientChorus", "omniscientChorus-900"),
-        ("starfarersCompass", "starfarersCompass-900"),
-    ]);
+    let (mut snapshot, seat) = dealt_with(&[("starfarersCompass", "starfarersCompass-900")]);
     let state = &mut snapshot["state"];
+    for cluster in state["clusters"].as_array_mut().unwrap() {
+        cluster["scannedBy"] = json!([seat]);
+    }
     let (from, _) = open_space(state);
     put(state, from, seat, (0, 1, 0));
     let mut both = Both::new(&snapshot);
-    both.step("Omniscient Chorus", |a| {
-        kind(a) == "special" && a["card"] == "omniscientChorus-900"
-    });
     both.step("Starfarer's Compass", move |a| {
         relic_named("compass")(a) && a["source"] == from.to_string()
     });
