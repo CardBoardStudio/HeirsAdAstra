@@ -2,6 +2,15 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 47.52 · Playtest 2026-12-25
+
+<!-- release after 28fa6b2bb9c09e0c7b5e2371c34010392425bfde -->
+Rules-changing release: start a new game. Unfinished 46.51 games and tables keep the archived 46.51 Playtest 2026-12-24 engine.
+- **Cheaper and stronger market cards** (rules change): Seventeen [market cards](rulebook.html#cards) cost less, and every card keeps its [market row](rulebook.html#market-tiers). Slipstream Charts moves +4, Torpedo Spread adds 4 hits and Nova Barrage 10, and Deflector Grid, Hardlight Bulwark and Aegis Lattice prevent 4, 6 and 10. Ascendancy Codex now gives 1 Prestige per play. New games only.
+- **Undo as many turns as you like, and an easier second build** (rules change): In solo play or as host, choose **Undo last turn** again and again to [go back turn by turn](rulebook.html#parallel-close), into earlier rounds too, even if others have already chosen. Only the host sees the button. With [Construct II or III](rulebook.html#construct-two-builds), the hex stays open after a ship so you can pick another. After a building, a window asks whether to construct something else.
+- **Move one ship and undo a completed set** (rules change): With two Archaeologists, choose [**Move 1**](rulebook.html#movement) in Willem’s interface to leave one behind. In solo play or as host, you can [undo the last set](rulebook.html#parallel-close) until a human chooses in the next set of the same round.
+- **Upgrade and Terraform cards** (rules change): Two new cards join the [Enhancements row](rulebook.html#market-tiers), at three prices each. [Upgrade](rulebook.html#upgrade-cards) improves one building: a Colony scores 1 more and produces 2, a Harvester produces 3, or a Shipyard's ships cost 1 less. [Terraform](rulebook.html#terraform-cards) adds a planet hex beside yours, so you can bridge to a world nobody holds and found its Colony for 3 Prestige. New games only.
+
 ## 46.51 · Playtest 2026-12-24
 
 <!-- release after 15b58aee329dd7e86364e84c4ef17d3bc548f251 -->
