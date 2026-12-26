@@ -5057,7 +5057,11 @@ fn upgrade_and_terraform_agree_in_both_engines() {
         .filter(|&moon| alone(moon))
         .find_map(|moon| {
             let mut shores = moon.neighbours().into_iter();
-            let clear = |h: &Hex| h.neighbours().into_iter().all(|n| n == moon || empty(state, n));
+            let clear = |h: &Hex| {
+                h.neighbours()
+                    .into_iter()
+                    .all(|n| n == moon || empty(state, n))
+            };
             shores.find(clear).map(|shore| (moon, shore))
         })
         .expect("a moon with space around it");

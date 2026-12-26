@@ -213,10 +213,7 @@ fn capture_needs_a_settler_and_a_fleet_and_moves_only_the_center() {
         OrderKind::Capture,
         "The Settler is used up and the Fleet stays",
     );
-    says(
-        OrderKind::Capture,
-        "every other building keeps its owner",
-    );
+    says(OrderKind::Capture, "every other building keeps its owner");
     says(OrderKind::Capture, "A Settler alone cannot capture");
 
     let mut game = table();
@@ -4030,10 +4027,7 @@ fn probe_locates_the_nearest_relic_you_have_not_located() {
 #[test]
 fn excavate_takes_a_relic_and_refills_its_slot() {
     let n = Ruleset::standard().numbers;
-    says(
-        OrderKind::Excavate,
-        "It costs no resources",
-    );
+    says(OrderKind::Excavate, "It costs no resources");
     says(
         OrderKind::Excavate,
         &format!("you gain {} permanent Prestige", n.excavation_prestige),
