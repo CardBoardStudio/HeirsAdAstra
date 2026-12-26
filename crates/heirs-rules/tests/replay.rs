@@ -2424,7 +2424,7 @@ fn whole_match(seed: u8, decisions: usize) -> Match {
 /// end on each engine's own state, here seed 34, a match with battles.
 #[test]
 fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
-    let agreed = whole_match(3, 2000);
+    let agreed = whole_match(21, 2000);
     println!("{agreed:?}");
     assert!(agreed.decisions > 0);
     assert!(agreed.reshuffles > 0, "no deck was reshuffled: {agreed:?}");

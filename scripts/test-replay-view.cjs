@@ -25,7 +25,7 @@ function diff(before, after, at, out) {
 // An authoritative headless match. The agent favours rare decisions so one match covers
 // Colonize II bonus builds, open trades, combat, purchases, and upgrades.
 const context = vm.createContext({});
-vm.runInContext(read('prototypes/galactic-reach/adapter.js') + read('crates/galactic-reach/rules/replay-view.js') + read('prototypes/galactic-reach/app.js'), context);
+vm.runInContext(read('prototypes/galactic-reach/adapter.js') + read('crates/galactic-reach/rules/replay-view.js') + read('crates/galactic-reach/src/replay-worlds.js') + read('prototypes/galactic-reach/app.js'), context);
 const factory = context.createGalacticAdapter;
 let engine, seed = 1729;
 const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
