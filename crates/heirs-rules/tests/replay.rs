@@ -2086,9 +2086,9 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
 // Seeds 1 and 38 take more than 2,000 decisions under the current rules.
 const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
 
-/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 42
-/// plays Hourglass, and seed 2 plays Compass and Echoes. The focused Reservoir
-/// tests below exercise its complete draft in both engines.
+/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 16
+/// plays Hourglass, and seed 38 plays Echoes. The focused tests below exercise
+/// Compass and the Reservoir's complete draft in both engines.
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
     let mut relics: BTreeMap<String, usize> = BTreeMap::new();
@@ -2103,7 +2103,6 @@ fn heavy_recorded_games_agree_with_the_javascript_engine() {
     }
     for relic in [
         format!("{:?}", DecisionKind::EchoesOfTheFirstDawn),
-        format!("{:?}", DecisionKind::StarfarersCompass),
         format!("{:?}", CommandKind::Hourglass),
     ] {
         assert!(
@@ -4596,6 +4595,28 @@ fn the_chorus_and_worldseed_agree_in_both_engines() {
     );
     both.step("Worldseed", relic_named("worldseed"));
     assert_eq!(both.ours.round.actions_taken, 2);
+}
+
+/// Rules #relic-targeting: Starfarer's Compass moves an Archaeologist from open space
+/// to a relic its seat has located. Checked on the JavaScript engine itself, resumed
+/// from a dealt table, against this crate.
+#[test]
+fn starfarers_compass_agrees_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("omniscientChorus", "omniscientChorus-900"),
+        ("starfarersCompass", "starfarersCompass-900"),
+    ]);
+    let state = &mut snapshot["state"];
+    let (from, _) = open_space(state);
+    put(state, from, seat, (0, 1, 0));
+    let mut both = Both::new(&snapshot);
+    both.step("Omniscient Chorus", |a| {
+        kind(a) == "special" && a["card"] == "omniscientChorus-900"
+    });
+    both.step("Starfarer's Compass", move |a| {
+        relic_named("compass")(a) && a["source"] == from.to_string()
+    });
+    assert_eq!(both.ours.units(from, seat).explorer, 0, "it moved");
 }
 
 /// Rules #relic-targeting: founding a Colony with Worldseed surveys that world for
