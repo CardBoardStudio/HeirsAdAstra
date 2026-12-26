@@ -264,6 +264,8 @@ impl Game {
             self.clusters.push(Cluster {
                 center,
                 moon: false,
+                home,
+                joined: None,
                 surveyed_by: known.clone(),
                 located_by: known,
             });
@@ -285,7 +287,6 @@ impl Game {
                         original_founder: owner,
                         relic: relic == Some(tile),
                         improved: false,
-                        terraformed: false,
                     },
                 );
             }
@@ -296,6 +297,8 @@ impl Game {
             self.clusters.push(Cluster {
                 center,
                 moon: true,
+                home: false,
+                joined: None,
                 surveyed_by: vec![],
                 located_by: vec![],
             });
@@ -311,7 +314,6 @@ impl Game {
                     original_founder: None,
                     relic: true,
                     improved: false,
-                    terraformed: false,
                 },
             );
         }

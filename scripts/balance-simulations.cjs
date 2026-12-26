@@ -22,7 +22,7 @@ function replaceOrFail(source, search, replacement, label) {
   return source.replace(search, replacement);
 }
 
-function makeGame(seed, seatStrategies, fleetProduction, metadata={}) {
+function makeGame(seed, seatStrategies, metadata={}) {
   let source = original;
   source = replaceOrFail(
     source,
@@ -31,44 +31,6 @@ function makeGame(seed, seatStrategies, fleetProduction, metadata={}) {
     'AI operation guard'
   );
 
-
-  source = replaceOrFail(
-    source,
-    "const gains = state.players.map(()=>({ matter: 0, energy: 0, biomass: 0, data: 0 }));",
-    "const gains = state.players.map(()=>({ matter: 0, energy: 0, biomass: 0, data: 0 }));\n    const fleetGains = state.players.map(()=>({ matter: 0, energy: 0, biomass: 0, data: 0 }));",
-    'fleet-income buckets'
-  );
-  source = replaceOrFail(
-    source,
-    "if (hexProduces(planet)) gains[playerId][planet.type] += 1;",
-    "if (hexProduces(planet)) { gains[playerId][planet.type] += 1; fleetGains[playerId][planet.type] += 1; }",
-    'fleet-income instrumentation'
-  );
-  if (!fleetProduction) {
-    source = replaceOrFail(
-      source,
-      `    Object.entries(state.planets).forEach(([coord,planet]) => {
-      fleetControllersAt(coord).forEach(playerId => {
-        if (hexProduces(planet)) { gains[playerId][planet.type] += 1; fleetGains[playerId][planet.type] += 1; }
-      });
-    });`,
-      '',
-      'fleet production toggle'
-    );
-  }
-  source = replaceOrFail(
-    source,
-    "const overflow = state.players.map((player,playerId)=>addResources(player,gains[playerId])).reduce((sum,result)=>sum+result.totalLost,0);",
-    `const production = state.players.map((player,playerId)=>addResources(player,gains[playerId]));
-    production.forEach((result,playerId) => {
-      state.sim.fleetIncome[playerId] += RESOURCES.reduce((sum,resource) => {
-        const nonFleetGain = gains[playerId][resource] - fleetGains[playerId][resource];
-        return sum + Math.max(0,(result.added[resource] || 0) - nonFleetGain);
-      },0);
-    });
-    const overflow = production.reduce((sum,result)=>sum+result.totalLost,0);`,
-    'retained fleet-income instrumentation'
-  );
   source = replaceOrFail(
     source,
     "  function resolveCombat(attackerId, coord, origin, options = {}, defenderId = findDefender(coord,attackerId)) {\n",
@@ -97,7 +59,7 @@ function makeGame(seed, seatStrategies, fleetProduction, metadata={}) {
   const bootstrap = `
   state = newState();
   state.players.forEach((player, index) => { player.strategy = ${JSON.stringify(seatStrategies)}[index]; });
-  state.sim = { fleetIncome: [0,0,0,0], combats: 0, conquests: [0,0,0,0] };
+  state.sim = { combats: 0, conquests: [0,0,0,0] };
   fillMarket();
   beginRound();
   globalThis.__gr = {
@@ -126,7 +88,7 @@ function makeGame(seed, seatStrategies, fleetProduction, metadata={}) {
   );
 
   source=instrumentSource(source,'globalThis.__simulationArchiveEvent');
-  const archive=new SimulationArchive({metadata:{kind:'balance',seed,seatStrategies,fleetProduction,target:40,maxRound:24,maxSteps:20000,...metadata},sources:{'engine.js':source,'balance-runner.cjs':RUNNER_SOURCE,'original-app.js':original,'adapter.js':fs.readFileSync(path.resolve(__dirname,'../prototypes/galactic-reach/adapter.js'),'utf8')}});
+  const archive=new SimulationArchive({metadata:{kind:'balance',seed,seatStrategies,target:40,maxRound:24,maxSteps:20000,...metadata},sources:{'engine.js':source,'balance-runner.cjs':RUNNER_SOURCE,'original-app.js':original,'adapter.js':fs.readFileSync(path.resolve(__dirname,'../prototypes/galactic-reach/adapter.js'),'utf8')}});
   const math = Object.create(Math);
   math.random = archive.random(seededRandom(seed));
   const context = {
@@ -163,13 +125,13 @@ function pct(value, total) {
   return total ? Math.round(value * 1000 / total) / 10 : 0;
 }
 
-function runBatch(label, fleetProduction, gamesPerAssignment = 40,runId=crypto.randomUUID()) {
+function runBatch(label, gamesPerAssignment = 40,runId=crypto.randomUUID()) {
   const games = [];
   const assignments = seatAssignments();
   assignments.forEach((assignment, assignmentIndex) => {
     for (let repetition = 0; repetition < gamesPerAssignment; repetition += 1) {
       const seed = 20261011 + assignmentIndex * 100003 + repetition * 7919;
-      const game = makeGame(seed, assignment, fleetProduction,{runId,label,assignmentIndex,repetition,gamesPerAssignment,assignmentCount:assignments.length,assignments,seedBase:20261011,assignmentStride:100003,repetitionStride:7919});
+      const game = makeGame(seed, assignment, {runId,label,assignmentIndex,repetition,gamesPerAssignment,assignmentCount:assignments.length,assignments,seedBase:20261011,assignmentStride:100003,repetitionStride:7919});
       let steps = 0;
       while (game.getState().winner === null && game.getState().round <= 24 && steps < 20000) {
         game.step();
@@ -192,7 +154,6 @@ function runBatch(label, fleetProduction, gamesPerAssignment = 40,runId=crypto.r
           starbases: Object.values(state.planets).filter(planet => planet.owner === seat && planet.upgrade === 'starbase').length,
           awards: 0, // Public awards are removed in 12.17.
           cardsPurchased: player.cardsPurchased || 0,
-          fleetIncome: state.sim.fleetIncome[seat],
           conquests: state.sim.conquests[seat]
         })),
         combats: state.sim.combats
@@ -219,7 +180,6 @@ function runBatch(label, fleetProduction, gamesPerAssignment = 40,runId=crypto.r
     meanStarbases: Number(mean(rows.map(row => row.starbases)).toFixed(2)),
     meanAwards: Number(mean(rows.map(row => row.awards)).toFixed(2)),
     meanCardsPurchased: Number(mean(rows.map(row => row.cardsPurchased)).toFixed(2)),
-    meanFleetIncome: Number(mean(rows.map(row => row.fleetIncome)).toFixed(2)),
     meanConquests: Number(mean(rows.map(row => row.conquests)).toFixed(2))
   });
 
@@ -241,8 +201,7 @@ if(!Number.isInteger(gamesPerAssignment)||gamesPerAssignment<1)throw Error('game
 const runId=crypto.randomUUID();
 console.log(JSON.stringify({
   gamesPerAssignment,runId,
-  baseline: runBatch('without fleet production', false, gamesPerAssignment,runId),
-  current: runBatch('with fleet production', true, gamesPerAssignment,runId)
+  current: runBatch('current rules', gamesPerAssignment,runId)
 }, null, 2));
 
 }

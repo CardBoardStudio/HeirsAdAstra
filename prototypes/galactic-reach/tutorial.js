@@ -105,7 +105,7 @@
   const scanOpen = () => Boolean($('#sector-popover')?.matches(':popover-open'));
   function targetWorld(state) {
     const home = colony(state);
-    return state.clusters.filter(c => c.kind === 'world' && state.planets[c.center].owner === null && !state.planets[c.center].hasColony)
+    return state.clusters.filter(c => c.kind === 'world' && c.joined === undefined && state.planets[c.center].owner === null && !state.planets[c.center].hasColony)
       .sort((a, b) => distance(a.center, home) - distance(b.center, home) || a.id - b.id)[0] || null;
   }
 
@@ -604,11 +604,9 @@
         anchor: (state, port) => (myOps(state) ? hand('move')(state) : null) || passForDraw(state),
         done: (state, base, port) => { const site = knownRelic(state, port); return !site || unitsAt(state, 'explorer').includes(site); } },
       { id: 'excavate', title: 'Excavate', rule: 'excavation', aimAt: state => unitsAt(state, 'explorer')[0],
-        ensure: s => { ensureResources(s, s.EXCAVATION_COST); return `Supplied: the excavation cost (${costText(s.EXCAVATION_COST)}).`; },
-        needsEnsure: (state, port) => myOps(state) && handHas(state, 'probe') && !port.canAfford(port.excavationCost),
-        text: (state, port) => !handHas(state, 'probe')
+        text: state => !handHas(state, 'probe')
           ? `Probe / Excavate stays in play after you Probe. You need to draw it again to Excavate. ${drawNextRound(state)}`
-          : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate (${costText(port.excavationCost)}). Excavating uses up the Archaeologist and trashes this card.`,
+          : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate. It costs no resources, but it uses up the Archaeologist and trashes this card.`,
         show: state => handHas(state, 'probe') ? { ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist on the ◈' }] } : null,
         anchor: state => scanButton(/Excavate/)() || hand('probe')(state) || passForDraw(state),
         done: state => me(state).relicsExcavated > 0 || state.actionMode === 'excavate' },

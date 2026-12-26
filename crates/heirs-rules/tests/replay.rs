@@ -630,9 +630,13 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
             .collect()
     };
     for js in view["clusters"].as_array().unwrap() {
+        // Each seat's home world is the cluster of its number.
+        let home = game.clusters.len() < game.players.len();
         game.clusters.push(Cluster {
             center: js["center"].as_str().unwrap().parse().unwrap(),
             moon: js["kind"] == "moon",
+            home,
+            joined: js["joined"].as_u64().map(|c| c as usize),
             surveyed_by: seats(&js["revealedBy"]),
             located_by: seats(&js["scannedBy"]),
         });
@@ -658,7 +662,6 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 original_founder: seat_of(&js["originalFounder"]),
                 relic: js["special"] == "relic" && js["relicClaimed"] != json!(true),
                 improved: js["improved"] == json!(true),
-                terraformed: js["terraformed"] == json!(true),
             },
         );
     }
@@ -1371,7 +1374,7 @@ fn project(game: &Game) -> Value {
             };
             (
                 hex.to_string(),
-                json!({"owner": s.owner, "colony": s.colony, "building": building, "conquest": s.conquest, "founder": s.original_founder, "relic": s.relic, "improved": s.improved, "terraformed": s.terraformed}),
+                json!({"owner": s.owner, "colony": s.colony, "building": building, "conquest": s.conquest, "founder": s.original_founder, "relic": s.relic, "improved": s.improved}),
             )
         })
         .collect();
@@ -1387,9 +1390,10 @@ fn project(game: &Game) -> Value {
         .collect();
     let surveyed: Vec<&[usize]> = game.clusters.iter().map(|c| &c.surveyed_by[..]).collect();
     let located: Vec<&[usize]> = game.clusters.iter().map(|c| &c.located_by[..]).collect();
+    let joined: Vec<Option<usize>> = game.clusters.iter().map(|c| c.joined).collect();
     let relic_row: Vec<&str> = game.relics.row.iter().map(|h| h.id.as_str()).collect();
     let relics = json!({"row": relic_row, "deck": game.relics.deck.len()});
-    json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed, "located": located, "relics": relics, "secondBuild": game.pending_build, "market": market_view(&game.market), "offers": offers_view(&game.offers)})
+    json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed, "located": located, "joined": joined, "relics": relics, "secondBuild": game.pending_build, "market": market_view(&game.market), "offers": offers_view(&game.offers)})
 }
 
 /// A turn command as (command, card): `pass`, `end_turn`, `finish_buy`,
@@ -2707,8 +2711,8 @@ fn live(state: &Value) -> Game {
     to_game(state, &turn_record(state), Some(state))
 }
 
-/// Rules #building: you may build on an empty hex you already own, on any world,
-/// even one whose Colony you do not hold. Checked on the JavaScript engine itself,
+/// Rules #building: you may build on an empty hex you already own, even in a Colony
+/// you do not hold. Checked on the JavaScript engine itself,
 /// resumed from a dealt table with that position set up, against this crate.
 #[test]
 fn an_empty_hex_you_already_own_takes_a_building_in_both_engines() {
@@ -3173,9 +3177,8 @@ fn the_last_faction_in_operations_takes_its_turns_in_a_row_in_both_engines() {
     assert_eq!(both.ours.round.number, 2);
 }
 
-/// Rules #resources where the recorded games rarely go: ships on a hex another
-/// faction owns, two factions' ships on one hex, an Explorer alone, a Shipyard and
-/// a Fleet on a moon, raised limits, and production above a limit. Checked on the
+/// Rules #resources where the recorded games rarely go: ships, which produce
+/// nothing, on every kind of hex, a Shipyard and a Fleet on a moon, raised limits, and production above a limit. Checked on the
 /// JavaScript engine itself, resumed from a dealt table with that position set up,
 /// against this crate: every faction passes, and the round's end collects the next
 /// round's production in both engines.
@@ -3255,21 +3258,16 @@ fn production_agrees_in_both_engines() {
     build(state, shipyard, seat, "starbase");
     add(seat, shipyard, n.hex_yield);
     ships(state, shipyard, seat, (1, 0, 2));
-    add(seat, shipyard, n.ship_yield);
-    // A Fleet on the rival's Harvester: both produce there.
+    // A Fleet on the rival's Harvester: only the Harvester produces.
     build(state, taken, enemy, "harvester");
     add(enemy, taken, n.harvester_yield);
     ships(state, taken, seat, (0, 0, 1));
-    add(seat, taken, n.ship_yield);
-    // Two factions' Fleets on one unowned hex: each produces there.
+    // Two factions' Fleets on one unowned hex: nobody produces there.
     ships(state, shared, seat, (0, 0, 1));
     ships(state, shared, enemy, (0, 0, 1));
-    add(seat, shared, n.ship_yield);
-    add(enemy, shared, n.ship_yield);
     // A Settler on the rival's Colony.
     let rival_colony = center(rival);
     ships(state, &rival_colony, seat, (1, 0, 0));
-    add(seat, &rival_colony, n.ship_yield);
     // Nothing from an Explorer alone, or from a moon with a Shipyard and a Fleet.
     ships(state, explored, seat, (0, 1, 0));
     build(state, &moon, seat, "starbase");
@@ -4183,14 +4181,27 @@ fn ties_at_the_game_end_agree_in_both_engines() {
 /// Rules #victory where the recorded games never go: Genesis Charter scores its
 /// Prestige for a Colony it captures, as for one it founds. Checked on the
 /// JavaScript engine itself, resumed from a dealt table where a Settler and a Fleet
-/// stand on another faction's home Colony, against this crate.
+/// stand on a Colony another faction founded, against this crate.
 #[test]
 fn genesis_charter_scores_for_a_capture_in_both_engines() {
     let (mut snapshot, seat) = dealt_with(&[("genesisCharter", "genesisCharter-900")]);
     let enemy = (seat + 1) % 4;
     let state = &mut snapshot["state"];
-    let (center, _) = home_world(state, enemy);
-    state["fleets"][center.to_string()] = json!({});
+    let center: Hex = state["clusters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["kind"] == "world")
+        .map(|c| c["center"].as_str().unwrap())
+        .find(|center| state["planets"][center]["owner"].is_null())
+        .expect("a neutral world")
+        .parse()
+        .unwrap();
+    let site = &mut state["planets"][center.to_string()];
+    site["owner"] = json!(enemy);
+    site["originalFounder"] = json!(enemy);
+    site["hasColony"] = json!(true);
+    site["conquest"] = json!(false);
     put(state, center, seat, (1, 0, 1));
     let mut both = Both::new(&snapshot);
     let before = both.ours.prestige(seat);
@@ -4993,7 +5004,7 @@ fn upgrade_and_terraform_agree_in_both_engines() {
     let space_by =
         |state: &Value, hex: Hex| hex.neighbours().into_iter().find(|&h| empty(state, h));
     let bridge = |state: &mut Value, hex: Hex| {
-        state["planets"][hex.to_string()] = json!({"q": hex.q, "r": hex.r, "cluster": world, "name": "Bridge", "type": "matter", "special": null, "owner": seat, "originalFounder": null, "hasColony": false, "upgrade": null, "upgradeLevel": 0, "relicClaimed": false, "conquest": false, "terraformed": true});
+        state["planets"][hex.to_string()] = json!({"q": hex.q, "r": hex.r, "cluster": world, "name": "Bridge", "type": "matter", "special": null, "owner": null, "originalFounder": null, "hasColony": false, "upgrade": null, "upgradeLevel": 0, "relicClaimed": false, "conquest": null, "terraformed": true});
     };
     let (farm, beside) = around
         .iter()
@@ -5038,9 +5049,18 @@ fn upgrade_and_terraform_agree_in_both_engines() {
         })
         .expect("a neutral world a bridge can reach");
     bridge(state, from);
-    let moon = clusters.iter().find(|c| c["kind"] == "moon").unwrap();
-    let moon: Hex = moon["center"].as_str().unwrap().parse().unwrap();
-    let shore = space_by(state, moon).unwrap();
+    let alone = |hex: Hex| hex.neighbours().into_iter().all(|h| empty(state, h));
+    let (moon, shore) = clusters
+        .iter()
+        .filter(|c| c["kind"] == "moon")
+        .map(|c| c["center"].as_str().unwrap().parse::<Hex>().unwrap())
+        .filter(|&moon| alone(moon))
+        .find_map(|moon| {
+            let mut shores = moon.neighbours().into_iter();
+            let clear = |h: &Hex| h.neighbours().into_iter().all(|n| n == moon || empty(state, n));
+            shores.find(clear).map(|shore| (moon, shore))
+        })
+        .expect("a moon with space around it");
     bridge(state, shore);
     put(state, target, (seat + 1) % 4, (0, 0, 1));
     let hand = state["players"][seat]["hand"].as_array_mut().unwrap();

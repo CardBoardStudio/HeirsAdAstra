@@ -68,7 +68,10 @@ for(const [profile,target] of [['economy','ascendancyCodex'],['expansion','dyson
 }
 {
   const g=game();g.s.market=[{id:'draw',key:'tacticalBriefing'}];g.p.resources={matter:5,energy:5,biomass:3,data:4};
-  g.s.fleets={'0,-6':{0:{fleet:2}}};const build=g.e.chooseAiBuild(1);
+  // A home world cannot be captured (rules #home-worlds), so the threatened Colony is another.
+  const world=g.s.clusters[4];Object.assign(g.s.planets[world.center],{owner:1,originalFounder:1,hasColony:true});
+  Object.assign(g.s.planets[world.coords[6]],{owner:1,upgrade:'starbase'});
+  g.s.fleets={[world.coords[1]]:{0:{fleet:2}}};const build=g.e.chooseAiBuild(1);
   assert.equal(build.kind,'fleet');assert(build.score>=50);
 }
 // A ready scoring order still resolves before any purchase-saving plan.

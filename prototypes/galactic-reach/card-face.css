@@ -89,6 +89,8 @@
 .game-card.face-card.cf-tilting .cf-sheet::after { opacity: 1; }
 body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable { filter: none !important; }
 body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-art, .cf-backdrop, .cf-frame) { filter: saturate(.3) brightness(.85); }
+/* The wine border is dark: faded like the rest it would read as no colour at all. */
+body:not(.background-stars) #market-row .military-market-card.game-card.face-card.unavailable .cf-frame { filter: none; }
 body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-name, .cf-headline, .cf-small b) {
   color: color-mix(in srgb, var(--face-light), #969da8 38%);
 }

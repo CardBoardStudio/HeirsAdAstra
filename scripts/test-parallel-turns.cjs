@@ -243,7 +243,7 @@ for(const key of ['colonize','worldseed']) {
   assert.equal(game.hints(0).marketAvailable,true,'trashing counts on its own');
 }
 
-// #end-turn-countdown: a Buy turn counts down with nothing left to choose and at most one resource.
+// #end-turn-countdown: a Buy turn counts down with nothing left to buy, play, convert or trade.
 {
   const {game,state}=fixture();
   const buyer=state.players[0];
@@ -255,8 +255,18 @@ for(const key of ['colonize','worldseed']) {
   assert.equal(game.hints(0).idle,true,'no resources');
   buyer.resources={matter:0,energy:0,biomass:1,data:1};
   assert.equal(game.hints(0).marketAvailable,false);
-  assert.equal(game.hints(0).idle,false,'two resources wait for the player');
-  assert.equal(game.hints(0).idle,false,'two resources wait for the player');
+  assert.equal(game.hints(0).idle,true,'two resources that buy nothing do not hold the turn');
+  // The reported table: 1 Matter and 1 Data, 2:1 on Life and Data, Genesis Charter in hand.
+  buyer.hand=[{key:'genesisCharter',id:'charter'}];
+  buyer.bankExchangeResources=['biomass','data'];
+  buyer.resources={matter:1,energy:0,biomass:0,data:1};
+  assert.equal(game.hints(0).idle,true,'1 Matter and 1 Data trade for nothing, even at 2:1');
+  buyer.resources={matter:1,energy:0,biomass:0,data:2};
+  assert(game.legalActions(0).some(a=>a.type==='bank_trade'));
+  assert.equal(game.hints(0).idle,false,'2 Data still trade at 2:1');
+  buyer.resources={matter:1,energy:0,biomass:1,data:1};
+  buyer.hand=[];state.market=[];
+  buyer.bankExchangeResources=[];
   // A 2:1 card without a pair to trade does not hold the count; with a pair it does.
   buyer.hand=[{key:'exchangeProtocol',id:'exchange'}];
   assert(game.legalActions(0).some(a=>a.type==='special'));
@@ -279,7 +289,9 @@ for(const key of ['colonize','worldseed']) {
 
 {
   const {game,state}=fixture();
-  const home=state.clusters.find(c=>state.planets[c.center].owner===0);
+  // Home worlds cannot be captured (#home-worlds): use a Colony seat 0 founded.
+  const home=state.clusters.find(c=>c.kind==='world'&&state.planets[c.center].owner===null);
+  Object.assign(state.planets[home.center],{owner:0,originalFounder:0,hasColony:true,conquest:false});home.revealedBy=[0,1,2,3];state.parallelTurns.colonyOwners[home.id]=0;
   const empty=home.coords.filter(at=>at!==home.center);
   state.fleets[home.center]={1:{fleet:1,settler:1}};
   state.players[1].hand.push({key:'colonize',id:'capture-fixture'});
