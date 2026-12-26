@@ -6292,7 +6292,9 @@ fn terraform_adds_a_hex_and_reaches_worlds_nobody_holds() {
     place(&mut game, space, 1, FLEET);
     assert!(!can(&game, order, CENTER) && !can(&game, order, Hex::new(3, 0)));
     let choices = game.legal_orders(0);
-    let choices = choices.iter().filter(|p| p.order == order && p.hex == space);
+    let choices = choices
+        .iter()
+        .filter(|p| p.order == order && p.hex == space);
     assert_eq!(choices.count(), 2 * Resource::ALL.len());
     play(&mut game, order, space);
     assert_eq!(game.units(space, 1), FLEET);

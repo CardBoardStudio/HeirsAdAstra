@@ -4987,9 +4987,11 @@ fn upgrade_and_terraform_agree_in_both_engines() {
     stock(state, 8, 8);
     let (home, around) = home_world(state, seat);
     let world = state["planets"][home.to_string()]["cluster"].clone();
-    let empty =
-        |state: &Value, hex: Hex| hex.on_board(radius) && state["planets"][hex.to_string()].is_null();
-    let space_by = |state: &Value, hex: Hex| hex.neighbours().into_iter().find(|&h| empty(state, h));
+    let empty = |state: &Value, hex: Hex| {
+        hex.on_board(radius) && state["planets"][hex.to_string()].is_null()
+    };
+    let space_by =
+        |state: &Value, hex: Hex| hex.neighbours().into_iter().find(|&h| empty(state, h));
     let bridge = |state: &mut Value, hex: Hex| {
         state["planets"][hex.to_string()] = json!({"q": hex.q, "r": hex.r, "cluster": world, "name": "Bridge", "type": "matter", "special": null, "owner": seat, "originalFounder": null, "hasColony": false, "upgrade": null, "upgradeLevel": 0, "relicClaimed": false, "conquest": false, "terraformed": true});
     };
@@ -5044,7 +5046,9 @@ fn upgrade_and_terraform_agree_in_both_engines() {
     let hand = state["players"][seat]["hand"].as_array_mut().unwrap();
     hand.push(js_card("upgradeMatter", "upgradeMatter-900"));
     hand.push(js_card("terraformData", "terraformData-900"));
-    hand.push(json!({"key": "construct", "id": "construct-900", "starter": true, "upgraded": false}));
+    hand.push(
+        json!({"key": "construct", "id": "construct-900", "starter": true, "upgraded": false}),
+    );
 
     let resumed = resume(&snapshot);
     let legal = resumed.legal_actions(seat);
@@ -5067,6 +5071,10 @@ fn upgrade_and_terraform_agree_in_both_engines() {
         ("construct-900", yard, "fleet"),
         ("construct-900", from, "harvester"),
     ] {
-        play_both(&snapshot, seat, &(card.into(), hex.to_string(), what.into()));
+        play_both(
+            &snapshot,
+            seat,
+            &(card.into(), hex.to_string(), what.into()),
+        );
     }
 }
