@@ -426,6 +426,156 @@
    },
    "license": "CC0 1.0 (NGA Open Access)"
   },
+  "upgradeData": {
+   "family": "Industry",
+   "image": "card-art/upgradeData.webp",
+   "ngaObjectId": 178063,
+   "title": "The Great Windmill and the Rainbow",
+   "artist": "Jean-Charles Cazin",
+   "date": "1888",
+   "medium": "oil on canvas",
+   "accession": "2015.143.3",
+   "creditLine": "Corcoran Collection (William A. Clark Collection, 1926)",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.178063.html",
+   "iiif": "https://api.nga.gov/iiif/ecc8f6d8-a0ac-4118-aaab-a378e8830b65/0,623,4833,2416/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,623,4833,2416",
+    "imageSize": [
+     4833,
+     3663
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
+  "upgradeEnergy": {
+   "family": "Industry",
+   "image": "card-art/upgradeEnergy.webp",
+   "ngaObjectId": 1201,
+   "title": "The Mill",
+   "artist": "Rembrandt van Rijn",
+   "date": "1645/1648",
+   "medium": "oil on canvas",
+   "accession": "1942.9.62",
+   "creditLine": "Widener Collection",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.1201.html",
+   "iiif": "https://api.nga.gov/iiif/b9d543b3-e55a-490c-b72e-5b038071bc9c/0,3718,22180,11090/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,3718,22180,11090",
+    "imageSize": [
+     22180,
+     18526
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
+  "upgradeMatter": {
+   "family": "Industry",
+   "image": "card-art/upgradeMatter.webp",
+   "ngaObjectId": 110114,
+   "title": "The Quarry of Monsieur Pascal near Nanterre",
+   "artist": "Jean-Charles Cazin",
+   "date": "c. 1875",
+   "medium": "oil on canvas",
+   "accession": "2021.48.2",
+   "creditLine": "Gift of Ian and Annette Cumming",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.110114.html",
+   "iiif": "https://api.nga.gov/iiif/8531ee6c-2c7f-4b50-ac0b-e1e64d4e121d/0,2126,14554,7277/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,2126,14554,7277",
+    "imageSize": [
+     14554,
+     11530
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
+  "terraformEnergy": {
+   "family": "Expansion",
+   "image": "card-art/terraformEnergy.webp",
+   "ngaObjectId": 50295,
+   "title": "Peaceful Valley",
+   "artist": "Alexander Helwig Wyant",
+   "date": "c. 1872",
+   "medium": "oil on canvas",
+   "accession": "1965.10.1",
+   "creditLine": "Gift of James C. Stotlar",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.50295.html",
+   "iiif": "https://api.nga.gov/iiif/d5d2e9fe-0964-4067-8e2f-23a45fea5f7d/0,286,7442,3721/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,286,7442,3721",
+    "imageSize": [
+     7442,
+     4294
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
+  "terraformMatter": {
+   "family": "Expansion",
+   "image": "card-art/terraformMatter.webp",
+   "ngaObjectId": 114,
+   "title": "Mountain Landscape with Bridge",
+   "artist": "Thomas Gainsborough",
+   "date": "c. 1783/1784",
+   "medium": "oil on canvas",
+   "accession": "1937.1.107",
+   "creditLine": "Andrew W. Mellon Collection",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.114.html",
+   "iiif": "https://api.nga.gov/iiif/2998741e-e4cd-4462-9f8a-685ae0433fea/0,3378,19730,9865/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,3378,19730,9865",
+    "imageSize": [
+     19730,
+     16620
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
+  "terraformData": {
+   "family": "Expansion",
+   "image": "card-art/terraformData.webp",
+   "ngaObjectId": 61374,
+   "title": "The Bridge at Argenteuil",
+   "artist": "Claude Monet",
+   "date": "1874",
+   "medium": "oil on canvas",
+   "accession": "1983.1.24",
+   "creditLine": "Collection of Mr. and Mrs. Paul Mellon",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.61374.html",
+   "iiif": "https://api.nga.gov/iiif/7372b15a-3830-43bf-8c41-4836619312b7/0,999,7999,4000/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,999,7999,4000",
+    "imageSize": [
+     7999,
+     5998
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
   "strategyCore": {
    "family": "Deckcraft",
    "image": "card-art/strategyCore.webp",

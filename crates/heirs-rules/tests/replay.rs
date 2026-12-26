@@ -657,6 +657,8 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 conquest: js["conquest"].as_bool(),
                 original_founder: seat_of(&js["originalFounder"]),
                 relic: js["special"] == "relic" && js["relicClaimed"] != json!(true),
+                improved: js["improved"] == json!(true),
+                terraformed: js["terraformed"] == json!(true),
             },
         );
     }
@@ -1263,12 +1265,14 @@ fn command(order: OrderKind) -> &'static str {
         OrderKind::Probe => "probe",
         OrderKind::Excavate => "excavate",
         OrderKind::Worldseed => "worldseed",
+        OrderKind::UpgradeBuilding => "improve",
+        OrderKind::Terraform => "terraform",
     }
 }
 
 /// An order as (card, hex, what). For a Move, the hex is where the group ends,
 /// and `what` names the hex it leaves and its Settlers, Explorers and Fleets; for an
-/// Excavate, the relic it takes.
+/// Excavate, the relic it takes; for a Terraform, the new hex's resource.
 type Listed = (String, String, String);
 
 fn moving(from: &str, settler: u64, explorer: u64, fleet: u64) -> String {
@@ -1276,7 +1280,7 @@ fn moving(from: &str, settler: u64, explorer: u64, fleet: u64) -> String {
 }
 
 /// A JavaScript command as (card, hex, what), if it is an order: `colonize`,
-/// `build`, `move`, `probe`, `excavate`, or Worldseed's `relic`.
+/// `build`, `move`, `probe`, `excavate`, `improve`, `terraform`, or Worldseed's `relic`.
 fn js_order(action: &Value) -> Option<Listed> {
     let id = action["card"].as_str()?;
     let coord = || action["coord"].as_str();
@@ -1292,6 +1296,11 @@ fn js_order(action: &Value) -> Option<Listed> {
         }
         "probe" => (coord()?, "probe".into()),
         "excavate" => (coord()?, format!("excavate {}", action["relic"].as_str()?)),
+        "improve" => (coord()?, "improve".into()),
+        "terraform" => {
+            let made = resource(&action["resource"])?;
+            (coord()?, format!("terraform {}", made.name()))
+        }
         "relic" if action["ability"] == "worldseed" => {
             (action["destination"].as_str()?, "worldseed".into())
         }
@@ -1307,7 +1316,7 @@ fn rust_order(play: &Play) -> Listed {
             let from = group.from.to_string();
             moving(&from, u.settler.into(), u.explorer.into(), u.fleet.into())
         }
-        (None, Some(relic)) => format!("{} {relic}", command(play.order)),
+        (None, Some(pick)) => format!("{} {pick}", command(play.order)),
         (None, None) => command(play.order).into(),
     };
     (play.card.clone(), play.hex.to_string(), what)
@@ -1362,7 +1371,7 @@ fn project(game: &Game) -> Value {
             };
             (
                 hex.to_string(),
-                json!({"owner": s.owner, "colony": s.colony, "building": building, "conquest": s.conquest, "founder": s.original_founder, "relic": s.relic}),
+                json!({"owner": s.owner, "colony": s.colony, "building": building, "conquest": s.conquest, "founder": s.original_founder, "relic": s.relic, "improved": s.improved, "terraformed": s.terraformed}),
             )
         })
         .collect();
@@ -2073,13 +2082,13 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
 // Seeds 2 and 5 take more than 2,000 decisions under the current rules.
 const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
 
-/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 92
-/// plays Hourglass, and seed 127 plays Compass and Echoes. The focused Reservoir
+/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 42
+/// plays Hourglass, and seed 2 plays Compass and Echoes. The focused Reservoir
 /// tests below exercise its complete draft in both engines.
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
     let mut relics: BTreeMap<String, usize> = BTreeMap::new();
-    for seed in [1, 2, 5, 7, 21, 34, 92, 127] {
+    for seed in [1, 2, 5, 21, 34, 42, 92, 127] {
         let agreed = compare(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
@@ -2430,7 +2439,7 @@ fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
 /// More whole matches (the heavy tier: docs/release.md#heavy-tests).
 #[test]
 fn heavy_whole_matches_from_their_deal_agree_with_the_javascript_engine() {
-    for seed in [1, 2, 5, 7, 21, 34, 77, 127] {
+    for seed in [1, 2, 3, 5, 11, 21, 34, 127] {
         let agreed = whole_match(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.winner.is_some(), "seed {seed}");
@@ -4964,4 +4973,108 @@ fn discarding_resources_agrees_in_both_engines() {
     both.step("Pass & buy", command_named("pass"));
     both.step("all the Matter on the Buy turn", discarding("matter", 4));
     both.step("Finish Buy", command_named("finish_buy"));
+}
+
+/// Rules #upgrade-cards and #terraform-cards, which recorded games play rarely: every
+/// building, the discount at an upgraded Shipyard, a new hex, reaching a world nobody
+/// holds, and a hidden moon. Checked on the JavaScript engine itself, resumed from a
+/// dealt table with that position set up, against this crate.
+#[test]
+fn upgrade_and_terraform_agree_in_both_engines() {
+    let radius = Ruleset::standard().numbers.board_radius;
+    let (mut snapshot, seat) = dealt();
+    let state = &mut snapshot["state"];
+    stock(state, 8, 8);
+    let (home, around) = home_world(state, seat);
+    let world = state["planets"][home.to_string()]["cluster"].clone();
+    let empty = |state: &Value, hex: Hex| {
+        hex.on_board(radius) && state["planets"][hex.to_string()].is_null()
+    };
+    let space_by =
+        |state: &Value, hex: Hex| hex.neighbours().into_iter().find(|&h| empty(state, h));
+    let bridge = |state: &mut Value, hex: Hex| {
+        state["planets"][hex.to_string()] = json!({"q": hex.q, "r": hex.r, "cluster": world, "name": "Bridge", "type": "matter", "special": null, "owner": seat, "originalFounder": null, "hasColony": false, "upgrade": null, "upgradeLevel": 0, "relicClaimed": false, "conquest": false, "terraformed": true});
+    };
+    let (farm, beside) = around
+        .iter()
+        .find_map(|&hex| Some((hex, space_by(state, hex)?)))
+        .expect("a home world has space around it");
+    let mut others = around.iter().filter(|&&hex| hex != farm);
+    let (yard, plain_yard) = (*others.next().unwrap(), *others.next().unwrap());
+    for (hex, upgrade, improved) in [
+        (farm, "harvester", false),
+        (yard, "starbase", true),
+        (plain_yard, "starbase", false),
+    ] {
+        let site = &mut state["planets"][hex.to_string()];
+        site["owner"] = json!(seat);
+        site["upgrade"] = json!(upgrade);
+        site["conquest"] = json!(false);
+        if improved {
+            site["improved"] = json!(true);
+        }
+    }
+    // A bridge one hex short of a world nobody holds, with an enemy Fleet at its
+    // center, and another beside a hidden moon.
+    let clusters = state["clusters"].as_array().unwrap().clone();
+    let (reach, from, target) = clusters
+        .iter()
+        .filter(|c| c["kind"] == "world")
+        .filter(|c| state["planets"][c["center"].as_str().unwrap()]["owner"].is_null())
+        .find_map(|c| {
+            let coords = c["coords"].as_array().unwrap().iter();
+            let mut hexes = coords.map(|h| h.as_str().unwrap().parse::<Hex>().unwrap());
+            hexes.find_map(|hex| {
+                let reach = space_by(state, hex)?;
+                let from = reach.neighbours().into_iter().find(|&h| {
+                    empty(state, h)
+                        && h.neighbours()
+                            .iter()
+                            .all(|n| state["planets"][n.to_string()].is_null())
+                })?;
+                let center = c["center"].as_str().unwrap().parse::<Hex>().unwrap();
+                Some((reach, from, center))
+            })
+        })
+        .expect("a neutral world a bridge can reach");
+    bridge(state, from);
+    let moon = clusters.iter().find(|c| c["kind"] == "moon").unwrap();
+    let moon: Hex = moon["center"].as_str().unwrap().parse().unwrap();
+    let shore = space_by(state, moon).unwrap();
+    bridge(state, shore);
+    put(state, target, (seat + 1) % 4, (0, 0, 1));
+    let hand = state["players"][seat]["hand"].as_array_mut().unwrap();
+    hand.push(js_card("upgradeMatter", "upgradeMatter-900"));
+    hand.push(js_card("terraformData", "terraformData-900"));
+    hand.push(
+        json!({"key": "construct", "id": "construct-900", "starter": true, "upgraded": false}),
+    );
+
+    let resumed = resume(&snapshot);
+    let legal = resumed.legal_actions(seat);
+    let game = live(&snapshot["state"]);
+    let js: BTreeSet<Listed> = legal.iter().filter_map(js_order).collect();
+    let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
+    assert_eq!(
+        rust, js,
+        "legal orders differ (left: this crate, right: app.js)"
+    );
+    for (card, hex, what) in [
+        ("upgradeMatter-900", home, "improve"),
+        ("upgradeMatter-900", farm, "improve"),
+        ("upgradeMatter-900", plain_yard, "improve"),
+        ("terraformData-900", beside, "terraform Energy"),
+        ("terraformData-900", reach, "terraform Life"),
+        ("terraformData-900", moon, "terraform Data"),
+        ("construct-900", yard, "settler"),
+        ("construct-900", yard, "explorer"),
+        ("construct-900", yard, "fleet"),
+        ("construct-900", from, "harvester"),
+    ] {
+        play_both(
+            &snapshot,
+            seat,
+            &(card.into(), hex.to_string(), what.into()),
+        );
+    }
 }

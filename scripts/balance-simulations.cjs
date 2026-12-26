@@ -40,8 +40,8 @@ function makeGame(seed, seatStrategies, fleetProduction, metadata={}) {
   );
   source = replaceOrFail(
     source,
-    "if (RESOURCES.includes(planet.type)) gains[playerId][planet.type] += 1;",
-    "if (RESOURCES.includes(planet.type)) { gains[playerId][planet.type] += 1; fleetGains[playerId][planet.type] += 1; }",
+    "if (hexProduces(planet)) gains[playerId][planet.type] += 1;",
+    "if (hexProduces(planet)) { gains[playerId][planet.type] += 1; fleetGains[playerId][planet.type] += 1; }",
     'fleet-income instrumentation'
   );
   if (!fleetProduction) {
@@ -49,7 +49,7 @@ function makeGame(seed, seatStrategies, fleetProduction, metadata={}) {
       source,
       `    Object.entries(state.planets).forEach(([coord,planet]) => {
       fleetControllersAt(coord).forEach(playerId => {
-        if (RESOURCES.includes(planet.type)) { gains[playerId][planet.type] += 1; fleetGains[playerId][planet.type] += 1; }
+        if (hexProduces(planet)) { gains[playerId][planet.type] += 1; fleetGains[playerId][planet.type] += 1; }
       });
     });`,
       '',

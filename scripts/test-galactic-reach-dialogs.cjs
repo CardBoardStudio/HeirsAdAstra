@@ -1061,7 +1061,7 @@ test('Standings table shows public counts and the military deck is a pile of its
   // The shared interface: Prestige by source only, no counts.
   const shared=boot(storage).dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
-  for(const tooltip of ['Prestige from Colonies · 3 per Colony you hold','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards · amount shown on each card']){
+  for(const tooltip of ['Prestige from Colonies · 3 per Colony you hold, 4 if upgraded','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards · amount shown on each card']){
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
     assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
@@ -1161,7 +1161,9 @@ test('Rules data: the engine plays with the rules crate\'s prices and limits', (
     BuildHarvester: engine.STRUCTURES.harvester.cost, BuildShipyard: engine.STRUCTURES.starbase.cost,
     CommissionSettler: engine.SHIP_STATS.settler.cost, CommissionExplorer: engine.SHIP_STATS.explorer.cost, CommissionFleet: engine.SHIP_STATS.fleet.cost,
     // Playing a Move or Probe card costs nothing: movement is paid in steps, a probe is free.
-    Move: {}, Probe: {}, Excavate: engine.EXCAVATION_COST, Worldseed: { biomass: engine.COLONY_LIFE_COST }
+    Move: {}, Probe: {}, Excavate: engine.EXCAVATION_COST, Worldseed: { biomass: engine.COLONY_LIFE_COST },
+    // Upgrade and Terraform cards cost nothing to play.
+    UpgradeBuilding: {}, Terraform: {}
   };
   assert.deepEqual(Object.keys(prices).sort(), Object.keys(data.orders).sort(), 'every order the crate prices');
   // A change to one side alone fails here: change crates/heirs-rules/src/rules.rs with app.js,

@@ -476,6 +476,9 @@ pub enum Targets {
     /// The order's card played on one hex of a world or moon, taking one card of the
     /// relic row ([`Play::pick`]).
     Relics,
+    /// The order's card played on one hex of the board next to a world hex the player
+    /// owns, as one resource ([`Play::pick`] is its name).
+    Spaces,
 }
 
 /// One rule: an order a player gives by playing a card. Declared with [`orders!`];
@@ -851,6 +854,10 @@ pub enum Gives {
         draw: u32,
         trash: bool,
     },
+    /// An order that upgrades one of the player's buildings.
+    Upgrade,
+    /// An order that adds a hex beside one of the player's.
+    Terraform,
 }
 
 /// One rule: a market card's design (`MARKET_CARDS`), its price, what buying it

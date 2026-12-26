@@ -7,7 +7,7 @@ use crate::{
     Resources, Ruleset, Seat, StepKind, Stream, TacticKind, Targets, Xorshift,
 };
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::ops::Range;
 
 /// A building on a hex. A Colony is not one of these: it is [`Site::colony`].
@@ -34,6 +34,11 @@ pub struct Site {
     /// Whether a relic lies here, not yet excavated (`special` is `relic`, and not
     /// `relicClaimed`). A world or moon has at most one.
     pub relic: bool,
+    /// Whether an Upgrade card improved the building here.
+    pub improved: bool,
+    /// Whether Terraform added this hex. Its cluster is the world it extends, though it
+    /// is not one of that world's seven hexes.
+    pub terraformed: bool,
 }
 
 impl Site {
@@ -43,6 +48,24 @@ impl Site {
     /// `hasBuilding`: a Colony or any other building.
     pub fn has_building(&self) -> bool {
         self.colony || self.building.is_some()
+    }
+    /// `hexProduces`: whether the hex makes anything, for its owner or for ships on it.
+    pub fn produces(&self) -> bool {
+        !self.is_moon() && (!self.terraformed || self.building == Some(Building::Harvester))
+    }
+    /// `ownerProductionAmount`: what a hex that produces makes for its owner.
+    pub fn owner_yield(&self, n: &Numbers) -> u32 {
+        let harvester = self.building == Some(Building::Harvester);
+        let made = if harvester {
+            n.harvester_yield
+        } else {
+            n.hex_yield
+        };
+        if self.improved && (self.colony || harvester) {
+            made + n.upgrade_production
+        } else {
+            made
+        }
     }
 }
 
@@ -358,14 +381,14 @@ pub struct Group {
 
 /// An order played: which order, with which card, on which hex. A Move also names
 /// its group, and its hex is where the group ends; an Excavate names the relic it
-/// takes.
+/// takes, and a Terraform the new hex's resource.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Play {
     pub order: OrderKind,
     pub card: String,
     pub hex: Hex,
     pub group: Option<Group>,
-    /// The relic row's card an Excavate takes.
+    /// The relic row's card an Excavate takes, or the name of a Terraform's resource.
     pub pick: Option<String>,
 }
 
@@ -913,6 +936,7 @@ impl Game {
                 && s.owner.is_some_and(|o| o != seat)
                 && s.building == Some(Building::Harvester)
                 && !s.colony
+                && !s.terraformed
                 && self.holds_colony_on(s.cluster, seat)
         })
     }
@@ -1555,7 +1579,10 @@ impl Game {
 
     /// Prestige from held Colonies (part of `prestigeBreakdown`).
     pub fn colony_prestige(&self, seat: Seat) -> u32 {
+        let held = self.sites.values();
+        let improved = held.filter(|s| s.owner == Some(seat) && s.colony && s.improved);
         self.colonies(seat) * self.n().colony_prestige
+            + improved.count() as u32 * self.n().upgrade_prestige
     }
 
     /// Removes one of the seat's units from the hex, and the group once it is empty.
@@ -1607,6 +1634,65 @@ impl Game {
         }
         site.colony = false;
         site.building = Some(building);
+        site.improved = false;
+    }
+
+    /// `improveBuilding`: the building on the hex is upgraded.
+    pub fn improve(&mut self, hex: Hex) {
+        let site = self
+            .sites
+            .get_mut(&hex)
+            .expect("a legal order names a site");
+        site.improved = true;
+    }
+
+    /// `terraformCluster`: whether the hex is empty space as far as the seat knows. A
+    /// moon it has neither surveyed nor located the relic of looks empty to it.
+    pub fn looks_empty(&self, hex: Hex, seat: Seat) -> bool {
+        self.site(hex).is_none_or(|s| {
+            s.is_moon()
+                && !self.clusters[s.cluster].surveyed_by.contains(&seat)
+                && !self.located(s.cluster, seat)
+        })
+    }
+
+    /// `terraform`: a new hex, the seat's, part of the lowest-numbered world among the
+    /// seat's hexes beside it. Each world it touches whose Colony nobody holds gets the
+    /// seat's Colony.
+    pub fn terraform(&mut self, hex: Hex, seat: Seat, resource: Resource) {
+        let beside: Vec<Site> = hex
+            .neighbours()
+            .iter()
+            .filter_map(|n| self.site(*n).filter(|s| !s.is_moon()).cloned())
+            .collect();
+        let cluster = beside
+            .iter()
+            .filter(|s| s.owner == Some(seat))
+            .map(|s| s.cluster)
+            .min()
+            .expect("a new hex is beside one the seat owns");
+        self.sites.insert(
+            hex,
+            Site {
+                cluster,
+                resource: Some(resource),
+                owner: Some(seat),
+                colony: false,
+                building: None,
+                conquest: Some(false),
+                original_founder: None,
+                relic: false,
+                improved: false,
+                terraformed: true,
+            },
+        );
+        for touched in beside.iter().filter(|s| !s.terraformed) {
+            let center = self.clusters[touched.cluster].center;
+            if self.site(center).is_some_and(|s| s.owner.is_none()) {
+                self.found_colony(center, seat);
+                self.survey(center, seat);
+            }
+        }
     }
 
     /// `buildShip`: the unit joins the seat's group on the hex. On a hostile hex it
@@ -1646,11 +1732,9 @@ impl Game {
                 .iter()
                 .filter(|h| self.gives(h.card, order.card))
             {
-                if !player.resources.covers(&self.price(order, held.card)) {
-                    continue;
-                }
                 for play in self.targets(seat, order, held) {
-                    if (order.condition)(self, seat, &play) {
+                    let price = self.price(order, held.card, play.hex);
+                    if player.resources.covers(&price) && (order.condition)(self, seat, &play) {
                         plays.push(play);
                     }
                 }
@@ -1682,6 +1766,26 @@ impl Game {
                     for relic in &self.relics.row {
                         plays.push(Play {
                             pick: Some(relic.id.clone()),
+                            ..play(hex, None)
+                        });
+                    }
+                }
+                plays
+            }
+            Targets::Spaces => {
+                let owned = self
+                    .sites
+                    .iter()
+                    .filter(|(_, s)| s.owner == Some(seat) && !s.is_moon());
+                let spaces: BTreeSet<Hex> = owned
+                    .flat_map(|(hex, _)| hex.neighbours())
+                    .filter(|hex| hex.on_board(self.n().board_radius))
+                    .collect();
+                let mut plays = vec![];
+                for hex in spaces {
+                    for resource in Resource::ALL {
+                        plays.push(Play {
+                            pick: Some(resource.name().into()),
                             ..play(hex, None)
                         });
                     }
@@ -1787,15 +1891,20 @@ impl Game {
     /// or left a second build open, the order counts as one of the turn's actions
     /// (`completeAction`): a turn takes any number of them, and a bonus turn ends at
     /// its limit. An order that started a battle completes once the battle is over.
-    /// Refuses anything [`Game::legal_orders`] does not list.
+    /// A Terraform on a moon the seat had not discovered only surveys it: the card and
+    /// the action are kept. Refuses anything [`Game::legal_orders`] does not list.
     pub fn play(&mut self, seat: Seat, play: &Play) -> Result<(), String> {
         if !self.legal_orders(seat).contains(play) {
             return Err(format!("Illegal order: {play:?}"));
         }
+        if play.order == OrderKind::Terraform && self.site(play.hex).is_some() {
+            self.survey(play.hex, seat);
+            return Ok(());
+        }
         let order = self.rules.order(play.order).clone();
         let player = &mut self.players[seat];
         let card = take_card(player, &play.card);
-        let price = self.price(&order, card.card);
+        let price = self.price(&order, card.card, play.hex);
         let player = &mut self.players[seat];
         player.in_play.push(card);
         pay(&mut player.resources, &price);
@@ -1813,23 +1922,48 @@ impl Game {
         let Card::Design(design) = held else {
             return held.plays(card);
         };
+        let gives = self.rules.design(design).gives;
+        // An order written for an Upgrade or a Terraform takes any of its designs.
+        if matches!(gives, Gives::Upgrade | Gives::Terraform) {
+            return self.design_gives(card) == gives;
+        }
         matches!(
-            (self.rules.design(design).gives, card),
+            (gives, card),
             (Gives::Move { .. }, Card::Move)
                 | (Gives::FreeBuild { .. }, Card::Construct)
                 | (Gives::Colonize { .. }, Card::Colonize)
         )
     }
 
-    /// What an order costs played with a held card (`constructionCost`,
-    /// `colonyTerms`): its own cost, nothing with a card that builds free, and at
+    /// What an order costs on a hex played with a held card (`constructionCost`,
+    /// `colonyTerms`): its cost there, nothing with a card that builds free, and at
     /// most a card's own Life with one that colonizes on its own terms.
-    pub fn price(&self, order: &Order, held: Card) -> Cost {
+    pub fn price(&self, order: &Order, held: Card, hex: Hex) -> Cost {
         match self.design_gives(held) {
             Gives::FreeBuild { .. } => Cost::FREE,
             Gives::Colonize { life, .. } => order.cost.life(order.cost.life.min(life)),
-            _ => order.cost,
+            _ => self.cost_at(order, hex),
         }
+    }
+
+    /// An order's own cost on a hex: less for a unit at an upgraded Shipyard
+    /// (`UPGRADED_SHIP_SAVES`).
+    pub fn cost_at(&self, order: &Order, hex: Hex) -> Cost {
+        let mut cost = order.cost;
+        let saves = match order.kind {
+            OrderKind::CommissionSettler => Resource::Life,
+            OrderKind::CommissionExplorer => Resource::Data,
+            OrderKind::CommissionFleet => Resource::Matter,
+            _ => return cost,
+        };
+        if self
+            .site(hex)
+            .is_some_and(|s| s.improved && s.building == Some(Building::Shipyard))
+        {
+            let part = cost.get_mut(saves);
+            *part = part.saturating_sub(self.n().upgrade_ship_discount);
+        }
+        cost
     }
 
     /// What a card's design gives; nothing for a card that is not a market card.
@@ -2280,10 +2414,10 @@ impl Game {
             .iter()
             .filter(|o| o.card == Card::Construct)
         {
-            if !held.covers(&order.cost) {
-                continue;
-            }
             for &hex in self.sites.keys() {
+                if !held.covers(&self.cost_at(order, hex)) {
+                    continue;
+                }
                 let play = Play {
                     order: order.kind,
                     card: card.clone(),
@@ -2307,7 +2441,8 @@ impl Game {
     pub fn second_build(&mut self, seat: Seat, order: OrderKind, hex: Hex) {
         let (_, card) = self.pending_build.clone().expect("a second build is open");
         let order = self.rules.order(order).clone();
-        self.spend(seat, &order.cost);
+        let price = self.cost_at(&order, hex);
+        self.spend(seat, &price);
         let play = Play {
             order: order.kind,
             card,
@@ -2999,11 +3134,17 @@ impl Game {
         rich.legal_actions(seat).iter().any(|action| {
             let cost = match action {
                 Action::Order(play)
-                    if !matches!(play.order, OrderKind::Move | OrderKind::Probe) =>
+                    if !matches!(
+                        play.order,
+                        OrderKind::Move
+                            | OrderKind::Probe
+                            | OrderKind::UpgradeBuilding
+                            | OrderKind::Terraform
+                    ) =>
                 {
                     let held = rich.players[seat].hand.iter().find(|h| h.id == play.card);
                     let card = held.expect("an order's card is in hand").card;
-                    rich.price(rich.rules.order(play.order), card)
+                    rich.price(rich.rules.order(play.order), card, play.hex)
                 }
                 Action::Choice(Choice::Keepers {
                     purchase, discount, ..

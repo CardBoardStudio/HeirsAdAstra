@@ -284,6 +284,8 @@ impl Game {
                         conquest: owner.map(|_| false),
                         original_founder: owner,
                         relic: relic == Some(tile),
+                        improved: false,
+                        terraformed: false,
                     },
                 );
             }
@@ -308,6 +310,8 @@ impl Game {
                     conquest: None,
                     original_founder: None,
                     relic: true,
+                    improved: false,
+                    terraformed: false,
                 },
             );
         }

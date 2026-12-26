@@ -22,12 +22,12 @@ const big = p => { p.resourceLimits = { matter: 30, energy: 30, biomass: 30, dat
 const catalog = vm.runInContext(app + ';createGalacticReach({catalog:true})', vm.createContext({}));
 const cards = { ...catalog.ADVANCED_CARDS, ...catalog.MARKET_MILITARY };
 const codes = Object.values(cards).map(c => c.code);
-assert.equal(Object.keys(catalog.ADVANCED_CARDS).length, 27); assert.equal(Object.keys(catalog.MARKET_MILITARY).length, 9);
-assert.equal(new Set(codes).size, 36, 'Card ids are unique');
-assert.deepEqual(codes.filter(c => c[0] === 'N').sort(), Array.from({ length: 34 }, (_, i) => `N${String(i + 1).padStart(2, '0')}`).filter(c=>!['N06','N11','N12','N13','N14','N15','N24'].includes(c)));
+assert.equal(Object.keys(catalog.ADVANCED_CARDS).length, 33); assert.equal(Object.keys(catalog.MARKET_MILITARY).length, 9);
+assert.equal(new Set(codes).size, 42, 'Card ids are unique');
+assert.deepEqual(codes.filter(c => c[0] === 'N').sort(), Array.from({ length: 40 }, (_, i) => `N${String(i + 1).padStart(2, '0')}`).filter(c=>!['N06','N11','N12','N13','N14','N15','N24'].includes(c)));
 assert.deepEqual(codes.filter(c => c[0] === 'M').sort(), Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`).filter(c=>c!=='M04'));
-// Nine Enhancements cost at most 4 of a resource; Fold-Space Gate and every Breakthrough need a raised limit.
-const FITS_STARTING_LIMITS = ['ionThrusters','slipstreamCharts','strategyCore','cargoExpansion','railBattery','deflectorGrid','flakScreen','torpedoSpread','hardlightBulwark'];
+// Fifteen Enhancements cost at most 4 of a resource; Fold-Space Gate and every Breakthrough need a raised limit.
+const FITS_STARTING_LIMITS = ['ionThrusters','slipstreamCharts','strategyCore','cargoExpansion','railBattery','deflectorGrid','flakScreen','torpedoSpread','hardlightBulwark','upgradeData','upgradeEnergy','upgradeMatter','terraformEnergy','terraformMatter','terraformData'];
 for (const [key, def] of Object.entries(cards)) {
   assert(['logisticsBriefing','livingArchives','exchangeProtocol','barterNetwork','clearingHouse','signalRelay','surveyNetwork','tacticalBriefing','strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate',...FITS_STARTING_LIMITS].includes(key)||Object.values(def.cost).some(n => n > catalog.STARTING_LIMIT), `${key} must need a raised limit`);
   if (FITS_STARTING_LIMITS.includes(key)) assert(Object.values(def.cost).every(n => n <= catalog.STARTING_LIMIT), `${key} fits the starting limits`);
@@ -37,13 +37,13 @@ const prices = Object.values(cards).map(c => Object.values(c.cost).reduce((n, x)
 // From the two-resource exchange cards and Rail Battery to Dyson Lattice at 14.
 assert.equal(Math.min(...prices), 2, 'The cheapest cards cost two resources');
 assert.equal(Math.max(...prices), 14, 'Top cards stay aspirational');
-assert.equal(prices.reduce((n, p) => n + p, 0), 193, 'Seventeen designs cost 22 less in all than before the card rebalance (215)');
+assert.equal(prices.reduce((n, p) => n + p, 0), 220, 'Upgrade (4 each) and Terraform (5 each) add 27 to the 193 of the card rebalance');
 assert.equal(catalog.rulesVersion, 'galactic-reach/46.51');
 
-// Setup: nine face-up cards (three per price tier) from 74 cards that mix both decks; target defaults to 30.
+// Setup: nine face-up cards (three per price tier) from 86 cards that mix both decks; target defaults to 30.
 {
   const g = game(), { s } = g, decks = Object.values(s.marketDecks).flat();
-  assert.equal(s.market.length, 9); assert.equal(s.market.length + decks.length, 74); assert.equal(s.victoryTarget, 30);
+  assert.equal(s.market.length, 9); assert.equal(s.market.length + decks.length, 86); assert.equal(s.victoryTarget, 30);
   delete s.victoryTarget; assert.equal(g.e.victoryTarget(),40,'Legacy targetless saves retain40');
   const supply = [...s.market, ...decks].map(c => c.key);
   for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, catalog.marketTier(key) === 'cheap' ? 4 : 2, `${key} has two copies, or four of a Utility`);
