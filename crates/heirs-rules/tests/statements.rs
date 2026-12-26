@@ -5431,10 +5431,9 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
                     ),
                 );
             }
-            Gives::Terraform => row_says(
-                &key,
-                "Unclaimed worlds it touches join that Colony.".into(),
-            ),
+            Gives::Terraform => {
+                row_says(&key, "Unclaimed worlds it touches join that Colony.".into())
+            }
             Gives::Exchange | Gives::Nothing => {}
         }
     }
