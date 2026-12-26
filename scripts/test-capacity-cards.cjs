@@ -38,7 +38,7 @@ const prices = Object.values(cards).map(c => Object.values(c.cost).reduce((n, x)
 assert.equal(Math.min(...prices), 2, 'The cheapest cards cost two resources');
 assert.equal(Math.max(...prices), 14, 'Top cards stay aspirational');
 assert.equal(prices.reduce((n, p) => n + p, 0), 220, 'Upgrade (4 each) and Terraform (5 each) add 27 to the 193 of the card rebalance');
-assert.equal(catalog.rulesVersion, 'galactic-reach/46.51');
+assert.equal(catalog.rulesVersion, 'galactic-reach/47.52');
 
 // Setup: nine face-up cards (three per price tier) from 86 cards that mix both decks; target defaults to 30.
 {
