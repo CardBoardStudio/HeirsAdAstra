@@ -5433,7 +5433,7 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
             }
             Gives::Terraform => row_says(
                 &key,
-                "Touching a world nobody holds founds a Colony there.".into(),
+                "Unclaimed worlds it touches join that Colony.".into(),
             ),
             Gives::Exchange | Gives::Nothing => {}
         }
