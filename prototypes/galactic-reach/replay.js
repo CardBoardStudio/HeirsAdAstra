@@ -64,7 +64,7 @@
       const decision = { seat, ...describe(seat, action, state, names), combat: frame.changes.some(change => change.path[0] === 'lastCombat') };
       if (action.type === 'colonize' && state.players[seat].hand.find(card => card.id === action.card)?.upgraded) pending = { playerId: seat, colony: action.coord };
       if (action.type === 'colony_build' || action.type === 'finish_colony_build') pending = null;
-      if (action.type === 'buy') bought[seat] += 1;
+      if (action.type === 'buy' || action.purchase) bought[seat] += 1; // Keepers' Archive and Oracle buy too
       const before = [...(state.log || [])];
       state = applyChanges(state, frame.changes);
       const offer = action.type === 'trade_accept' && state.tradeOffers.find(o => o.id === action.offer);

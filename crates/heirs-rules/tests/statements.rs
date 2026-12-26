@@ -65,6 +65,8 @@ fn table() -> Game {
         conquest: None,
         original_founder: None,
         relic: false,
+        improved: false,
+        terraformed: false,
     };
     game.sites.insert(CENTER, empty(0, Some(Resource::Life)));
     for hex in CENTER.neighbours() {
@@ -5432,6 +5434,21 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
                     row_says(&key, "then trash this card".into());
                 }
             }
+            Gives::Upgrade => {
+                let colony = n.hex_yield + n.upgrade_production;
+                let harvester = n.harvester_yield + n.upgrade_production;
+                row_says(
+                    &key,
+                    format!(
+                        "a Colony scores {} more and produces {colony}, a Harvester produces {harvester}, or a Shipyard’s ships cost {} less.",
+                        n.upgrade_prestige, n.upgrade_ship_discount
+                    ),
+                );
+            }
+            Gives::Terraform => row_says(
+                &key,
+                "Touching a world nobody holds founds a Colony there.".into(),
+            ),
             Gives::Exchange | Gives::Nothing => {}
         }
     }
@@ -6179,4 +6196,160 @@ fn the_canonical_rulebook_states_the_same_resource_limit_everywhere() {
         "raise all four limits by {}, up to {}, then draw two cards.",
         n.warehouse_limits, n.max_limit
     ));
+}
+
+#[test]
+fn an_upgrade_improves_each_of_your_buildings_once() {
+    let n = Ruleset::standard().numbers;
+    let order = OrderKind::UpgradeBuilding;
+    says(
+        order,
+        &format!(
+            "A Colony scores {} more Prestige while you hold it and produces {} more",
+            n.upgrade_prestige, n.upgrade_production
+        ),
+    );
+    says(order, "a captured Colony keeps it for its captor");
+    let mut game = table();
+    let [farm, yard, rival, ..] = CENTER.neighbours();
+    own(&mut game, CENTER, 0, true, None);
+    own(&mut game, farm, 0, false, Some(Building::Harvester));
+    own(&mut game, yard, 0, false, Some(Building::Shipyard));
+    own(&mut game, rival, 1, false, Some(Building::Harvester));
+    assert!(!can(&game, order, CENTER), "no Upgrade in hand");
+    for (i, design) in [
+        DesignKind::UpgradeData,
+        DesignKind::UpgradeEnergy,
+        DesignKind::UpgradeMatter,
+        DesignKind::UpgradeData,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        hold(&mut game, 0, Card::Design(design), &format!("upgrade-{i}"));
+    }
+    assert!(!can(&game, order, rival), "not your building");
+    let before = game.prestige(0);
+    for hex in [CENTER, farm, yard] {
+        play(&mut game, order, hex);
+        assert!(!can(&game, order, hex), "one upgrade per building");
+    }
+    assert_eq!(game.prestige(0), before + n.upgrade_prestige);
+    assert_eq!(paid(&game), Resources::FREE);
+    let made = |game: &Game, hex| game.site(hex).unwrap().owner_yield(&n);
+    assert_eq!(made(&game, CENTER), n.hex_yield + n.upgrade_production);
+    assert_eq!(made(&game, farm), n.harvester_yield + n.upgrade_production);
+    assert_eq!(made(&game, yard), n.hex_yield);
+
+    // Each unit costs less of its own resource at the upgraded Shipyard.
+    for (commission, saves) in [
+        (OrderKind::CommissionSettler, Resource::Life),
+        (OrderKind::CommissionExplorer, Resource::Data),
+        (OrderKind::CommissionFleet, Resource::Matter),
+    ] {
+        let mut less = cost(commission);
+        *less.get_mut(saves) -= n.upgrade_ship_discount;
+        assert_eq!(game.cost_at(game.rules.order(commission), yard), less);
+    }
+    let mut built = game.clone();
+    play(&mut built, OrderKind::CommissionFleet, yard);
+    assert_eq!(
+        paid(&built),
+        game.cost_at(game.rules.order(OrderKind::CommissionFleet), yard)
+    );
+
+    // A captor gets the upgraded Colony; a building built over another starts anew.
+    let theirs = game.prestige(1);
+    game.capture_colony(CENTER, 1);
+    assert_eq!(
+        game.prestige(1),
+        theirs + n.colony_prestige + n.upgrade_prestige
+    );
+    game.build(farm, 1, Building::Harvester);
+    assert_eq!(made(&game, farm), n.harvester_yield);
+}
+
+#[test]
+fn terraform_adds_a_hex_and_reaches_worlds_nobody_holds() {
+    let n = Ruleset::standard().numbers;
+    let order = OrderKind::Terraform;
+    says(
+        order,
+        "The new hex produces nothing until it has a Harvester",
+    );
+    says(order, "Touching a world somebody holds does nothing");
+    let mut game = table();
+    let (east, west) = (Hex::new(1, 0), Hex::new(-1, 0));
+    own(&mut game, CENTER, 0, true, None);
+    own(&mut game, east, 0, false, None);
+    own(&mut game, west, 0, false, None);
+    let card = Card::Design(DesignKind::TerraformData);
+    hold(&mut game, 0, card, "terraform-1");
+    hold(&mut game, 0, card, "terraform-2");
+
+    // Only empty space beside a hex of yours, whoever has ships there.
+    let space = Hex::new(2, 0);
+    place(&mut game, space, 1, FLEET);
+    assert!(!can(&game, order, CENTER) && !can(&game, order, Hex::new(3, 0)));
+    let choices = game.legal_orders(0);
+    let choices = choices.iter().filter(|p| p.order == order && p.hex == space);
+    assert_eq!(choices.count(), 2 * Resource::ALL.len());
+    play(&mut game, order, space);
+    assert_eq!(game.units(space, 1), FLEET);
+    assert_eq!(paid(&game), Resources::FREE);
+    let added = game.site(space).unwrap();
+    assert!(added.terraformed && added.owner == Some(0) && !added.produces());
+    assert!(!can(&game, order, space));
+    play(&mut game, OrderKind::BuildHarvester, space);
+    let added = game.site(space).unwrap();
+    assert!(added.produces());
+    assert_eq!(added.owner_yield(&n), n.harvester_yield);
+    // A rival who holds the world still cannot replace it.
+    let mut lost = game.clone();
+    own(&mut lost, CENTER, 1, true, None);
+    assert!(!lost.enemy_harvester_on_held_world(space, 1));
+    assert!(!lost.may_build_on_world(space, 1));
+
+    // A bridge to FAR: with nobody there, a Colony; with a Colony there, nothing.
+    game.terraform(Hex::new(-2, 0), 0, Resource::Data);
+    game.terraform(Hex::new(-3, 0), 0, Resource::Data);
+    place(&mut game, FAR, 1, FLEET);
+    let last = Hex::new(-4, 0);
+    let mut held = game.clone();
+    own(&mut held, FAR, 1, true, None);
+    let before = (held.prestige(0), held.prestige(1));
+    play(&mut held, order, last);
+    assert_eq!((held.prestige(0), held.prestige(1)), before);
+    let before = game.prestige(0);
+    play(&mut game, order, last);
+    assert_eq!(game.prestige(0), before + n.colony_prestige);
+    let far = game.site(FAR).unwrap();
+    assert!(far.colony && far.owner == Some(0));
+    assert_eq!(game.units(FAR, 1), FLEET);
+    assert!(game.battle.is_none());
+}
+
+#[test]
+fn a_terraform_on_an_undiscovered_moon_only_surveys_it() {
+    let order = OrderKind::Terraform;
+    says(
+        order,
+        "the moon is surveyed for everyone and you keep the card and the action",
+    );
+    let mut game = table();
+    own(&mut game, CENTER, 0, true, None);
+    own(&mut game, Hex::new(1, 0), 0, false, None);
+    for q in 2..5 {
+        game.terraform(Hex::new(q, 0), 0, Resource::Life);
+    }
+    let card = Card::Design(DesignKind::TerraformEnergy);
+    hold(&mut game, 0, card, "terraform-1");
+    assert!(!can(&game, order, MOON), "seat 0 has surveyed it");
+    game.clusters[1].surveyed_by.clear();
+    play(&mut game, order, MOON);
+    assert!(game.site(MOON).unwrap().is_moon());
+    assert_eq!(game.clusters[1].surveyed_by, [0, 1]);
+    assert!(game.players[0].hand.iter().any(|h| h.id == "terraform-1"));
+    assert_eq!(game.round.actions_taken, 0);
+    assert!(!can(&game, order, MOON));
 }

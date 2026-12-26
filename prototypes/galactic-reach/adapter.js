@@ -162,6 +162,13 @@ function createGalacticAdapter(e) {
         if (def.order === 'colonize') Object.keys(state.planets).forEach(coord => {
           if (e.colonizePlanet(seat, coord, { tag: def.tag }, true)) actions.push({ type: 'colonize', ...base, coord });
         });
+        // Rules #upgrade-cards and #terraform-cards.
+        if (def.order === 'improve') Object.keys(state.planets).forEach(coord => {
+          if (e.improveBuilding(seat, coord, card.id, true)) actions.push({ type: 'improve', ...base, coord });
+        });
+        if (def.order === 'terraform') e.terraformSites(seat).forEach(coord => e.RESOURCES.forEach(resource => {
+          if (e.terraform(seat, coord, resource, card.id, true)) actions.push({ type: 'terraform', ...base, coord, resource });
+        }));
         if (def.order === 'construct') Object.keys(state.planets).forEach(coord => {
           // 31.36 Construct cards print their own discount (Prefab Yards, World Engine); see #cards.
           const discountResource = e.buildDiscountOptions(card)[0];
@@ -339,6 +346,8 @@ function createGalacticAdapter(e) {
       case 'finish_colony_build': e.finishColonyBuild(seat); return;
       case 'colony_build': e.finishColonyBuild(seat,action.coord,action.kind); return;
       case 'colonize': e.applyColonizeOrder(seat, action.coord, card); return;
+      case 'improve': e.improveBuilding(seat, action.coord, action.card); return;
+      case 'terraform': e.terraform(seat, action.coord, action.resource, action.card); return;
       case 'order_draw': e.useOrderDraw(seat,action.card); return;
       case 'construct_draw': e.useConstructDraw(seat,action.card); return;
       case 'build': e.performConstructOrder(seat,action.coord,action.kind,card); return;
@@ -464,7 +473,7 @@ function createGalacticAdapter(e) {
       })),
       planets:Object.fromEntries(Object.entries(state.planets).filter(([,p]) => known(state.clusters[p.cluster])).map(([coord,p]) => [coord, {
         name:p.name, type:p.type, owner:p.owner, hasColony:p.hasColony,
-        upgrade:p.upgrade, upgradeLevel:p.upgradeLevel,
+        upgrade:p.upgrade, upgradeLevel:p.upgradeLevel, ...(p.improved?{improved:true}:{}), ...(p.terraformed?{terraformed:true}:{}),
         relic:located(state.clusters[p.cluster]) && p.special === 'relic',
         relicClaimed:located(state.clusters[p.cluster]) && p.relicClaimed
       }])),

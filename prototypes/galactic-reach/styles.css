@@ -5130,6 +5130,14 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 #context-actions .commission-unit > span:first-of-type { margin-right: auto; font-weight: 800; }
 #context-actions .commission-unit > .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 
+/* ==== Upgrade and Terraform (rules #upgrade-cards, #terraform-cards), shared interface: a gold plus
+   on an upgraded building, and the four resources a new hex can have. ==== */
+.hex.improved .hex-buildings .board-icon::after { content: ''; position: absolute; z-index: 1; left: -7%; top: -7%; width: 44%; aspect-ratio: 1; border-radius: 50%; background: linear-gradient(#1a1405 0 0) center/60% 18% no-repeat, linear-gradient(#1a1405 0 0) center/18% 60% no-repeat, #ffd65c; box-shadow: 0 0 0 1px #07101a; }
+#context-actions .terraform-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#context-actions .terraform-group > :is(.commission-title, .terraform-reach) { grid-column: 1 / -1; }
+#context-actions .terraform-resource { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; }
+#context-actions .terraform-reach { margin: 0; font-size: 13px; }
+
 /* A non-interactive cue needs contrast over both light and dark card art. */
 body:not(.background-stars) #hand-row > .face-card > .card-symbols:not(.corner-button) {
   background: #f0e4c8; color: #243245; border-radius: 4px;

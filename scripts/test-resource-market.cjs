@@ -12,7 +12,7 @@ for(const [key,cost] of Object.entries(expected)){
 }
 const cheap=Object.keys(e.MARKET_CARDS).filter(key=>e.marketTier(key)==='cheap').map(key=>e.MARKET_CARDS[key]);
 assert.equal(cheap.filter(d=>d.effect?.draw===2).length,5);assert.equal(cheap.filter(d=>d.effect?.bankRate===2).length,3);
-const supply=[...s.market,...Object.values(s.marketDecks).flat()];assert.equal(supply.length,74);
+const supply=[...s.market,...Object.values(s.marketDecks).flat()];assert.equal(supply.length,86);
 for(const key of ['logisticsBriefing','livingArchives']){
  assert.equal(supply.filter(c=>c.key===key).length,4);assert.equal(e.marketTier(key),'cheap');
  const g=freshEngine(),p=g.state.players[0],def=g.engine.MARKET_CARDS[key];Object.assign(g.state,{phase:'buy',activePlayer:0});p.passed=true;p.resources={matter:0,energy:0,biomass:0,data:0,...def.cost};g.state.market=[{id:'new-purchase',key}];g.state.marketDecks={expensive:[],medium:[],cheap:[]};

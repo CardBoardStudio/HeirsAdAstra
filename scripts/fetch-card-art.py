@@ -11,7 +11,7 @@ OUT = os.path.join(REPO, 'prototypes/galactic-reach/card-art')
 RAW = tempfile.mkdtemp(prefix='card-art-')
 DATA = sys.argv[1] if len(sys.argv) > 1 else 'nga-opendata/data'
 W, H = 600, 300  # 2:1, the card art window's shape; CSS covers the rest
-UA = {'User-Agent': 'drawing-board-card-art/1.0 (+https://github.com/CardBoardStudio/drawing_board)'}
+UA = {'User-Agent': 'card-art-fetch/1.0'}
 
 # key: (family, NGA object id, focus x, focus y (0-1 of the image), zoom (1 = the largest 2:1 window))
 CARDS = {
@@ -26,6 +26,9 @@ CARDS = {
   'prefabYards': ('Industry', 50690, .5, .5, 1), 'worldEngine': ('Industry', 1225, .5, .5, 1),
   # Expansion: tropical and paradise landscapes.
   'seedArk': ('Expansion', 50299, .5, .5, 1), 'colonyPods': ('Expansion', 166437, .5, .5, 1), 'genesisCharter': ('Expansion', 52451, .5, .45, 1),
+  # Upgrade: mills and a quarry at work. Terraform: new country, and the bridges that reach it.
+  'upgradeData': ('Industry', 178063, .5, .5, 1), 'upgradeEnergy': ('Industry', 1201, .5, .5, 1), 'upgradeMatter': ('Industry', 110114, .5, .5, 1),
+  'terraformEnergy': ('Expansion', 50295, .5, .5, 1), 'terraformMatter': ('Expansion', 114, .5, .5, 1), 'terraformData': ('Expansion', 61374, .5, .5, 1),
   # Deckcraft: survey, signal and command.
   'strategyCore': ('Deckcraft', 166428, .5, .4, 1), 'archivePurge': ('Deckcraft', 195574, .5, .45, 1), 'commandNexus': ('Deckcraft', 129865, .5, .4, 1),
   'signalRelay': ('Deckcraft', 42389, .5, .5, 1), 'surveyNetwork': ('Deckcraft', 82648, .5, .5, 1), 'tacticalBriefing': ('Deckcraft', 46602, .5, .45, 1),

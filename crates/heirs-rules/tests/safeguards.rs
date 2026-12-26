@@ -242,6 +242,8 @@ fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
         conquest: Some(false),
         original_founder: Some(0),
         relic: false,
+        improved: false,
+        terraformed: false,
     };
     game.sites.insert(center, site(true, None));
     game.sites
@@ -383,6 +385,8 @@ fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_g
                 conquest: Some(false),
                 original_founder: Some(0),
                 relic: false,
+                improved: false,
+                terraformed: false,
             },
         );
     }

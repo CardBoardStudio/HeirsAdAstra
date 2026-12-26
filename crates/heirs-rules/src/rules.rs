@@ -49,6 +49,8 @@ crate::numbers! {
     fleets_per_hex = 5;
     /// Prestige a held Colony scores.
     colony_prestige = 3;
+    /// How much more Prestige an upgraded Colony scores.
+    upgrade_prestige = 1;
     /// The Prestige target a table plays to unless it chooses another when the game
     /// is created.
     victory_target = 30;
@@ -84,6 +86,12 @@ crate::numbers! {
     /// How much of its hex's resource a Harvester produces each round, in all: in
     /// place of the hex's own yield, not on top of it.
     harvester_yield = 2;
+    /// How much more of its hex's resource an upgraded Colony or Harvester produces
+    /// each round.
+    upgrade_production = 1;
+    /// How much less a unit costs at an upgraded Shipyard: a Settler in Life, an
+    /// Explorer in Data and a Fleet in Matter.
+    upgrade_ship_discount = 1;
     /// How much more of a world hex's resource a faction's Settlers or Fleets on it
     /// produce for that faction each round, however many there are and whoever owns
     /// the hex.
@@ -276,10 +284,12 @@ crate::steps! {
 
     /// Produce. Every faction collects resources at once. Each world hex you own
     /// produces {hex_yield} of its resource, and a hex with your Harvester
-    /// {harvester_yield} in all. Your Settlers or Fleets on any world hex produce
+    /// {harvester_yield} in all. An upgraded Colony or Harvester produces
+    /// {upgrade_production} more. Your Settlers or Fleets on any world hex produce
     /// {ship_yield} more of its resource, whoever owns the hex: once per faction per
     /// hex, however many ships. Moons, and Explorers on their own, produce nothing.
-    /// Enemy ships never stop your production.
+    /// Enemy ships never stop your production. A hex Terraform added produces nothing,
+    /// for anyone, until it has a Harvester.
     ///
     /// Each resource has its own limit, {starting_limit} when the game begins. Space
     /// for one resource never holds another. Whatever you gain above a limit is lost
@@ -296,11 +306,11 @@ crate::steps! {
                     let Some(resource) = site.resource else {
                         continue;
                     };
+                    if !site.produces() {
+                        continue;
+                    }
                     if site.owner == Some(seat) {
-                        *gain.get_mut(resource) += match site.building {
-                            Some(Building::Harvester) => n.harvester_yield,
-                            _ => n.hex_yield,
-                        };
+                        *gain.get_mut(resource) += site.owner_yield(&n);
                     }
                     if g.units(hex, seat).ships() > 0 {
                         *gain.get_mut(resource) += n.ship_yield;
@@ -525,7 +535,8 @@ crate::steps! {
     /// owns a hex: remove it and clear its hex's owner, even if both sides were wiped
     /// out. The former owner stops producing there, and anyone meeting the normal
     /// requirements may build there again. The Colony and the hexes around it keep
-    /// their owners, and a damaged Shipyard that survives keeps its owner.
+    /// their owners, and a damaged Shipyard that survives keeps its owner. A hex
+    /// Terraform added stays its owner's even then.
     Losses {
         section: "destroyed-shipyards",
         chapter: Chapter::Battles,
@@ -535,7 +546,10 @@ crate::steps! {
                 if g.remove_destroyed(role) {
                     let site = g.sites.get_mut(&hex).expect("a Shipyard stands on a site");
                     site.building = None;
-                    site.owner = None;
+                    site.improved = false;
+                    if !site.terraformed {
+                        site.owner = None;
+                    }
                 }
             }
         },
@@ -1065,6 +1079,50 @@ crate::orders! {
         effect: |g, seat, &Play { hex, .. }| {
             g.found_colony(hex, seat);
             g.survey(hex, seat);
+        },
+    }
+
+    /// Upgrade a building. Play {card} on a building you own that has no upgrade yet.
+    /// A Colony scores {upgrade_prestige} more Prestige while you hold it and produces
+    /// {upgrade_production} more. A Harvester produces {upgrade_production} more. Each
+    /// unit you commission at an upgraded Shipyard costs {upgrade_ship_discount} less:
+    /// a Settler in Life, an Explorer in Data, a Fleet in Matter. The upgrade belongs
+    /// to the building: a captured Colony keeps it for its captor, and a building that
+    /// is destroyed or replaced loses it. {card} stays in play until cleanup.
+    UpgradeBuilding {
+        section: "upgrade-cards",
+        card: Card::Design(DesignKind::UpgradeData),
+        cost: Cost::FREE,
+        condition: |g, seat, &Play { hex, .. }| {
+            g.site(hex)
+                .is_some_and(|s| s.owner == Some(seat) && s.has_building() && !s.improved)
+        },
+        effect: |g, _, &Play { hex, .. }| g.improve(hex),
+    }
+
+    /// Terraform. Play {card} on an empty space of the board beside a world hex you
+    /// own, whoever has ships there, and choose a resource: the space becomes a world
+    /// hex of that resource, and yours. A moon you own does not count, a hex you added
+    /// before does, and nothing crosses the corner portal. The new hex produces nothing
+    /// until it has a Harvester. You may build on it, and no other faction can ever own
+    /// it or replace what you built there.
+    ///
+    /// If the new hex touches a world whose Colony nobody holds, you found a Colony at
+    /// that world's center at once, with no Settler and at no cost, whoever has ships
+    /// there. It scores {colony_prestige} Prestige while you hold it. Touching a world
+    /// somebody holds does nothing. If the space holds a moon you had not discovered,
+    /// the moon is surveyed for everyone and you keep the card and the action. Otherwise
+    /// {card} stays in play until cleanup.
+    Terraform {
+        section: "terraform-cards",
+        card: Card::Design(DesignKind::TerraformEnergy),
+        cost: Cost::FREE,
+        targets: Targets::Spaces,
+        condition: |g, seat, &Play { hex, .. }| g.looks_empty(hex, seat),
+        effect: |g, seat, &Play { hex, ref pick, .. }| {
+            let named = pick.as_deref().expect("a Terraform names a resource");
+            let resource = Resource::ALL.into_iter().find(|r| r.name() == named);
+            g.terraform(hex, seat, resource.expect("a resource's name"));
         },
     }
 }
@@ -2460,6 +2518,63 @@ crate::designs! {
         row: Row::Cheap,
         cost: Cost::FREE.energy(1).data(1),
         gives: Gives::Exchange,
+    }
+
+    /// Upgrade, an industry card. Upgrade one building you own that has no upgrade yet.
+    UpgradeData {
+        name: "Upgrade",
+        section: "cards",
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(1).energy(1).data(2),
+        gives: Gives::Upgrade,
+    }
+
+    /// Upgrade, an industry card. Upgrade one building you own that has no upgrade yet.
+    UpgradeEnergy {
+        name: "Upgrade",
+        section: "cards",
+        row: Row::Moderate,
+        cost: Cost::FREE.energy(2).life(1).data(1),
+        gives: Gives::Upgrade,
+    }
+
+    /// Upgrade, an industry card. Upgrade one building you own that has no upgrade yet.
+    UpgradeMatter {
+        name: "Upgrade",
+        section: "cards",
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(2).life(1).data(1),
+        gives: Gives::Upgrade,
+    }
+
+    /// Terraform, an expansion card. Add a hex of any resource beside a world hex you
+    /// own.
+    TerraformEnergy {
+        name: "Terraform",
+        section: "cards",
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(1).energy(2).life(2),
+        gives: Gives::Terraform,
+    }
+
+    /// Terraform, an expansion card. Add a hex of any resource beside a world hex you
+    /// own.
+    TerraformMatter {
+        name: "Terraform",
+        section: "cards",
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(2).life(1).data(2),
+        gives: Gives::Terraform,
+    }
+
+    /// Terraform, an expansion card. Add a hex of any resource beside a world hex you
+    /// own.
+    TerraformData {
+        name: "Terraform",
+        section: "cards",
+        row: Row::Moderate,
+        cost: Cost::FREE.energy(2).life(1).data(2),
+        gives: Gives::Terraform,
     }
 
     /// Rail Battery, a military card.

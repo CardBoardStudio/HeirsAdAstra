@@ -13,6 +13,8 @@ globalThis.heirsRules = {
     fleets_per_hex: 5,
     // Prestige a held Colony scores.
     colony_prestige: 3,
+    // How much more Prestige an upgraded Colony scores.
+    upgrade_prestige: 1,
     // The Prestige target a table plays to unless it chooses another when the game is created.
     victory_target: 30,
     // The lowest Prestige target a table may choose.
@@ -43,6 +45,10 @@ globalThis.heirsRules = {
     hex_yield: 1,
     // How much of its hex's resource a Harvester produces each round, in all: in place of the hex's own yield, not on top of it.
     harvester_yield: 2,
+    // How much more of its hex's resource an upgraded Colony or Harvester produces each round.
+    upgrade_production: 1,
+    // How much less a unit costs at an upgraded Shipyard: a Settler in Life, an Explorer in Data and a Fleet in Matter.
+    upgrade_ship_discount: 1,
     // How much more of a world hex's resource a faction's Settlers or Fleets on it produce for that faction each round, however many there are and whoever owns the hex.
     ship_yield: 1,
     // Each resource's limit when the game begins: the most of it a faction may hold until it raises that limit.
@@ -152,5 +158,7 @@ globalThis.heirsRules = {
     Probe: { title: "Probe", section: "probe", cost: {} },
     Excavate: { title: "Excavate", section: "excavation", cost: { energy: 1, data: 3 } },
     Worldseed: { title: "Worldseed", section: "relic-targeting", cost: { biomass: 3 } },
+    UpgradeBuilding: { title: "Upgrade Building", section: "upgrade-cards", cost: {} },
+    Terraform: { title: "Terraform", section: "terraform-cards", cost: {} },
   },
 };
