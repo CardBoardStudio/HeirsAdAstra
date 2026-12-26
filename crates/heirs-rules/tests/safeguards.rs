@@ -365,8 +365,8 @@ fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_g
     changed.numbers.colony_prestige = 4;
     let before = render(&standard).unwrap();
     let after = render(&changed).unwrap();
-    assert!(before.contains("Score Prestige: 3 for each Colony while you hold it"));
-    assert!(after.contains("Score Prestige: 4 for each Colony while you hold it"));
+    assert!(before.contains("Score Prestige: 3 for each world in your Colonies while"));
+    assert!(after.contains("Score Prestige: 4 for each world in your Colonies while"));
     assert!(before.contains("The target is chosen when the game is created, 30 unless"));
     assert!(after.contains("The target is chosen when the game is created, 12 unless"));
 
