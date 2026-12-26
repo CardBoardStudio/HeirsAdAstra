@@ -47,7 +47,7 @@ crate::numbers! {
     /// Most of one faction's Fleets that may share a hex. Settlers and Explorers
     /// use none of these places.
     fleets_per_hex = 5;
-    /// Prestige a held Colony scores.
+    /// Prestige each world in a held Colony scores.
     colony_prestige = 3;
     /// How much more Prestige an upgraded Colony scores.
     upgrade_prestige = 1;
@@ -92,10 +92,6 @@ crate::numbers! {
     /// How much less a unit costs at an upgraded Shipyard: a Settler in Life, an
     /// Explorer in Data and a Fleet in Matter.
     upgrade_ship_discount = 1;
-    /// How much more of a world hex's resource a faction's Settlers or Fleets on it
-    /// produce for that faction each round, however many there are and whoever owns
-    /// the hex.
-    ship_yield = 1;
     /// Each resource's limit when the game begins: the most of it a faction may
     /// hold until it raises that limit.
     starting_limit = 4;
@@ -201,17 +197,18 @@ crate::numbers! {
 }
 
 crate::steps! {
-    /// Victory. Score Prestige: {colony_prestige} for each Colony while you hold it,
-    /// which a capture takes to the captor; {excavation_prestige} for each relic you
-    /// excavate; {victory_prestige} for each decisive victory; and what cards print: a
-    /// Wonder's when you buy it, Ascendancy Codex's each time you play it, Genesis
-    /// Charter's for each Colony it founds or captures, and Victory Doctrine's in a
-    /// decisive victory. All of it but a Colony's is permanent. Nothing else scores.
+    /// Victory. Score Prestige: {colony_prestige} for each world in your Colonies while
+    /// you hold them, which a capture takes to the captor; {excavation_prestige} for
+    /// each relic you excavate; {victory_prestige} for each decisive victory; and what
+    /// cards print: a Wonder's when you buy it, Ascendancy Codex's each time you play
+    /// it, Genesis Charter's for each Colony it founds or captures, and Victory
+    /// Doctrine's in a decisive victory. All of it but a Colony's is permanent. Nothing
+    /// else scores.
     ///
     /// Victory is checked only at the end of a round, after cleanup. If anyone has
     /// reached the table's Prestige target, the highest Prestige wins and the game
     /// ends. Reaching the target mid-round locks nothing in, and there is no round
-    /// limit. Ties go to the most Colonies, then the most stored resources, then the
+    /// limit. Ties go to the most worlds in Colonies, then the most stored resources, then the
     /// earliest seat. The target is chosen when the game is created, {victory_target}
     /// unless the table chooses another, and never changes. The choices run from
     /// {fewest_target} to {most_target} in steps of {target_step}; a save made before
@@ -285,11 +282,8 @@ crate::steps! {
     /// Produce. Every faction collects resources at once. Each world hex you own
     /// produces {hex_yield} of its resource, and a hex with your Harvester
     /// {harvester_yield} in all. An upgraded Colony or Harvester produces
-    /// {upgrade_production} more. Your Settlers or Fleets on any world hex produce
-    /// {ship_yield} more of its resource, whoever owns the hex: once per faction per
-    /// hex, however many ships. Moons, and Explorers on their own, produce nothing.
-    /// Enemy ships never stop your production. A hex Terraform added produces nothing,
-    /// for anyone, until it has a Harvester.
+    /// {upgrade_production} more. Moons, units and hexes nobody owns produce nothing.
+    /// Enemy ships never stop your production.
     ///
     /// Each resource has its own limit, {starting_limit} when the game begins. Space
     /// for one resource never holds another. Whatever you gain above a limit is lost
@@ -301,19 +295,10 @@ crate::steps! {
             let n = *g.n();
             for seat in g.seats() {
                 let mut gain = Resources::FREE;
-                for (&hex, site) in &g.sites {
+                for site in g.sites.values().filter(|s| s.owner == Some(seat)) {
                     // A moon has no resource.
-                    let Some(resource) = site.resource else {
-                        continue;
-                    };
-                    if !site.produces() {
-                        continue;
-                    }
-                    if site.owner == Some(seat) {
+                    if let Some(resource) = site.resource {
                         *gain.get_mut(resource) += site.owner_yield(&n);
-                    }
-                    if g.units(hex, seat).ships() > 0 {
-                        *gain.get_mut(resource) += n.ship_yield;
                     }
                 }
                 g.collect(seat, gain);
@@ -535,8 +520,7 @@ crate::steps! {
     /// owns a hex: remove it and clear its hex's owner, even if both sides were wiped
     /// out. The former owner stops producing there, and anyone meeting the normal
     /// requirements may build there again. The Colony and the hexes around it keep
-    /// their owners, and a damaged Shipyard that survives keeps its owner. A hex
-    /// Terraform added stays its owner's even then.
+    /// their owners, and a damaged Shipyard that survives keeps its owner.
     Losses {
         section: "destroyed-shipyards",
         chapter: Chapter::Battles,
@@ -547,9 +531,7 @@ crate::steps! {
                     let site = g.sites.get_mut(&hex).expect("a Shipyard stands on a site");
                     site.building = None;
                     site.improved = false;
-                    if !site.terraformed {
-                        site.owner = None;
-                    }
+                    site.owner = None;
                 }
             }
         },
@@ -806,11 +788,11 @@ crate::commands! {
 }
 
 crate::orders! {
-    /// Found a Colony. Play {card} on the center hex of a world with no Colony,
-    /// where you have a Settler, and pay {cost}. The Settler is used up and the
-    /// world is yours: its Colony scores {colony_prestige} Prestige while you hold
-    /// it. {card} is trashed after success; a failed attempt keeps it. Genesis
-    /// Charter gives this order on its own terms, as its card says.
+    /// Found a Colony. Play {card} on the center hex of a world in nobody's Colony,
+    /// where you have a Settler, and pay {cost}. The Settler is used up and the world
+    /// is yours: its Colony scores {colony_prestige} Prestige while you hold it. {card}
+    /// is trashed after success; a failed attempt keeps it. Genesis Charter gives this
+    /// order on its own terms, as its card says.
     Colonize {
         section: "colonies",
         card: Card::Colonize,
@@ -833,14 +815,16 @@ crate::orders! {
         },
     }
 
-    /// Capture a Colony. Play {card} on the center of another faction's Colony,
-    /// with no enemy ships or enemy Shipyard there, where you have a Settler and at
-    /// least one Fleet, and pay {cost}. The Settler is used up and the Fleet stays.
-    /// Only the center changes owner, and it gains a conquest marker: every other
-    /// building on the world keeps its owner. The Colony's {colony_prestige}
-    /// Prestige is now yours. A Settler alone cannot capture, and neither can a card
-    /// that colonizes on its own terms: Genesis Charter needs the Fleet too. {card}
-    /// is trashed after success.
+    /// Capture a Colony. Play {card} on the center of another faction's Colony, with no
+    /// enemy ships or enemy Shipyard there, where you have a Settler and at least one
+    /// Fleet, and pay {cost}. The Settler is used up and the Fleet stays. Only the
+    /// center changes owner, and it gains a conquest marker: every other building keeps
+    /// its owner. The whole Colony is now yours, with every world and hex Terraform
+    /// added to it, and no part of it can be captured alone. It scores you
+    /// {colony_prestige} Prestige for each of its worlds. A faction's home world, and a
+    /// Colony that grew from one, can never be captured. A Settler alone cannot
+    /// capture, and neither can a card that colonizes on its own terms: Genesis Charter
+    /// needs the Fleet too. {card} is trashed after success.
     Capture {
         section: "colonies",
         card: Card::Colonize,
@@ -848,7 +832,9 @@ crate::orders! {
         condition: |g, seat, &Play { hex, .. }| {
             let units = g.units(hex, seat);
             g.is_world_center(hex)
-                && g.site(hex).is_some_and(|s| s.owner.is_some_and(|o| o != seat))
+                && g.site(hex).is_some_and(|s| {
+                    s.owner.is_some_and(|o| o != seat) && !g.clusters[s.cluster].home
+                })
                 && !g.hostile(hex, seat)
                 && units.settler > 0
                 && units.fleet > 0
@@ -866,14 +852,12 @@ crate::orders! {
         },
     }
 
-    /// Build a Harvester. Play {card} and pay {cost}. On a world whose Colony you
-    /// hold, build it on an empty, unowned hex next to a hex of that world you
-    /// already own; the hex becomes yours. On an empty hex you already own, you may
-    /// build too, on any world, even one whose Colony you do not hold. After
-    /// capturing a world's Colony you may instead replace another faction's
-    /// Harvester anywhere on that world with your own, at the same cost. Never on a
-    /// moon. A Harvester produces {harvester_yield} of its hex's resource each round,
-    /// in all.
+    /// Build a Harvester. Play {card} and pay {cost}. Build it on any empty, unowned
+    /// hex of a Colony you hold; the hex becomes yours. On an empty hex you already
+    /// own, you may build too, even in a Colony you do not hold. After capturing a
+    /// Colony you may instead replace another faction's Harvester anywhere in it with
+    /// your own, at the same cost. Never on a moon. A Harvester produces
+    /// {harvester_yield} of its hex's resource each round, in all.
     BuildHarvester {
         section: "building",
         card: Card::Construct,
@@ -1040,16 +1024,16 @@ crate::orders! {
     }
 
     /// Excavate. Play {card} on the exact hex of a relic you have located, where you
-    /// have an Explorer, and pay {cost}. Choose one of the face-up relics and put it
-    /// in your discard pile; its slot in the relic row refills at once from the
-    /// relic deck, or with that deck empty, stays empty. The relic leaves the map,
-    /// you gain {excavation_prestige} permanent Prestige, one of your Explorers there
-    /// is used up, and {card} is trashed. Your other units there stay. Once no relic
-    /// is left on the map, the cards still in the row and the deck leave the game.
+    /// have an Explorer. It costs no resources. Choose one of the face-up relics and
+    /// put it in your discard pile; its slot in the relic row refills at once from the
+    /// relic deck, or with that deck empty, stays empty. The relic leaves the map, you
+    /// gain {excavation_prestige} permanent Prestige, one of your Explorers there is
+    /// used up, and {card} is trashed. Your other units there stay. Once no relic is
+    /// left on the map, the cards still in the row and the deck leave the game.
     Excavate {
         section: "excavation",
         card: Card::ProbeExcavate,
-        cost: Cost::FREE.energy(1).data(3),
+        cost: Cost::FREE,
         targets: Targets::Relics,
         condition: |g, seat, &Play { hex, .. }| {
             g.site(hex).is_some_and(|s| s.relic && g.located(s.cluster, seat))
@@ -1100,25 +1084,27 @@ crate::orders! {
         effect: |g, _, &Play { hex, .. }| g.improve(hex),
     }
 
-    /// Terraform. Play {card} on an empty space of the board beside a world hex you
-    /// own, whoever has ships there, and choose a resource: the space becomes a world
-    /// hex of that resource, and yours. A moon you own does not count, a hex you added
-    /// before does, and nothing crosses the corner portal. The new hex produces nothing
-    /// until it has a Harvester. You may build on it, and no other faction can ever own
-    /// it or replace what you built there.
+    /// Terraform. Play {card} on an empty space of the board beside a hex of a Colony
+    /// you hold, whoever has ships there, and choose a resource: the space becomes a hex
+    /// of that resource in the same Colony, like any other. Any hex of the Colony counts,
+    /// built on or not, except one with another faction's building. The space may not
+    /// touch any other Colony, not even another of yours. A moon does not count, and
+    /// nothing crosses the corner portal.
     ///
-    /// If the new hex touches a world whose Colony nobody holds, you found a Colony at
-    /// that world's center at once, with no Settler and at no cost, whoever has ships
-    /// there. It scores {colony_prestige} Prestige while you hold it. Touching a world
-    /// somebody holds does nothing. If the space holds a moon you had not discovered,
-    /// the moon is surveyed for everyone and you keep the card and the action. Otherwise
-    /// {card} stays in play until cleanup.
+    /// If the new hex touches a world in nobody's Colony, that world joins yours at once,
+    /// with no Settler and at no cost, whoever has ships there. It gets no Colony of its
+    /// own: its center is a hex to build on, and it scores {colony_prestige} Prestige
+    /// while you hold the Colony it joined. If the space holds a moon you had not
+    /// discovered, the moon is surveyed for everyone and you keep the card and the
+    /// action. Otherwise {card} stays in play until cleanup.
     Terraform {
         section: "terraform-cards",
         card: Card::Design(DesignKind::TerraformEnergy),
         cost: Cost::FREE,
         targets: Targets::Spaces,
-        condition: |g, seat, &Play { hex, .. }| g.looks_empty(hex, seat),
+        condition: |g, seat, &Play { hex, .. }| {
+            g.looks_empty(hex, seat) && g.extends(hex, seat).is_some()
+        },
         effect: |g, seat, &Play { hex, ref pick, .. }| {
             let named = pick.as_deref().expect("a Terraform names a resource");
             let resource = Resource::ALL.into_iter().find(|r| r.name() == named);
@@ -2547,7 +2533,7 @@ crate::designs! {
         gives: Gives::Upgrade,
     }
 
-    /// Terraform, an expansion card. Add a hex of any resource beside a world hex you
+    /// Terraform, an expansion card. Add a hex of any resource beside a Colony you
     /// own.
     TerraformEnergy {
         name: "Terraform",
@@ -2557,7 +2543,7 @@ crate::designs! {
         gives: Gives::Terraform,
     }
 
-    /// Terraform, an expansion card. Add a hex of any resource beside a world hex you
+    /// Terraform, an expansion card. Add a hex of any resource beside a Colony you
     /// own.
     TerraformMatter {
         name: "Terraform",
@@ -2567,7 +2553,7 @@ crate::designs! {
         gives: Gives::Terraform,
     }
 
-    /// Terraform, an expansion card. Add a hex of any resource beside a world hex you
+    /// Terraform, an expansion card. Add a hex of any resource beside a Colony you
     /// own.
     TerraformData {
         name: "Terraform",

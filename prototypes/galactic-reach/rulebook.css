@@ -167,7 +167,7 @@ ul.rb-ex li { margin: 4px 0; }
 .rb-face .rb-pin.foot-left { bottom: 4%; left: -14px; }
 .rb-face .rb-pin.foot-right { bottom: 4%; right: -14px; }
 .rb-card.relic { background: radial-gradient(ellipse at 100% 0, #fff4d2, transparent 80%), #e8dfc6; }
-.rb-card.military { --accent: var(--red); }
+.rb-card.military { --accent: var(--military); }
 .rb-card.face-down { background: repeating-linear-gradient(45deg, #24384a 0 6px, #1e3040 6px 12px); border-color: #3c5266; border-top-color: #3c5266; box-shadow: 0 2px 0 #0b1218; }
 /* Resource chips, as on the cards: the resource's colour behind its dark glyph. */
 .rb-chip { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 28%; color: var(--ink); vertical-align: middle; }

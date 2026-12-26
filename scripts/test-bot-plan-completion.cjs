@@ -126,9 +126,11 @@ test('Military second builds preserve the same payment; free builds can proceed'
   const build=g.e.chooseAiBuild(1);assert(build);assert(Object.values(build.cost).every(n=>n===0));
 });
 test('Real emergency defense still precedes useful purchase savings',()=>{
-  const g=game('economy'),home=g.s.clusters[1],yard=home.coords[6];
+  // A home world cannot be captured (rules #home-worlds), so the threatened Colony is another.
+  const g=game('economy'),world=g.world('Juno'),yard=world.coords[6];
+  Object.assign(g.s.planets[world.center],{owner:1,originalFounder:1,hasColony:true});
   Object.assign(g.s.planets[yard],{owner:1,upgrade:'starbase'});
-  g.s.fleets={[home.coords[1]]:{0:{fleet:2}}};
+  g.s.fleets={[world.coords[1]]:{0:{fleet:2}}};
   g.p.resources={matter:5,energy:5,biomass:4,data:4};g.p.resourceLimits={matter:8,energy:8,biomass:8,data:8};
   g.p.hand=[{id:'build',key:'construct',starter:true,upgraded:true,level:2}];g.s.market=[{id:'draw',key:'tacticalBriefing'}];
   const build=g.e.chooseAiBuild(1);assert.equal(build.kind,'fleet');assert(build.urgent);assert(build.funding);

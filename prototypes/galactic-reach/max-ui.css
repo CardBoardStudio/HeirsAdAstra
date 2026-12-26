@@ -1,6 +1,6 @@
 /* Max-owned card, price and reference presentation restored from 79955af.
    Shared bank containers stay in styles.css; only card faces are overridden here. */
-body.background-stars{ --matter:#a8b7c8; --energy:#62c9ff; --biomass:#70d994; --data:#c297ff; }
+body.background-stars{ --matter:#a8b7c8; --energy:#62c9ff; --biomass:#70d994; --data:#c297ff; --military:var(--red); }
 /* These extra shapes are hidden in Willem's UI, whose original SVG children stay intact. */
 .max-symbol-shape { display:none; }
 body.background-stars svg[data-max-symbol] > :not(.max-symbol-shape) { display:none !important; }
@@ -328,8 +328,6 @@ body.background-stars :is(#market-row, #upgrade-market) .card-gain .resource-sym
 body.background-stars .market-cards .game-card:is(:hover, :focus, :focus-within){ height: auto; min-height: min(100%, var(--mtop-max)); }
 body.background-stars .upgrade-offer{ border-style: dashed; }
 body.background-stars .military-card-grid{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-body.background-stars .relic-payment .resource-chip{ min-height: 20px; padding: 0 4px 0 2px; }
-body.background-stars .relic-payment .resource-symbol{ width: 13px; height: 13px; }
 body.background-stars .relic-row .game-card{
     position: relative; flex: none; min-height: 0; height: 100%; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "type type" "name gain" "effect effect";
     align-content: start; align-items: center; gap: 1px 6px; padding: 4px 7px 5px; transition: transform .15s, box-shadow .15s;

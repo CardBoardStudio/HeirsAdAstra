@@ -435,6 +435,7 @@ impl GalacticReach {
                     },
                 })?;
                 ctx.eval::<(), _>(include_str!("../rules/replay-view.js"))?;
+                ctx.eval::<(), _>(include_str!("replay-worlds.js"))?;
                 ctx.eval::<(), _>(match (sources, rules) {
                     (Some(s), _) => s.app,
                     (None, rules) => match rules {

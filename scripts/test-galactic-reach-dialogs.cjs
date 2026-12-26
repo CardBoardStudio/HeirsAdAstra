@@ -1034,7 +1034,7 @@ function excavationStorage({selected=true,affordable=false}={}) {
   const storage=createStorage(),state=boot(storage).saved(),coord=Object.keys(state.planets).find(k=>state.planets[k].special==='relic');
   state.clusters[state.planets[coord].cluster].revealedBy=[0,1,2,3];state.clusters[state.planets[coord].cluster].scannedBy=[0];state.selected=selected?coord:null;
   state.players[0].hand=[{key:'excavate',id:'tab-dig'},{key:'construct',id:'tab-matter',starter:true},{key:'move',id:'tab-energy',starter:true},{key:'construct',id:'tab-extra',starter:true}];
-  state.players[0].resources=affordable?{matter:1,energy:1,biomass:0,data:3}:{matter:0,energy:0,biomass:0,data:3};state.fleets[coord]={0:{explorer:1,fleet:1}};
+  state.players[0].resources=affordable?{matter:1,energy:1,biomass:0,data:3}:{matter:0,energy:0,biomass:0,data:0};state.fleets[coord]={0:{explorer:1,fleet:1}};
   writeSave(storage,state);return {storage,coord};
 }
 function assertTab(game,name){
@@ -1061,7 +1061,7 @@ test('Standings table shows public counts and the military deck is a pile of its
   // The shared interface: Prestige by source only, no counts.
   const shared=boot(storage).dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
-  for(const tooltip of ['Prestige from Colonies · 3 per Colony you hold, 4 if upgraded','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards · amount shown on each card']){
+  for(const tooltip of ['Prestige from Colonies · 3 per world in your Colonies, and 1 more for each upgraded Colony','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards · amount shown on each card']){
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
     assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
@@ -1075,7 +1075,7 @@ test('Standings table shows public counts and the military deck is a pile of its
   const game=boot(storage,undefined,undefined,{},{backgroundStars:true});
   const track=game.dom.element('prestige-track').innerHTML;
   assert(track.includes('role="table"'),'The standings are a table');
-  for(const label of ['Settlers','Archaeologists','Destroyers','Strongest fleet power','Colonies','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
+  for(const label of ['Settlers','Archaeologists','Destroyers','Strongest fleet power','Worlds','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
   const row=track.split('role="row"').find(part=>part.includes(`<span class="sr-only">${game.saved().players[1].name}</span>`));
   assert(row,"A row for the second faction");
   const saved=game.saved(),total=type=>Object.values(saved.fleets).reduce((n,group)=>n+(group[1]?.[type]||0),0);
@@ -1154,14 +1154,14 @@ test('Rules data: the engine plays with the rules crate\'s prices and limits', (
   const data = rulesData(), start = source.indexOf('\n  if (headless) {\n    state = newState();');
   assert(start > 0, 'the headless start of app.js');
   const context = vm.createContext({});
-  vm.runInContext(`${adapterSource}\n${source.slice(0, start)}\nreturn { SHIP_STATS, STRUCTURES, colonyTerms, COLONY_LIFE_COST, EXCAVATION_COST, MAX_FLEETS_PER_GROUP, HARVESTER_YIELD, MAX_RESOURCE_LIMIT, STARTER_PRICES, canPlaceShip, newState, set state(next) { state = next; } };\n}`, context);
+  vm.runInContext(`${adapterSource}\n${source.slice(0, start)}\nreturn { SHIP_STATS, STRUCTURES, colonyTerms, COLONY_LIFE_COST, MAX_FLEETS_PER_GROUP, HARVESTER_YIELD, MAX_RESOURCE_LIMIT, STARTER_PRICES, canPlaceShip, newState, set state(next) { state = next; } };\n}`, context);
   const engine = context.createGalacticReach({ headless: true, random: seededRandom(1) }), plain = value => JSON.parse(JSON.stringify(value));
   const prices = {
     Colonize: { biomass: engine.colonyTerms(null, false).biomass }, Capture: { biomass: engine.colonyTerms(null, true).biomass },
     BuildHarvester: engine.STRUCTURES.harvester.cost, BuildShipyard: engine.STRUCTURES.starbase.cost,
     CommissionSettler: engine.SHIP_STATS.settler.cost, CommissionExplorer: engine.SHIP_STATS.explorer.cost, CommissionFleet: engine.SHIP_STATS.fleet.cost,
-    // Playing a Move or Probe card costs nothing: movement is paid in steps, a probe is free.
-    Move: {}, Probe: {}, Excavate: engine.EXCAVATION_COST, Worldseed: { biomass: engine.COLONY_LIFE_COST },
+    // Playing a Move, Probe or Excavate costs nothing: movement is paid in steps.
+    Move: {}, Probe: {}, Excavate: {}, Worldseed: { biomass: engine.COLONY_LIFE_COST },
     // Upgrade and Terraform cards cost nothing to play.
     UpgradeBuilding: {}, Terraform: {}
   };
@@ -1227,7 +1227,7 @@ test('Resource card: overflow production uses crossed-out hexes',()=>{
  assert.match(matter.label,new RegExp(`Matter: 3 of 4, \\+${rate} per round, next round would pass the limit$`));
  const energy=dialOf(html,'energy');assert.deepEqual(energy.parts,['now','now','now','room'],'Without production the room is left faint, and nothing lies past the limit');
 });
-test('Production readout includes Harvesters and per-group collection and reacts to control changes',()=>{
+test('Production readout includes Harvesters, never ships, and reacts to control changes',()=>{
  const storage=createStorage(),state=boot(storage).saved();
  for(const p of Object.values(state.planets))Object.assign(p,{owner:null,hasColony:false,upgrade:null,upgradeLevel:0,occupiedBy:null});
  const coords=resource=>Object.entries(state.planets).filter(([,p])=>p.type===resource).map(([k])=>k);
@@ -1237,15 +1237,15 @@ test('Production readout includes Harvesters and per-group collection and reacts
  Object.assign(state.planets[occupiedMatter],{owner:0,occupiedBy:1});
  Object.assign(state.planets[energy],{owner:0});Object.assign(state.planets[biomass],{owner:1});Object.assign(state.planets[data],{owner:0,occupiedBy:1});
  state.fleets={[energy]:{0:{fleet:3}},[biomass]:{0:{settler:3}},[data]:{1:{fleet:1}},[occupiedMatter]:{1:{fleet:1}},[moon]:{0:{fleet:1}}};
- // An Archaeologist on unclaimed Data earns no local collection.
+ // Ships earn nothing, on your own hexes, a rival's or nobody's.
  const explorerData=coords('data').find(k=>k!==data);state.fleets[explorerData]={0:{explorer:1}};
  state.players[0].resources={matter:10,energy:0,biomass:0,data:0};
  writeSave(storage,state);const game=boot(storage);
  // 32.37: the Harvester hex yields 2 Matter; the other owned Matter hex yields 1.
- assert.deepEqual(productionNumbers(game),{matter:3,energy:2,biomass:1,data:1});
+ assert.deepEqual(productionNumbers(game),{matter:3,energy:1,biomass:0,data:1});
  assert.deepEqual(game.saved().players[0].resources,state.players[0].resources,'Forecast never collects resources or caps the gross gain');
  const updated=game.saved();updated.planets[occupiedMatter].occupiedBy=null;delete updated.fleets[occupiedMatter];updated.planets[energy].owner=null;updated.fleets[biomass][0]={explorer:1};writeSave(storage,updated);
- assert.deepEqual(productionNumbers(boot(storage)),{matter:3,energy:1,biomass:0,data:1});
+ assert.deepEqual(productionNumbers(boot(storage)),{matter:3,energy:0,biomass:0,data:1});
 });
 
 test('Probe resolves from empty space without selecting or reaching a world',()=>{
@@ -1415,7 +1415,7 @@ test('Shared excavation keeps a pressed reward through another seat’s update',
   game.sync(view());
   assert(state.players[seat].discard.some(card => card.id === command.relic));
   assert.equal(state.planets[coord].relicClaimed, true);
-  assert.equal(state.players[seat].resources.data, 0);
+  assert.equal(state.players[seat].resources.data, 3, 'Excavate costs no resources');
 });
 test('Probe UI locates a relic privately and unlocated excavation never redirects to rewards',()=>{
   const {storage,coord}=excavationStorage({affordable:true}),state=JSON.parse(storage.getItem(SAVE_KEY));
@@ -1436,10 +1436,10 @@ test('Probe UI locates a relic privately and unlocated excavation never redirect
   const reload=boot(storage);assert(reload.dom.hex(coord).getAttribute('aria-label').includes('relic site'));assert(![...reload.saved().players[0].hand,...reload.saved().players[0].deck,...reload.saved().players[0].discard].some(c=>c.id==='ui-probe'),'Trashed Probe stays removed across reload');
 });
 
-test('Hand Excavate opens Relics with disabled choices, permits conversions, and cancels without spending',()=>{
+test('Hand Excavate opens Relics ready to choose with no resources, permits conversions, and cancels without spending',()=>{
   const {storage}=excavationStorage(),game=boot(storage),before=game.saved();
   game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='tab-dig').click();assertTab(game,'relics');assert.equal(game.saved().actionMode,'excavate');
-  assert(game.dom.lastQuery('[data-excavate-relic]').every(b=>b.disabled));assert.match(game.dom.element('relic-row-help').textContent,/Convert cards from your hand/);assert.match(game.dom.element('relic-cost').innerHTML,/3 Data/);
+  assert(game.dom.lastQuery('[data-excavate-relic]').every(b=>!b.disabled));assert.match(game.dom.element('relic-row-help').textContent,/Choose|choose/);
   const resumed=boot(storage);assertTab(resumed,'relics');resumed.click('market-tab');
   for(const id of ['tab-matter','tab-energy','tab-extra']){resumed.dom.lastQuery('[data-resource-card]').find(b=>b.dataset.resourceCard===id).click();assertTab(resumed,'market');}
   assert.equal(resumed.saved().actionMode,'excavate');resumed.click('relics-tab');assert(resumed.dom.lastQuery('[data-excavate-relic]').every(b=>!b.disabled));
@@ -1644,7 +1644,7 @@ test('point buttons show all scoring components and ignore yards and purchases',
  assert(button);button.click();assert(game.dialog('prestige').open);
  assert.match(game.dom.element('prestige-title').textContent,/14 Prestige/,'A qualifying decisive win scores 1');
  const rows=game.dom.element('prestige-breakdown').innerHTML;
- assert.match(rows,/Colonies · 3 each<\/dt><dd>9/);assert(!rows.includes('Expansion bonus'));
+ assert.match(rows,/Colonies · 3 per world<\/dt><dd>9/);assert(!rows.includes('Expansion bonus'));
  assert.match(rows,/Excavated relics · 2 each<\/dt><dd>4/);assert.match(rows,/Decisive combat victories · 1 each<\/dt><dd>1/);
  assert(!/Shipyard|Purchased/.test(rows));game.click('close-prestige');
  assert.deepEqual(storage.snapshot(),before);assert.equal(game.randomCalls(),randomBefore);
@@ -1671,7 +1671,7 @@ test('export downloads a private read-only report without using RNG or changing 
  assert(report.coverage.complete);assert(report.save.gameHistory.initialState);
  assert.deepEqual(report.save.state,game.saved());assert.equal(report.factions.length,4);
  assert.equal(report.factions[1].botProfile.strategy,game.saved().players[1].strategy);assert.deepEqual(report.factions.slice(1).map(f=>f.botProfile.strategy).sort(),['economy','expansion','militaryFocused']);assert.equal(report.factions[0].points.total,3);
- assert(report.logText.includes('Controlled planets produced'));assert(report.logText.includes('+1 Matter'));
+ assert(report.logText.includes('planet hexes produced'));assert(report.logText.includes('+1 Matter'));
  // Rules #setup: the private opening hand is dealt at setup, so the report's initial position holds it.
  assert.equal(report.save.gameHistory.initialState.players[0].hand.length,5);assert.equal(report.save.gameHistory.initialState.players[0].deck.length,1);
  assert(snapshots.at(-1).gameHistory.complete,'Account payload includes the full private history');

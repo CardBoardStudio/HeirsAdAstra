@@ -230,6 +230,8 @@ fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
     game.clusters.push(Cluster {
         center,
         moon: false,
+        home: false,
+        joined: None,
         surveyed_by: vec![0, 1],
         located_by: vec![],
     });
@@ -243,7 +245,6 @@ fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
         original_founder: Some(0),
         relic: false,
         improved: false,
-        terraformed: false,
     };
     game.sites.insert(center, site(true, None));
     game.sites
@@ -357,15 +358,15 @@ fn a_changed_starting_kit_and_decks_reach_the_printed_setup_and_the_deal_with_no
 #[test]
 fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_game_end_with_nothing_else_edited()
  {
-    use heirs_rules::{Card, HeldCard};
+    use heirs_rules::{Card, Cluster, HeldCard};
     let standard = Ruleset::standard();
     let mut changed = standard.clone();
     changed.numbers.victory_target = 12;
     changed.numbers.colony_prestige = 4;
     let before = render(&standard).unwrap();
     let after = render(&changed).unwrap();
-    assert!(before.contains("Score Prestige: 3 for each Colony while you hold it"));
-    assert!(after.contains("Score Prestige: 4 for each Colony while you hold it"));
+    assert!(before.contains("Score Prestige: 3 for each world in your Colonies while"));
+    assert!(after.contains("Score Prestige: 4 for each world in your Colonies while"));
     assert!(before.contains("The target is chosen when the game is created, 30 unless"));
     assert!(after.contains("The target is chosen when the game is created, 12 unless"));
 
@@ -374,6 +375,14 @@ fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_g
     let mut game = Game::new(changed, 1);
     assert_eq!(game.target, 12);
     for (i, q) in [0, 3, 6].into_iter().enumerate() {
+        game.clusters.push(Cluster {
+            center: Hex::new(q, 0),
+            moon: false,
+            home: false,
+            joined: None,
+            surveyed_by: vec![0],
+            located_by: vec![],
+        });
         game.sites.insert(
             Hex::new(q, 0),
             Site {
@@ -386,7 +395,6 @@ fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_g
                 original_founder: Some(0),
                 relic: false,
                 improved: false,
-                terraformed: false,
             },
         );
     }
@@ -465,6 +473,8 @@ fn a_changed_hull_and_tactic_reach_the_printed_rules_and_the_battle_with_nothing
     game.clusters.push(Cluster {
         center: Hex::new(9, 0),
         moon: true,
+        home: false,
+        joined: None,
         surveyed_by: vec![],
         located_by: vec![],
     });

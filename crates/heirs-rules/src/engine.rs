@@ -36,9 +36,6 @@ pub struct Site {
     pub relic: bool,
     /// Whether an Upgrade card improved the building here.
     pub improved: bool,
-    /// Whether Terraform added this hex. Its cluster is the world it extends, though it
-    /// is not one of that world's seven hexes.
-    pub terraformed: bool,
 }
 
 impl Site {
@@ -49,11 +46,7 @@ impl Site {
     pub fn has_building(&self) -> bool {
         self.colony || self.building.is_some()
     }
-    /// `hexProduces`: whether the hex makes anything, for its owner or for ships on it.
-    pub fn produces(&self) -> bool {
-        !self.is_moon() && (!self.terraformed || self.building == Some(Building::Harvester))
-    }
-    /// `ownerProductionAmount`: what a hex that produces makes for its owner.
+    /// `ownerProductionAmount`: what a world hex makes for its owner.
     pub fn owner_yield(&self, n: &Numbers) -> u32 {
         let harvester = self.building == Some(Building::Harvester);
         let made = if harvester {
@@ -69,11 +62,16 @@ impl Site {
     }
 }
 
-/// A seven-hex world or a one-hex moon.
+/// A seven-hex world, with any hexes Terraform added to its colony, or a one-hex moon.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cluster {
     pub center: Hex,
     pub moon: bool,
+    /// Whether a faction began here (`HOME_CLUSTER_OWNERS`): its Colony is never
+    /// captured.
+    pub home: bool,
+    /// The world whose Colony this world joined, once Terraform reached it.
+    pub joined: Option<usize>,
     /// Seats that have surveyed it. A moon is unknown to the others.
     pub surveyed_by: Vec<Seat>,
     /// Seats that have located its relic site (`scannedBy`), in the order they
@@ -93,8 +91,7 @@ impl Units {
     pub fn total(&self) -> u32 {
         self.settler + self.explorer + self.fleet
     }
-    /// Settlers and Fleets: the units that fight, and that produce where they stand
-    /// (`combatShipCount`). Explorers are neither.
+    /// Settlers and Fleets, without Explorers (`combatShipCount`).
     pub fn ships(&self) -> u32 {
         self.settler + self.fleet
     }
@@ -882,10 +879,35 @@ impl Game {
             .sum()
     }
 
-    /// `isColonySite`: the center hex of a world (never a moon).
+    /// `isColonySite`: the center hex of a world (never a moon) that has not joined
+    /// another world's colony.
     pub fn is_world_center(&self, hex: Hex) -> bool {
-        self.site(hex)
-            .is_some_and(|s| !s.is_moon() && self.clusters[s.cluster].center == hex)
+        self.site(hex).is_some_and(|s| {
+            let cluster = &self.clusters[s.cluster];
+            !s.is_moon() && cluster.center == hex && cluster.joined.is_none()
+        })
+    }
+
+    /// `colonyId`: the world whose Colony a cluster belongs to, itself unless it joined
+    /// another.
+    pub fn colony_of(&self, cluster: usize) -> usize {
+        self.clusters[cluster].joined.unwrap_or(cluster)
+    }
+
+    /// `colonyOwner`: who holds the Colony a cluster belongs to.
+    pub fn colony_owner(&self, cluster: usize) -> Option<Seat> {
+        let center = self.clusters[self.colony_of(cluster)].center;
+        self.site(center).filter(|s| s.colony)?.owner
+    }
+
+    /// `freeWorld`: a world nobody holds, which Terraform may reach.
+    pub fn is_free_world(&self, cluster: usize) -> bool {
+        let world = &self.clusters[cluster];
+        !world.moon
+            && world.joined.is_none()
+            && self
+                .site(world.center)
+                .is_some_and(|s| s.owner.is_none() && !s.has_building())
     }
 
     /// `hostileAt`: another faction's ships, or another faction's Shipyard, on the hex.
@@ -900,16 +922,14 @@ impl Game {
                 .any(|((h, owner), units)| *h == hex && *owner != seat && units.total() > 0)
     }
 
-    /// `clusterHasColony`: whether the seat holds a Colony on this cluster.
+    /// `clusterHasColony`: whether the seat holds the Colony this cluster belongs to.
     pub fn holds_colony_on(&self, cluster: usize, seat: Seat) -> bool {
-        self.sites
-            .values()
-            .any(|s| s.cluster == cluster && s.owner == Some(seat) && s.colony)
+        self.colony_owner(cluster) == Some(seat)
     }
 
     /// `canBuildStructureAt` for a world hex, without the Harvester replacement: an
-    /// empty hex the seat owns, or an empty, unowned hex next to one it owns on a
-    /// world whose Colony it holds (`canClaimStructureHex`).
+    /// empty hex the seat owns, or an empty, unowned hex of a colony it holds
+    /// (`canClaimStructureHex`).
     pub fn may_build_on_world(&self, hex: Hex, seat: Seat) -> bool {
         let Some(site) = self.site(hex) else {
             return false;
@@ -920,23 +940,17 @@ impl Game {
         if site.owner == Some(seat) {
             return true;
         }
-        site.owner.is_none()
-            && self.holds_colony_on(site.cluster, seat)
-            && hex.neighbours().iter().any(|n| {
-                self.site(*n)
-                    .is_some_and(|s| s.cluster == site.cluster && s.owner == Some(seat))
-            })
+        site.owner.is_none() && self.holds_colony_on(site.cluster, seat)
     }
 
     /// `canBuildStructureAt`'s replacement branch: another faction's Harvester, with
-    /// no Colony, on a world whose Colony the seat holds.
+    /// no Colony, in a colony the seat holds.
     pub fn enemy_harvester_on_held_world(&self, hex: Hex, seat: Seat) -> bool {
         self.site(hex).is_some_and(|s| {
             !s.is_moon()
                 && s.owner.is_some_and(|o| o != seat)
                 && s.building == Some(Building::Harvester)
                 && !s.colony
-                && !s.terraformed
                 && self.holds_colony_on(s.cluster, seat)
         })
     }
@@ -1608,7 +1622,8 @@ impl Game {
         site.conquest = Some(false);
     }
 
-    /// `colonizePlanet`, capturing: only the center changes owner.
+    /// `colonizePlanet`, capturing: only the center changes owner, and with it the
+    /// whole colony is the captor's.
     pub fn capture_colony(&mut self, hex: Hex, seat: Seat) {
         let site = self
             .sites
@@ -1646,7 +1661,7 @@ impl Game {
         site.improved = true;
     }
 
-    /// `terraformCluster`: whether the hex is empty space as far as the seat knows. A
+    /// `looksEmpty`: whether the hex is empty space as far as the seat knows. A
     /// moon it has neither surveyed nor located the relic of looks empty to it.
     pub fn looks_empty(&self, hex: Hex, seat: Seat) -> bool {
         self.site(hex).is_none_or(|s| {
@@ -1656,41 +1671,47 @@ impl Game {
         })
     }
 
-    /// `terraform`: a new hex, the seat's, part of the lowest-numbered world among the
-    /// seat's hexes beside it. Each world it touches whose Colony nobody holds gets the
-    /// seat's Colony.
+    /// `terraformCluster`: the colony a new hex would extend. It must touch exactly one
+    /// held colony, the seat's, at a hex without a rival's building.
+    pub fn extends(&self, hex: Hex, seat: Seat) -> Option<usize> {
+        let neighbours = hex.neighbours();
+        let mut held = neighbours
+            .iter()
+            .filter_map(|n| self.site(*n))
+            .filter(|s| !s.is_moon() && self.colony_owner(s.cluster).is_some());
+        let colony = self.colony_of(held.clone().next()?.cluster);
+        let alone = held.clone().all(|s| self.colony_of(s.cluster) == colony);
+        let open = held.any(|s| s.owner.is_none_or(|o| o == seat));
+        (alone && open && self.holds_colony_on(colony, seat)).then_some(colony)
+    }
+
+    /// `terraform`: a new hex of the colony it extends, which nobody owns until they
+    /// build there. Each free world it touches joins that colony.
     pub fn terraform(&mut self, hex: Hex, seat: Seat, resource: Resource) {
-        let beside: Vec<Site> = hex
-            .neighbours()
-            .iter()
-            .filter_map(|n| self.site(*n).filter(|s| !s.is_moon()).cloned())
-            .collect();
-        let cluster = beside
-            .iter()
-            .filter(|s| s.owner == Some(seat))
-            .map(|s| s.cluster)
-            .min()
-            .expect("a new hex is beside one the seat owns");
+        let cluster = self
+            .extends(hex, seat)
+            .expect("a new hex extends a colony the seat holds");
         self.sites.insert(
             hex,
             Site {
                 cluster,
                 resource: Some(resource),
-                owner: Some(seat),
+                owner: None,
                 colony: false,
                 building: None,
-                conquest: Some(false),
+                conquest: None,
                 original_founder: None,
                 relic: false,
                 improved: false,
-                terraformed: true,
             },
         );
-        for touched in beside.iter().filter(|s| !s.terraformed) {
-            let center = self.clusters[touched.cluster].center;
-            if self.site(center).is_some_and(|s| s.owner.is_none()) {
-                self.found_colony(center, seat);
-                self.survey(center, seat);
+        for neighbour in hex.neighbours() {
+            let Some(world) = self.site(neighbour).map(|s| s.cluster) else {
+                continue;
+            };
+            if self.is_free_world(world) {
+                self.clusters[world].joined = Some(cluster);
+                self.survey(self.clusters[world].center, seat);
             }
         }
     }
@@ -1773,11 +1794,11 @@ impl Game {
                 plays
             }
             Targets::Spaces => {
-                let owned = self
+                let held = self
                     .sites
                     .iter()
-                    .filter(|(_, s)| s.owner == Some(seat) && !s.is_moon());
-                let spaces: BTreeSet<Hex> = owned
+                    .filter(|(_, s)| !s.is_moon() && self.holds_colony_on(s.cluster, seat));
+                let spaces: BTreeSet<Hex> = held
                     .flat_map(|(hex, _)| hex.neighbours())
                     .filter(|hex| hex.on_board(self.n().board_radius))
                     .collect();
@@ -2960,16 +2981,16 @@ impl Game {
             + self.players[seat].card_prestige
     }
 
-    /// The Colonies the seat holds (`colonyPlanets`).
+    /// The worlds in the seat's Colonies (`worldsHeld`): each Colony's own, and every
+    /// world that joined it.
     pub fn colonies(&self, seat: Seat) -> u32 {
-        self.sites
-            .values()
-            .filter(|s| s.owner == Some(seat) && s.colony)
+        (0..self.clusters.len())
+            .filter(|&c| !self.clusters[c].moon && self.holds_colony_on(c, seat))
             .count() as u32
     }
 
     /// What ranks the seat at the end of a round (`finishRound`, `standings` in
-    /// `adapter.js`): its Prestige, then its Colonies, then its stored resources
+    /// `adapter.js`): its Prestige, then its worlds, then its stored resources
     /// (`totalResources`), the higher the better.
     pub fn standing(&self, seat: Seat) -> (u32, u32, u32) {
         let stored = self.players[seat].resources.total();
@@ -3126,8 +3147,8 @@ impl Game {
 
     /// `bankFundsOperation` in `adapter.js`: whether bank exchanges could pay for an
     /// order or relic the seat could play were each of its resources at its limit:
-    /// a build or commission, a Colony, an Excavate, Worldseed, or a purchase with
-    /// Keepers' Archive or Oracle of the Unmade.
+    /// a build or commission, a Colony, Worldseed, or a purchase with Keepers' Archive
+    /// or Oracle of the Unmade.
     pub fn bank_funds_operation(&self, seat: Seat) -> bool {
         let mut rich = self.clone();
         rich.players[seat].resources = rich.players[seat].limits;
@@ -3138,6 +3159,7 @@ impl Game {
                         play.order,
                         OrderKind::Move
                             | OrderKind::Probe
+                            | OrderKind::Excavate
                             | OrderKind::UpgradeBuilding
                             | OrderKind::Terraform
                     ) =>

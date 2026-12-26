@@ -235,16 +235,15 @@ function createGalacticAdapter(e) {
     return {type:'pass'};
   }
   // Rules #automatic-turns: a simultaneous Action or Move turn with nothing left to do but trade
-  // counts down to its end, and so does a Buy turn with nothing left to choose and at most one
-  // resource, or with a 2:1 card that has no pair to trade. A Move I or Construct I still in hand
-  // holds any of them open.
+  // counts down to its end, and so does a Buy turn with nothing left to buy, play or trade with the
+  // bank (a 2:1 card counts only with a pair to trade). A Move I or Construct I still in hand, or a
+  // trade offer to answer, holds any of them open.
   function idleTurn(seat) {
     const status=s().parallelTurns?.revealed?parallelStatus(seat):null,p=s().players[seat];
     if(!['action','move','buy'].includes(status)||p.hand.some(e.canConvertCard))return false;
     const stuckExchange=status==='buy'&&e.RESOURCES.every(r=>p.resources[r]<2)&&(a=>e.ALL_CARDS[a.key]?.effect?.bankRate);
-    if(status==='buy'&&e.totalResources(p)>1&&!(stuckExchange&&p.hand.some(stuckExchange)))return false;
     const end=status==='buy'?'finish_buy':'end_turn';
-    const actions=legalActions(seat),ignored=new Set(['pass',end,'trade_offer','trade_cancel','discard_resources','bank_trade']);
+    const actions=legalActions(seat),ignored=new Set(['pass',end,'trade_offer','trade_cancel','discard_resources',...(status==='buy'?[]:['bank_trade'])]);
     return actions.some(a=>a.type===end)&&actions.every(a=>ignored.has(a.type)||a.type==='special'&&stuckExchange&&stuckExchange(a));
   }
   function bankFundsOperation(seat) {
@@ -260,7 +259,6 @@ function createGalacticAdapter(e) {
       let cost;
       if(action.type==='build')cost=e.constructionCost(seat,action.coord,action.kind,action.discountResource);
       else if(action.type==='colonize')cost={biomass:e.colonyTerms(def.tag,state.planets[action.coord].owner!==null).biomass};
-      else if(action.type==='excavate')cost=e.EXCAVATION_COST;
       else if(action.type==='relic'&&action.ability==='worldseed')cost={biomass:e.COLONY_LIFE_COST};
       else if(action.type==='relic'&&['keepers','oracle'].includes(action.ability))cost=Object.fromEntries(e.RESOURCES.map(r=>[r,Math.max(0,(e.purchaseCost(p,action.key)[r]||0)-(action.discount[r]||0))]));
       return cost&&e.bankPlanForCost(p,cost)!==null;
@@ -361,7 +359,7 @@ function createGalacticAdapter(e) {
     e.completeAction(seat);
   }
   function standings() {
-    const rows=s().players.map((p,seat)=>({seat,prestige:e.calculatePrestige(seat),colonies:e.colonyPlanets(seat).length,resources:e.totalResources(p)}));
+    const rows=s().players.map((p,seat)=>({seat,prestige:e.calculatePrestige(seat),colonies:e.worldsHeld(seat),resources:e.totalResources(p)}));
     const compare=(a,b)=>b.prestige-a.prestige || b.colonies-a.colonies || b.resources-a.resources;
     rows.sort(compare);
     return rows.map(row=>({...row,rank:1+rows.filter(other=>compare(other,row)<0).length}));

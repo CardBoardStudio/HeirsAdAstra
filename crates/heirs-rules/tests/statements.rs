@@ -40,18 +40,24 @@ fn table() -> Game {
         Cluster {
             center: CENTER,
             moon: false,
+            home: false,
+            joined: None,
             surveyed_by: vec![0, 1],
             located_by: vec![],
         },
         Cluster {
             center: MOON,
             moon: true,
+            home: false,
+            joined: None,
             surveyed_by: vec![0],
             located_by: vec![],
         },
         Cluster {
             center: FAR,
             moon: false,
+            home: false,
+            joined: None,
             surveyed_by: vec![0, 1],
             located_by: vec![],
         },
@@ -66,7 +72,6 @@ fn table() -> Game {
         original_founder: None,
         relic: false,
         improved: false,
-        terraformed: false,
     };
     game.sites.insert(CENTER, empty(0, Some(Resource::Life)));
     for hex in CENTER.neighbours() {
@@ -208,10 +213,7 @@ fn capture_needs_a_settler_and_a_fleet_and_moves_only_the_center() {
         OrderKind::Capture,
         "The Settler is used up and the Fleet stays",
     );
-    says(
-        OrderKind::Capture,
-        "every other building on the world keeps its owner",
-    );
+    says(OrderKind::Capture, "every other building keeps its owner");
     says(OrderKind::Capture, "A Settler alone cannot capture");
 
     let mut game = table();
@@ -305,7 +307,7 @@ fn harvesters_are_built_beside_a_held_colony_or_replace_an_enemy_one() {
 fn an_empty_hex_you_already_own_takes_a_building_on_any_world() {
     says(
         OrderKind::BuildHarvester,
-        "On an empty hex you already own, you may build too, on any world, even one whose Colony you do not hold",
+        "On an empty hex you already own, you may build too, even in a Colony you do not hold",
     );
 
     let mut game = table();
@@ -1199,7 +1201,7 @@ fn end_round(game: &mut Game) {
 }
 
 #[test]
-fn each_round_begins_with_production_from_hexes_harvesters_and_ships() {
+fn each_round_begins_with_production_from_hexes_and_harvesters() {
     let n = Ruleset::standard().numbers;
     step_says(
         StepKind::Produce,
@@ -1210,14 +1212,7 @@ fn each_round_begins_with_production_from_hexes_harvesters_and_ships() {
     );
     step_says(
         StepKind::Produce,
-        &format!(
-            "Your Settlers or Fleets on any world hex produce {} more of its resource, whoever owns the hex: once per faction per hex, however many ships",
-            n.ship_yield
-        ),
-    );
-    step_says(
-        StepKind::Produce,
-        "Moons, and Explorers on their own, produce nothing. Enemy ships never stop your production",
+        "Moons, units and hexes nobody owns produce nothing. Enemy ships never stop your production",
     );
     step_says(StepKind::Round, "In Produce, everyone collects resources");
 
@@ -1252,20 +1247,16 @@ fn each_round_begins_with_production_from_hexes_harvesters_and_ships() {
     }
     end_round(&mut game);
     assert_eq!(game.round.phase, Phase::Operations);
-    let matter = n.harvester_yield + n.hex_yield + n.ship_yield;
+    let matter = n.harvester_yield + n.hex_yield;
     assert_eq!(
         game.players[0].resources,
-        Resources::FREE
-            .matter(matter)
-            .life(n.hex_yield)
-            .data(n.ship_yield),
-        "the Harvester, the Shipyard's hex and one crowd of ships; the Colony; \
-         ships on seat 1's Colony; nothing from the Explorer or the moon"
+        Resources::FREE.matter(matter).life(n.hex_yield),
+        "the Harvester, the Shipyard's hex and the Colony; nothing from ships or the moon"
     );
     assert_eq!(
         game.players[1].resources,
-        Resources::FREE.life(n.ship_yield).data(n.hex_yield),
-        "its Colony despite seat 0's Fleet; its Fleet on seat 0's Colony"
+        Resources::FREE.data(n.hex_yield),
+        "its Colony despite seat 0's Fleet; nothing for its Fleet on seat 0's Colony"
     );
 }
 
@@ -2529,6 +2520,8 @@ fn scoring_table() -> Game {
         game.clusters.push(Cluster {
             center: hex,
             moon: false,
+            home: false,
+            joined: None,
             surveyed_by: vec![0, 1],
             located_by: vec![],
         });
@@ -2564,7 +2557,7 @@ fn prestige_counts_colonies_relics_decisive_victories_and_cards() {
     step_says(
         StepKind::Victory,
         &format!(
-            "Score Prestige: {} for each Colony while you hold it, which a capture takes to the captor; {} for each relic you excavate; {} for each decisive victory; and what cards print",
+            "Score Prestige: {} for each world in your Colonies while you hold them, which a capture takes to the captor; {} for each relic you excavate; {} for each decisive victory; and what cards print",
             n.colony_prestige, n.excavation_prestige, n.victory_prestige
         ),
     );
@@ -2709,7 +2702,7 @@ fn ties_go_to_the_most_colonies_then_stored_resources_then_the_earliest_seat() {
     let n = Ruleset::standard().numbers;
     step_says(
         StepKind::Victory,
-        "Ties go to the most Colonies, then the most stored resources, then the earliest seat.",
+        "Ties go to the most worlds in Colonies, then the most stored resources, then the earliest seat.",
     );
     // Both seats end the round on the same Prestige, past the target.
     let tied = |colonies: [u32; 2], stored: [u32; 2]| {
@@ -4034,10 +4027,7 @@ fn probe_locates_the_nearest_relic_you_have_not_located() {
 #[test]
 fn excavate_takes_a_relic_and_refills_its_slot() {
     let n = Ruleset::standard().numbers;
-    says(
-        OrderKind::Excavate,
-        &format!("pay {}", cost(OrderKind::Excavate)),
-    );
+    says(OrderKind::Excavate, "It costs no resources");
     says(
         OrderKind::Excavate,
         &format!("you gain {} permanent Prestige", n.excavation_prestige),
@@ -5066,11 +5056,7 @@ fn the_canonical_rulebook_states_the_same_production() {
         "<tr><th>A hex with your Harvester</th><td>{0} of its resource in all, not {0} more.</td></tr>",
         n.harvester_yield
     ));
-    says(format!(
-        "<tr><th>Your Settlers or Destroyers on any planet hex</th><td>{} more of that hex’s resource, whoever owns the hex. Once per faction per hex, however many ships.</td></tr>",
-        n.ship_yield
-    ));
-    says("<tr><th>Moons, and Archaeologists on their own</th><td>Nothing.</td></tr>".into());
+    says("<tr><th>Ships, moons, and hexes nobody owns</th><td>Nothing.</td></tr>".into());
     says("Enemy ships never stop your production.".into());
     // #resources: limits and overflow.
     says(format!(
@@ -5445,10 +5431,9 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
                     ),
                 );
             }
-            Gives::Terraform => row_says(
-                &key,
-                "Touching a world nobody holds founds a Colony there.".into(),
-            ),
+            Gives::Terraform => {
+                row_says(&key, "Unclaimed worlds it touches join that Colony.".into())
+            }
             Gives::Exchange | Gives::Nothing => {}
         }
     }
@@ -5468,10 +5453,8 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
     says("Any legal ship, structure and site, even the same Shipyard, at its full price.".into());
     // #probe and #excavation
     says("by ordinary hex distance, with ties broken in a fixed site order".into());
-    assert_eq!(
-        price_after("play Excavate and pay"),
-        cost(OrderKind::Excavate)
-    );
+    assert_eq!(cost(OrderKind::Excavate), Resources::FREE);
+    says("play Excavate. It costs no resources.".into());
     says(format!(
         "gain <strong>{} permanent Prestige</strong>",
         n.excavation_prestige
@@ -5550,7 +5533,7 @@ fn the_canonical_rulebook_states_the_same_victory() {
         "When a round ends with anyone at or past the table’s target, the highest score wins."
             .into(),
     );
-    assert_eq!(tile("Each Colony"), n.colony_prestige);
+    assert_eq!(tile("Each world in your Colonies"), n.colony_prestige);
     assert_eq!(tile("Each relic you excavate"), n.excavation_prestige);
     assert_eq!(tile("Each decisive victory"), n.victory_prestige);
     says(format!(
@@ -5588,7 +5571,7 @@ fn the_canonical_rulebook_states_the_same_victory() {
         bought(DesignKind::DysonLattice)
     ));
     says(format!(
-        "Lose a Colony afterward and you drop to {}",
+        "Lose a one-world Colony afterward and you drop to {}",
         n.victory_target - c
     ));
     // #victory-target
@@ -5603,7 +5586,7 @@ fn the_canonical_rulebook_states_the_same_victory() {
         "A save made before targets existed keeps its original {}-point goal.",
         n.legacy_target
     ));
-    says("<strong>Victory is checked only at the end of a round</strong>, after cleanup. If anyone has reached the target, the highest Prestige wins. Reaching the target mid-round locks nothing in, and there is no round limit. Ties go to the most Colonies, then the most stored resources, then the earliest seat.".into());
+    says("<strong>Victory is checked only at the end of a round</strong>, after cleanup. If anyone has reached the target, the highest Prestige wins. Reaching the target mid-round locks nothing in, and there is no round limit. Ties go to the most worlds in Colonies, then the most stored resources, then the earliest seat.".into());
     // #cleanup-draw
     says("No hand is drawn after the game ends.".into());
 }
@@ -6269,28 +6252,34 @@ fn an_upgrade_improves_each_of_your_buildings_once() {
     assert_eq!(made(&game, farm), n.harvester_yield);
 }
 
+/// [`table`] where seat 0 holds the Colony at [`CENTER`], with two Terraform cards.
+fn terraform_table() -> Game {
+    let mut game = table();
+    own(&mut game, CENTER, 0, true, None);
+    let card = Card::Design(DesignKind::TerraformData);
+    hold(&mut game, 0, card, "terraform-1");
+    hold(&mut game, 0, card, "terraform-2");
+    game
+}
+
 #[test]
-fn terraform_adds_a_hex_and_reaches_worlds_nobody_holds() {
+fn terraform_adds_a_hex_like_any_other_beside_a_colony() {
     let n = Ruleset::standard().numbers;
     let order = OrderKind::Terraform;
     says(
         order,
-        "The new hex produces nothing until it has a Harvester",
+        "Any hex of the Colony counts, built on or not, except one with another faction's building",
     );
-    says(order, "Touching a world somebody holds does nothing");
-    let mut game = table();
-    let (east, west) = (Hex::new(1, 0), Hex::new(-1, 0));
-    own(&mut game, CENTER, 0, true, None);
-    own(&mut game, east, 0, false, None);
-    own(&mut game, west, 0, false, None);
-    let card = Card::Design(DesignKind::TerraformData);
-    hold(&mut game, 0, card, "terraform-1");
-    hold(&mut game, 0, card, "terraform-2");
+    let mut game = terraform_table();
+    let (east, space) = (Hex::new(1, 0), Hex::new(2, 0));
 
-    // Only empty space beside a hex of yours, whoever has ships there.
-    let space = Hex::new(2, 0);
+    // Only empty space beside the Colony, whoever has ships there.
     place(&mut game, space, 1, FLEET);
     assert!(!can(&game, order, CENTER) && !can(&game, order, Hex::new(3, 0)));
+    let mut blocked = game.clone();
+    own(&mut blocked, east, 1, false, Some(Building::Harvester));
+    assert!(!can(&blocked, order, space), "beside a rival's building");
+    assert!(can(&blocked, order, Hex::new(2, -1)), "beside another hex");
     let choices = game.legal_orders(0);
     let choices = choices
         .iter()
@@ -6300,35 +6289,74 @@ fn terraform_adds_a_hex_and_reaches_worlds_nobody_holds() {
     assert_eq!(game.units(space, 1), FLEET);
     assert_eq!(paid(&game), Resources::FREE);
     let added = game.site(space).unwrap();
-    assert!(added.terraformed && added.owner == Some(0) && !added.produces());
+    assert_eq!((added.cluster, added.owner), (0, None));
     assert!(!can(&game, order, space));
+    assert!(can(&game, order, Hex::new(3, 0)), "a bridge continues");
     play(&mut game, OrderKind::BuildHarvester, space);
     let added = game.site(space).unwrap();
-    assert!(added.produces());
+    assert_eq!(added.owner, Some(0));
     assert_eq!(added.owner_yield(&n), n.harvester_yield);
-    // A rival who holds the world still cannot replace it.
-    let mut lost = game.clone();
-    own(&mut lost, CENTER, 1, true, None);
-    assert!(!lost.enemy_harvester_on_held_world(space, 1));
-    assert!(!lost.may_build_on_world(space, 1));
+    // A captor may replace the Harvester there, as on the world itself.
+    game.capture_colony(CENTER, 1);
+    assert!(game.enemy_harvester_on_held_world(space, 1));
+}
 
-    // A bridge to FAR: with nobody there, a Colony; with a Colony there, nothing.
+#[test]
+fn a_world_terraform_reaches_joins_the_colony() {
+    let n = Ruleset::standard().numbers;
+    let order = OrderKind::Terraform;
+    says(order, "that world joins yours at once");
+    says(order, "The space may not touch any other Colony");
+    let mut game = terraform_table();
     game.terraform(Hex::new(-2, 0), 0, Resource::Data);
     game.terraform(Hex::new(-3, 0), 0, Resource::Data);
     place(&mut game, FAR, 1, FLEET);
     let last = Hex::new(-4, 0);
-    let mut held = game.clone();
-    own(&mut held, FAR, 1, true, None);
-    let before = (held.prestige(0), held.prestige(1));
-    play(&mut held, order, last);
-    assert_eq!((held.prestige(0), held.prestige(1)), before);
+    // A world somebody holds, even the seat itself, stops the bridge.
+    for holder in [0, 1] {
+        let mut held = game.clone();
+        own(&mut held, FAR, holder, true, None);
+        assert!(!can(&held, order, last), "seat {holder} holds the world");
+    }
+
     let before = game.prestige(0);
     play(&mut game, order, last);
     assert_eq!(game.prestige(0), before + n.colony_prestige);
+    assert_eq!((game.colonies(0), game.clusters[2].joined), (2, Some(0)));
     let far = game.site(FAR).unwrap();
-    assert!(far.colony && far.owner == Some(0));
+    assert!(!far.colony && far.owner.is_none());
     assert_eq!(game.units(FAR, 1), FLEET);
     assert!(game.battle.is_none());
+    // Its center is a hex to build on, not a place for a Colony.
+    game.units.remove(&(FAR, 1));
+    place(&mut game, FAR, 0, SETTLER);
+    assert!(!can(&game, OrderKind::Colonize, FAR));
+    assert!(can(&game, OrderKind::BuildHarvester, FAR));
+
+    // Capturing the one Colony takes both worlds.
+    let theirs = game.prestige(1);
+    game.capture_colony(CENTER, 1);
+    assert_eq!(game.prestige(0), before - n.colony_prestige);
+    assert_eq!(game.prestige(1), theirs + 2 * n.colony_prestige);
+    assert!(game.may_build_on_world(FAR, 1) && !game.may_build_on_world(FAR, 0));
+}
+
+#[test]
+fn a_home_world_and_what_grew_from_it_are_never_captured() {
+    says(
+        OrderKind::Capture,
+        "A faction's home world, and a Colony that grew from one, can never be captured",
+    );
+    let mut game = table();
+    own(&mut game, CENTER, 1, true, None);
+    game.clusters[2].joined = Some(0);
+    place(&mut game, CENTER, 0, ESCORTED);
+    place(&mut game, FAR, 0, ESCORTED);
+    assert!(can(&game, OrderKind::Capture, CENTER));
+    assert!(!can(&game, OrderKind::Capture, FAR), "no part on its own");
+    game.clusters[0].home = true;
+    assert!(!can(&game, OrderKind::Capture, CENTER));
+    assert!(!can(&game, OrderKind::Capture, FAR));
 }
 
 #[test]
@@ -6340,7 +6368,6 @@ fn a_terraform_on_an_undiscovered_moon_only_surveys_it() {
     );
     let mut game = table();
     own(&mut game, CENTER, 0, true, None);
-    own(&mut game, Hex::new(1, 0), 0, false, None);
     for q in 2..5 {
         game.terraform(Hex::new(q, 0), 0, Resource::Life);
     }

@@ -36,7 +36,7 @@ const ids = cards => plain(cards.map(c => c.id)).sort();
   });
   const log = [...s.log].reverse();
   const opening = log.findIndex(line => line.includes('drew its opening five cards'));
-  const production = log.findIndex(line => line.includes('Controlled planets produced'));
+  const production = log.findIndex(line => line.includes('planet hexes produced'));
   assert(opening >= 0 && production > opening, 'the opening draw is logged before Round 1 Production');
   assert(!log.some(line => line.includes('drew five cards')), 'Production no longer draws');
 }
@@ -63,7 +63,7 @@ const ids = cards => plain(cards.map(c => c.id)).sort();
   const log = [...s.log].reverse();
   const drew = log.findIndex(line => line === 'R1 · Every faction drew its next five cards.');
   const ended = log.findIndex(line => line.endsWith('Round 1 ended. The first-player marker rotated.'));
-  const produced = log.findIndex((line, index) => index > ended && line.startsWith('R2 · Controlled planets produced'));
+  const produced = log.findIndex((line, index) => index > ended && line.startsWith('R2 · Every faction’s planet hexes produced'));
   assert(drew >= 0 && ended > drew && produced > ended, 'draw belongs to Round 1 cleanup, before Round 2 Production');
   assert.equal(e.phaseLabel('cleanup'), 'Cleanup & draw');
   assert.equal(e.phaseLabel('operations'), 'Operations');

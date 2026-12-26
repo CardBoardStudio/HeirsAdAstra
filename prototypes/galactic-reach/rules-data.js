@@ -11,7 +11,7 @@ globalThis.heirsRules = {
     explorer_limit: 5,
     // Most of one faction's Fleets that may share a hex. Settlers and Explorers use none of these places.
     fleets_per_hex: 5,
-    // Prestige a held Colony scores.
+    // Prestige each world in a held Colony scores.
     colony_prestige: 3,
     // How much more Prestige an upgraded Colony scores.
     upgrade_prestige: 1,
@@ -49,8 +49,6 @@ globalThis.heirsRules = {
     upgrade_production: 1,
     // How much less a unit costs at an upgraded Shipyard: a Settler in Life, an Explorer in Data and a Fleet in Matter.
     upgrade_ship_discount: 1,
-    // How much more of a world hex's resource a faction's Settlers or Fleets on it produce for that faction each round, however many there are and whoever owns the hex.
-    ship_yield: 1,
     // Each resource's limit when the game begins: the most of it a faction may hold until it raises that limit.
     starting_limit: 4,
     // How far a Settler moves.
@@ -156,7 +154,7 @@ globalThis.heirsRules = {
     CommissionFleet: { title: "Commission Fleet", section: "building", cost: { matter: 2, energy: 2 } },
     Move: { title: "Move", section: "movement", cost: {} },
     Probe: { title: "Probe", section: "probe", cost: {} },
-    Excavate: { title: "Excavate", section: "excavation", cost: { energy: 1, data: 3 } },
+    Excavate: { title: "Excavate", section: "excavation", cost: {} },
     Worldseed: { title: "Worldseed", section: "relic-targeting", cost: { biomass: 3 } },
     UpgradeBuilding: { title: "Upgrade Building", section: "upgrade-cards", cost: {} },
     Terraform: { title: "Terraform", section: "terraform-cards", cost: {} },

@@ -14,6 +14,13 @@ function game(strategy='economy') {
   Object.assign(s.planets[yard],{owner:1,upgrade:'starbase'});
   return {e,a,s,p,home,yard};
 }
+// A Colony away from home: a home world cannot be captured (rules #home-worlds), so nobody guards one.
+function colony(g) {
+  const {center,coords}=g.s.clusters.find(w=>w.kind==='world'&&g.s.planets[w.center].owner===null),[q,r]=center.split(',').map(Number);
+  Object.assign(g.s.planets[center],{owner:1,originalFounder:1,hasColony:true});
+  Object.assign(g.s.planets[coords[6]],{owner:1,upgrade:'starbase'});
+  return {center,at:(x,y)=>`${q+x},${r+y}`};
+}
 // All profiles can progress II -> III in every legal pile, with actual escalating upgrade prices.
 for(const strategy of ['military','economy','expansion','market']) {
   const g=game(strategy);g.s.phase='buy';
@@ -28,8 +35,8 @@ for(const strategy of ['military','economy','expansion','market']) {
   const g=game();g.s.phase='buy';g.p.hand=[{id:'upgrade',key:'move',starter:true,upgraded:true,level:2}];
   const relic=Object.entries(g.s.planets).find(([,p])=>p.special==='relic');g.s.fleets={[relic[0]]:{1:{explorer:1}}};
   g.s.clusters[relic[1].cluster].scannedBy.push(1);
-  g.p.resources={matter:0,energy:1,biomass:0,data:3};const before=plain(g.p.resources);
-  g.e.runAiBuy();assert.equal(g.p.hand[0].level,2);assert.deepEqual(plain(g.p.resources),before,'Keep the next excavation payment');
+  g.p.resources={matter:0,energy:1,biomass:0,data:3};
+  g.e.runAiBuy();assert.equal(g.p.hand[0].level,3,'Excavate is free, so nothing is kept back for it');
 }
 // A bank plan prefers a give-type that keeps the reserve, so preservesPayment need not reject an affordable card.
 {
@@ -40,18 +47,18 @@ for(const strategy of ['military','economy','expansion','market']) {
 }
 // A threat at a Colony must prompt defense even though it is not standing on the Shipyard.
 for(const strategy of ['military','economy','expansion']) {
-  const g=game(strategy);g.s.fleets={'0,-6':{0:{fleet:2}}};g.p.hand=[{id:'guard',key:'construct'}];
+  const g=game(strategy),w=colony(g);g.s.fleets={[w.at(0,2)]:{0:{fleet:2}}};g.p.hand=[{id:'guard',key:'construct'}];
   const build=g.e.chooseAiBuild(1);assert.equal(build.kind,'fleet');assert(build.score>=70);
   g.e.runAiOperation();assert(Object.values(g.s.fleets).some(g=>g[1]?.fleet>0));
 }
 {
-  const g=game();g.s.fleets={'0,-6':{0:{fleet:2}},'0,-7':{1:{fleet:3}}};
-  const m=g.e.chooseAiMove(1,{key:'move',upgraded:true});assert(m);assert.equal(m.goal,g.home);assert.equal(m.units.fleet,3);
-  g.s.fleets={'0,-6':{0:{fleet:2}},[g.home]:{1:{fleet:3}}};
-  const raid=g.e.chooseAiMove(1,{key:'move',upgraded:true});assert(!raid||raid.source!==g.home,'Do not abandon a defended center for a raid');
+  const g=game(),w=colony(g);g.s.fleets={[w.at(0,2)]:{0:{fleet:2}},[w.at(0,1)]:{1:{fleet:3}}};
+  const m=g.e.chooseAiMove(1,{key:'move',upgraded:true});assert(m);assert.equal(m.goal,w.center);assert.equal(m.units.fleet,3);
+  g.s.fleets={[w.at(0,2)]:{0:{fleet:2}},[w.center]:{1:{fleet:3}}};
+  const raid=g.e.chooseAiMove(1,{key:'move',upgraded:true});assert(!raid||raid.source!==w.center,'Do not abandon a defended center for a raid');
 }
 {
-  const g=game();g.s.planets['8,-10']={...g.s.planets[g.home],hasColony:true,owner:1};g.s.fleets={'-10,8':{0:{fleet:2}}};
+  const g=game(),w=colony(g);g.s.planets['8,-10']={...g.s.planets[w.center]};g.s.fleets={'-10,8':{0:{fleet:2}}};
   assert(g.e.aiColonyDefense(1).some(d=>d.coord==='8,-10'&&d.attackers===2),'Portal approach counts as a threat');
 }
 {
@@ -124,21 +131,16 @@ for(const profile of ['expansion','military','market','economy']) {
 console.log('Strategic rivals: upgrades, scoring reserves, defense, useful cards/rewards, production investment, market-first budgeting, reachable targets and privacy passed.');
 
 {
- const g=game();g.p.resources={matter:2,energy:2,biomass:8,data:0};g.p.hand=[{id:'bank',key:'exchangeProtocol'}];
+ const g=game(),{center}=g.s.clusters.find(w=>w.kind==='world'&&g.s.planets[w.center].owner===null);
+ g.p.resources={matter:2,energy:2,biomass:0,data:8};g.p.hand=[{id:'bank',key:'exchangeProtocol'}];
  assert.equal(g.e.aiExchangeResource(1),null,'A reserve deficit without a concrete goal is insufficient');
- g.p.hand.push({id:'probe-order',key:'probe'});g.s.fleets={[g.home]:{1:{explorer:1}}};
- Object.assign(g.s.planets[g.home],{special:'relic',relicClaimed:false});g.s.clusters[g.s.planets[g.home].cluster].scannedBy=[1];
+ g.p.hand.push({id:'colony-order',key:'colonize'});g.s.fleets={[center]:{1:{settler:1}}};
  const before=JSON.stringify(g.a.snapshotState());const goal=g.e.aiGoalTradePlan(1);
  assert.equal(JSON.stringify(g.a.snapshotState()),before,'Planning must not mutate state or RNG');
- assert.equal(goal.goal.kind,'excavate');assert.equal(goal.steps.length,3,'Plan the entire three-Data excavation payment');
- assert.equal(g.e.aiExchangeResource(1),'biomass','A held surplus funds a ready scoring action');
- g.s.clusters[g.s.planets[g.home].cluster].scannedBy=[];
- assert(!g.a.observe(1).tradeGoals.some(x=>x.kind==='excavate'),'Unknown relics must not create a private planning signal');
- g.s.clusters[g.s.planets[g.home].cluster].scannedBy=[1];
- g.p.resources.biomass=2;assert.equal(g.e.aiGoalTradePlan(1),null,'A partial payment is not a funded scoring plan');
- g.p.resources.biomass=8;
-
- g.p.resources.biomass=1;assert.equal(g.e.aiExchangeResource(1),null,'Next round production is not current stock');
+ assert.equal(goal.goal.kind,'colonize');assert.equal(goal.steps.length,3,'Plan the entire three-Life Colony payment');
+ assert.equal(g.e.aiExchangeResource(1),'data','A held surplus funds a ready scoring action');
+ g.p.resources.data=2;assert.equal(g.e.aiGoalTradePlan(1),null,'A partial payment is not a funded scoring plan');
+ g.p.resources.data=1;assert.equal(g.e.aiExchangeResource(1),null,'Next round production is not current stock');
  g.p.resources={matter:50,energy:50,biomass:50,data:50};assert.equal(g.e.aiExchangeResource(1),null,'No spending deficit means no wasted exchange order');
  g.p.resources={matter:2,energy:2,biomass:8,data:0};g.p.bankExchangeResources=['biomass'];assert.equal(g.e.aiExchangeResource(1),null,'Use the already active discount first');
  g.p.resources.energy=8;const plan=g.e.bankPlanForCost(g.p,{data:1});assert.equal(plan[0].giveType,'biomass','Prefer2:1to an available4:1giver');

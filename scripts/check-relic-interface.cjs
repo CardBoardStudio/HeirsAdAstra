@@ -116,18 +116,18 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
     for(const stars of [false,true]){
      await load('board',stars);
      const legend = '#map-legend-corner .legend-piece-help';
-     const descriptions = ['colony', 'harvester', 'starbase', 'settler', 'explorer', 'fleet', 'excavate'];
+     const descriptions = ['colony', 'harvester', 'starbase', 'settler', 'explorer', 'fleet'];
      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${legend}')].map(button=>button.dataset.piece).sort()`), descriptions.sort());
      const shown = await evaluate(`document.querySelector('${legend}')?.checkVisibility()`);
      if (shown) {
-      const button = `${legend}[data-piece="excavate"]`;
+      const button = `${legend}[data-piece="colony"]`;
       if (touch) await pointer(button, true);
       else {
        const point = await evaluate(`(() => { const r=document.querySelector('${button}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}; })()`);
        await b.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
       }
-      await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Excavate'");
-      assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /2 Prestige/);
+      await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Colony'");
+      assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /3 Prestige/);
       if (touch) await pointer('#close-piece-info', true);
       else {
        await b.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:width/2, y:8});
@@ -137,7 +137,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
        assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /3 attack and 7 hull/);
       }
      } else {
-      assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /Play Excavate with an Archaeologist/);
+      assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /Holds a world, for 3 Prestige/);
      }
      await load('choose-reward',stars);
      await wait('document.querySelector("[data-excavate-relic]:not([aria-disabled=true])")?.checkVisibility()');

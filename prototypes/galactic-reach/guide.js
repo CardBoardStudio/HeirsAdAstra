@@ -31,6 +31,8 @@
   };
   // Ordinary hex distance between two "q,r" keys.
   const hexDistance = (a, b) => { const [q1, r1] = a.split(',').map(Number), [q2, r2] = b.split(',').map(Number); return (Math.abs(q1 - q2) + Math.abs(r1 - r2) + Math.abs(q1 + r1 - q2 - r2)) / 2; };
+  // A game kept on an engine from before Excavate was free still has its cost.
+  const digCost = () => port.excavationCost ? `${costText(port.excavationCost)}, ` : '';
   const costText = cost => Object.entries(cost || {}).filter(([, n]) => n > 0).map(([r, n]) => `${n} ${RESOURCE_NAMES[r]}`).join(', ');
   const colonyLife = (card, capture = false) => port.colonyTerms?.(port.cards[card.key].tag, capture)?.biomass
     ?? port.cards[card.key].colonyCost ?? (capture ? 1 : port.colonyCost ?? 2);
@@ -139,7 +141,7 @@
       text: () => 'From your Archaeologist, Probe finds the nearest hidden relic (◈).',
       anchor: c => handCard(c.player.hand.find(card => card.key === 'probe').id) },
     { id: 'relic-located', when: c => Object.values(c.state.planets).some(p => p.special === 'relic' && !p.relicClaimed && port.relicKnown(c.state.clusters[p.cluster])), title: 'Relic located', rule: 'excavation',
-      text: () => `On the ◈, the same card excavates it: ${costText(port.excavationCost)}, +2★.`,
+      text: () => `On the ◈, the same card excavates it: ${digCost()}+2★.`,
       anchor: c => { const [coord] = Object.entries(c.state.planets).find(([, p]) => p.special === 'relic' && !p.relicClaimed && port.relicKnown(c.state.clusters[p.cluster])) || []; return coord && hex(coord); } },
     { id: 'capacity-full', when: c => c.myTurn && port.resources.some(r => c.player.resources[r] >= port.limits()[r]), title: 'A full resource', rule: 'resources',
       text: () => { const r = port.resources.find(x => port.state.players[port.me].resources[x] >= port.limits()[x]); return `Your ${RESOURCE_NAMES[r]} is at its limit: any more is lost.`; },
@@ -172,9 +174,9 @@
         const target = firstShown('.hex.cf-drop-target', '.hex.target');
         return { title: 'Choose a lit hex', text: !target ? 'No hex can take this order now: choose Cancel order on the card.' : s.moveSource ? 'Choose a lit hex to move there (your own hex just stays put).' : 'Choose a lit hex for this order.', anchor: target };
       }
-      if (s.actionMode === 'excavate') return { title: 'Choose your relic', text: 'Choose one of the three relic cards. You pay the excavation cost and gain 2★.', anchor: firstShown('#relic-row .game-card') };
+      if (s.actionMode === 'excavate') return { title: 'Choose your relic', text: `Choose one of the three relic cards. You ${port.excavationCost ? 'pay the excavation cost and ' : ''}gain 2★.`, anchor: firstShown('#relic-row .game-card') };
       const card = kind => c.playable.find(p => p.kind === kind || p.def.order === kind);
-      // The opening: first a Data Harvester (2 Data a round pays for Archaeologists, excavation and
+      // The opening: first a Data Harvester (2 Data a round pays for Archaeologists and
       // upgrades), then a Shipyard. Each says what to do with this turn's cards.
       const goals = [];
       const dataHex = c.colonies.flatMap(col => Object.keys(s.planets).filter(k => s.planets[k].cluster === s.planets[col].cluster && hexDistance(k, col) === 1 && s.planets[k].type === 'data' && !s.planets[k].upgrade))[0];
@@ -215,7 +217,7 @@
           : { title: `${verb} a Colony`, text: `Drag this Colonize card onto your Settler and choose ${verb} Colony (${price} Life, +3★).`, anchor: handCard(colonize.card.id), show: { ghost: target ? { from: handCard(colonize.card.id), to: target } : null, callouts: target ? [{ el: target, label: 'Your Settler' }] : [] } };
       }
       const excavate = c.playable.find(p => p.kind === 'excavate');
-      if (excavate) { const at = hex(excavate.targets[0]); return { title: 'Excavate the relic', text: `Drag this Probe / Excavate card onto your Archaeologist and choose Excavate (${costText(port.excavationCost)}, +2★).`, anchor: handCard(excavate.card.id), show: { ghost: { from: handCard(excavate.card.id), to: at }, callouts: [{ el: at, label: 'Archaeologist on the ◈' }] } }; }
+      if (excavate) { const at = hex(excavate.targets[0]); return { title: 'Excavate the relic', text: `Drag this Probe / Excavate card onto your Archaeologist and choose Excavate (${digCost()}+2★).`, anchor: handCard(excavate.card.id), show: { ghost: { from: handCard(excavate.card.id), to: at }, callouts: [{ el: at, label: 'Archaeologist on the ◈' }] } }; }
       const special = c.playable.find(p => p.kind === 'special');
       if (special) return { title: `Play ${special.def.name}`, text: `This card needs no hex: point at it and ${orderHow(special.card.id)}.`, anchor: handCard(special.card.id) };
       const construct = card('construct');
@@ -230,7 +232,7 @@
           anchor: (conv ? handCard(conv.id) : null) || matRow(short[0]), show: { ghost: conv ? { from: handCard(conv.id), to: matRow(Object.keys(port.cards[conv.key].resource)[0]) } : null, callouts: short.map(r => ({ el: matRow(r), label: `Need ${RESOURCE_NAMES[r]}`, side: 'left' })) } };
       }
       // A Settler waiting on a free world's center, but its Colonize card has not come round yet.
-      const waiting = c.myUnits.settler.find(coord => port.ordersAt(coord).length === 0 && c.state.planets[coord] && c.state.clusters[c.state.planets[coord].cluster]?.center === coord && c.state.planets[coord].owner === null);
+      const waiting = c.myUnits.settler.find(coord => port.ordersAt(coord).length === 0 && c.state.planets[coord] && c.state.clusters[c.state.planets[coord].cluster]?.center === coord && c.state.clusters[c.state.planets[coord].cluster].joined === undefined && c.state.planets[coord].owner === null);
       if (waiting && !c.player.hand.some(card => port.cards[card.key].order === 'colonize'))
         return { title: 'Waiting for Colonize', text: 'Your Settler is on a free world center. Its Colonize card comes back in a later hand; leave the Settler there and use your other cards.', anchor: hex(waiting), show: { callouts: [{ el: hex(waiting), label: 'Settler: waiting here' }, { el: firstShown('#discard-button'), label: 'Colonize card: in here', side: 'left' }] } };
       // A relic already located: fly there rather than Probe again.
@@ -277,7 +279,7 @@
     let best = null;
     for (const cluster of c.state.clusters) {
       const center = c.state.planets[cluster.center];
-      if (cluster.kind !== 'world' || !center || center.owner !== null || center.hasColony) continue;
+      if (cluster.kind !== 'world' || cluster.joined !== undefined || !center || center.owner !== null || center.hasColony) continue;
       for (const coord of from) {
         const d = distance(coord, cluster.center);
         if (!best || d < best.distance) best = { name: cluster.name, center: cluster.center, distance: d };
