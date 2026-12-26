@@ -2083,7 +2083,7 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     assert_eq!(agreed.game_ends, 1, "the game did not end: {agreed:?}");
 }
 
-// Seeds 2 and 5 take more than 2,000 decisions under the current rules.
+// Seeds 1 and 38 take more than 2,000 decisions under the current rules.
 const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
 
 /// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 42
@@ -2092,7 +2092,7 @@ const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
     let mut relics: BTreeMap<String, usize> = BTreeMap::new();
-    for seed in [1, 2, 5, 21, 34, 42, 92, 127] {
+    for seed in [1, 3, 5, 11, 16, 21, 38, 42] {
         let agreed = compare(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
@@ -2424,7 +2424,7 @@ fn whole_match(seed: u8, decisions: usize) -> Match {
 /// end on each engine's own state, here seed 34, a match with battles.
 #[test]
 fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
-    let agreed = whole_match(34, 2000);
+    let agreed = whole_match(3, 2000);
     println!("{agreed:?}");
     assert!(agreed.decisions > 0);
     assert!(agreed.reshuffles > 0, "no deck was reshuffled: {agreed:?}");
@@ -2443,7 +2443,7 @@ fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
 /// More whole matches (the heavy tier: docs/release.md#heavy-tests).
 #[test]
 fn heavy_whole_matches_from_their_deal_agree_with_the_javascript_engine() {
-    for seed in [1, 2, 3, 5, 11, 21, 34, 127] {
+    for seed in [1, 3, 5, 11, 21, 24, 42, 47] {
         let agreed = whole_match(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.winner.is_some(), "seed {seed}");
