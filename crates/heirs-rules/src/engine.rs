@@ -1672,16 +1672,16 @@ impl Game {
     }
 
     /// `terraformCluster`: the colony a new hex would extend. It must touch exactly one
-    /// held colony, the seat's, at a hex without a rival's building.
+    /// held colony, the seat's, at two or more hexes without a rival's building.
     pub fn extends(&self, hex: Hex, seat: Seat) -> Option<usize> {
         let neighbours = hex.neighbours();
-        let mut held = neighbours
+        let held = neighbours
             .iter()
             .filter_map(|n| self.site(*n))
             .filter(|s| !s.is_moon() && self.colony_owner(s.cluster).is_some());
         let colony = self.colony_of(held.clone().next()?.cluster);
         let alone = held.clone().all(|s| self.colony_of(s.cluster) == colony);
-        let open = held.any(|s| s.owner.is_none_or(|o| o == seat));
+        let open = held.filter(|s| s.owner.is_none_or(|o| o == seat)).count() >= 2;
         (alone && open && self.holds_colony_on(colony, seat)).then_some(colony)
     }
 

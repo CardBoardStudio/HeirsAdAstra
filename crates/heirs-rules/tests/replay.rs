@@ -2083,7 +2083,7 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     assert_eq!(agreed.game_ends, 1, "the game did not end: {agreed:?}");
 }
 
-// Seeds 1 and 38 take more than 2,000 decisions under the current rules.
+// Seeds 21 and 38 take more than 2,000 decisions under the current rules.
 const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
 
 /// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 16
@@ -2092,7 +2092,7 @@ const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
     let mut relics: BTreeMap<String, usize> = BTreeMap::new();
-    for seed in [1, 3, 5, 11, 16, 21, 38, 42] {
+    for seed in [1, 11, 12, 16, 18, 21, 38, 42] {
         let agreed = compare(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
@@ -2420,10 +2420,10 @@ fn whole_match(seed: u8, decisions: usize) -> Match {
 
 /// Rules #setup, #cleanup-draw and #automatic-turns, and every rule a match
 /// reaches: a whole match, dealt in both engines from one seed and played to its
-/// end on each engine's own state, here seed 34, a match with battles.
+/// end on each engine's own state, here seed 91, a match with battles.
 #[test]
 fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
-    let agreed = whole_match(54, 2000);
+    let agreed = whole_match(91, 2000);
     println!("{agreed:?}");
     assert!(agreed.decisions > 0);
     assert!(agreed.reshuffles > 0, "no deck was reshuffled: {agreed:?}");
@@ -2442,7 +2442,7 @@ fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
 /// More whole matches (the heavy tier: docs/release.md#heavy-tests).
 #[test]
 fn heavy_whole_matches_from_their_deal_agree_with_the_javascript_engine() {
-    for seed in [1, 3, 5, 11, 21, 24, 42, 47] {
+    for seed in [1, 11, 12, 18, 21, 24, 42, 47] {
         let agreed = whole_match(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.winner.is_some(), "seed {seed}");
@@ -5024,9 +5024,14 @@ fn upgrade_and_terraform_agree_in_both_engines() {
     let bridge = |state: &mut Value, hex: Hex| {
         state["planets"][hex.to_string()] = json!({"q": hex.q, "r": hex.r, "cluster": world, "name": "Bridge", "type": "matter", "special": null, "owner": null, "originalFounder": null, "hasColony": false, "upgrade": null, "upgradeLevel": 0, "relicClaimed": false, "conquest": null, "terraformed": true});
     };
+    // A space that touches two hexes of the home world, and one of those hexes.
     let (farm, beside) = around
         .iter()
-        .find_map(|&hex| Some((hex, space_by(state, hex)?)))
+        .flat_map(|&hex| hex.neighbours().into_iter().map(move |h| (hex, h)))
+        .find(|&(_, h)| {
+            let touched = h.neighbours().into_iter().filter(|n| around.contains(n));
+            empty(state, h) && touched.count() >= 2
+        })
         .expect("a home world has space around it");
     let mut others = around.iter().filter(|&&hex| hex != farm);
     let (yard, plain_yard) = (*others.next().unwrap(), *others.next().unwrap());
@@ -5044,7 +5049,8 @@ fn upgrade_and_terraform_agree_in_both_engines() {
         }
     }
     // A bridge one hex short of a world nobody holds, with an enemy Fleet at its
-    // center, and another beside a hidden moon.
+    // center, and another beside a hidden moon. Each ends in two hexes.
+    let pair = |hexes: Vec<Hex>| <[Hex; 2]>::try_from(hexes.get(..2)?).ok();
     let clusters = state["clusters"].as_array().unwrap().clone();
     let (reach, from, target) = clusters
         .iter()
@@ -5055,35 +5061,40 @@ fn upgrade_and_terraform_agree_in_both_engines() {
             let mut hexes = coords.map(|h| h.as_str().unwrap().parse::<Hex>().unwrap());
             hexes.find_map(|hex| {
                 let reach = space_by(state, hex)?;
-                let from = reach.neighbours().into_iter().find(|&h| {
+                let from = reach.neighbours().into_iter().filter(|&h| {
                     empty(state, h)
                         && h.neighbours()
                             .iter()
                             .all(|n| state["planets"][n.to_string()].is_null())
-                })?;
+                });
+                let from = pair(from.collect())?;
                 let center = c["center"].as_str().unwrap().parse::<Hex>().unwrap();
                 Some((reach, from, center))
             })
         })
         .expect("a neutral world a bridge can reach");
-    bridge(state, from);
+    for hex in from {
+        bridge(state, hex);
+    }
     let alone = |hex: Hex| hex.neighbours().into_iter().all(|h| empty(state, h));
-    let (moon, shore) = clusters
+    let (moon, shores) = clusters
         .iter()
         .filter(|c| c["kind"] == "moon")
         .map(|c| c["center"].as_str().unwrap().parse::<Hex>().unwrap())
         .filter(|&moon| alone(moon))
         .find_map(|moon| {
-            let mut shores = moon.neighbours().into_iter();
             let clear = |h: &Hex| {
                 h.neighbours()
                     .into_iter()
                     .all(|n| n == moon || empty(state, n))
             };
-            shores.find(clear).map(|shore| (moon, shore))
+            let shores = moon.neighbours().into_iter().filter(clear);
+            Some((moon, pair(shores.collect())?))
         })
         .expect("a moon with space around it");
-    bridge(state, shore);
+    for hex in shores {
+        bridge(state, hex);
+    }
     put(state, target, (seat + 1) % 4, (0, 0, 1));
     let hand = state["players"][seat]["hand"].as_array_mut().unwrap();
     hand.push(js_card("upgradeMatter", "upgradeMatter-900"));
@@ -5111,7 +5122,7 @@ fn upgrade_and_terraform_agree_in_both_engines() {
         ("construct-900", yard, "settler"),
         ("construct-900", yard, "explorer"),
         ("construct-900", yard, "fleet"),
-        ("construct-900", from, "harvester"),
+        ("construct-900", from[0], "harvester"),
     ] {
         play_both(
             &snapshot,

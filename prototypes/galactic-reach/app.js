@@ -244,9 +244,9 @@ function createGalacticReach(options = {}) {
     upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'medium', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
     upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
     upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
-    terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill an empty space next to your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill an empty space next to your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill an empty space next to your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
   };
 
   // Military-deck market cards (codes M01-M10). Buying one adds it to your military deck,
@@ -1890,12 +1890,17 @@ function createGalacticReach(options = {}) {
     return adjacentKeys(coord).map(key=>state.planets[key]).filter(planet=>planet && planet.type!=='moon');
   }
   // Rules #terraform-cards: the colony a new hex at `coord` extends, or null if none can be added.
-  // It must touch exactly one held colony, yours, at a hex without a rival's building.
+  // It must touch exactly one held colony, yours, at two or more hexes without a rival's building.
+  const TERRAFORM_TOUCHES=2;
+  function terraformSupports(playerId, coord, id) {
+    return planetsBeside(coord).filter(planet=>colonyId(planet.cluster)===id && (planet.owner===null || planet.owner===playerId)).length;
+  }
   function terraformCluster(playerId, coord) {
     if (!looksEmpty(playerId,coord)) return null;
     const held=planetsBeside(coord).filter(planet=>colonyOwner(planet.cluster)!==null);
     if (!held.length || new Set(held.map(planet=>colonyId(planet.cluster))).size>1 || colonyOwner(held[0].cluster)!==playerId) return null;
-    return held.some(planet=>planet.owner===null || planet.owner===playerId) ? colonyId(held[0].cluster) : null;
+    const id=colonyId(held[0].cluster);
+    return terraformSupports(playerId,coord,id)>=TERRAFORM_TOUCHES ? id : null;
   }
   function terraformSites(playerId) {
     const sites=new Set();
@@ -4976,22 +4981,49 @@ function createGalacticReach(options = {}) {
   }
   // Terraform: the space with the shortest bridge to a free world, in the resource this faction makes
   // least of. With no such world left it adds a hex only while it has no empty one to build on.
-  // aiBridgeSteps: how many hexes each site's bridge needs, around the spaces beside held colonies.
+  // aiBridgeSteps: the fewest hexes a bridge from each site needs, if it is among the shortest of its
+  // colony and at most AI_BRIDGE_LIMIT long; Infinity otherwise. Every hex must touch two of the colony
+  // when it is added, so a bridge is wider than a line and a plain distance would be too short.
+  const AI_BRIDGE_LIMIT=7;
+  let aiBridgeMemo={};
   function aiBridgeSteps(playerId) {
-    const sites=new Set(terraformSites(playerId)),steps=new Map([...sites].map(coord=>[coord,Infinity]));
-    const beside=new Set(),seen=new Set();
-    for(const [coord,planet] of Object.entries(state.planets))if(planet.type!=='moon'&&colonyOwner(planet.cluster)!==null)adjacentKeys(coord).forEach(key=>beside.add(key));
-    let edge=sites.size?state.clusters.filter(freeWorld).flatMap(world=>world.coords):[];
-    for(let step=1;edge.length;step++) {
-      const next=[];
-      for(const coord of edge)for(const key of adjacentKeys(coord)) {
-        if(seen.has(key)||!looksEmpty(playerId,key))continue;
-        seen.add(key);
-        if(sites.has(key))steps.set(key,step);
-        else if(!beside.has(key))next.push(key);
+    const sites=terraformSites(playerId),steps=new Map(sites.map(coord=>[coord,Infinity]));
+    if(!sites.length)return steps;
+    // Everything the plan depends on, so a rival's many looks at one position plan it once.
+    const position=JSON.stringify([sites,state.clusters.map(c=>[c.center,colonyId(c.id),colonyOwner(c.id),c.revealedBy,c.scannedBy]),Object.entries(state.planets).map(([coord,p])=>[coord,p.cluster,p.owner])]);
+    if(aiBridgeMemo[playerId]?.position===position)return new Map(aiBridgeMemo[playerId].steps);
+    const shores=[...new Set(state.clusters.filter(freeWorld).flatMap(world=>world.coords).flatMap(adjacentKeys))];
+    let shortest=AI_BRIDGE_LIMIT;
+    for(const id of new Set(sites.map(coord=>terraformCluster(playerId,coord)))) {
+      const usable=key=>looksEmpty(playerId,key)&&planetsBeside(key).every(planet=>colonyOwner(planet.cluster)===null||colonyId(planet.cluster)===id);
+      // Spaces by their distance from a free world, and how many of the colony's hexes each touches now.
+      const away=new Map(),touches=new Map();
+      for(let edge=shores.filter(usable),d=1;edge.length&&d<=AI_BRIDGE_LIMIT;d++) {
+        for(const key of edge){away.set(key,d);touches.set(key,terraformSupports(playerId,key,id));}
+        edge=[...new Set(edge.flatMap(adjacentKeys))].filter(key=>!away.has(key)&&usable(key));
       }
-      edge=next;
+      const starts=sites.filter(coord=>away.has(coord)&&terraformCluster(playerId,coord)===id);
+      // Can `left` more hexes finish a bridge once those in `added` are there? `failed` keeps the sets that cannot.
+      const finishes=(added,nearest,left,failed)=>{
+        if(nearest-1>left)return false;
+        const name=[...added].sort().join(' ');
+        if(failed.has(name))return false;
+        const next=new Set(starts.filter(key=>!added.has(key)));
+        for(const at of added)for(const key of adjacentKeys(at))if(!added.has(key)&&away.has(key))next.add(key);
+        const open=[...next].filter(key=>away.get(key)<=left+2&&touches.get(key)+adjacentKeys(key).filter(k=>added.has(k)).length>=TERRAFORM_TOUCHES)
+          .sort((a,b)=>away.get(a)-away.get(b));
+        if(open.some(key=>away.get(key)===1))return true;
+        if(left>1&&open.some(key=>finishes(new Set([...added,key]),Math.min(nearest,away.get(key)),left-1,failed)))return true;
+        failed.add(name);return false;
+      };
+      for(let length=1;length<=shortest;length++) {
+        const failed=new Set(),found=starts.filter(coord=>away.get(coord)===1?length===1:length>1&&finishes(new Set([coord]),away.get(coord),length-1,failed));
+        found.forEach(coord=>steps.set(coord,length));
+        if(found.length){shortest=length;break;}
+      }
     }
+    for(const [coord,length] of steps)if(length>shortest)steps.set(coord,Infinity);
+    aiBridgeMemo[playerId]={position,steps:[...steps]};
     return steps;
   }
   function chooseAiTerraform(playerId) {
@@ -10266,7 +10298,7 @@ function createGalacticReach(options = {}) {
       clusterKnown, clusterRevealed, clusterScanned, relicKnown, relicCoordInCluster, calculatePrestige, colonyPlanets,
       totalResources, playerCapacity, resourceLimits, resourceExcess, totalResourceExcess, storageAllocations, validStorageAllocation, capacityPoints, capacityAllocations, validCapacityAllocation, MAX_RESOURCE_LIMIT, aiLeaderPressure, overflowPlayer, discardOverflow,
       canConsortiumGain, canConsortiumExchange, consortiumGain, consortiumExchange, finishConsortium,
-      canOrderDraw, useOrderDraw, canConstructDraw, useConstructDraw, performConstructOrder, canSecondConstruct, finishConstruct, movementRange, constructionCost, constructAt, applyColonizeOrder, canColonyBuild, finishColonyBuild, improveBuilding, terraform, terraformSites,
+      canOrderDraw, useOrderDraw, canConstructDraw, useConstructDraw, performConstructOrder, canSecondConstruct, finishConstruct, movementRange, constructionCost, constructAt, applyColonizeOrder, canColonyBuild, finishColonyBuild, improveBuilding, terraform, terraformSites, aiBridgeSteps,
       canBuyCapacity, buyCapacity, STARTER_PRICES, canBuyStarter, canManageResources, convertCard, drawStarterBonus, starterLevel, upgradePrice, discardResources, canBankTrade, bankTrade,
       canOfferTrade, offerTrade, tradeResponseAllowed, tradeBlockReason, respondTrade, cancelTrade,
       purchaseCost, buildDiscountOptions, avoidsHostile, applyBuildBonus, victoryTarget, tacticHand, MARKET_CARDS, HARVESTER_YIELD,
