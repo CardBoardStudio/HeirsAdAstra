@@ -25,22 +25,26 @@ const free = g => g.s.clusters.filter(c => c.kind === 'world' && g.s.planets[c.c
 const score = (g, seat) => g.e.calculatePrestige(seat);
 const act = (g, seat, want) => { const legal = g.a.legalActions(seat, true).find(a => Object.entries(want).every(([k, v]) => a[k] === v)); assert(legal, `no ${JSON.stringify(want)}`); g.a.applyAction(seat, legal); return legal; };
 const can = (g, seat, want) => g.a.legalActions(seat, true).some(a => Object.entries(want).every(([k, v]) => a[k] === v));
-// A new hex of the colony at `world`, made beside `coord`, as a bridge that already reached this far.
-function bridge(g, world, coord, type = 'matter') {
+// A new hex of the colony at `world`, at each of `at`, as a bridge that already reached this far.
+function bridge(g, world, at, type = 'matter') {
+  if (Array.isArray(at)) return at.forEach(coord => bridge(g, world, coord, type));
+  const coord = at;
   const [q, r] = coord.split(',').map(Number);
   g.s.planets[coord] = { q, r, cluster: g.e.colonyId(world.id), name: 'Test Bridge', type, special: null, owner: null, originalFounder: null, hasColony: false, upgrade: null, upgradeLevel: 0, relicClaimed: false, conquest: null, terraformed: true };
 }
 const settle = (g, seat, world) => Object.assign(g.s.planets[world.center], { owner: seat, originalFounder: seat, hasColony: true, conquest: false });
 const build = (g, seat, coord, upgrade = 'harvester') => Object.assign(g.s.planets[coord], { owner: seat, upgrade, upgradeLevel: 1 });
 const beside = (g, coords) => [...new Set(coords.flatMap(c => near(g, c)))].filter(c => !g.s.planets[c]);
-// An empty space touching exactly the wanted worlds and nothing else, with a second empty space beside it.
+const touching = (g, coord, id) => near(g, coord).filter(k => g.s.planets[k] && g.s.planets[k].type !== 'moon' && g.e.colonyId(g.s.planets[k].cluster) === id).length;
+const clear = (g, k) => !g.s.planets[k] && near(g, k).every(n => !g.s.planets[n]);
+// An empty space touching the wanted world and nothing else, with the two empty spaces beside it a bridge would come from.
 function approach(g, world) {
   for (const hex of world.coords) for (const space of near(g, hex)) {
     if (g.s.planets[space]) continue;
     const touches = new Set(near(g, space).map(k => g.s.planets[k]).filter(Boolean).map(p => p.cluster));
     if (touches.size !== 1) continue;
-    const from = near(g, space).find(k => !g.s.planets[k] && near(g, k).every(n => !g.s.planets[n]));
-    if (from) return { space, from };
+    const from = near(g, space).filter(k => clear(g, k)).slice(0, 2);
+    if (from.length === 2) return { space, from };
   }
   return null;
 }
@@ -104,16 +108,18 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
   assert(!g.s.planets[farm].improved && g.s.planets[farm].owner === rival);
 }
 
-// Terraform: from the first turn, beside any hex of a colony without a rival's building. A new hex is
-// an ordinary empty hex of that colony.
+// Terraform: from the first turn, beside any two hexes of a colony without a rival's building. A new hex
+// is an ordinary empty hex of that colony.
 {
   const { g, seat, p } = start(3), world = home(g, seat), rival = (seat + 1) % 4;
   const card = give(g, seat, 'terraformData'), sites = () => [...new Set(g.a.legalActions(seat, true).filter(a => a.type === 'terraform').map(a => a.coord))].sort();
   const alone = space => near(g, space).every(k => !g.s.planets[k] || g.s.planets[k].cluster === world.id || g.s.planets[k].type === 'moon' || g.s.planets[g.s.clusters[g.s.planets[k].cluster].center].owner === null);
-  assert.deepEqual(sites(), beside(g, world.coords).filter(alone).sort());
-  assert(sites().length > 6, 'a bridge can start from home at once');
-  // A rival's building on a hex closes the spaces only that hex touches.
-  const only = world.coords.map(c => [c, near(g, c).filter(k => sites().includes(k) && near(g, k).filter(n => world.coords.includes(n)).length === 1)]).find(([, spaces]) => spaces.length);
+  const around = beside(g, world.coords).filter(alone);
+  assert.deepEqual(sites(), around.filter(c => touching(g, c, world.id) >= 2).sort());
+  assert(sites().length >= 3, 'a bridge can start from home at once');
+  assert(around.some(c => touching(g, c, world.id) === 1), 'a space at a corner of the world touches one hex, which is not enough');
+  // A rival's building on a hex closes the spaces that need that hex.
+  const only = world.coords.map(c => [c, near(g, c).filter(k => sites().includes(k) && touching(g, k, world.id) === 2)]).find(([, spaces]) => spaces.length);
   build(g, rival, only[0]); assert(only[1].every(k => !sites().includes(k))); Object.assign(g.s.planets[only[0]], { owner: null, upgrade: null, upgradeLevel: 0 });
   const space = only[1][0];
   // Anyone's ships on the space change nothing.
@@ -129,7 +135,9 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
   assert.deepEqual(plain(g.e.aiIncome(rival)), rivals, 'nor for ships on it');
   delete g.s.fleets[space];
   assert(!can(g, seat, { type: 'terraform', coord: space }), 'an occupied space cannot be filled again');
-  assert(near(g, space).filter(k => !g.s.planets[k] && alone(k)).every(k => can(g, seat, { type: 'terraform', card: 'second', coord: k })), 'a bridge goes on from its own hexes');
+  const next = near(g, space).filter(k => !g.s.planets[k] && alone(k)), ready = next.filter(k => touching(g, k, world.id) >= 2);
+  assert(ready.length && ready.length < next.length, 'a new hex opens the spaces beside it, but not the one straight on');
+  for (const coord of next) assert.equal(can(g, seat, { type: 'terraform', card: 'second', coord }), ready.includes(coord));
   for (const kind of ['harvester', 'starbase']) assert(!g.e.canBuildStructureAt(rival, space, kind));
   act(g, seat, { type: 'build', card: give(g, seat, 'construct').id, coord: space, kind: 'harvester' });
   assert.equal(g.e.aiIncome(seat).energy, income.energy + 2);
@@ -162,10 +170,12 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
 
 // Every space offered is on the board, at its edge and beside a portal too.
 {
-  const { g, seat } = start(4), n = g.e.BOARD_RADIUS;
+  const { g, seat } = start(4), n = g.e.BOARD_RADIUS; let filled = 0;
   for (const corner of [`${n},0`, ...Object.keys(g.s.portalLinks)]) {
     if (g.s.planets[corner]) continue;
-    const from = near(g, corner).find(k => !g.s.planets[k]);
+    const from = near(g, corner).filter(k => !g.s.planets[k]).slice(0, 2);
+    if (from.length < 2) continue;
+    filled++;
     bridge(g, home(g, seat), from);
     const card = give(g, seat, 'terraformData');
     const offered = g.a.legalActions(seat, true).filter(a => a.type === 'terraform');
@@ -178,6 +188,7 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
       assert(beyond.every(k => !can(g, seat, { type: 'terraform', coord: k }))); g.s.fleets[corner] = { [seat]: { settler: 0, explorer: 0, fleet: 1 } };
       assert(g.e.reachableFrom(corner, seat, 2).includes(exit)); }
   }
+  assert(filled >= 2);
 }
 
 // Reaching a free world joins it to the colony, whoever's ships are around it: 3 Prestige, no Colony
@@ -200,7 +211,7 @@ for (const from0 of ['home', 'settled']) {
   // Every hex of it is open to build on, its center too, and Terraform goes on around it.
   assert(world.coords.every(c => ['harvester', 'starbase'].every(kind => g.e.canBuildStructureAt(seat, c, kind)) && !g.e.canBuildStructureAt(rival, c, 'harvester')));
   const far = beside(g, world.coords).filter(k => near(g, k).every(n => !g.s.planets[n] || g.e.colonyId(g.s.planets[n].cluster) === root.id));
-  assert(far.length); give(g, seat, 'terraformData'); assert(far.every(coord => can(g, seat, { type: 'terraform', coord })));
+  assert(far.some(coord => touching(g, coord, root.id) >= 2)); give(g, seat, 'terraformData'); assert(far.every(coord => can(g, seat, { type: 'terraform', coord }) === (touching(g, coord, root.id) >= 2)));
   act(g, seat, { type: 'build', card: give(g, seat, 'construct').id, coord: world.center, kind: 'harvester' });
   build(g, seat, space);
   // Capturing the one Colony takes every world and hex at once, unless it grew from a home world.
@@ -211,7 +222,7 @@ for (const from0 of ['home', 'settled']) {
   if (!captured) continue;
   // Buildings stay their owner's until the new holder replaces them, as on any captured world.
   assert.equal(g.s.planets[space].owner, seat);
-  assert(world.coords.concat(space).every(c => g.e.canBuildStructureAt(rival, c, 'harvester')) && !g.e.canBuildStructureAt(seat, from, 'harvester'));
+  assert(world.coords.concat(space).every(c => g.e.canBuildStructureAt(rival, c, 'harvester')) && from.every(c => !g.e.canBuildStructureAt(seat, c, 'harvester')));
   assert(g.e.buildUpgrade(rival, world.center, 'harvester')); assert.equal(g.s.planets[world.center].owner, rival);
 }
 
@@ -224,17 +235,18 @@ for (const owner of [0, 1]) {
   assert(!can(g, seat, { type: 'terraform', coord: space }) && !g.e.terraform(seat, space, 'data', card.id));
   assert.deepEqual([0, 1, 2, 3].map(i => score(g, i)), scores); assert(!g.s.planets[space]);
   // Two bridges with one space between them.
-  const clear = k => !g.s.planets[k] && near(g, k).length === 6 && near(g, k).every(n => !g.s.planets[n]), n = g.e.BOARD_RADIUS, all = [];
+  const n = g.e.BOARD_RADIUS, all = [];
   for (let q = -n; q <= n; q++) for (let r = -n; r <= n; r++) all.push(`${q},${r}`);
-  const gap = all.find(k => clear(k)), [a, , , b] = near(g, gap);
-  bridge(g, home(g, seat), a); assert(can(g, seat, { type: 'terraform', coord: gap }));
+  const gap = all.find(k => near(g, k).length === 6 && clear(g, k)), [a, a2, , b] = near(g, gap);
+  bridge(g, home(g, seat), a); assert(!can(g, seat, { type: 'terraform', coord: gap }), 'one hex is not enough');
+  bridge(g, home(g, seat), a2); assert(can(g, seat, { type: 'terraform', coord: gap }));
   bridge(g, other, b); assert(!can(g, seat, { type: 'terraform', coord: gap }));
 }
 
 // A moon nobody has surveyed looks like space: trying it surveys the moon and keeps the card and action.
 {
   const { g, seat, p } = start(7), moon = g.s.clusters.find(c => c.kind === 'moon');
-  bridge(g, home(g, seat), near(g, moon.center).find(k => !g.s.planets[k]));
+  bridge(g, home(g, seat), near(g, moon.center).filter(k => !g.s.planets[k]).slice(0, 2));
   const card = give(g, seat, 'terraformEnergy');
   assert(!(moon.center in g.a.privateState(seat).planets), 'the seat does not see the moon');
   act(g, seat, { type: 'terraform', card: card.id, coord: moon.center, resource: 'data' });
@@ -263,9 +275,11 @@ for (const added of [true, false]) {
   let world, ends;
   for (world of free(g)) {
     ends = world.coords.flatMap(h => near(g, h)).filter((k, i, all) => !g.s.planets[k] && all.indexOf(k) === i)
-      .map(space => ({ space, from: near(g, space).find(k => !g.s.planets[k] && near(g, k).every(n => !g.s.planets[n])) })).filter(x => x.from
+      .map(space => ({ space, from: near(g, space).filter(k => clear(g, k)).slice(0, 2) })).filter(x => x.from.length === 2
         && near(g, x.space).every(k => !g.s.planets[k] || g.s.planets[k].cluster === world.id));
-    ends = ends.filter((x, i) => i === 0 || x.from !== ends[0].from && x.space !== ends[0].space && x.space !== ends[0].from && x.from !== ends[0].space);
+    // Two approaches far enough apart that neither touches the other.
+    const apart = (x, y) => [x.space, ...x.from].every(k => ![y.space, ...y.from].some(o => o === k || near(g, k).includes(o)));
+    ends = ends.filter((x, i) => i === 0 || apart(x, ends[0]));
     if (ends.length > 1) break;
   }
   assert(ends.length > 1);
@@ -279,6 +293,28 @@ for (const added of [true, false]) {
   assert.equal(g.e.colonyOwner(world.id), 1); assert(!g.s.planets[ends[0].space]);
   // The world is open to its new holder at once.
   act(g, 1, { type: 'build', card: give(g, 1, 'construct').id, coord: world.center, kind: 'harvester' });
+}
+
+// Rivals plan the shortest bridge the rule allows, and each hex they add brings it one closer.
+{
+  let longest = 0;
+  for (const seed of [11, 12, 13]) {
+    const { g, seat } = start(seed), worlds = g.e.worldsHeld(seat);
+    let left = Math.min(...g.e.aiBridgeSteps(seat).values());
+    if (left === Infinity) continue;
+    longest = Math.max(longest, left);
+    for (; left > 0; left--) {
+      const steps = g.e.aiBridgeSteps(seat);
+      assert.equal(Math.min(...steps.values()), left);
+      const coord = [...steps.keys()].find(k => steps.get(k) === left);
+      assert(touching(g, coord, home(g, seat).id) >= 2);
+      const moon = g.s.planets[coord]; if (moon) break; // a hidden moon in the way: the plan starts again
+      g.s.players[seat].operations = 0; g.s.players[seat].hand = []; g.s.activePlayer = seat;
+      assert(g.e.terraform(seat, coord, 'data', give(g, seat, 'terraformData').id));
+      assert.equal(g.e.worldsHeld(seat) > worlds, left === 1);
+    }
+  }
+  assert(longest >= 4, 'a bridge has to be wider than a line');
 }
 
 // Whole games. Every faction starts with an Upgrade and two Terraforms in its deck, so they are played.
@@ -320,6 +356,7 @@ function playGame(seed, parallel, random) {
     assert(++steps < 9000, `seed ${seed} is stuck in round ${g.s.round}`);
     const seat = g.a.activeSeat(); assert(seat !== null, `seed ${seed}: nobody to act`);
     const legal = g.a.legalActions(seat); assert(legal.length, `seed ${seed}: no legal action`);
+    const colonyAt = new Map(Object.entries(g.s.planets).filter(([, p]) => p.type !== 'moon').map(([k, p]) => [k, g.e.colonyId(p.cluster)]));
     const joined = () => g.s.clusters.filter(c => c.joined !== undefined).length, taken = () => Object.values(g.s.planets).filter(p => p.conquest).length;
     const was = { joined: joined(), taken: taken(), hexes: Object.values(g.s.planets).filter(p => p.terraformed).length, improved: Object.values(g.s.planets).filter(p => p.improved).length };
     // A random player tries the new cards, builds and attacks; the bots finish what it leaves.
@@ -330,6 +367,8 @@ function playGame(seed, parallel, random) {
     const now = Object.values(g.s.planets), added = now.filter(p => p.terraformed).length - was.hexes;
     used.terraform += added; used.improve += Math.max(0, now.filter(p => p.improved).length - was.improved);
     used.joined += joined() - was.joined; used.captured += Math.max(0, taken() - was.taken);
+    for (const [coord, p] of Object.entries(g.s.planets)) if (p.terraformed && !colonyAt.has(coord))
+      assert(near(g, coord).filter(k => colonyAt.get(k) === p.cluster).length >= 2 || added > 1, `${coord} touched fewer than two hexes of its colony`);
     check(g, hexes);
     if (g.s.round !== round) { round = g.s.round;
       // A saved table resumes as it was.

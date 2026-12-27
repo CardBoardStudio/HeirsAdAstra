@@ -6270,16 +6270,18 @@ fn terraform_adds_a_hex_like_any_other_beside_a_colony() {
         order,
         "Any hex of the Colony counts, built on or not, except one with another faction's building",
     );
+    says(order, "touches at least two hexes of a Colony you hold");
     let mut game = terraform_table();
-    let (east, space) = (Hex::new(1, 0), Hex::new(2, 0));
+    let (east, space, corner) = (Hex::new(1, 0), Hex::new(2, -1), Hex::new(2, 0));
 
-    // Only empty space beside the Colony, whoever has ships there.
+    // Only empty space beside two hexes of the Colony, whoever has ships there.
     place(&mut game, space, 1, FLEET);
     assert!(!can(&game, order, CENTER) && !can(&game, order, Hex::new(3, 0)));
+    assert!(!can(&game, order, corner), "it touches one hex");
     let mut blocked = game.clone();
     own(&mut blocked, east, 1, false, Some(Building::Harvester));
     assert!(!can(&blocked, order, space), "beside a rival's building");
-    assert!(can(&blocked, order, Hex::new(2, -1)), "beside another hex");
+    assert!(can(&blocked, order, Hex::new(1, -2)), "beside two others");
     let choices = game.legal_orders(0);
     let choices = choices
         .iter()
@@ -6291,7 +6293,8 @@ fn terraform_adds_a_hex_like_any_other_beside_a_colony() {
     let added = game.site(space).unwrap();
     assert_eq!((added.cluster, added.owner), (0, None));
     assert!(!can(&game, order, space));
-    assert!(can(&game, order, Hex::new(3, 0)), "a bridge continues");
+    assert!(can(&game, order, corner), "a bridge continues");
+    assert!(!can(&game, order, Hex::new(3, -1)), "but not as a line");
     play(&mut game, OrderKind::BuildHarvester, space);
     let added = game.site(space).unwrap();
     assert_eq!(added.owner, Some(0));
@@ -6308,8 +6311,9 @@ fn a_world_terraform_reaches_joins_the_colony() {
     says(order, "that world joins yours at once");
     says(order, "The space may not touch any other Colony");
     let mut game = terraform_table();
-    game.terraform(Hex::new(-2, 0), 0, Resource::Data);
-    game.terraform(Hex::new(-3, 0), 0, Resource::Data);
+    for (q, r) in [(-2, 1), (-2, 0), (-3, 1), (-3, 0), (-4, 1)] {
+        game.terraform(Hex::new(q, r), 0, Resource::Data);
+    }
     place(&mut game, FAR, 1, FLEET);
     let last = Hex::new(-4, 0);
     // A world somebody holds, even the seat itself, stops the bridge.
@@ -6369,8 +6373,10 @@ fn a_terraform_on_an_undiscovered_moon_only_surveys_it() {
     let mut game = table();
     own(&mut game, CENTER, 0, true, None);
     for q in 2..5 {
+        game.terraform(Hex::new(q, -1), 0, Resource::Life);
         game.terraform(Hex::new(q, 0), 0, Resource::Life);
     }
+    game.terraform(Hex::new(5, -1), 0, Resource::Life);
     let card = Card::Design(DesignKind::TerraformEnergy);
     hold(&mut game, 0, card, "terraform-1");
     assert!(!can(&game, order, MOON), "seat 0 has surveyed it");

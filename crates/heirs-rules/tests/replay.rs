@@ -5024,9 +5024,14 @@ fn upgrade_and_terraform_agree_in_both_engines() {
     let bridge = |state: &mut Value, hex: Hex| {
         state["planets"][hex.to_string()] = json!({"q": hex.q, "r": hex.r, "cluster": world, "name": "Bridge", "type": "matter", "special": null, "owner": null, "originalFounder": null, "hasColony": false, "upgrade": null, "upgradeLevel": 0, "relicClaimed": false, "conquest": null, "terraformed": true});
     };
+    // A space that touches two hexes of the home world, and one of those hexes.
     let (farm, beside) = around
         .iter()
-        .find_map(|&hex| Some((hex, space_by(state, hex)?)))
+        .flat_map(|&hex| hex.neighbours().into_iter().map(move |h| (hex, h)))
+        .find(|&(_, h)| {
+            let touched = h.neighbours().into_iter().filter(|n| around.contains(n));
+            empty(state, h) && touched.count() >= 2
+        })
         .expect("a home world has space around it");
     let mut others = around.iter().filter(|&&hex| hex != farm);
     let (yard, plain_yard) = (*others.next().unwrap(), *others.next().unwrap());
@@ -5044,7 +5049,8 @@ fn upgrade_and_terraform_agree_in_both_engines() {
         }
     }
     // A bridge one hex short of a world nobody holds, with an enemy Fleet at its
-    // center, and another beside a hidden moon.
+    // center, and another beside a hidden moon. Each ends in two hexes.
+    let pair = |hexes: Vec<Hex>| <[Hex; 2]>::try_from(hexes.get(..2)?).ok();
     let clusters = state["clusters"].as_array().unwrap().clone();
     let (reach, from, target) = clusters
         .iter()
@@ -5055,35 +5061,40 @@ fn upgrade_and_terraform_agree_in_both_engines() {
             let mut hexes = coords.map(|h| h.as_str().unwrap().parse::<Hex>().unwrap());
             hexes.find_map(|hex| {
                 let reach = space_by(state, hex)?;
-                let from = reach.neighbours().into_iter().find(|&h| {
+                let from = reach.neighbours().into_iter().filter(|&h| {
                     empty(state, h)
                         && h.neighbours()
                             .iter()
                             .all(|n| state["planets"][n.to_string()].is_null())
-                })?;
+                });
+                let from = pair(from.collect())?;
                 let center = c["center"].as_str().unwrap().parse::<Hex>().unwrap();
                 Some((reach, from, center))
             })
         })
         .expect("a neutral world a bridge can reach");
-    bridge(state, from);
+    for hex in from {
+        bridge(state, hex);
+    }
     let alone = |hex: Hex| hex.neighbours().into_iter().all(|h| empty(state, h));
-    let (moon, shore) = clusters
+    let (moon, shores) = clusters
         .iter()
         .filter(|c| c["kind"] == "moon")
         .map(|c| c["center"].as_str().unwrap().parse::<Hex>().unwrap())
         .filter(|&moon| alone(moon))
         .find_map(|moon| {
-            let mut shores = moon.neighbours().into_iter();
             let clear = |h: &Hex| {
                 h.neighbours()
                     .into_iter()
                     .all(|n| n == moon || empty(state, n))
             };
-            shores.find(clear).map(|shore| (moon, shore))
+            let shores = moon.neighbours().into_iter().filter(clear);
+            Some((moon, pair(shores.collect())?))
         })
         .expect("a moon with space around it");
-    bridge(state, shore);
+    for hex in shores {
+        bridge(state, hex);
+    }
     put(state, target, (seat + 1) % 4, (0, 0, 1));
     let hand = state["players"][seat]["hand"].as_array_mut().unwrap();
     hand.push(js_card("upgradeMatter", "upgradeMatter-900"));
@@ -5111,7 +5122,7 @@ fn upgrade_and_terraform_agree_in_both_engines() {
         ("construct-900", yard, "settler"),
         ("construct-900", yard, "explorer"),
         ("construct-900", yard, "fleet"),
-        ("construct-900", from, "harvester"),
+        ("construct-900", from[0], "harvester"),
     ] {
         play_both(
             &snapshot,
