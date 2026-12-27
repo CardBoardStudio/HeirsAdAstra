@@ -1,5 +1,5 @@
 // Rules #market-tiers: each design names its own row and keeps it whatever its price.
-// Cheap contains only five draw-two and three exchange designs, each with three face-up slots. A bought slot refills in place from its own
+// Cheap contains only five draw-two, three exchange and three Upgrade designs, each with three face-up slots. A bought slot refills in place from its own
 // deck; once that deck runs out the slot stays empty.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -31,8 +31,8 @@ const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g
   for (const key of designs) assert.equal(e.marketTier(key), e.MARKET_CARDS[key].row, `${key} names its own row`);
   // Rail Battery costs no more than an exchange card and is still an Enhancement.
   assert.equal(price(e.MARKET_CARDS.railBattery.cost), price(e.MARKET_CARDS.clearingHouse.cost));
-  assert.deepEqual(split.cheap, ['barterNetwork', 'clearingHouse', 'exchangeProtocol', 'livingArchives', 'logisticsBriefing', 'signalRelay', 'surveyNetwork', 'tacticalBriefing']);
-  assert.deepEqual(split.medium, ['cargoExpansion', 'deflectorGrid', 'flakScreen', 'foldSpaceGate', 'hardlightBulwark', 'ionThrusters', 'railBattery', 'slipstreamCharts', 'strategyCore', 'terraformData', 'terraformEnergy', 'terraformMatter', 'torpedoSpread', 'upgradeData', 'upgradeEnergy', 'upgradeMatter']);
+  assert.deepEqual(split.cheap, ['barterNetwork', 'clearingHouse', 'exchangeProtocol', 'livingArchives', 'logisticsBriefing', 'signalRelay', 'surveyNetwork', 'tacticalBriefing', 'upgradeData', 'upgradeEnergy', 'upgradeMatter']);
+  assert.deepEqual(split.medium, ['cargoExpansion', 'deflectorGrid', 'flakScreen', 'foldSpaceGate', 'hardlightBulwark', 'ionThrusters', 'railBattery', 'slipstreamCharts', 'strategyCore', 'terraformData', 'terraformEnergy', 'terraformMatter', 'torpedoSpread']);
   for (const key of ['strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate','archivePurge']) {
     assert(e.ALL_CARDS[key], `${key}: retained definition`);
     assert(!e.MARKET_CARDS[key], `${key}: absent from new supply`);
@@ -40,17 +40,17 @@ const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g
   assert.deepEqual(split.expensive, ['aegisLattice', 'ascendancyCodex', 'commandNexus', 'dysonLattice', 'genesisCharter', 'hyperspaceVaults', 'monumentOfAccord', 'novaBarrage', 'phaseLance', 'victoryDoctrine', 'worldEngine']);
 }
 
-// Setup: three decks of two copies per design (four in Utilities), three face-up cards from each, in row order.
+// Setup: three decks of two copies per design (three of a Terraform, four in Utilities), three face-up cards from each, in row order.
 {
   const { s, e } = game();
   assert.equal(s.market.length, 9, 'Nine market cards: three rows of three');
   assert.deepEqual(plain(s.market.map(c => e.marketTier(c.key))), ['expensive', 'expensive', 'expensive', 'medium', 'medium', 'medium', 'cheap', 'cheap', 'cheap']);
   assert.deepEqual(Object.keys(s.marketDecks), tiers);
-  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 29, cheap: 29 });
+  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 26, cheap: 41 });
   for (const t of tiers) assert(s.marketDecks[t].every(c => e.marketTier(c.key) === t), `the ${t} deck holds only ${t} cards`);
   const supply = [...s.market, ...Object.values(s.marketDecks).flat()].map(c => c.key);
-  assert.equal(supply.length, 86);
-  for (const key of Object.keys(e.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, e.marketTier(key) === 'cheap' ? 4 : 2, `${key}: two copies, or four of a Utility`);
+  assert.equal(supply.length, 95);
+  for (const key of Object.keys(e.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, e.marketTier(key) === 'cheap' ? 4 : key.startsWith('terraform') ? 3 : 2, `${key}: two copies, three of a Terraform, or four of a Utility`);
   assert(!('advancedDeck' in s) && !('marketDiscard' in s), 'The single mixed supply is gone');
 }
 

@@ -5248,11 +5248,8 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
             listed.starts_with(&format!("<td>{least} to {most}</td>")),
             "{name}: {listed}"
         );
-        let copies = match row {
-            Row::Cheap => n.utility_copies,
-            _ => n.market_copies,
-        } as usize;
-        let counted = format!("<td>{} ({})", designs.len(), designs.len() * copies);
+        let cards: u32 = designs.iter().map(|d| rules.copies_of(d.kind)).sum();
+        let counted = format!("<td>{} ({cards})", designs.len());
         assert!(listed.contains(&counted), "{name}: {listed}");
         for design in designs {
             assert!(
@@ -5661,8 +5658,8 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     step_says(
         StepKind::Setup,
         &format!(
-            "Each market row's deck holds {} copies of each design of that row, or {} in the Cheap row",
-            n.market_copies, n.utility_copies
+            "Each market row's deck holds {} copies of each design of that row, or {} in the Cheap row, and {} of each Terraform",
+            n.market_copies, n.utility_copies, n.terraform_copies
         ),
     );
     step_says(
@@ -5766,10 +5763,8 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     let face_up = game.market.face_up().len() as u32;
     assert_eq!(face_up, 3 * n.market_slots);
     let in_decks: usize = game.market.decks.values().map(Vec::len).sum();
-    let cheap = rules.designs.iter().filter(|d| d.row == Row::Cheap).count();
-    let others = DesignKind::ALL.len() - cheap;
-    let market_cards = others * n.market_copies as usize + cheap * n.utility_copies as usize;
-    assert_eq!(face_up as usize + in_decks, market_cards);
+    let market_cards: u32 = DesignKind::ALL.iter().map(|&d| rules.copies_of(d)).sum();
+    assert_eq!(face_up as usize + in_decks, market_cards as usize);
     assert_eq!(game.relics.row.len() as u32, n.face_up_relics);
     let mut relics: Vec<Card> = game
         .relics
@@ -5788,7 +5783,7 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     assert_eq!((game.round.first_player, game.round.active), (0, 0));
     assert_eq!(game.target, n.victory_target);
     // Every id is the card's key and the table's serial, as app.js names them.
-    assert_eq!(game.next_card, 1 + 4 * 6 + market_cards as u64 + 16);
+    assert_eq!(game.next_card, 1 + 4 * 6 + u64::from(market_cards) + 16);
     assert!(
         game.players[0]
             .hand
@@ -6120,12 +6115,12 @@ fn the_canonical_rulebook_states_the_same_setup() {
     ));
     // #market-tiers
     let designs = DesignKind::ALL.len();
-    let cheap = rules.designs.iter().filter(|d| d.row == Row::Cheap).count();
+    let cards: u32 = DesignKind::ALL.iter().map(|&d| rules.copies_of(d)).sum();
     says(format!(
-        "At setup, shuffle each deck and deal its row. Breakthroughs and Enhancements hold {} copies of each of their designs and Utilities holds {}, normal and military mixed: {designs} designs, {} cards in all.",
+        "At setup, shuffle each deck and deal its row. Breakthroughs and Enhancements hold {} copies of each of their designs, except {} of each Terraform, and Utilities holds {}, normal and military mixed: {designs} designs, {cards} cards in all.",
         spelled(n.market_copies as usize),
-        spelled(n.utility_copies as usize),
-        (designs - cheap) * n.market_copies as usize + cheap * n.utility_copies as usize
+        spelled(n.terraform_copies as usize),
+        spelled(n.utility_copies as usize)
     ));
     // The relic row.
     says(format!(

@@ -193,12 +193,13 @@ function createGalacticReach(options = {}) {
   // Basic cards are not for sale. Cheap supplies draw-two and exchange designs.
   // Tiered market (rules #market): three decks, one for each `row`, each with three
   // face-up slots, listed in table order (the relic row lies above Expensive). Each deck holds
-  // `copies` of each of its designs: Utilities has twice as many.
+  // `copies` of each of its designs, and TERRAFORM_COPIES of each Terraform.
   const MARKET_TIERS = [
     { id: 'expensive', name: 'Breakthroughs', tagline: 'High-cost game changers', copies: 2 },
     { id: 'medium', name: 'Enhancements', tagline: 'Mid-cost boosts', copies: 2 },
-    { id: 'cheap', name: 'Utilities', tagline: 'Low-cost draw and trade', copies: 4 }
+    { id: 'cheap', name: 'Utilities', tagline: 'Draw, trade and upgrade', copies: 4 }
   ];
+  const TERRAFORM_COPIES = 3;
   const MARKET_TIER_SLOTS = 3;
   const MARKET_SIZE = MARKET_TIERS.length * MARKET_TIER_SLOTS;
   const STARTING_LIMIT = 4;
@@ -241,9 +242,9 @@ function createGalacticReach(options = {}) {
     barterNetwork: { code:'N31', name:'Barter Network', kind:'Exchange', accent:'var(--gold)', row: 'cheap', cost: { biomass: 1, data: 1 }, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
     clearingHouse: { code:'N32', name:'Clearing House', kind:'Exchange', accent:'var(--gold)', row: 'cheap', cost: { energy: 1, data: 1 }, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
     // Three prices each for Upgrade and Terraform (rules #upgrade-cards, #terraform-cards).
-    upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'medium', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
-    upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
-    upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
+    upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
+    upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
+    upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
     terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
     terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
     terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
@@ -1126,7 +1127,7 @@ function createGalacticReach(options = {}) {
     const fleets = {};
     // Rules #market: one shuffled deck per price tier, each mixing normal-deck and military cards.
     const marketDecks = Object.fromEntries(MARKET_TIERS.map(tier => [tier.id, shuffled(Object.keys(MARKET_CARDS).filter(key => marketTier(key) === tier.id)
-      .flatMap(key => Array.from({ length: tier.copies }, () => makeCard(key))), `market-deck:${tier.id}`)]));
+      .flatMap(key => Array.from({ length: MARKET_CARDS[key].order === 'terraform' ? TERRAFORM_COPIES : tier.copies }, () => makeCard(key))), `market-deck:${tier.id}`)]));
     const target = Number(options.victoryTarget ?? newGameSettings.victoryTarget);
     const relicDeck = shuffled(Object.keys(headless&&options.parallelTurns?EXPERIMENT_RELIC_CARDS:RELIC_CARDS).map(key=>makeCard(key)),'relic-deck');
     const relicRow = [relicDeck.pop(),relicDeck.pop(),relicDeck.pop()];

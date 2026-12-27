@@ -58,8 +58,8 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
   assert.deepEqual(UPGRADES.map(price), [[1, 1, 0, 2], [0, 2, 1, 1], [2, 0, 1, 1]]);
   assert.deepEqual(TERRAFORMS.map(price), [[1, 2, 2, 0], [2, 0, 1, 2], [0, 2, 1, 2]]);
   const supply = [...g.s.market, ...Object.values(g.s.marketDecks).flat()];
-  for (const key of [...UPGRADES, ...TERRAFORMS]) { assert.equal(g.e.marketTier(key), 'medium'); assert.equal(supply.filter(c => c.key === key).length, 2); assert.equal(g.e.MARKET_CARDS[key].name, UPGRADES.includes(key) ? 'Upgrade' : 'Terraform'); }
-  assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'medium').length, 32);
+  for (const key of [...UPGRADES, ...TERRAFORMS]) { const upgrade = UPGRADES.includes(key); assert.equal(g.e.marketTier(key), upgrade ? 'cheap' : 'medium'); assert.equal(supply.filter(c => c.key === key).length, upgrade ? 4 : 3); assert.equal(g.e.MARKET_CARDS[key].name, upgrade ? 'Upgrade' : 'Terraform'); }
+  assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'medium').length, 29); assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'cheap').length, 44);
 }
 
 // Upgrade: Colony, Harvester, Shipyard; once each; it is one action and the card stays in play.
