@@ -1087,12 +1087,12 @@ crate::orders! {
         effect: |g, _, &Play { hex, .. }| g.improve(hex),
     }
 
-    /// Terraform. Play {card} on an empty space of the board beside a hex of a Colony
-    /// you hold, whoever has ships there, and choose a resource: the space becomes a hex
-    /// of that resource in the same Colony, like any other. Any hex of the Colony counts,
-    /// built on or not, except one with another faction's building. The space may not
-    /// touch any other Colony, not even another of yours. A moon does not count, and
-    /// nothing crosses the corner portal.
+    /// Terraform. Play {card} on an empty space of the board that touches at least two
+    /// hexes of a Colony you hold, whoever has ships there, and choose a resource: the
+    /// space becomes a hex of that resource in the same Colony, like any other. Any hex
+    /// of the Colony counts, built on or not, except one with another faction's building.
+    /// The space may not touch any other Colony, not even another of yours. A moon does
+    /// not count, and nothing crosses the corner portal.
     ///
     /// If the new hex touches a world in nobody's Colony, that world joins yours at once,
     /// with no Settler and at no cost, whoever has ships there. It gets no Colony of its
@@ -2536,8 +2536,8 @@ crate::designs! {
         gives: Gives::Upgrade,
     }
 
-    /// Terraform, an expansion card. Add a hex of any resource beside a Colony you
-    /// own.
+    /// Terraform, an expansion card. Add a hex of any resource beside two hexes of
+    /// a Colony you own.
     TerraformEnergy {
         name: "Terraform",
         section: "cards",
@@ -2546,8 +2546,8 @@ crate::designs! {
         gives: Gives::Terraform,
     }
 
-    /// Terraform, an expansion card. Add a hex of any resource beside a Colony you
-    /// own.
+    /// Terraform, an expansion card. Add a hex of any resource beside two hexes of
+    /// a Colony you own.
     TerraformMatter {
         name: "Terraform",
         section: "cards",
@@ -2556,8 +2556,8 @@ crate::designs! {
         gives: Gives::Terraform,
     }
 
-    /// Terraform, an expansion card. Add a hex of any resource beside a Colony you
-    /// own.
+    /// Terraform, an expansion card. Add a hex of any resource beside two hexes of
+    /// a Colony you own.
     TerraformData {
         name: "Terraform",
         section: "cards",
