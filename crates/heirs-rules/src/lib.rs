@@ -953,6 +953,15 @@ impl Ruleset {
             .find(|d| d.kind == kind)
             .expect("every design kind is declared")
     }
+    /// How many copies of a design its row's deck holds.
+    pub fn copies_of(&self, kind: DesignKind) -> u32 {
+        let design = self.design(kind);
+        match (design.gives, design.row) {
+            (Gives::Terraform, _) => self.numbers.terraform_copies,
+            (_, Row::Cheap) => self.numbers.utility_copies,
+            _ => self.numbers.market_copies,
+        }
+    }
     pub fn design_mut(&mut self, kind: DesignKind) -> &mut Design {
         self.designs
             .iter_mut()

@@ -78,6 +78,8 @@ crate::numbers! {
     market_copies = 2;
     /// Copies of each Cheap design in its row's deck.
     utility_copies = 4;
+    /// Copies of each Terraform design in its row's deck.
+    terraform_copies = 3;
     /// Relics dealt face up to the relic row at setup.
     face_up_relics = 3;
     /// How much of its resource each world hex a faction owns produces for it each
@@ -239,8 +241,9 @@ crate::steps! {
     /// Energy. Each faction draws {opening_hand}.
     ///
     /// Each market row's deck holds {market_copies} copies of each design of that
-    /// row, or {utility_copies} in the Cheap row, normal and military mixed,
-    /// shuffled; each row then deals from its deck.
+    /// row, or {utility_copies} in the Cheap row, and {terraform_copies} of each
+    /// Terraform, normal and military mixed, shuffled; each row then deals from its
+    /// deck.
     /// The relic deck holds one card of each relic, shuffled, and {face_up_relics}
     /// lie face up in the relic row. The Capacity Module supply holds
     /// {module_supply}. The first seat is the first player, and the first round
@@ -2510,7 +2513,7 @@ crate::designs! {
     UpgradeData {
         name: "Upgrade",
         section: "cards",
-        row: Row::Moderate,
+        row: Row::Cheap,
         cost: Cost::FREE.matter(1).energy(1).data(2),
         gives: Gives::Upgrade,
     }
@@ -2519,7 +2522,7 @@ crate::designs! {
     UpgradeEnergy {
         name: "Upgrade",
         section: "cards",
-        row: Row::Moderate,
+        row: Row::Cheap,
         cost: Cost::FREE.energy(2).life(1).data(1),
         gives: Gives::Upgrade,
     }
@@ -2528,7 +2531,7 @@ crate::designs! {
     UpgradeMatter {
         name: "Upgrade",
         section: "cards",
-        row: Row::Moderate,
+        row: Row::Cheap,
         cost: Cost::FREE.matter(2).life(1).data(1),
         gives: Gives::Upgrade,
     }

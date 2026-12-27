@@ -39,6 +39,8 @@ globalThis.heirsRules = {
     market_copies: 2,
     // Copies of each Cheap design in its row's deck.
     utility_copies: 4,
+    // Copies of each Terraform design in its row's deck.
+    terraform_copies: 3,
     // Relics dealt face up to the relic row at setup.
     face_up_relics: 3,
     // How much of its resource each world hex a faction owns produces for it each round.
