@@ -586,6 +586,8 @@ for(const attacker of [0,1]) for(const stage of ['escape','tactic','committed','
 test('battle table previews and enemy inspection spend nothing; only Commit locks a tactic',()=>{
   const game=boot(combatStorage(0,'tactic')),before=JSON.stringify(game.saved()),rng=game.randomCalls();
   assert(game.dom.lastQuery('[data-combat-action]')[0].disabled,'Commit needs a selected tactic');
+  assert(!game.dom.lastQuery('[data-combat-inspect]').length,'The enemy hand is face down');
+  game.dom.lastQuery('[data-combat-possible]')[0].click();
   game.dom.lastQuery('[data-combat-inspect]').find(button=>button.dataset.combatInspect==='defensiveScreen').click();
   assert.match(game.dom.element('combat-help').textContent,/Defensive Screen: Block 4 hits and deal 1 hit per Destroyer/);
   game.dom.lastQuery('[data-combat-tactic]').find(button=>button.dataset.combatTactic==='concentratedFire').click();
@@ -607,11 +609,14 @@ test('battle table shows public purchased tactics and usage without leaking the 
   Object.assign(state.pendingCombat.pile.attacker,{railBattery:2,phaseLance:1});state.pendingCombat.used.attacker=['railBattery'];
   writeSave(storage,state);const first=boot(storage),html=first.dom.element('combat-forces').innerHTML;
   assert(html.indexOf('combat-enemy')<html.indexOf('combat-own'),'Enemy is above you even when you defend');
-  assert.match(html,/Rail Battery: Up to 1, 1 played/);assert.match(html,/Phase Lance/);
+  assert.match(html,/Rail Battery: Played/);assert.doesNotMatch(html,/Phase Lance|Up to/);
+  assert.equal((html.match(/combat-card-back/g)||[]).length,Object.values(state.pendingCombat.hands.attacker).reduce((sum,n)=>sum+n,0),'one face-down card for each card in hand');
   assert.doesNotMatch(html,/War-Song|private-reaction/);
   const other=JSON.parse(JSON.stringify(state));other.pendingCombat.commitments.attacker='phaseLance';
   const otherStorage=createStorage();writeSave(otherStorage,other);
-  const second=boot(otherStorage);assert.equal(second.dom.element('combat-forces').innerHTML,html,'Different hidden choices produce exactly the same battle table');
+  const second=boot(otherStorage);first.dom.lastQuery('[data-combat-possible]')[0].click();const possible=first.dom.element('combat-forces').innerHTML;
+  assert.match(possible,/Rail Battery: Up to 1 in hand/);assert.match(possible,/Phase Lance: Up to 1 in hand/);assert.doesNotMatch(possible,/War-Song|private-reaction/);
+  assert.equal(second.dom.element('combat-forces').innerHTML,html,'Different hidden choices produce exactly the same battle table');
   assert.match(second.dom.element('combat-options').innerHTML,/Select a card/,'Human defender may choose after a committed opponent');
 });
 
@@ -619,10 +624,10 @@ test('The battle table shows every ship individually without changing combat',()
   const storage=combatStorage(1,'committed'),state=JSON.parse(storage.getItem(SAVE_KEY)),piece=state.pendingCombat.attackerPieces[0];
   state.pendingCombat.attackerPieces=Array.from({length:5},(_,i)=>({...piece,damage:i===0?2:0}));state.fleets['9,-10'][1].fleet=5;writeSave(storage,state);
   const game=boot(storage),before=game.saved();
-  game.dom.lastQuery('[data-combat-inspect]')[0].click();
+  game.dom.lastQuery('[data-combat-possible]')[0].click();game.dom.lastQuery('[data-combat-inspect]')[0].click();
   const html=game.dom.element('combat-forces').innerHTML;
   assert.equal((html.match(/<figure class="combat-unit/g)||[]).length,6,'Five enemy Destroyers and one own Destroyer are separate pieces');
-  assert.doesNotMatch(html,/×5|5 × Destroyer/);assert.match(html,/Destroyer: 1\/3 hull/);assert.equal((html.match(/Destroyer: 3\/3 hull/g)||[]).length,5);assert.match(html,/Cards the enemy may hold/);
+  assert.doesNotMatch(html,/×5|5 × Destroyer/);assert.match(html,/Destroyer: 1\/3 hull/);assert.equal((html.match(/Destroyer: 3\/3 hull/g)||[]).length,5);assert.match(html,/Back to their hand/);
   assert.deepEqual(game.saved(),before,'The view never changes pieces, commitments or damage');
 });
 
@@ -1053,15 +1058,16 @@ test('The score card shows Prestige by source and the military deck is a pile of
   // Prestige by source only, no counts.
   const game=boot(storage),shared=game.dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
-  for(const tooltip of ['Prestige from Colonies · 3 per world in your Colonies, 1 more for each upgraded Colony, and 4 for each full ring around a world','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards · amount shown on each card']){
+  for(const tooltip of ['Prestige from worlds · 3 per world in your Colonies, 3 more for each world Terraform joins to them, 4 per full ring and 1 per upgraded Colony','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards · amount shown on each card']){
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
     assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
   for(const label of ['Settlers','Archaeologists','Destroyers','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
   const sharedRow=shared.split('role="row"').find(part=>part.includes(`<span class="sr-only">${state.players[1].name}</span>`));
-  for(const [label,value] of [['Prestige from Colonies',3],['Prestige from relics',2],['Prestige from battles',2]])
+  for(const [label,value] of [['Prestige from relics',2],['Prestige from battles',2]])
     assert(sharedRow.includes(`: ${value} ${label}"`),`${label} is ${value}`);
-  // Rules #scoring: the points from cards name each card.
+  // Rules #scoring: the points from worlds and from cards list what they are made of.
+  assert(sharedRow.includes(': 3 Prestige from worlds. 1 World 3"'),'Prestige from worlds is 3, by source');
   assert(sharedRow.includes(': 1 Prestige from cards. Earlier card awards (not recorded) 1"')&&sharedRow.includes('class="card-points-box"'),'Prestige from cards is 1, by named card');
   assert.equal(String(game.dom.element('military-count').textContent),'9');
   assert(game.dom.element('military-row').innerHTML.includes('2×'),'Two copies group');
@@ -1099,8 +1105,8 @@ const legendRow = (html, kind) => html.match(new RegExp(`data-cost-kind="${kind}
 test('Map legend: its prices and limits are the rules crate\'s', () => {
   const shown = boot(createStorage());
   assert.match(legendRow(shown.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="2 Matter, 2 Energy"/);
-  assert.match(shown.dom.element('symbol-legend').innerHTML, /any number of Destroyers on the map, with at most 5 on one hex/);
-  assert.match(shown.dom.element('symbol-legend').innerHTML, /Produces 2 of its hex’s resource per round/);
+  assert.match(shown.dom.element('symbol-legend').innerHTML, /At most 5 on one hex, any number on the map/);
+  assert.match(shown.dom.element('symbol-legend').innerHTML, /<li>Makes 2 of its hex’s resource each round\.<\/li>/);
   // A changed price or limit in the crate's data reaches the legend, with nothing else edited.
   const changed = rulesData(data => {
     data.orders.CommissionFleet.cost = { matter: 3, energy: 2 };
@@ -1109,7 +1115,7 @@ test('Map legend: its prices and limits are the rules crate\'s', () => {
   });
   const standard = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed });
   assert.match(legendRow(standard.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="3 Matter, 2 Energy"/);
-  assert.match(standard.dom.element('symbol-legend').innerHTML, /any number of Destroyers on the map, with at most 4 on one hex/);
+  assert.match(standard.dom.element('symbol-legend').innerHTML, /At most 4 on one hex, any number on the map/);
 });
 test('Rules data: the engine plays with the rules crate\'s prices and limits', () => {
   const data = rulesData(), start = source.indexOf('\n  if (headless) {\n    state = newState();');
@@ -1601,7 +1607,7 @@ test('point buttons show all scoring components and ignore yards and purchases',
  assert(button);button.click();assert(game.dialog('prestige').open);
  assert.match(game.dom.element('prestige-title').textContent,/14 Prestige/,'A qualifying decisive win scores 1');
  const rows=game.dom.element('prestige-breakdown').innerHTML;
- assert.match(rows,/Colonies · 3 per world<\/dt><dd>9/);assert(!rows.includes('Expansion bonus'));
+ assert.match(rows,/Worlds, Terraform and Upgrades<\/dt><dd>9<\/dd><\/div><div class="prestige-card-source"><dt>3 Worlds<\/dt><dd>9/);assert(!rows.includes('Expansion bonus'));
  assert.match(rows,/Excavated relics · 2 each<\/dt><dd>4/);assert.match(rows,/Decisive combat victories · 1 each<\/dt><dd>1/);
  assert(!/Shipyard|Purchased/.test(rows));game.click('close-prestige');
  assert.deepEqual(storage.snapshot(),before);assert.equal(game.randomCalls(),randomBefore);
@@ -2039,8 +2045,9 @@ test('Buy upgrades and trashes starters in hand, discard and in play (28.33 #buy
   writeSave(storage,state);
   let game=boot(storage);
   const html=game.dom.element('decommission-area').innerHTML;
-  assert.deepEqual([...html.matchAll(/data-trash="([^"]*)"/g)].map(m=>m[1]).sort(),['up-discard','up-hand','up-play']);
-  assert.equal((html.match(/class="cf-sheet"/g)||[]).length,3,'the Trash dialog shows a whole face for each eligible card');
+  assert.deepEqual([...html.matchAll(/data-trash="([^"]*)"/g)].map(m=>m[1]).filter(id=>!id.startsWith('battle-')).sort(),['up-discard','up-hand','up-play']);
+  assert.equal((html.match(/data-trash="battle-/g)||[]).length,6,'the starting battle cards can go too');assert(html.includes('<small>in battle deck · starter</small>'));
+  assert.equal((html.match(/class="cf-sheet"/g)||[]).length,9,'the Trash dialog shows a whole face for each eligible card');
   assert.match(html,/data-trash="up-discard"[^>]*>[\s\S]*?<span class="cf-name">Construct<\/span>/,'the discarded Construct shows its printed name');
   for(const pile of ['in hand','in discard','in play']) assert(html.includes(`<small>${pile} · starter</small>`),`the Trash dialog labels cards ${pile}`);
   assert.match(game.dom.element('hand-row').innerHTML,/data-trash-hand="up-hand"/,'an eligible hand card offers Trash…');

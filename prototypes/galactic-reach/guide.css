@@ -239,7 +239,9 @@ body.menu-open .gr-coach:not(.in-dialog) { display: none; }
 .piece-popover .piece-price { display: grid; gap: 2px; }
 .piece-popover .piece-price-word { color: #6b4f12; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .piece-popover .piece-price .cost-clusters { --cost-symbol: var(--piece-symbol, 32px); }
-.piece-popover .piece-text { margin: 0; color: var(--coach-ink); font-size: 12px; line-height: 1.4; }
+.piece-popover .piece-text { margin: 0; padding-left: 16px; color: var(--coach-ink); font-size: 12px; line-height: 1.4; }
+.piece-popover .piece-text li + li { margin-top: 2px; }
+.piece-popover .piece-text .inline-resource .resource-symbol, .piece-popover .piece-text .inline-resource svg { width: 16px; height: 16px; vertical-align: -3px; }
 /* In the Sector Scan each piece is a button for its information. */
 .scan-symbol .scan-piece { display: inline-flex; align-items: center; gap: 1px; min-height: 20px; margin: -1px 0; padding: 0 2px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .scan-symbol .scan-piece:hover, .scan-symbol .scan-piece[aria-expanded="true"] { background: #ffffff26; }

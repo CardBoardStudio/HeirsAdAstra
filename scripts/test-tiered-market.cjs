@@ -46,11 +46,11 @@ const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g
   assert.equal(s.market.length, 9, 'Nine market cards: three rows of three');
   assert.deepEqual(plain(s.market.map(c => e.marketTier(c.key))), ['expensive', 'expensive', 'expensive', 'medium', 'medium', 'medium', 'cheap', 'cheap', 'cheap']);
   assert.deepEqual(Object.keys(s.marketDecks), tiers);
-  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 26, cheap: 41 });
+  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 29, cheap: 41 });
   for (const t of tiers) assert(s.marketDecks[t].every(c => e.marketTier(c.key) === t), `the ${t} deck holds only ${t} cards`);
   const supply = [...s.market, ...Object.values(s.marketDecks).flat()].map(c => c.key);
-  assert.equal(supply.length, 95);
-  for (const key of Object.keys(e.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, e.marketTier(key) === 'cheap' ? 4 : key.startsWith('terraform') ? 3 : 2, `${key}: two copies, three of a Terraform, or four of a Utility`);
+  assert.equal(supply.length, 98);
+  for (const key of Object.keys(e.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, e.marketTier(key) === 'cheap' || key.startsWith('terraform') ? 4 : 2, `${key}: two copies, or four of a Terraform or Utility`);
   assert(!('advancedDeck' in s) && !('marketDiscard' in s), 'The single mixed supply is gone');
 }
 

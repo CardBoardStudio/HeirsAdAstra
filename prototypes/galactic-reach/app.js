@@ -157,25 +157,33 @@ function createGalacticReach(options = {}) {
   const HARVESTER_YIELD = 2;
   // Base Prestige from each source (rules #victory).
   const COLONY_PRESTIGE = 3;
-  // An Upgrade card on a building (rules #upgrade-cards): a Colony scores and makes 1 more, a
-  // Harvester makes 1 more, and a Shipyard's ships cost 1 less of the resource named here.
+  // An Upgrade card on a building (rules #upgrade-cards): a Colony scores 1 more and trades one
+  // resource of its owner's choice at 2:1 while they hold it, a Harvester makes 1 more, and a
+  // Shipyard's ships cost 1 less of the resource named here.
   const UPGRADE_PRESTIGE = 1;
   const UPGRADE_PRODUCTION = 1;
   const UPGRADE_SHIP_DISCOUNT = 1;
-  const UPGRADED_SHIP_SAVES = { settler: 'biomass', explorer: 'data', fleet: 'matter' };
+  const UPGRADED_SHIP_SAVES = { settler: 'biomass', explorer: 'data', fleet: 'energy' };
+  // A ship's price at an upgraded Shipyard.
+  function upgradedShipCost(type, cost = SHIP_STATS[type].cost, by = UPGRADE_SHIP_DISCOUNT) {
+    const saves = UPGRADED_SHIP_SAVES[type];
+    return { ...cost, [saves]: Math.max(0, (cost[saves] || 0) - by) };
+  }
+  const costWords = cost => RESOURCES.filter(resource => cost[resource]).map(resource => `${cost[resource]} ${RESOURCE_NAMES[resource]}`).join(' ');
   // Each full ring of hexes around a world in a Colony (rules #terraform-rings).
   const RING_PRESTIGE = 4;
   const EXCAVATED_RELIC_PRESTIGE = 2;
   const COMBAT_VICTORY_PRESTIGE = 1;
   const RELIC_STORAGE_POINTS = 4;
-  // A {name} in these descriptions is one of the rules' numbers, filled in by legendPieces.
+  // What each piece does, one short fact per line (rules #piece-info). A {name} is one of the
+  // rules' numbers or an upgraded Shipyard's price, filled in by legendPieces.
   const LEGEND_TOOLTIPS = {
-    settler: 'Colony ship. Base movement 1; Move II adds 1. It has 1 hull and deals no hits, reveals worlds by entering them, and is required to colonize. Construct one at a Shipyard to receive a Colonize card.',
-    explorer: 'Archaeologist: 1 hull, deals no hits. Before the first volley, pay 1 Energy per Archaeologist to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Construct one at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic and choose a relic card. Consume one Archaeologist and trash Excavate.',
-    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 hull. In battle, your card counts once for each Destroyer. You may have any number of Destroyers on the map, with at most {fleets_per_hex} on one hex.',
-    colony: 'Holds a world, for {colony_prestige} Prestige. It must stand on the world’s center hex. A world you reach with Terraform joins it, for {colony_prestige} Prestige more. An Upgrade card adds {upgrade_prestige} Prestige and {upgrade_production} production.',
-    harvester: 'Produces {harvester_yield} of its hex’s resource per round. An Upgrade card adds {upgrade_production}.',
-    starbase: `Constructs ships and defends its hex as one Destroyer, with ${SHIP_STATS.fleet.hull} hull. Cannot move. With an Upgrade card, ships built here cost {upgrade_ship_discount} less.`,
+    settler: ['Founds or captures Colonies.', 'Moves 1, or 2 with Move II.', '1 hull. Deals no hits.', 'Reveals a hidden moon by entering it.', 'Comes with a Colonize card.'],
+    explorer: ['Moves 3, or 4 with Move II.', '1 hull. Deals no hits.', 'Probe locates hidden relics.', 'Excavate takes a relic card and uses up the Archaeologist.', 'Can escape before the first volley for 1 Energy.', 'Reveals a hidden moon by entering it.', 'Comes with a Probe / Excavate card.'],
+    fleet: ['Moves 2, or 3 with Move II.', '3 hull.', 'Your battle card counts once for each Destroyer.', 'At most {fleets_per_hex} on one hex, any number on the map.', 'Reveals a hidden moon by entering it.'],
+    colony: ['{colony_prestige} Prestige for its world.', 'Stands on the world’s center hex.', '{colony_prestige} Prestige for each world that joins it by Terraform.', 'Upgraded: {upgrade_prestige} more Prestige, and 2:1 bank trades on one resource you choose.'],
+    harvester: ['Makes {harvester_yield} of its hex’s resource each round.', 'Upgraded: makes {upgraded_yield}.'],
+    starbase: ['Constructs ships.', `Defends its hex as one Destroyer, with ${SHIP_STATS.fleet.hull} hull.`, 'Cannot move.', 'Upgraded: Settler {settler_price}', 'Upgraded: Archaeologist {explorer_price}', 'Upgraded: Destroyer {fleet_price}'],
   };
   // Each piece's name, one and many (a Shipyard is a starbase in saved state).
   const LEGEND_NAMES = { settler: 'Settler', explorer: 'Archaeologist', fleet: 'Destroyer', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
@@ -200,6 +208,9 @@ function createGalacticReach(options = {}) {
     excavate: { name: 'Excavate', kind: 'Basic', accent: 'var(--data)', order: 'excavate', text: 'At your Archaeologist’s located relic, choose a relic card into discard and gain 2 Prestige. Remove the relic and trash this card; consume one Archaeologist.' }
   };
 
+  // An Upgrade card's text names each ship's price at an upgraded Shipyard.
+  const UPGRADE_CARD_TEXT = `Upgrade one building, once. Colony: +1 Prestige and 2:1 trades on one resource. Harvester: makes 3. Shipyard: ${[['settler','Settler'],['explorer','Archaeologist'],['fleet','Destroyer']].map(([type,name]) => `${name} ${costWords(upgradedShipCost(type))}`).join(', ')}.`;
+
   // Basic cards are not for sale. Cheap supplies draw-two and exchange designs.
   // Tiered market (rules #market): three decks, one for each `row`, each with three
   // face-up slots, listed in table order (the relic row lies above Expensive). Each deck holds
@@ -209,7 +220,7 @@ function createGalacticReach(options = {}) {
     { id: 'medium', name: 'Enhancements', tagline: 'Mid-cost boosts', copies: 2 },
     { id: 'cheap', name: 'Utilities', tagline: 'Draw, trade and upgrade', copies: 4 }
   ];
-  const TERRAFORM_COPIES = 3;
+  const TERRAFORM_COPIES = 4;
   const MARKET_TIER_SLOTS = 3;
   const MARKET_SIZE = MARKET_TIERS.length * MARKET_TIER_SLOTS;
   const STARTING_LIMIT = 4;
@@ -252,9 +263,9 @@ function createGalacticReach(options = {}) {
     barterNetwork: { code:'N31', name:'Barter Network', kind:'Exchange', accent:'var(--gold)', row: 'cheap', cost: { biomass: 1, data: 1 }, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
     clearingHouse: { code:'N32', name:'Clearing House', kind:'Exchange', accent:'var(--gold)', row: 'cheap', cost: { energy: 1, data: 1 }, order:'special', effect:{bankRate:2}, text:'Play during Operations or your Buy turn. Choose a resource to give at 2:1 with the bank until your Buy ends.' },
     // Three prices each for Upgrade and Terraform (rules #upgrade-cards, #terraform-cards).
-    upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
-    upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
-    upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
+    upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:UPGRADE_CARD_TEXT },
+    upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT },
+    upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT },
     terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
     terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
     terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
@@ -1110,7 +1121,7 @@ function createGalacticReach(options = {}) {
       id: index, name: strategy==='maxbot'?'MaxBot':options.names?.[index] || PLAYER_NAMES[faction], color: PLAYER_COLORS[faction], strategy,
       resources: { matter: 0, energy: 0, biomass: 2, data: 2 }, deck: shuffled(deck,`deck:${index}`), discard: [], hand: [], inPlay: [],
       resourceLimits: { matter:4, energy:4, biomass:4, data:4 }, storageUpgrades: 0, storagePurchases: 0, storage: [], initialShipyardCoord: null, cardsPurchased: 0, relicsExcavated: 0, combatVictories: 0, passed: false, tradeUsed: false, bought: 0,
-      buyDiscountEach: 0, buyHubDiscounts: 0, bankExchangeResources: [], buyStartDiscardIds: [], buyStartInPlayIds: [], buyStartHandIds: [], combatBonus: 0, military: [], battleDiscard: [], cardPrestige: 0,
+      buyDiscountEach: 0, buyHubDiscounts: 0, bankExchangeResources: [], buyStartDiscardIds: [], buyStartInPlayIds: [], buyStartHandIds: [], buyStartMilitaryIds: [], combatBonus: 0, military: [], trashedBattleCards: [], battleDiscard: [], cardPrestige: 0,
       tradesWith: [0,0,0,0], ...(options.controllers ? {controller: options.controllers[index]} : {})
     };
   }
@@ -1450,10 +1461,10 @@ function createGalacticReach(options = {}) {
     return fleet ? (fleet.settler || 0) + (fleet.fleet || 0) : 0;
   }
 
-  // Rules #resources: an owned planet hex produces 1; in 32.37 a Harvester hex produces 2.
+  // Rules #resources: an owned planet hex produces 1; in 32.37 a Harvester hex produces 2, and 3 with an Upgrade.
   function ownerProductionAmount(planet) {
     if (!RESOURCES.includes(planet.type)) return 0;
-    const improved=planet.improved && (planet.hasColony || planet.upgrade==='harvester') ? UPGRADE_PRODUCTION : 0;
+    const improved=planet.improved && planet.upgrade==='harvester' ? UPGRADE_PRODUCTION : 0;
     return (planet.upgrade==='harvester' ? HARVESTER_YIELD : 1) + improved;
   }
 
@@ -1696,10 +1707,10 @@ function createGalacticReach(options = {}) {
   }
 
   function constructionCost(playerId, coord, kind, resource = null, fullCost = false) {
-    const base={...(SHIP_STATS[kind]?.cost || STRUCTURES[kind]?.cost || {})}, yard=state.planets[coord], saves=UPGRADED_SHIP_SAVES[kind];
+    const yard=state.planets[coord];
     // Rules #upgrade-cards: an upgraded Shipyard's ships cost 1 less.
-    if (saves && yard?.improved && yard.upgrade==='starbase') base[saves]=Math.max(0,base[saves]-UPGRADE_SHIP_DISCOUNT);
-    return discountedCost(base,resource);
+    if (SHIP_STATS[kind] && yard?.improved && yard.upgrade==='starbase') return discountedCost(upgradedShipCost(kind),resource);
+    return discountedCost({...(SHIP_STATS[kind]?.cost || STRUCTURES[kind]?.cost || {})},resource);
   }
 
   function constructAt(playerId, coord, kind, resource = null, dryRun = false, fullCost = false) {
@@ -1860,20 +1871,36 @@ function createGalacticReach(options = {}) {
       && !state.pendingColonyBuild && !state.pendingConsortium && overflowPlayer()<0 ? card : null;
   }
 
-  // Rules #upgrade-cards: any building you hold, once. The upgrade stays with the building.
+  // Rules #upgrade-cards: any building you hold, once. The upgrade stays with the building, except
+  // that a captured Colony loses its own.
   function canImprove(playerId, coord) {
     const planet=state.planets[coord];
     return Boolean(planet && planet.owner===playerId && hasBuilding(planet) && !planet.improved);
   }
-  function improveBuilding(playerId, coord, cardId, dryRun = false) {
+  // An upgraded Colony trades one resource at 2:1 for good: one without that rate yet, while any is left.
+  function colonyTradeChoices(playerId) {
+    const open=RESOURCES.filter(resource=>!hasColonyRate(playerId,resource));
+    return open.length ? open : [...RESOURCES];
+  }
+  // `resource` is the 2:1 resource a Colony's upgrade needs; other buildings take none.
+  function improveBuilding(playerId, coord, cardId, dryRun = false, resource = null) {
     if (!mapCard(playerId,cardId,'improve') || !canImprove(playerId,coord)) return false;
+    const player=state.players[playerId],planet=state.planets[coord];
+    if (resource!==null && !(planet.hasColony && colonyTradeChoices(playerId).includes(resource))) return false;
     if (dryRun) return true;
     if (!tutorialAllows(playerId,'improve',{coord})) return false;
-    const player=state.players[playerId],planet=state.planets[coord],building=buildingLabel(planet);
+    if (planet.hasColony && resource===null) { if (!headless && playerId===ME) openColonyTrade(coord,cardId); return false; }
+    const building=buildingLabel(planet);
     planet.improved=true;
+    if (resource!==null) planet.tradeResource=resource;
     removeHandCard(player,cardId);
-    completeAction(playerId,`${player.name} upgraded the ${building} at ${planet.name}.`);
+    completeAction(playerId,`${player.name} upgraded the ${building} at ${planet.name}${resource!==null ? `: 2:1 ${RESOURCE_NAMES[resource]} bank trades` : ''}.`);
     return true;
+  }
+  function openColonyTrade(coord, cardId) {
+    const open=colonyTradeChoices(ME);
+    showResourceRates({ title: 'Choose your Colony’s 2:1 resource', help: 'Give two of it for one other resource at the bank, for as long as you hold this Colony. Choosing plays the Upgrade.', open, taken: 'Another of your Colonies already trades it at 2:1' },
+      resource=>{ if (!actFromScan(()=>improveBuilding(ME,coord,cardId,false,resource),cardPlayed(cardId))) return; render(); saveGame(); });
   }
 
   // Whether Terraform can fill `coord`: empty space, or a moon without a rival's Shipyard. A hidden
@@ -2196,13 +2223,14 @@ function createGalacticReach(options = {}) {
   function prestigeBreakdown(playerId, position = state) {
     const held = Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony);
     const rings = fullRings(playerId,position);
-    const colonies = COLONY_PRESTIGE * worldsHeld(playerId,position) + UPGRADE_PRESTIGE * held.filter(planet=>planet.improved).length + RING_PRESTIGE * rings;
+    const worlds = worldsHeld(playerId,position), upgrades = held.filter(planet=>planet.improved).length;
+    const colonies = COLONY_PRESTIGE * worlds + UPGRADE_PRESTIGE * upgrades + RING_PRESTIGE * rings;
     const expansionBonus = 0;
     const relics = EXCAVATED_RELIC_PRESTIGE * (position.players[playerId].relicsExcavated || 0);
     const combat = COMBAT_VICTORY_PRESTIGE * (position.players[playerId].combatVictories || 0);
     const cards = position.players[playerId].cardPrestige || 0;
     // Rules #victory: only qualifying victories are stored in combatVictories.
-    return {colonies,rings,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
+    return {colonies,founded:held.length,joined:worlds-held.length,rings,upgrades,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
   }
 
   // Rules #terraform-rings: the spaces on the map at each distance from a world's center, from the
@@ -2301,6 +2329,7 @@ function createGalacticReach(options = {}) {
       player.buyStartDiscardIds = [];
       player.buyStartInPlayIds = [];
       player.buyStartHandIds = [];
+      player.buyStartMilitaryIds = [];
       player.combatBonus = 0;
     });
   }
@@ -2414,6 +2443,7 @@ function createGalacticReach(options = {}) {
     player.buyStartDiscardIds=player.discard.map(card=>card.id);
     player.buyStartInPlayIds=player.inPlay.map(card=>card.id);
     player.buyStartHandIds=player.hand.map(card=>card.id);
+    player.buyStartMilitaryIds=player.military.map(card=>card.id);
     if(state.players.every(p=>p.passed))expireTrades();
   }
 
@@ -3536,10 +3566,11 @@ function createGalacticReach(options = {}) {
       && canManageResources(playerId) && !state.pendingConstruct && !state.pendingColonyBuild && !state.pendingMove
       && (state.phase==='buy' || state.phase==='operations'&&!player.passed) && exchangeResources(playerId).length);
   }
-  // Each resource can be chosen for a 2:1 exchange once, until your Buy turn ends.
+  // Each resource can be chosen for a 2:1 exchange once, until your Buy turn ends, and one your
+  // upgraded Colony already trades at 2:1 has nothing to gain.
   function exchangeResources(playerId) {
     const chosen=state.players[playerId]?.bankExchangeResources||[];
-    return RESOURCES.filter(r=>!chosen.includes(r));
+    return RESOURCES.filter(r=>!chosen.includes(r) && !hasColonyRate(playerId,r));
   }
 
   function resolveCardEffect(playerId, card, definition, choice = null) {
@@ -3734,7 +3765,7 @@ function createGalacticReach(options = {}) {
     let acted = false;
     if (state.phase === 'operations' && state.activePlayer === ME && state.turnStage === 'action' && state.actionMode) {
       if (state.actionMode === 'move') acted = handleHumanMoveSelection(key);
-      else if (state.actionMode === 'improve' && !(acted = improveBuilding(ME,key,state.actionCardId))) toast(state.planets[key]?.owner===ME && state.planets[key].improved ? 'That building is already upgraded.' : 'Select one of your own buildings.');
+      else if (state.actionMode === 'improve' && !(acted = improveBuilding(ME,key,state.actionCardId)) && !canImprove(ME,key)) toast(state.planets[key]?.owner===ME && state.planets[key].improved ? 'That building is already upgraded.' : 'Select one of your own buildings.');
       else if (state.actionMode === 'probe' && !(acted = probeRelic(ME,key,state.actionCardId))) toast(getFleet(key,ME)?.explorer ? probeUnavailableMessage() : 'Select your Archaeologist’s hex. Probe can locate a relic from empty space, a home world or a Shipyard.');
     }
     const opened=openExcavationRewards();
@@ -4376,9 +4407,18 @@ function createGalacticReach(options = {}) {
     return card.availableRound===undefined||card.availableRound<=state.round;
   }
 
+  // The starting battle cards a faction still has: each copy has an id, and a trashed one is listed
+  // in trashedBattleCards (rules #buy).
+  function battleStarters(playerId, position = state) {
+    const trashed=position.players[playerId]?.trashedBattleCards||[];
+    return Object.entries(BASIC_BATTLE_DECK).flatMap(([key,count])=>Array.from({length:count},(_,i)=>({key,id:`battle-${key}-${i+1}`,starter:true}))).filter(card=>!trashed.includes(card.id));
+  }
+  function inBattle(playerId) {
+    return [state.pendingCombat,...Object.values(state.parallelTurns?.contexts||{}).map(context=>context.pendingCombat)].some(b=>b&&[b.attackerId,b.defenderId].includes(playerId));
+  }
   // Rules #military-deck: purchases join the battle deck at the start of the next round.
   function battleDeck(playerId) {
-    return [...Object.entries(BASIC_BATTLE_DECK).flatMap(([key,count])=>Array(count).fill(key)),
+    return [...battleStarters(playerId).map(card=>card.key),
       ...(state.players[playerId].military||[]).filter(militaryCardAvailable).map(card=>card.key)];
   }
   function countCards(keys) {
@@ -4491,6 +4531,8 @@ function createGalacticReach(options = {}) {
       planet.owner = playerId;
       if (options.tag === 'alienGenesis') addResources(player,{matter:2});
       planet.hasColony = true;
+      // Rules #upgrade-cards: a captured Colony loses its upgrade.
+      delete planet.improved; delete planet.tradeResource;
       planet.upgrade = null;
       planet.upgradeLevel = 0;
       planet.conquest = true;
@@ -4544,7 +4586,7 @@ function createGalacticReach(options = {}) {
       planet.conquest = false;
     }
     planet.hasColony = false;
-    delete planet.improved;
+    delete planet.improved; delete planet.tradeResource;
     planet.upgrade = type;
     planet.upgradeLevel = 1;
     if (type==='starbase' && !player.initialShipyardCoord) player.initialShipyardCoord=coord;
@@ -5138,6 +5180,11 @@ function createGalacticReach(options = {}) {
   }
 
   // Simple play for the two map cards. Upgrade: Colonies first, then Harvesters, then Shipyards.
+  // The 2:1 resource for an upgraded Colony: the one this faction makes most of.
+  function aiColonyTrade(playerId) {
+    const income=aiIncome(playerId);
+    return colonyTradeChoices(playerId).sort((a,b)=>income[b]-income[a]||RESOURCES.indexOf(a)-RESOURCES.indexOf(b))[0];
+  }
   function chooseAiImprove(playerId) {
     const rank=planet=>planet.hasColony?3:planet.upgrade==='harvester'?2:1;
     return controlledPlanets(playerId).filter(([coord])=>canImprove(playerId,coord))
@@ -5224,7 +5271,7 @@ function createGalacticReach(options = {}) {
       return true;
     }
     const upgrade=held('improve'),building=upgrade&&chooseAiImprove(playerId);
-    return Boolean(building&&improveBuilding(playerId,building,upgrade.id));
+    return Boolean(building&&improveBuilding(playerId,building,upgrade.id,false,state.planets[building].hasColony?aiColonyTrade(playerId):null));
   }
 
   function aiCardUtility(playerId, key) {
@@ -5855,6 +5902,7 @@ function createGalacticReach(options = {}) {
     player.buyStartDiscardIds = player.discard.map(card => card.id);
     player.buyStartInPlayIds = player.inPlay.map(card => card.id);
     player.buyStartHandIds = player.hand.map(card => card.id);
+    player.buyStartMilitaryIds = player.military.map(card => card.id);
     clearAction();
     startBuyTurn();
   }
@@ -5929,7 +5977,7 @@ function createGalacticReach(options = {}) {
     render(); saveGame();
   }
 
-  // Rules #buy: trash a card that was in your hand, discard or in play when your Buy turn
+  // Rules #buy: trash a card that was in your hand, discard, battle deck or in play when your Buy turn
   // began and is still there. Cards gained, drawn, discarded or put in play during this
   // Buy are ineligible. Saves from before hand trashing have no buyStartHandIds.
   const TRASH_PILES = ['discard','inPlay','hand'];
@@ -5937,19 +5985,34 @@ function createGalacticReach(options = {}) {
   function trashEligible(player, card, pile) {
     return (player[BUY_START_IDS[pile]] || []).includes(card.id);
   }
+  // Battle cards can go too, starting ones included, while more than a battle's draw is left in the
+  // deck. One bought during this Buy waits, and so does a deck whose cards are drawn for a battle.
+  function trashableBattleCards(player) {
+    if (battleDeck(player.id).length <= BATTLE_DRAW || inBattle(player.id)) return [];
+    return [...battleStarters(player.id), ...player.military.filter(card => militaryCardAvailable(card) && (player.buyStartMilitaryIds || []).includes(card.id))];
+  }
   function trashEligibleCards(player) {
-    return TRASH_PILES.flatMap(pile => player[pile].filter(card => trashEligible(player, card, pile)));
+    return [...TRASH_PILES.flatMap(pile => player[pile].filter(card => trashEligible(player, card, pile))), ...trashableBattleCards(player)];
+  }
+  // A copy still to be drawn goes first, so the played pile never holds more copies than the deck.
+  function trashBattleCard(player, card) {
+    if (player.military.includes(card)) player.military.splice(player.military.indexOf(card), 1);
+    else (player.trashedBattleCards ||= []).push(card.id);
+    const left = countCards(battleDeck(player.id))[card.key] || 0, played = player.battleDiscard || [];
+    if (played.filter(key => key === card.key).length > left) played.splice(played.lastIndexOf(card.key), 1);
   }
   function decommission(playerId, cardId, resource) {
     if (TUTORIAL && playerId === ME) return false;
     const player = state.players[playerId];
     if (!player || overflowPlayer() >= 0 || !RESOURCES.includes(resource) || state.phase !== 'buy' || state.activePlayer !== playerId || player.resources[resource] < 3) return false;
     const pile = TRASH_PILES.find(name => player[name].some(card => card.id === cardId && trashEligible(player, card, name)));
-    if (!pile) return false;
-    const index = player[pile].findIndex(card => card.id === cardId);
-    const [card] = player[pile].splice(index, 1);
+    const battleCard = pile ? null : trashableBattleCards(player).find(card => card.id === cardId);
+    if (!pile && !battleCard) return false;
+    const card = battleCard || player[pile].find(card => card.id === cardId);
+    if (battleCard) trashBattleCard(player, battleCard);
+    else player[pile].splice(player[pile].indexOf(card), 1);
     player.resources[resource] -= 3;
-    logEvent(`${player.name} trashed ${ALL_CARDS[card.key].name} for 3 ${RESOURCE_NAMES[resource]}.`);
+    logEvent(`${player.name} trashed ${(ALL_CARDS[card.key] || MILITARY_CARDS[card.key]).name}${battleCard ? ' from its battle deck' : ''} for 3 ${RESOURCE_NAMES[resource]}.`);
     queueTurnAutomation();
     return true;
   }
@@ -6188,7 +6251,16 @@ function createGalacticReach(options = {}) {
     return true;
   }
 
-  function bankTradeRate(playerId, resource) { return (state.players[playerId]?.bankExchangeResources||[]).includes(resource)?2:4; }
+  // Rules #upgrade-cards: an upgraded Colony trades its chosen resource at 2:1 while you hold it.
+  function hasColonyRate(playerId, resource, position = state) {
+    return position.clusters.some(cluster=>{
+      const planet=cluster.center && position.planets[cluster.center];
+      return Boolean(planet && planet.owner===playerId && planet.hasColony && planet.improved && planet.tradeResource===resource);
+    });
+  }
+  function bankTradeRate(playerId, resource, position = state) {
+    return (position.players[playerId]?.bankExchangeResources||[]).includes(resource) || hasColonyRate(playerId,resource,position) ? 2 : 4;
+  }
 
   function canBankTrade(playerId, giveType, getType) {
     return canManageResources(playerId) && RESOURCES.includes(giveType) && RESOURCES.includes(getType)
@@ -6495,7 +6567,7 @@ function createGalacticReach(options = {}) {
 
   function buildingLabel(planet) {
     const mark = planet.improved ? 'upgraded ' : '';
-    if (planet.hasColony) return `${mark}Colony`;
+    if (planet.hasColony) return `${mark}Colony${planet.improved && planet.tradeResource ? ` (2:1 ${RESOURCE_NAMES[planet.tradeResource]})` : ''}`;
     if (planet.upgrade === 'starbase') return `${mark}Shipyard`;
     if (planet.upgrade) return mark + STRUCTURES[planet.upgrade].name;
     return 'Open site';
@@ -6514,16 +6586,23 @@ function createGalacticReach(options = {}) {
     const data = globalThis.heirsRules;
     if (data?.orders && data?.numbers) return data;
     const cost = type => type === 'colony' ? { biomass: COLONY_LIFE_COST } : SHIP_STATS[type]?.cost || STRUCTURES[type]?.cost;
-    return { numbers: { fleets_per_hex: MAX_FLEETS_PER_GROUP, harvester_yield: HARVESTER_YIELD,
+    return { numbers: { colony_prestige: COLONY_PRESTIGE, fleets_per_hex: MAX_FLEETS_PER_GROUP, harvester_yield: HARVESTER_YIELD,
         upgrade_prestige: UPGRADE_PRESTIGE, upgrade_production: UPGRADE_PRODUCTION, upgrade_ship_discount: UPGRADE_SHIP_DISCOUNT },
       orders: Object.fromEntries(LEGEND_PIECES.map(([type,,order]) => [order, { cost: cost(type) }])) };
   }
   function legendPieces() {
     const rules = legendRules();
-    return LEGEND_PIECES.map(([type, label, order]) => ({ type, label, cost: rules.orders[order].cost,
-      tip: LEGEND_TOOLTIPS[type].replace(/\{(\w+)\}/g, (_, name) => rules.numbers[name]) }));
+    const price = type => costWords(upgradedShipCost(type, rules.orders[LEGEND_PIECES.find(([piece]) => piece === type)[2]].cost, rules.numbers.upgrade_ship_discount));
+    const numbers = { ...rules.numbers, upgraded_yield: rules.numbers.harvester_yield + rules.numbers.upgrade_production,
+      settler_price: price('settler'), explorer_price: price('explorer'), fleet_price: price('fleet') };
+    return LEGEND_PIECES.map(([type, label, order]) => {
+      const facts = LEGEND_TOOLTIPS[type].map(fact => fact.replace(/\{(\w+)\}/g, (_, name) => numbers[name]));
+      return { type, label, cost: rules.orders[order].cost, facts, tip: facts.join(' ') };
+    });
   }
 
+  // A piece's facts as a bulleted list, prices in resource symbols.
+  const factList = facts => facts.map(fact => `<li>${resourceText(fact)}</li>`).join('');
   const legendName = ({type, label}) => `<button type="button" class="legend-cost-name legend-piece-help" data-piece="${type}" aria-controls="piece-popover" aria-expanded="false">${BOARD_ICONS[type]}<b>${label}</b></button>`;
 
   // A unit's or building's information (rules #shared-board), in place of a map key: its symbol,
@@ -6541,7 +6620,7 @@ function createGalacticReach(options = {}) {
       owner: owner === null || !state.players[owner] ? '' : state.players[owner].name,
       color: owner === null || !state.players[owner] ? '' : playerColor(owner),
       prices: `<div class="piece-price" data-price="${PIECE_VERBS[type].toLowerCase()}"><span class="piece-price-word">${PIECE_VERBS[type]}</span>${costClusters(piece.cost)}</div>`,
-      text: piece.tip,
+      facts: piece.facts,
     };
   }
   // Pointing at a piece on the map shows its information beside the hex; it goes when the pointer
@@ -6560,7 +6639,7 @@ function createGalacticReach(options = {}) {
     $('#piece-title').textContent = info.title;
     $('#piece-owner').textContent = info.owner;
     $('#piece-prices').innerHTML = info.prices;
-    $('#piece-text').textContent = info.text;
+    $('#piece-text').innerHTML = factList(info.facts);
     box.style.setProperty('--piece-owner', info.color || '#f7f0dd');
     // As large as a hex as the map draws it now, whole pixels up.
     const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.().height || 32;
@@ -6693,8 +6772,8 @@ function createGalacticReach(options = {}) {
         fitMap();
       });
     }
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList(false)}<strong class="legend-heading">Buildings &amp; units</strong>${pieces.map(({ type, label, tip }) =>
-      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-description">${tip}</span></span>`
+    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Costs</strong>${costList(false)}<strong class="legend-heading">Buildings &amp; units</strong>${pieces.map(({ type, label, tip, facts }) =>
+      `<div class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><ul class="symbol-legend-description">${factList(facts)}</ul></div>`
     ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }
 
@@ -6746,7 +6825,7 @@ function createGalacticReach(options = {}) {
     if (!board.dataset.built) {
       board.style.setProperty('--hex-width', `${100/(BOARD_RADIUS*2+1)}%`);
       board.style.setProperty('--map-row-height', `${200/((BOARD_RADIUS*2+1)*Math.sqrt(3))}cqw`);
-      board.style.setProperty('--row-overlap', `${-100/(BOARD_RADIUS*2+1)*Math.sqrt(3)/8}%`);
+      board.style.setProperty('--row-overlap', `${-100/(BOARD_RADIUS*2+1)*Math.sqrt(3)/6}%`);
       for (let r=-BOARD_RADIUS;r<=BOARD_RADIUS;r+=1) {
         const row = document.createElement('div'); row.className = 'map-row';
         const qMin = Math.max(-BOARD_RADIUS,-BOARD_RADIUS-r); const qMax = Math.min(BOARD_RADIUS,BOARD_RADIUS-r);
@@ -6840,9 +6919,9 @@ function createGalacticReach(options = {}) {
     $('#faction-profile-description').textContent=human?'This faction is controlled by a person.':STRATEGY_DESCRIPTIONS[player.strategy]||'This table records no description for this computer profile.';
     $('#prestige-stats').textContent = `${state.activePlayer===playerId && state.winner===null ? 'Acting' : player.passed ? 'Passed' : 'Ready'} · ${worlds} ${worlds===1?'world':'worlds'} · ${player.cardsPurchased||0} cards bought · ${strongestFleet(playerId)} fleet power`;
     $('#prestige-breakdown').innerHTML = [
-      [`Colonies · ${COLONY_PRESTIGE} per world${colonyPlanets(playerId).some(([,planet])=>planet.improved)?`, +${UPGRADE_PRESTIGE} if upgraded`:''}${points.rings?`, +${RING_PRESTIGE} per full ring (${points.rings})`:''}`,points.colonies],
+      ['Worlds, Terraform and Upgrades',points.colonies],
       [`Excavated relics · ${EXCAVATED_RELIC_PRESTIGE} each`,points.relics],[`Decisive combat victories · ${COMBAT_VICTORY_PRESTIGE} each`,points.combat],['Card Prestige',points.cards]
-    ].map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('') +
+    ].map(([label,value],i)=>`<div><dt>${label}</dt><dd>${value}</dd></div>`+(i ? '' : worldPrestigeRows(points).map(([name,value])=>`<div class="prestige-card-source"><dt>${name}</dt><dd>${value}</dd></div>`).join(''))).join('') +
       cardPrestigeRows(playerId).map(([name,value])=>`<div class="prestige-card-source"><dt>${esc(name)}</dt><dd>${value}</dd></div>`).join('');
     const dialog = $('#prestige-dialog');
     if (!dialog.open) dialog.showModal();
@@ -6851,7 +6930,7 @@ function createGalacticReach(options = {}) {
   // The score card shows only where each faction's Prestige comes from (rules #victory), one column
   // per source.
   const SCORE_SOURCE_COLUMNS = [
-    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony, `${COLONY_PRESTIGE} per world in your Colonies, ${UPGRADE_PRESTIGE} more for each upgraded Colony, and ${RING_PRESTIGE} for each full ring around a world`],
+    ['colonies', 'Prestige from worlds', () => VOCAB_ICONS.colonize, `${COLONY_PRESTIGE} per world in your Colonies, ${COLONY_PRESTIGE} more for each world Terraform joins to them, ${RING_PRESTIGE} per full ring and ${UPGRADE_PRESTIGE} per upgraded Colony`],
     ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`, `${EXCAVATED_RELIC_PRESTIGE} per relic you excavate`],
     ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit, `${COMBAT_VICTORY_PRESTIGE} per decisive victory`],
     ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw, 'amount shown on each card'],
@@ -6871,10 +6950,16 @@ function createGalacticReach(options = {}) {
     if(unnamed>0)rows.push(['Earlier card awards (not recorded)',unnamed]);
     return rows;
   }
-  function cardPointsCell(player,id,points) {
-    const rows=cardPrestigeRows(id);
-    const label=`${player.name}: ${points} Prestige from cards${rows.length?`. ${rows.map(([name,value])=>`${name} ${value}`).join(', ')}`:''}`;
-    return `<span role="cell" class="standings-cell card-points${points?'':' zero'}" data-col="cards"${points?' tabindex="0"':''} aria-label="${esc(label)}">${points}${points?`<span class="card-points-box" aria-hidden="true"><strong>${esc(player.name)} · Cards</strong>${rows.map(([name,value])=>`<span><i>${esc(name)}</i><b>${value}</b></span>`).join('')}</span>`:''}</span>`;
+  // What makes up a faction's points from its worlds: the worlds, then Terraform and Upgrades.
+  function worldPrestigeRows(points) {
+    return [['World', 'Worlds', points.founded, COLONY_PRESTIGE], ['World joined by Terraform', 'Worlds joined by Terraform', points.joined, COLONY_PRESTIGE],
+      ['Full ring from Terraform', 'Full rings from Terraform', points.rings, RING_PRESTIGE], ['Upgraded Colony', 'Upgraded Colonies', points.upgrades, UPGRADE_PRESTIGE]]
+      .filter(([,,count])=>count).map(([one,many,count,each])=>[`${count} ${count===1?one:many}`,count*each]);
+  }
+  // A total that lists what it is made of when you point at it, or tap it.
+  function pointsCell(player,key,label,title,points,rows) {
+    const said=`${player.name}: ${points} ${label}${rows.length?`. ${rows.map(([name,value])=>`${name} ${value}`).join(', ')}`:''}`;
+    return `<span role="cell" class="standings-cell card-points${points?'':' zero'}" data-col="${key}"${points?' tabindex="0"':''} aria-label="${esc(said)}">${points}${points?`<span class="card-points-box" aria-hidden="true"><strong>${esc(player.name)} · ${title}</strong>${rows.map(([name,value])=>`<span><i>${esc(name)}</i><b>${value}</b></span>`).join('')}</span>`:''}</span>`;
   }
   // The score card's table: a row per faction, its Prestige from each source (prestigeBreakdown).
   function scoreSourcesTable(tag) {
@@ -6884,7 +6969,7 @@ function createGalacticReach(options = {}) {
         const tooltip = rate ? `${label} · ${rate}` : label;
         return `<span role="columnheader" class="standings-head tooltip-anchor" tabindex="0" data-col="${key}" data-tooltip="${esc(tooltip)}" aria-label="${esc(tooltip)}">${icon()}</span>`;
       }).join('');
-      const body = rows.map(([player, id, points]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => key==='cards' ? cardPointsCell(player,id,points.cards) : `<span role="cell" class="standings-cell${points[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${points[key]} ${esc(label)}">${points[key]}</span>`).join('')}</div>`).join('');
+      const body = rows.map(([player, id, points]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => key==='cards' ? pointsCell(player,key,label,'Cards',points.cards,cardPrestigeRows(id)) : key==='colonies' ? pointsCell(player,key,label,'Worlds',points.colonies,worldPrestigeRows(points)) : `<span role="cell" class="standings-cell${points[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${points[key]} ${esc(label)}">${points[key]}</span>`).join('')}</div>`).join('');
       return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
     };
     const name = columns => columns.map(([, label]) => label.replace(/^Prestige from /, '').toLowerCase()).join(', ');
@@ -6904,7 +6989,7 @@ function createGalacticReach(options = {}) {
       const elo = state.replayElo?.[id];
       const eloText = elo ? ` · Elo ${Math.round(elo.before)} → ${Math.round(elo.after)} (${elo.after>=elo.before?'+':''}${(elo.after-elo.before).toFixed(1)})` : '';
       const worlds = worldsHeld(id), breakdown = prestigeBreakdown(id), points = breakdown.total, at = Math.min(100, points / target * 100);
-      const sources = [['Colonies', breakdown.colonies], ['Relics', breakdown.relics], ['Battles', breakdown.combat], ['Cards', breakdown.cards]];
+      const sources = [['Worlds', breakdown.colonies], ['Relics', breakdown.relics], ['Battles', breakdown.combat], ['Cards', breakdown.cards]];
       const overview = `<div class="score-overview" id="score-overview-${id}" role="tooltip"><strong class="score-overview-title"><span>${esc(player.name)} <i>${status}</i></span><b>${points} of ${target}${PRESTIGE_MARK}</b></strong><dl>${sources.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}${PRESTIGE_MARK}</dd></div>`).join('')}</dl><p>${worlds} ${worlds===1?'world':'worlds'} · ${player.cardsPurchased||0} cards bought · ${strongestFleet(id)} fleet power${eloText}</p></div>`;
       const label = `${esc(player.name)}, ${status}: ${points} of ${target} Prestige. Show point breakdown`;
       return `<div class="prestige-lane${at>70?' flip':''}" style="--player:${player.color};--at:${at}%"><button type="button" class="prestige-marker${active?' acting':''}${replayMode&&id===viewSeat?' viewing':''}" data-score-player="${id}" aria-label="${label}" aria-describedby="score-overview-${id}" aria-haspopup="dialog"><b>${points}</b><span class="prestige-name">${esc(tag(player,id))}</span></button>${overview}</div>`;
@@ -6997,7 +7082,7 @@ function createGalacticReach(options = {}) {
     return key + RESOURCES.map(resource => {
       const have = player.resources[resource], cap = limits[resource], next = production[resource];
       const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
-      const improved = (player.bankExchangeResources || []).includes(resource);
+      const improved = bankTradeRate(player.id, resource) === 2;
       const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round${improved ? ', trades 2:1' : ''}`;
       const trade = mine ? `<button type="button" class="resource-face-trade" data-mat-trade="${resource}" aria-label="${label}. Trade ${bankTradeRate(ME,resource)} ${RESOURCE_NAMES[resource]} with the bank: choose this, then the resource to receive, or Discard"></button>` : '';
       return `<article class="resource-box ${resource} resource-face${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}" data-now="${have}" data-limit="${cap}" data-rate="${next}"${fill ? ` data-fill="${fill}"` : ''} aria-label="${label}${fill === 'over-cap' ? ', above the limit' : fill === 'at-cap' ? ', full' : fill === 'will-cap' ? ', next round would pass the limit' : ''}"><span class="dial-name" aria-hidden="true">${RESOURCE_NAMES[resource]}</span>${improved ? '<span class="dial-exchange" aria-hidden="true">2:1</span>' : ''}${resourceDial(resource, have, cap, next, size)}${resourceDot(resource, '', true)}${trade}</article>`;
@@ -7661,16 +7746,16 @@ function createGalacticReach(options = {}) {
       `<option value="${resource}" ${resource===trashResource?'selected':''}>${RESOURCE_NAMES[resource]}</option>`
     ).join('');
     const trashButtons = eligible.map(card => {
-      const pile = player.inPlay.includes(card) ? 'in play' : player.hand.includes(card) ? 'in hand' : 'in discard';
+      const pile = player.inPlay.includes(card) ? 'in play' : player.hand.includes(card) ? 'in hand' : player.discard.includes(card) ? 'in discard' : 'in battle deck';
       return `<button type="button" class="trash-card-choice" data-trash="${card.id}" ${canPayTrash(trashResource) ? '' : 'disabled'}>
-        <span class="sr-only">Trash </span>${cardFace(ALL_CARDS[card.key],card,{price:null})}
+        <span class="sr-only">Trash </span>${cardFace(ALL_CARDS[card.key]||MILITARY_CARDS[card.key],card,{price:null})}
         <small>${pile}${card.starter ? ' · starter' : ''}</small>
       </button>`;
     }).join('');
     $('#open-trash').hidden=!humanBuy;
     $('#open-trash').textContent=`Trash a card${eligible.length?` (${eligible.length} eligible)`:''}`;
     // After a trash, the window stays only while you could trash another card.
-    const trashed = trashedCard && ![player.hand,player.discard,player.inPlay].some(pile=>pile.some(card=>card.id===trashedCard));
+    const trashed = trashedCard && ![player.hand,player.discard,player.inPlay,player.military,battleStarters(ME)].some(pile=>pile.some(card=>card.id===trashedCard));
     if (trashed) trashedCard = null;
     const trashOver = trashed && !(eligible.length && RESOURCES.some(canPayTrash));
     if ((!humanBuy || trashOver) && $('#trash-dialog').open) $('#trash-dialog').close();
@@ -7679,7 +7764,7 @@ function createGalacticReach(options = {}) {
         <label class="tiles-select">Pay 3 <select id="trash-resource">${trashOptions}</select></label>
         <div id="trash-resource-tiles"></div>
       </div>
-      ${trashButtons ? `<div class="trash-card-grid">${trashButtons}</div>` : '<p class="muted">No eligible cards in hand, discard or in play</p>'}` : '';
+      ${trashButtons ? `<div class="trash-card-grid">${trashButtons}</div>` : '<p class="muted">No eligible cards in hand, discard or in play</p>'}${battleDeck(ME).length<=BATTLE_DRAW?`<p class="muted">Your battle deck is down to ${BATTLE_DRAW} cards, so none of them can go.</p>`:''}` : '';
     $('#trash-resource')?.addEventListener('change',renderMarket);
     if (humanBuy) renderResourceTiles('trash-resource', 'Pay 3 of', resource => needMore(resource,3));
     $$('[data-trash]').forEach(button=>button.addEventListener('click',()=>{trashedCard=button.dataset.trash;if(decommission(ME,trashedCard,$('#trash-resource').value)){render();saveGame();}}));
@@ -8134,7 +8219,7 @@ function createGalacticReach(options = {}) {
       case 'consortium_exchange': return { text: `Trade Consortium · ${amount(2,action.giveType)} → ${amount(1,action.getType)}` };
       case 'finish_consortium': return { text: 'Finish Trade Consortium after one exchange' };
       case 'cancel_consortium': return { text: 'Cancel Trade Consortium without using the card' };
-      case 'bank_trade': return { text: `Bank exchange · ${amount((before.players[seat]?.bankExchangeResources||[]).includes(action.giveType)?2:4,action.giveType)} → ${amount(1,action.getType)}` };
+      case 'bank_trade': return { text: `Bank exchange · ${amount(bankTradeRate(seat,action.giveType,before),action.giveType)} → ${amount(1,action.getType)}` };
       case 'increase_storage': return { text: `Buy 4 capacity points · ${RESOURCES.filter(r=>action.allocation?.[r]).map(r=>`+${action.allocation[r]} ${RESOURCE_NAMES[r]}`).join(', ')}` };
       case 'discard_resources': return { text: `Discard ${amount(action.amount,action.resource)} to free storage` };
       case 'resource': return { text: `Convert to resources · ${cardName('Card')} → ${gains(action.gain)}` };
@@ -8152,7 +8237,7 @@ function createGalacticReach(options = {}) {
         return { text: `${order} · ${capture ? 'Capture planet' : 'Found Colony'} at ${place(action.coord)}`, coords: [action.coord] };
       }
       case 'colony_build': return { text: `Colonize II · Construct ${STRUCTURES[action.kind]?.name || action.kind} at ${place(action.coord)} at full cost`, coords: [action.coord] };
-      case 'improve': return { text: `${order} · Upgrade ${before.planets[action.coord] ? buildingLabel(before.planets[action.coord]) : 'building'} at ${place(action.coord)}`, coords: [action.coord] };
+      case 'improve': return { text: `${order} · Upgrade ${before.planets[action.coord] ? buildingLabel(before.planets[action.coord]) : 'building'} at ${place(action.coord)}${action.resource ? `, 2:1 ${RESOURCE_NAMES[action.resource]}` : ''}`, coords: [action.coord] };
       case 'terraform': return { text: `${order} · New ${RESOURCE_NAMES[action.resource]} hex at ${action.coord}`, coords: [action.coord] };
       case 'construct_draw': return {text:'Construct III · Draw 1 without constructing'};
       case 'order_draw': return {text:'Seed Ark · Draw 2 instead of colonizing'};
@@ -8171,7 +8256,7 @@ function createGalacticReach(options = {}) {
       case 'finish_buy': return { text: 'Finish Buy' };
       case 'upgrade': return { text: `Upgrade starter · ${cardName('a starter card')} → II · ${amount(2,action.resource)}` };
       case 'buy_effect': return { text: `Use in Buy · ${cardName('Card')}` };
-      case 'decommission': { const p = before.players[seat], trashed = [...(p?.hand||[]), ...(p?.discard||[]), ...(p?.inPlay||[])].find(card => card.id === action.card); return { text: `Trash ${trashed ? `${ALL_CARDS[trashed.key].name}${trashed.upgraded ? ' II' : ''}` : 'a card'} · ${amount(3,action.resource)}` }; }
+      case 'decommission': { const p = before.players[seat], trashed = [...(p?.hand||[]), ...(p?.discard||[]), ...(p?.inPlay||[]), ...(p?.military||[]), ...battleStarters(seat,before)].find(card => card.id === action.card); return { text: `Trash ${trashed ? `${(ALL_CARDS[trashed.key]||MILITARY_CARDS[trashed.key]).name}${trashed.upgraded ? ' II' : ''}` : 'a card'} · ${amount(3,action.resource)}` }; }
       case 'discard_overflow': return { text: `Discard excess resources · ${amount(action.amount,action.resource)}` };
 
       default: return { text: String(action.type || 'Decision') };
@@ -8355,10 +8440,17 @@ function createGalacticReach(options = {}) {
   function openExchangeResource(cardId) {
     const card=state.players[ME].hand.find(c=>c.id===cardId);
     if(!canPlayExchange(ME,cardId))return false;
-    const open=exchangeResources(ME);
-    $('#exchange-resource-options').innerHTML=RESOURCES.map(r=>`<button type="button" class="button" data-exchange-resource="${r}" ${open.includes(r)?'':'disabled title="Already chosen for a 2:1 exchange this turn"'}><span>Give 2 ${RESOURCE_NAMES[r]} for 1 other</span><span class="exchange-resource-icons" aria-hidden="true">${resourceDot(r)}${resourceDot(r)} <b>→ ?</b></span></button>`).join('');
-    $$('[data-exchange-resource]').forEach(button=>button.addEventListener('click',()=>{const resource=button.dataset.exchangeResource;$('#exchange-resource-dialog').close();resolveHumanSpecial(card,ALL_CARDS[card.key],ME,resource);}));
-    $('#exchange-resource-dialog').showModal();return true;
+    showResourceRates({ title: 'Choose your exchange resource', help: 'Give two of your chosen resource for one other resource until your Buy turn ends. Choosing plays the card.', open: exchangeResources(ME), taken: 'Already trades at 2:1' },
+      resource=>resolveHumanSpecial(card,ALL_CARDS[card.key],ME,resource));
+    return true;
+  }
+  // One button per resource to trade at 2:1; `open` lists those you may choose.
+  function showResourceRates({ title, help, open, taken }, choose) {
+    $('#exchange-resource-title').textContent=title;
+    $('#exchange-resource-help').textContent=help;
+    $('#exchange-resource-options').innerHTML=RESOURCES.map(r=>`<button type="button" class="button" data-exchange-resource="${r}" ${open.includes(r)?'':`disabled title="${taken}"`}><span>Give 2 ${RESOURCE_NAMES[r]} for 1 other</span><span class="exchange-resource-icons" aria-hidden="true">${resourceDot(r)}${resourceDot(r)} <b>→ ?</b></span></button>`).join('');
+    $$('[data-exchange-resource]').forEach(button=>button.addEventListener('click',()=>{const resource=button.dataset.exchangeResource;$('#exchange-resource-dialog').close();choose(resource);}));
+    $('#exchange-resource-dialog').showModal();
   }
   function openArchivePurge(cardId) {
     if (headless || replayMode) return false;
@@ -8438,7 +8530,7 @@ function createGalacticReach(options = {}) {
   }
 
   // Presentation only (#combat-table), drawn from combatView.
-  let combatTableUi = { key: null, tactic: null, inspect: null, escape: 0 };
+  let combatTableUi = { key: null, tactic: null, inspect: null, escape: 0, possible: false };
   // Your cards and any you can see are what the side holds; a hidden hand is every card it could have
   // drawn (rules #military-deck), so nothing here narrows down what a rival is holding.
   function combatTableInventory(force) {
@@ -8457,16 +8549,26 @@ function createGalacticReach(options = {}) {
   }
 
   function combatTableCards(force, own, actions) {
-    const inventory = combatTableInventory(force), open = !!force.available;
-    return `<div class="combat-hand"><div class="combat-hand-heading"><h3>${own ? 'Your cards' : open ? 'Enemy cards' : 'Cards the enemy may hold'}</h3><span>${force.remaining} in hand${open ? '' : ', face down'}</span></div><div class="combat-card-row">${inventory.map(card => {
+    const open = !!force.available, inventory = combatTableInventory(force);
+    const face = (card, count) => {
       const definition = MILITARY_CARDS[card.key], selected = own && (force.committed ? force.choice : combatTableUi.tactic) === card.key;
       const legal = own && actions.some(action => action.type === 'combat_tactic' && action.tactic === card.key);
       const stats = [definition.shield ? `Block ${definition.shield}` : '', definition.attack ? `${definition.attack} hit${definition.attack === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
       const extra = [definition.first ? 'Strikes first' : '', definition.pierce ? 'Ignores shields' : '', definition.only ? `Only against ${MILITARY_CARDS[definition.only].name}` : '', definition.victoryPrestige ? `Decisive win: +${definition.victoryPrestige} Prestige` : ''].filter(Boolean).join(' · ');
-      const left = open ? `${card.left} in hand` : `Up to ${Math.min(card.left, force.remaining)}`;
-      const label = `${definition.name}: ${left}, ${card.used} played. ${definition.text}`;
-      return `<button type="button" class="combat-tactic${!card.left ? ' spent' : ''}${selected ? ' selected' : ''}" style="--tactic-accent:${definition.shield ? 'var(--cyan)' : 'var(--red)'}" ${own ? `data-combat-tactic="${card.key}" aria-pressed="${selected}" ${legal ? '' : 'disabled'}` : `data-combat-inspect="${card.key}"`} aria-label="${esc(label)}"><strong>${esc(definition.name)}</strong><span class="combat-tactic-stats">${esc(stats)}${extra ? ` · ${esc(extra)}` : ''}</span><span class="combat-tactic-count">${card.left ? left : 'Played'}${card.used && card.left ? ` · ${card.used} played` : ''}${selected ? ' · Selected' : ''}</span></button>`;
-    }).join('')}</div></div>`;
+      const label = `${definition.name}: ${count}. ${definition.text}`;
+      return `<button type="button" class="combat-tactic${!card.left ? ' spent' : ''}${selected ? ' selected' : ''}" style="--tactic-accent:${definition.shield ? 'var(--cyan)' : 'var(--red)'}" ${own ? `data-combat-tactic="${card.key}" aria-pressed="${selected}" ${legal ? '' : 'disabled'}` : `data-combat-inspect="${card.key}"`} aria-label="${esc(label)}"><strong>${esc(definition.name)}</strong><span class="combat-tactic-stats">${esc(stats)}${extra ? ` · ${esc(extra)}` : ''}</span><span class="combat-tactic-count">${count}${selected ? ' · Selected' : ''}</span></button>`;
+    };
+    const heading = (title, note) => `<div class="combat-hand-heading"><h3>${title}</h3><span>${note}</span></div>`;
+    if (open) return `<div class="combat-hand">${heading(own ? 'Your cards' : 'Enemy cards', `${force.remaining} in hand`)}<div class="combat-card-row">${inventory.map(card =>
+      face(card, card.left ? `${card.left} in hand${card.used ? ` · ${card.used} played` : ''}` : 'Played')).join('')}</div></div>`;
+    // A hidden hand is face-down cards, each turned over once it is played. What they may be is one
+    // press away, in the same place, so the window never grows past the screen.
+    const possible = combatTableUi.possible;
+    const toggle = `<button type="button" class="button combat-possible-toggle" data-combat-possible="toggle" aria-pressed="${possible}">${possible ? 'Back to their hand' : 'What might they have?'}</button>`;
+    const cards = possible
+      ? inventory.map(card => face(card, card.left ? `Up to ${Math.min(card.left, force.remaining)} in hand${card.used ? ` · ${card.used} played` : ''}` : 'Played')).join('')
+      : force.used.map(key => face({ key, left: 0 }, 'Played')).join('') + '<span class="combat-tactic combat-card-back" aria-hidden="true"></span>'.repeat(force.remaining);
+    return `<div class="combat-hand">${heading(possible ? 'Cards the enemy could have drawn' : 'Enemy cards', `${force.remaining} face down ${toggle}`)}<div class="combat-card-row">${cards}</div></div>`;
   }
   // A card's whole effect for the Destroyers a side has now.
   function cardForFleet(key, pieces) {
@@ -8486,15 +8588,15 @@ function createGalacticReach(options = {}) {
   function renderCombat() {
     if (headless || replayMode) return;
     const dialog=$('#combat-dialog'),b=state.pendingCombat;
-    if (!b || (b.attackerId!==ME && b.defenderId!==ME)) {combatTableUi.key=null;if(dialog.open)dialog.close();return;}
-    if(b.stage==='aftermath'){combatTableUi.key=null;if(dialog.open)dialog.close();return;}
+    if (!b || (b.attackerId!==ME && b.defenderId!==ME)) {combatTableUi.key=null;combatTableUi.possible=false;if(dialog.open)dialog.close();return;}
+    if(b.stage==='aftermath'){combatTableUi.key=null;combatTableUi.possible=false;if(dialog.open)dialog.close();return;}
     const view=combatView(ME),actor=combatActor(),actions=combatActions(ME),mine=view.sides[view.side],enemy=view.sides[view.side==='attacker'?'defender':'attacker'];
     const key = [state.round, b.coord, b.origin, b.attackerId, b.defenderId, b.volley, b.stage].join(':');
-    if (combatTableUi.key !== key) combatTableUi = { key, tactic: null, inspect: null, escape: 0 };
+    if (combatTableUi.key !== key) combatTableUi = { key, tactic: null, inspect: null, escape: 0, possible: combatTableUi.possible };
     if (combatTableUi.tactic && !actions.some(action => action.type==='combat_tactic' && action.tactic===combatTableUi.tactic)) combatTableUi.tactic=null;
     dialog.classList.add('card-table-battle');
     dialog.classList.toggle('combat-many-ships',Math.max(mine.pieces.length,enemy.pieces.length)>8);
-    dialog.classList.toggle('combat-dense', Math.max(combatTableInventory(mine).length, combatTableInventory(enemy).length)>6);
+    dialog.classList.toggle('combat-dense', Math.max(combatTableInventory(mine).length, enemy.available||combatTableUi.possible ? combatTableInventory(enemy).length : 0)>6);
     $('#combat-volley').hidden=false;
     $('#combat-volley').textContent=view.stage==='opening'?'Opening relics':view.stage==='aftermath'?'After battle':view.stage==='escape'?'Before combat':`Volley ${view.volley} of 3`;
     $('#combat-title').textContent=state.planets[b.coord]?`Battle at ${nameForCoord(b.coord)}`:'Battle in empty space';
@@ -8503,7 +8605,7 @@ function createGalacticReach(options = {}) {
     const commitment=force=>['opening','aftermath'].includes(view.stage)?'Relic decisions':view.stage==='escape'?(force.escapeDone?'Ready':'Escape decision pending'):(force.committed?'Committed · face down':'Not committed');
     $('#combat-forces').innerHTML=combatTableSide(view,enemySide,false,actions)+`<div class="combat-table-divider"><span>Enemy: ${commitment(enemy)}</span><span>${view.stage==='escape'?'Prepare for combat':'Reveal together'}</span><span>You: ${commitment(mine)}</span></div>`+combatTableSide(view,view.side,true,actions);
     const inspected=MILITARY_CARDS[combatTableUi.inspect || combatTableUi.tactic];
-    $('#combat-help').textContent=inspected?cardForFleet(combatTableUi.inspect || combatTableUi.tactic,(combatTableUi.inspect?enemy:mine).pieces):view.taking?'It returns to the enemy after the battle.':view.stage==='opening'?'Battle relics are played before the first volley.':view.stage==='tactic'?'Each card counts once for each of your Destroyers. Tap an enemy card to read it.':'Only the chosen Archaeologists escape. Other units stay. Pay 1 Energy for each escaping Archaeologist.';
+    $('#combat-help').textContent=inspected?cardForFleet(combatTableUi.inspect || combatTableUi.tactic,(combatTableUi.inspect?enemy:mine).pieces):view.taking?'It returns to the enemy after the battle.':view.stage==='opening'?'Battle relics are played before the first volley.':view.stage==='tactic'?'Each card counts once for each of your Destroyers. Tap an enemy card you can see to read it.':'Only the chosen Archaeologists escape. Other units stay. Pay 1 Energy for each escaping Archaeologist.';
     const listed=actions.filter(a=>a.type==='combat_relic'&&a.source);
     if(view.stage==='opening'&&actions.length) {
       // One button per choice: Crown of the Usurper, Eclipse Regalia, each card it can take, and Continue.
@@ -8527,6 +8629,7 @@ function createGalacticReach(options = {}) {
     const historyOpen=$('#combat-history').querySelector('details')?.open;
     $('#combat-history').innerHTML=view.summary.length?`<details ${historyOpen?'open':''}><summary>Previous volleys (${view.volleys.length})</summary>${view.summary.map(line=>`<p>${esc(line)}</p>`).join('')}</details>`:'';
     $$('[data-combat-tactic]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.tactic=button.dataset.combatTactic;combatTableUi.inspect=null;renderCombat();$(`[data-combat-tactic="${combatTableUi.tactic}"]`)?.focus();}));
+    $$('[data-combat-possible]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.possible=!combatTableUi.possible;combatTableUi.inspect=null;renderCombat();$('[data-combat-possible]')?.focus();}));
     $$('[data-combat-inspect]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.inspect=button.dataset.combatInspect;renderCombat();$(`[data-combat-inspect="${combatTableUi.inspect}"]`)?.focus();}));
     $$('[data-combat-action]').forEach(button=>button.addEventListener('click',()=>{
       const action=actions[Number(button.dataset.combatAction)];
@@ -8783,7 +8886,7 @@ function createGalacticReach(options = {}) {
         gameHistory.events.length = Math.min(checkpoint.cursor, gameHistory.events.length);
         historyPosition = auditPosition();
         clearTurnHistory();
-        combatTableUi = { key: null, tactic: null, inspect: null, escape: 0 };
+        combatTableUi = { key: null, tactic: null, inspect: null, escape: 0, possible: false };
         $('#trade-response').textContent = '';
         saveGame();
         render();
@@ -9454,6 +9557,9 @@ function createGalacticReach(options = {}) {
       for (const layout of SCOREBOARD_LAYOUTS) {
         let width = bare || high, tried = tryLayout(layout, width);
         for (let pass = 0; pass < 3 && tried.free && Math.abs(tried.free - width) >= 1; pass++) { width = Math.max(width, tried.free); tried = tryLayout(layout, width); }
+        // Notes and the market's cards share the top edge: the wide card leaves them the middle of the
+        // window (at least 150px each side of it, guide.js noteHome), or the narrow one is used.
+        if (layout === 'side' && Math.max(...scoreBlocks().filter(Boolean).map(b => b[2])) > root.clientWidth / 2 - 160) continue;
         if (tried.fitted > (scoreboardFit?.fitted || 0) + 0.5 || (tried.kept && !scoreboardFit?.kept)) scoreboardFit = { key, layout, width, fitted: tried.fitted, kept: tried.kept };
         if (tried.kept) break;
       }
@@ -10131,9 +10237,11 @@ function createGalacticReach(options = {}) {
     finishConstruct = (id, coord = null, kind = null) => mine(id) && state.pendingConstruct?.playerId === ME
       && (coord === null ? send({type:'finish_construct'}) : canSecondConstruct(ME,coord,kind) && send({type:'second_build',coord,kind}));
     const checkImprove = improveBuilding, checkTerraform = terraform;
-    improveBuilding = (id, coord, cardId, dryRun = false) => {
-      const legal = mine(id) && checkImprove(id,coord,cardId,true);
-      return dryRun || !legal ? legal : send({type:'improve',card:cardId,coord});
+    improveBuilding = (id, coord, cardId, dryRun = false, resource = null) => {
+      const legal = mine(id) && checkImprove(id,coord,cardId,true,resource);
+      if (dryRun || !legal) return legal;
+      if (state.planets[coord].hasColony && resource === null) { openColonyTrade(coord,cardId); return false; }
+      return send({type:'improve',card:cardId,coord,...(resource === null ? {} : {resource})});
     };
     terraform = (id, coord, resource, cardId, dryRun = false) => {
       const legal = mine(id) && checkTerraform(id,coord,resource,cardId,true);
@@ -10255,7 +10363,7 @@ function createGalacticReach(options = {}) {
       parallelOrder, runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
       operationAllowed, operationsUsed, movementOperation, canEndOperationsTurn, endOperationsTurn, humanBuyHasChoice, bankPlanForCost,
       advanceTurnClock, turnClockSeat, turnTimeMs, formatTurnTime,
-      clone, deckContents, canPlayExchange, exchangeResources, COLONY_LIFE_COST, RING_PRESTIGE, fullRings, colonyTerms, colonyId, colonyOwner, canBuildStructureAt, worldsHeld, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, nearestProbeRelic,
+      clone, deckContents, canPlayExchange, canImprove, exchangeResources, colonyTradeChoices, COLONY_LIFE_COST, RING_PRESTIGE, fullRings, colonyTerms, colonyId, colonyOwner, canBuildStructureAt, worldsHeld, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, nearestProbeRelic,
       canAfford, canConvertCard, conversionFits, cardResources, resourceGainTotal, remainingResourceCapacity, addResources,
       removeHandCard, passOperations, completeAction, nextBuyPlayer, buyCard, upgradeStarter,
       decommission, trashEligibleCards, excavatedRelicCount, useBuyEffect, resolveHumanSpecial,

@@ -164,7 +164,7 @@ p { line-height: 1.55; }
 }
 .galaxy-board { width: min(99%, 1220px); min-width: 840px; padding: 20px 0; }
 .map-row { display: flex; justify-content: flex-start; }
-.map-row + .map-row { margin-top: var(--row-overlap, -.8660254%); }
+.map-row + .map-row { margin-top: var(--row-overlap, -1.1547005%); }
 .hex {
   --hex-fill: #172130;
   --owner: transparent;
@@ -600,7 +600,7 @@ body.viewing-as::after { content:''; position:fixed; inset:0; z-index:2147482500
 .map-key-dialog .board-glyph { width: 32px; height: 32px; flex: none; }
 .map-key-dialog .resource-dots { justify-content: flex-start; }
 .map-key-dialog .resource-chip { min-height: 34px; padding: 5px 8px; }
-.map-key-dialog .symbol-legend-description { display: block; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.map-key-dialog .symbol-legend-description { display: block; margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; color: var(--muted); }
 .map-key-dialog .tooltip-anchor::after { display: none; }
 .trade-form { grid-template-columns: repeat(4,minmax(0,1fr)) auto; }
 .trade-form label, .trade-form input, .trade-form select { font-size: 16px; }
@@ -3309,6 +3309,8 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
 .combat-tactic-stats { font-size: 11px; line-height: 1.2; }
 .combat-tactic-count { margin-top: auto; color: #48544b; font-size: 10.5px; line-height: 1.2; }
 .combat-tactic.spent { border-top-color: #87928b; background: #c2c9b9; box-shadow: none; color: #36473d; }
+.combat-card-back { border-top-width: 1px; border-color: #d9bd8080; background: repeating-linear-gradient(45deg, #1c2d45, #1c2d45 4px, #203650 4px, #203650 8px); }
+.combat-hand-heading .combat-possible-toggle { min-height: 0; margin-left: 8px; padding: 3px 9px; font-size: 11px; }
 .combat-tactic.selected { outline: 2px solid var(--cyan); outline-offset: 1px; background: #e3f8ed; box-shadow: 0 3px 0 #61a48d, 0 5px 12px #0005; }
 .combat-tactic.selected .combat-tactic-count { color: #1d5141; font-weight: 750; }
 .combat-tactic:disabled { cursor: default; }
@@ -3395,7 +3397,10 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
   .combat-escape-picker select { min-height: 44px; }
   .card-table-battle .combat-history { max-height: 24dvh; }
 }
-@media (pointer: coarse) { .combat-tactic { min-height: 66px; } }
+@media (pointer: coarse) {
+  .combat-tactic { min-height: 66px; }
+  .combat-hand-heading .combat-possible-toggle { min-height: 44px; }
+}
 
 /* Relic choices keep the map untouched until a confirmed authoritative action. */
 .relic-choice-dialog { width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-sizing: border-box; }

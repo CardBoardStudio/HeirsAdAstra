@@ -37,7 +37,7 @@ function createGalacticAdapter(e) {
       tacticStats: Object.fromEntries(Object.entries(e.MILITARY_CARDS).map(([key, c]) => [key, { attack: c.attack || 0, shield: c.shield || 0, pierce: !!c.pierce, first: !!c.first, only: c.only || null }])),
       combatVictoryPrestige: e.COMBAT_VICTORY_PRESTIGE, captureNeedsFleet: true, phase: state.phase, firstPlayer: state.firstPlayer, overflowPlayer: e.overflowPlayer(),
       players: state.players.map((p, id) => ({
-        id, bankExchangeResources:p.bankExchangeResources||[], bankTradeRates:Object.fromEntries(e.RESOURCES.map(r=>[r,e.bankTradeRate(id,r)])), resources: p.resources, relicsExcavated: e.excavatedRelicCount(id), combatVictories: p.combatVictories || 0, cardPrestige: p.cardPrestige || 0, cardPrestigeSources: p.cardPrestigeSources || {}, military: p.military, battleDiscard: p.battleDiscard || [], storageUpgrades: p.storageUpgrades, storagePurchases: p.storagePurchases || 0, storageUpgradeCost: e.storageUpgradeCost(id), storage: p.storage || [],
+        id, bankExchangeResources:p.bankExchangeResources||[], bankTradeRates:Object.fromEntries(e.RESOURCES.map(r=>[r,e.bankTradeRate(id,r)])), resources: p.resources, relicsExcavated: e.excavatedRelicCount(id), combatVictories: p.combatVictories || 0, cardPrestige: p.cardPrestige || 0, cardPrestigeSources: p.cardPrestigeSources || {}, military: p.military, trashedBattleCards: p.trashedBattleCards || [], battleDiscard: p.battleDiscard || [], storageUpgrades: p.storageUpgrades, storagePurchases: p.storagePurchases || 0, storageUpgradeCost: e.storageUpgradeCost(id), storage: p.storage || [],
         prestige: e.calculatePrestige(id), capacity: e.playerCapacity(id), resourceLimits: e.resourceLimits(id),
         hand: id === seat ? p.hand : undefined, discard: p.discard, inPlay: p.inPlay,
         handCount: p.hand.length, deckCount: p.deck.length, deckContents: id === seat ? e.deckContents(p) : undefined,
@@ -125,7 +125,7 @@ function createGalacticAdapter(e) {
         if (effect) actions.push({ type: 'buy_effect', card: card.id });
         if (e.canPlayExchange(seat,card.id)) for (const resource of e.exchangeResources(seat)) actions.push({type:'special',card:card.id,key:card.key,resource});
       });
-      // Cards in hand, discard or in play when this Buy began may be trashed (#buy).
+      // Cards in hand, discard, battle deck or in play when this Buy began may be trashed (#buy).
       e.trashEligibleCards(p).forEach(card => {
         for (const resource of e.RESOURCES)
           if (p.resources[resource] >= 3) actions.push({type:'decommission',card:card.id,resource});
@@ -164,7 +164,10 @@ function createGalacticAdapter(e) {
         });
         // Rules #upgrade-cards and #terraform-cards.
         if (def.order === 'improve') Object.keys(state.planets).forEach(coord => {
-          if (e.improveBuilding(seat, coord, card.id, true)) actions.push({ type: 'improve', ...base, coord });
+          if (!e.improveBuilding(seat, coord, card.id, true)) return;
+          // A Colony's upgrade names the resource it trades at 2:1 from then on.
+          if (state.planets[coord].hasColony) for (const resource of e.colonyTradeChoices(seat)) actions.push({ type: 'improve', ...base, coord, resource });
+          else actions.push({ type: 'improve', ...base, coord });
         });
         if (def.order === 'terraform') e.terraformSites(seat).forEach(coord => e.RESOURCES.forEach(resource => {
           if (e.terraform(seat, coord, resource, card.id, true)) actions.push({ type: 'terraform', ...base, coord, resource });
@@ -344,7 +347,7 @@ function createGalacticAdapter(e) {
       case 'finish_colony_build': e.finishColonyBuild(seat); return;
       case 'colony_build': e.finishColonyBuild(seat,action.coord,action.kind); return;
       case 'colonize': e.applyColonizeOrder(seat, action.coord, card); return;
-      case 'improve': e.improveBuilding(seat, action.coord, action.card); return;
+      case 'improve': e.improveBuilding(seat, action.coord, action.card, false, action.resource ?? null); return;
       case 'terraform': e.terraform(seat, action.coord, action.resource, action.card); return;
       case 'order_draw': e.useOrderDraw(seat,action.card); return;
       case 'construct_draw': e.useConstructDraw(seat,action.card); return;
@@ -474,11 +477,11 @@ function createGalacticAdapter(e) {
         id, name:p.name, color:p.color, resources:p.resources, limits:e.resourceLimits(id),
         prestige:e.calculatePrestige(id), passed:p.passed,
         handCount:p.hand.length, deckCount:p.deck.length,
-        discard:cards(p.discard), inPlay:cards(p.inPlay), military:cards(p.military), battleDiscard:[...(p.battleDiscard||[])]
+        discard:cards(p.discard), inPlay:cards(p.inPlay), military:cards(p.military), trashedBattleCards:[...(p.trashedBattleCards||[])], battleDiscard:[...(p.battleDiscard||[])]
       })),
       planets:Object.fromEntries(Object.entries(state.planets).filter(([,p]) => known(state.clusters[p.cluster])).map(([coord,p]) => [coord, {
         name:p.name, type:p.type, owner:p.owner, hasColony:p.hasColony,
-        upgrade:p.upgrade, upgradeLevel:p.upgradeLevel, ...(p.improved?{improved:true}:{}), ...(p.terraformed?{terraformed:true}:{}),
+        upgrade:p.upgrade, upgradeLevel:p.upgradeLevel, ...(p.improved?{improved:true}:{}), ...(p.tradeResource?{tradeResource:p.tradeResource}:{}), ...(p.terraformed?{terraformed:true}:{}),
         relic:located(state.clusters[p.cluster]) && p.special === 'relic',
         relicClaimed:located(state.clusters[p.cluster]) && p.relicClaimed
       }])),

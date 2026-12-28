@@ -99,6 +99,8 @@ async function main() {
       assert(own.some(text=>text.includes('2/3 hull')));
       const tactics = await evaluate(`[...document.querySelectorAll('.combat-own [data-combat-tactic]')].map(e=>e.dataset.combatTactic)`);
       assert.deepEqual(new Set(tactics),new Set(['concentratedFire','defensiveScreen','flankingManeuver','phaseLance']),'Every card drawn is reachable');
+      assert.equal(await evaluate(`document.querySelectorAll('.combat-enemy [data-combat-inspect]').length`),0,'The enemy hand is face down');
+      await pointer('[data-combat-possible]',touch);await fit(touch);
       const inspectable = await evaluate(`[...document.querySelectorAll('.combat-enemy [data-combat-inspect]')].map(e=>e.dataset.combatInspect)`);
       assert.equal(new Set(inspectable).size,Object.keys(freshEngine().engine.MILITARY_CARDS).length,'Every card the enemy may have drawn is listed');
       await pointer('[data-combat-inspect="defensiveScreen"]',touch);
