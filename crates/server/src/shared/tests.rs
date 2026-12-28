@@ -2352,33 +2352,7 @@ async fn new_browser_rivals_are_logged_and_refold_exactly() {
 
 // Frozen legacy drivers for archived-table and human-command compatibility fixtures.
 fn historical_fixture(strategy: Strategy, seed: [u8; 32]) -> Box<dyn PlayerAgent<GalacticReach>> {
-    let policy = galactic_reach::historical_agent(strategy.version(), seed).unwrap();
-    Box::new(HistoricalFixture(policy))
-}
-
-/// An archived policy on the current rules. It looks a card to trash up in its hand,
-/// discard and play, so it is not offered the battle cards that may go too (#buy).
-struct HistoricalFixture(Box<dyn PlayerAgent<GalacticReach>>);
-
-impl PlayerAgent<GalacticReach> for HistoricalFixture {
-    fn policy_version(&self) -> &str {
-        self.0.policy_version()
-    }
-    fn select_action(&mut self, view: &Value, legal: &[Value]) -> usize {
-        let me = &view["players"][view["seat"].as_u64().unwrap() as usize];
-        let holds = |id: &Value| {
-            ["hand", "discard", "inPlay"]
-                .iter()
-                .filter_map(|pile| me[*pile].as_array())
-                .flatten()
-                .any(|card| card["id"] == *id)
-        };
-        let known: Vec<usize> = (0..legal.len())
-            .filter(|&i| legal[i]["type"] != "decommission" || holds(&legal[i]["card"]))
-            .collect();
-        let offered: Vec<Value> = known.iter().map(|&i| legal[i].clone()).collect();
-        known[self.0.select_action(view, &offered)]
-    }
+    galactic_reach::historical_agent(strategy.version(), seed).unwrap()
 }
 
 /// A table of Ada and Bo (seats 0 and 1) with two rivals, opened over HTTP

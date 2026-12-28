@@ -1,37 +1,10 @@
 // Maintained replay coverage lives outside the byte-frozen native policy archive.
 use super::*;
-use crate::archived_rust::BuiltinAgent;
 use game_core::run_match;
 
-/// An archived policy on the current rules. It looks a card to trash up in its hand,
-/// discard and play, so it is not offered the battle cards that may go too (#buy).
-struct ArchivedPolicy(BuiltinAgent);
-
-impl ArchivedPolicy {
-    fn new(strategy: Strategy, seed: [u8; 32]) -> Self {
-        Self(BuiltinAgent::new(strategy, seed))
-    }
-}
-
-impl PlayerAgent<GalacticReach> for ArchivedPolicy {
-    fn policy_version(&self) -> &str {
-        self.0.policy_version()
-    }
-    fn select_action(&mut self, view: &Value, legal: &[Value]) -> usize {
-        let me = &view["players"][view["seat"].as_u64().unwrap() as usize];
-        let holds = |id: &Value| {
-            ["hand", "discard", "inPlay"]
-                .iter()
-                .filter_map(|pile| me[*pile].as_array())
-                .flatten()
-                .any(|card| card["id"] == *id)
-        };
-        let known: Vec<usize> = (0..legal.len())
-            .filter(|&i| legal[i]["type"] != "decommission" || holds(&legal[i]["card"]))
-            .collect();
-        let offered: Vec<Value> = known.iter().map(|&i| legal[i].clone()).collect();
-        known[self.0.select_action(view, &offered)]
-    }
+/// An archived policy as a restored table seats it.
+fn archived(strategy: Strategy, seed: [u8; 32]) -> Box<dyn PlayerAgent<GalacticReach>> {
+    historical_agent(strategy.version(), seed).unwrap()
 }
 
 #[test]
@@ -55,8 +28,8 @@ fn heavy_shared_tables_resume_exactly_on_every_shared_revision() {
         })
         .unwrap();
         assert_eq!(game.rules_version(), rules);
-        let mut agents: Vec<ArchivedPolicy> = (0..4)
-            .map(|i| ArchivedPolicy::new(Strategy::Economy, [i; 32]))
+        let mut agents: Vec<Box<dyn PlayerAgent<GalacticReach>>> = (0..4)
+            .map(|i| archived(Strategy::Economy, [i; 32]))
             .collect();
         let mut step = |g: &mut GalacticReach| {
             // Each command has the service's request budget, not a whole-replay clock.
@@ -112,9 +85,7 @@ fn heavy_reference_policies_complete_reproducible_four_player_matches() {
         ]
         .into_iter()
         .enumerate()
-        .map(|(i, s)| {
-            Box::new(ArchivedPolicy::new(s, [i as u8; 32])) as Box<dyn PlayerAgent<GalacticReach>>
-        })
+        .map(|(i, s)| archived(s, [i as u8; 32]))
         .collect();
         run_match(&mut game, &mut agents, 10000).unwrap()
     };
@@ -131,7 +102,7 @@ fn heavy_reference_policies_complete_reproducible_four_player_matches() {
 #[test]
 fn heavy_reference_policies_buy_and_play_capacity_cards() {
     let mut game = GalacticReach::new([8; 32]).unwrap();
-    let mut agents: Vec<ArchivedPolicy> = [
+    let mut agents: Vec<Box<dyn PlayerAgent<GalacticReach>>> = [
         Strategy::Military,
         Strategy::Economy,
         Strategy::Expansion,
@@ -139,7 +110,7 @@ fn heavy_reference_policies_buy_and_play_capacity_cards() {
     ]
     .into_iter()
     .enumerate()
-    .map(|(i, s)| ArchivedPolicy::new(s, [i as u8; 32]))
+    .map(|(i, s)| archived(s, [i as u8; 32]))
     .collect();
     // Cards that come from the market, not the ones a deck begins with or is given.
     let basic = ["move", "construct", "colonize", "probe", "excavate"];
