@@ -248,7 +248,7 @@
     $('next').textContent = 'This screen updates by itself. Keep it open.';
     if (view.status === 'pending') { joining(false); $('status').textContent = 'Waiting for the host to let you in. They will check your name and code.'; }
     else if (view.status === 'closed') { $('join').hidden = true; $('status').textContent = 'This game started before you joined.'; $('next').textContent = 'Ask the host to include you in the next game.'; }
-    else if (view.status === 'waiting') { joining(false); $('status').textContent = 'You’re in. The game opens here when the host starts it.'; $('next').textContent = 'On a phone, turn it sideways to play.'; if (view.room) $('code').textContent += ` · ${[`Race to ${view.room.victory_target} Prestige`, view.room.bots.length && `Bots: ${view.room.bots.join(', ')}`, view.room.corner_portal && 'Corner portal'].filter(Boolean).join(' · ')}`; }
+    else if (view.status === 'waiting') { joining(false); $('status').textContent = 'You’re in. The game opens here when the host starts it.'; $('next').textContent = 'On a phone, turn it sideways to play.'; if (view.room) $('room').textContent = [`Race to ${view.room.victory_target} Prestige`, view.room.bots.length && `Bots: ${view.room.bots.join(', ')}`, view.room.corner_portal && 'Corner portal'].filter(Boolean).join(' · '); }
     else if (view.client_path && !entering) {
       $('join').hidden = true;
       if (!choice) choose('game');

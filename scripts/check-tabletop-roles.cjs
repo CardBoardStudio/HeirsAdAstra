@@ -95,6 +95,13 @@ async function sized(browser, label, sizes) {
     await wait(guest, "document.querySelector('#status')?.textContent.includes('You’re in')");
     assert(await guest.evaluate("document.querySelector('input[name=device][value=hand]').checked"), 'the joiner keeps their choice while waiting');
     await wait(host, "document.querySelector('#start')?.disabled===false && document.querySelector('#start').textContent.includes('2 bots')");
+    // The host picks each bot; the friend, already in, sees the choices (rulebook #shared-tables).
+    assert.equal(await host.evaluate("document.querySelectorAll('#roster select').length"), 2, 'one choice for each seat nobody took');
+    assert.equal(await host.evaluate("document.querySelector('#roster select').options.length"), 5, 'the same five as Play alone');
+    await host.evaluate("(()=>{const s=document.querySelector('#roster select');s.value='maxbot';s.dispatchEvent(new Event('change'));})()");
+    await wait(host, "!document.querySelector('main[aria-busy]') && document.querySelector('#roster select').value==='maxbot'");
+    await host.evaluate("(()=>{const p=document.querySelector('#portal');p.checked=true;p.dispatchEvent(new Event('change'));})()");
+    await wait(guest, "/Bots: MaxBot, Economy · Corner portal/.test(document.querySelector('#room')?.textContent)");
     await click(host, '#start');
     await wait(host, "location.pathname.includes('/client/') && document.querySelector('.app-shell') && !document.querySelector('.app-shell').inert");
     await wait(board, "document.querySelectorAll('.hex').length===331");
@@ -109,6 +116,7 @@ async function sized(browser, label, sizes) {
     await wait(guest, "document.querySelector('.app-shell') && !document.querySelector('.app-shell').inert && document.body.dataset.deviceView==='game'");
     const before = await request(host, scoped('seat'));
     assert.equal(before.seats.filter(s=>s.human).length, 2);
+    assert(before.seats.some(s=>!s.human && s.name==='MaxBot'), 'the chosen bot is dealt a seat');
     assert(before.manage_url, 'the host can return to the waiting screen');
     assert.equal((await request(guest, scoped('seat'))).manage_url, undefined, 'a joiner gains no host privileges');
     // The same browser may show a public board and keep its separate private seat.
