@@ -162,5 +162,5 @@ test('Ascendancy Codex keeps its cost, scores 1 per play and draws',()=>{
   const g=game(),def=g.e.ALL_CARDS.ascendancyCodex;
   assert.deepEqual(plain(def.cost),{energy:2,biomass:4,data:8});
   assert.deepEqual(plain(def.effect),{prestige:1,draw:1});
-  assert.equal(def.text,'Gain 1 permanent Prestige, then draw one card.');
+  assert.equal(def.text,'Gain 1 Prestige. Draw one card.');
 });

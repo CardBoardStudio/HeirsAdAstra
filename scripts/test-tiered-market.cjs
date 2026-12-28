@@ -29,28 +29,27 @@ const startBuy = g => { Object.assign(g.s, { phase: 'buy', activePlayer: 0 }); g
   const designs = Object.keys({ ...e.ALL_CARDS }).filter(key => e.MARKET_CARDS[key]);
   const split = Object.fromEntries(tiers.map(t => [t, designs.filter(key => e.marketTier(key) === t).sort()]));
   for (const key of designs) assert.equal(e.marketTier(key), e.MARKET_CARDS[key].row, `${key} names its own row`);
-  // Rail Battery costs no more than an exchange card and is still an Enhancement.
-  assert.equal(price(e.MARKET_CARDS.railBattery.cost), price(e.MARKET_CARDS.clearingHouse.cost));
   assert.deepEqual(split.cheap, ['barterNetwork', 'clearingHouse', 'exchangeProtocol', 'livingArchives', 'logisticsBriefing', 'signalRelay', 'surveyNetwork', 'tacticalBriefing', 'upgradeData', 'upgradeEnergy', 'upgradeMatter']);
-  assert.deepEqual(split.medium, ['cargoExpansion', 'deflectorGrid', 'flakScreen', 'foldSpaceGate', 'hardlightBulwark', 'ionThrusters', 'railBattery', 'slipstreamCharts', 'strategyCore', 'terraformData', 'terraformEnergy', 'terraformMatter', 'torpedoSpread']);
-  for (const key of ['strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate','archivePurge']) {
+  assert.deepEqual(split.medium, ['cargoExpansion', 'deflectorGrid', 'flakScreen', 'foldSpaceGate', 'hardlightBulwark', 'ionThrusters', 'slipstreamCharts', 'strategyCore', 'terraformData', 'terraformEnergy', 'terraformMatter', 'torpedoSpread']);
+  for (const key of ['strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate','archivePurge','railBattery']) {
     assert(e.ALL_CARDS[key], `${key}: retained definition`);
     assert(!e.MARKET_CARDS[key], `${key}: absent from new supply`);
   }
   assert.deepEqual(split.expensive, ['aegisLattice', 'ascendancyCodex', 'commandNexus', 'dysonLattice', 'genesisCharter', 'hyperspaceVaults', 'monumentOfAccord', 'novaBarrage', 'phaseLance', 'victoryDoctrine', 'worldEngine']);
 }
 
-// Setup: three decks of two copies per design (three of a Terraform, four in Utilities), three face-up cards from each, in row order.
+// Setup: three decks of two copies per design unless the design has its own count (rules #market-tiers), three face-up cards from each, in row order.
 {
   const { s, e } = game();
   assert.equal(s.market.length, 9, 'Nine market cards: three rows of three');
   assert.deepEqual(plain(s.market.map(c => e.marketTier(c.key))), ['expensive', 'expensive', 'expensive', 'medium', 'medium', 'medium', 'cheap', 'cheap', 'cheap']);
   assert.deepEqual(Object.keys(s.marketDecks), tiers);
-  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 29, cheap: 41 });
+  assert.deepEqual(plain(Object.fromEntries(tiers.map(t => [t, s.marketDecks[t].length]))), { expensive: 19, medium: 33, cheap: 43 });
   for (const t of tiers) assert(s.marketDecks[t].every(c => e.marketTier(c.key) === t), `the ${t} deck holds only ${t} cards`);
   const supply = [...s.market, ...Object.values(s.marketDecks).flat()].map(c => c.key);
-  assert.equal(supply.length, 98);
-  for (const key of Object.keys(e.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, e.marketTier(key) === 'cheap' || key.startsWith('terraform') ? 4 : 2, `${key}: two copies, or four of a Terraform or Utility`);
+  assert.equal(supply.length, 104);
+  const copies = key => ({ strategyCore: 8, exchangeProtocol: 3, barterNetwork: 3, clearingHouse: 3 })[key] || (key.startsWith('terraform') || key.startsWith('upgrade') ? 4 : e.marketTier(key) === 'cheap' ? 5 : 2);
+  for (const key of Object.keys(e.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, copies(key), `${key}: its number of copies`);
   assert(!('advancedDeck' in s) && !('marketDiscard' in s), 'The single mixed supply is gone');
 }
 

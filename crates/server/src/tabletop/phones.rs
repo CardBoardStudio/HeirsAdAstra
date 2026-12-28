@@ -652,7 +652,7 @@ pub async fn start_paired(
         } else {
             waiting(&tx, &id)?;
             check_start(&tx, &id)?;
-            let (name,owner,owner_name,target):(String,String,String,u32)=tx.query_row("SELECT t.name,t.owner_id,a.name,l.victory_target FROM solo_tables t JOIN accounts a ON a.id=t.owner_id JOIN gr_lobbies l ON l.table_id=t.id WHERE t.id=?",[&id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(internal)?;
+            let (name,owner,owner_name,target,corner_portal):(String,String,String,u32,bool)=tx.query_row("SELECT t.name,t.owner_id,a.name,l.victory_target,l.corner_portal FROM solo_tables t JOIN accounts a ON a.id=t.owner_id JOIN gr_lobbies l ON l.table_id=t.id WHERE t.id=?",[&id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).map_err(internal)?;
             let mut people = vec![(owner, owner_name)];
             {
                 let mut q=tx.prepare("SELECT a.id,a.name FROM gr_lobby_seats s JOIN accounts a ON a.id=s.user_id WHERE table_id=? ORDER BY joined,s.rowid").map_err(internal)?;
@@ -674,6 +674,7 @@ pub async fn start_paired(
                 status: "active".into(),
                 seats: shared::random_seats(&people, &mut rand::thread_rng()),
                 victory_target: target,
+                corner_portal,
                 committed_only: true,
                 parallel_turns: true,
             };

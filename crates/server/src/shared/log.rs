@@ -34,6 +34,9 @@ pub struct Table {
     pub seats: Vec<Seat>,
     /// Prestige target chosen in the waiting room (rules 31.36 #victory-target).
     pub victory_target: u32,
+    /// The host dealt the corner portal in the waiting room (rules #corner-portals).
+    #[serde(default)]
+    pub corner_portal: bool,
     /// Paired games require manual Pass and Finish Buy in the browser.
     #[serde(default)]
     pub committed_only: bool,
@@ -150,6 +153,15 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
             "ALTER TABLE gr_shared_tables ADD COLUMN parallel_turns INTEGER NOT NULL DEFAULT 0;",
         )?;
     }
+    let has_portal = db
+        .prepare("PRAGMA table_info(gr_shared_tables)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .any(|column| column.as_deref() == Ok("corner_portal"));
+    if !has_portal {
+        db.execute_batch(
+            "ALTER TABLE gr_shared_tables ADD COLUMN corner_portal INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
     Ok(())
 }
 
@@ -178,7 +190,7 @@ fn seats(db: &Connection, id: &str) -> Result<Vec<Seat>, String> {
 fn load(db: &Connection, id: &str) -> Result<Option<Table>, String> {
     let row = db
         .query_row(
-            "SELECT name,rules,authority,status,victory_target,committed_only,parallel_turns FROM gr_shared_tables WHERE id=?",
+            "SELECT name,rules,authority,status,victory_target,committed_only,parallel_turns,corner_portal FROM gr_shared_tables WHERE id=?",
             [id],
             |r| {
                 Ok((
@@ -189,13 +201,22 @@ fn load(db: &Connection, id: &str) -> Result<Option<Table>, String> {
                     r.get::<_, u32>(4)?,
                     r.get::<_, bool>(5)?,
                     r.get::<_, bool>(6)?,
+                    r.get::<_, bool>(7)?,
                 ))
             },
         )
         .optional()
         .map_err(sql)?;
-    let Some((name, rules, authority, status, victory_target, committed_only, parallel_turns)) =
-        row
+    let Some((
+        name,
+        rules,
+        authority,
+        status,
+        victory_target,
+        committed_only,
+        parallel_turns,
+        corner_portal,
+    )) = row
     else {
         return Ok(None);
     };
@@ -207,6 +228,7 @@ fn load(db: &Connection, id: &str) -> Result<Option<Table>, String> {
         status,
         seats: seats(db, id)?,
         victory_target,
+        corner_portal,
         committed_only,
         parallel_turns,
     }))
@@ -232,8 +254,8 @@ impl TableLog for SqliteTableLog {
         let tx = db.transaction().map_err(sql)?;
         let now = crate::now();
         tx.execute(
-            "INSERT INTO gr_shared_tables(id,name,rules,authority,status,created,updated,victory_target,committed_only,parallel_turns) VALUES(?,?,?,?,?,?,?,?,?,?)",
-            params![table.id, table.name, table.rules, table.authority, table.status, now, now, table.victory_target, table.committed_only, table.parallel_turns],
+            "INSERT INTO gr_shared_tables(id,name,rules,authority,status,created,updated,victory_target,committed_only,parallel_turns,corner_portal) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            params![table.id, table.name, table.rules, table.authority, table.status, now, now, table.victory_target, table.committed_only, table.parallel_turns, table.corner_portal],
         )
         .map_err(sql)?;
         for seat in &table.seats {

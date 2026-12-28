@@ -142,10 +142,10 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
        await wait("!document.querySelector('#piece-popover:popover-open')");
        await evaluate(`document.querySelector('${legend}[data-piece="starbase"]').focus()`);
        await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Shipyard'");
-       assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /Defends its hex as one Destroyer, with 3 hull/);
+       assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /Defends as one Destroyer, with 3 hull/);
       }
      } else {
-      assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /3 Prestige for its world/);
+      assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /3 Prestige per world/);
      }
      await load('choose-reward');
      await wait('document.querySelector("[data-excavate-relic]:not([aria-disabled=true])")?.checkVisibility()');

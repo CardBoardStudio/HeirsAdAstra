@@ -164,6 +164,9 @@
       target.value = room.victory_target;
     }
     target.disabled = !waiting;
+    const portal = $('portal');
+    if (document.activeElement !== portal) portal.checked = !!room.corner_portal;
+    portal.disabled = !waiting;
     const roster = JSON.stringify([room.status, room.seats]);
     if (roster !== rosterKey) {
       rosterKey = roster;
@@ -283,10 +286,11 @@
       if (storedInvite() && !confirm('Make a new link? The link you sent stops working.')) return;
       await newInvite(); await refreshHost();
     });
-    $('target').onchange = () => action(async () => {
-      room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value)});
-      $('target').blur(); await refreshHost();
+    const saveSettings = event => action(async () => {
+      room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked});
+      event.target.blur(); await refreshHost();
     });
+    $('target').onchange = $('portal').onchange = saveSettings;
     $('start').onclick = () => action(async () => {
       if (choice !== 'board') await scoped('play-here', {});
       await api(`/api/tables/${id}/lobby/start`, {}); await enterGame();

@@ -62,6 +62,7 @@ fn table(id: &str, people: &[(&str, &str)]) -> Table {
         status: "active".into(),
         seats: seats(&people),
         victory_target: 40,
+        corner_portal: false,
         committed_only: false,
         parallel_turns: false,
     }
@@ -530,7 +531,7 @@ async fn private_views_never_hold_another_seats_hand_or_deck_order() {
             .map(|deck| deck.as_array().unwrap().len())
             .sum::<usize>()
             + bo["state"]["market"].as_array().unwrap().len(),
-        98
+        104
     );
     // A seat's own deck is listed without its order.
     let deck: Vec<&str> = bo["state"]["players"][1]["deck"]
@@ -875,6 +876,7 @@ async fn a_live_view_streams_the_current_seat_view_first() {
             status: "active".into(),
             seats: seats(&ids),
             victory_target: 40,
+            corner_portal: false,
             committed_only: false,
             parallel_turns: false,
         })
@@ -1555,10 +1557,14 @@ async fn prepared_shared_movement(source: &str) -> (Arc<Service>, u64) {
     let log = Arc::new(SqliteTableLog(store));
     let service = Service::start(log.clone(), Arc::new(TrustedAuthority), Duration::ZERO);
     service
-        .open(table(
-            "split",
-            &[("a", "Ada"), ("b", "Bo"), ("c", "Cy"), ("d", "Dee")],
-        ))
+        .open(Table {
+            // Only the portal test starts on one of its entrances (rules #corner-portals).
+            corner_portal: source == "-10,8",
+            ..table(
+                "split",
+                &[("a", "Ada"), ("b", "Bo"), ("c", "Cy"), ("d", "Dee")],
+            )
+        })
         .await
         .unwrap();
     let (seq, mut snapshot) = log.snapshots("split").unwrap().into_iter().next().unwrap();
@@ -2386,6 +2392,7 @@ async fn watched_table(rules: &str) -> (App, String, [String; 3]) {
             status: "active".into(),
             seats: seats(&ids),
             victory_target: 40,
+            corner_portal: false,
             committed_only: false,
             parallel_turns: false,
         })
