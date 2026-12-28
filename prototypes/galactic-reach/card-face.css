@@ -37,6 +37,14 @@
 .card-face .cf-rule { display: block; height: calc(.3 * var(--mm)); margin: calc(.6 * var(--mm)) 0; background: var(--face-accent); opacity: .55; }
 .card-face .cf-small { display: block; font-size: calc(3 * var(--mm)); line-height: 1.38; color: var(--face-mute); }
 .card-face .cf-small b { color: var(--face-light); font-weight: 700; }
+.card-face .cf-bullets { display: flex; flex-direction: column; gap: calc(.5 * var(--mm)); }
+.card-face .cf-bullet { position: relative; padding-left: calc(2.4 * var(--mm)); line-height: 1.3; }
+.card-face .cf-bullet::before { content: "•"; position: absolute; left: 0; color: var(--face-accent); }
+/* A price inside a bullet: one dot of the resource's colour per unit, as many as it costs. */
+.card-face .cf-bullet .cost-clusters { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: .15em; vertical-align: -.2em; line-height: 1; }
+.card-face .cf-bullet .cost-clusters .cost-cluster { display: inline-flex; gap: .1em; }
+:root body .card-face .cf-bullet .cost-clusters .cost-cluster > .resource-symbol { display: inline-grid; place-items: center; width: 1.2em !important; height: 1.2em !important; padding: 0; border-radius: 50%; }
+.card-face .cf-bullet .cost-clusters .resource-symbol svg { width: 76%; height: 76%; }
 .card-face .cf-or { display: flex; align-items: center; gap: calc(1.5 * var(--mm)); font: italic calc(2.6 * var(--mm)) / 1 Georgia, serif; color: var(--face-mute); }
 .card-face .cf-or::before, .card-face .cf-or::after { content: ""; flex: 1; height: calc(.3 * var(--mm)); background: var(--face-accent); opacity: .55; }
 /* Symbols in the text: 1.35 times the words' height, on their line. A resource is a chip of its colour. */

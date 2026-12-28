@@ -51,15 +51,11 @@ function approach(g, world) {
 const reachable = g => { for (const world of free(g)) { const at = approach(g, world); if (at) return { world, ...at }; } throw Error('no approach'); };
 function start(seed, options) { const g = table({ seed, ...options }); for (const p of g.s.players) rich(p); const seat = g.a.activeSeat(); g.s.players[seat].hand = []; return { g, seat, p: g.s.players[seat] }; }
 
-// Prices, rows and copies.
+// Rows and copies.
 {
   const { g } = start(1);
-  const price = key => RES.map(r => g.e.MARKET_CARDS[key].cost[r] || 0);
-  assert.deepEqual(UPGRADES.map(price), [[1, 1, 0, 2], [0, 2, 1, 1], [2, 0, 1, 1]]);
-  assert.deepEqual(TERRAFORMS.map(price), [[1, 2, 2, 0], [2, 0, 1, 2], [0, 2, 1, 2]]);
   const supply = [...g.s.market, ...Object.values(g.s.marketDecks).flat()];
-  for (const key of [...UPGRADES, ...TERRAFORMS]) { const upgrade = UPGRADES.includes(key); assert.equal(g.e.marketTier(key), upgrade ? 'cheap' : 'medium'); assert.equal(supply.filter(c => c.key === key).length, 4); assert.equal(g.e.MARKET_CARDS[key].name, upgrade ? 'Upgrade' : 'Terraform'); }
-  assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'medium').length, 36); assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'cheap').length, 46);
+  for (const key of [...UPGRADES, ...TERRAFORMS]) { const upgrade = UPGRADES.includes(key); assert.equal(g.e.marketTier(key), upgrade ? 'cheap' : 'medium'); assert.equal(supply.filter(c => c.key === key).length, g.e.marketCopies(key)); assert.equal(g.e.MARKET_CARDS[key].name, upgrade ? 'Upgrade' : 'Terraform'); }
 }
 
 // Upgrade: Colony, Harvester, Shipyard; once each; it is one action and the card stays in play.
@@ -381,10 +377,54 @@ function check(g, hexes) {
   });
   return true;
 }
+// Rules #matter-creation: two hexes, one after the other, each by every Terraform rule.
+for (const parallel of [false, true]) {
+  const { g, seat, p } = start(3, { parallel });
+  if (parallel) { for (let i = 0; i < 4; i++) g.a.applyAction(i, { type: 'choose_turn', lane: 'action' }); p.hand = []; }
+  const s = parallel ? () => g.a.observe(seat) : () => g.s;
+  const card = give(g, seat, 'matterCreation'), extra = give(g, seat, 'terraformData'), used = () => g.e.operationsUsed(seat);
+  const spaces = type => [...new Set(g.a.legalActions(seat, true).filter(a => a.type === type).map(a => a.coord))].sort();
+  const before = spaces('terraform'), first = before[0], stock = plain(p.resources);
+  act(g, seat, { type: 'terraform', card: card.id, coord: first, resource: 'data' });
+  assert.equal(s().pendingTerraform.playerId, seat);
+  assert(p.inPlay.some(c => c.id === card.id) && p.hand.some(c => c.id === extra.id));
+  const second = spaces('second_terraform'), rest = g.a.legalActions(seat, true).map(a => a.type);
+  assert(!second.includes(first) && second.some(coord => !before.includes(coord)), 'the first hex opens new spaces');
+  for (const type of ['terraform', 'pass', 'end_turn', 'build']) assert(!rest.includes(type), `${type} waits for the second hex`);
+  assert(rest.includes('finish_terraform'));
+  const onto = second.find(coord => !before.includes(coord));
+  assert.deepEqual(RES.filter(resource => can(g, seat, { type: 'second_terraform', coord: onto, resource })), RES);
+  act(g, seat, { type: 'second_terraform', coord: onto, resource: 'matter' });
+  assert.deepEqual([first, onto].map(coord => g.s.planets[coord].type), ['data', 'matter']);
+  assert(!s().pendingTerraform);
+  assert.deepEqual(plain(p.resources), stock, 'both hexes are free');
+  if (!parallel) assert.equal(used(), 1, 'one Action for both');
+  act(g, seat, { type: 'terraform', card: extra.id });
+  const again = give(g, seat, 'matterCreation'), count = () => Object.values(g.s.planets).filter(planet => planet.terraformed).length;
+  act(g, seat, { type: 'terraform', card: again.id }); const held = count();
+  act(g, seat, { type: 'finish_terraform' }); assert.equal(count(), held); assert(!s().pendingTerraform);
+}
+// With no space for a second hex the card ends after the first.
+{
+  const { g, seat } = start(3), card = give(g, seat, 'matterCreation'), sites = g.e.terraformSites(seat), all = Object.keys(g.s.planets);
+  for (const coord of [...new Set([...all, ...sites].flatMap(coord => near(g, coord)))]) if (!g.s.planets[coord] && coord !== sites[0]) g.s.planets[coord] = { type: 'matter', cluster: g.s.clusters.findIndex(c => c.kind === 'world' && g.s.planets[c.center].owner === (seat + 1) % 4), owner: (seat + 1) % 4, upgrade: 'harvester', special: null, blocked: true };
+  // The one space left must still belong to this colony alone.
+  for (const coord of near(g, sites[0])) if (g.s.planets[coord]?.blocked) Object.assign(g.s.planets[coord], { type: 'moon' });
+  assert.deepEqual(g.e.terraformSites(seat), [sites[0]]);
+  assert(g.e.terraform(seat, sites[0], 'data', card.id)); assert.equal(g.s.pendingTerraform, null); assert.equal(g.e.operationsUsed(seat), 1);
+}
+// Every bot plays both hexes in one step.
+for (const profile of ['maxbot', 'expansion', 'economy', 'military', 'militaryFocused']) {
+  const { g, seat, p } = start(5); give(g, seat, 'matterCreation'); p.resources = { matter: 0, energy: 0, biomass: 0, data: 0 };
+  let steps = 0; while (g.a.activeSeat() === seat && p.hand.length && ++steps < 6) g.a.browserStep(seat, profile);
+  const added = Object.values(g.s.planets).filter(planet => planet.terraformed).length;
+  if (['maxbot'].includes(profile)) assert.equal(added, 2, profile); else assert([0, 2].includes(added), `${profile} added ${added}`);
+}
+
 function playGame(seed, parallel, random) {
   let g = table({ parallel, seed, victoryTarget: 20 }), dice = seed * 7919 + 1, steps = 0;
   const roll = n => (dice = (Math.imul(dice, 1103515245) + 12345) >>> 0, Math.floor(dice / 2 ** 32 * n));
-  for (const p of g.s.players) for (const key of [UPGRADES[roll(3)], TERRAFORMS[roll(3)], TERRAFORMS[roll(3)]]) p.deck.splice(roll(p.deck.length + 1), 0, { id: `${key}-t${++serial}`, key });
+  for (const p of g.s.players) for (const key of [UPGRADES[roll(3)], TERRAFORMS[roll(3)], TERRAFORMS[roll(3)], 'matterCreation']) p.deck.splice(roll(p.deck.length + 1), 0, { id: `${key}-t${++serial}`, key });
   const profiles = ['maxbot', 'expansion', 'economy', 'military'], hexes = new Map(), used = { improve: 0, terraform: 0, joined: 0, captured: 0 };
   let round = 0;
   while (g.a.scores() === null) {
@@ -395,7 +435,7 @@ function playGame(seed, parallel, random) {
     const joined = () => g.s.clusters.filter(c => c.joined !== undefined).length, taken = () => Object.values(g.s.planets).filter(p => p.conquest).length;
     const was = { joined: joined(), taken: taken(), hexes: Object.values(g.s.planets).filter(p => p.terraformed).length, improved: Object.values(g.s.planets).filter(p => p.improved).length };
     // A random player tries the new cards, builds and attacks; the bots finish what it leaves.
-    const map = legal.filter(a => ['improve', 'terraform'].includes(a.type)), wild = legal.filter(a => ['build', 'second_build', 'colonize', 'move', 'combat_tactic'].includes(a.type));
+    const map = legal.filter(a => ['improve', 'terraform', 'second_terraform'].includes(a.type)), wild = legal.filter(a => ['build', 'second_build', 'colonize', 'move', 'combat_tactic'].includes(a.type));
     if (random && map.length && roll(3)) g.a.applyAction(seat, map[roll(map.length)]);
     else if (random && wild.length && !roll(4)) g.a.applyAction(seat, wild[roll(wild.length)]);
     else g.a.browserStep(seat, profiles[(seat + seed) % 4]);

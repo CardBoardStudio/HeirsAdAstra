@@ -68,7 +68,7 @@
     const colonies = Object.entries(state.planets).filter(([, p]) => p.owner === me && p.hasColony).map(([c]) => c);
     // Each hand card's legal starting hexes, exactly as drag-to-play and the Sector Scan offer them.
     const playable = [];
-    if (ops && ['prep', 'action'].includes(state.turnStage) && !state.pendingConstruct && !state.pendingColonyBuild) {
+    if (ops && ['prep', 'action'].includes(state.turnStage) && !state.pendingConstruct && !state.pendingTerraform && !state.pendingColonyBuild) {
       for (const card of player.hand) {
         const def = port.cards[card.key];
         if (!def?.order || def.reaction || def.buyEffect) continue;
@@ -169,6 +169,7 @@
     if (s.winner !== null || port.overflow() >= 0) return null;
     if (s.pendingCombat) return null;
     if (c.ops) {
+      if (s.pendingTerraform) return { title: 'Second hex', text: 'Choose a lit space and its resource, or stop after one.', anchor: firstShown('#finish-construct') };
       if (s.pendingConstruct) return { title: 'Construct again?', text: 'You may pay for a second Construct now: choose a lit hex. Or stop after one.', anchor: firstShown('#finish-construct') };
       if (s.actionMode && ['move', 'construct', 'colonize'].includes(s.actionMode)) {
         const target = firstShown('.hex.cf-drop-target', '.hex.target');
@@ -649,7 +650,7 @@
     return [new DOMRect(left, r.top, Math.max(0, s.left - 8 - left), r.height),
       new DOMRect(Math.max(left, s.left), s.bottom + 8, Math.max(0, s.right - Math.max(left, s.left)), Math.max(0, r.bottom - s.bottom - 8))];
   }
-  function positionBox(box, anchor, extraAvoid = currentAvoid, { besideOnly = false } = {}) {
+  function positionBox(box, anchor, extraAvoid = currentAvoid, { besideOnly = false, room = 0 } = {}) {
     const margin = 10, gap = 14, vw = innerWidth, vh = innerHeight;
     if (box.classList.contains('docked') && currentDock === 'right') {
       const inset = Math.max(24, Math.round(vw * .06));
@@ -681,7 +682,8 @@
       return;
     }
     box.style.width = '';
-    const width = box.offsetWidth, height = box.offsetHeight;
+    // room: how much taller the box may grow where it stands (a Sector Scan's Stop button).
+    const width = box.offsetWidth, height = box.offsetHeight + room;
     if (!anchor) {
       const map = $('.board-map-region')?.getBoundingClientRect();
       const left = map && map.width > width ? map.left + (map.width - width) / 2 : (vw - width) / 2;
@@ -778,7 +780,7 @@
       const b = anchor.getBoundingClientRect();
       const along = choice.side === 'top' || choice.side === 'bottom'
         ? Math.max(14, Math.min(width - 14, aimX(anchor) - choice.left))
-        : Math.max(14, Math.min(height - 14, b.top + b.height / 2 - choice.top));
+        : Math.max(14, Math.min(height - room - 14, b.top + b.height / 2 - choice.top));
       arrow.style.setProperty('--along', `${Math.round(along)}px`);
     }
   }
@@ -1100,7 +1102,7 @@
 
   // The same bubble for any table pop-up (the Sector Scan uses it): laid beside its anchor with its
   // arrow (.gr-coach-arrow) aimed at it, never over it, and clear of lit hexes and of `avoid`.
-  const anchorBubble = (box, anchor, avoid = []) => positionBox(box, anchor, avoid, { besideOnly: true });
+  const anchorBubble = (box, anchor, avoid = [], options = {}) => positionBox(box, anchor, avoid, { besideOnly: true, ...options });
   const api = { rendered(next) { port = next; schedule(); }, refresh: schedule, prefs, setEnabled, place, hide, handCard, hex, firstShown, shown, turnButton, costText, anchorBubble, context: () => context() };
   globalThis.galacticReachGuide = api;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });

@@ -1,8 +1,7 @@
-const MARKET_LABELS = [
-  ['expensive', 'Breakthroughs', 'High-cost game changers'],
-  ['medium', 'Enhancements', 'Mid-cost boosts'],
-  ['cheap', 'Utilities', 'Draw, trade and upgrade']
-];
+// The names and taglines the game itself uses.
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const app = fs.readFileSync(path.join(__dirname, '../../prototypes/galactic-reach/app.js'), 'utf8');
+const MARKET_LABELS = vm.runInNewContext(`${app};createGalacticReach({catalog:true})`, {}).MARKET_TIERS.map(tier => [tier.id, tier.name, tier.tagline]);
 
 // Run through the same browser session as the market control checks.
 function measureMarketTierLabels(selector, expected) {

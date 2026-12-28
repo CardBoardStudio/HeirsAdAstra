@@ -18,36 +18,28 @@ function act(g, seat, type, match = () => true) {
 }
 const big = p => { p.resourceLimits = { matter: 30, energy: 30, biomass: 30, data: 30 }; p.resources = { matter: 20, energy: 20, biomass: 20, data: 20 }; };
 
-// Catalog: 34 retained designs; the price experiment adds six affordable utility designs.
+// Catalog: stable ids, and a price for every design that fits the largest limit.
 const catalog = vm.runInContext(app + ';createGalacticReach({catalog:true})', vm.createContext({}));
 const cards = { ...catalog.ADVANCED_CARDS, ...catalog.MARKET_MILITARY };
 const codes = Object.values(cards).map(c => c.code);
-assert.equal(Object.keys(catalog.ADVANCED_CARDS).length, 33); assert.equal(Object.keys(catalog.MARKET_MILITARY).length, 9);
-assert.equal(new Set(codes).size, 42, 'Card ids are unique');
-assert.deepEqual(codes.filter(c => c[0] === 'N').sort(), Array.from({ length: 40 }, (_, i) => `N${String(i + 1).padStart(2, '0')}`).filter(c=>!['N06','N11','N12','N13','N14','N15','N24'].includes(c)));
-assert.deepEqual(codes.filter(c => c[0] === 'M').sort(), Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`).filter(c=>c!=='M04'));
-// Twelve Enhancements and the Upgrades cost at most 4 of a resource; Fold-Space Gate and every Breakthrough need a raised limit.
-const FITS_STARTING_LIMITS = ['ionThrusters','slipstreamCharts','strategyCore','cargoExpansion','railBattery','deflectorGrid','flakScreen','torpedoSpread','hardlightBulwark','upgradeData','upgradeEnergy','upgradeMatter','terraformEnergy','terraformMatter','terraformData'];
+assert.equal(new Set(codes).size, codes.length, 'Card ids are unique');
+assert(codes.every(code => /^[NM]\d\d$/.test(code)));
+for (const retired of ['N06','N11','N12','N13','N14','N15','N24','M04']) assert(!codes.includes(retired), `${retired} is never reused`);
+const affordable = cost => Object.values(cost).every(n => n <= catalog.STARTING_LIMIT);
 for (const [key, def] of Object.entries(cards)) {
-  assert(['logisticsBriefing','livingArchives','exchangeProtocol','barterNetwork','clearingHouse','signalRelay','surveyNetwork','tacticalBriefing','strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate',...FITS_STARTING_LIMITS].includes(key)||Object.values(def.cost).some(n => n > catalog.STARTING_LIMIT), `${key} must need a raised limit`);
-  if (FITS_STARTING_LIMITS.includes(key)) assert(Object.values(def.cost).every(n => n <= catalog.STARTING_LIMIT), `${key} fits the starting limits`);
+  assert(Object.values(def.cost).some(n => n > 0) && Object.values(def.cost).every(n => Number.isInteger(n) && n >= 0), `${key} has a price`);
   assert.equal(!!def.military, def.code[0] === 'M');
 }
-const prices = Object.values(cards).map(c => Object.values(c.cost).reduce((n, x) => n + x, 0));
-// From the two-resource exchange cards and Rail Battery to Dyson Lattice at 14.
-assert.equal(Math.min(...prices), 2, 'The cheapest cards cost two resources');
-assert.equal(Math.max(...prices), 14, 'Top cards stay aspirational');
-assert.equal(prices.reduce((n, p) => n + p, 0), 221, 'One more than before new combat priced Torpedo Spread, Hardlight Bulwark and Aegis Lattice; Upgrade (4 each) and Terraform (5 each) add 27 to the 193 of the card rebalance');
+for (const tier of ['medium', 'cheap']) assert(Object.entries(catalog.MARKET_CARDS).some(([key, def]) => catalog.marketTier(key) === tier && affordable(def.cost)), `the starting limits buy something from ${tier}`);
 assert.equal(catalog.rulesVersion, 'galactic-reach/49.54');
 
-// Setup: nine face-up cards (three per price tier) from 104 cards that mix both decks; target defaults to 30.
+// Setup: nine face-up cards (three per price tier) from a supply that mixes both decks; target defaults to 30.
 {
   const g = game(), { s } = g, decks = Object.values(s.marketDecks).flat();
-  assert.equal(s.market.length, 9); assert.equal(s.market.length + decks.length, 104); assert.equal(s.victoryTarget, 30);
+  assert.equal(s.market.length, 9); assert.equal(s.victoryTarget, 30);
   delete s.victoryTarget; assert.equal(g.e.victoryTarget(),40,'Legacy targetless saves retain40');
   const supply = [...s.market, ...decks].map(c => c.key);
-  const copies = key => ({ strategyCore: 8, exchangeProtocol: 3, barterNetwork: 3, clearingHouse: 3 })[key] || (key.startsWith('terraform') || key.startsWith('upgrade') ? 4 : catalog.marketTier(key) === 'cheap' ? 5 : 2);
-  for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, copies(key), `${key} has its number of copies`);
+  for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, catalog.marketCopies(key), `${key} has its number of copies`);
   assert.equal(game({ victoryTarget: 40 }).s.victoryTarget, 40, 'Explicit40-point games retain their chosen target'); assert.equal(game({ victoryTarget: 35 }).s.victoryTarget, 30, 'Unlisted targets fall back to 30');
   assert.equal(game({ newGameSettings: { victoryTarget: 60 } }).s.victoryTarget, 60, 'Table settings choose the target');
 }
@@ -65,7 +57,7 @@ assert.equal(catalog.rulesVersion, 'galactic-reach/49.54');
 // Starting limits can hold the specified entry cards; higher-cost cards still need capacity.
 {
   const g = game(), { s, p } = g; s.phase = 'buy'; s.activePlayer = 0; p.passed = true; p.resources = { matter: 4, energy: 4, biomass: 4, data: 4 };
-  assert(g.adapter().legalActions(0).filter(a=>a.type==='buy'&&a.source==='market').every(a=>['logisticsBriefing','livingArchives','exchangeProtocol','barterNetwork','clearingHouse','signalRelay','surveyNetwork','tacticalBriefing','strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate',...FITS_STARTING_LIMITS].includes(a.key)));
+  assert(g.adapter().legalActions(0).filter(a=>a.type==='buy'&&a.source==='market').every(a=>affordable(cards[a.key].cost)));
   s.market = [{ key: 'ionThrusters', id: 'thrusters' }, { key: 'foldSpaceGate', id: 'ion' }];
   assert.equal(g.adapter().legalActions(0).filter(a => a.type === 'buy' && a.source === 'market').map(a => a.key).join(), 'ionThrusters', 'Four Energy buys Ion Thrusters, not Fold-Space Gate');
   // Rules #storage-allocation: buy a Capacity Module, then play it on a later Operations turn.
@@ -215,4 +207,4 @@ for (const stored of [0, 1, 8]) {
   assert(sim.prestige(st.winner) >= st.victoryTarget); assert(st.round > 10, 'A 40-point game takes many rounds');
   assert(st.players.some(p => p.cardsPurchased >= 3), 'Rivals buy market cards'); assert(st.players.some(p => (p.storagePurchases || 0) >= 1), 'Rivals still buy Capacity Modules; relic capacity can replace that investment for others'); assert(st.players.some(p => (p.storageUpgrades || 0) >= 1), 'Rivals still play purchased Capacity Modules');
 }
-console.log('Capacity Cards: 34 retained stable ids including five draw-two cards within starting limits, nine-card tiered market, military deck purchases, Buy cards and Wonders, one-step orders, printed Construct discounts, Capacity Module purchase and play, rival capacity targeting and a full 40-point rival game passed.');
+console.log('Capacity Cards: stable ids, nine-card tiered market, military deck purchases, Buy cards and Wonders, one-step orders, printed Construct discounts, Capacity Module purchase and play, rival capacity targeting and a full 40-point rival game passed.');

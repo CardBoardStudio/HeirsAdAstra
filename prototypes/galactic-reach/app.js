@@ -179,12 +179,12 @@ function createGalacticReach(options = {}) {
   // What each piece does, one short fact per line (rules #piece-info). A {name} is one of the
   // rules' numbers or an upgraded Shipyard's price, filled in by legendPieces.
   const LEGEND_TOOLTIPS = {
-    settler: ['Moves 1.', '1 hull, no attack.', 'Founds and captures Colonies.', 'Comes with a Colonize card.'],
-    explorer: ['Moves 3.', '1 hull, no attack.', 'Can escape before a battle for 1 Energy.', 'Comes with a Probe / Excavate card.'],
-    fleet: ['Moves 2.', '3 hull.', 'Fights with your battle cards.', 'At most {fleets_per_hex} per hex.'],
-    colony: ['Holds its world.', '{colony_prestige} Prestige per world.'],
-    harvester: ['Produces {harvester_yield} of its hex’s resource each round.'],
-    starbase: ['Constructs ships.', `Defends as one Destroyer, with ${SHIP_STATS.fleet.hull} hull.`, 'Upgraded: Settler {settler_price}', 'Upgraded: Archaeologist {explorer_price}', 'Upgraded: Destroyer {fleet_price}'],
+    settler: ['Moves 1', '1 hull, no attack', 'Founds and captures Colonies', 'Comes with a Colonize card'],
+    explorer: ['Moves 3', '1 hull, no attack', 'Can escape before a battle for 1 Energy', 'Comes with a Probe / Excavate card'],
+    fleet: ['Moves 2', '3 hull', 'Fights with your battle cards', 'At most {fleets_per_hex} per hex'],
+    colony: ['Holds its world', '{colony_prestige} Prestige per world'],
+    harvester: ['Produces {harvester_yield} of its hex’s resource each round'],
+    starbase: ['Constructs ships', `Defends as one Destroyer, with ${SHIP_STATS.fleet.hull} hull`, 'Upgraded: Settler {settler_price}', 'Upgraded: Archaeologist {explorer_price}', 'Upgraded: Destroyer {fleet_price}'],
   };
   // Each piece's name, one and many (a Shipyard is a starbase in saved state).
   const LEGEND_NAMES = { settler: 'Settler', explorer: 'Archaeologist', fleet: 'Destroyer', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
@@ -209,8 +209,13 @@ function createGalacticReach(options = {}) {
     excavate: { name: 'Excavate', kind: 'Basic', accent: 'var(--data)', order: 'excavate', text: 'Use up an Archaeologist on a located relic to gain a relic card and 2 Prestige. Trash this card.' }
   };
 
-  // An Upgrade card's text names each ship's price at an upgraded Shipyard.
-  const UPGRADE_CARD_TEXT = `Upgrade one building, once. Colony: +1 Prestige and 2:1 trades on one resource. Harvester: makes 3. Shipyard: ${[['settler','Settler'],['explorer','Archaeologist'],['fleet','Destroyer']].map(([type,name]) => `${name} ${costWords(upgradedShipCost(type))}`).join(', ')}.`;
+  // An Upgrade card's face lists what each building gains, with prices as dots (faceBullets); its text says the same.
+  const UPGRADE_BULLETS = [
+    'Colony: +1 Prestige, 2:1 trades on one resource',
+    `Harvester: makes ${HARVESTER_YIELD + UPGRADE_PRODUCTION}`,
+    `Shipyard: ${[['settler','Settler'],['explorer','Archaeologist'],['fleet','Destroyer']].map(([type,name]) => `${name} ${costWords(upgradedShipCost(type))}`).join(', ')}`
+  ];
+  const UPGRADE_CARD_TEXT = `Upgrade one building, once. ${UPGRADE_BULLETS.join('. ')}.`;
 
   // Basic cards are not for sale. Cheap supplies draw-two and exchange designs.
   // Tiered market (rules #market): three decks, one for each `row`, each with three
@@ -227,19 +232,20 @@ function createGalacticReach(options = {}) {
     exchangeProtocol: 3, barterNetwork: 3, clearingHouse: 3,
     terraformEnergy: 4, terraformMatter: 4, terraformData: 4
   };
+  const marketCopies = key => CARD_COPIES[key] ?? MARKET_TIERS.find(tier => tier.id === marketTier(key)).copies;
   const MARKET_TIER_SLOTS = 3;
   const MARKET_SIZE = MARKET_TIERS.length * MARKET_TIER_SLOTS;
   const STARTING_LIMIT = 4;
   const DEFAULT_VICTORY_TARGET = 30;
   const VICTORY_TARGET_CHOICES = [20, 30, 40, 50, 60];
 
-  // Normal-deck market cards (codes N01-N40). Field meanings:
+  // Normal-deck market cards (codes N01-N41). Field meanings:
   // row: the market row it is dealt to (MARKET_TIERS);
   // range/pathfinder/assault: Move bonuses; buildDiscount 'each'|'free', buildGain and secondBuild
   // (an optional full-price build after the first, like Construct II): Construct;
   // colonyCost/keepSettler/colonyPrestige: Colonize; effect: one-step special order;
   // buyEffect: Buy-turn card; gainPrestige: permanent Prestige when you buy it;
-  // order 'improve' (Upgrade) and 'terraform' (Terraform): their own orders on the map.
+  // order 'improve' (Upgrade) and 'terraform' (Terraform): their own orders on the map; hexes: how many Terraform adds.
   const ADVANCED_CARDS = {
     ionThrusters: { code: 'N01', name: 'Ion Thrusters', kind: 'Movement', accent: 'var(--energy)', row: 'medium', cost: { energy: 4 }, order: 'move', tag: 'ionThrusters', range: 2, text: 'Move one group with +2 range.' },
     slipstreamCharts: { code: 'N02', name: 'Slipstream Charts', kind: 'Movement', accent: 'var(--energy)', row: 'medium', cost: { data: 3 }, order: 'move', tag: 'slipstreamCharts', range: 4, pathfinder: true, text: 'Move one group with +4 range. It cannot enter hostile hexes.' },
@@ -269,12 +275,13 @@ function createGalacticReach(options = {}) {
     barterNetwork: { code:'N31', name:'Barter Network', kind:'Exchange', accent:'var(--gold)', row: 'cheap', cost: { biomass: 1, data: 1 }, order:'special', effect:{bankRate:2}, text:'Operations or Buy: trade one resource of your choice at 2:1 until your Buy turn ends.' },
     clearingHouse: { code:'N32', name:'Clearing House', kind:'Exchange', accent:'var(--gold)', row: 'cheap', cost: { energy: 1, data: 1 }, order:'special', effect:{bankRate:2}, text:'Operations or Buy: trade one resource of your choice at 2:1 until your Buy turn ends.' },
     // Three prices each for Upgrade and Terraform (rules #upgrade-cards, #terraform-cards).
-    upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:UPGRADE_CARD_TEXT },
-    upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT },
-    upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT },
+    upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:UPGRADE_CARD_TEXT, bullets:UPGRADE_BULLETS },
+    upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT, bullets:UPGRADE_BULLETS },
+    upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT, bullets:UPGRADE_BULLETS },
     terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
     terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
     terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    matterCreation: { code:'N41', name:'Matter Creation', kind:'Expansion', accent:'var(--biomass)', row: 'expensive', cost:{ matter: 3, energy: 2, biomass: 2, data: 1 }, order:'terraform', hexes: 2, text:'Twice: fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
   };
 
   // Military-deck market cards (codes M01-M10). Buying one adds it to your battle deck, never your
@@ -777,11 +784,11 @@ function createGalacticReach(options = {}) {
       definition.order === 'probe' ? ['excavate', 'Probe or excavate a relic'] :
       definition.order === 'excavate' ? ['excavate', 'Excavate a relic'] :
       definition.order === 'improve' ? ['build', 'Upgrade a building'] :
-      definition.order === 'terraform' ? ['colonize', 'Add a planet hex'] :
+      definition.order === 'terraform' ? ['colonize', definition.hexes ? `Add ${definition.hexes} planet hexes` : 'Add a planet hex'] :
       definition.effect?.bankRate ? ['trade', 'Trade at 2:1'] :
       definition.buyEffect ? ['trade', 'Discount your next purchase'] : ['prestige', definition.text]
     );
-    return [{ key: cue[0], count: 1, label: cue[1] }];
+    return [{ key: cue[0], count: definition.hexes || 1, label: cue[1] }];
   }
   function cardSymbols(definition, card = {}, parts = cardEffectParts(definition, card)) {
     if (!parts.length) return '';
@@ -850,6 +857,14 @@ function createGalacticReach(options = {}) {
     }
     return `<span class="cf-small"><b>${choices[1]}:</b> ${words(choices[2])}</span><span class="cf-or">or</span><span class="cf-small"><b>${choices[3]}:</b> ${words(choices[4])}</span>`;
   }
+  // A card whose text is a list: its opening sentence, then a bullet per entry ("Colony: …").
+  function faceBullets(text, bullets) {
+    const intro = String(text).split(/(?<=\.) /)[0];
+    return `<span class="cf-small">${intro}</span><span class="cf-bullets">${bullets.map(bullet => {
+      const [name, ...rest] = bullet.split(': ');
+      return `<span class="cf-small cf-bullet"><b>${name}:</b> ${amountDots(rest.join(': '))}</span>`;
+    }).join('')}</span>`;
+  }
   // A price as one disc per resource, its count on a badge when more than one (rules #card-face).
   // marks: per resource { mark: 'short'|'locked', title } for a market price you cannot pay yet.
   function facePrice(cost, marks = {}) {
@@ -881,7 +896,7 @@ function createGalacticReach(options = {}) {
     const gain = convert !== undefined ? convert : card.key ? (canConvertCard(card) ? conversionGain(card) : null) : definition.resource || null;
     const gainResource = RESOURCES.find(resource => gain?.[resource]);
     // Only a military card names its type: it goes to a deck of its own.
-    const type = definition.military ? 'Military' : '', small = faceText(text, parts);
+    const type = definition.military ? 'Military' : '', small = definition.bullets ? faceBullets(text, definition.bullets) : faceText(text, parts);
     const motif = definition.military || definition.affinity === 'Military' ? 'fleet' : { move: 'fleet', construct: 'starbase', colonize: 'colony', probe: 'explorer', excavate: 'harvester' }[definition.order] || (definition.affinity === 'Settlement' || definition.kind === 'Expansion' ? 'colony' : 'starbase');
     // hidden: the card around it already names and reads the card for screen readers.
     return `<span class="card-face" style="--face-accent:${definition.accent || 'var(--gold)'}"${key ? ` data-art="${key}"` : ''}${hidden ? ' aria-hidden="true"' : ''}><span class="cf-sheet">`
@@ -914,7 +929,7 @@ function createGalacticReach(options = {}) {
   // Card data only, for the card gallery page: no galaxy, state, timers or storage.
   if (options.catalog === true) return {
     rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS:EXPERIMENT_RELIC_CARDS,
-    MARKET_SIZE, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
+    MARKET_SIZE, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, marketCopies, STARTING_LIMIT, SHIP_STATS, STRUCTURES, COLONY_LIFE_COST, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
     // Shared, state-free presentation for the gallery's costs and card descriptions.
     resourceDots, iconText, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS, sortedHand
   };
@@ -1151,7 +1166,7 @@ function createGalacticReach(options = {}) {
     const fleets = {};
     // Rules #market: one shuffled deck per price tier, each mixing normal-deck and military cards.
     const marketDecks = Object.fromEntries(MARKET_TIERS.map(tier => [tier.id, shuffled(Object.keys(MARKET_CARDS).filter(key => marketTier(key) === tier.id)
-      .flatMap(key => Array.from({ length: CARD_COPIES[key] ?? tier.copies }, () => makeCard(key))), `market-deck:${tier.id}`)]));
+      .flatMap(key => Array.from({ length: marketCopies(key) }, () => makeCard(key))), `market-deck:${tier.id}`)]));
     const target = Number(options.victoryTarget ?? newGameSettings.victoryTarget);
     const relicDeck = shuffled(Object.keys(headless&&options.parallelTurns?EXPERIMENT_RELIC_CARDS:RELIC_CARDS).map(key=>makeCard(key)),'relic-deck');
     const relicRow = [relicDeck.pop(),relicDeck.pop(),relicDeck.pop()];
@@ -1164,7 +1179,7 @@ function createGalacticReach(options = {}) {
       selected: null, actionMode: null, actionCardId: null, actionOptions: {}, moveSource: null, reachable: [],
       turnStage: 'waiting', operationsTurn: null, log: [], winner: null,
       lastCombat: null, pendingCombat: null, pendingMove: null, pendingCombatReport: null, relicDeck, relicRow,
-      tradeOffers: [], nextTradeOfferId: 1, pendingColonyBuild: null, pendingConstruct: null, pendingConsortium: null,
+      tradeOffers: [], nextTradeOfferId: 1, pendingColonyBuild: null, pendingConstruct: null, pendingTerraform: null, pendingConsortium: null,
       visibilityRevision: 4, rulesRevision: RULES_REVISION, convertOnBuyPass: true, ...(CHANNEL ? {devRules: RULES_ID} : {}),
       ...(headless&&options.parallelTurns ? {parallelTurns:{serial:0}} : {}),
       victoryTarget: VICTORY_TARGET_CHOICES.includes(target) ? target : DEFAULT_VICTORY_TARGET
@@ -1358,7 +1373,7 @@ function createGalacticReach(options = {}) {
 
   function undoLastTurn() {
     if (TUTORIAL) return; // Use the tutorial’s Back button to rewind the lesson and the table together.
-    if (!turnHistory.undo || state.pendingConstruct || state.pendingCombatReport || state.pendingCombat || state.pendingMove || overflowPlayer()>=0) return;
+    if (!turnHistory.undo || state.pendingConstruct || state.pendingTerraform || state.pendingCombatReport || state.pendingCombat || state.pendingMove || overflowPlayer()>=0) return;
     const snapshot = turnHistory.undo;
     const clock=state.turnClock;
     clearTimeout(aiTimer);
@@ -1647,6 +1662,13 @@ function createGalacticReach(options = {}) {
     });
   }
 
+  // The same sentence with each amount as that many dots ("2 Matter 1 Energy"), read aloud as "2 Matter, 1 Energy".
+  function amountDots(text) {
+    const amount = `\\d+ (?:${RESOURCES.map(resource => RESOURCE_NAMES[resource]).join('|')})\\b`;
+    return String(text).split(new RegExp(`(${amount}(?:,? ${amount})*)`)).map((part, index) => index % 2 === 0 ? resourceText(part)
+      : costClusters(Object.fromEntries([...part.matchAll(/(\d+) (\w+)/g)].map(([, count, name]) => [RESOURCES.find(resource => RESOURCE_NAMES[resource] === name), Number(count)])))).join('');
+  }
+
   function addResources(player, gain, aiReserve = null) {
     const result = {added:{},lost:{},totalAdded:0,totalLost:0};
     for (const resource of RESOURCES) {
@@ -1772,7 +1794,7 @@ function createGalacticReach(options = {}) {
 
   function performConstructOrder(playerId, coord, kind, card) {
     if (!tutorialAllows(playerId, 'build', { coord, kind, card })) return false;
-    if(state.pendingCombat || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium
+    if(state.pendingCombat || state.pendingConstruct || state.pendingTerraform || state.pendingColonyBuild || state.pendingConsortium
       || state.phase!=='operations' || state.activePlayer!==playerId || state.winner!==null
       || !state.players[playerId].hand.some(c=>c.id===card?.id) || ALL_CARDS[card.key]?.order!=='construct')return false;
     const discount=ALL_CARDS[card.key].buildDiscount||null;
@@ -1799,7 +1821,7 @@ function createGalacticReach(options = {}) {
     const player=state.players[playerId],card=player?.hand.find(c=>c.id===cardId);
     return !!card && card.key==='construct' && card.starter && starterLevel(card)===3
       && state.phase==='operations' && state.activePlayer===playerId && !player.passed && state.winner===null
-      && !state.pendingCombat && !state.pendingCombatReport && !state.pendingMove && !state.pendingConstruct
+      && !state.pendingCombat && !state.pendingCombatReport && !state.pendingMove && !state.pendingConstruct && !state.pendingTerraform
       && !state.pendingColonyBuild && !state.pendingConsortium && overflowPlayer()<0;
   }
 
@@ -1818,7 +1840,7 @@ function createGalacticReach(options = {}) {
     const player=state.players[playerId],card=player?.hand.find(c=>c.id===cardId);
     return !!card && card.key==='seedArk' && ALL_CARDS[card.key].fallbackDraw>0
       && state.phase==='operations' && state.activePlayer===playerId && !player.passed && state.winner===null
-      && !state.pendingCombat && !state.pendingCombatReport && !state.pendingMove && !state.pendingConstruct
+      && !state.pendingCombat && !state.pendingCombatReport && !state.pendingMove && !state.pendingConstruct && !state.pendingTerraform
       && !state.pendingColonyBuild && !state.pendingConsortium && overflowPlayer()<0;
   }
 
@@ -1881,7 +1903,7 @@ function createGalacticReach(options = {}) {
     const player=state.players[playerId],card=player?.hand.find(c=>c.id===cardId);
     return card && ALL_CARDS[card.key].order===order && state.phase==='operations' && state.activePlayer===playerId
       && !player.passed && state.winner===null && operationAllowed(playerId)
-      && !state.pendingCombat && !state.pendingCombatReport && !state.pendingMove && !state.pendingRelic && !state.pendingConstruct
+      && !state.pendingCombat && !state.pendingCombatReport && !state.pendingMove && !state.pendingRelic && !state.pendingConstruct && !state.pendingTerraform
       && !state.pendingColonyBuild && !state.pendingConsortium && overflowPlayer()<0 ? card : null;
   }
 
@@ -1952,11 +1974,41 @@ function createGalacticReach(options = {}) {
   }
   function terraform(playerId, coord, resource, cardId, dryRun = false) {
     if (!RESOURCES.includes(resource) || !mapCard(playerId,cardId,'terraform')) return false;
-    const id=terraformCluster(playerId,coord);
-    if (id===null) return false;
+    if (terraformCluster(playerId,coord)===null) return false;
     if (dryRun) return true;
     if (!tutorialAllows(playerId,'terraform',{coord})) return false;
-    const player=state.players[playerId], moon=state.planets[coord];
+    const player=state.players[playerId], card=removeHandCard(player,cardId);
+    addTerraformHex(playerId,coord,resource);
+    if (terraformHexes(card.key)>1 && terraformSites(playerId).length) {
+      clearAction();
+      state.pendingTerraform={playerId,cardId}; state.turnStage='terraform-again'; state.actionMode='terraform';
+      state.actionOptions={cardName:ALL_CARDS[card.key].name};
+      if (!headless&&playerId===ME) toast(SECOND_HEX_HELP);
+      render();saveGame();
+      return true;
+    }
+    completeAction(playerId);
+    return true;
+  }
+  // Rules #matter-creation: the second hex follows every Terraform rule on the map the first one left.
+  const SECOND_HEX_HELP='Choose a space for the second hex, or Stop.';
+  function terraformHexes(key) { return ALL_CARDS[key]?.hexes||1; }
+  function canSecondTerraform(playerId, coord, resource) {
+    return state.pendingTerraform?.playerId===playerId && state.activePlayer===playerId && state.phase==='operations'
+      && state.winner===null && !state.pendingCombat && RESOURCES.includes(resource) && terraformCluster(playerId,coord)!==null;
+  }
+  function finishTerraform(playerId, coord = null, resource = null) {
+    if (state.pendingTerraform?.playerId!==playerId || state.activePlayer!==playerId || state.phase!=='operations' || state.pendingCombat) return false;
+    if (coord!==null) {
+      if (!canSecondTerraform(playerId,coord,resource)) return false;
+      addTerraformHex(playerId,coord,resource);
+    }
+    completeAction(playerId,coord===null?`${state.players[playerId].name} finished ${ALL_CARDS.matterCreation.name} after one hex.`:undefined);
+    return true;
+  }
+  function stopTerraform() { actFromScan(()=>finishTerraform(ME),()=>!state.pendingTerraform); }
+  function addTerraformHex(playerId, coord, resource) {
+    const player=state.players[playerId], moon=state.planets[coord], id=terraformCluster(playerId,coord);
     const cluster=state.clusters[id], [q,r]=parseCoord(coord);
     const number=1+Object.values(state.planets).filter(planet=>planet.terraformed && planet.cluster===id).length;
     const reached=terraformReaches(coord),ringsBefore=fullRings(playerId);
@@ -1967,7 +2019,6 @@ function createGalacticReach(options = {}) {
       Object.assign(moon,{type:resource,terraformed:true});
     } else state.planets[coord]={q,r,cluster:id,name:`${cluster.name} Bridge ${number}`,type:resource,special:null,owner:null,originalFounder:null,
       hasColony:false,upgrade:null,upgradeLevel:0,relicClaimed:false,conquest:null,terraformed:true};
-    removeHandCard(player,cardId);
     logEvent(`${player.name} terraformed ${moon?moon.name:coord} into a new ${RESOURCE_NAMES[resource]} hex.`);
     for (const world of reached) {
       world.joined=id;
@@ -1979,13 +2030,11 @@ function createGalacticReach(options = {}) {
       logEvent(`${player.name} completed ${rings===1?'a full ring':`${rings} full rings`} for ${rings*RING_PRESTIGE} Prestige.`);
       if (!headless&&playerId===ME) toast(`Ring complete: +${rings*RING_PRESTIGE} Prestige.`);
     }
-    completeAction(playerId);
-    return true;
   }
 
   function applyColonizeOrder(playerId, coord, card) {
     if (!tutorialAllows(playerId, 'colonize', { coord, card })) return false;
-    if (state.pendingConstruct || !card || !state.players[playerId].hand.some(c=>c.id===card.id)) return false;
+    if (state.pendingConstruct || state.pendingTerraform || !card || !state.players[playerId].hand.some(c=>c.id===card.id)) return false;
     const founding=state.planets[coord]?.owner===null;
     if (!colonizePlanet(playerId,coord,{tag:ALL_CARDS[card.key].tag})) return false;
     removeHandCard(state.players[playerId],card.id,card.key==='colonize'?'trash':'inPlay');
@@ -2350,7 +2399,7 @@ function createGalacticReach(options = {}) {
 
   // Each seat retains its own turn continuation. Commands temporarily expose that
   // continuation to the existing card and combat rules while sharing one board.
-  const turnContextKeys = ['pendingCombat','pendingMove','pendingBuildOrder','pendingConstruct',
+  const turnContextKeys = ['pendingCombat','pendingMove','pendingBuildOrder','pendingConstruct','pendingTerraform',
     'pendingRelic','pendingColonyBuild','pendingConsortium','pendingCombatReport','operationsTurn'];
   const turnProjectionKeys = ['phase','activePlayer','turnStage',...turnContextKeys];
   const parallelOrder = () => state.players.map((_,i)=>(state.firstPlayer+i)%state.players.length);
@@ -2437,7 +2486,7 @@ function createGalacticReach(options = {}) {
     const selection=Object.fromEntries(temporaryKeys.map(key=>[key,state[key]]));
     Object.assign(state,Object.fromEntries(turnContextKeys.map(key=>[key,context[key]??null])),{
       phase:turns.choices[owner]==='buy'?'buy':'operations',activePlayer:mode&&mode!=='free'?owner:null,
-      turnStage:context.pendingConstruct?'construct-again':context.pendingColonyBuild?'bonus-build':'prep'
+      turnStage:context.pendingConstruct?'construct-again':context.pendingTerraform?'terraform-again':context.pendingColonyBuild?'bonus-build':'prep'
     });
     projectingParallelTurn=true;
     try{return callback();}
@@ -2615,7 +2664,7 @@ function createGalacticReach(options = {}) {
   }
   function canEndOperationsTurn(playerId) {
     return state.phase==='operations'&&state.activePlayer===playerId&&state.winner===null&&(state.parallelTurns||operationsUsed(playerId)>0)
-      &&!state.pendingCombat&&!state.pendingMove&&!state.pendingCombatReport&&!state.pendingRelic&&!state.pendingConstruct&&!state.pendingColonyBuild&&!state.pendingConsortium;
+      &&!state.pendingCombat&&!state.pendingMove&&!state.pendingCombatReport&&!state.pendingRelic&&!state.pendingConstruct&&!state.pendingTerraform&&!state.pendingColonyBuild&&!state.pendingConsortium;
   }
   function endOperationsTurn(playerId) {
     if (!autoTurn && !tutorialAllows(playerId, 'end-turn')) return false;
@@ -2632,7 +2681,7 @@ function createGalacticReach(options = {}) {
   function autoPassIfHandEmpty() {
     if (headless || replayMode || options.paused?.() || state.phase !== 'operations' || state.activePlayer !== ME || !['prep','action'].includes(state.turnStage)) return false;
     const player = state.players[ME];
-    if (player.passed || state.pendingCombat || state.pendingCombatReport || state.pendingRelic || state.pendingMove || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer() >= 0 || state.winner !== null) return false;
+    if (player.passed || state.pendingCombat || state.pendingCombatReport || state.pendingRelic || state.pendingMove || state.pendingConstruct || state.pendingTerraform || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer() >= 0 || state.winner !== null) return false;
     const action=automaticTurnAction();
     if(!action||!['pass','end_turn'].includes(action.type))return false;
     autoTurn = true;
@@ -2724,7 +2773,7 @@ function createGalacticReach(options = {}) {
 
   function passOperations(playerId) {
     if (!autoTurn && !tutorialAllows(playerId, 'pass')) return false;
-    if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== playerId || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium) return false;
+    if (state.pendingCombat || state.pendingMove || state.pendingRelic || state.phase !== 'operations' || state.activePlayer !== playerId || state.pendingConstruct || state.pendingTerraform || state.pendingColonyBuild || state.pendingConsortium) return false;
     const player = state.players[playerId];
     if (!player || player.passed) return false;
     if(state.parallelTurns){finishParallelSeat(playerId);return true;}
@@ -2752,6 +2801,7 @@ function createGalacticReach(options = {}) {
     if (state.pendingCombat || state.pendingMove) return;
     state.pendingColonyBuild = null;
     state.pendingConstruct = null;
+    state.pendingTerraform = null;
     if (message) logEvent(message);
     clearAction();
     if(state.operationsTurn?.playerId!==playerId)state.operationsTurn={playerId,used:0,limit:null,serial:turnSerial};
@@ -2960,7 +3010,7 @@ function createGalacticReach(options = {}) {
 
   function relicOperations(seat, cardId=null, allowFutureMovement=false) {
     const p=state.players[seat];
-    if(!p||state.winner!==null||state.activePlayer!==seat||state.pendingCombat||state.pendingRelic||state.pendingConstruct||state.pendingColonyBuild||state.pendingConsortium||overflowPlayer()>=0)return [];
+    if(!p||state.winner!==null||state.activePlayer!==seat||state.pendingCombat||state.pendingRelic||state.pendingConstruct||state.pendingTerraform||state.pendingColonyBuild||state.pendingConsortium||overflowPlayer()>=0)return [];
     if(state.phase!=='buy'&&(state.phase!=='operations'||p.passed))return [];
     const actions=[], coords=Object.keys(state.planets);
     for(const card of p.hand) {
@@ -3577,7 +3627,7 @@ function createGalacticReach(options = {}) {
   function canPlayExchange(playerId, cardId) {
     const player=state.players[playerId],card=player?.hand.find(c=>c.id===cardId);
     return Boolean(card && ALL_CARDS[card.key]?.effect?.bankRate && state.activePlayer===playerId
-      && canManageResources(playerId) && !state.pendingConstruct && !state.pendingColonyBuild && !state.pendingMove
+      && canManageResources(playerId) && !state.pendingConstruct && !state.pendingTerraform && !state.pendingColonyBuild && !state.pendingMove
       && (state.phase==='buy' || state.phase==='operations'&&!player.passed) && exchangeResources(playerId).length);
   }
   // Each resource can be chosen for a 2:1 exchange once, until your Buy turn ends, and one your
@@ -3785,7 +3835,7 @@ function createGalacticReach(options = {}) {
     const opened=openExcavationRewards();
     // Looking at a hex changes only which hex is marked and what its window says, so the hand,
     // market and map keep their places and are not drawn or fitted again.
-    const lookOnly=!opened&&!state.actionMode&&!state.pendingMove&&!state.pendingConstruct&&!state.pendingColonyBuild
+    const lookOnly=!opened&&!state.actionMode&&!state.pendingMove&&!state.pendingConstruct&&!state.pendingTerraform&&!state.pendingColonyBuild
       &&!state.pendingCombat&&!state.pendingCombatReport;
     if(lookOnly)renderSelection();
     else render();
@@ -4482,7 +4532,7 @@ function createGalacticReach(options = {}) {
 
   function performMoveOrder(playerId,source,destination,card,options={}) {
     if(!operationAllowed(playerId,true))return false;
-    if (state.pendingConstruct || state.pendingCombat || state.pendingMove || state.phase!=='operations' || state.activePlayer!==playerId || overflowPlayer()>=0 || !state.players[playerId].hand.some(c=>c.id===card?.id) || ALL_CARDS[card.key].order!=='move') return false;
+    if (state.pendingConstruct || state.pendingTerraform || state.pendingCombat || state.pendingMove || state.phase!=='operations' || state.activePlayer!==playerId || overflowPlayer()>=0 || !state.players[playerId].hand.some(c=>c.id===card?.id) || ALL_CARDS[card.key].order!=='move') return false;
     const moving=moveSelection(getFleet(source,playerId),options);
     if (!moving) return false;
     if (!tutorialAllows(playerId, 'move', { source, coord: destination, card, units: moving })) return false;
@@ -4647,7 +4697,7 @@ function createGalacticReach(options = {}) {
     const player=state.players[playerId];
     if (!player?.hand.some(c=>c.id===cardId&&c.key==='probe') || !boardHas(coord) || !getFleet(coord,playerId)?.explorer
       || player.passed || state.phase!=='operations' || state.activePlayer!==playerId || state.winner!==null || state.pendingCombat
-      || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer()>=0) return false;
+      || state.pendingConstruct || state.pendingTerraform || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer()>=0) return false;
     const site=nearestProbeRelic(playerId,coord);
     if (!site) { if(!dryRun&&!headless&&playerId===ME)toast(probeUnavailableMessage(playerId)); return false; }
     if (dryRun) return true;
@@ -4666,7 +4716,7 @@ function createGalacticReach(options = {}) {
     const card=player?.hand.find(item=>item.id===cardId && ['probe','excavate'].includes(item.key));
     const index=state.relicRow.findIndex(item=>item.id===relicId);
     if (!card || index<0 || state.phase!=='operations' || state.activePlayer!==playerId || state.winner!==null
-      || state.pendingConstruct || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer()>=0
+      || state.pendingConstruct || state.pendingTerraform || state.pendingColonyBuild || state.pendingConsortium || overflowPlayer()>=0
       || !planet || planet.special!=='relic' || planet.relicClaimed || !relicKnown(state.clusters[planet.cluster],playerId) || !getFleet(coord,playerId)?.explorer) return false;
     const turns=state.parallelTurns;
     const reserved=turns?.rewards?.length??turns?.unawardedRelics??0;
@@ -5208,7 +5258,7 @@ function createGalacticReach(options = {}) {
   }
   // Terraform: what this card's plays add to the plan below, after the copies already held have done their part.
   // Part of a home ring counts for less than a full one, and a bridge counts only when it arrives.
-  function maxBotTerraformValue(playerId) {
+  function maxBotTerraformValue(playerId, key) {
     const {plays}=maxBotMapPlays(playerId),goals=plays?maxBotTerraformGoals(playerId):[];
     if(!goals.length)return -20;
     const reached=turns=>{
@@ -5220,8 +5270,8 @@ function createGalacticReach(options = {}) {
       }
       return value;
     };
-    const held=maxBotCopies(playerId,'terraform')*plays;
-    return (reached(held+plays)-reached(held))||-20;
+    const held=aiCards(playerId).reduce((n,c)=>n+(ALL_CARDS[c.key].order==='terraform'?terraformHexes(c.key):0),0)*plays;
+    return (reached(held+plays*terraformHexes(key))-reached(held))||-20;
   }
   // Where MaxBot adds hexes, in order: a ring or free world it nearly has, the ring around its home world,
   // another ring, then a longer bridge.
@@ -5340,12 +5390,17 @@ function createGalacticReach(options = {}) {
     }
     return best;
   }
+  // Matter Creation's second hex is free, so a bot always takes it.
+  function aiSecondTerraform(playerId) {
+    const income=aiIncome(playerId),site=chooseAiTerraform(playerId)||{coord:terraformSites(playerId).sort((a,b)=>aiCompareCoords(a,b,playerId))[0],
+      resource:[...RESOURCES].sort((a,b)=>income[a]-income[b])[0]};
+    if (!site.coord||!finishTerraform(playerId,site.coord,site.resource)) finishTerraform(playerId);
+  }
   function aiPlayMapCard(playerId) {
     const hand=state.players[playerId].hand,held=order=>hand.find(c=>ALL_CARDS[c.key].order===order);
     const terraforming=held('terraform'),site=terraforming&&chooseAiTerraform(playerId);
     if (site&&terraform(playerId,site.coord,site.resource,terraforming.id)) {
-      // A hidden moon leaves the card in hand: carry on with the same turn.
-      if (state.players[playerId].hand.includes(terraforming)) runAiOperation();
+      if (state.pendingTerraform) aiSecondTerraform(playerId);
       return true;
     }
     const upgrade=held('improve'),building=upgrade&&chooseAiImprove(playerId);
@@ -5370,10 +5425,10 @@ function createGalacticReach(options = {}) {
     // Each play upgrades one more building, or takes one more step to an unclaimed world.
     if(def.order==='improve')value+=Math.min(uses,controlledPlanets(playerId).filter(([coord])=>canImprove(playerId,coord)).length)*acquisition*8;
     if(def.order==='terraform') {
-      const steps=Math.min(Infinity,...aiBridgeSteps(playerId).values());
-      value+=steps===Infinity?-10:Math.min(1,uses/Math.max(1,steps))*acquisition*COLONY_PRESTIGE*8;
+      const steps=Math.min(Infinity,...aiBridgeSteps(playerId).values()),hexes=uses*terraformHexes(key);
+      value+=steps===Infinity?-10:Math.min(1,hexes/Math.max(1,steps))*acquisition*COLONY_PRESTIGE*8;
       const ring=aiRingPlan(playerId);
-      if(ring)value+=Math.min(1,uses/ring.missing)*acquisition*RING_PRESTIGE*8;
+      if(ring)value+=Math.min(1,hexes/ring.missing)*acquisition*RING_PRESTIGE*8;
     }
     if(def.order==='move')value+=(def.range||0)*2+(fleets?Math.min(4,def.assault||0)*2:0);
     if(def.order==='construct'&&def.buildDiscount)value+=(def.buildDiscount==='free'?8:6)*uses*acquisition+(def.secondBuild?3:0);
@@ -5418,7 +5473,7 @@ function createGalacticReach(options = {}) {
     if (!def?.cost || !maxBotOpeningCard(playerId,key)&&!controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')) return -1;
     const income=aiIncome(playerId),limits=resourceLimits(playerId);
     let value=maxBotPlays(playerId)&&def.order==='improve'?maxBotUpgradeValue(playerId)
-      :maxBotPlays(playerId)&&def.order==='terraform'?maxBotTerraformValue(playerId):aiCardUtility(playerId,key);
+      :maxBotPlays(playerId)&&def.order==='terraform'?maxBotTerraformValue(playerId,key):aiCardUtility(playerId,key);
     if(p.strategy==='militaryFocused') {
       const effect=def.effect||{};
       if(def.gainPrestige||effect.prestige||def.colonyPrestige)return -1;
@@ -5916,6 +5971,7 @@ function createGalacticReach(options = {}) {
     if (state.pendingRelic) {runAiRelic(state.activePlayer,true);return;}
     if (state.pendingConsortium) {runAiConsortium();return;}
     if (state.pendingConstruct) {aiSecondConstruct(state.activePlayer);return;}
+    if (state.pendingTerraform) {aiSecondTerraform(state.activePlayer);return;}
     if (state.pendingColonyBuild) {aiColonyBuild(state.activePlayer);return;}
     const id=state.activePlayer,p=state.players[id];
     aiManageStorage(id);
@@ -6229,7 +6285,7 @@ function createGalacticReach(options = {}) {
   function canManageResources(playerId) {
     if (state.pendingCombat || state.pendingRelic || state.pendingCombatReport || replayMode || overflowPlayer() >= 0 || state.pendingConsortium || state.winner !== null || !state.players[playerId]) return false;
     if (state.phase === 'buy') return true;
-    return state.phase === 'operations' && (state.activePlayer!==playerId || headless || playerId!==ME || ['prep','action','bonus-build','construct-again'].includes(state.turnStage));
+    return state.phase === 'operations' && (state.activePlayer!==playerId || headless || playerId!==ME || ['prep','action','bonus-build','construct-again','terraform-again'].includes(state.turnStage));
   }
 
   function storageUpgradeCost(playerId) {
@@ -6363,7 +6419,7 @@ function createGalacticReach(options = {}) {
   function canOfferTrade(playerId, terms) {
     const p = state.players[playerId];
     return !state.pendingCombat && !state.pendingRelic && state.chainedActions?.playerId!==playerId && !!p && state.winner === null && state.phase === 'operations' && state.activePlayer === playerId
-      && !p.passed && !p.tradeUsed && !state.pendingConstruct && !state.pendingColonyBuild && !state.pendingConsortium && (headless || playerId !== ME || ['prep','action'].includes(state.turnStage))
+      && !p.passed && !p.tradeUsed && !state.pendingConstruct && !state.pendingTerraform && !state.pendingColonyBuild && !state.pendingConsortium && (headless || playerId !== ME || ['prep','action'].includes(state.turnStage))
       && RESOURCES.includes(terms.giveType) && RESOURCES.includes(terms.getType) && terms.giveType !== terms.getType
       && [terms.giveAmount,terms.getAmount].every(n=>Number.isInteger(n) && n>=1 && n<=5)
       && p.resources[terms.giveType] >= terms.giveAmount
@@ -6682,12 +6738,12 @@ function createGalacticReach(options = {}) {
       settler_price: price('settler'), explorer_price: price('explorer'), fleet_price: price('fleet') };
     return LEGEND_PIECES.map(([type, label, order]) => {
       const facts = LEGEND_TOOLTIPS[type].map(fact => fact.replace(/\{(\w+)\}/g, (_, name) => numbers[name]));
-      return { type, label, cost: rules.orders[order].cost, facts, tip: facts.join(' ') };
+      return { type, label, cost: rules.orders[order].cost, facts };
     });
   }
 
   // A piece's facts as a bulleted list, prices in resource symbols.
-  const factList = facts => facts.map(fact => `<li>${resourceText(fact)}</li>`).join('');
+  const factList = facts => facts.map(fact => `<li>${amountDots(fact)}</li>`).join('');
   const legendName = ({type, label}) => `<button type="button" class="legend-cost-name legend-piece-help" data-piece="${type}" aria-controls="piece-popover" aria-expanded="false">${BOARD_ICONS[type]}<b>${label}</b></button>`;
 
   // A unit's or building's information (rules #shared-board), in place of a map key: its symbol,
@@ -6708,6 +6764,52 @@ function createGalacticReach(options = {}) {
       facts: piece.facts,
     };
   }
+  // A resource clock's numbers (rules #resource-numbers), shown for the symbol in its middle.
+  function resourceInfo(clock) {
+    const { resource, now, limit, rate } = clock.dataset;
+    return { title: RESOURCE_NAMES[resource], symbol: resourceDot(resource, '', true), owner: '', color: '', prices: '',
+      facts: [`Have ${now}`, `Limit ${limit}`, `Production ${rate} per round`] };
+  }
+  // Pointing at a clock's symbol, or tapping it, shows them; a drag or tap still trades.
+  function setupResourceInfo() {
+    const grid = $('#resource-grid'), box = $('#piece-popover');
+    if (!grid?.addEventListener || !box) return;
+    const clockAt = event => {
+      const clock = event.target?.closest?.('.resource-box'), r = clock?.querySelector('.resource-box > .resource-symbol')?.getBoundingClientRect();
+      return r && Math.hypot(event.clientX - (r.left + r.right) / 2, event.clientY - (r.top + r.bottom) / 2) <= r.width / 2 ? clock : null;
+    };
+    const shown = () => box.matches(':popover-open') ? box.dataset.resource : '';
+    let pointed = '', touched = false;
+    grid.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'mouse' || piecePinned) return;
+      const clock = event.buttons ? null : clockAt(event), resource = clock?.dataset.resource || '';
+      if (resource === pointed) return;
+      pointed = resource;
+      clearTimeout(pieceHoverTimer);
+      if (!clock) { if (shown()) hidePieceInfo(); return; }
+      pieceHoverTimer = setTimeout(() => {
+        const now = grid.querySelector(`.resource-box[data-resource="${resource}"]`);
+        if (now) showPieceInfo(now, now, false);
+      }, 150);
+    });
+    grid.addEventListener('pointerleave', () => { pointed = ''; if (!piecePinned) hidePieceInfo(); });
+    grid.addEventListener('pointerdown', event => { touched = event.pointerType !== 'mouse'; if (!touched) hidePieceInfo(); });
+    grid.addEventListener('click', event => {
+      if (!touched || event.detail === 0) return;
+      const clock = clockAt(event), again = clock && shown() === clock.dataset.resource;
+      hidePieceInfo();
+      if (clock && !again) showPieceInfo(clock, clock, true);
+    }, true);
+  }
+  // The clocks are drawn again as resources change: an open bubble follows its numbers.
+  function refreshResourceInfo() {
+    const box = $('#piece-popover'), resource = box?.dataset?.resource;
+    if (!resource || !box.matches?.(':popover-open')) return;
+    const clock = $(`#resource-grid .resource-box[data-resource="${resource}"]`);
+    if (!clock) { hidePieceInfo(); return; }
+    if (piecePinned) piecePinned = clock;
+    $('#piece-text').innerHTML = factList(resourceInfo(clock).facts);
+  }
   // Pointing at a piece on the map shows its information beside the hex; it goes when the pointer
   // leaves the piece, and the pointer passes through it. Choosing a piece in the Sector Scan (a
   // click or a tap, on every device) shows it beside the scan until Close, Escape, a click elsewhere
@@ -6718,7 +6820,7 @@ function createGalacticReach(options = {}) {
     const box = $('#piece-popover');
     if (!box?.showPopover || !source?.dataset) return;
     const owner = source.dataset.owner === undefined || source.dataset.owner === '' || source.dataset.owner === 'null' ? null : Number(source.dataset.owner);
-    const info = pieceInfo(source.dataset.piece, owner, Number(source.dataset.count) || 1);
+    const info = source.dataset.resource ? resourceInfo(source) : pieceInfo(source.dataset.piece, owner, Number(source.dataset.count) || 1);
     if (!info) return;
     $('#piece-symbol').innerHTML = info.symbol;
     $('#piece-title').textContent = info.title;
@@ -6730,10 +6832,11 @@ function createGalacticReach(options = {}) {
     const hex = $('#galaxy-board .hex')?.getBoundingClientRect?.().height || 32;
     box.style.setProperty('--piece-symbol', `${Math.ceil(hex)}px`);
     box.classList.toggle('pinned', Boolean(pinned));
-    box.dataset.piece = source.dataset.piece;
+    box.dataset.piece = source.dataset.piece || '';
+    box.dataset.resource = source.dataset.resource || '';
     box.dataset.owner = source.dataset.owner ?? '';
     $$('#sector-popover .scan-piece[aria-expanded="true"]').forEach(button => button.setAttribute('aria-expanded', 'false'));
-    if (pinned) source.setAttribute('aria-expanded', 'true');
+    if (pinned && source.matches('button')) source.setAttribute('aria-expanded', 'true');
     piecePinned = pinned ? source : null;
     // Chosen in the Sector Scan, it lives inside the scan, so a click on it (Close) is a click in the
     // scan and leaves the scan open; pointed at on the map, it lives on the page.
@@ -6742,11 +6845,11 @@ function createGalacticReach(options = {}) {
     if (!box.matches(':popover-open')) box.showPopover();
     // Placed once, beside what it describes and never over it or the key beside the map; it does
     // not move while it is shown.
-    globalThis.galacticReachGuide?.anchorBubble?.(box, anchor, $$('#map-legend-corner, #hand-row > .game-card.cf-plays-here, #board-primary:not([hidden]), #gr-coach:not([hidden]), .toast'));
+    globalThis.galacticReachGuide?.anchorBubble?.(box, anchor, $$('#map-legend-corner, #hand-row > .game-card.cf-plays-here, #board-primary:not([hidden]), #gr-coach:not([hidden]), .toast' + (info.prices ? '' : ', #resource-grid .resource-box')));
   }
   function hidePieceInfo() {
     clearTimeout(pieceHoverTimer);
-    piecePinned?.setAttribute?.('aria-expanded', 'false');
+    if (piecePinned?.matches?.('button')) piecePinned.setAttribute('aria-expanded', 'false');
     piecePinned = null;
     const box = $('#piece-popover');
     if (box?.matches?.(':popover-open')) box.hidePopover();
@@ -6799,10 +6902,10 @@ function createGalacticReach(options = {}) {
       if (from) { event.stopPropagation(); event.preventDefault(); if (from.isConnected) from.focus?.(); }
     }, true);
     document.addEventListener('pointerdown', event => {
-      if (!piecePinned || box.contains(event.target) || event.target?.closest?.('.scan-piece[data-piece], .legend-piece-help')) return;
+      if (!piecePinned || box.contains(event.target) || event.target?.closest?.('.scan-piece[data-piece], .legend-piece-help, #resource-grid .resource-box')) return;
       hidePieceInfo();
     }, true);
-    scan.addEventListener('toggle', () => { if (!scan.matches(':popover-open') && !piecePinned?.matches?.('.legend-piece-help')) hidePieceInfo(); });
+    scan.addEventListener('toggle', () => { if (!scan.matches(':popover-open') && !piecePinned?.matches?.('.legend-piece-help, .resource-box')) hidePieceInfo(); });
     const legend = $('#map-legend-corner');
     const legendButton = event => event.target?.closest?.('.legend-piece-help');
     legend?.addEventListener('pointerover', event => {
@@ -7208,17 +7311,18 @@ function createGalacticReach(options = {}) {
     const mine = !replayMode && viewSeat === ME;
     $('#resource-grid').classList?.toggle('resource-card', true);
     $('#resource-grid').innerHTML = resourceCard(player, limits, production, mine);
+    refreshResourceInfo();
   }
 
   function availableContextOrders(coord, onlyCard = null) {
     if (state.pendingCombat || replayMode || state.winner !== null || state.phase !== 'operations' || state.activePlayer !== ME
-      || !['prep','action'].includes(state.turnStage) || state.pendingColonyBuild || state.pendingConstruct) return [];
+      || !['prep','action'].includes(state.turnStage) || state.pendingColonyBuild || state.pendingConstruct || state.pendingTerraform) return [];
     const planet = state.planets[coord], fleet = getFleet(coord,ME);
     const known = planet && clusterKnown(state.clusters[planet.cluster],ME);
     const relicSignal = planet?.special === 'relic' && relicKnown(state.clusters[planet.cluster],ME);
     const orders = [], seen = new Set();
     for (const card of state.players[ME].hand.filter(item => !onlyCard || item.id === onlyCard)) {
-      const def = ALL_CARDS[card.key], signature = ['improve','terraform'].includes(def.order) ? def.order : `${card.key}:${starterLevel(card)}`; // their versions differ only in price
+      const def = ALL_CARDS[card.key], signature = ['improve','terraform'].includes(def.order) ? `${def.order}:${def.hexes||1}` : `${card.key}:${starterLevel(card)}`; // their versions differ only in price
       if (seen.has(signature)||!operationAllowed(ME,movementOperation(def))) continue;
       seen.add(signature);
       const name = `${def.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}`;
@@ -7401,6 +7505,7 @@ function createGalacticReach(options = {}) {
       return;
     }
     if(state.pendingConstruct?.playerId===ME) actions.appendChild(actionButton('Stop',stopConstruct));
+    if(state.pendingTerraform?.playerId===ME) actions.appendChild(actionButton('Stop',stopTerraform));
     if(state.pendingColonyBuild?.playerId===ME) {
       for(const kind of Object.keys(STRUCTURES)) {
         if(adjacentKeys(state.pendingColonyBuild.colony).includes(key) && canBuildStructureAt(ME,key))
@@ -7409,7 +7514,7 @@ function createGalacticReach(options = {}) {
       actions.appendChild(actionButton('Finish without constructing',()=>actFromScan(()=>finishColonyBuild(ME),()=>!state.pendingColonyBuild)));
     }
     const directCard=directConstructCard(key);
-    if (!state.pendingCombat && state.phase==='operations' && state.activePlayer===ME && (directCard || ['action','construct-again'].includes(state.turnStage))) {
+    if (!state.pendingCombat && state.phase==='operations' && state.activePlayer===ME && (directCard || ['action','construct-again','terraform-again'].includes(state.turnStage))) {
       if (state.actionMode==='move' && state.moveSource===key) {
         const picker=moveUnitPicker(key);
         if (picker) actions.appendChild(picker);
@@ -7468,7 +7573,7 @@ function createGalacticReach(options = {}) {
     title.className='commission-title'; title.textContent='New hex'; group.appendChild(title);
     for (const resource of RESOURCES) {
       const button=actionButton(`${resourceDot(resource)}<span>${RESOURCE_NAMES[resource]}</span>`,()=>{
-        if (!actFromScan(()=>terraform(ME,coord,resource,cardId),cardPlayed(cardId))) toast('That space cannot be terraformed.');
+        if (!(state.pendingTerraform ? actFromScan(()=>finishTerraform(ME,coord,resource),()=>!state.pendingTerraform) : actFromScan(()=>terraform(ME,coord,resource,cardId),cardPlayed(cardId)))) toast('That space cannot be terraformed.');
       });
       button.classList.add('terraform-resource'); button.dataset.terraform=resource;
       button.setAttribute('aria-label',`New ${RESOURCE_NAMES[resource]} hex`);
@@ -7746,7 +7851,7 @@ function createGalacticReach(options = {}) {
     convertAll.hidden = !canConvertCards() || !player.hand.some(card => conversionFits(ME, card));
     convertAll.disabled = convertAll.hidden;
     convertAll.innerHTML = `<span>Convert all</span><span class="conversion-symbols" aria-hidden="true">${['matter','energy'].map(resource => resourceDot(resource)).join('')}</span>`;
-    $('#finish-construct').hidden=replayMode || !state.pendingConstruct || state.activePlayer!==ME;
+    $('#finish-construct').hidden=replayMode || !(state.pendingConstruct || state.pendingTerraform) || state.activePlayer!==ME;
     $('#finish-construct').textContent='Stop';
     $('#skip-colony-build').hidden=replayMode || !state.pendingColonyBuild || state.activePlayer!==ME;
     if (replayMode) {
@@ -7754,8 +7859,8 @@ function createGalacticReach(options = {}) {
       $('#hand-help').textContent=state.pendingColonyBuild?.playerId===viewSeat?'Colonize II: this faction may construct once beside its new Colony at full cost, or finish without constructing.':'Every card this faction holds at this decision. Upgraded starter cards are marked II.';
       return;
     }
-    $('#hand-help').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: choose a second full-cost Construct, convert cards if needed, or finish after one.`:state.pendingColonyBuild&&state.activePlayer===ME?'Colonize II: choose an adjacent hex for one building at full cost, convert cards if needed, or finish without building.':prep?'Use an order directly on a card, or convert cards for resources.':state.turnStage==='action'&&state.actionMode?`${state.actionOptions.cardName||'Order'} selected. You may still convert cards, cancel it, trade, or pass.`:state.turnStage==='action'?'Convert cards as needed, play one order card, make a Trade action, or pass.':'Keep Buy cards for your Buy turn and reactions for later attacks. Used cards stay in play; remaining hands and cards in play are discarded at shared round cleanup, then everyone draws five.';
-    if(state.phase==='operations'&&state.activePlayer===ME&&['prep','action'].includes(state.turnStage)&&!state.actionMode&&!state.pendingConstruct&&!state.pendingColonyBuild)$('#hand-help').textContent=state.parallelTurns?.status==='action'?'Play non-movement orders, then end your Action turn.':state.parallelTurns?.status==='move'?'Choose one movement order or end your Move turn.':state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':operationsUsed(ME)?'Keep playing non-movement actions, choose End turn, or End round & buy.':'Play any number of non-movement actions, or one movement alone. Conversions and bank exchanges are free.';
+    $('#hand-help').textContent=state.pendingTerraform?.playerId===ME?SECOND_HEX_HELP:state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: choose a second full-cost Construct, convert cards if needed, or finish after one.`:state.pendingColonyBuild&&state.activePlayer===ME?'Colonize II: choose an adjacent hex for one building at full cost, convert cards if needed, or finish without building.':prep?'Use an order directly on a card, or convert cards for resources.':state.turnStage==='action'&&state.actionMode?`${state.actionOptions.cardName||'Order'} selected. You may still convert cards, cancel it, trade, or pass.`:state.turnStage==='action'?'Convert cards as needed, play one order card, make a Trade action, or pass.':'Keep Buy cards for your Buy turn and reactions for later attacks. Used cards stay in play; remaining hands and cards in play are discarded at shared round cleanup, then everyone draws five.';
+    if(state.phase==='operations'&&state.activePlayer===ME&&['prep','action'].includes(state.turnStage)&&!state.actionMode&&!state.pendingConstruct&&!state.pendingTerraform&&!state.pendingColonyBuild)$('#hand-help').textContent=state.parallelTurns?.status==='action'?'Play non-movement orders, then end your Action turn.':state.parallelTurns?.status==='move'?'Choose one movement order or end your Move turn.':state.operationsTurn?.limit===1?'Hourglass: play one card for this bonus turn.':operationsUsed(ME)?'Keep playing non-movement actions, choose End turn, or End round & buy.':'Play any number of non-movement actions, or one movement alone. Conversions and bank exchanges are free.';
   }
 
   // The Market and card-selection prompts share the same printed card and cost marks.
@@ -8267,12 +8372,12 @@ function createGalacticReach(options = {}) {
     if(state.winner!==null)instruction='The game is over.';
     $('#report-button').hidden=state.winner===null&&(!state.lastCombat || !!state.pendingCombat);
     $('#report-button').textContent=state.winner!==null?'Standings':'Combat report';
-    $('#turn-instruction').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: construct one more thing at full cost, or finish after one.`:state.pendingCombat?'Battle pending: finish escape and secret card choices.':state.pendingConsortium?'Choose your Trade Consortium gain or exchanges.':state.pendingColonyBuild?.playerId===ME?'Colonize II: choose an adjacent building at full cost, or finish without building.':instruction;
+    $('#turn-instruction').textContent=state.pendingTerraform?.playerId===ME?SECOND_HEX_HELP:state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: construct one more thing at full cost, or finish after one.`:state.pendingCombat?'Battle pending: finish escape and secret card choices.':state.pendingConsortium?'Choose your Trade Consortium gain or exchanges.':state.pendingColonyBuild?.playerId===ME?'Colonize II: choose an adjacent building at full cost, or finish without building.':instruction;
     $('#pass-button').hidden=!!state.parallelTurns||!!state.pendingCombat || !(state.phase==='operations'&&humanTurn&&(state.turnStage==='prep'||state.turnStage==='action'));
     $('#end-turn-button').hidden=!canEndOperationsTurn(ME)||!humanTurn;
     $('#pass-rest-button').hidden=!!state.parallelTurns||$('#end-turn-button').hidden;
     const undoButton=$('#undo-turn-button');
-    undoButton.disabled=!!state.pendingConstruct || !!state.pendingCombatReport || !!state.pendingCombat || !turnHistory.undo;
+    undoButton.disabled=!!state.pendingConstruct || !!state.pendingTerraform || !!state.pendingCombatReport || !!state.pendingCombat || !turnHistory.undo;
     undoButton.title=turnHistory.undo?`Restore the start of your ${turnHistory.undo.label}`:'Available after you complete a turn';
     if (network) {
       // Shared tables: the table service decides how far back this turn can go.
@@ -8330,6 +8435,8 @@ function createGalacticReach(options = {}) {
       case 'colony_build': return { text: `Colonize II · Construct ${STRUCTURES[action.kind]?.name || action.kind} at ${place(action.coord)} at full cost`, coords: [action.coord] };
       case 'improve': return { text: `${order} · Upgrade ${before.planets[action.coord] ? buildingLabel(before.planets[action.coord]) : 'building'} at ${place(action.coord)}${action.resource ? `, 2:1 ${RESOURCE_NAMES[action.resource]}` : ''}`, coords: [action.coord] };
       case 'terraform': return { text: `${order} · New ${RESOURCE_NAMES[action.resource]} hex at ${action.coord}`, coords: [action.coord] };
+      case 'second_terraform': return { text: `Matter Creation · Second ${RESOURCE_NAMES[action.resource]} hex at ${action.coord}`, coords: [action.coord] };
+      case 'finish_terraform': return { text: 'Finish Matter Creation after one hex' };
       case 'construct_draw': return {text:'Construct III · Draw 1 without constructing'};
       case 'order_draw': return {text:'Seed Ark · Draw 2 instead of colonizing'};
       case 'finish_construct': return {text:`Finish ${before.pendingConstruct?.cardName||'Construct II'} after one`};
@@ -8364,7 +8471,7 @@ function createGalacticReach(options = {}) {
       players: view.players.map((p, id) => ({ ...p, id, inPlay:p.inPlay || [], military:p.military || [], name: extra.names[id], color: PLAYER_COLORS[id], cardsPurchased: extra.cardsPurchased[id], tradesWith: extra.tradesWith[id] })),
       planets: view.planets, clusters: view.clusters, fleets: view.fleets, relicRow: view.relicRow || [], relicDeck: [], relicDeckCount: view.relicDeckCount || 0, pendingConsortium: view.pendingConsortium || null,
       pendingCombat: view.pendingCombat || null, log: view.log || [], lastCombat: view.lastCombat || null, tradeOffers: view.tradeOffers || [], market: [],
-      selected: extra.selected || null, actionMode: null, actionOptions: {}, turnStage: 'waiting', pendingColonyBuild: pending, pendingConstruct: view.pendingConstruct || extra.pendingConstruct || null,
+      selected: extra.selected || null, actionMode: null, actionOptions: {}, turnStage: 'waiting', pendingColonyBuild: pending, pendingConstruct: view.pendingConstruct || extra.pendingConstruct || null, pendingTerraform: view.pendingTerraform || null,
       moveSource: decision?.source || null, reachable: [], replayDecision: decision, replayElo: extra.elo || null
     };
     if (pending) state.reachable = adjacentKeys(pending.colony).filter(key => canBuildStructureAt(pending.playerId,key));
@@ -9857,7 +9964,29 @@ function createGalacticReach(options = {}) {
     // The guide's bubble: beside the hex with its arrow aimed at it, never over it. It also stays
     // clear of a Move's reachable hexes (#movement keeps them clickable), the raised hand cards
     // this hex lights up, the turn’s main button, a guide note and a notice (toast).
-    globalThis.galacticReachGuide?.anchorBubble?.(panel, hex, $$('#hand-row > .game-card.cf-plays-here, #board-primary:not([hidden]), #gr-coach:not([hidden]), .toast'));
+    const choices=panel.querySelector?.('.commission-group');
+    if (choices && holdShipChoices(panel, hex, choices)) return;
+    const room=choices && shipThenStop() ? choices.querySelector('.button').offsetHeight+6 : 0;
+    globalThis.galacticReachGuide?.anchorBubble?.(panel, hex, $$('#hand-row > .game-card.cf-plays-here, #board-primary:not([hidden]), #gr-coach:not([hidden]), .toast'), {room});
+    heldChoices=room ? {coord:state.selected, view:`${innerWidth},${innerHeight}`, left:choices.getBoundingClientRect().left, top:choices.getBoundingClientRect().top} : null;
+  }
+  // Rules #construct-two-builds: between the two builds the ship choices stay where they were, and
+  // Stop appears below them, in room kept for it when the window was first placed.
+  let heldChoices = null;
+  function shipThenStop() {
+    if (state.pendingConstruct) return false;
+    const card=directConstructCard(state.selected) || state.actionMode==='construct' && state.players[ME].hand.find(c=>c.id===state.actionCardId);
+    return !!card && offersSecondBuild(card);
+  }
+  function holdShipChoices(panel, hex, choices) {
+    if (state.pendingConstruct?.playerId!==ME || heldChoices?.coord!==state.selected || heldChoices.view!==`${innerWidth},${innerHeight}`) return false;
+    const now=choices.getBoundingClientRect(), box=panel.getBoundingClientRect(), at=hex.getBoundingClientRect();
+    const left=Math.max(10,Math.min(innerWidth-10-box.width,box.left+heldChoices.left-now.left)), top=box.top+heldChoices.top-now.top;
+    panel.style.left=`${Math.round(left)}px`; panel.style.top=`${Math.round(top)}px`;
+    const across=['top','bottom'].includes(panel.dataset.side), size=across?box.width:box.height;
+    const aim=across?(at.left+at.right)/2-left:(at.top+at.bottom)/2-top;
+    panel.querySelector('.gr-coach-arrow')?.style.setProperty('--along',`${Math.round(Math.max(14,Math.min(size-14,aim)))}px`);
+    return true;
   }
   // The map refits just after a render and may move the hex: follow it for a few frames.
   // Weighing every place it could take is slow on a full table, so it is placed again only in a
@@ -9888,7 +10017,7 @@ function createGalacticReach(options = {}) {
     return !replayMode &&
       state.phase==='operations' && state.activePlayer===ME && state.turnStage==='action' &&
       Boolean(state.actionCardId && state.actionMode) &&
-      !state.pendingCombat && !state.pendingMove && !state.pendingConstruct && !state.pendingColonyBuild;
+      !state.pendingCombat && !state.pendingMove && !state.pendingConstruct && !state.pendingTerraform && !state.pendingColonyBuild;
   }
 
   function dismissSectorScan() {
@@ -9930,7 +10059,7 @@ function createGalacticReach(options = {}) {
       // The hand card whose chosen order waits for its first hex (Use order clicked, nothing chosen
       // on the map yet): the card feel aims it exactly as a drag would.
       aimCard() {
-        if (replayMode || !['move','construct','colonize','improve','terraform'].includes(state.actionMode) || state.moveSource || state.pendingMove || state.pendingConstruct) return null;
+        if (replayMode || !['move','construct','colonize','improve','terraform'].includes(state.actionMode) || state.moveSource || state.pendingMove || state.pendingConstruct || state.pendingTerraform) return null;
         return state.actionCardId || null;
       },
       playAt(cardId, coord) {
@@ -10036,6 +10165,7 @@ function createGalacticReach(options = {}) {
     });
     renderSymbolLegend();
     setupPieceInfo();
+    setupResourceInfo();
     $('#export-game-report').hidden=replayMode;
     $('#export-game-report').addEventListener('click',()=>downloadGameReport());
     $('#close-prestige').addEventListener('click',()=>$('#prestige-dialog').close());
@@ -10118,7 +10248,7 @@ function createGalacticReach(options = {}) {
       clearTurnHistory();
       state=newState(); fillMarket(); logEvent(`The four factions entered the Reach and drew their opening five cards. First to ${victoryTarget()} Prestige at a round's end wins.`); logNeighbor(); saveGame(); render(); beginRound();
     });
-    $('#finish-construct').addEventListener('click',stopConstruct);
+    $('#finish-construct').addEventListener('click',()=>state.pendingTerraform?stopTerraform():stopConstruct());
     $('#construct-again-yes').addEventListener('click',answerConstructAgain);
     $('#construct-again-no').addEventListener('click',stopConstruct);
     $('#skip-colony-build').addEventListener('click',()=>finishColonyBuild(ME));
@@ -10339,6 +10469,8 @@ function createGalacticReach(options = {}) {
       const legal = mine(id) && checkTerraform(id,coord,resource,cardId,true);
       return dryRun || !legal ? legal : send({type:'terraform',card:cardId,coord,resource});
     };
+    finishTerraform = (id, coord = null, resource = null) => mine(id) && state.pendingTerraform?.playerId === ME
+      && (coord === null ? send({type:'finish_terraform'}) : canSecondTerraform(ME,coord,resource) && send({type:'second_terraform',coord,resource}));
     applyColonizeOrder = (id, coord, card) => mine(id) && !!card && colonizePlanet(ME,coord,{tag:ALL_CARDS[card.key].tag},true) && send({type:'colonize',card:card.id,coord});
     finishColonyBuild = (id, coord = null, kind = null) => mine(id) && state.pendingColonyBuild?.playerId === ME
       && (coord === null ? send({type:'finish_colony_build'}) : canColonyBuild(ME,coord,kind) && send({type:'colony_build',coord,kind}));
@@ -10398,7 +10530,7 @@ function createGalacticReach(options = {}) {
     }
     const myTurn = next.winner === null && next.activePlayer === ME;
     const sameTurn = !!previous && myTurn && previous.winner === null && previous.activePlayer === ME && previous.phase === next.phase && previous.round === next.round && previous.operationsTurn?.serial===next.operationsTurn?.serial;
-    const keepOrder = sameTurn && !!previous.actionCardId && previous.turnStage === 'action' && !next.pendingConsortium && !next.pendingColonyBuild && !next.pendingConstruct
+    const keepOrder = sameTurn && !!previous.actionCardId && previous.turnStage === 'action' && !next.pendingConsortium && !next.pendingColonyBuild && !next.pendingConstruct && !next.pendingTerraform
       && next.players[ME].hand.some(card => card.id === previous.actionCardId && operationAllowed(ME,movementOperation(ALL_CARDS[card.key]),next));
     next.selected = previous?.selected ?? null;
     for (const key of ['actionMode','actionCardId','actionOptions','moveSource','reachable']) next[key] = keepOrder ? previous[key] : null;
@@ -10412,6 +10544,7 @@ function createGalacticReach(options = {}) {
     next.pendingCombatReport = rewound ? null : combat ? next.lastCombat : previous?.pendingCombatReport || null;
     next.turnStage = !myTurn ? 'waiting' : next.phase === 'buy' ? 'buy' : next.pendingConsortium ? 'consortium'
       : next.pendingConstruct?.playerId === ME ? 'construct-again'
+      : next.pendingTerraform?.playerId === ME ? 'terraform-again'
       : next.pendingColonyBuild?.playerId === ME ? 'bonus-build' : keepOrder ? 'action' : 'prep';
     // The authority only sends relic coordinates visible to this seat. Match
     // a newly located signal to a Probe that just moved from hand to play.
@@ -10426,6 +10559,7 @@ function createGalacticReach(options = {}) {
     }
     state = next;
     if (state.turnStage === 'construct-again') { state.actionMode = 'construct'; state.actionOptions = {cardName:pendingBuildName()}; }
+    if (state.turnStage === 'terraform-again') { state.actionMode = 'terraform'; state.actionOptions = {cardName:ALL_CARDS.matterCreation.name}; if (previous?.turnStage !== 'terraform-again') toast(SECOND_HEX_HELP); }
     if (state.turnStage === 'bonus-build') {
       state.actionMode = 'colony-build';
       state.reachable = adjacentKeys(state.pendingColonyBuild.colony).filter(key => canBuildStructureAt(ME,key));
@@ -10464,10 +10598,10 @@ function createGalacticReach(options = {}) {
       clusterKnown, clusterRevealed, clusterScanned, relicKnown, relicCoordInCluster, calculatePrestige, colonyPlanets,
       totalResources, playerCapacity, resourceLimits, resourceExcess, totalResourceExcess, storageAllocations, validStorageAllocation, capacityPoints, capacityAllocations, validCapacityAllocation, MAX_RESOURCE_LIMIT, aiLeaderPressure, overflowPlayer, discardOverflow,
       canConsortiumGain, canConsortiumExchange, consortiumGain, consortiumExchange, finishConsortium,
-      canOrderDraw, useOrderDraw, canConstructDraw, useConstructDraw, performConstructOrder, canSecondConstruct, finishConstruct, movementRange, constructionCost, constructAt, applyColonizeOrder, canColonyBuild, finishColonyBuild, improveBuilding, terraform, terraformSites, aiBridgeSteps,
+      canOrderDraw, useOrderDraw, canConstructDraw, useConstructDraw, performConstructOrder, canSecondConstruct, finishConstruct, movementRange, constructionCost, constructAt, applyColonizeOrder, canColonyBuild, finishColonyBuild, improveBuilding, terraform, canSecondTerraform, finishTerraform, terraformSites, aiBridgeSteps,
       canBuyCapacity, buyCapacity, STARTER_PRICES, canBuyStarter, canManageResources, convertCard, drawStarterBonus, starterLevel, upgradePrice, discardResources, canBankTrade, bankTrade,
       canOfferTrade, offerTrade, tradeResponseAllowed, tradeBlockReason, respondTrade, cancelTrade,
-      purchaseCost, buildDiscountOptions, avoidsHostile, applyBuildBonus, victoryTarget, battleDeck, battlePile, drawBattleCards, volleyHits, aiBattleEstimate, solveBattle, battleLine, AI_FIGHT, BATTLE_DRAW, BATTLE_VOLLEYS, MARKET_CARDS, HARVESTER_YIELD,
+      purchaseCost, buildDiscountOptions, avoidsHostile, applyBuildBonus, victoryTarget, battleDeck, battlePile, drawBattleCards, volleyHits, aiBattleEstimate, solveBattle, battleLine, AI_FIGHT, BATTLE_DRAW, BATTLE_VOLLEYS, MARKET_CARDS, marketCopies, HARVESTER_YIELD,
       archivePurgeChoices, MILITARY_CARDS, COMBAT_VICTORY_PRESTIGE
     };
   }

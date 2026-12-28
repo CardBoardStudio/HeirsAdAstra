@@ -1103,10 +1103,11 @@ function rulesData(edit = data => data) {
 }
 const legendRow = (html, kind) => html.match(new RegExp(`data-cost-kind="${kind}"[\\s\\S]*?</div>`))?.[0] || '';
 test('Map legend: its prices and limits are the rules crate\'s', () => {
-  const shown = boot(createStorage());
-  assert.match(legendRow(shown.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="2 Matter, 2 Energy"/);
-  assert.match(shown.dom.element('symbol-legend').innerHTML, /At most 5 per hex/);
-  assert.match(shown.dom.element('symbol-legend').innerHTML, /<li>Produces 2 of its hex’s resource each round\.<\/li>/);
+  const shown = boot(createStorage()), rules = rulesData();
+  const priceLabel = cost => Object.entries({ matter: 'Matter', energy: 'Energy', biomass: 'Life', data: 'Data' }).filter(([r]) => cost[r]).map(([r, name]) => `${cost[r]} ${name}`).join(', ');
+  assert.match(legendRow(shown.dom.element('map-legend-corner').innerHTML, 'fleet'), new RegExp(`aria-label="${priceLabel(rules.orders.CommissionFleet.cost)}"`));
+  assert.match(shown.dom.element('symbol-legend').innerHTML, new RegExp(`At most ${rules.numbers.fleets_per_hex} per hex`));
+  assert.match(shown.dom.element('symbol-legend').innerHTML, new RegExp(`<li>Produces ${rules.numbers.harvester_yield} of its hex’s resource each round</li>`));
   // A changed price or limit in the crate's data reaches the legend, with nothing else edited.
   const changed = rulesData(data => {
     data.orders.CommissionFleet.cost = { matter: 3, energy: 2 };

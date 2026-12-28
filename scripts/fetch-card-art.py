@@ -29,6 +29,8 @@ CARDS = {
   # Upgrade: mills and a quarry at work. Terraform: new country, and the bridges that reach it.
   'upgradeData': ('Industry', 178063, .5, .5, 1), 'upgradeEnergy': ('Industry', 1201, .5, .5, 1), 'upgradeMatter': ('Industry', 110114, .5, .5, 1),
   'terraformEnergy': ('Expansion', 50295, .5, .5, 1), 'terraformMatter': ('Expansion', 114, .5, .5, 1), 'terraformData': ('Expansion', 61374, .5, .5, 1),
+  # Matter Creation shares the retired Seed Ark's river landscape.
+  'matterCreation': ('Expansion', 50299, .5, .5, 1),
   # Deckcraft: survey, signal and command.
   'strategyCore': ('Deckcraft', 166428, .5, .4, 1), 'archivePurge': ('Deckcraft', 195574, .5, .45, 1), 'commandNexus': ('Deckcraft', 129865, .5, .4, 1),
   'signalRelay': ('Deckcraft', 42389, .5, .5, 1), 'surveyNetwork': ('Deckcraft', 82648, .5, .5, 1), 'tacticalBriefing': ('Deckcraft', 46602, .5, .45, 1),

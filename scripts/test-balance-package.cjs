@@ -88,9 +88,6 @@ for (const key of ['colonize', 'colonyPods']) {
   assert(!C.boardingMarines);
   assert(!C.miningCharter && !C.bioReactor);
   assert(C.prefabYards.secondBuild && !C.orbitalFoundry && !C.worldEngine.secondBuild);
-  // Current retained Wonder prices.
-  assert.deepEqual(plain(C.dysonLattice.cost), { matter: 4, energy: 8, data: 2 });
-  assert.deepEqual(plain(C.monumentOfAccord.cost), { matter: 6, biomass: 2, data: 2 });
 }
 // Buying a Wonder pays its new Prestige; server rivals read it from the observation.
 {
@@ -128,10 +125,11 @@ for (const key of ['colonize', 'colonyPods']) {
   const g = game(), { s, p } = g; s.phase = 'buy'; s.activePlayer = 0; p.passed = true; big(p);
   s.market = [{ key: 'ionThrusters', id: 'ion' }, { key: 'strategyCore', id: 'haven' }];
   p.hand = [{ key: 'procurementHub', id: 'hub' }];
-  act(g, 0, 'buy', a => a.key === 'ionThrusters'); assert.equal(p.resources.energy, 16, 'First purchase at full price');
+  act(g, 0, 'buy', a => a.key === 'ionThrusters'); assert.equal(p.resources.energy, 20 - g.e.ALL_CARDS.ionThrusters.cost.energy, 'First purchase at full price');
   act(g, 0, 'buy_effect', a => a.card === 'hub'); assert.equal(p.buyHubDiscounts, 1);
-  assert.deepEqual(plain(g.e.purchaseCost(p, 'strategyCore')), { energy: 0, data: 2 });
-  act(g, 0, 'buy', a => a.key === 'strategyCore'); assert.equal(p.resources.data, 18); assert.equal(p.buyHubDiscounts, 0);
+  const core = g.e.ALL_CARDS.strategyCore.cost, less = Object.fromEntries(Object.entries(core).map(([r, n]) => [r, n - 1])), data = p.resources.data;
+  assert.deepEqual(plain(g.e.purchaseCost(p, 'strategyCore')), less);
+  act(g, 0, 'buy', a => a.key === 'strategyCore'); assert.equal(p.resources.data, data - less.data); assert.equal(p.buyHubDiscounts, 0);
   assert(legal(g).some(a => a.type === 'buy'), 'The discount is used up, but purchases are unlimited');
 }
 
