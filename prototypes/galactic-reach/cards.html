@@ -69,21 +69,13 @@
     .site-footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: .8rem; }
     .site-footer a { color: inherit; }
     :focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+    /* The gallery is a scrolling reference page, outside the table's viewport lock. */
+    :root:has(body.card-gallery-page) { height: auto; overflow: visible; }
+    body.card-gallery-page { display: block; height: auto; min-height: 100vh; overflow: auto; }
     @media (pointer: coarse) { .gallery .button, .gallery select { min-height: 44px; } }
   </style>
-  <link rel="stylesheet" href="max-ui.css?v=1">
 </head>
-<body>
-  <script>
-    (() => {
-      const ui=new URLSearchParams(location.search).get('ui');
-      let max=ui==='max';
-      if(!ui)try{max=localStorage.getItem('galactic-reach-background')==='stars';}catch{}
-      document.body.classList.toggle('background-stars',max);
-      document.body.classList.add('card-gallery-page');
-      if(max)document.body.classList.add('max-card-gallery');
-    })();
-  </script>
+<body class="card-gallery-page">
   <main class="gallery" id="gallery">
     <header>
       <div>
@@ -129,12 +121,6 @@
   'use strict';
   (() => {
     const catalog = createGalacticReach({ catalog: true });
-    const maxUI=document.body.classList.contains('background-stars');
-    if(maxUI){document.querySelector('main.gallery').classList.add('max-card-gallery');document.querySelector('#card-grid').classList.add('market-choice-content');}
-    if(maxUI)document.querySelector('#icon-set .lede').textContent='The earlier symbols used throughout Max’s UI, shown at the sizes used on the table and cards.';
-    document.querySelectorAll('.gallery .links a[href]').forEach(link=>{
-      const url=new URL(link.href);url.searchParams.set('ui',maxUI?'max':'willem');link.href=url.href;
-    });
     // Symbols: every icon in icons.js, by name, in its colour on the table.
     const ICON_COLOURS = { matter: 'var(--matter)', energy: 'var(--energy)', life: 'var(--biomass)', data: 'var(--data)', limit: 'var(--gold)' };
     const icons = globalThis.heirsIcons;
@@ -204,16 +190,11 @@
         // repeated for screen readers, and the picture's credit sits under it.
         const price = !card.relic && card.cost ? catalog.RESOURCES.filter(r => card.cost[r]).map(r => `${card.cost[r]} ${catalog.RESOURCE_NAMES[r]}`).join(', ') : '';
         return `<article class="gallery-card ${family(card)}" data-card-key="${card.key}" data-card-code="${card.code}" style="--accent:${card.accent}" aria-labelledby="name-${card.code}">
-          ${maxUI ? `<div class="game-card max-reference-card ${card.military?'military-market-card':''}" style="--card-accent:${card.accent}"><h3 id="name-${card.code}" class="sr-only">${esc(card.name)}</h3>${catalog.maxCardFace(card,{
-            illustration: work ? `<span class="card-art has-picture"><img class="card-picture" src="${esc(work.image)}" alt="Card art: ${esc(work.title)} by ${esc(work.artist)}" loading="lazy" decoding="async"></span>` : `<span class="card-art">${catalog.boardGlyph(card.affinity==='Military'?'fleet':card.affinity==='Settlement'?'colony':'starbase',false)}</span>`,
-            costMarkup: card.relic ? '' : catalog.resourceDots(card.cost)
-          })}</div>` : `
           <div class="gallery-face">${catalog.cardFace(card, {}, { hidden: true, art: Boolean(work) })}</div>
           <h3 id="name-${card.code}" class="sr-only">${esc(card.name)}</h3>
           <p class="effect sr-only">${esc(card.text)}</p>
           ${price ? `<p class="gallery-price sr-only">Price: ${esc(price)}</p>` : ''}
           ${work ? `<p class="gallery-credit">${esc(work.title)} · ${esc(work.artist)}, ${esc(work.date)}</p>` : ''}
-          `}
           <p class="needs"><span class="code" title="Card id for feedback">${card.code}</span>${card.relic ? ' · Excavation reward · no market price' : card.military ? ' · Military deck' : ''}${!card.relic && needs(card) ? ` · Needs ${esc(needs(card))}` : ''}</p>
           <div class="gallery-feedback" ${feedbackVisible ? '' : 'hidden'}>
           <div class="vote" role="group" aria-label="Your verdict on ${esc(card.name)}">

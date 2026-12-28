@@ -4,7 +4,6 @@
 
 - Gravity Scepter highlights enemy source hexes first, then legal destinations, including ordinary space. Choose any nonempty subset of the enemy ships; leave the rest behind.
 - Fleets fight automatically. Ask about staying only when a legal, affordable Explorer escape is available.
-- Restore the earlier four resource shapes only in Max's UI, retaining Willem's constellation symbols.
 - Keep mixed ship-count badges inside the clipped hex, including two-digit Fleet counts.
 
 Implementation and validation are tracked in the accompanying change PR. The combat redesign below remains separate.
@@ -12,13 +11,6 @@ Implementation and validation are tracked in the accompanying change PR. The com
 ## Combat discussion — not authorized for implementation
 
 The proposed hull/attack rebalance, unit-based tactic allowance and opening-only base attack remain discussion notes. They are not implemented or approved by this refinement request. Existing combat resolution remains in place; the requested relic targeting, interface and rival-targeting improvements do not adopt that redesign. See the canonical [combat rules](../prototypes/galactic-reach/rulebook.html#combat).
-
-## Max’s UI follow-up
-
-- Restore pre-Willem resource colors, hand/card arrangement, numeric price boxes, cost reference and button placement only in Max’s UI.
-- Shorten the resource box to 15 circles, compact its left key and use two continuous dashed dividers with extra room between groups of five.
-- Protect Max’s UI from automatic adoption of Willem’s changes in AGENTS.md and a dedicated stylesheet.
-- Publish the local package first, preserving its address and browser saves, then finish PR #176 and merge after checks.
 
 ## Playtest refinements requested in this chat
 

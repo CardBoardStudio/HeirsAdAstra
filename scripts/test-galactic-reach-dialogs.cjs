@@ -181,8 +181,6 @@ let bootWarnings = [];
 function boot(storage, seed = 20261013, location = {hostname:'localhost',search:''}, engineOptions = {}, globals = {}) {
   const timers = createTimers();
   const dom = createDom(timers);
-  // Max's UI (body.background-stars) from the first render.
-  if (globals.backgroundStars) dom.document.body.classList.contains = name => name === 'background-stars';
   const errors = [];
   const downloads = [];
   let randomCalls = 0;
@@ -617,7 +615,7 @@ test('battle table shows public purchased tactics and usage without leaking the 
   assert.match(second.dom.element('combat-options').innerHTML,/Select a card/,'Human defender may choose after a committed opponent');
 });
 
-test('Both battle table styles show every ship individually without changing combat',()=>{
+test('The battle table shows every ship individually without changing combat',()=>{
   const storage=combatStorage(1,'committed'),state=JSON.parse(storage.getItem(SAVE_KEY)),piece=state.pendingCombat.attackerPieces[0];
   state.pendingCombat.attackerPieces=Array.from({length:5},(_,i)=>({...piece,damage:i===0?2:0}));state.fleets['9,-10'][1].fleet=5;writeSave(storage,state);
   const game=boot(storage),before=game.saved();
@@ -626,10 +624,6 @@ test('Both battle table styles show every ship individually without changing com
   assert.equal((html.match(/<figure class="combat-unit/g)||[]).length,6,'Five enemy Destroyers and one own Destroyer are separate pieces');
   assert.doesNotMatch(html,/×5|5 × Destroyer/);assert.match(html,/Destroyer: 1\/3 hull/);assert.equal((html.match(/Destroyer: 3\/3 hull/g)||[]).length,5);assert.match(html,/Cards the enemy may hold/);
   assert.deepEqual(game.saved(),before,'The view never changes pieces, commitments or damage');
-  game.dom.document.body.classList.contains=name=>name==='background-stars';
-  game.dom.lastQuery('[data-combat-inspect]')[0].click();
-  assert.equal(game.dom.element('combat-forces').innerHTML,html);
-
 });
 
 test('a shared battle at seat two selects locally and sends one explicit commit',()=>{
@@ -738,23 +732,20 @@ test('a completed first round advances directly into round two', () => {
   assert.equal(game.saved().players[0].hand.length + game.saved().players[0].inPlay.length > 0, true, 'round two opens with the hand drawn at cleanup');
 });
 
-test('Willem’s round tracker highlights only player phases while Max’s shows each phase', () => {
+test('The round tracker highlights only the phases players act in', () => {
   const storage = createStorage(), state = boot(storage).saved();
   const phases = { production: 'Production', operations: 'Operations', buy: 'Buy', cleanup: 'Cleanup & draw' };
   const playerPhases = ['Operations', 'Buy'];
   state.activePlayer = 0;
   state.turnStage = 'prep';
-  for (const backgroundStars of [false, true]) {
-    const expectedSteps = backgroundStars ? Object.values(phases) : playerPhases;
-    for (const [phase, label] of Object.entries(phases)) {
-      writeSave(storage, { ...state, phase });
-      const game = boot(storage, undefined, undefined, { paused: () => true }, { backgroundStars });
-      const html = game.dom.element('phase-stepper-steps').innerHTML;
-      const steps = [...html.matchAll(/<li([^>]*)>([^<]*)<\/li>/g)];
-      assert.deepEqual(steps.map(([, , text]) => text), expectedSteps);
-      assert.deepEqual(steps.filter(([, attrs]) => attrs.includes('aria-current="step"')).map(([, , text]) => text),
-        expectedSteps.includes(label) ? [label] : []);
-    }
+  for (const [phase, label] of Object.entries(phases)) {
+    writeSave(storage, { ...state, phase });
+    const game = boot(storage, undefined, undefined, { paused: () => true });
+    const html = game.dom.element('phase-stepper-steps').innerHTML;
+    const steps = [...html.matchAll(/<li([^>]*)>([^<]*)<\/li>/g)];
+    assert.deepEqual(steps.map(([, , text]) => text), playerPhases);
+    assert.deepEqual(steps.filter(([, attrs]) => attrs.includes('aria-current="step"')).map(([, , text]) => text),
+      playerPhases.includes(label) ? [label] : []);
   }
 });
 
@@ -1050,18 +1041,17 @@ test('Relics tab browses read-only and participates in keyboard tab navigation',
   fire(relics,'keydown',{key:'ArrowRight',cancelable:true});assertTab(game,'market');fire(game.dom.element('market-tab'),'keydown',{key:'End',cancelable:true});assertTab(game,'relics');fire(relics,'keydown',{key:'Home',cancelable:true});assertTab(game,'market');
   game.dom.hex(game.saved().clusters[0].center).click();assertTab(game,'market');assert.equal(game.saved().actionMode,null,'Ordinary map inspection does not start excavation');
 });
-// Rules #shared-board and #military-deck: the shared interface's score card shows where each
-// faction's Prestige comes from; Max's standings table carries each faction's public counts (the old
-// Destroyer panel's manifest); the military deck is a pile with its own inspect view.
-test('Standings table shows public counts and the military deck is a pile of its own',()=>{
+// Rules #shared-board and #military-deck: the score card shows where each faction's
+// Prestige comes from; the military deck is a pile with its own inspect view.
+test('The score card shows Prestige by source and the military deck is a pile of its own',()=>{
   const storage=createStorage(),state=boot(storage).saved();
   const coord=Object.keys(state.planets).find(k=>state.planets[k].owner===null&&!state.planets[k].hasColony);
   Object.assign(state.planets[coord],{owner:1,upgrade:'harvester'});state.fleets[coord]={1:{settler:1,explorer:2,fleet:3}};
   state.players[1].cardsPurchased=4;state.players[1].relicsExcavated=1;state.players[1].combatVictories=2;state.players[1].cardPrestige=1;
   state.players[0].military=[{key:'aegisOfSilentArchitects',id:'m1'},{key:'aegisOfSilentArchitects',id:'m2'},{key:'cinderDrive',id:'m3'}];
   writeSave(storage,state);
-  // The shared interface: Prestige by source only, no counts.
-  const shared=boot(storage).dom.element('prestige-track').innerHTML;
+  // Prestige by source only, no counts.
+  const game=boot(storage),shared=game.dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
   for(const tooltip of ['Prestige from Colonies · 3 per world in your Colonies, 1 more for each upgraded Colony, and 4 for each full ring around a world','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards · amount shown on each card']){
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
@@ -1073,18 +1063,6 @@ test('Standings table shows public counts and the military deck is a pile of its
     assert(sharedRow.includes(`: ${value} ${label}"`),`${label} is ${value}`);
   // Rules #scoring: the points from cards name each card.
   assert(sharedRow.includes(': 1 Prestige from cards. Earlier card awards (not recorded) 1"')&&sharedRow.includes('class="card-points-box"'),'Prestige from cards is 1, by named card');
-  // Max's UI keeps its public counts.
-  const game=boot(storage,undefined,undefined,{},{backgroundStars:true});
-  const track=game.dom.element('prestige-track').innerHTML;
-  assert(track.includes('role="table"'),'The standings are a table');
-  for(const label of ['Settlers','Archaeologists','Destroyers','Largest Destroyer group','Worlds','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
-  const row=track.split('role="row"').find(part=>part.includes(`<span class="sr-only">${game.saved().players[1].name}</span>`));
-  assert(row,"A row for the second faction");
-  const saved=game.saved(),total=type=>Object.values(saved.fleets).reduce((n,group)=>n+(group[1]?.[type]||0),0);
-  const harvesters=Object.values(saved.planets).filter(p=>p.owner===1&&p.upgrade==='harvester').length;
-  assert(total('fleet')>=3&&harvesters>=1);
-  for(const [label,value] of [['settlers',total('settler')],['archaeologists',total('explorer')],['destroyers',total('fleet')],['harvesters',harvesters],['excavated relics',1],['cards bought',4]])
-    assert(row.includes(`: ${value} ${label}"`),`${label} is ${value}`);
   assert.equal(String(game.dom.element('military-count').textContent),'9');
   assert(game.dom.element('military-row').innerHTML.includes('2×'),'Two copies group');
   assert(game.dom.element('military-row').innerHTML.includes('Concentrated Fire'));
@@ -1099,23 +1077,7 @@ function productionNumbers(game) {
   return [resource,amount];
  }));
 }
-test("Max's UI keeps its mat: production rings, the hidden green track and the star columns",()=>{
- const game=boot(createStorage(),undefined,undefined,undefined,{backgroundStars:true});assert.deepEqual(productionNumbers(game),{matter:1,energy:0,biomass:0,data:0});
- const html=game.dom.element('resource-grid').innerHTML;
- assert(!html.includes('resource-dial'),'No clock faces in Max\'s UI');
- assert(html.includes('mat-pips rate mat-classic'),'The hidden green track keeps its production squares');
- assert(html.includes('mat-key cap'),'The hidden green track keeps its capacity marker');
- assert(html.includes('max-resource-dividers" aria-hidden="true"><i></i><i></i><i></i></span>'),'The star columns keep their five-count dividers, three for 16');
- for(const resource of ['matter','energy','biomass','data']){
-  const article=html.match(new RegExp('<article class="resource-box '+resource+'[^"]*"[\\s\\S]*?</article>'))[0];
-  const pips=[...article.matchAll(/<i aria-hidden="true" class="([^"]*)"><\/i>/g)].map(m=>m[1].trim().split(/\s+/));
-  assert.equal(pips.length,16,'One circle per point up to the most a limit may reach');assert.equal(pips.filter(p=>p.includes('shut')).length,12,'Only four slots available');
-  assert.deepEqual(pips.flatMap((p,i)=>p.includes('five')?[i+1]:[]),[5,10,15],'A guide after every fifth circle');
-  assert.equal(pips.filter(p=>p.includes('producing')).length,resource==='matter'?1:0);
-  assert.equal(pips.filter(p=>p.includes('full')).length,{matter:1,energy:0,biomass:2,data:2}[resource]);
- }
-});
-// Rules #player-mat: one clock face per resource in Willem's UI. Hex v (1-16) on the ring counts v,
+// Rules #player-mat: one clock face per resource. Hex v (1-16) on the ring counts v,
 // like a clock's hours: the top hex is 16, the most a limit may reach. Each hex's part: now (filled),
 // gain (outlined, next round up to the limit), room (faint, up to the limit) or beyond (dimmed:
 // production past the limit, which will not arrive). Past the limit nothing else is drawn. No red and
@@ -1134,12 +1096,12 @@ function rulesData(edit = data => data) {
   return edit(JSON.parse(JSON.stringify(context.heirsRules)));
 }
 const legendRow = (html, kind) => html.match(new RegExp(`data-cost-kind="${kind}"[\\s\\S]*?</div>`))?.[0] || '';
-test('Map legend: its prices and limits are the rules crate\'s, in both interfaces', () => {
+test('Map legend: its prices and limits are the rules crate\'s', () => {
   const shown = boot(createStorage());
   assert.match(legendRow(shown.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="2 Matter, 2 Energy"/);
   assert.match(shown.dom.element('symbol-legend').innerHTML, /any number of Destroyers on the map, with at most 5 on one hex/);
   assert.match(shown.dom.element('symbol-legend').innerHTML, /Produces 2 of its hex’s resource per round/);
-  // A changed price or limit in the crate's data reaches both legends, with nothing else edited.
+  // A changed price or limit in the crate's data reaches the legend, with nothing else edited.
   const changed = rulesData(data => {
     data.orders.CommissionFleet.cost = { matter: 3, energy: 2 };
     data.numbers.fleets_per_hex = 4;
@@ -1148,9 +1110,6 @@ test('Map legend: its prices and limits are the rules crate\'s, in both interfac
   const standard = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed });
   assert.match(legendRow(standard.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="3 Matter, 2 Energy"/);
   assert.match(standard.dom.element('symbol-legend').innerHTML, /any number of Destroyers on the map, with at most 4 on one hex/);
-  const max = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed, backgroundStars: true });
-  assert.match(max.dom.element('map-legend-corner').innerHTML, /<b>Destroyer<\/b><\/button><\/th><td>3<\/td><td>2<\/td><td><\/td><td><\/td><\/tr>/);
-  assert.match(max.dom.element('symbol-legend').innerHTML, /any number of Destroyers on the map, with at most 4 on one hex/);
 });
 test('Rules data: the engine plays with the rules crate\'s prices and limits', () => {
   const data = rulesData(), start = source.indexOf('\n  if (headless) {\n    state = newState();');
@@ -1516,8 +1475,7 @@ test('units remain visible on hidden moons and ordinary space without revealing 
 });
 
 // Rules #piece-info: each unit and building on the map names its type, owner and count for its
-// information, and in the shared interface the Sector Scan offers each one as a button; Max's UI
-// keeps its scan symbols (and its Map key).
+// information, and the Sector Scan offers each one as a button.
 test('units and buildings carry their information on the map and in the Sector Scan', () => {
   const storage=createStorage(),state=boot(storage).saved();
   const [home]=Object.entries(state.planets).find(([,planet])=>planet.owner===0&&planet.hasColony);
@@ -1531,9 +1489,6 @@ test('units and buildings carry their information on the map and in the Sector S
   for(const [piece,label] of [['fleet','2 Destroyers'],['explorer','Archaeologist'],['colony','Colony']])
     assert.match(facts,new RegExp(`<button type="button" class="[^"]*scan-piece" data-piece="${piece}" data-owner="0"[^>]*aria-label="${label}: price and details"`),`${piece} is a button in the scan`);
   assert.match(facts,/class="scan-symbol scan-fleet" role="group"/,'a fact holding buttons is a group');
-  const max=boot(storage,undefined,undefined,{},{backgroundStars:true});
-  max.dom.hex(home).click();
-  assert(!max.dom.element('inspect-facts').innerHTML.includes('scan-piece'),'Max\'s UI keeps its scan symbols');
 });
 
 test('development reveal exposes moons and relics then restores normal public-world visibility', () => {
@@ -1851,8 +1806,8 @@ function cardChooserSave(kind='oracle',key='signalRelay') {
  if(kind==='echoes')p.inPlay=[{id:'return-one',key:'construct',starter:true,upgraded:true,level:3},{id:'return-two',key:'foldedWarehouse'},{id:'return-three',key:'move',starter:true}];
  writeSave(storage,state);return storage;
 }
-function cardChooser(storage, max=true){const game=boot(storage);if(max)game.dom.document.body.classList.contains=name=>name==='background-stars';game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();game.settle();assert(game.dialog('relic-card').open);return game;}
-test('Max UI Oracle hides sold-out designs, retains unaffordable deck designs and purchases the selected real copy',()=>{
+function cardChooser(storage){const game=boot(storage);game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();game.settle();assert(game.dialog('relic-card').open);return game;}
+test('Oracle hides sold-out designs, retains unaffordable deck designs and purchases the selected real copy',()=>{
  const storage=cardChooserSave(),state=JSON.parse(storage.getItem(SAVE_KEY));
  // Leave the face-up row full, so restoring the fixture does not consume its hidden offer.
  state.marketDecks.expensive=[{id:'unaffordable-copy',key:'worldEngine'}];state.marketDecks.cheap.push({id:'spare-one',key:'barterNetwork'},{id:'spare-two',key:'clearingHouse'},{id:'spare-three',key:'exchangeProtocol'});writeSave(storage,state);
@@ -1861,7 +1816,7 @@ test('Max UI Oracle hides sold-out designs, retains unaffordable deck designs an
  const offer=cards.find(b=>b.dataset.relicCard==='signalRelay');assert(!offer.disabled);offer.click();assert.deepEqual(game.saved(),before,'Selecting spends nothing');game.click('relic-card-confirm');
  assert(game.saved().players[0].hand.some(c=>c.id==='oracle-copy'));assert(!game.saved().marketDecks.cheap.some(c=>c.id==='oracle-copy'));assert.equal(game.saved().players[0].resources.energy,2);assert.equal(game.saved().players[0].resources.data,4);
 });
-test('Max UI Echoes selects individual used cards, keeps the two-card limit and cancels freely',()=>{
+test('Echoes selects individual used cards, keeps the two-card limit and cancels freely',()=>{
  const storage=cardChooserSave('echoes'),state=JSON.parse(storage.getItem(SAVE_KEY));
  state.players[0].inPlay.reverse();writeSave(storage,state);
  const game=cardChooser(storage),before=game.saved();
@@ -1870,24 +1825,24 @@ test('Max UI Echoes selects individual used cards, keeps the two-card limit and 
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();const again=game.dom.lastQuery('[data-relic-card]');again.find(b=>b.dataset.relicCard==='return-two').click();again.find(b=>b.dataset.relicCard==='return-one').click();game.click('relic-card-confirm');
  const p=game.saved().players[0];assert(p.hand.some(c=>c.id==='return-one'&&c.level===3));assert(p.hand.some(c=>c.id==='return-two'));assert(p.inPlay.some(c=>c.id==='return-three'));assert(p.inPlay.some(c=>c.id==='chooser'));
 });
-test('Shared Max UI Oracle renders private remaining designs with redacted decks and sends only a legal purchase',()=>{
+test('Shared Oracle renders private remaining designs with redacted decks and sends only a legal purchase',()=>{
  const context=vm.createContext({});vm.runInContext(adapterSource+source,context);let engine;const factory=context.createGalacticAdapter;context.createGalacticAdapter=e=>{engine=e;return factory(e);};const authority=context.createGalacticReach({headless:true});
  const state=JSON.parse(cardChooserSave('oracle','phaseLance').getItem(SAVE_KEY));state.marketDecks.expensive.push({id:'hidden-world',key:'worldEngine'});state.players[0].resources={matter:0,energy:6,biomass:0,data:2};Object.assign(engine.state,state);
  const sent=[],view={seq:1,state:authority.privateState(0),hints:authority.hints(0)};
  assert.deepEqual(JSON.parse(JSON.stringify(view.state.oracleMarketKeys)),['phaseLance','worldEngine']);assert.equal(authority.privateState(1).oracleMarketKeys.length,0);assert(!('oracleMarketKeys' in authority.publicState()));assert(view.state.marketDecks.expensive.every(c=>c.hidden&&!c.key));const network={seat:0,rules:authority.rulesVersion,initial:view,busy:()=>false,act:commands=>{sent.push(JSON.parse(JSON.stringify(commands)));return true;}};
- const game=boot(createStorage(),1729,undefined,{network});game.dom.document.body.classList.contains=name=>name==='background-stars';game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();
+ const game=boot(createStorage(),1729,undefined,{network});game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='chooser').click();
  const cards=game.dom.lastQuery('[data-relic-card]');assert.equal(cards.length,2);assert(cards.find(b=>b.dataset.relicCard==='worldEngine').disabled,'Available but unaffordable designs remain visible');cards.find(b=>b.dataset.relicCard==='phaseLance').click();assert.deepEqual(sent,[]);game.click('relic-card-confirm');assert.equal(sent.length,1);assert.equal(sent[0].length,1);assert.equal(sent[0][0].purchase,'oracle-copy');authority.applyAction(0,sent[0][0]);assert(engine.state.players[0].military.some(c=>c.id==='oracle-copy'));
 });
 
-test('Willem shows Oracle and Echoes as illustrated card pickers',()=>{
+test('Oracle and Echoes are illustrated card pickers',()=>{
  for(const kind of ['oracle','echoes']){
-  const game=cardChooser(cardChooserSave(kind),false);
+  const game=cardChooser(cardChooserSave(kind));
   assert.match(game.dom.element('relic-card-options').innerHTML,/face-card/);
   assert.match(game.dom.element('relic-card-options').innerHTML,/cf-sheet/);
  }
 });
 
-test('Willem Keepers’ Archive opens the face-up market, asks only for ambiguous discounts and consumes one copy',()=>{
+test('Keepers’ Archive opens the face-up market, asks only for ambiguous discounts and consumes one copy',()=>{
  for(const ambiguous of [false,true]){
   const storage=cardChooserSave('keepers'),state=JSON.parse(storage.getItem(SAVE_KEY));
   state.market=[{id:'keeper-copy',key:'worldEngine'},{id:'other-copy',key:'signalRelay'}];
@@ -1923,7 +1878,7 @@ function reservoirSave(pending=false) {
  writeSave(storage,state);return storage;
 }
 function reservoirInput(game,resource,value) {const input=game.dom.element('storage-points-'+resource);input.value=String(value);fire(input,'input');}
-test('Max UI Reservoir uses capacity controls and requires a zero-sum legal draft',()=>{
+test('Reservoir uses capacity controls and requires a zero-sum legal draft',()=>{
  const storage=reservoirSave(),game=boot(storage),before=game.saved();
  const play=()=>game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='reservoir').click();
  play();game.settle();assert(game.dialog('storage-allocation').open);assert(!game.dialog('relic-action').open);
@@ -1937,15 +1892,15 @@ test('Max UI Reservoir uses capacity controls and requires a zero-sum legal draf
  play();reservoirInput(game,'matter',3);reservoirInput(game,'data',-3);fire(game.dom.element('storage-allocation-form'),'submit',{cancelable:true});game.settle();
  const after=game.saved();assert.deepEqual(after.players[0].resourceLimits,{matter:7,energy:4,biomass:4,data:5});assert.deepEqual(after.players[0].resources,before.players[0].resources);assert.deepEqual(after.players[0].storage,before.players[0].storage);assert(!after.pendingRelic);assert(after.players[0].inPlay.some(c=>c.id==='reservoir'));assert(!game.dialog('storage-allocation').open);
 });
-test('Max UI Reservoir restores an existing saved redistribution and Escape cancels it',()=>{
- const storage=reservoirSave(true),game=boot(storage);game.dom.document.body.classList.contains=name=>name==='background-stars';fire(game.dom.element('relic-choice-filter'),'input');game.settle();
+test('Reservoir restores an existing saved redistribution and Escape cancels it',()=>{
+ const storage=reservoirSave(true),game=boot(storage);fire(game.dom.element('relic-choice-filter'),'input');game.settle();
  assert(game.dialog('storage-allocation').open);assert.equal(game.dom.element('storage-points-matter').value,'1');assert.equal(game.dom.element('storage-points-data').value,'-1');
  game.pressEscape('storage-allocation');assert(!game.saved().pendingRelic);assert.deepEqual(game.saved().players[0].resourceLimits,{matter:4,energy:4,biomass:4,data:8});assert(game.saved().players[0].hand.some(c=>c.id==='reservoir'));
 });
-test('Shared Max UI Reservoir sends one batch of existing legal commands only on confirmation',()=>{
+test('Shared Reservoir sends one batch of existing legal commands only on confirmation',()=>{
  const state=JSON.parse(reservoirSave().getItem(SAVE_KEY)),sent=[];
  const network={seat:0,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state,hints:{relics:[{type:'relic',card:'reservoir',ability:'reservoir'}]}},busy:()=>false,act:commands=>{sent.push(JSON.parse(JSON.stringify(commands)));return true;}};
- const game=boot(createStorage(),1729,undefined,{network});game.dom.document.body.classList.contains=name=>name==='background-stars';
+ const game=boot(createStorage(),1729,undefined,{network});
  game.dom.lastQuery('[data-order-card]').find(b=>b.dataset.orderCard==='reservoir').click();reservoirInput(game,'matter',3);assert.deepEqual(sent,[]);reservoirInput(game,'data',-3);assert.deepEqual(sent,[]);
  fire(game.dom.element('storage-allocation-form'),'submit',{cancelable:true});game.settle();assert.deepEqual(sent,[[{type:'relic',card:'reservoir',ability:'reservoir'},{type:'relic_shift',giveType:'data',getType:'matter',amount:3},{type:'relic_confirm'}]]);
  // Run the submitted batch through the unchanged authoritative adapter as well.

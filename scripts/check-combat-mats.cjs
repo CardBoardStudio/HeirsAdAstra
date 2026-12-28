@@ -1,4 +1,4 @@
-// Exercise the actual Willem combat UI with mouse, keyboard and native touch.
+// Exercise the actual combat UI with mouse, keyboard and native touch.
 // Fixtures use the authority; UI browsing must never mutate it or reveal a secret.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -63,9 +63,9 @@ async function main() {
   const evaluate = x => b.evaluate(x);
   const snapshot = () => evaluate(`localStorage.getItem(${JSON.stringify(SAVE)})`);
   const saved = async () => {const s=JSON.parse(await snapshot());return s.state||s;};
-  async function load(state,stars=false) {
+  async function load(state) {
     await b.navigate(origin+'/galactic-reach/rulebook.html');
-    await evaluate(`localStorage.clear();localStorage.setItem('galactic-reach-guide-v1','{"enabled":false}');localStorage.setItem('galactic-reach-background',${JSON.stringify(stars?'stars':'green')});localStorage.setItem(${JSON.stringify(SAVE)},${JSON.stringify(JSON.stringify(state))});true`);
+    await evaluate(`localStorage.clear();localStorage.setItem('galactic-reach-guide-v1','{"enabled":false}');localStorage.setItem(${JSON.stringify(SAVE)},${JSON.stringify(JSON.stringify(state))});true`);
     await b.navigate(origin+'/galactic-reach/');await evaluate('document.fonts.ready');
   }
   async function pointer(selector,touch) {
@@ -133,10 +133,7 @@ async function main() {
       const report=await evaluate('(()=>{const e=document.querySelector("#message-dialog");return [e.scrollHeight-e.clientHeight,e.scrollWidth-e.clientWidth]})()');
       assert(report[1]<=2,'The report never scrolls sideways');if(height>=700)assert(report[0]<=2,'The open report fits '+report);
       await shot(`report-open-${width}x${height}`);
-      await load(fixture('secret'),true);
-      assert.equal(await evaluate('document.querySelectorAll(".combat-unit").length'),22);
-      assert.equal(await evaluate('document.querySelector("#combat-forces").innerHTML'),secretHtml,'Both table styles use the same encounter');
-      console.log(`ok - combat ${width}x${height}: ${touch?'native touch':'mouse/keyboard'}, hull, private commit/reload, reveal and report in both styles`);
+      console.log(`ok - combat ${width}x${height}: ${touch?'native touch':'mouse/keyboard'}, hull, private commit/reload, reveal and report`);
 
     }
     assert.deepEqual(b.errors,[],'No browser exceptions');

@@ -79,7 +79,7 @@ async function main() {
   const click = selector => evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e?.checkVisibility())throw new Error('Control is hidden: '+${JSON.stringify(selector)});e.click();})()`);
   const filter = id => click(`[data-filter="${id}"]`);
   // Programmatic scrollTo can move even an overflow:hidden page. Exercise actual input.
-  async function scrollGallery(width, height, touch, theme) {
+  async function scrollGallery(width, height, touch) {
     await evaluate('scrollTo(0,0)');
     if (touch) {
       const x=12, from=height-60, to=Math.round(height/3);
@@ -91,7 +91,7 @@ async function main() {
       await browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     } else await browser.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:12,y:height/2,deltaX:0,deltaY:height});
     try { await wait('scrollY > 100'); }
-    catch(error){throw new Error(`${theme} gallery ${width}×${height}: ${touch?'touch':'wheel'} scrolling is blocked`,{cause:error});}
+    catch(error){throw new Error(`Gallery ${width}×${height}: ${touch?'touch':'wheel'} scrolling is blocked`,{cause:error});}
     // Stop touch momentum before the next layout case, then leave every check at the top.
     if(touch){await browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:12,y:height/2}]});await browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
     await evaluate('scrollTo(0,0)');
@@ -109,7 +109,6 @@ async function main() {
       try { await picture.decode(); return null; } catch { return src; }
     })).then(results => results.filter(Boolean))`);
     assert.deepEqual(brokenArt, [], 'Every current card illustration loads and decodes in Chrome');
-    assert(await evaluate('document.querySelectorAll(".max-resource-shape").length > 0 && [...document.querySelectorAll(".max-resource-shape")].every(e=>getComputedStyle(e).display==="none")'), 'The shared gallery keeps constellation resources without loading Max’s stylesheet');
     assert(await evaluate('document.querySelector("#toggle-feedback").getAttribute("aria-expanded")==="false" && [...document.querySelectorAll(".gallery-feedback")].every(e=>e.hidden) && document.querySelector("#feedback-export").hidden'), 'A first visit starts compact');
     const initial = await cards();
     assert.deepEqual(initial.map(c => c.key).sort(), allKeys, 'Every market card and relic appears exactly once');
@@ -243,31 +242,10 @@ async function main() {
         const shot = await browser.send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(path.join(process.env.SHOTS, 'market-gallery-1440x900.png'), Buffer.from(shot.data, 'base64'));
       }
-      await scrollGallery(width,height,touch,'Willem');
+      await scrollGallery(width,height,touch);
       console.log(`ok - gallery ${width}×${height}${touch ? ' touch' : ''}`);
     }
-    // Max’s gallery uses its shared in-game card face, numeric prices and every earlier symbol.
-    await browser.navigate(`${origin}/galactic-reach/cards.html?ui=max`);
-    await wait('document.querySelectorAll(".max-reference-card").length === '+allKeys.length);
-    assert(await evaluate('document.body.classList.contains("background-stars")'));
-    assert.equal(await evaluate('document.querySelectorAll(".corner-dots").length'),0,'Max prices stay numeric');
-    assert.equal(await evaluate('document.querySelectorAll(".card-symbols").length'),0,'Max keeps its own card arrangement');
-    const maxCards=await evaluate('[...document.querySelectorAll(".gallery-card")].map(c=>({key:c.dataset.cardKey,name:c.querySelector(".card-name").textContent,cost:c.querySelector(".card-footer .resource-dots")?.getAttribute("aria-label"),numbers:[...c.querySelectorAll(".card-footer .resource-chip strong")].map(e=>Number(e.textContent))}))');
-    for(const card of maxCards){const def=market[card.key]||relics[card.key];assert.equal(card.name,def.name);if(market[card.key]){assert.deepEqual(card.numbers,Array.from(catalog.RESOURCES).filter(r=>def.cost[r]).map(r=>def.cost[r]));assert.equal(card.cost,catalog.RESOURCES.filter(r=>def.cost[r]).map(r=>`${def.cost[r]} ${catalog.RESOURCE_NAMES[r]}`).join(', '));}}
-    assert(await evaluate('[...document.querySelectorAll("#icon-grid svg")].every(svg=>[...svg.children].every(child=>child.matches(".max-symbol-shape")?getComputedStyle(child).display!=="none":getComputedStyle(child).display==="none"))'),'All twenty gallery symbols use Max’s earlier drawings');
-    for(const [width,height,touch] of [[1280,720,false],[1440,900,false],[1024,768,true],[768,1024,true],[390,844,true],[320,700,true]]){
-      await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:touch});
-      await browser.send('Emulation.setTouchEmulationEnabled',{enabled:touch,maxTouchPoints:1});
-      await evaluate('scrollTo(0,0)');
-      const fits=await evaluate('({page:document.documentElement.scrollWidth,width:innerWidth,cards:[...document.querySelectorAll(".max-reference-card")].map(c=>{const name=c.querySelector(".card-name"),effect=c.querySelector(".card-effect"),cost=c.querySelector(".card-footer"),n=name.getBoundingClientRect(),p=cost.getBoundingClientRect();return {height:c.getBoundingClientRect().height,name:name.scrollHeight<=name.clientHeight+1,effect:effect.scrollHeight<=effect.clientHeight+1,price:!cost.querySelector(".resource-dots")||n.right<=p.left+2,width:c.scrollWidth<=c.clientWidth+2};})})');
-      assert(fits.page<=fits.width+1,`Max gallery ${width}×${height}: no horizontal scrolling`);assert(fits.cards.every(c=>c.height>=300&&c.name&&c.effect&&c.price&&c.width),`Max gallery ${width}×${height}: full names, effects and numeric prices fit ${JSON.stringify(fits.cards.filter(c=>!c.name||!c.effect||!c.price||!c.width))}`);
-      if(process.env.SHOTS){fs.mkdirSync(process.env.SHOTS,{recursive:true});fs.writeFileSync(path.join(process.env.SHOTS,`max-gallery-${width}x${height}.png`),Buffer.from((await browser.send('Page.captureScreenshot',{format:'png'})).data,'base64'));}
-      await scrollGallery(width,height,touch,'Max');
-      console.log(`ok - Max gallery ${width}×${height}`);
-    }
-    await browser.navigate(`${origin}/galactic-reach/cards.html?ui=max&deck=relic`);await wait('document.querySelectorAll(".gallery-card").length === '+Object.keys(relics).length);assert(await evaluate('document.querySelector("[data-filter=relic]").getAttribute("aria-pressed")==="true"'));
-    await evaluate('localStorage.setItem("galactic-reach-background","stars")');
-    await browser.navigate(`${origin}/galactic-reach/cards.html?ui=willem`);await wait('document.querySelectorAll(".gallery-card").length === '+allKeys.length);assert(!await evaluate('document.body.classList.contains("background-stars")'),'An explicit Willem link wins over a different saved preference');
+    await browser.navigate(`${origin}/galactic-reach/cards.html?deck=relic`);await wait('document.querySelectorAll(".gallery-card").length === '+Object.keys(relics).length);assert(await evaluate('document.querySelector("[data-filter=relic]").getAttribute("aria-pressed")==="true"'));
     assert.deepEqual(browser.errors, [], 'No gallery runtime errors');
 
     // The actual game must recover a transient image failure, not merely list a

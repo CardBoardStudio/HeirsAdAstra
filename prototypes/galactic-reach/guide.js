@@ -112,7 +112,7 @@
       anchor: () => firstShown('#discard-button'), show: () => ({ ghost: { from: firstShown('#hand-row'), to: firstShown('#discard-button') }, callouts: [{ el: firstShown('#discard-button'), label: 'Last round’s cards', side: 'left' }, { el: firstShown('#hand-row'), label: 'Five new cards' }] }) },
     // Production, the moment the mat's pieces have moved: the hexes that paid flash.
     { id: 'production', when: c => c.ops && c.state.round >= 2 && prefs.seen.cleanup, title: 'Production', rule: 'resources',
-      text: () => document.body.classList.contains('background-stars') ? 'Each hex you own paid out: the pieces on your mat moved up.' : 'Each hex you own paid out: the dials on your mat filled up.',
+      text: () => 'Each hex you own paid out: the dials on your mat filled up.',
       anchor: () => firstShown('#resource-grid'), show: c => ({ callouts: [{ el: firstShown('#resource-grid'), label: 'New resources', side: 'left' }, ...producers(c).slice(0, 3).map(coord => ({ el: hex(coord), label: `+${RESOURCE_NAMES[c.state.planets[coord].type]}` }))] }) },
     // Reshuffle, only when the deck has actually run out and the discard was shuffled in.
     { id: 'reshuffle', when: c => c.ops && reshuffled, title: 'Reshuffle', rule: 'round',
@@ -569,15 +569,14 @@
     // Callouts: a ring around each part and a short label. Your own games label one part at a time
     // (the current one is lit; every part keeps its ring). Learn to play labels every part at once.
     const rings = [], labels = [];
-    const willem = !document.body.classList.contains('background-stars');
     currentShow.callouts.forEach((c, i) => {
       const r = pad(c.el.getBoundingClientRect(), 3), active = currentShow.together || i === activeCallout % currentShow.callouts.length;
       rings.push(`<rect class="gr-stage-ring${active ? ' active' : ''}" x="${r.left}" y="${r.top}" width="${r.width}" height="${r.height}" rx="8"></rect>`);
-      if (active) labels.push({ r, market: willem ? c.el.closest('#market-row, #upgrade-market, .relic-row') : null, side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
+      if (active) labels.push({ r, market: c.el.closest('#market-row, #upgrade-market, .relic-row'), side: c.side || (r.top < 34 ? 'bottom' : 'top'), label: c.label });
     });
     stage.querySelector('.gr-stage-rings').innerHTML = rings.join('');
     const layer = stage.querySelector('.gr-stage-labels');
-    const handCards = willem ? $$('#hand-row > .game-card').filter(shown).map(card => card.getBoundingClientRect()) : [];
+    const handCards = $$('#hand-row > .game-card').filter(shown).map(card => card.getBoundingClientRect());
     layer.innerHTML = labels.map(l => `<span class="gr-stage-label active" style="${labelStyle(l.r, l.side, W)}">${rich(l.label)}</span>`).join('');
     // Keep a label out of the note and the card faces it points to. If adjacent
     // cards fill the space near the target, look around the whole market row.
@@ -599,8 +598,8 @@
       const tall = span.offsetHeight + 4;
       const places = sides.map(place => [r, place]);
       if (row) places.push(...sides.map(place => [row, place]));
-      if (currentShow.together || willem) places.push(...[1, 2, 3, 4].map(k => [r, 'top', k * tall]));
-      if ((willem || currentShow.together) && !places.some(fits)) span.style.cssText = labelStyle(r, side, W);
+      places.push(...[1, 2, 3, 4].map(k => [r, 'top', k * tall]));
+      if (!places.some(fits)) span.style.cssText = labelStyle(r, side, W);
       taken.push(span.getBoundingClientRect());
     });
     // Ghost drag: a dashed arrow from the card to where it goes, and a card gliding along it.
@@ -762,9 +761,9 @@
     options.sort((x, y) => (x.cost + x.slide * 3) - (y.cost + y.slide * 3) || sides.indexOf(x.side) - sides.indexOf(y.side));
     // The note keeps its place while that place is about as good as the best: an invited card breathes
     // (it scales a little), and weighing each tick afresh would hop the note between two near-equal places.
-    // Discard sits beside the wider hand in Willem’s layout. Keep its note above
+    // Discard sits beside the wider hand on a desktop table. Keep its note above
     // the hand’s inspection area, so focusing a card leaves room to read it.
-    const besideHand = anchor.id === 'discard-button' && !document.body.classList.contains('background-stars') &&
+    const besideHand = anchor.id === 'discard-button' &&
       matchMedia('(min-width: 600px) and (min-height: 600px) and (orientation: landscape)').matches;
     const upper = besideHand && options.some(o => o.fits && o.top + height <= vh / 2);
     const fits = o => o.fits && (!upper || o.top + height <= vh / 2);
@@ -916,13 +915,13 @@
   // handle instead, lit and labelled with where it is.
   const DRAWERS = [['.resource-panel', 'mat', 'Mat'], ['#prestige-track', 'table', 'Table'], ['.board-shared', 'comms', 'Comms'], ['#relics-panel', 'supply', 'Relics', 'relics'], ['#market-panel', 'supply', 'Market', 'market']];
   const sideways = () => matchMedia('(max-height: 599px) and (orientation: landscape)').matches;
-  // The resource card lies along the top edge in Willem's UI (phone.css), in no drawer, unless the
+  // The resource card lies along the top edge (phone.css), in no drawer, unless the
   // phone is too narrow for it (.card-in-drawer) and it stays in the Mat drawer.
   const onTopEdge = el => el?.closest?.('#resource-grid.resource-card') && !document.documentElement.classList.contains('card-in-drawer');
   const drawerOf = el => onTopEdge(el) ? undefined : DRAWERS.find(([sel]) => el?.closest?.(sel));
-  // The shared interface's rail has a handle for each supply panel (data-supply); Max's UI has one.
+  // The rail has a handle for each supply panel (data-supply).
   const drawerHandle = drawer => drawer ? [drawer[3] && $(`.phone-drawers [data-supply="${drawer[3]}"]`), $(`.phone-drawers [data-drawer="${drawer[1]}"]`)].find(handle => handle && shown(handle)) || null : null;
-  // The handle's own name, as it reads on the rail (Max's UI calls the market's Supply).
+  // The handle's own name, as it reads on the rail.
   const drawerName = drawer => drawerHandle(drawer)?.innerText?.trim() || drawer[2];
   let drawerKey = '';
   function drawerTip(tip) {

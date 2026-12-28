@@ -143,7 +143,6 @@
   <link rel="stylesheet" href="guide.css?v=8">
   <link rel="stylesheet" href="tabletop-controls.css">
   <link rel="stylesheet" href="market-drawer.css?v=4">
-  <link rel="stylesheet" href="max-ui.css?v=2">
   <link rel="stylesheet" href="phone.css?v=9">
   <link rel="stylesheet" href="card-face.css?v=fewer-clicks">
   <!-- Phones are played sideways (rules #shared-board): held upright, a phone sees only this (phone.js). -->
@@ -169,7 +168,6 @@
         <button class="button button-ghost" id="rules-button" type="button">Rules</button>
         <button class="button button-ghost" id="statistics-toggle" type="button" aria-pressed="true">Statistics table: on</button>
         <button class="button button-ghost" id="symbol-legend-toggle" type="button" aria-pressed="true">Symbol legend: on</button>
-        <button class="button button-ghost" id="background-toggle" type="button" aria-pressed="false">Max’s UI</button>
         <button class="button button-ghost" id="open-relic-catalog" type="button" aria-label="Preview the alien relics">Alien relics</button>
         <a class="button button-ghost" id="card-gallery-link" data-card-gallery href="cards.html" target="_blank" rel="noopener" style="text-decoration:none">Card gallery</a>
         <button class="button button-ghost" id="new-game-button" type="button">New game</button>
@@ -184,7 +182,7 @@
       <ul><!-- release:items -->
         <li><strong>Cheaper and stronger market cards:</strong> Seventeen <a href="rulebook.html#cards">market cards</a> cost less, and every card keeps its <a href="rulebook.html#market-tiers">market row</a>. Slipstream Charts moves +4, Torpedo Spread adds 4 hits and Nova Barrage 10, and Deflector Grid, Hardlight Bulwark and Aegis Lattice prevent 4, 6 and 10. Ascendancy Codex now gives 1 Prestige per play. New games only.</li>
         <li><strong>Undo as many turns as you like, and an easier second build:</strong> In solo play or as host, choose <strong>Undo last turn</strong> again and again to <a href="rulebook.html#parallel-close">go back turn by turn</a>, into earlier rounds too, even if others have already chosen. Only the host sees the button. With <a href="rulebook.html#construct-two-builds">Construct II or III</a>, the hex stays open after a ship so you can pick another. After a building, a window asks whether to construct something else.</li>
-        <li><strong>Move one ship and undo a completed set:</strong> With two Archaeologists, choose <a href="rulebook.html#movement"><strong>Move 1</strong></a> in Willem’s interface to leave one behind. In solo play or as host, you can <a href="rulebook.html#parallel-close">undo the last set</a> until a human chooses in the next set of the same round.</li>
+        <li><strong>Move one ship and undo a completed set:</strong> With two Archaeologists, choose <a href="rulebook.html#movement"><strong>Move 1</strong></a> to leave one behind. In solo play or as host, you can <a href="rulebook.html#parallel-close">undo the last set</a> until a human chooses in the next set of the same round.</li>
         <li><strong>More Terraform and Upgrade cards:</strong> The <a href="rulebook.html#market-tiers">market decks</a> change. Enhancements now holds nine Terraform cards instead of six. The Upgrade cards move to the Utilities row, twelve instead of six. Prices stay the same. New games only.</li>
         <li><strong>Colonies that grow across worlds, and safe home worlds:</strong> A free world you reach with Terraform now joins the Colony you built from: 3 Prestige per world, one outline, and whoever <a href="rulebook.html#home-worlds">captures that Colony</a> takes all of it. <strong>Home worlds, and everything grown from one, can no longer be captured.</strong> You can <a href="rulebook.html#mega-colonies">Terraform</a> beside any hex of a world you hold, but not up to a world or Colony that is already held. Excavate costs no resources, ships no longer <a href="rulebook.html#resources">produce resources</a>, military cards have a wine border, upgraded buildings show two chevrons, and the <a href="rulebook.html#buy">Buy countdown</a> starts whenever nothing is left to do.</li>
         <li><strong>Secret battle cards and planet rings:</strong> Destroyers now fight only through their <a href="rulebook.html#combat">battle cards</a>: each side secretly draws four, every card counts per Destroyer, and <a href="rulebook.html#military-deck">Flanking Maneuver</a> gets past a Defensive Screen, so a smaller fleet can win. Every full ring of hexes around a world in your Colony scores <a href="rulebook.html#terraform-rings">4 Prestige</a>, Terraform now works on <a href="rulebook.html#terraform-moon">moons</a>, and a card is never converted when its resource <a href="rulebook.html#gaining-cards">does not fit</a>.</li>
@@ -195,12 +193,6 @@
       <p>Start a new game for 47.52. Existing tables keep their archived rules. The adopted Balance Package rules are retained. <a href="rulebook.html#free-economy">Current rules</a> · <a href="rules/46.51/">Continue a 46.51 game</a> · <a href="rules/45.50/">Continue a 45.50 game</a> · <a href="rules/44.49/">Continue a 44.49 game</a> · <a href="rules/43.48/">Continue a 43.48 game</a> · <a href="rules/42.47/">Continue a 42.47 game</a> · <a href="rules/41.46/">Continue a 41.46 game</a> · <a href="rules/40.45/">Continue a 40.45 game</a> · <a href="rules/39.44/">Continue a 39.44 game</a> · <a href="rules/38.43/">Continue a 38.43 game</a> · <a href="rules/37.42/">Continue a 37.42 game</a> · <a href="rules/33.38/">Continue a 33.38 game</a>.</p>
     </details>
 
-    <nav class="max-bank-nav" id="max-bank-nav" aria-label="Card banks">
-      <span class="max-bank-label">CARD BANKS</span>
-      <button type="button" data-card-bank="relics" aria-haspopup="dialog" aria-controls="max-bank-dialog" aria-expanded="false"><span class="hx-slot" data-hx-slot="excavate" aria-hidden="true"></span>Relics<span aria-hidden="true">↗</span></button>
-      <button type="button" data-card-bank="market" aria-haspopup="dialog" aria-controls="max-bank-dialog" aria-expanded="false"><span aria-hidden="true">▤</span>Market<span aria-hidden="true">↗</span></button>
-      <button type="button" data-card-bank="basics" aria-haspopup="dialog" aria-controls="max-bank-dialog" aria-expanded="false"><span aria-hidden="true">⌘</span>Basics<span aria-hidden="true">↗</span></button>
-    </nav>
     <section class="game-layout">
       <div class="board-column" id="table-board" tabindex="-1">
         <div class="board-toolbar">
@@ -263,12 +255,6 @@
             <div class="prestige-track" id="prestige-track" role="group" aria-label="Faction standings: the race to the Prestige goal"></div>
             <div class="board-map-region">
               <div class="galaxy-board" id="galaxy-board" role="group" aria-label="Interactive galaxy map" aria-describedby="resource-legend symbol-legend"></div>
-              <div class="max-resource-legend" role="group" aria-label="Board resource colours">
-                <span><i class="resource-swatch matter" aria-hidden="true"></i>Matter</span>
-                <span><i class="resource-swatch energy" aria-hidden="true"></i>Energy</span>
-                <span><i class="resource-swatch biomass" aria-hidden="true"></i>Life</span>
-                <span><i class="resource-swatch data" aria-hidden="true"></i>Data</span>
-              </div>
             </div>
             <div class="map-legend-corner" id="map-legend-corner" role="group" aria-label="Buildings and units"></div>
           </div>
@@ -404,22 +390,7 @@
   </div>
   <span class="turn-star" aria-hidden="true"></span>
 
-  <dialog id="max-bank-dialog" aria-labelledby="max-bank-title" aria-describedby="max-bank-help">
-    <header class="max-bank-heading">
-      <div><div class="eyebrow">THE SHARED SUPPLY</div><h2 id="max-bank-title">Market</h2></div>
-      <div class="max-bank-actions"><a class="button button-ghost" data-card-gallery href="cards.html" target="_blank" rel="noopener">Card gallery ↗</a><button class="button button-ghost" type="button" id="max-bank-close" autofocus aria-label="Close card bank">Close <span aria-hidden="true">×</span></button></div>
-    </header>
-    <nav class="max-bank-tabs" aria-label="Choose a card bank">
-      <button type="button" data-card-bank="relics" aria-pressed="false">Relics</button>
-      <button type="button" data-card-bank="market" aria-pressed="true">Market</button>
-      <button type="button" data-card-bank="basics" aria-pressed="false">Basics</button>
-    </nav>
-    <p id="max-bank-help"></p>
-    <div id="max-bank-content"></div>
-    <footer class="max-bank-footer"><span id="max-bank-status" role="status"></span><button class="button button-primary" id="max-bank-finish" type="button" hidden>Finish Buy</button></footer>
-  </dialog>
-
-  <nav class="phone-drawers" aria-label="Table drawers"><button type="button" data-drawer="hand" aria-pressed="false">Hand</button><button type="button" data-drawer="supply" data-supply="market" aria-pressed="false"><span class="drawer-name-shared">Market</span><span class="drawer-name-max">Supply</span></button><button type="button" data-drawer="supply" data-supply="relics" aria-pressed="false">Relics</button><button type="button" data-drawer="mat" aria-pressed="false">Mat</button><button type="button" data-drawer="comms" aria-pressed="false">Comms</button><button type="button" data-drawer="table" aria-pressed="false">Table</button></nav>
+  <nav class="phone-drawers" aria-label="Table drawers"><button type="button" data-drawer="hand" aria-pressed="false">Hand</button><button type="button" data-drawer="supply" data-supply="market" aria-pressed="false">Market</button><button type="button" data-drawer="supply" data-supply="relics" aria-pressed="false">Relics</button><button type="button" data-drawer="mat" aria-pressed="false">Mat</button><button type="button" data-drawer="comms" aria-pressed="false">Comms</button><button type="button" data-drawer="table" aria-pressed="false">Table</button></nav>
 
   <dialog id="new-game-dialog" aria-labelledby="new-game-title">
     <form method="dialog" id="new-game-form">
@@ -530,9 +501,8 @@
 
   <dialog id="upgrade-dialog" class="choice-dialog upgrade-dialog" aria-labelledby="upgrade-dialog-title" aria-describedby="upgrade-dialog-status">
     <div class="dialog-heading"><div><div class="eyebrow">STARTER UPGRADE</div><h2 id="upgrade-dialog-title">Upgrade a starter</h2><p id="upgrade-dialog-status" role="status" aria-live="polite"></p></div><button class="button button-ghost dialog-close" id="close-upgrade" type="button">Cancel</button></div>
-    <label class="upgrade-resource-label tiles-select" for="upgrade-resource"><span class="willem-upgrade-copy">Pay with</span><span class="max-upgrade-copy">Pay 2 of</span> <select id="upgrade-resource"></select></label>
+    <label class="upgrade-resource-label tiles-select" for="upgrade-resource"><span>Pay with</span> <select id="upgrade-resource"></select></label>
     <div class="resource-tiles-box" id="upgrade-resource-tiles"></div>
-    <p class="muted max-upgrade-copy">Choose which original starter becomes level II. It stays where it is.</p>
     <label id="upgrade-pile-label" class="upgrade-resource-label" for="upgrade-pile" hidden>From <select id="upgrade-pile"></select></label>
     <div id="upgrade-options" class="upgrade-options"></div>
   </dialog>
@@ -688,7 +658,7 @@
     </div>
   </dialog>
   <dialog id="relic-card-dialog" class="market-choice-dialog" aria-labelledby="relic-card-title" aria-describedby="relic-card-help">
-    <div class="max-bank-heading"><div><div class="eyebrow">CHOOSE YOUR CARDS</div><h2 id="relic-card-title"></h2></div><button class="button button-ghost" id="relic-card-close" type="button">Cancel</button></div>
+    <div class="choice-heading"><div><div class="eyebrow">CHOOSE YOUR CARDS</div><h2 id="relic-card-title"></h2></div><button class="button button-ghost" id="relic-card-close" type="button">Cancel</button></div>
     <p id="relic-card-help"></p>
     <div id="relic-card-options" class="market-choice-content"></div>
     <div class="card-choice-footer">

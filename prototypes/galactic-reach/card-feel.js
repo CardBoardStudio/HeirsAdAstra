@@ -50,15 +50,8 @@
   const tableRect = element => api?.tableRect?.(element) ?? element?.getBoundingClientRect();
   function fanHand() {
     const row = $('#hand-row'), cards = $$('#hand-row > .game-card');
-    row?.style.setProperty('--max-hand-count', String(Math.max(2, cards.length)));
     if (!row) return;
     for (const name of ['--top-w', '--step', 'padding-left', 'justify-content']) row.style.removeProperty(name);
-    if(document.body.classList.contains('background-stars')) {
-      delete row.dataset.fanRoom;row.classList.remove('fan-tight');
-      const mid=(cards.length-1)/2,step=cards.length>2?1.4:0;
-      cards.forEach((card,i)=>{card.style.removeProperty('--fan-h');const offset=i-mid;card.style.setProperty('--cf-fan',`${(offset*step).toFixed(2)}deg`);card.style.setProperty('--cf-arc',`${(-Math.max(0,5-offset*offset*1.1)).toFixed(1)}px`);});
-      placeSlots();return;
-    }
     // An upright phone holds its hand in a scrolling strip; a phone held sideways fans it too (phone.css).
     const phone = globalThis.matchMedia?.('(max-width: 599px), (max-height: 599px)').matches && !globalThis.matchMedia('(max-height: 599px) and (orientation: landscape)').matches;
     const n = cards.length, mid = (n - 1) / 2;
@@ -116,7 +109,7 @@
     placeSlots();
   }
   addEventListener('resize', () => requestAnimationFrame(fanHand));
-  // Willem's UI gives the hand less room while the supply or the whole-card market is open (styles.css).
+  // The hand has less room while the supply or the whole-card market is open (styles.css).
   addEventListener('gr-market-settled', () => requestAnimationFrame(fanHand));
   // Each card's resting place in the hand, in table units, so a raised card can stay inside the
   // hand's band (styles.css shifts it left when it would run past the hand's right edge).
@@ -234,7 +227,6 @@
       if (after.resources[resource] <= before.resources[resource] && after.resources[resource] >= after.limits[resource]) $(`.resource-box[data-resource="${resource}"]`)?.classList.add('cf-wasted');
   }
   function rendered(next) {
-    globalThis.galacticReachMaxUI?.rendered(next);
     fanHand();
     syncAim();
     fitMarketCards();
@@ -305,7 +297,6 @@
     const resting = scope => $$(`${scope} ${MARKET_CARDS}`).filter(card => !card.matches(':hover, :focus, :focus-within'));
     for (const card of resting(':root')) { card.style.removeProperty('--name-fs'); card.style.removeProperty('--rules-fs'); card.classList.remove('name-tucked', 'rules-tucked', 'art-tucked'); }
     fitNames();
-    if (maxTable()) return;
     const shrink = (items, fits, prop, min) => {
       const size = new Map(items.map(([card, el]) => [card, parseFloat(getComputedStyle(el).fontSize)]));
       let open = items;
@@ -342,10 +333,7 @@
   // down to NAME_MIN. A name that does not fit even then is left to the raised card (styles.css
   // keeps it for screen readers). All cards step together, so a pass costs one layout per size.
   const NAME_MIN = 9;
-  // Max's table (body.background-stars) draws its own cards and keeps their names as they are.
-  const maxTable = () => document.body.classList.contains('background-stars');
   function fitHandNameSizes(onlyNew = false) {
-    if (maxTable()) return;
     const cards = $$('#hand-row > .game-card:not(.face-card)').filter(card => !raisedNow(card) && !(onlyNew && card.dataset.nameFit));
     for (const card of cards) { card.style.removeProperty('--name-fs'); card.classList.remove('name-tucked', 'rules-tucked'); }
     // Fits: no word wider than its box, two lines at most, not squeezed in its row, and above the
@@ -401,7 +389,7 @@
   // A redraw replaces the card, so each card's answer is kept by its id and put back on the new one.
   const raisedNames = new Map();
   function fitRaised(card) {
-    if (document.body.classList.contains('background-stars') || card.matches('.face-card')) return;
+    if (card.matches('.face-card')) return;
     const name = card.querySelector(':scope > .card-name');
     if (!name?.getClientRects().length) return;
     card.classList.remove('name-under-raised'); card.classList.add('name-probe');
@@ -473,7 +461,7 @@
   }
 
   function highlightBuildWorlds(card, hexes) {
-    if (card.dataset.order !== 'construct' || document.body.classList.contains('background-stars')) return [];
+    if (card.dataset.order !== 'construct') return [];
     const worlds = new Set(hexes.map(hex => hex.dataset.world).filter(Boolean));
     const outlined = $$('.hex[data-world]').filter(hex => worlds.has(hex.dataset.world));
     outlined.forEach(hex => hex.classList.add('cf-build-world'));
@@ -631,146 +619,6 @@
 
   globalThis.galacticReachCardFeel = { attach(next) { api = next; }, beforeRender, rendered };
 })();
-// A browser preference, independent of game saves and shared-table state.
-(() => {
-  const init = () => {
-    const button = document.querySelector('#background-toggle');
-    if (!button) return;
-    const key = 'galactic-reach-background';
-    let stars = false;
-    try { stars = localStorage.getItem(key) === 'stars'; } catch {}
-    const render = () => {
-      document.body.classList.toggle('background-stars', stars);
-      button.setAttribute('aria-pressed', String(stars));
-      button.textContent=stars?'Willem’s UI':'Max’s UI';
-      globalThis.galacticReachMaxUI?.sync();
-      window.dispatchEvent(new Event('galactic-reach-themechange'));
-      window.dispatchEvent(new Event('resize'));
-      // Refit after the live supply has returned and its measurements have settled.
-      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
-    };
-    render();
-    button.addEventListener('click', () => {
-      stars = !stars;
-      render();
-      try { localStorage.setItem(key, stars ? 'stars' : 'green'); } catch {}
-    });
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
-  else init();
-})();
-
-// Max's UI reuses the live supply controls. No copies of cards, costs, or legal actions.
-(() => {
-  const init = () => {
-    const $ = selector => document.querySelector(selector);
-    const dialog = $('#max-bank-dialog');
-    if (!dialog) return; // Archived pages keep their own layout.
-    const banks = {
-      relics: { node: $('#relics-panel'), title: 'Relics', help: 'The three face-up rewards. Excavate at a located relic to claim one.' },
-      market: { node: $('#market-panel'), title: 'Market', help: 'Purchased cards enter their normal piles.' },
-      basics: { node: $('#upgrade-group'), title: 'Basics', help: 'Buy or improve Move and Construct, add a Capacity Module, or inspect the Trash pile.' }
-    };
-    const buttons = [...document.querySelectorAll('[data-card-bank]')];
-    for (const bank of Object.values(banks)) {
-      bank.home = document.createComment('Card bank home');
-      bank.node.before(bank.home);
-    }
-    let enabled = false, selected = 'market', wasBuying = false, wasExcavating = false, wasChoosing = false, relicsRequested = false, opener = null, fitFrame = 0;
-    const active = () => document.body.classList.contains('background-stars');
-    const buying = () => !$('#finish-buy-button').hidden;
-    const excavating = () => !$('#cancel-excavate').hidden;
-    function labelMarketRows() {
-      const row = $('#market-row');
-      row.querySelectorAll('.max-market-tier-label').forEach(label => label.remove());
-      if (!enabled) return;
-      for (const source of document.querySelectorAll('.market-tier-labels > .market-tier-label')) {
-        const label = source.cloneNode(true);
-        label.classList.add('max-market-tier-label');
-        row.append(label);
-      }
-    }
-    function close() { if (dialog.open) dialog.close(); }
-    function choose(name) {
-      if (!banks[name]) return;
-      selected = name;
-      dialog.dataset.bank = name;
-      $('#max-bank-title').textContent = banks[name].title;
-      $('#max-bank-help').textContent = banks[name].help;
-      for (const b of buttons) {
-        if (b.closest('.max-bank-tabs')) b.setAttribute('aria-pressed', String(b.dataset.cardBank === name));
-        else b.setAttribute('aria-expanded', String(dialog.open && b.dataset.cardBank === name));
-      }
-    }
-    function open(name, source) {
-      if (!enabled) return false;
-      if (!dialog.open) {
-        // Do not cover a mandatory choice (combat, overflow, or another inspector).
-        if (document.querySelector('dialog[open]')) return false;
-        opener = source || $(`#max-bank-nav [data-card-bank="${name}"]`);
-        dialog.showModal();
-      }
-      choose(name);
-      return true;
-    }
-    function sync() {
-      const next = active();
-      if (next !== enabled) {
-        enabled = next;
-        close();
-        for (const bank of Object.values(banks)) {
-          if (enabled) $('#max-bank-content').append(bank.node);
-          else bank.home.after(bank.node);
-        }
-        wasBuying = false; wasExcavating = false; wasChoosing = false; relicsRequested = false;
-      }
-      labelMarketRows();
-      if (!enabled) return;
-      // The engine's first fit precedes the updated hand and bank layout. Refit
-      // after those settle so a transient width cannot leave an iPad off-center.
-      cancelAnimationFrame(fitFrame);
-      fitFrame = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
-      const buy = buying(), choosing = excavating();
-      const dig = choosing && (relicsRequested || !!$('#relic-row [data-excavate-relic]:not([aria-disabled="true"])'));
-      $('#max-bank-finish').hidden = !buy;
-      $('#max-bank-status').textContent = buy ? 'Your Buy turn · choose cards or finish when ready.' : choosing ? $('#relic-row-help').textContent : 'Browse freely · the usual turn and resource costs apply.';
-      if (dig && (!wasExcavating || relicsRequested)) relicsRequested = !open('relics');
-      else if (buy && !wasBuying) open('market');
-      else if ((wasChoosing && !choosing && selected === 'relics') || (wasBuying && !buy)) close();
-      wasBuying = buy; wasExcavating = dig; wasChoosing = choosing;
-    }
-    for (const button of buttons) button.addEventListener('click', () => open(button.dataset.cardBank, button));
-    $('#max-bank-close').addEventListener('click', close);
-    $('#max-bank-finish').addEventListener('click', () => $('#finish-buy-button').click());
-    dialog.addEventListener('click', event => { if (event.target === dialog) {
-      const r = dialog.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) close();
-    } });
-    dialog.addEventListener('close', () => {
-      buttons.filter(b => b.closest('#max-bank-nav')).forEach(b => b.setAttribute('aria-expanded', 'false'));
-      if (enabled && opener?.isConnected && opener.checkVisibility()) opener.focus({ preventScroll: true });
-    });
-    // The phone's existing Supply button opens these banks instead of a second supply drawer.
-    $('.phone-drawers [data-drawer="supply"]').addEventListener('click', event => {
-      if (!enabled) return;
-      event.stopImmediatePropagation(); open('market', event.currentTarget);
-    }, true);
-    // A mandatory dialog may close while an excavation/Buy transition is waiting behind it.
-    document.addEventListener('close', event => {
-      if (event.target === dialog || !enabled) return;
-      if (!dialog.open && !document.querySelector('dialog[open]')) {
-        if (excavating() && (relicsRequested || $('#relic-row [data-excavate-relic]:not([aria-disabled="true"])'))) { relicsRequested = !open('relics'); }
-        else if (buying()) open('market');
-      }
-    }, true);
-    globalThis.galacticReachMaxUI = { sync, rendered: sync, requestRelics() { relicsRequested = true; } };
-    sync();
-    window.dispatchEvent(new Event('resize'));
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
-  else init();
-})();
-
 // Reference visibility belongs to this browser, never a saved table or another player.
 (() => {
   const init=()=>{

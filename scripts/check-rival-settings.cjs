@@ -35,11 +35,11 @@ async function screenshot(b,name){if(!process.env.SHOTS)return;fs.mkdirSync(proc
   const chrome=findChrome();assert(chrome,'Install Chrome or set CHROME_PATH');
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${server.address().port}`,b=await launch(chrome);
   try{
-    for(const [width,height] of [[1280,720],[1024,768],[768,1024],[844,390],[667,375],[390,844]])for(const stars of [false,true]){
+    for(const [width,height] of [[1280,720],[1024,768],[768,1024],[844,390],[667,375],[390,844]]){
       await b.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await b.send('Emulation.setTouchEmulationEnabled',{enabled:width<1200});
       await b.navigate(origin+'/galactic-reach/rulebook.html');
-      await b.evaluate(`localStorage.clear();localStorage.setItem('galactic-reach-background',${JSON.stringify(stars?'stars':'green')});localStorage.setItem('galactic-reach-guide-v1','{"enabled":false}');`);
+      await b.evaluate(`localStorage.clear();localStorage.setItem('galactic-reach-guide-v1','{"enabled":false}');`);
       await b.navigate(origin+'/galactic-reach/?new=1');await wait(b,'document.querySelector("#new-game-dialog").open');
       assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#new-game-rival-"+i).value)'),['militaryFocused','economy','expansion']);
       const fit=await b.evaluate(`(()=>{const d=document.querySelector('#new-game-dialog'),r=d.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,scroll:d.scrollHeight,client:d.clientHeight,wide:d.scrollWidth>d.clientWidth+1};})()`);
@@ -48,11 +48,11 @@ async function screenshot(b,name){if(!process.env.SHOTS)return;fs.mkdirSync(proc
       await b.evaluate(`[1,2,3].forEach(i=>{const s=document.querySelector('#new-game-rival-'+i);s.value='military';s.dispatchEvent(new Event('change'));});document.querySelector('#new-game-rival-1').focus();`);
       assert.equal(await b.evaluate('document.activeElement.id'),'new-game-rival-1');
       assert(!(await b.evaluate('document.querySelector("#new-game-neighbor").textContent')).includes('Military Focused'));
-      await screenshot(b,`rivals-${width}x${height}-${stars?'stars':'green'}`);
+      await screenshot(b,`rivals-${width}x${height}`);
       await b.evaluate('document.querySelector("#new-game-start").click()');
       await wait(b,`!document.querySelector("#new-game-dialog").open && JSON.parse(localStorage.getItem(${JSON.stringify(saveKey)}))?.players.filter(p=>p.strategy==="military").length===3`);
       assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(saveKey)})).players.filter(p=>p.strategy==="military").length`),3);
-      console.log(`ok - guest rivals ${width}x${height}, ${stars?'Max':'Willem'} UI`);
+      console.log(`ok - guest rivals ${width}x${height}`);
     }
     // The account form submits all three profiles; table.js passes them to the real engine.
     await b.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});

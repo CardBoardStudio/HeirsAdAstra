@@ -784,12 +784,6 @@ function createGalacticReach(options = {}) {
     return `<span class="resource-dots corner-dots" role="img" aria-label="${label}">${chips}</span>`;
   }
 
-  // One Max card face for the market, relic choices and gallery. Callers supply art and price
-  // markup; the gallery has no live position, affordability marks or purchasing controls.
-  function maxCardFace(def, {name=def.name, text=def.text, illustration='', costMarkup='', note=''} = {}) {
-    return `<span class="card-type">${[def.code,def.military?'Military':''].filter(Boolean).join(' · ')}</span><span class="card-name">${name}</span>${def.resource?`<span class="card-gain" title="Converts for">${eachResourceGain(def.resource)?`<span class="gain-each">${eachResourceGain(def.resource)} each</span>`:resourceDots(def.resource)}</span>`:''}${illustration}<span class="card-effect">${resourceText(text)}</span><span class="card-icons" aria-hidden="true">${iconText(text)}</span><span class="card-footer"><small>${costMarkup?'Buy':'In play'}</small>${costMarkup}</span>${note?`<span class="card-limit-note">${esc(note)}</span>`:''}`;
-  }
-
   // ---- The card face (rules #card-face): the printed card, the same wherever a whole card shows.
   // Its picture fills the card; a shade over its foot carries the name, the description and a
   // footer (convert and, on a military card, its type left, price right). card-face.css lays it out on a 63 x 88 mm sheet.
@@ -905,7 +899,7 @@ function createGalacticReach(options = {}) {
     rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS:EXPERIMENT_RELIC_CARDS,
     MARKET_SIZE, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, STARTING_LIMIT, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
     // Shared, state-free presentation for the gallery's costs and card descriptions.
-    resourceDots, iconText, maxCardFace, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS, sortedHand
+    resourceDots, iconText, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS, sortedHand
   };
 
 
@@ -1680,16 +1674,6 @@ function createGalacticReach(options = {}) {
   function avoidsHostile(tag) {
     return Boolean(CARD_BY_TAG[tag]?.pathfinder);
   }
-
-  // One-line headlines for the hand's card tops; the full printed text stays on the raised card.
-  const CARD_HEADLINES = {
-    move: ['Move 1 group', 'Move 1 group · +1 range'],
-    construct: ['Build or commission 1', 'Build up to 2'],
-    colonize: ['Found a Colony', 'Found a Colony · +1 building'],
-    probe: ['Locate or dig a relic', 'Locate or dig a relic'],
-    excavate: ['Dig a relic · +2 Prestige', 'Dig a relic · +2 Prestige']
-  };
-  function cardHeadline(card) { const line = CARD_HEADLINES[card.key]?.[card.upgraded ? 1 : 0] || ''; return line && starterLevel(card) === 3 ? `${line} · draw 1` : line; }
 
   function upgradedOrderText(card) {
     if(card.key==='construct'&&card.starter&&starterLevel(card)===3)return 'Build up to two at full cost and draw one after the first, or draw one without building.';
@@ -2875,15 +2859,13 @@ function createGalacticReach(options = {}) {
         const planet=state.planets[coord];
         return planet.special==='relic'&&!planet.relicClaimed&&relicKnown(state.clusters[planet.cluster],ME)&&getFleet(coord,ME)?.explorer;
       });
-      if (sites.length===1&&!document.body?.classList?.contains('background-stars')) state.selected=sites[0];
+      if (sites.length===1) state.selected=sites[0];
       if (openExcavationRewards()) {
         toast('Choose a relic to excavate, or cancel to keep the card.');
         render();saveGame();return;
       }
     }
-    const moveHint = globalThis.document?.body?.classList?.contains('background-stars')
-      ? 'Select a hex with your units. Untick any you want to leave behind.'
-      : 'Select a hex with your units, then choose how many to move.';
+    const moveHint = 'Select a hex with your units, then choose how many to move.';
     toast(definition.order === 'move' ? moveHint : definition.order === 'construct' ? 'Select an empty hex of your Colony, or a Shipyard.' : definition.order === 'probe' ? 'Select one of your Archaeologists anywhere on the map to locate its closest undiscovered relic.' : definition.order === 'excavate' ? 'Select your Archaeologist’s located relic site, then choose a reward in the Relics tab.' : 'Select an eligible planet containing your Settler.');
     render();
     saveGame();
@@ -3266,7 +3248,7 @@ function createGalacticReach(options = {}) {
     return state.phase==='operations'&&(['oracle','echoes'].includes(ability)||!state.parallelTurns&&ability==='keepers')?ability:null;
   }
   function keeperMarketActive() {
-    return relicCardMode(relicChoiceCard)==='keepers' && !document.body?.classList?.contains('background-stars');
+    return relicCardMode(relicChoiceCard)==='keepers';
   }
   function finishKeeperPurchase(action) {
     relicChoiceCard=null;
@@ -3730,7 +3712,6 @@ function createGalacticReach(options = {}) {
     if (headless || replayMode || state.pendingCombat || state.phase!=='operations' || state.activePlayer!==ME || state.actionMode!=='excavate'
       || !site || site.special!=='relic' || site.relicClaimed || !relicKnown(state.clusters[site.cluster],ME) || !getFleet(state.selected,ME)?.explorer) return false;
     switchTab('relics');
-    globalThis.galacticReachMaxUI?.requestRelics?.();
     const scan=$('#sector-popover');
     if (scan.matches(':popover-open')) scan.hidePopover();
     $('#console').scrollIntoView?.({block:'nearest'});
@@ -3758,14 +3739,14 @@ function createGalacticReach(options = {}) {
     }
     const opened=openExcavationRewards();
     // Looking at a hex changes only which hex is marked and what its window says, so the hand,
-    // market and map keep their places and are not drawn or fitted again. Max's UI draws it all.
+    // market and map keep their places and are not drawn or fitted again.
     const lookOnly=!opened&&!state.actionMode&&!state.pendingMove&&!state.pendingConstruct&&!state.pendingColonyBuild
-      &&!state.pendingCombat&&!state.pendingCombatReport&&document.body?.classList?.contains('background-stars')===false;
+      &&!state.pendingCombat&&!state.pendingCombatReport;
     if(lookOnly)renderSelection();
     else render();
     saveGame();
     // The hex you just moved to or probed from has nothing left to answer, so its scan stays shut.
-    if (acted && document.body?.classList?.contains('background-stars') === false) {
+    if (acted) {
       const scan = $('#sector-popover');
       if (scan.matches(':popover-open')) scan.hidePopover();
       return true;
@@ -3803,9 +3784,7 @@ function createGalacticReach(options = {}) {
     state.actionOptions.moveGroup = moving.explorer ? 'explorer' : 'ships';
     const range = movementRange(moving,state.actionOptions);
     state.reachable = reachableFrom(key,ME,range,avoidsHostile(state.actionOptions.tag),moving);
-    if (globalThis.document?.body?.classList?.contains('background-stars')) {
-      toast(`${formatFleet(moving)} has ${range} movement. Portal crossing costs 2. Select a highlighted destination, or untick units in Sector Scan.`);
-    } else if (phoneLayout()) {
+    if (phoneLayout()) {
       // The picker shows the count and speed. A second notice would hide destinations.
       document.querySelector('.toast')?.remove();
     } else {
@@ -3855,28 +3834,26 @@ function createGalacticReach(options = {}) {
   }
 
   // A checkbox changes the whole type. With only one type on the hex there
-  // is no legal way to untick it, so offer just the counts in Willem's UI.
+  // is no legal way to untick it, so offer just the counts.
   function moveUnitPicker(key) {
     const fleet=getFleet(key,ME), chosen=state.actionOptions.units;
     if (!fleet || !chosen) return null;
     const box=document.createElement('fieldset');
     box.className='move-picker';
     const range=movementRange(chosen,state.actionOptions);
-    const maxUI=document.body.classList.contains('background-stars');
     const types=Object.keys(SHIP_STATS).filter(type=>fleet[type]>0);
     const mixed=types.length>1;
     let help=types.some(type=>fleet[type]>1) ? 'Choose how many to move. ' : '';
     if (mixed) help+='Untick a type to leave it here. ';
     if (mixed && fleet.explorer) help+='Archaeologists travel separately. ';
     help+='Pick a highlighted hex.';
-    if (maxUI) help='Untick units to leave them here. The group moves at its slowest chosen unit’s speed. Archaeologists travel as their own team.';
     box.innerHTML=`<legend>Units moving · speed ${range}</legend><p class="muted">${help}</p>`;
     for (const type of types) {
       const total=fleet[type];
       const row=document.createElement('div');
       row.className='move-picker-row';
       const name=SHIP_STATS[type].name+(total===1?'':'s');
-      if (mixed || maxUI) {
+      if (mixed) {
         const label=document.createElement('label');
         const tick=document.createElement('input');
         tick.type='checkbox';
@@ -3886,24 +3863,13 @@ function createGalacticReach(options = {}) {
         label.append(tick,` ${name} · speed ${SHIP_STATS[type].move}`);
         row.appendChild(label);
       } else row.append(name);
-      if (total>1 && !maxUI) {
+      if (total>1) {
         const left=total-chosen[type];
         const status=document.createElement('span');
         status.className='move-left';
         status.setAttribute('role','status');
         status.textContent=left ? `${left} ${left===1?'stays':'stay'} here` : 'All moving';
         row.append(status,moveCountChoices(type,total,chosen[type]));
-      } else if (total>1) {
-        // A select commits on choice; a number field would wait for blur and lose a quick map click.
-        const count=document.createElement('select');
-        for (let n=1;n<=total;n++) count.add(new Option(String(n),String(n),false,n===(chosen[type]||total)));
-        count.disabled=!chosen[type];
-        count.dataset.moveCount=type;
-        count.setAttribute('aria-label',`${SHIP_STATS[type].name}s moving, of ${total}`);
-        count.addEventListener('change',()=>setMoveUnits(type,Number(count.value)));
-        const of=document.createElement('span');
-        of.className='muted'; of.textContent=`of ${total}`;
-        row.append(count,of);
       }
       box.appendChild(row);
     }
@@ -4714,7 +4680,7 @@ function createGalacticReach(options = {}) {
     if (open && !scanAction.done()) return;
     const stay = scanAction.stay();
     scanAction = null;
-    if (open && !stay && !document.body?.classList?.contains('background-stars')) scan.hidePopover();
+    if (open && !stay) scan.hidePopover();
     renderConstructAgain();
   }
   const cardPlayed = id => () => !state.players[ME].hand.some(card => card.id === id);
@@ -4730,7 +4696,7 @@ function createGalacticReach(options = {}) {
   }
   function stopConstruct() { actFromScan(()=>finishConstruct(ME),()=>!state.pendingConstruct); }
 
-  // Rules #construct-two-builds, Willem's interface: with one more build left and no hex open, ask
+  // Rules #construct-two-builds: with one more build left and no hex open, ask
   // once whether to use it. Yes, Escape or opening a hex answers it; No gives the build up.
   let constructAnswered = null;
   function renderConstructAgain() {
@@ -4743,7 +4709,7 @@ function createGalacticReach(options = {}) {
     // The scan may be about to close: closeDoneScan asks again once it knows.
     else if(!scanAction&&$('#sector-popover').matches(':popover-open'))constructAnswered=pending.cardId;
     const ask=pending&&!scanAction&&constructAnswered!==pending.cardId&&!state.pendingCombat&&!state.pendingCombatReport
-      &&overflowPlayer()<0&&!document.body.classList.contains('background-stars');
+      &&overflowPlayer()<0;
     const open=box.matches(':popover-open');
     if(!ask){if(open)box.hidePopover();return;}
     $('#construct-again-title').textContent=`Construct something else with ${pendingBuildName()}?`;
@@ -6341,13 +6307,13 @@ function createGalacticReach(options = {}) {
     if (give.value===get.value) get.value=RESOURCES.find(resource=>resource!==give.value);
   }
   // The Trade panel closes itself once your offer is published or your last answer is in (rules
-  // #trades). A shared table answers later, so it waits for `done`. Max's UI keeps the panel open.
+  // #trades). A shared table answers later, so it waits for `done`.
   let tradeDone = null;
   function closeDoneTrade() {
     if (!tradeDone?.()) return;
     tradeDone = null;
     const drawer = $('#trade-drawer');
-    if (!drawer?.classList?.contains?.('open') || document.body?.classList?.contains('background-stars') !== false) return;
+    if (!drawer?.classList?.contains?.('open')) return;
     drawer.classList.remove('open');
     $('#open-trade').setAttribute('aria-expanded', 'false');
   }
@@ -6358,7 +6324,7 @@ function createGalacticReach(options = {}) {
       giveAmount:Number($('#trade-give-amount').value),getAmount:Number($('#trade-get-amount').value)};
     const published=offerTrade(ME,terms);
     if(!published)tradeDone=null;
-    else if(document.body?.classList?.contains('background-stars')===false)toast('Offer published. Withdraw it from Trade.');
+    else toast('Offer published. Withdraw it from Trade.');
     $('#trade-response').textContent=published
       ?'Offer published. Other factions can respond on their turns. First acceptance completes the trade.'
       :'Choose different resources and whole amounts from 1 to 5 that you can supply. Publish during your action, once per round.';
@@ -6480,18 +6446,15 @@ function createGalacticReach(options = {}) {
     const color = owner === null ? '' : ` style="--scan-owner:${playerColor(owner)}"`;
     return `<span class="scan-symbol ${className}" role="${role}" aria-label="${esc(label)}" title="${esc(label)}"${color}>${html}</span>`;
   }
-  // In the shared interface each unit and building in the scan is a button that shows its
-  // information (rules #shared-board); Max's UI keeps its symbols.
-  const piecesAreButtons = () => !globalThis.document?.body?.classList?.contains('background-stars');
+  // Each unit and building in the scan is a button that shows its information (rules #shared-board).
   function scanPiece(type, owner, count, inner, className) {
-    if (!piecesAreButtons()) return `<span class="${className}">${inner}</span>`;
     const name = count > 1 ? `${count} ${PIECE_PLURALS[type] || LEGEND_NAMES[type]}` : LEGEND_NAMES[type];
     return `<button type="button" class="${className} scan-piece" data-piece="${type}" data-owner="${owner}" data-count="${count}" aria-label="${esc(`${name}: price and details`)}" title="${esc(`${name}: price and details`)}" aria-controls="piece-popover" aria-expanded="false">${inner}</button>`;
   }
   function scanFleetSymbols(key) {
     return Object.entries(state.fleets[key] || {}).filter(([,fleet]) => fleetCount(fleet)).map(([owner,fleet]) => {
       const ships = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => scanPiece(type, Number(owner), fleet[type], `${BOARD_ICONS[type]}${fleet[type] > 1 ? `<b>${fleet[type]}</b>` : ''}`, 'scan-ship')).join('');
-      return scanSymbol(`${state.players[owner].name}: ${formatFleet(fleet)}`, ships, 'scan-fleet', Number(owner), piecesAreButtons() ? 'group' : 'img');
+      return scanSymbol(`${state.players[owner].name}: ${formatFleet(fleet)}`, ships, 'scan-fleet', Number(owner), 'group');
     }).join('');
   }
   // Facts for a charted planet: its owner, then its building, or else that a Colony may be founded here.
@@ -6500,8 +6463,7 @@ function createGalacticReach(options = {}) {
     if (planet.owner !== null) parts.push(scanSymbol(`Owner: ${state.players[planet.owner].name}`, '<i></i>', 'scan-owner', planet.owner));
     if (hasBuilding(planet)) {
       const type = planet.hasColony ? 'colony' : planet.upgrade;
-      const buttons = piecesAreButtons();
-      parts.push(scanSymbol(buildingLabel(planet), buttons ? scanPiece(type, planet.owner, 1, BOARD_ICONS[type], 'scan-building-piece') : buildingSymbols(planet), 'scan-building', planet.owner, buttons ? 'group' : 'img'));
+      parts.push(scanSymbol(buildingLabel(planet), scanPiece(type, planet.owner, 1, BOARD_ICONS[type], 'scan-building-piece'), 'scan-building', planet.owner, 'group'));
     }
     else if (isColonySite(key)) parts.push(scanSymbol('Colony site: a Settler can found a Colony here', VOCAB_ICONS.colonize, 'scan-site'));
     return parts.join('');
@@ -6586,7 +6548,7 @@ function createGalacticReach(options = {}) {
   // leaves the piece, and the pointer passes through it. Choosing a piece in the Sector Scan (a
   // click or a tap, on every device) shows it beside the scan until Close, Escape, a click elsewhere
   // or the scan closing. The board's own clicks are untouched: a hex still selects, moves, builds
-  // and commissions. Max's UI keeps its Map key instead.
+  // and commissions.
   let pieceHoverTimer = 0, piecePinned = null;
   function showPieceInfo(source, anchor, pinned) {
     const box = $('#piece-popover');
@@ -6628,7 +6590,7 @@ function createGalacticReach(options = {}) {
   function setupPieceInfo() {
     const board = $('#galaxy-board'), box = $('#piece-popover'), scan = $('#sector-popover');
     if (!board?.addEventListener || !box || !scan) return;
-    const hovering = event => event.pointerType === 'mouse' && !event.buttons && piecesAreButtons() && !piecePinned;
+    const hovering = event => event.pointerType === 'mouse' && !event.buttons && !piecePinned;
     // The pieces let the pointer through to their hex (the hex takes every click), and a crowded
     // hex draws them small, so the piece pointed at is the one whose symbol is nearest the pointer.
     const pieceAt = event => {
@@ -6702,29 +6664,12 @@ function createGalacticReach(options = {}) {
       showPieceInfo(button, button, true);
       if (event.detail === 0) $('#close-piece-info')?.focus?.();
     });
-    globalThis.addEventListener?.('galactic-reach-themechange', hidePieceInfo);
     window.addEventListener('resize', hidePieceInfo);
-  }
-
-  // Max's legend: the same pieces and prices as a table beside the map, and each piece's price in
-  // the Map key. Only the markup differs from the standard legend below.
-  function renderMaxSymbolLegend(pieces) {
-    // A short key beside the map, with each piece's price, so the board
-    // teaches itself without opening the Map key (which keeps the full descriptions).
-    const corner = $('#map-legend-corner');
-    const costRow = piece => `<tr><th scope="row">${legendName(piece)}</th>${RESOURCES.map(resource => `<td>${piece.cost?.[resource] || ''}</td>`).join('')}</tr>`;
-    if (corner) corner.innerHTML = `<table class="legend-cost-table" aria-label="Resource costs"><thead><tr><th scope="col">Build</th>${RESOURCES.map(resource => `<th scope="col" aria-label="${RESOURCE_NAMES[resource]}"><span class="legend-res ${resource}">${resourceDot(resource)}<span class="legend-resource-name">${RESOURCE_NAMES[resource]}</span><span class="legend-resource-short" aria-hidden="true">${RESOURCE_NAMES[resource][0]}</span></span></th>`).join('')}</tr></thead><tbody>`
-      + pieces.map(costRow).join('')
-      + `</tbody></table><span class="legend-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
-    $('#symbol-legend').innerHTML = `<strong class="legend-heading">Buildings &amp; units</strong>${pieces.map(({ type, label, cost, tip }) =>
-      `<span class="tooltip-anchor symbol-legend-item" role="group" tabindex="0" data-tooltip="${tip}" aria-label="${label}. ${tip}"><span class="symbol-legend-name">${boardGlyph(type, false)}${label}</span><span class="symbol-legend-cost">${resourceDots(cost)}</span><span class="symbol-legend-description">${tip}</span></span>`
-    ).join('')}<strong class="legend-heading">Card icons</strong><span class="legend-vocab symbol-vocab">${VOCAB_LABELS.map(([key,label]) => `<span>${VOCAB_ICONS[key]}${label}</span>`).join('')}</span>`;
   }
 
   function renderSymbolLegend() {
     $('#resource-legend').innerHTML = `<strong class="legend-heading">Map key</strong>${RESOURCES.map(resource=>`<span>${resourceDot(resource)}${RESOURCE_NAMES[resource]}</span>`).join('')}<span>${TERRITORY_SWATCH}Owner’s colour rings each held planet and marks its buildings</span><span>${RELIC_ICON}Located relic</span><span>● Gray moon · no production</span><span>Worlds are public · Moons and relics start hidden</span>`;
     const pieces = legendPieces();
-    if(globalThis.document?.body?.classList?.contains('background-stars'))return renderMaxSymbolLegend(pieces);
     // A short key beside the map, so the board teaches itself without opening the Map key: the four
     // resources, each symbol in its colour with its name, then each piece's price in two sections,
     // Buildings and Units, then the card icons. The Map key dialog opens with the same
@@ -6787,9 +6732,8 @@ function createGalacticReach(options = {}) {
     const board = $('#galaxy-board');
     const relicTargets=new Set(relicMapTargets());
     if (!replayMode && ['improve','terraform'].includes(state.actionMode)) state.reachable = mapCardTargets();
-    const willem = !document.body?.classList?.contains('background-stars');
     const buildWorlds = new Set();
-    if (willem && !replayMode && state.activePlayer === ME && !state.pendingCombat) {
+    if (!replayMode && state.activePlayer === ME && !state.pendingCombat) {
       if (state.pendingColonyBuild?.playerId === ME) {
         for (const coord of state.reachable) buildWorlds.add(colonyId(state.planets[coord]?.cluster));
       } else if (state.pendingConstruct?.playerId === ME) {
@@ -6852,7 +6796,7 @@ function createGalacticReach(options = {}) {
       hex.style.setProperty('--marker-columns',columns);
       hex.style.setProperty('--marker-rows',Math.ceil(markers/columns)||1);
       const territory = known ? territoryOwner(cluster) : null;
-      const edges = known && cluster && (willem || territory !== null) ? territoryEdges(key,cluster) : [];
+      const edges = known && cluster ? territoryEdges(key,cluster) : [];
       hex.classList.toggle('territory',territory !== null);
       hex.style.setProperty('--territory',territory === null ? '' : playerColor(territory));
       hex.querySelectorAll('.territory-edge line').forEach(line => line.classList.toggle('outer',Boolean(edges[Number(line.dataset.edge)])));
@@ -6904,29 +6848,8 @@ function createGalacticReach(options = {}) {
     if (!dialog.open) dialog.showModal();
   }
 
-  // The standings beside the race (public information only, rules #shared-board): one row per
-  // faction, level with its lane, under one row of icon headings.
-  const STANDINGS_COLUMNS = [
-    ['settler', 'Settlers', 'Settlers on the map: move 1, colonize and capture', () => BOARD_ICONS.settler],
-    ['explorer', 'Archaeologists', 'Archaeologists on the map: move 3, probe and excavate relics', () => BOARD_ICONS.explorer],
-    ['fleet', 'Destroyers', 'Destroyers on the map: move 2, 3 hull each', () => BOARD_ICONS.fleet],
-    ['power', 'Largest Destroyer group', 'Largest Destroyer group: the most Destroyers the faction has together on one hex', () => VOCAB_ICONS.hit],
-    ['colony', 'Worlds', 'Worlds in its Colonies: 3 Prestige each, and 1 more for each upgraded Colony', () => BOARD_ICONS.colony],
-    ['harvester', 'Harvesters', 'Harvesters: each produces 2 of its hex’s resource per round, 3 if upgraded', () => BOARD_ICONS.harvester],
-    ['starbase', 'Shipyards', 'Shipyards: construct ships and defend their hex', () => BOARD_ICONS.starbase],
-    ['relics', 'Excavated relics', 'Excavated relics: 2 Prestige each', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`],
-    ['cards', 'Cards bought', 'Cards bought from the market (normal and military)', () => VOCAB_ICONS.draw],
-  ];
-  function standingsRow(id) {
-    const units = { settler: 0, explorer: 0, fleet: 0 };
-    Object.values(state.fleets).forEach(group => Object.keys(units).forEach(type => { units[type] += group[id]?.[type] || 0; }));
-    const owned = Object.values(state.planets).filter(planet => planet.owner === id);
-    return { ...units, power: strongestFleet(id), colony: worldsHeld(id),
-      harvester: owned.filter(planet => planet.upgrade === 'harvester').length, starbase: owned.filter(planet => planet.upgrade === 'starbase').length,
-      relics: excavatedRelicCount(id), cards: state.players[id].cardsPurchased || 0 };
-  }
-  // The shared interface's score card shows only where each faction's Prestige comes from (rules
-  // #victory), one column per source; Max's UI keeps the public counts above.
+  // The score card shows only where each faction's Prestige comes from (rules #victory), one column
+  // per source.
   const SCORE_SOURCE_COLUMNS = [
     ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony, `${COLONY_PRESTIGE} per world in your Colonies, ${UPGRADE_PRESTIGE} more for each upgraded Colony, and ${RING_PRESTIGE} for each full ring around a world`],
     ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`, `${EXCAVATED_RELIC_PRESTIGE} per relic you excavate`],
@@ -6938,19 +6861,7 @@ function createGalacticReach(options = {}) {
   // race's card (renderScoreboard) are SCORE_ONE_CARD.
   let scoreboardLayout = 'side';
   const SCORE_ONE_CARD = ['side', 'stack'];
-  const STANDINGS_BANDS = [STANDINGS_COLUMNS.slice(0, 5), STANDINGS_COLUMNS.slice(5)];
   const SCORE_SOURCE_BANDS = [SCORE_SOURCE_COLUMNS.slice(0, 2), SCORE_SOURCE_COLUMNS.slice(2)];
-  function standingsTable(tag) {
-    if (!globalThis.document?.body?.classList?.contains('background-stars')) return scoreSourcesTable(tag);
-    const rows = state.players.map((player, id) => [player, id, standingsRow(id)]);
-    const band = (columns, clocks) => {
-      const head = columns.map(([key, label, help, icon]) => `<span role="columnheader" class="standings-head" data-col="${key}" title="${esc(help)}" aria-label="${esc(label)}">${icon()}</span>`).join('');
-      const body = rows.map(([player, id, row]) => `<div role="row" class="standings-row" style="--player:${player.color}"><span role="rowheader" class="standings-faction" title="${esc(player.name)}"><span class="sr-only">${esc(player.name)}</span><b aria-hidden="true">${esc(tag(player, id))}</b>${clocks ? turnClockMarkup(id,'stats') : ''}</span>${columns.map(([key, label]) => `<span role="cell" class="standings-cell${row[key] ? '' : ' zero'}" data-col="${key}" title="${esc(player.name)}: ${row[key]} ${esc(label.toLowerCase())}">${row[key]}</span>`).join('')}</div>`).join('');
-      return `<div role="row" class="standings-row standings-header"><span role="columnheader" class="standings-faction"><span class="sr-only">Faction</span></span>${head}</div>${body}`;
-    };
-    if (scoreboardLayout.endsWith('bands')) return `<div class="standings-stats" data-bands="2">${STANDINGS_BANDS.map((columns, i) => `<div class="standings-band" role="table" aria-label="Standings ${i + 1} of 2: ${esc(columns.map(([, label]) => label.toLowerCase()).join(', '))} per faction" style="--stat-cols:${columns.length}">${band(columns, i === 0)}</div>`).join('')}</div>`;
-    return `<div class="standings-stats" role="table" aria-label="Standings: units, worlds, relics and cards bought per faction" style="--stat-cols:${STANDINGS_COLUMNS.length}">${band(STANDINGS_COLUMNS, true)}</div>`;
-  }
   // What makes up a faction's points from cards, by named card. Everyone may read it: a card is
   // recorded here only when it awards Prestige, which the whole table sees.
   function cardPrestigeRows(playerId) {
@@ -6986,8 +6897,6 @@ function createGalacticReach(options = {}) {
   // shows an overview of its points and stats. The acting faction's marker glows.
   function renderScoreboard() {
     const target = victoryTarget();
-    const maxUI = document.body?.classList?.contains('background-stars');
-    const ticks = maxUI ? [1,2,3].map(step => Math.round(target * step / 4)).map(value => `<span class="prestige-tick" style="--at:${value / target * 100}%"><span>${value}</span></span>`).join('') : '';
     const tag = (player,id) => id===ME && !replayMode ? 'You' : player.name.split(/\s+/).filter(Boolean).map(word => word[0]).join('').slice(0,3).toUpperCase();
     const lanes = state.players.map((player,id) => {
       const active = state.activePlayer===id && state.winner===null;
@@ -7008,14 +6917,14 @@ function createGalacticReach(options = {}) {
     // until that faction chooses its next turn; a choice not yet revealed leaves the place empty.
     const laneSlot=(player,id)=>{
       const chosen=laneLabels[progress?.choices?.[id]];
-      if(maxUI||!progress)return chosen?`<span class="turn-lane">${chosen}</span>`:'';
+      if(!progress)return '';
       const last=!chosen&&(player.passed||!progress.ready?.[id])?laneLabels[progress.lastChoices?.[id]]:'';
       return `<span class="turn-lane${last?' last-turn':''}"${last?' title="Last turn"':''}>${chosen||last||''}</span>`;
     };
     const names = state.players.map((player,id) => `<button type="button" data-faction-player="${id}" aria-label="Inspect ${esc(player.name)}" aria-haspopup="dialog" aria-describedby="turn-clock-name-${id}" class="faction-name-button prestige-lane-name${progress?.done?.[id]?' turn-done':''}${state.activePlayer===id && state.winner===null?' acting':''}" style="--player:${player.color}" title="${esc(player.name)}"><span class="turn-clock-name">${esc(id===ME && !replayMode ? 'You' : player.name.split(/\s+/)[0])}</span>${laneSlot(player,id)}${turnClockMarkup(id)}</button>`).join('');
-    // In Willem’s UI the source counts follow the race lanes in the same panel.
-    const goal = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span>`, line = `<div class="prestige-line">${ticks}${lanes}</div>`, sources = standingsTable(tag);
-    $('#prestige-track').innerHTML = SCORE_ONE_CARD.includes(scoreboardLayout) && !maxUI
+    // The source counts follow the race lanes in the same panel.
+    const goal = `<span class="prestige-track-goal">${target}${PRESTIGE_MARK}</span>`, line = `<div class="prestige-line">${lanes}</div>`, sources = scoreSourcesTable(tag);
+    $('#prestige-track').innerHTML = SCORE_ONE_CARD.includes(scoreboardLayout)
       ? `<div class="prestige-race">${goal}<div class="prestige-names">${names}</div>${line}${sources}</div>`
       : `<div class="prestige-race">${goal}<div class="prestige-names">${names}</div>${line}</div>${sources}`;
     $('.app-shell')?.style.setProperty('--lanes', state.players.length);
@@ -7046,13 +6955,6 @@ function createGalacticReach(options = {}) {
   }
 
 
-  // Both themes share one bank control and the same values. Willem's UI shows the resource card
-  // (resourceCard); Max's UI keeps its star-background mat. Switching backgrounds draws the table
-  // again (wireUi), so each theme renders its own markup.
-  const MAT_SLOTS = 20; // Max's mat: the hidden classic track includes zero; star columns show 1 to MAX_RESOURCE_LIMIT.
-  // Max's star columns: a dashed guide after every fifth circle below the limit (5, 10 and 15).
-  const MAX_GUIDES = Array.from({ length: Math.ceil(MAX_RESOURCE_LIMIT / 5) - 1 }, (_, i) => 5 * (i + 1));
-  const matSeen = {};
   let matPick = null;
 
   // The resource card (rulebook #player-mat): one clock face per resource. A ring of DIAL_SCALE small
@@ -7117,24 +7019,9 @@ function createGalacticReach(options = {}) {
     root.setProperty('--card-symbol', `${symbol}px`);
     root.setProperty('--card-face', `${dialSize()}px`);
     root.setProperty('--card-symbol-share', String(symbol / dialSize()));
-    if (!document.body?.classList?.contains('background-stars')) renderResources();
+    renderResources();
   }
-  function positionMaxResourceGuides() {
-    const grid=$('#resource-grid'),lines=grid?.querySelectorAll('.max-resource-dividers i'),cols=grid?.querySelectorAll('.resource-box');
-    if(!lines?.length||!cols?.length)return;
-    const overlay=grid.querySelector('.max-resource-dividers'),box=overlay.getBoundingClientRect(),scale=box.width/overlay.offsetWidth;if(!scale)return;
-    // Measure the slots, not a resource's temporary scale-in animation.
-    const slot=dot=>{if(!dot?.offsetParent)return null;const parent=dot.offsetParent.getBoundingClientRect(),left=parent.left+dot.offsetLeft*scale,top=parent.top+dot.offsetTop*scale;return {left,top,right:left+dot.offsetWidth*scale,bottom:top+dot.offsetHeight*scale};};
-    const dots=cols[0].querySelectorAll('.mat-stars.mat-stock > i'),first=slot(dots[0]),last=slot(cols[cols.length-1].querySelector('.mat-stars.mat-stock > i'));
-    if(!first||!last)return;
-    MAX_GUIDES.forEach((n,i)=>{const lower=slot(dots[n-1]),upper=slot(dots[n]);if(!lower||!upper||!lines[i])return;
-      Object.assign(lines[i].style,{left:`${(first.left-box.left)/scale}px`,width:`${(last.right-first.left)/scale}px`,top:`${((lower.top+upper.bottom)/2-box.top)/scale}px`});});
-  }
-  // Fonts and the table fit can settle after the first paint. Follow the columns'
-  // final size so the guides retain the same inset on both sides.
-  const maxResourceGuideResize = typeof ResizeObserver === 'function' ? new ResizeObserver(positionMaxResourceGuides) : null;
   function renderResources() {
-    maxResourceGuideResize?.disconnect();
     const player = state.players[viewSeat];
     const production = aiIncome(viewSeat);
     const stored = totalResources(player);
@@ -7142,46 +7029,9 @@ function createGalacticReach(options = {}) {
     if (replayMode) $('#command-eyebrow').textContent = `${player.name.toUpperCase()} · COMMAND`;
     $('#capacity-value').textContent = `${stored} stored · four separate limits`;
     const limits = resourceLimits(viewSeat);
-    const before = matSeen[viewSeat] || {};
     const mine = !replayMode && viewSeat === ME;
-    const maxUI = globalThis.document?.body?.classList?.contains('background-stars');
-    $('#resource-grid').classList?.toggle('resource-card', !maxUI);
-    if (maxUI) renderMaxMat(player, limits, production, mine, before);
-    else $('#resource-grid').innerHTML = resourceCard(player, limits, production, mine);
-    matSeen[viewSeat] = Object.fromEntries(RESOURCES.map(resource => [resource, { have: player.resources[resource], cap: limits[resource], next: production[resource] }]));
-  }
-  // Max's star-background mat, unchanged. Its hidden classic track has slots 1 to MAT_SLOTS; at
-  // zero the piece is off the mat. Every fifth slot has a brighter rim; a value past the track
-  // stays on the last slot and is printed beside it.
-  function renderMaxMat(player, limits, production, mine, before) {
-    const pips = (value, from, extra = () => '') => Array.from({ length: MAT_SLOTS }, (_, index) => {
-      const i = index + 1;
-      return `<i class="${i === Math.min(value, MAT_SLOTS) ? `full${value !== from ? ' new' : ''}` : ''}${i % 5 === 0 ? ' five' : ''}${extra(i)}"></i>`;
-    }).join('') + (value > MAT_SLOTS ? `<b class="mat-lap">${value}</b>` : '');
-    $('#resource-grid').innerHTML = `<div class="mat-head mat-classic" aria-hidden="true"><span class="mat-key rate"><i></i>Rate</span><span class="mat-key now"><i></i>Now</span><span class="mat-key cap"><i></i>Capacity</span></div><div class="mat-head ring-key mat-stars" aria-hidden="true"><span class="mat-key production"><i></i>Production</span><span class="mat-key now"><i></i>Available</span><span class="mat-key unavailable"><i></i>Unavailable</span>${mine ? '<span class="mat-hint">Drag one resource onto another to trade at its current bank rate</span>' : ''}</div>` + RESOURCES.map(resource => {
-      const have = player.resources[resource], cap = limits[resource], next = production[resource];
-      const fill = have > cap ? 'over-cap' : have >= cap ? 'at-cap' : have + next > cap ? 'will-cap' : '';
-      const was = before[resource] || { have, cap, next };
-      const capAt = Math.min(cap, MAT_SLOTS), capFrom = Math.min(was.cap, MAT_SLOTS);
-      const classicRow = pips(have, was.have, i => `${i === capAt ? ` cap${capAt !== capFrom ? ' moved' : ''}` : i > cap ? (i === Math.min(have, MAT_SLOTS) ? ' over' : ' shut') : ''}`);
-      const ringRow = Array.from({ length: MAX_RESOURCE_LIMIT }, (_, i) => `<i aria-hidden="true" class="${MAX_GUIDES.includes(i + 1)?'five ':''}${i < have ? 'full' : ''}${i < have && i >= was.have ? ' new' : ''}${i < next ? ' producing' : ''}${i >= cap ? (i < have ? ' over' : ' shut') : ''}"></i>`).join('')
-        + (Math.max(have, cap, next) > MAT_SLOTS + 1 ? `<b class="mat-lap" aria-hidden="true">${have}/${cap} · +${next}</b>` : '');
-      const nowRow = `<span class="mat-classic mat-stock" aria-hidden="true">${classicRow}</span><span class="mat-stars mat-stock" aria-hidden="true">${ringRow}</span>`;
-      const label = `${RESOURCE_NAMES[resource]}: ${have} of ${cap}, +${next} per round`;
-      return `
-      <article class="resource-box ${resource} mat-rings${matPick === resource ? ' mat-picked' : ''}" style="--resource:var(--${resource})" data-resource="${resource}"${fill?` data-fill="${fill}"`:''} aria-label="${label}${fill==='over-cap'?', above the limit':fill==='at-cap'?', full':fill==='will-cap'?', next round would pass the limit':''}">
-        ${resourceDot(resource, '', true)}
-        <span class="resource-name">${RESOURCE_NAMES[resource]}</span>
-        <span class="mat-pips rate mat-classic" aria-hidden="true">${pips(next, was.next)}</span>
-        <span class="resource-production" aria-hidden="true">+${next}</span>
-        ${mine ? `<button type="button" class="mat-pips now" data-mat-trade="${resource}" aria-label="${label}. Trade ${bankTradeRate(ME,resource)} ${RESOURCE_NAMES[resource]} with the bank: choose this, then the resource to receive, or Discard">${nowRow}</button>` : `<span class="mat-pips now" aria-hidden="true">${nowRow}</span>`}
-        <strong class="resource-amount" aria-hidden="true">${have}</strong><span class="resource-limit" aria-hidden="true">/${cap}</span>
-      </article>`;
-    }).join('');
-    $('#resource-grid').insertAdjacentHTML('beforeend',`<span class="max-resource-dividers" aria-hidden="true">${'<i></i>'.repeat(MAX_GUIDES.length)}</span>`);
-    $('#resource-grid').style?.setProperty?.('--max-rows', String(MAX_RESOURCE_LIMIT));
-    [$('#resource-grid'),...$('#resource-grid').querySelectorAll('.mat-pips.now')].forEach(el=>maxResourceGuideResize?.observe(el));
-    globalThis.requestAnimationFrame?.(positionMaxResourceGuides);
+    $('#resource-grid').classList?.toggle('resource-card', true);
+    $('#resource-grid').innerHTML = resourceCard(player, limits, production, mine);
   }
 
   function availableContextOrders(coord, onlyCard = null) {
@@ -7236,7 +7086,7 @@ function createGalacticReach(options = {}) {
   // Rules #shared-board: when one Construct card is all you could play on a hex, its Sector Scan
   // lists what to construct at once. The card is played only when one of those is chosen.
   function directConstructCard(coord) {
-    if (state.actionMode || document.body.classList.contains('background-stars')) return null;
+    if (state.actionMode) return null;
     const orders = availableContextOrders(coord);
     return orders.length === 1 && orders[0].type === 'construct' ? state.players[ME].hand.find(card => card.id === orders[0].card) : null;
   }
@@ -7251,7 +7101,7 @@ function createGalacticReach(options = {}) {
   // for you (rules #shared-board). It is spent only when you choose a destination.
   let autoMoveCard = null;
   function startOnlyMove(coord) {
-    if (state.actionMode || state.parallelTurns?.choices?.[ME] !== 'move' || document.body?.classList?.contains('background-stars') !== false) return false;
+    if (state.actionMode || state.parallelTurns?.choices?.[ME] !== 'move') return false;
     const hand = state.players[ME].hand.filter(card => ALL_CARDS[card.key].order === 'move');
     if (new Set(hand.map(card => `${card.key}:${starterLevel(card)}`)).size !== 1) return false;
     const orders = availableContextOrders(coord);
@@ -7264,8 +7114,7 @@ function createGalacticReach(options = {}) {
   }
 
   function renderContextOrders(actions, coord) {
-    const maxUI = document.body.classList.contains('background-stars');
-    if (state.actionMode && !maxUI) return;
+    if (state.actionMode) return;
     if (directConstructCard(coord)) return;
     const orders = availableContextOrders(coord);
     if (!orders.length) {
@@ -7276,10 +7125,6 @@ function createGalacticReach(options = {}) {
           : 'No order in your hand starts here. Choose a sector with your units or an eligible building site.';
         actions.appendChild(note);
       }
-      return;
-    }
-    if (state.actionMode) {
-      actions.appendChild(actionButton('Choose another order',()=>{const excavation=state.actionMode==='excavate';clearAction();if(excavation)switchTab('hand');render();saveGame();}));
       return;
     }
     const list = document.createElement('div');
@@ -7297,7 +7142,7 @@ function createGalacticReach(options = {}) {
       button.setAttribute('aria-label', order.label);
       if (def?.accent) button.style.setProperty('--card-accent', def.accent);
       button.innerHTML = `<span class="scan-order-art">${def ? cardIllustration(def) : ''}</span><span class="scan-order-text"><strong>${esc(order.action)}</strong>${order.name===order.action?'':`<small>${esc(order.name)}</small>`}</span>`;
-      if (order.type === 'colonize' && !maxUI) {
+      if (order.type === 'colonize') {
         // Colonizing has nothing more to choose: this button shows the price and founds at once.
         const cost = { biomass: colonyTerms(def.tag,state.planets[coord].owner !== null).biomass }, have = state.players[ME].resources.biomass;
         button.classList.add('scan-colonize');
@@ -7339,7 +7184,6 @@ function createGalacticReach(options = {}) {
     for (const card of $$('#hand-row > .game-card')) card.classList.toggle('cf-plays-here', ids.has(card.dataset.cardId));
   }
 
-  const stopLabel = () => document.body?.classList?.contains('background-stars') ? 'Finish after one' : 'Stop';
   function renderInspector() {
     const key = state.selected;
     const title = $('#inspect-title'); const scanKind = $('#inspect-kind'); const detail = $('#inspect-detail'); const facts = $('#inspect-facts'); const actions = $('#context-actions');
@@ -7380,7 +7224,7 @@ function createGalacticReach(options = {}) {
       detail.insertAdjacentHTML('beforeend', notes.map(([label,text])=>`<div class="fact"><span>${label}</span><strong>${text}</strong></div>`).join(''));
       return;
     }
-    if(state.pendingConstruct?.playerId===ME) actions.appendChild(actionButton(stopLabel(),stopConstruct));
+    if(state.pendingConstruct?.playerId===ME) actions.appendChild(actionButton('Stop',stopConstruct));
     if(state.pendingColonyBuild?.playerId===ME) {
       for(const kind of Object.keys(STRUCTURES)) {
         if(adjacentKeys(state.pendingColonyBuild.colony).includes(key) && canBuildStructureAt(ME,key))
@@ -7551,24 +7395,7 @@ function createGalacticReach(options = {}) {
     return `<span class="card-art" aria-hidden="true"><span class="card-orbit"></span>${boardGlyph(motif, false)}<span class="card-registration">HEIRS AD ASTRA</span></span>`;
   }
 
-  function maxCardMarkup(card, location) {
-    const definition=card.key==='keepersArchive'&&!state.parallelTurns
-      ?{...ALL_CARDS[card.key],text:LEGACY_KEEPERS_TEXT}:ALL_CARDS[card.key];
-    const isHumanOps=!replayMode&&state.phase==='operations'&&state.activePlayer===ME;
-    const canResource=location==='hand'&&canConvertCards()&&conversionFits(ME,card);
-    const canStoreCard=overflowPlayer()<0;
-    const buyExchange=location==='hand'&&state.phase==='buy'&&canPlayExchange(ME,card.id);
-    const buyKeepers=!replayMode&&canPlayKeepers(ME,card);
-    const canOrder=location==='hand'&&(buyKeepers||((isHumanOps&&['prep','action'].includes(state.turnStage)||buyExchange)&&definition.order&&!definition.battleRelic&&!definition.reaction&&!definition.buyEffect&&(!state.parallelTurns||definition.relicAbility!=='keepers')&&(buyExchange||operationAllowed(ME,movementOperation(definition)))));
-    const isSelectedOrder=canOrder&&state.actionCardId===card.id&&Boolean(state.actionMode);
-    const canBuyEffect=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&definition.buyEffect;
-    const canTrash=location==='hand'&&!replayMode&&state.phase==='buy'&&state.activePlayer===ME&&card.id&&trashEligible(state.players[ME],card,'hand');
-    return `<article class="game-card ${definition.kind==='Alien Relic'?'alien-relic':''} ${card.upgraded?'upgraded':''} ${isSelectedOrder?'order-selected':''}" style="--card-accent:${definition.accent}"${card.id?` data-card-id="${card.id}"`:''}${location==='hand'&&definition.order?` data-order="${definition.order}"`:''}><span class="card-type">${[definition.code,definition.military?'Military':'',card.starter?'STARTER':''].filter(Boolean).join(' · ')}</span><span class="card-name">${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}</span>${cardHeadline(card)?`<span class="card-headline"><span aria-hidden="true">${iconText(cardHeadline(card))}</span><span class="sr-only">${cardHeadline(card)}</span></span>`:''}${cardIllustration(definition)}${definition.lore?`<span class="card-lore">${esc(definition.lore)}</span>`:''}<span class="card-effect">${resourceText(definition.text)}${card.upgraded?` ${starterLevel(card)===3?'III':'II'}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:''}</span><div class="card-footer"><span>${canConvertCard(card)?`<small>Convert</small>${resourceDots(conversionGain(card))}`:card.starter&&card.upgraded&&location==='hand'?`<span class="level-badge" title="Level ${starterLevel(card)===3?'III':'II'} starter: upgraded starters do not convert">${starterLevel(card)===3?'III':'II'}</span>`:''}</span></div>${location==='hand'?`<div class="card-buttons">${canResource?`<button class="button" data-resource-card="${card.id}" ${canStoreCard?'aria-label="Convert to resources"':`disabled title="Choose excess resources first"`}>${canStoreCard?'Convert<span class="label-detail"> to resources</span>':`Choose discards first`}</button>`:''}${canOrder?`<button class="button ${isSelectedOrder?'button-danger':'button-primary'}" data-order-card="${card.id}" ${card.key==='probe'?'data-order-mode="probe"':''} aria-pressed="${isSelectedOrder&&state.actionMode!=='excavate'}">${isSelectedOrder&&state.actionMode!=='excavate'?'Cancel order':buyKeepers?'Use in Buy':buyExchange?'Use 2:1':card.key==='probe'?'Probe':card.key==='seedArk'&&definition.fallbackDraw?'Colonize':'Use order'}</button>${canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without constructing">Draw 1 only</button>`:''}${canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${card.key==='probe'?`<button class="button button-primary" data-order-card="${card.id}" data-order-mode="excavate" aria-pressed="${isSelectedOrder&&state.actionMode==='excavate'}">${isSelectedOrder&&state.actionMode==='excavate'?'Cancel Excavate':'Excavate'}</button>`:''}`:''}${canBuyEffect?`<button class="button button-primary" data-buy-effect="${card.id}">Use in Buy</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}</div>`:''}</article>`;
-
-  }
-
   function cardMarkup(card, location) {
-    if(globalThis.document?.body?.classList?.contains('background-stars'))return maxCardMarkup(card, location);
     const definition=card.key==='keepersArchive'&&!state.parallelTurns
       ?{...ALL_CARDS[card.key],text:LEGACY_KEEPERS_TEXT}:ALL_CARDS[card.key];
     const isHumanOps=!replayMode&&state.phase==='operations'&&state.activePlayer===ME;
@@ -7649,8 +7476,8 @@ function createGalacticReach(options = {}) {
     face.classList.toggle('face-up', !!definition);
     face.style.setProperty('--card-accent', definition?.accent || 'transparent');
     const topName = definition ? `${definition.name}${starterLevel(top)===3?' III':top.upgraded?' II':''}` : '';
-    // Face up, the top card shows its face (rules #card-face); Max's table keeps its name label.
-    face.innerHTML = !topName ? '' : globalThis.document?.body?.classList?.contains('background-stars') ? `<span class="pile-name">${topName}</span>` : cardFace(definition, top, { hidden: true });
+    // Face up, the top card shows its face (rules #card-face).
+    face.innerHTML = !topName ? '' : cardFace(definition, top, { hidden: true });
     button.dataset.title ||= button.title;
     button.title = topName ? `${button.dataset.title}. Top card: ${topName}.` : button.dataset.title;
   }
@@ -7666,13 +7493,12 @@ function createGalacticReach(options = {}) {
 
   // Draws the hand, but leaves every card that is still in it in place, updated only where it
   // changed: a replaced card would fall flat, swing back into the fan and restart its glow, so the
-  // whole hand would blink whenever anyone moves. Max's UI keeps only the card you point at or
-  // have focused. Returns the cards that needed no change at all, buttons included.
+  // whole hand would blink whenever anyone moves. Returns the cards that needed no change at all,
+  // buttons included.
   function drawHand(markups, empty) {
     const row=$('#hand-row'), same=new Set();
     if (typeof CSS==='undefined') { row.innerHTML=markups.join('')||empty; return same; }
-    const maxUI=document.body.classList.contains('background-stars');
-    const kept=new Map([...row.querySelectorAll(`:scope > .game-card[data-card-id]${maxUI?':is(:hover, :focus-within)':''}`)].map(card=>[card.dataset.cardId,card]));
+    const kept=new Map([...row.querySelectorAll(':scope > .game-card[data-card-id]')].map(card=>[card.dataset.cardId,card]));
     const fresh=document.createElement('template');
     fresh.innerHTML=markups.join('')||empty;
     const cards=[...fresh.content.childNodes].map((next,index)=>{
@@ -7698,7 +7524,7 @@ function createGalacticReach(options = {}) {
   // buttons need their listeners.
   function drawSupply(row, html, key='') {
     const markup=key+html;
-    if (typeof CSS!=='undefined' && row.drawnMarkup===markup && !document.body.classList.contains('background-stars')) return false;
+    if (typeof CSS!=='undefined' && row.drawnMarkup===markup) return false;
     row.innerHTML=html;
     row.drawnMarkup=markup;
     return true;
@@ -7745,7 +7571,7 @@ function createGalacticReach(options = {}) {
     convertAll.disabled = convertAll.hidden;
     convertAll.innerHTML = `<span>Convert all</span><span class="conversion-symbols" aria-hidden="true">${['matter','energy'].map(resource => resourceDot(resource)).join('')}</span>`;
     $('#finish-construct').hidden=replayMode || !state.pendingConstruct || state.activePlayer!==ME;
-    $('#finish-construct').textContent=stopLabel();
+    $('#finish-construct').textContent='Stop';
     $('#skip-colony-build').hidden=replayMode || !state.pendingColonyBuild || state.activePlayer!==ME;
     if (replayMode) {
       $('#hand-title').textContent=`${player.name}’s hand`;
@@ -7757,16 +7583,7 @@ function createGalacticReach(options = {}) {
   }
 
   // The Market and card-selection prompts share the same printed card and cost marks.
-  function maxMarketCardMarkup(card,tier,cost,enabled,why,attributes='') {
-    const def=ALL_CARDS[card.key],player=state.players[ME],disabled=!enabled;
-    const level=card.starter&&starterLevel(card)>1?` ${starterLevel(card)===3?'III':'II'}`:'';
-    const text=def.text+(level?` ${level.trim()}: ${upgradedOrderText(card)}${starterLevel(card)===3&&card.key!=='construct'?' Draw one card when using the order.':''}`:'');
-    const note=cost?marketBlockReason(player,cost,true).note:'';
-    return `<button type="button" class="game-card ${def.military?'military-market-card':''} ${disabled?'unavailable':''}" style="--card-accent:${def.accent}" ${attributes} ${disabled?`disabled title="${esc(why)}"`:''} aria-label="${esc(tier.name)}: ${esc(def.code||'')} ${esc(def.name+level)}${def.military?', military deck':''}${disabled?`. Unavailable: ${esc(why)}`:''}">${maxCardFace(def,{name:def.name+level,text,illustration:cardIllustration(def),costMarkup:cost?maxMarketCostDots(player,cost):'',note})}</button>`;
-  }
-
   function marketCardMarkup(card,tier,cost,enabled,why,attributes='') {
-    if(globalThis.document?.body?.classList?.contains('background-stars'))return maxMarketCardMarkup(card,tier,cost,enabled,why,attributes);
     const def=ALL_CARDS[card.key],player=state.players[ME],disabled=!enabled;
     const level=card.starter&&starterLevel(card)>1?` ${starterLevel(card)===3?'III':'II'}`:'';
     const note=disabled ? why : '';
@@ -7780,8 +7597,7 @@ function createGalacticReach(options = {}) {
   // Rules #market: outside your Buy turn the supply still lights what your resources would buy.
   // Choosing one says why it cannot be bought yet.
   function supplyPreview() {
-    return !replayMode && !TUTORIAL && !headless && !myBuyTurn() && state.winner===null && !network?.initial?.watching
-      && !globalThis.document?.body?.classList?.contains('background-stars');
+    return !replayMode && !TUTORIAL && !headless && !myBuyTurn() && state.winner===null && !network?.initial?.watching;
   }
   function notBuyTurn() {
     if (!supplyPreview()) return false;
@@ -7853,10 +7669,10 @@ function createGalacticReach(options = {}) {
     }).join('');
     $('#open-trash').hidden=!humanBuy;
     $('#open-trash').textContent=`Trash a card${eligible.length?` (${eligible.length} eligible)`:''}`;
-    // After a trash, the window stays only while you could trash another card (Max's UI keeps it).
+    // After a trash, the window stays only while you could trash another card.
     const trashed = trashedCard && ![player.hand,player.discard,player.inPlay].some(pile=>pile.some(card=>card.id===trashedCard));
     if (trashed) trashedCard = null;
-    const trashOver = trashed && document.body?.classList?.contains('background-stars')===false && !(eligible.length && RESOURCES.some(canPayTrash));
+    const trashOver = trashed && !(eligible.length && RESOURCES.some(canPayTrash));
     if ((!humanBuy || trashOver) && $('#trash-dialog').open) $('#trash-dialog').close();
     $('#decommission-area').innerHTML = humanBuy ? `
       <div class="decommission-list">
@@ -7874,23 +7690,9 @@ function createGalacticReach(options = {}) {
 
   // Why a market card cannot be bought now, read from the same cost, limit and purchase
   // state the engine's buyCard checks: turn is the shared reason, card is this card's own.
-  // A gain of the same amount of every resource reads as "+1 each" on a compact card top.
-  function eachResourceGain(gain) {
-    const amounts=RESOURCES.map(resource=>gain[resource]||0);
-    return amounts[0]>0 && amounts.every(amount=>amount===amounts[0]) ? amounts[0] : 0;
-  }
   // Market prices mark each resource you cannot pay yet: a padlock where the price is above
   // that resource's limit (raise capacity first), a faded chip where you hold too little.
   const LOCK_ICON = '<svg class="chip-lock" viewBox="0 0 12 14" aria-hidden="true" focusable="false"><path d="M3 6V4.5a3 3 0 0 1 6 0V6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="1" y="6" width="10" height="7.5" rx="1.6" fill="currentColor"/></svg>';
-  function maxMarketCostDots(player,cost) {
-    const present=RESOURCES.filter(resource=>cost?.[resource]);
-    if (!present.length) return resourceDots(cost);
-    const limits=resourceLimits(ME);
-    const mark=resource=>cost[resource]>limits[resource]?'locked':cost[resource]>player.resources[resource]?'short':'';
-    const label=present.map(resource=>`${cost[resource]} ${RESOURCE_NAMES[resource]}${mark(resource)==='locked'?`, above your limit of ${limits[resource]}`:''}`).join('; ');
-    const chips=present.map(resource=>`<span class="resource-chip ${resource} ${mark(resource)}" title="${cost[resource]} ${RESOURCE_NAMES[resource]}${mark(resource)==='locked'?` · your limit is ${limits[resource]}`:mark(resource)==='short'?` · you hold ${player.resources[resource]}`:''}">${resourceDot(resource)}<strong>${cost[resource]}</strong>${mark(resource)==='locked'?LOCK_ICON:''}</span>`).join('');
-    return `<span class="resource-dots" role="img" aria-label="${label}">${chips}</span>`;
-  }
   function marketCostDots(player,cost) {
     const present=RESOURCES.filter(resource=>cost?.[resource]);
     if (!present.length) return resourceDots(cost);
@@ -7915,11 +7717,10 @@ function createGalacticReach(options = {}) {
   // which copy to upgrade and which resource pays. Level I -> II costs 2, II -> III costs 3.
   // Choosing one resource (rules #game-windows): four tiles, each with its colour, symbol, name and
   // the amount you hold. The dropdown they replace stays in the page as the value every caller
-  // reads, and Max's UI still shows it. `why(resource)` says why a resource cannot be chosen.
+  // reads. `why(resource)` says why a resource cannot be chosen.
   function renderResourceTiles(id, label, why = () => '') {
     const box = $(`#${id}-tiles`), select = $(`#${id}`);
     if (!box || !select) return;
-    if (document.body?.classList?.contains('background-stars')) { box.innerHTML = ''; return; }
     const held = state.players[ME].resources, focused = document.activeElement?.closest?.(`#${id}-tiles`) && document.activeElement.dataset.resourceTile;
     box.innerHTML = `<span class="resource-tiles-label" id="${id}-tiles-label">${label}</span><div class="resource-tiles" role="group" aria-labelledby="${id}-tiles-label">${RESOURCES.map(resource => {
       const reason = why(resource), chosen = select.value === resource;
@@ -7957,7 +7758,7 @@ function createGalacticReach(options = {}) {
   }
   function renderUpgradeOffers(humanBuy, preview = false) {
     const shop=humanBuy||preview;
-    const me=state.players[ME], area=$('#upgrade-market'),maxUI=globalThis.document?.body?.classList?.contains('background-stars');
+    const me=state.players[ME], area=$('#upgrade-market');
     area.hidden=replayMode;
     if (replayMode) { area.innerHTML=''; return; }
     const drawn=drawSupply(area,Object.keys(STARTER_PRICES).map(key=>starterOffer(key,shop,preview)).join('')+UPGRADE_STARTERS.flatMap(key=>[2,3].map(level=>{
@@ -7971,12 +7772,10 @@ function createGalacticReach(options = {}) {
       // cannot convert, so it says nothing about conversion.
       const copy={key,starter:true,upgraded:true,level}, extraDraw=level===3&&key!=='construct';
       const label=`Upgrade ${esc(def.name)} to level ${LEVEL_NAMES[level]} for ${price} of one resource; does not use a purchase${reason?`. Unavailable: ${reason}`:''}`;
-      const payChips=RESOURCES.map(resource=>`<span class="pay-chip ${me.resources[resource]>=price?'can':'cannot'}" data-pay="${resource}"${maxUI?'':` title="Pay ${price} ${RESOURCE_NAMES[resource]}"`}>${resourceDot(resource)}</span>`).join('');
-      // Willem's UI: the copy you get, as its printed face with "N of any one" as its price; the pay
+      const payChips=RESOURCES.map(resource=>`<span class="pay-chip ${me.resources[resource]>=price?'can':'cannot'}" data-pay="${resource}" title="Pay ${price} ${RESOURCE_NAMES[resource]}">${resourceDot(resource)}</span>`).join('');
+      // The copy you get, as its printed face with "N of any one" as its price; the pay
       // chips beside it choose the resource (rules #card-face).
-      if (!maxUI) return `<button class="game-card upgrade-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:preview?PREVIEW_OFFER:''} aria-label="${label}"><span class="card-name sr-only">${def.name} ${LEVEL_NAMES[level]}</span>${cardFace(def,copy,{anyPrice:price,hidden:true})}<span class="offer-side"><span class="upgrade-price pay-options" aria-hidden="true">${payChips}</span><span class="offer-note">${note}</span></span></button>`;
-      const effect=iconText(`${upgradedOrderText(copy)}${extraDraw?' Draws one card when used as an order.':''}`);
-      return `<button class="game-card upgrade-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:''} aria-label="${label}"><span class="card-name">${def.name} ${LEVEL_NAMES[level]}</span>${cardIllustration(def)}<span class="card-effect">${effect}</span><span class="card-footer"><small>Upgrade</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${price}</strong>${payChips}</span><span class="sr-only">${price} of one resource</span></span><span class="card-limit-note">${note}</span></button>`;
+      return `<button class="game-card upgrade-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-upgrade-offer="${key}" data-upgrade-level="${level}" ${reason?`disabled title="${reason}"`:preview?PREVIEW_OFFER:''} aria-label="${label}"><span class="card-name sr-only">${def.name} ${LEVEL_NAMES[level]}</span>${cardFace(def,copy,{anyPrice:price,hidden:true})}<span class="offer-side"><span class="upgrade-price pay-options" aria-hidden="true">${payChips}</span><span class="offer-note">${note}</span></span></button>`;
     })).join('')+capacityOffer(shop,preview)+trashPile(humanBuy));
     if (drawn) {
     $$('[data-upgrade-offer]').forEach(button=>button.addEventListener('click',event=>notBuyTurn()||openUpgradeChoice(button.dataset.upgradeOffer,event.target.closest?.('.pay-chip.can')?.dataset.pay,Number(button.dataset.upgradeLevel))));
@@ -8009,38 +7808,31 @@ function createGalacticReach(options = {}) {
     button.style.setProperty('--raise-dx',`${Math.round(shift)}px`);
     button.style.setProperty('--raise-dy',`${Math.round(top)}px`);
   }
-  // The Trash pile lies with the upgrades: during your Buy turn it opens the trash choice. In
-  // Willem's UI it is a place on the table, not a card: a dashed outline filling its slot beside the
+  // The Trash pile lies with the upgrades: during your Buy turn it opens the trash choice.
+  // It is a place on the table, not a card: a dashed outline filling its slot beside the
   // faces, with its price in the faces' form (3 of any one, per card).
   function trashPile(humanBuy) {
     const label=($('#open-trash')?.textContent||'Trash a card').replace('Trash a card','').trim();
-    if (!globalThis.document?.body?.classList?.contains('background-stars')) return `<button class="game-card upgrade-offer trash-pile pile-place ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${label?` ${label}`:''}${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="po-face"><span class="po-name">Trash pile</span><span class="po-text">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span><span class="po-foot" aria-hidden="true">${faceAnyPrice(3,'per card')}</span></span></button>`;
-    return `<button class="game-card upgrade-offer trash-pile ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="card-name">Trash pile</span><span class="card-effect">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span></button>`;
+    return `<button class="game-card upgrade-offer trash-pile pile-place ${humanBuy?'':'unavailable'}" type="button" data-trash-pile ${humanBuy?'':'disabled title="Trash a card during your Buy turn."'} aria-label="Trash pile: pay 3 of one resource per card to trash from your deck${label?` ${label}`:''}${humanBuy?'':'. Unavailable: during your Buy turn only.'}"><span class="po-face"><span class="po-name">Trash pile</span><span class="po-text">Pay 3 of one resource per card. Remove a card${label?` ${label}`:''}.</span><span class="po-foot" aria-hidden="true">${faceAnyPrice(3,'per card')}</span></span></button>`;
   }
   // Rules #buy: another level I Move or Construct, at its fixed price. Choosing it buys one.
   function starterOffer(key, shop, preview = false) {
     const me=state.players[ME],def=ALL_CARDS[key],cost=STARTER_PRICES[key],resource=RESOURCES.find(r=>cost[r]),name=`${def.name} I`;
     const price=`${cost[resource]} ${RESOURCE_NAMES[resource]}`,reason=!shop?'Buy during your Buy turn.':!canAfford(me,cost)?`Needs ${price}.`:'';
     const attributes=`style="--card-accent:${def.accent}" data-starter-offer="${key}" ${reason?`disabled title="${reason}"`:preview?PREVIEW_OFFER:''} aria-label="Buy ${esc(name)} for ${price}${reason?`. Unavailable: ${reason}`:''}"`;
-    // Willem's UI: a short tile above the upgrades; pointing at it raises the whole card.
-    if (!globalThis.document?.body?.classList?.contains('background-stars')) {
-      const priceMarks={[resource]:{mark:me.resources[resource]<cost[resource]?'short':'',title:price}};
-      return `<button class="game-card upgrade-offer starter-offer face-card face-offer ${reason?'unavailable':''}" ${attributes}><span class="card-name sr-only">${name}</span>${cardFace(def,{key,starter:true},{price:cost,priceMarks,hidden:true})}<span class="offer-side" aria-hidden="true"><strong class="starter-name">${name}</strong><span class="starter-price"><b>${cost[resource]}</b>${resourceDot(resource)}</span></span></button>`;
-    }
-    return `<button class="game-card upgrade-offer starter-offer ${reason?'unavailable':''}" ${attributes}><span class="card-name">${name}</span>${cardIllustration(def)}<span class="card-effect">${iconText(def.text)}</span><span class="card-footer"><small>Buy</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${cost[resource]}</strong><span class="pay-chip ${me.resources[resource]>=cost[resource]?'can':'cannot'}">${resourceDot(resource)}</span></span></span></button>`;
+    // A short tile above the upgrades; pointing at it raises the whole card.
+    const priceMarks={[resource]:{mark:me.resources[resource]<cost[resource]?'short':'',title:price}};
+    return `<button class="game-card upgrade-offer starter-offer face-card face-offer ${reason?'unavailable':''}" ${attributes}><span class="card-name sr-only">${name}</span>${cardFace(def,{key,starter:true},{price:cost,priceMarks,hidden:true})}<span class="offer-side" aria-hidden="true"><strong class="starter-name">${name}</strong><span class="starter-price"><b>${cost[resource]}</b>${resourceDot(resource)}</span></span></button>`;
   }
   // Rules #capacity-module: the shared Capacity Module pile lies with the starter upgrades,
   // showing the fixed price (1 of each resource). Choosing it buys one.
   function capacityOffer(shop, preview = false) {
     const me=state.players[ME],def=SUPPLY_CARDS.capacityModule,left=state.capacitySupply||0,cost=storageUpgradeCost(ME),stored=(me.storage||[]).length;
     const reason=!shop?'Buy during your Buy turn.':!left?'The capacity pile is empty.':capacityPoints(ME,1)===0?`All resource capacities are at ${MAX_RESOURCE_LIMIT}.`:!canAfford(me,cost)?`Needs ${cost.matter} of each resource.`:'';
-    // Willem's UI: the module's printed face, its price marked where you hold too little; how many
+    // The module's printed face, its price marked where you hold too little; how many
     // are left and stored beside it.
-    if (!globalThis.document?.body?.classList?.contains('background-stars')) {
-      const priceMarks=Object.fromEntries(RESOURCES.filter(resource=>cost[resource]).map(resource=>[resource,{mark:me.resources[resource]<cost[resource]?'short':'',title:`${cost[resource]} ${RESOURCE_NAMES[resource]}${me.resources[resource]<cost[resource]?` · you hold ${me.resources[resource]}`:''}`}]));
-      return `<button class="game-card upgrade-offer capacity-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:preview?PREVIEW_OFFER:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-name sr-only">${def.name}</span>${cardFace(def,{},{price:cost,priceMarks,hidden:true})}<span class="offer-side"><span class="offer-note">${left} left · ${stored} stored</span></span></button>`;
-    }
-    return `<button class="game-card upgrade-offer capacity-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-type">${left} left</span><span class="card-name">${def.name}</span><span class="card-effect">${iconText('Play in Operations: split 4 points among your resource limits, then store this card.')}</span><span class="card-footer"><small>${stored} stored</small><span class="upgrade-price pay-options" aria-hidden="true"><strong>${cost.matter}</strong>${RESOURCES.map(resource => `<span class="pay-chip ${me.resources[resource]>=cost[resource]?'can':'cannot'}">${resourceDot(resource)}</span>`).join('')}</span><span class="sr-only">${cost.matter} of each resource</span></span></button>`;
+    const priceMarks=Object.fromEntries(RESOURCES.filter(resource=>cost[resource]).map(resource=>[resource,{mark:me.resources[resource]<cost[resource]?'short':'',title:`${cost[resource]} ${RESOURCE_NAMES[resource]}${me.resources[resource]<cost[resource]?` · you hold ${me.resources[resource]}`:''}`}]));
+    return `<button class="game-card upgrade-offer capacity-offer face-card face-offer ${reason?'unavailable':''}" style="--card-accent:${def.accent}" data-capacity-offer="capacityModule" ${reason?`disabled title="${reason}"`:preview?PREVIEW_OFFER:''} aria-label="Buy a Capacity Module for ${cost.matter} of each resource (${stored} in your Storage pile); ${left} left in the pile${reason?`. Unavailable: ${reason}`:''}"><span class="card-name sr-only">${def.name}</span>${cardFace(def,{},{price:cost,priceMarks,hidden:true})}<span class="offer-side"><span class="offer-note">${left} left · ${stored} stored</span></span></button>`;
   }
   function openUpgradeChoice(key, pay, level = 2) {
     if (!tutorialAllows(ME, 'upgrade', { kind: key }) || (TUTORIAL && level !== 2)) return;
@@ -8072,14 +7864,13 @@ function createGalacticReach(options = {}) {
     const pileSelect = $('#upgrade-pile'), selected = pileSelect.value;
     const pile = piles.has(selected) ? selected : piles.keys().next().value;
     pileSelect.innerHTML = [...piles.keys()].map(option=>`<option value="${option}" ${option===pile?'selected':''}>${option}</option>`).join('');
-    const maxUI = document.body.classList.contains('background-stars');
-    $('#upgrade-pile-label').hidden = maxUI || piles.size < 2;
-    const choices = maxUI ? cards : [piles.get(pile)].filter(Boolean);
+    $('#upgrade-pile-label').hidden = piles.size < 2;
+    const choices = [piles.get(pile)].filter(Boolean);
     $('#upgrade-options').innerHTML=choices.length ? choices.map(card=>{
-      const level=starterLevel(card), price=upgradePrice(card), short=me.resources[resource]<price;
-      const label=maxUI ? `${name} ${LEVEL_NAMES[level]} → ${LEVEL_NAMES[level+1]} · ${price} ${RESOURCE_NAMES[resource]}` : `Upgrade ${name}`;
-      const location=maxUI || piles.size===1 ? ` <small>${upgradePile(me,card)}</small>` : '';
-      return `<button class="button${maxUI?'':' button-primary'}" type="button" data-upgrade-card="${card.id}" ${turnReason||short?'disabled':''} ${short&&!turnReason?`title="Needs ${price} ${RESOURCE_NAMES[resource]}"`:''}>${label}${location}</button>`;
+      const price=upgradePrice(card), short=me.resources[resource]<price;
+      const label=`Upgrade ${name}`;
+      const location=piles.size===1 ? ` <small>${upgradePile(me,card)}</small>` : '';
+      return `<button class="button button-primary" type="button" data-upgrade-card="${card.id}" ${turnReason||short?'disabled':''} ${short&&!turnReason?`title="Needs ${price} ${RESOURCE_NAMES[resource]}"`:''}>${label}${location}</button>`;
     }).join('') : `<p class="muted">No upgradeable ${name} is in your hand, discard or in play.</p>`;
     $$('[data-upgrade-card]').forEach(button=>button.addEventListener('click',()=>{
       if (upgradeStarter(ME,button.dataset.upgradeCard,$('#upgrade-resource').value)) { $('#upgrade-dialog').close(); render(); saveGame(); }
@@ -8159,12 +7950,10 @@ function createGalacticReach(options = {}) {
   // Board edges: the round's phases and the primary action.
   // Rules #round: the next hand is drawn at cleanup, so there is no separate Draw step.
   const PLAYER_PHASES = ['operations', 'buy'];
-  const ROUND_PHASES = ['production', ...PLAYER_PHASES, 'cleanup'];
   function renderBoardEdges() {
     $('#stepper-round').textContent = `Round ${state.round}`;
     const steps = $('#phase-stepper-steps');
-    const maxUI = document.body?.classList?.contains('background-stars');
-    const phases = maxUI ? ROUND_PHASES : PLAYER_PHASES;
+    const phases = PLAYER_PHASES;
     const current = phases.indexOf(state.phase);
     steps.innerHTML = phases.map((phase, index) => `<li${index === current ? ' class="current" aria-current="step"' : ''}>${phaseLabel(phase)}</li>`).join('');
   }
@@ -8175,7 +7964,7 @@ function createGalacticReach(options = {}) {
   let countdown = null;
   function countdownTurn() {
     if (headless || replayMode || TUTORIAL || !network || network.initial?.watching || !serverHints.idle || state.winner !== null
-      || document.body?.classList?.contains('background-stars') || !(myBuyTurn() ? overflowPlayer() < 0 : canEndOperationsTurn(ME))) return null;
+      || !(myBuyTurn() ? overflowPlayer() < 0 : canEndOperationsTurn(ME))) return null;
     return `${state.round}:${state.operationsTurn?.serial ?? ''}:${state.parallelTurns?.choices?.[ME] ?? ''}`;
   }
   // An open window or an order under way is still a choice, so the seconds wait for it.
@@ -8598,7 +8387,7 @@ function createGalacticReach(options = {}) {
     displayingCombatReport=true;
     const {title,award,result,rows,volleys,notes}=combatReportParts(report);
     const place=state.planets[report.coord]?`Battle at ${nameForCoord(report.coord)}`:'Battle in empty space';
-    // Max's UI reads the report as text; the default look shows it as a drawing, with the volleys on request.
+    // The report is a drawing, with the volleys on request.
     showMessage(place, title, [report.outcome, ...report.summary].join('\n\n'));
     $('#message-dialog').classList.add('battle-report');
     $('#message-dialog').classList.toggle('battle-won', report.prestigeWinner===ME);
@@ -8716,7 +8505,7 @@ function createGalacticReach(options = {}) {
     const inspected=MILITARY_CARDS[combatTableUi.inspect || combatTableUi.tactic];
     $('#combat-help').textContent=inspected?cardForFleet(combatTableUi.inspect || combatTableUi.tactic,(combatTableUi.inspect?enemy:mine).pieces):view.taking?'It returns to the enemy after the battle.':view.stage==='opening'?'Battle relics are played before the first volley.':view.stage==='tactic'?'Each card counts once for each of your Destroyers. Tap an enemy card to read it.':'Only the chosen Archaeologists escape. Other units stay. Pay 1 Energy for each escaping Archaeologist.';
     const listed=actions.filter(a=>a.type==='combat_relic'&&a.source);
-    if(view.stage==='opening'&&actions.length&&!document.body?.classList?.contains('background-stars')) {
+    if(view.stage==='opening'&&actions.length) {
       // One button per choice: Crown of the Usurper, Eclipse Regalia, each card it can take, and Continue.
       // Horizon Sail can have dozens of groups to bring, so those stay in a list.
       $('#combat-options').innerHTML=actions.map((a,i)=>a.type==='combat_continue'?`<button class="button button-primary" type="button" data-combat-action="${i}">Continue</button>`:a.source?'':`<button class="button combat-relic-action" type="button" data-combat-action="${i}">${esc(relicActionLabel(a))}</button>`).join('')
@@ -8817,7 +8606,7 @@ function createGalacticReach(options = {}) {
   let dismissedChoiceSet=null;
   function positionTurnChoice() {
     const button = $('#reopen-turn-choice');
-    if (!button || button.hidden || !tableLayout() || document.body.classList.contains('background-stars')) return;
+    if (!button || button.hidden || !tableLayout()) return;
     const height = button.offsetHeight;
     if (!height) return;
     const preferredWidth = 280, minimumWidth = 230;
@@ -8888,10 +8677,9 @@ function createGalacticReach(options = {}) {
     if(choosing)$('#parallel-turn-help').textContent=`Round ${state.round}, Turn ${state.parallelTurns.number||1}`;
     $('#parallel-turn-title').textContent=choosing?'Choose your turn':'Choose a relic';
     const choices=$('#parallel-turn-choices');
-    const maxUI = document.body.classList.contains('background-stars');
     const undo=$('#undo-last-set');
     const undoFocused=document.activeElement===undo;
-    undo.hidden=maxUI||!choosing||!serverUndo.host||!serverUndo.available||!serverUndo.previous;
+    undo.hidden=!choosing||!serverUndo.host||!serverUndo.available||!serverUndo.previous;
     undo.disabled=!!network?.busy();
     // A turn you hold no card for is grayed out (rules #parallel-turns-experiment); ending the round never is.
     const held=state.players[ME].hand.map(card=>ALL_CARDS[card.key]);
@@ -8900,14 +8688,14 @@ function createGalacticReach(options = {}) {
       action:held.some(card=>!movementOperation(card)&&!card.reaction&&!card.buyEffect&&!BATTLE_RELICS.includes(card.relicAbility)),
       buy:true
     };
-    const key=JSON.stringify([commands, maxUI, choosing&&lanes]);
+    const key=JSON.stringify([commands, choosing&&lanes]);
     if(choices.dataset.commands!==key){
       choices.dataset.commands=key;
       choices.innerHTML=commands.map((action,index)=>{
         const relic=state.relicRow.find(card=>card.id===action.relic);
         const label=choosing?TURN_LABELS[action.lane]:'Relic';
         if(choosing){
-          const tileLabel = action.lane === 'buy' && !maxUI
+          const tileLabel = action.lane === 'buy'
             ? 'End round <br>&amp;&nbsp;buy'
             : esc(label);
           const none = lanes[action.lane] ? '' : ` disabled title="${action.lane === 'move' ? 'You have no Move cards left' : 'You have no Action cards left'}"`;
@@ -9114,9 +8902,9 @@ function createGalacticReach(options = {}) {
   // your Operations turn the Hand drawer, once each time the phase changes.
   const phoneLayout = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 599px), (max-height: 599px)').matches;
   let drawerPhase = null;
-  // The shared interface's phone rail opens the Supply drawer from two handles, Market and Relics
-  // (data-supply), each on its own panel; Max's UI has one, Supply, with the panels' tabs.
-  const railSupply = button => !globalThis.document?.body?.classList?.contains('background-stars') && button?.dataset?.supply;
+  // The phone rail opens the Supply drawer from two handles, Market and Relics (data-supply), each
+  // on its own panel.
+  const railSupply = button => button?.dataset?.supply;
   function pressDrawers() {
     const name = document.body.dataset.drawer, tab = $('.console-tab.active')?.dataset?.tab;
     $$('.phone-drawers [data-drawer]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.drawer === name && (!railSupply(button) || railSupply(button) === tab))));
@@ -9223,8 +9011,7 @@ function createGalacticReach(options = {}) {
   let phoneMarket = null, phoneMarketFrom = '';
   const marketNeeds = new Map(), marketDeclined = new Set();
   if (!headless && typeof window !== 'undefined') try { const saved = window.localStorage?.getItem(MARKET_PREF); if (MARKET_VIEWS.includes(saved)) marketPref = saved; } catch { /* storage blocked: closed */ }
-  const marketDrawerOn = () => !headless && typeof window !== 'undefined' && !!document.documentElement?.classList && tableLayout()
-    && !globalThis.document?.body?.classList?.contains('background-stars');
+  const marketDrawerOn = () => !headless && typeof window !== 'undefined' && !!document.documentElement?.classList && tableLayout();
   const myBuyTurn = () => !replayMode && state.winner === null && state.phase === 'buy' && state.activePlayer === ME;
   // need: 'relics' (the Relics card), 'market' (the market) or null (done).
   function needMarket(reason, need) {
@@ -9366,14 +9153,10 @@ function createGalacticReach(options = {}) {
     window.addEventListener('resize', () => { mapFitFor = null; showMarket(); });
     globalThis.galacticReachMarket = { need: needMarket, view: () => marketShown, drawer: needDrawer };
     // Retry a failed image once. If it still fails, keep the card's text and emblem
-    // without a broken-image box. Max's existing fallback stays separate.
+    // without a broken-image box.
     document.addEventListener('error', event => {
       const picture = event.target;
       if (!picture?.matches?.('img.card-picture')) return;
-      if (document.body.classList.contains('background-stars')) {
-        picture.parentElement?.classList.remove('has-picture');
-        return;
-      }
       if (!picture.dataset.retried) {
         picture.dataset.retried = 'true';
         const retry = new URL(picture.src);
@@ -9420,11 +9203,11 @@ function createGalacticReach(options = {}) {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, shell = document.querySelector('.app-shell');
     if (!tableLayout() || !shell) { tableRectScale = 1; ['--table-zoom','--table-w','--table-h'].forEach(name => root.style.removeProperty(name)); root.classList.remove('table-wide'); return; }
-    // Restoring the green supply after Max’s UI can briefly widen an iPad’s overflow
-    // viewport. Fit to the layout viewport, which keeps the actual device dimensions.
+    // A redrawn supply can briefly widen an iPad’s overflow viewport. Fit to the layout viewport,
+    // which keeps the actual device dimensions.
     const width = root.clientWidth || window.innerWidth;
     const availableHeight = (root.clientHeight || window.innerHeight) - Math.max(0, tableRect(shell).top);
-    if (willemDesktop() && (document.hidden || !(width > 0 && availableHeight > 0))) return;
+    if (tableLayout() && (document.hidden || !(width > 0 && availableHeight > 0))) return;
     const height = Math.max(1, availableHeight);
     const [tableW, tableH] = tableSize(width, height);
     // Wide tables have room for supply cards in real card proportions; squarer ones keep wider
@@ -9451,7 +9234,7 @@ function createGalacticReach(options = {}) {
     }
     // Older WebKit reports table units for CSS zoom, even though fixed controls and
     // the viewport use CSS pixels. Detect the geometry behavior at the applied zoom.
-    tableRectScale = willemDesktop() && zoom < 1 &&
+    tableRectScale = tableLayout() && zoom < 1 &&
       Math.abs(shell.getBoundingClientRect().width - layoutW) < 1 ? zoom : 1;
   }
 
@@ -9464,7 +9247,7 @@ function createGalacticReach(options = {}) {
   let fitMapLog = null;
   let fitMapFrom = 0, mapFitFor = null;
   // fitMap sizes the map on a landscape table, unless the map is zoomed.
-  const mapFitsTable = () => tableLayout() && (window.matchMedia?.('(orientation: landscape)').matches || globalThis.document?.body?.classList?.contains('background-stars')) && !$('.board-stage.map-zoomed');
+  const mapFitsTable = () => tableLayout() && window.matchMedia?.('(orientation: landscape)').matches && !$('.board-stage.map-zoomed');
   // Elsewhere the map's size does not depend on the resource card, so a drawn hex sizes the card's
   // symbols. It is measured once per window size and again when the board changes size (wireUi),
   // never on every render; a zoomed map keeps the last size.
@@ -9482,10 +9265,9 @@ function createGalacticReach(options = {}) {
   // Where a scrolling map starts, as on a phone, whose board is larger than its window. The theme
   // says (--map-start in the stylesheets, #220): `centre` puts the board's centre in the middle of
   // the screen, with equal overhang on both sides, as the table centres its board; it still starts
-  // at the top. Otherwise (Max's UI) the map starts at its top left. Placed once per window and
+  // at the top. Otherwise the map starts at its top left. Placed once per window and
   // map-window size, and never again in this window once the player has touched or scrolled the
-  // map. Not while the page is still loading: the theme's class is set when it has loaded
-  // (card-feel.js). Phones play sideways; an upright window keeps the map's top-left start.
+  // map. Not while the page is still loading. Phones play sideways; an upright window keeps the map's top-left start.
   let mapStartFor = '', mapTouchedIn = '';
   function placeMapStart() {
     const region = $('.board-map-region'), board = $('#galaxy-board');
@@ -9515,7 +9297,7 @@ function createGalacticReach(options = {}) {
   function alignSupplyHandles() {
     const handles = $('#market-handles');
     if (!handles || handles.hidden || !tableLayout() ||
-        !document.body.matches('.parallel-play:not(.background-stars)')) return;
+        !document.body.matches('.parallel-play')) return;
     const tracker = tableRect($('#resource-grid.resource-card'));
     if (!tracker?.width) return;
     handles.style.setProperty('--supply-left', `${tracker.left}px`);
@@ -9529,10 +9311,10 @@ function createGalacticReach(options = {}) {
       handles.style.setProperty('--gallery-width', `${labels.width}px`);
     }
   }
-  // Your resource card when it stands at the right of the map (Willem's UI on a landscape table,
-  // styles.css): its box on screen, or null where it lies elsewhere (the band, a drawer, Max's UI).
+  // Your resource card when it stands at the right of the map (a landscape table,
+  // styles.css): its box on screen, or null where it lies elsewhere (the band, a drawer).
   function resourceColumn() {
-    if (document.body?.classList?.contains('background-stars') || !window.matchMedia?.('(min-width: 600px) and (min-height: 600px) and (orientation: landscape)').matches) return null;
+    if (!window.matchMedia?.('(min-width: 600px) and (min-height: 600px) and (orientation: landscape)').matches) return null;
     const box = tableRect($('#resource-grid.resource-card'));
     return box?.width ? box : null;
   }
@@ -9554,7 +9336,7 @@ function createGalacticReach(options = {}) {
   // tools; a phone's Table drawer is narrower than a name, the sources and a lane side by side, so it
   // always shows each name on a line of its own ('stack').
   function fitScoreboardOffTable() {
-    if (typeof document === 'undefined' || document.body?.classList?.contains('background-stars') || $('.board-stage.map-zoomed')) return;
+    if (typeof document === 'undefined' || $('.board-stage.map-zoomed')) return;
     const hex = tableRect($('#galaxy-board .hex'));
     if (!hex?.height) return;
     const symbol = Math.ceil(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
@@ -9576,7 +9358,7 @@ function createGalacticReach(options = {}) {
   function fitMap() {
     if (typeof document === 'undefined' || !document.documentElement?.style) return;
     const root = document.documentElement, region = $('.board-map-region'), board = $('#galaxy-board');
-    if (willemDesktop() && document.hidden) return;
+    if (tableLayout() && document.hidden) return;
     alignSupplyHandles();
     const landscape = mapFitsTable();
     if (!landscape || !region?.getBoundingClientRect || !board) { ['--map-w', '--map-top'].forEach(name => root.style.removeProperty(name)); measureCardHex(); placeMapStart(); alignSupplyHandles(); fitScoreboardOffTable(); return; }
@@ -9587,7 +9369,7 @@ function createGalacticReach(options = {}) {
     if (sheet && mapFitFor === fitKey(tableRect(region))) return;
     const zoom = Number(root.style.getPropertyValue('--table-zoom')) || 1;
     const box = tableRect(region), b = tableRect(board);
-    if (!b.width || !box.width || (willemDesktop() && (!b.height || !box.height))) return;
+    if (!b.width || !box.width || (tableLayout() && (!b.height || !box.height))) return;
     const hexes = [...board.querySelectorAll('.hex')].map(hex => { const r = tableRect(hex); return [(r.left - b.left) / b.width, (r.top - b.top) / b.width, (r.right - b.left) / b.width, (r.bottom - b.top) / b.width]; });
     // The outermost hexes are the ones that meet a panel, so they are tried first: most sizes fail
     // on the first few hexes instead of after hundreds.
@@ -9595,23 +9377,19 @@ function createGalacticReach(options = {}) {
     const ratio = b.height / b.width, gap = 6 * zoom;
     const hexH = Math.max(...hexes.map(([, top, , bottom]) => bottom - top));
     const rect = (element, [l, t, r, bottom] = [0, 0, 0, 0]) => { const e = tableRect(element); return e && e.width ? [e.left - l * zoom, e.top - t * zoom, e.right + r * zoom, e.bottom + bottom * zoom] : null; };
-    // Max's UI fits the map around its scoreboard; the shared interface sizes its scoreboard to lie
-    // clear of the map instead (below), so the map is fitted without it.
-    const maxUI = Boolean(document.body?.classList?.contains('background-stars'));
-    // The race line and its goal stick out past the track's box on the right (the counts sit before them).
-    const scoreBlocks = () => maxUI ? [rect($('#prestige-track'), [6, 4, 6, 5]), rect($('.standings-stats'), [0, 4, 6, 5]), rect($('.prestige-line'), [0, 4, 6, 5]), rect($('.prestige-track-goal'), [0, 4, 6, 5])]
-      : [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(e => rect(e));
+    // The scoreboard is sized to lie clear of the map (below), so the map is fitted without it.
+    const scoreBlocks = () => [...document.querySelectorAll('#prestige-track :is(.prestige-race, .standings-stats)')].map(e => rect(e));
     // An open comms log lies over the map on purpose; the map keeps clear of the closed card.
-    const log = () => { if (!maxUI && document.body.classList.contains('comms-tab-ready')) return null; if (!$('.log-panel.open')) fitMapLog = rect($('.log-panel')); return fitMapLog; };
+    const log = () => { if (document.body.classList.contains('comms-tab-ready')) return null; if (!$('.log-panel.open')) fitMapLog = rect($('.log-panel')); return fitMapLog; };
     // The bottom band's pieces too: the map reaches down between your hand, piles, buttons and mat.
-    const fixedBlocks = () => [...(maxUI ? scoreBlocks() : []), log(), rect($('.phase-stepper')), rect($('#max-bank-nav')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
+    const fixedBlocks = () => [log(), rect($('.phase-stepper')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
       ...[...document.querySelectorAll('.pile-stats > button[id], .table-menu-button')].map(e => rect(e))].filter(Boolean);
     const handBlocks = () => [...document.querySelectorAll('#hand-row, #resource-grid, #hand-panel .hand-tools > :not([hidden])')].map(e => rect(e)).filter(Boolean);
     let fixed = fixedBlocks();
     const clear = (blocks, width, top, left) => hexes.every(([l, t, r, bottom]) => blocks.every(([bl, bt, br, bb]) => left + r * width <= bl - gap || left + l * width >= br + gap || top + bottom * width <= bt - gap || top + t * width >= bb + gap));
-    // The board is centred and symmetric in the middle of the screen, in both interfaces (#220), and
+    // The board is centred and symmetric in the middle of the screen (#220), and
     // grows until either side meets a panel. With the market drawer (see showMarket) its centre is
-    // the window's; Max's table has no drawer, and its map region is already the table's middle.
+    // the window's.
     // The drawer never takes a column, so the board never lies against one. A map shorter than its
     // space may also slide up or down (centred first) so its empty corners take the panels above
     // and below.
@@ -9632,7 +9410,7 @@ function createGalacticReach(options = {}) {
     if ($('#resource-grid.resource-card')) {
       const open = widest(fixed);
       if (open) sizeResourceCard(hexH * open / zoom);
-      if (!maxUI) stackLeft();
+      stackLeft();
       alignSupplyHandles();
     }
     // A new card size can move the card and the map tools (styles.css): measure them again.
@@ -9644,47 +9422,45 @@ function createGalacticReach(options = {}) {
     // with no scoreboard at all wins; a window where none does takes the layout that leaves the
     // largest map, whose hex is then no larger than the symbols. One search per window and region
     // size.
-    if (!maxUI) {
-      let last = null;
-      const tryLayout = (layout, width) => {
-        last = { layout, width };
-        setScoreboard(layout, Math.ceil(hexH * width / zoom));
-        root.classList.remove('left-tight', 'left-tighter');
-        stackLeft();
-        blocks = [...fixedBlocks(), ...handBlocks()];
-        // No map is wider than the one with no scoreboard at all, so the scans start there.
-        const cap = reference?.width || high, all = [...blocks, ...scoreBlocks().filter(Boolean)], free = widest(blocks, cap) || 0, fitted = widest(all, cap) || 0;
-        const kept = Boolean(reference) && fitted >= reference.width - 0.5 && Math.abs(fits(all, fitted).dy - reference.dy) < 0.5;
-        // A map wider than the try would have a hex larger than the symbols: that try does not hold.
-        return { free, fitted: fitted <= width + 0.5 ? fitted : 0, kept: kept && fitted <= width + 0.5 };
-      };
-      let reference = null;
-      const key = [fitKey(box), zoom, state.players.length, sheet, document.body.classList.contains('hide-statistics')].join();
-      // A later fit in the same window keeps the layout found (the column was stacked around it).
-      // While the table or its fonts are still loading, the panels have no settled size: the
-      // scoreboard takes the current map's hex and waits for the search until they do.
-      if (scoreboardFit?.key === key) setScoreboard(scoreboardFit.layout, Math.ceil(hexH * scoreboardFit.width / zoom));
-      else if (root.classList.contains('table-loading-on') || document.fonts?.status === 'loading') setScoreboard(scoreboardLayout, Math.ceil(hexH * (widest(blocks) || high) / zoom));
-      else {
-        scoreboardFit = null;
-        root.dataset.scoreboard = 'none';
-        root.classList.remove('left-tight', 'left-tighter');
-        stackLeft();
-        blocks = [...fixedBlocks(), ...handBlocks()];
-        const bare = widest(blocks);
-        reference = bare ? { width: bare, dy: fits(blocks, bare).dy } : null;
-        // 'side' is one card whose left edge is the column's, like the others (see styles.css).
-        for (const layout of SCOREBOARD_LAYOUTS) {
-          let width = bare || high, tried = tryLayout(layout, width);
-          for (let pass = 0; pass < 3 && tried.free && Math.abs(tried.free - width) >= 1; pass++) { width = Math.max(width, tried.free); tried = tryLayout(layout, width); }
-          if (tried.fitted > (scoreboardFit?.fitted || 0) + 0.5 || (tried.kept && !scoreboardFit?.kept)) scoreboardFit = { key, layout, width, fitted: tried.fitted, kept: tried.kept };
-          if (tried.kept) break;
-        }
-        const chosen = { layout: scoreboardFit?.layout || SCOREBOARD_LAYOUTS.at(-1), width: scoreboardFit?.width || bare || high };
-        if (last?.layout !== chosen.layout || last?.width !== chosen.width) tryLayout(chosen.layout, chosen.width);
+    let last = null;
+    const tryLayout = (layout, width) => {
+      last = { layout, width };
+      setScoreboard(layout, Math.ceil(hexH * width / zoom));
+      root.classList.remove('left-tight', 'left-tighter');
+      stackLeft();
+      blocks = [...fixedBlocks(), ...handBlocks()];
+      // No map is wider than the one with no scoreboard at all, so the scans start there.
+      const cap = reference?.width || high, all = [...blocks, ...scoreBlocks().filter(Boolean)], free = widest(blocks, cap) || 0, fitted = widest(all, cap) || 0;
+      const kept = Boolean(reference) && fitted >= reference.width - 0.5 && Math.abs(fits(all, fitted).dy - reference.dy) < 0.5;
+      // A map wider than the try would have a hex larger than the symbols: that try does not hold.
+      return { free, fitted: fitted <= width + 0.5 ? fitted : 0, kept: kept && fitted <= width + 0.5 };
+    };
+    let reference = null;
+    const key = [fitKey(box), zoom, state.players.length, sheet, document.body.classList.contains('hide-statistics')].join();
+    // A later fit in the same window keeps the layout found (the column was stacked around it).
+    // While the table or its fonts are still loading, the panels have no settled size: the
+    // scoreboard takes the current map's hex and waits for the search until they do.
+    if (scoreboardFit?.key === key) setScoreboard(scoreboardFit.layout, Math.ceil(hexH * scoreboardFit.width / zoom));
+    else if (root.classList.contains('table-loading-on') || document.fonts?.status === 'loading') setScoreboard(scoreboardLayout, Math.ceil(hexH * (widest(blocks) || high) / zoom));
+    else {
+      scoreboardFit = null;
+      root.dataset.scoreboard = 'none';
+      root.classList.remove('left-tight', 'left-tighter');
+      stackLeft();
+      blocks = [...fixedBlocks(), ...handBlocks()];
+      const bare = widest(blocks);
+      reference = bare ? { width: bare, dy: fits(blocks, bare).dy } : null;
+      // 'side' is one card whose left edge is the column's, like the others (see styles.css).
+      for (const layout of SCOREBOARD_LAYOUTS) {
+        let width = bare || high, tried = tryLayout(layout, width);
+        for (let pass = 0; pass < 3 && tried.free && Math.abs(tried.free - width) >= 1; pass++) { width = Math.max(width, tried.free); tried = tryLayout(layout, width); }
+        if (tried.fitted > (scoreboardFit?.fitted || 0) + 0.5 || (tried.kept && !scoreboardFit?.kept)) scoreboardFit = { key, layout, width, fitted: tried.fitted, kept: tried.kept };
+        if (tried.kept) break;
       }
-      blocks = [...blocks, ...scoreBlocks().filter(Boolean)];
+      const chosen = { layout: scoreboardFit?.layout || SCOREBOARD_LAYOUTS.at(-1), width: scoreboardFit?.width || bare || high };
+      if (last?.layout !== chosen.layout || last?.width !== chosen.width) tryLayout(chosen.layout, chosen.width);
     }
+    blocks = [...blocks, ...scoreBlocks().filter(Boolean)];
     const fullWidth = widest(blocks);
     if (!fullWidth) { ['--map-w', '--map-top', '--map-left'].forEach(name => root.style.removeProperty(name)); return; }
     const scale = Number(getComputedStyle(document.body).getPropertyValue('--map-fit-scale')) || 1;
@@ -9694,20 +9470,17 @@ function createGalacticReach(options = {}) {
       width = widest(blocks, width) || fullWidth;
       place = fits(blocks, width);
     }
-    if (!maxUI) {
-      // Leave a hex's height above Willem's map where a lower placement clears the controls.
-      const firstHexTop = Math.min(...hexes.map(([, top]) => top));
-      const preferred = Math.min(box.height - width * ratio, (hexH - firstHexTop) * width - box.top);
-      if (preferred > place.dy) {
-        const lower = Array.from({ length: 16 }, (_, step) => preferred - (preferred - place.dy) * step / 16)
-          .find(dy => clear(blocks, width, box.top + dy, box.left + place.dx));
-        place.dy = lower ?? place.dy;
-      }
+    // Leave a hex's height above the map where a lower placement clears the controls.
+    const firstHexTop = Math.min(...hexes.map(([, top]) => top));
+    const preferred = Math.min(box.height - width * ratio, (hexH - firstHexTop) * width - box.top);
+    if (preferred > place.dy) {
+      const lower = Array.from({ length: 16 }, (_, step) => preferred - (preferred - place.dy) * step / 16)
+        .find(dy => clear(blocks, width, box.top + dy, box.left + place.dx));
+      place.dy = lower ?? place.dy;
     }
-    const setMapPlace = maxUI ? (name, value) => root.style.setProperty(name, value) : setRootPlace;
-    setMapPlace('--map-w', `${Math.floor(width / zoom)}px`);
-    setMapPlace('--map-top', `${Math.floor(place.dy / zoom)}px`);
-    if (drawer) setMapPlace('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
+    setRootPlace('--map-w', `${Math.floor(width / zoom)}px`);
+    setRootPlace('--map-top', `${Math.floor(place.dy / zoom)}px`);
+    if (drawer) setRootPlace('--map-left', `${Math.floor(place.dx / zoom)}px`); else root.style.removeProperty('--map-left');
     fitMapFrom = b.width;
     mapFitFor = fitKey(box);
   }
@@ -9780,7 +9553,7 @@ function createGalacticReach(options = {}) {
     const start = tableRect(shell).left + (side + left + gapX) * zoom;
     const reach = Math.max(0, ...['#prestige-track', '.phase-stepper', '.log-panel:not(.open)', '#map-legend-corner'].map(sel => tableRect($(sel))).filter(r => r?.width).map(r => r.right));
     const inset = Math.max(0, Math.ceil((reach - start) / zoom) + 10);
-    // Willem's UI keeps your resources at the table's right (styles.css): the sheet ends left of them.
+    // Your resources stay at the table's right (styles.css): the sheet ends left of them.
     const card = resourceColumn(), reserve = card ? Math.max(0, Math.ceil((tableRect(shell).right - card.left) / zoom) - side + gapX) : 0;
     root.style.setProperty('--sheet-right', `${reserve}px`);
     const room = tableW - 2 * side - left - gapX - inset - reserve, frame = 2 * SHEET_PAD + SHEET_SPLIT + 3 * SHEET_GAP + SHEET_TIER;
@@ -9817,47 +9590,20 @@ function createGalacticReach(options = {}) {
   function settleFit() {
     if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined') return;
     cancelAnimationFrame(settleFrame);
-    settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionTurnChoice(); positionConstructAgain(); positionMaxResourceGuides(); });
+    settleFrame = requestAnimationFrame(() => { stackLeft(); fitMap(); positionTurnChoice(); positionConstructAgain(); });
   }
-  // The left column: each piece lies under the one before it, in order (standings, comms, round).
-  const LEFT_STACK = ['#prestige-track', '.log-panel', '.phase-stepper'];
   // A place on the root is inherited by the whole table, so an unchanged one is not written again.
   const setRootPlace = (name, value) => { const root = document.documentElement; if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value); };
   function stackLeft(depth = 0) {
     if (typeof window === 'undefined' || typeof getComputedStyle !== 'function' || !document.documentElement?.style) return;
-    const landscape = tableLayout() && (window.matchMedia?.('(orientation: landscape)').matches || globalThis.document?.body?.classList?.contains('background-stars'));
+    const landscape = tableLayout() && window.matchMedia?.('(orientation: landscape)').matches;
     const zoom = Number(document.documentElement?.style?.getPropertyValue('--table-zoom')) || 1;
-    let top = 0;
-    const maxUI = globalThis.document?.body?.classList?.contains('background-stars');
-    // Kept engines that predate this layout retain their original reference rails.
-    document.body.classList.toggle('max-reference-rails', maxUI);
-    const stack = maxUI ? [...LEFT_STACK, '#map-legend-corner'] : ['#prestige-track'];
-    for (const sel of stack) {
-      const el = $(sel);
-      if (!el?.style || !el.getBoundingClientRect || !el.matches) continue;
-      if (!landscape) { el.style.removeProperty('--stack-top'); continue; }
-      el.style.setProperty('--stack-top', `${top}px`);
-      // An open comms log lies over the pieces below it; they keep their places.
-      const h = el.matches('.log-panel.open') ? (Number(el.dataset.closedH) || 0) : tableRect(el).height / zoom;
-      if (el.matches('.log-panel') && !el.matches('.open')) el.dataset.closedH = String(h);
-      if (h) top += h + (globalThis.document?.body?.classList?.contains('background-stars') ? (sel === '#prestige-track' ? 36 : 16) : 8);
+    const board = $('#prestige-track');
+    if (board?.style && board.getBoundingClientRect && board.matches) {
+      if (landscape) board.style.setProperty('--stack-top', '0px'); else board.style.removeProperty('--stack-top');
     }
-    const root = document.documentElement, legend = $('#map-legend-corner'), last = $(stack.at(-1));
+    const root = document.documentElement, legend = $('#map-legend-corner'), last = board;
     legend?.setAttribute('aria-hidden', String(!landscape));
-    const bankButtons = maxUI && landscape ? tableRect($('#max-bank-nav')) : null;
-    if (bankButtons?.height) root.style.setProperty('--max-bank-stack-h', `${Math.ceil(bankButtons.height / zoom) + 18}px`);
-    else root.style.removeProperty('--max-bank-stack-h');
-    // Max's cost key now occupies the left stack; the bank buttons live on the right.
-    if (maxUI) {
-      const key = landscape ? tableRect(legend) : null;
-      const handleH = tableRect($('#open-trade')).height || 0;
-      if (key?.height) {
-        root.style.setProperty('--max-notice-top', `${Math.round(key.top)}px`);
-        root.style.setProperty('--trade-top', `${Math.round(key.bottom + 16 * zoom + handleH / 2)}px`);
-      } else ['--max-notice-top', '--trade-top'].forEach(name => root.style.removeProperty(name));
-      return;
-    }
-    root.style.removeProperty('--max-notice-top');
     // The scoreboard's counts may lie at the foot of the column, just above your piles and hand
     // (fitMap); the map key then takes the free height above them.
     const piles = Math.min(...[...document.querySelectorAll('#hand-row, .pile-stats > button[id]')].map(tableRect).filter(r => r.height).map(r => r.top));
@@ -9866,7 +9612,7 @@ function createGalacticReach(options = {}) {
       const box = tableRect(scores), h = tableRect(counts).height;
       scores.style.setProperty('--score-corner-top', `${Math.floor((piles - 8 * zoom - h - box.top) / zoom)}px`);
     } else scores?.style?.removeProperty?.('--score-corner-top');
-    // Willem’s round tracker follows the standings, with the build legend beneath it.
+    // The round tracker follows the standings, with the build legend beneath it.
     const phase = $('.phase-stepper');
     const end = tableRect(last), track = tableRect($('#prestige-track')), keyBox = tableRect(legend);
     const corner = atFoot ? tableRect(counts) : null;
@@ -9898,7 +9644,6 @@ function createGalacticReach(options = {}) {
   }
 
   // On a desktop window the market and relics lie on the table together.
-  const willemDesktop = () => tableLayout() && !document.body.classList.contains('background-stars');
   const tableLayout = () => typeof window !== 'undefined' && !!window.matchMedia?.('(min-width: 600px) and (min-height: 600px)').matches;
   function switchTab(name) {
     // The hand is always on the board and Trade is a dialog, so their old tabs show the market.
@@ -9936,7 +9681,7 @@ function createGalacticReach(options = {}) {
     scanSettledAt = '';
     if (already || typeof requestAnimationFrame !== 'function') return;
     const step = () => {
-      const key = document.body.classList.contains('background-stars') ? '' : scanLayoutKey();
+      const key = scanLayoutKey();
       if (!key || key !== scanSettledAt) { scanSettledAt = key; positionSectorScan(); }
       if (--scanSettling > 0) requestAnimationFrame(step);
     };
@@ -9944,7 +9689,7 @@ function createGalacticReach(options = {}) {
   }
 
   function scanCanCancelOrder() {
-    return !replayMode && !document.body.classList.contains('background-stars') &&
+    return !replayMode &&
       state.phase==='operations' && state.activePlayer===ME && state.turnStage==='action' &&
       Boolean(state.actionCardId && state.actionMode) &&
       !state.pendingCombat && !state.pendingMove && !state.pendingConstruct && !state.pendingColonyBuild;
@@ -9971,22 +9716,10 @@ function createGalacticReach(options = {}) {
     if (keyboard) $('#close-sector-scan').focus();
   }
 
-  function syncGalleryLinks() {
-    const ui=document.body.classList.contains('background-stars')?'max':'willem';
-    $$('[data-card-gallery]').forEach(link=>{
-      const url=new URL(link.getAttribute('href'),location.href);
-      url.searchParams.set('ui',ui);
-      link.href=url.href;
-    });
-  }
   function wireUi() {
-    syncGalleryLinks();
     document.addEventListener('click', event => {
       if (event.isTrusted) document.body?.classList?.remove('turn-sun-pulse');
     }, { capture: true });
-    globalThis.addEventListener?.('galactic-reach-themechange',syncGalleryLinks);
-    globalThis.addEventListener?.('galactic-reach-themechange',()=>{renderSymbolLegend();render();});
-    globalThis.addEventListener?.('resize',()=>requestAnimationFrame(positionMaxResourceGuides));
     $('#development-tools').hidden=!developmentMode;
     // Drag a hand card onto the map: the same context orders the Sector Scan offers.
     cardFeel?.attach?.({
@@ -10067,22 +9800,17 @@ function createGalacticReach(options = {}) {
       const queueRefit = () => { if (!refitFrame) refitFrame = requestAnimationFrame(() => { refitFrame = 0; fitMarket(); stackLeft(); fitMap(); balanceSupply(); settleFit(); }); };
       const refit = new ResizeObserver(queueRefit);
       ['.app-shell', '#market-panel', '#relics-panel', '.board-map-region'].forEach(sel => { const el = $(sel); if (el) refit.observe(el); });
-      // Max’s round labels may wrap as fonts settle; keep every item below them in place.
-      const refitMaxLeft = new ResizeObserver(() => {
-        if (globalThis.document?.body?.classList?.contains('background-stars')) { stackLeft(); fitMap(); settleFit(); }
-      });
-      ['#prestige-track', '.phase-stepper', '.log-panel', '#map-legend-corner', '#max-bank-nav'].forEach(sel => { const el = $(sel); if (el) refitMaxLeft.observe(el); });
-      // Willem's table already gets its follow-up fit from settleFit. Observing the
+      // A desktop table already gets its follow-up fit from settleFit. Observing the
       // fitted board as an input as well can keep scheduling its own fit in WebKit.
       const board = $('#galaxy-board');
-      if (board) new ResizeObserver(() => { const now = board.getBoundingClientRect().width; if (!willemDesktop() && fitMapFrom && Math.abs(now - fitMapFrom) > 0.02 * fitMapFrom) queueRefit(); }).observe(board);
+      if (board) new ResizeObserver(() => { const now = board.getBoundingClientRect().width; if (!tableLayout() && fitMapFrom && Math.abs(now - fitMapFrom) > 0.02 * fitMapFrom) queueRefit(); }).observe(board);
       // Off the landscape table a board of a new size measures its hex again for the resource card.
       let cardHexFrame = 0;
       if (board) new ResizeObserver(() => { cardHexFor = ''; if (!cardHexFrame) cardHexFrame = requestAnimationFrame(() => { cardHexFrame = 0; measureCardHex(); }); }).observe(board);
     }
     let resumeFitFrame = 0;
     const refitOnReturn = () => {
-      if (!willemDesktop() || document.hidden || resumeFitFrame) return;
+      if (!tableLayout() || document.hidden || resumeFitFrame) return;
       resumeFitFrame = requestAnimationFrame(() => {
         resumeFitFrame = 0;
         if (document.hidden) return;
@@ -10108,12 +9836,6 @@ function createGalacticReach(options = {}) {
         const viewport=region && region.scrollWidth>region.clientWidth ? region : stage;
         const a=viewport.getBoundingClientRect(), b=hex.getBoundingClientRect();
         viewport.scrollLeft+=b.left-a.left-viewport.clientWidth/2; viewport.scrollTop+=b.top-a.top-viewport.clientHeight/2;
-      }
-    });
-    // Willem's UI has no Zoom map (Max's UI keeps it): a map zoomed there fits again here.
-    globalThis.addEventListener?.('galactic-reach-themechange',()=>{
-      if(!document.body.classList.contains('background-stars')&&$('.board-stage.map-zoomed')){
-        $('.board-stage').classList.remove('map-zoomed');$('#map-zoom').textContent='Zoom map';$('#map-zoom').setAttribute('aria-pressed','false');mapFitFor=null;fitMap();
       }
     });
     renderSymbolLegend();
@@ -10461,7 +10183,7 @@ function createGalacticReach(options = {}) {
     serverUndo = view.undo || {available: false};
     // A reconnect can deliver the same table again with newer clock totals.
     // Keep the existing DOM and its geometry when the rendered state is unchanged.
-    if (!network.local && willemDesktop() && Number.isInteger(view.seq)) {
+    if (!network.local && tableLayout() && Number.isInteger(view.seq)) {
       const {turnClock, ...position} = next;
       // A live update can arrive while the same command is still in flight.
       // Refresh disabled controls once its response clears the busy flag.
