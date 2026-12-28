@@ -340,7 +340,7 @@ function check(g, hexes) {
   s.players.forEach((p, seat) => {
     const held = Object.values(s.planets).filter(x => x.owner === seat && x.hasColony), worlds = held.length + s.clusters.filter(c => held.some(x => x.cluster === c.joined)).length;
     assert.equal(e.worldsHeld(seat), worlds);
-    assert.equal(e.calculatePrestige(seat), worlds * 3 + held.filter(x => x.improved).length + (p.relicsExcavated || 0) * 2 + (p.combatVictories || 0) + (p.cardPrestige || 0));
+    assert.equal(e.calculatePrestige(seat), worlds * 3 + held.filter(x => x.improved).length + e.fullRings(seat) * 4 + (p.relicsExcavated || 0) * 2 + (p.combatVictories || 0) + (p.cardPrestige || 0));
     for (const r of RES) assert(p.resources[r] >= 0 && p.resources[r] <= p.resourceLimits[r], `${seat} ${r}`);
     for (const c of [...p.hand, ...p.deck, ...p.discard, ...p.inPlay]) { assert(!ids.has(c.id), `card ${c.id} twice`); ids.add(c.id); }
   });

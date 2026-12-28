@@ -11,7 +11,7 @@ function game(){
  const {e,s}=game(),p=s.players[0];assert.equal(e.calculatePrestige(0),3);
  for(const c of s.clusters.slice(4,9))Object.assign(s.planets[c.center],{owner:0,hasColony:true});
  assert.equal(e.calculatePrestige(0),18);p.relicsExcavated=1;assert.equal(e.calculatePrestige(0),20);
- assert.deepEqual(plain(e.prestigeBreakdown(0)),{colonies:18,expansionBonus:0,relics:2,combat:0,cards:0,total:20});
+ assert.deepEqual(plain(e.prestigeBreakdown(0)),{colonies:18,rings:0,expansionBonus:0,relics:2,combat:0,cards:0,total:20});
  Object.assign(s.planets[s.clusters[4].center],{owner:1});assert.equal(e.calculatePrestige(0),17);
  p.combatVictories=3;assert.equal(e.calculatePrestige(0),20,'A qualifying decisive win scores 1');p.cardsPurchased=100;assert.equal(e.calculatePrestige(0),20);p.cardPrestige=6;assert.equal(e.calculatePrestige(0),26,'31.36 card Prestige counts; purchases alone still score nothing');p.cardPrestige=0;
 }
@@ -55,7 +55,7 @@ function game(){
 {
  const {e,s}=game();s.players[1].strategy='military';s.fleets={'0,0':{1:{fleet:1}},'5,0':{1:{fleet:1}},'9,0':{0:{fleet:2}}};
  const m=e.chooseAiMove(1,{key:'move'});assert(m);assert(m.goal==='0,0'||m.goal==='5,0','Fleets rally or retreat toward allies');
- assert.equal(e.aiBattleEstimate({fleet:3},{fleet:2}).win,1);assert.equal(e.aiBattleEstimate({settler:1},{fleet:2}).win,0);
+ assert.equal(e.aiBattleEstimate({fleet:4},{fleet:2}).win,1);assert(e.aiBattleEstimate({fleet:2},{fleet:1}).win>.7);assert.equal(e.aiBattleEstimate({settler:1},{fleet:2}).win,0);
 }
 {
  const {e,s}=game(),p=s.players[1];p.hand=[{id:'build',key:'construct'}];p.resources={matter:2,energy:1,biomass:1,data:1};

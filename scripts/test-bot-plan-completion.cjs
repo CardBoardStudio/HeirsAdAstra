@@ -23,7 +23,7 @@ function legal(g,move){
 function expansion(){
   const g=game(),juno=g.s.clusters.find(w=>w.center==='6,-3'),fornax=g.s.clusters.find(w=>w.center==='3,-6');
   Object.assign(g.s.planets[fornax.center],{owner:0,hasColony:true});g.s.players[0].combatVictories=10;
-  g.s.fleets={'6,-2':{1:{settler:1,fleet:1}},[fornax.center]:{0:{fleet:1}}};
+  g.s.fleets={'6,-2':{1:{settler:1,fleet:2}},[fornax.center]:{0:{fleet:1}}};
   return {...g,juno,fornax};
 }
 test('Settlers complete a safe payable neutral Colony before a distant capture',()=>{

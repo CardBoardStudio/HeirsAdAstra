@@ -5,6 +5,11 @@ const root=path.resolve(__dirname,'..'),dir=path.join(root,'prototypes/galactic-
 const saveKey=`galactic-reach-save-v${app.match(/const SAVE_FORMAT_VERSION = (\d+)/)[1]}`;
 const plain=x=>JSON.parse(JSON.stringify(x));let serial=0;const card=key=>({key,id:`ui-relic-${serial++}`});
 function game(){const c=vm.createContext({});vm.runInContext(adapter+app,c);let e,n=4;const create=c.createGalacticAdapter;c.createGalacticAdapter=p=>{e=p;return create(p);};c.createGalacticReach({headless:true,random:()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32)});const s=e.state;s.phase='operations';s.activePlayer=0;s.turnStage='prep';s.pendingCombat=null;s.fleets={};for(const p of s.players){p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];p.passed=false;}return {e,s,p:s.players[0]};}
+// Deals these battle cards to a side, in place of the ones it drew.
+function dealBattle(s, side, keys) {
+  const hand = {}; for (const key of keys) hand[key] = (hand[key] || 0) + 1;
+  s.pendingCombat.hands[side] = hand; s.pendingCombat.drawn[side] = { ...hand };
+}
 function fixture(kind){const g=game(),{s,p,e}=g;
  if(kind==='phoenix-attacker'||kind==='phoenix-defender'){
   const attacker=kind==='phoenix-attacker'?0:1,defender=1-attacker,at=s.clusters[4].center;
@@ -15,6 +20,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
   s.fleets[yards[2]]={1:{fleet:1,settler:0,explorer:0}};
   s.fleets[at]={0:{fleet:3,settler:1,explorer:0},1:{fleet:5,settler:0,explorer:0}};
   e.executeMove(attacker,at,at,{units:s.fleets[at][attacker],moveGroup:'ships'});
+  for(const side of ['attacker','defender'])dealBattle(s,side,['concentratedFire','concentratedFire','defensiveScreen','defensiveScreen']);
   let guard=0;while(s.pendingCombat&&s.pendingCombat.stage!=='aftermath'&&guard++<12){
    const seat=e.combatActor(),actions=e.combatActions(seat);
    e.applyCombatAction(seat,actions.find(a=>a.type==='combat_tactic')||actions.find(a=>a.type==='combat_stay')||actions.find(a=>a.type==='combat_continue'));
@@ -52,6 +58,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
   assert(e.executeMove(1,at,at,{units:{...units,explorer:0},moveGroup:'ships'}));
   assert(s.pendingCombat,'The battle fixture starts combat');
   for(const seat of [1,0])e.applyCombatAction(seat,{type:'combat_stay'});
+  dealBattle(s,'attacker',['concentratedFire','defensiveScreen','deflectorGrid','phaseLance']);
   e.applyCombatAction(1,{type:'combat_tactic',tactic:'concentratedFire'});
  }
  if(kind==='tactics'||kind==='reinforce'){
@@ -60,6 +67,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
    p.hand=[card('warSongOfHollowStars'),card('theSilentHour')];s.fleets[at]={0:{fleet:3,explorer:0,settler:0},1:{fleet:3,explorer:0,settler:0}};
    e.executeMove(0,at,at,{units:{fleet:3,explorer:0,settler:0},moveGroup:'ships'});
    for(const seat of [0,1])e.applyCombatAction(seat,{type:'combat_stay'});
+   for(const side of ['attacker','defender'])dealBattle(s,side,['concentratedFire','defensiveScreen','defensiveScreen','flankingManeuver']);
    for(const seat of [0,1])e.applyCombatAction(seat,{type:'combat_tactic',tactic:'defensiveScreen'});
   }else{
    p.hand=[card('horizonSail')];const near=Object.keys(s.planets).find(c=>c!==at&&Math.max(...c.split(',').map(Number).map(Math.abs))<2);
@@ -134,7 +142,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
        await wait("!document.querySelector('#piece-popover:popover-open')");
        await evaluate(`document.querySelector('${legend}[data-piece="starbase"]').focus()`);
        await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Shipyard'");
-       assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /3 attack and 7 hull/);
+       assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /defends its hex as one Destroyer, with 3 hull/);
       }
      } else {
       assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /Holds a world, for 3 Prestige/);

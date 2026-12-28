@@ -123,16 +123,24 @@ function createGalacticReach(options = {}) {
   ];
   const HOME_CLUSTER_OWNERS = HOME_STARTS.map(({ cluster, owner }) => [cluster, owner]);
   const RELIC_SECTORS = [[4,2],[5,5],[6,1],[7,4],[8,6],[9,3],[10,2],[11,5],[12,0]];
+  // hull: hits it takes to destroy it. power: 1 for a ship that carries out battle cards (a Shipyard
+  // does too), 0 for one that deals no hits (rules #combat).
   const SHIP_STATS = {
-    settler: { name: 'Settler', move: 1, power: 1, hull: 2, defendingHull: 4, cost: {"matter": 1, "biomass": 2} },
-    explorer: { name: 'Archaeologist', move: 3, power: 1, hull: 1, civilian: true, cost: { energy: 1, data: 2 } },
-    fleet: { name: 'Destroyer', move: 2, power: 3, hull: 7, cost: {"matter": 2, "energy": 2} },
+    settler: { name: 'Settler', move: 1, power: 0, hull: 1, cost: {"matter": 1, "biomass": 2} },
+    explorer: { name: 'Archaeologist', move: 3, power: 0, hull: 1, civilian: true, cost: { energy: 1, data: 2 } },
+    fleet: { name: 'Destroyer', move: 2, power: 1, hull: 3, cost: {"matter": 2, "energy": 2} },
   };
+  // Battle cards (rules #volley). attack: hits per Destroyer. shield: hits blocked per Destroyer.
+  // only: its hits land only against that card, which does not block them. pierce: no card blocks
+  // its hits. first: its hits land before the rival's.
   const BASIC_TACTICS = {
-    concentratedFire: { name: 'Concentrated Fire', kind: 'Military', military: true, accent: 'var(--military)', attack: 1, shield: 0, text: '+1 hit.' },
-    defensiveScreen: { name: 'Defensive Screen', kind: 'Military', military: true, accent: 'var(--military)', attack: 0, shield: 2, text: 'Prevent 2 hits.' },
+    concentratedFire: { name: 'Concentrated Fire', kind: 'Military', military: true, accent: 'var(--military)', attack: 3, shield: 0, text: 'Deal 3 hits per Destroyer.' },
+    defensiveScreen: { name: 'Defensive Screen', kind: 'Military', military: true, accent: 'var(--military)', attack: 1, shield: 4, text: 'Block 4 hits and deal 1 hit per Destroyer.' },
+    flankingManeuver: { name: 'Flanking Maneuver', kind: 'Military', military: true, accent: 'var(--military)', attack: 6, shield: 0, only: 'defensiveScreen', text: 'Deal 6 hits per Destroyer if your rival plays Defensive Screen, which it bypasses.' },
   };
-  const BASIC_TACTIC_HAND = { concentratedFire: 2, defensiveScreen: 2 };
+  const BASIC_BATTLE_DECK = { concentratedFire: 2, defensiveScreen: 2, flankingManeuver: 2 };
+  const BATTLE_DRAW = 4;
+  const BATTLE_VOLLEYS = 3;
   const STRUCTURES = {
     harvester: { name: 'Harvester', code: 'H', cost: { matter: 1, energy: 1, data: 1 } },
     starbase: { name: 'Shipyard', code: 'S', cost: {"matter": 2, "energy": 2, "data": 1} },
@@ -155,17 +163,19 @@ function createGalacticReach(options = {}) {
   const UPGRADE_PRODUCTION = 1;
   const UPGRADE_SHIP_DISCOUNT = 1;
   const UPGRADED_SHIP_SAVES = { settler: 'biomass', explorer: 'data', fleet: 'matter' };
+  // Each full ring of hexes around a world in a Colony (rules #terraform-rings).
+  const RING_PRESTIGE = 4;
   const EXCAVATED_RELIC_PRESTIGE = 2;
   const COMBAT_VICTORY_PRESTIGE = 1;
   const RELIC_STORAGE_POINTS = 4;
   // A {name} in these descriptions is one of the rules' numbers, filled in by legendPieces.
   const LEGEND_TOOLTIPS = {
-    settler: 'Colony ship. Base movement 1; Move II adds 1. It has 1 attack and 2 hull (4 while defending), reveals worlds by entering them, and is required to colonize. Construct one at a Shipyard to receive a Colonize card.',
-    explorer: 'Archaeologist: 1 attack, 1 hull. Before the first volley, pay 1 Energy per Archaeologist to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Construct one at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic and choose a relic card. Consume one Archaeologist and trash Excavate.',
-    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 attack and 7 hull. You may have any number of Destroyers on the map, with at most {fleets_per_hex} on one hex.',
+    settler: 'Colony ship. Base movement 1; Move II adds 1. It has 1 hull and deals no hits, reveals worlds by entering them, and is required to colonize. Construct one at a Shipyard to receive a Colonize card.',
+    explorer: 'Archaeologist: 1 hull, deals no hits. Before the first volley, pay 1 Energy per Archaeologist to escape to one legal adjacent hex. Reveals terrain by entering it; use Probe to locate relics. Base movement 3; Move II adds 1. Construct one at a Shipyard to receive Probe / Excavate in discard; choose Probe or Excavate on the same card. Play it at a relic and choose a relic card. Consume one Archaeologist and trash Excavate.',
+    fleet: 'Reveals terrain by entering it; use Probe to locate relics. Base movement 2 (3 with Move II), with 3 hull. In battle, your card counts once for each Destroyer. You may have any number of Destroyers on the map, with at most {fleets_per_hex} on one hex.',
     colony: 'Holds a world, for {colony_prestige} Prestige. It must stand on the world’s center hex. A world you reach with Terraform joins it, for {colony_prestige} Prestige more. An Upgrade card adds {upgrade_prestige} Prestige and {upgrade_production} production.',
     harvester: 'Produces {harvester_yield} of its hex’s resource per round. An Upgrade card adds {upgrade_production}.',
-    starbase: `Constructs ships and defends its hex with ${SHIP_STATS.fleet.power} attack and ${SHIP_STATS.fleet.hull} hull. Cannot move. With an Upgrade card, ships built here cost {upgrade_ship_discount} less.`,
+    starbase: `Constructs ships and defends its hex as one Destroyer, with ${SHIP_STATS.fleet.hull} hull. Cannot move. With an Upgrade card, ships built here cost {upgrade_ship_discount} less.`,
   };
   // Each piece's name, one and many (a Shipyard is a starbase in saved state).
   const LEGEND_NAMES = { settler: 'Settler', explorer: 'Archaeologist', fleet: 'Destroyer', colony: 'Colony', harvester: 'Harvester', starbase: 'Shipyard' };
@@ -250,19 +260,18 @@ function createGalacticReach(options = {}) {
     terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
   };
 
-  // Military-deck market cards (codes M01-M10). Buying one adds it to your military deck,
-  // never your normal deck. Each battle your tactic hand is the four basic tactics plus
-  // every military card you own; each card is usable once per battle.
+  // Military-deck market cards (codes M01-M10). Buying one adds it to your battle deck, never your
+  // normal deck. Each battle you draw four cards from your battle deck (rules #military-deck).
   const MARKET_MILITARY = {
-    railBattery: { code: 'M01', name: 'Rail Battery', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { matter: 2 }, attack: 2, shield: 0, text: '+2 hits this volley.' },
-    deflectorGrid: { code: 'M02', name: 'Deflector Grid', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { energy: 3 }, attack: 0, shield: 4, text: 'Prevent 4 hits this volley.' },
-    flakScreen: { code: 'M03', name: 'Flak Screen', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { matter: 1, biomass: 3 }, attack: 1, shield: 2, text: '+1 hit and prevent 2 hits this volley.' },
-    torpedoSpread: { code: 'M05', name: 'Torpedo Spread', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { energy: 3, data: 1 }, attack: 4, shield: 0, text: '+4 hits this volley.' },
-    hardlightBulwark: { code: 'M06', name: 'Hardlight Bulwark', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { matter: 3, energy: 1 }, attack: 0, shield: 6, text: 'Prevent 6 hits this volley.' },
-    phaseLance: { code: 'M07', name: 'Phase Lance', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { energy: 5, data: 2 }, attack: 2, shield: 0, pierce: true, text: '+2 hits this volley. The opponent’s shields prevent none of your hits.' },
-    novaBarrage: { code: 'M08', name: 'Nova Barrage', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 3, energy: 5 }, attack: 10, shield: 0, text: '+10 hits this volley.' },
-    aegisLattice: { code: 'M09', name: 'Aegis Lattice', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 5, energy: 2 }, attack: 0, shield: 10, text: 'Prevent 10 hits this volley.' },
-    victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 1, energy: 2, data: 6 }, attack: 2, shield: 0, victoryPrestige: 2, text: '+2 hits this volley. If your side wins a decisive combat victory against at least one enemy Destroyer, gain 2 more permanent Prestige.' }
+    railBattery: { code: 'M01', name: 'Rail Battery', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { matter: 2 }, attack: 5, shield: 0, text: 'Deal 5 hits per Destroyer.' },
+    deflectorGrid: { code: 'M02', name: 'Deflector Grid', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { energy: 3 }, attack: 2, shield: 6, text: 'Block 6 hits and deal 2 hits per Destroyer.' },
+    flakScreen: { code: 'M03', name: 'Flak Screen', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { matter: 1, biomass: 3 }, attack: 3, shield: 3, text: 'Block 3 hits and deal 3 hits per Destroyer.' },
+    torpedoSpread: { code: 'M05', name: 'Torpedo Spread', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { energy: 2, data: 1 }, attack: 6, shield: 0, text: 'Deal 6 hits per Destroyer.' },
+    hardlightBulwark: { code: 'M06', name: 'Hardlight Bulwark', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { matter: 4, energy: 1 }, attack: 3, shield: 5, text: 'Block 5 hits and deal 3 hits per Destroyer.' },
+    phaseLance: { code: 'M07', name: 'Phase Lance', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { energy: 5, data: 2 }, attack: 4, shield: 0, pierce: true, first: true, text: 'Strikes first. Deal 4 hits per Destroyer that ignore shields.' },
+    novaBarrage: { code: 'M08', name: 'Nova Barrage', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 3, energy: 5 }, attack: 6, shield: 0, first: true, text: 'Strikes first. Deal 6 hits per Destroyer.' },
+    aegisLattice: { code: 'M09', name: 'Aegis Lattice', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 5, energy: 3 }, attack: 6, shield: 6, text: 'Block 6 hits and deal 6 hits per Destroyer.' },
+    victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 1, energy: 2, data: 6 }, attack: 5, shield: 0, victoryPrestige: 2, text: 'Deal 5 hits per Destroyer. If your side wins a decisive combat victory against at least one enemy Destroyer, gain 2 more permanent Prestige.' }
   };
   const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge'];
   const MARKET_CARDS = Object.fromEntries(Object.entries({ ...ADVANCED_CARDS, ...MARKET_MILITARY }).filter(([key]) => !RETIRED_MARKET_KEYS.includes(key)));
@@ -488,7 +497,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "War-Song of the Hollow Stars",
     "affinity": "Military",
-    "text": "Play during battle, before committing your tactic. Recover one of your tactics used in this battle so you may choose it again.",
+    "text": "Play during battle, before committing your card. Recover one of your cards used in this battle so you may choose it again.",
     "relicAbility": "warsong",
     "order": "special",
     "battleRelic": true
@@ -605,7 +614,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "The Silent Hour",
     "affinity": "Military",
-    "text": "Play during battle before committing your tactic. Prevent all damage to your side for that volley; your side attacks normally.",
+    "text": "Play during battle before committing your card. Prevent all damage to your side for that volley; your side attacks normally.",
     "relicAbility": "silent",
     "order": "special",
     "battleRelic": true,
@@ -628,7 +637,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Eclipse Regalia",
     "affinity": "Military",
-    "text": "Before the first tactic commitments, take one enemy tactic for this battle. Only you may use that copy; ownership returns after battle.",
+    "text": "Before the first volley, look at your rival’s four cards and take one for this battle. It returns to its owner afterwards.",
     "relicAbility": "eclipse",
     "order": "special",
     "battleRelic": true,
@@ -692,8 +701,8 @@ function createGalacticReach(options = {}) {
     if (definition.order === 'construct') { const n = definition.secondBuild || level > 1 ? 2 : 1; add('build', n, n > 1 ? `Build up to ${n}` : 'Build 1'); }
     if (definition.order === 'move') { const range = (definition.range || 0) + (level > 1 ? 1 : 0); add('move', 1 + range, range ? `Move 1 group, +${range} range` : 'Move 1 group'); }
     if (definition.order === 'colonize') { add('colonize', 1, 'Colonize'); if (level > 1) add('build', 1, 'then build 1'); }
-    add('hit', definition.attack, `+${definition.attack} ${definition.attack === 1 ? 'hit' : 'hits'}`);
-    add('miss', definition.shield, `prevent ${definition.shield} ${definition.shield === 1 ? 'hit' : 'hits'}`);
+    add('hit', definition.attack, `${definition.attack} ${definition.attack === 1 ? 'hit' : 'hits'} per Destroyer`);
+    add('miss', definition.shield, `block ${definition.shield} ${definition.shield === 1 ? 'hit' : 'hits'} per Destroyer`);
     const limit = definition===RELIC_CARDS.foldedWarehouse?0:Math.max(0, ...Object.values(effect.limits || {}));
     add('limit', limit, `+${limit} to each resource limit`);
     const prestige = effect.prestige || definition.colonyPrestige || definition.gainPrestige || 0;
@@ -729,7 +738,7 @@ function createGalacticReach(options = {}) {
   const HAND_RELIC_CUES = {
     firstDawnEchoes: ['draw', 'Return cards from In play'],
     omniscientChorus: ['excavate', 'Locate every relic and draw'],
-    warSongOfHollowStars: ['hit', 'Recover a used tactic'],
+    warSongOfHollowStars: ['hit', 'Recover a used battle card'],
     starfarersCompass: ['move', 'Jump an Archaeologist group to a relic'],
     horizonSail: ['move', 'Summon a friendly group'],
     keepersArchive: ['trade', 'Buy with a discount during Buy'],
@@ -740,7 +749,7 @@ function createGalacticReach(options = {}) {
     worldseed: ['colonize', 'Found a Colony without a Settler'],
     theSilentHour: ['miss', 'Prevent all damage this volley'],
     gravityScepter: ['move', 'Summon an enemy group'],
-    eclipseRegalia: ['hit', 'Take an enemy tactic for this battle'],
+    eclipseRegalia: ['hit', 'See the enemy’s cards and take one for this battle'],
     oracleOfTheUnmade: ['trade', 'Search a market tier and buy'],
   };
   function handEffectParts(definition, card) {
@@ -809,7 +818,7 @@ function createGalacticReach(options = {}) {
     return parts.map(({ key, count }) => key === 'move' ? `${sym('move')}${count > 1 ? `+${count - 1}` : ''}`
       : key === 'build' ? `${sym('build')}${count > 1 ? ` up to ${count}` : ''}`
       : key === 'colonize' ? sym('colonize')
-      : key === 'miss' ? `${count}${sym('miss')}` : `+${count}${sym(key)}`).join('<span class="cf-sep" aria-hidden="true">·</span>');
+      : key === 'miss' || key === 'hit' ? `${count}${sym(key)}` : `+${count}${sym(key)}`).join('<span class="cf-sep" aria-hidden="true">·</span>');
   }
   // The description: two choices on one card ("Probe: … Excavate: …") read as two with an "or"
   // rule between them; any other text is one block. The symbols are iconText's, keeping every rules
@@ -1107,7 +1116,7 @@ function createGalacticReach(options = {}) {
       id: index, name: strategy==='maxbot'?'MaxBot':options.names?.[index] || PLAYER_NAMES[faction], color: PLAYER_COLORS[faction], strategy,
       resources: { matter: 0, energy: 0, biomass: 2, data: 2 }, deck: shuffled(deck,`deck:${index}`), discard: [], hand: [], inPlay: [],
       resourceLimits: { matter:4, energy:4, biomass:4, data:4 }, storageUpgrades: 0, storagePurchases: 0, storage: [], initialShipyardCoord: null, cardsPurchased: 0, relicsExcavated: 0, combatVictories: 0, passed: false, tradeUsed: false, bought: 0,
-      buyDiscountEach: 0, buyHubDiscounts: 0, bankExchangeResources: [], buyStartDiscardIds: [], buyStartInPlayIds: [], buyStartHandIds: [], combatBonus: 0, military: [], cardPrestige: 0,
+      buyDiscountEach: 0, buyHubDiscounts: 0, bankExchangeResources: [], buyStartDiscardIds: [], buyStartInPlayIds: [], buyStartHandIds: [], combatBonus: 0, military: [], battleDiscard: [], cardPrestige: 0,
       tradesWith: [0,0,0,0], ...(options.controllers ? {controller: options.controllers[index]} : {})
     };
   }
@@ -1434,7 +1443,7 @@ function createGalacticReach(options = {}) {
   }
 
   function fleetPower(fleet) {
-    return fleet ? (fleet.settler || 0) + (fleet.explorer || 0) + (fleet.fleet || 0) * 3 : 0;
+    return fleet?.fleet || 0;
   }
 
   function fleetMove(fleet) {
@@ -1603,6 +1612,8 @@ function createGalacticReach(options = {}) {
       .replace(/\bdraw (one|two|three|\d+)\b(?! card)/gi, (m, w) => `+${count(w)} @draw@`)
       .replace(/\+(\d+) movement\b/gi, (m, n) => `+${n} @move@`)
       .replace(/\bBuild up to (two|three|\d+)(?: ships or structures)?/g, (m, w) => `@build@ up to ${count(w)}`)
+      .replace(/\bdeal (\d+) hits?\b/gi, (m, n) => `${n} @hit@`)
+      .replace(/\bblock (\d+) hits?\b/gi, (m, n) => `${n} @miss@`)
       .replace(/\badd (\d+) hits/gi, (m, n) => `+${n} @hit@`)
       .replace(/\+(\d+) hits?( this volley)?/gi, (m, n, volley) => `+${n} @hit@${kept(volley)}`)
       .replace(/\bprevent (\d+) hits?( this volley)?/gi, (m, n, volley) => `${n} @miss@${kept(volley)}`)
@@ -1931,7 +1942,7 @@ function createGalacticReach(options = {}) {
     }
     const cluster=state.clusters[id], [q,r]=parseCoord(coord);
     const number=1+Object.values(state.planets).filter(planet=>planet.terraformed && planet.cluster===id).length;
-    const reached=terraformReaches(coord);
+    const reached=terraformReaches(coord),ringsBefore=fullRings(playerId);
     state.planets[coord]={q,r,cluster:id,name:`${cluster.name} Bridge ${number}`,type:resource,special:null,owner:null,originalFounder:null,
       hasColony:false,upgrade:null,upgradeLevel:0,relicClaimed:false,conquest:null,terraformed:true};
     removeHandCard(player,cardId);
@@ -1940,6 +1951,11 @@ function createGalacticReach(options = {}) {
       world.joined=id;
       revealClusterAt(world.center,playerId);
       logEvent(`${world.name} joined ${player.name}’s colony at ${cluster.name} for ${COLONY_PRESTIGE} Prestige.`);
+    }
+    const rings=fullRings(playerId)-ringsBefore;
+    if (rings>0) {
+      logEvent(`${player.name} completed ${rings===1?'a full ring':`${rings} full rings`} for ${rings*RING_PRESTIGE} Prestige.`);
+      if (!headless&&playerId===ME) toast(`Ring complete: +${rings*RING_PRESTIGE} Prestige.`);
     }
     completeAction(playerId);
     return true;
@@ -1966,6 +1982,16 @@ function createGalacticReach(options = {}) {
   function canConvertCard(card) {
     return card?.starter===true && ['move','construct'].includes(card.key)
       && !card.upgraded && (card.level===undefined || card.level===1);
+  }
+
+  // Rules #resources: a starter converts only while its resource has room under the limit.
+  function remainingResourceRoom(playerId) {
+    const held=state.players[playerId].resources,limits=resourceLimits(playerId);
+    return Object.fromEntries(RESOURCES.map(r=>[r,Math.max(0,limits[r]-held[r])]));
+  }
+  function conversionFits(playerId, card) {
+    const gain=cardResources(card),held=state.players[playerId].resources,limits=resourceLimits(playerId);
+    return canConvertCard(card) && RESOURCES.every(r=>!gain[r]||held[r]+gain[r]<=limits[r]);
   }
 
   function cardResources(card) {
@@ -2188,13 +2214,46 @@ function createGalacticReach(options = {}) {
 
   function prestigeBreakdown(playerId, position = state) {
     const held = Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony);
-    const colonies = COLONY_PRESTIGE * worldsHeld(playerId,position) + UPGRADE_PRESTIGE * held.filter(planet=>planet.improved).length;
+    const rings = fullRings(playerId,position);
+    const colonies = COLONY_PRESTIGE * worldsHeld(playerId,position) + UPGRADE_PRESTIGE * held.filter(planet=>planet.improved).length + RING_PRESTIGE * rings;
     const expansionBonus = 0;
     const relics = EXCAVATED_RELIC_PRESTIGE * (position.players[playerId].relicsExcavated || 0);
     const combat = COMBAT_VICTORY_PRESTIGE * (position.players[playerId].combatVictories || 0);
     const cards = position.players[playerId].cardPrestige || 0;
     // Rules #victory: only qualifying victories are stored in combatVictories.
-    return {colonies,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
+    return {colonies,rings,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
+  }
+
+  // Rules #terraform-rings: the spaces on the map at each distance from a world's center, from the
+  // ring just outside the world outward.
+  const RING_CACHE = new Map();
+  function ringsAround(center) {
+    if (!RING_CACHE.has(center)) {
+      const rings=[];
+      for (let q=-BOARD_RADIUS;q<=BOARD_RADIUS;q++) for (let r=-BOARD_RADIUS;r<=BOARD_RADIUS;r++) {
+        const key=coordKey(q,r);
+        if (boardHas(key)) { const d=hexDistance(center,key)-2; if (d>=0) (rings[d]||=[]).push(key); }
+      }
+      RING_CACHE.set(center,rings);
+    }
+    return RING_CACHE.get(center);
+  }
+  // Full rings around every world in the player's Colonies. Each space must be a hex of a Colony
+  // that player holds. A moon every faction has surveyed is skipped: until then its space still
+  // looks empty to someone, and a score must not give it away. `added` tests one more hex.
+  function fullRings(playerId, position = state, added = null) {
+    const {planets,clusters}=position;
+    const holder=id=>{const center=planets[clusters[clusters[id].joined??id].center];return center?.hasColony?center.owner:null;};
+    const filled=key=>{
+      if (key===added) return true;
+      const planet=planets[key],cluster=planet&&clusters[planet.cluster];
+      if (!cluster) return false;
+      return cluster.kind==='moon' ? position.players.every((_,id)=>cluster.revealedBy.includes(id)) : holder(cluster.id)===playerId;
+    };
+    let count=0;
+    for (const world of clusters) if (world.kind==='world' && world.center && holder(world.id)===playerId)
+      for (const ring of ringsAround(world.center)) if (ring.every(filled)) count++;
+    return count;
   }
 
   // Rules #victory: a colony counts once for each world in it.
@@ -2573,7 +2632,7 @@ function createGalacticReach(options = {}) {
     if (relicOperations(playerId).length) return true;
     if (marketOffers().some(card => canAfford(player, purchaseCost(player, card.key)))) return true;
     if ([...player.hand,...player.discard,...player.inPlay].some(card=>card.starter&&starterLevel(card)<3&&RESOURCES.some(r=>player.resources[r]>=upgradePrice(card)))) return true;
-    if(player.hand.some(canConvertCard)&&canManageResources(playerId))return true;
+    if(player.hand.some(card=>conversionFits(playerId,card))&&canManageResources(playerId))return true;
     if (player.hand.some(card => ALL_CARDS[card.key].buyEffect || canPlayExchange(playerId,card.id))) return true;
     if (RESOURCES.some(resource => player.resources[resource] >= 3) && trashEligibleCards(player).length) return true;
     if (canBuyCapacity(playerId) || Object.keys(STARTER_PRICES).some(key=>canBuyStarter(playerId,key))) return true;
@@ -2694,6 +2753,10 @@ function createGalacticReach(options = {}) {
     return canManageResources(ME);
   }
 
+  function conversionFullText(card) {
+    return `${RESOURCES.filter(r=>conversionGain(card)[r]).map(r=>RESOURCE_NAMES[r]).join(' and ')} is full. The card stays in your hand.`;
+  }
+
   function convertAllResources() {
     if (TUTORIAL) return;
     if (!canConvertCards()) return;
@@ -2712,7 +2775,7 @@ function createGalacticReach(options = {}) {
   function convertCard(playerId,cardId) {
     if (!canManageResources(playerId)) return false;
     const player=state.players[playerId],card=player.hand.find(c=>c.id===cardId);
-    if (!canConvertCard(card)) return false;
+    if (!conversionFits(playerId,card)) return false;
     const gain=conversionGain(card);
     removeHandCard(player,cardId);
     addResources(player,gain);
@@ -2720,14 +2783,11 @@ function createGalacticReach(options = {}) {
     queueTurnAutomation();
     return true;
   }
-  // Rules #buy: the step into Buy converts a starter only while its resource has room. One that
-  // would go over the limit stays in hand, to convert once you have spent or raised the limit.
+  // Rules #buy: the step into Buy converts every starter whose resource has room (conversionFits).
+  // One that would go over the limit stays in hand, to convert once you have spent.
   function convertBeforeBuy(playerId) {
     const player=state.players[playerId];
-    for (const card of [...player.hand]) {
-      const gain=conversionGain(card),limits=resourceLimits(playerId);
-      if (RESOURCES.every(r=>!gain[r]||player.resources[r]+gain[r]<=limits[r])) convertCard(playerId,card.id);
-    }
+    for (const card of [...player.hand]) convertCard(playerId,card.id);
   }
   function drawStarterBonus(playerId,card) {
     // Called only after committing an order, before any draw can reshuffle it.
@@ -2742,6 +2802,7 @@ function createGalacticReach(options = {}) {
     if (!canConvertCards()) return false;
     const card = player.hand.find(item => item.id === cardId);
     if (!canConvertCard(card)) return false;
+    if (!conversionFits(ME,card)) { if (refresh) toast(conversionFullText(card)); return false; }
     const definition = ALL_CARDS[card.key];
     const gain = conversionGain(card);
     const canceledSelectedOrder = state.actionCardId === cardId;
@@ -3003,14 +3064,14 @@ function createGalacticReach(options = {}) {
   }
   function battleRelicActions(seat) {
     const b=state.pendingCombat,side=combatSide(seat),p=state.players[seat];
-    if(!b||!side||!p)return [];
+    if(!b||!side||!p||b.taking)return [];
     const other=side==='attacker'?'defender':'attacker',actions=[];
     for(const card of p.hand) {
       const ability=ALL_CARDS[card.key]?.relicAbility;
       const add=choice=>actions.push({type:'combat_relic',card:card.id,ability,...choice});
       if(b.stage==='opening'&&!b.relicDone?.[side]) {
         if(ability==='crown'&&canJoinFleet(b.coord,seat,{fleet:1})&&aliveCombatPieces(b[`${other}Pieces`]).some(piece=>piece.type==='fleet'))add({});
-        if(ability==='eclipse')for(const tactic of Object.keys(b.hands[other]).sort())if(b.hands[other][tactic]>0)add({tactic});
+        if(ability==='eclipse')add({});
         if(ability==='horizon'&&side==='defender')for(const [source,group] of Object.entries(state.fleets))if(source!==b.coord&&hexDistance(source,b.coord)<=6)
           for(const units of relicGroups(group[seat]))if(canJoinFleet(b.coord,seat,units,source))add({source,units});
       } else if(b.stage==='tactic'&&b.commitments[side]===null) {
@@ -3026,8 +3087,17 @@ function createGalacticReach(options = {}) {
     }
     return actions;
   }
+  // Eclipse Regalia's second step: the card joins this side's hand for the battle.
+  function takeBattleCard(seat,tactic) {
+    const b=state.pendingCombat,side=b.taking,other=side==='attacker'?'defender':'attacker';
+    b.hands[other][tactic]--;b.hands[side][tactic]=(b.hands[side][tactic]||0)+1;
+    b.taken[side][tactic]=(b.taken[side][tactic]||0)+1;b.taken[other][tactic]=(b.taken[other][tactic]||0)-1;
+    b.taking=null;
+    b.summary.push(`${state.players[seat].name} took ${MILITARY_CARDS[tactic].name} for this battle.`);
+    advanceBattleRelics();
+  }
   function advanceBattleRelics() {
-    const b=state.pendingCombat;if(!b)return;
+    const b=state.pendingCombat;if(!b||b.taking)return;
     const field=b.stage==='opening'?'relicDone':b.stage==='aftermath'?'aftermathDone':null;
     if(!field)return;
     b[field] ||= {attacker:false,defender:false};
@@ -3044,12 +3114,12 @@ function createGalacticReach(options = {}) {
       const at=b[`${other}Pieces`].findIndex(piece=>piece.type==='fleet'&&piece.damage<piece.hull);
       b[`${side}Pieces`].push(b[`${other}Pieces`].splice(at,1)[0]);
       syncCombatPieces(b[`${other}Id`],b.coord,b[`${other}Pieces`]);syncCombatPieces(seat,b.coord,b[`${side}Pieces`]);
-    } else if(action.ability==='eclipse') {b.hands[other][action.tactic]--;b.hands[side][action.tactic]=(b.hands[side][action.tactic]||0)+1;}
+    } else if(action.ability==='eclipse') {b.taking=side;b.seen[side]=true;} // #eclipse: the cards are shown, then one is taken.
     else if(action.ability==='warsong') {b.used[side].splice(b.used[side].indexOf(action.tactic),1);b.hands[side][action.tactic]=(b.hands[side][action.tactic]||0)+1;}
     else if(action.ability==='silent'){b.silent ||= {};b.silent[side]=true;}
     else if(action.ability==='horizon') {
       const origin=getFleet(action.source,seat);
-      for(const type of Object.keys(SHIP_STATS)){origin[type]-=action.units[type];for(let i=0;i<action.units[type];i++)b[`${side}Pieces`].push({type,hull:SHIP_STATS[type].defendingHull||SHIP_STATS[type].hull,power:SHIP_STATS[type].power,damage:0});}
+      for(const type of Object.keys(SHIP_STATS)){origin[type]-=action.units[type];for(let i=0;i<action.units[type];i++)b[`${side}Pieces`].push({type,hull:SHIP_STATS[type].hull,power:SHIP_STATS[type].power,damage:0});}
       if(!fleetCount(origin)){delete state.fleets[action.source][seat];if(!Object.keys(state.fleets[action.source]).length)delete state.fleets[action.source];}
       syncCombatPieces(seat,b.coord,b[`${side}Pieces`]);
     } else if(action.ability==='phoenix') {
@@ -3067,7 +3137,9 @@ function createGalacticReach(options = {}) {
     if(action.type==='relic_shift')return `Move ${action.amount} capacity: ${RESOURCE_NAMES[action.giveType]} → ${RESOURCE_NAMES[action.getType]}`;
     if(action.type==='relic_confirm')return 'Confirm capacity redistribution';
     if(action.type==='relic_cancel')return 'Cancel redistribution';
+    if(action.type==='combat_take')return `Take ${MILITARY_CARDS[action.tactic].name}`;
     const title=def?.name||'Relic';
+    if(action.ability==='eclipse')return `${title}: see the enemy’s cards and take one`;
     if(action.cards)return `${title}: ${action.cards.length?action.cards.map(id=>{const c=p.inPlay.find(c=>c.id===id);return `${ALL_CARDS[c.key].name}${c.starter&&starterLevel(c)>1?starterLevel(c)===3?' III':' II':''}`;}).join(' + '):'return no cards'}`;
     if(action.purchase){const cost=purchaseCost(p,action.key);return `${title}: ${ALL_CARDS[action.key].name} · pay ${RESOURCES.filter(r=>(cost[r]||0)>action.discount[r]).map(r=>`${cost[r]-action.discount[r]} ${RESOURCE_NAMES[r]}`).join(' + ')||'nothing'}${action.ability==='keepers'?` · reduce ${RESOURCES.filter(r=>action.discount[r]).map(r=>`${action.discount[r]} ${RESOURCE_NAMES[r]}`).join(' + ')}`:''}`;}
     if(action.tactic)return `${title}: ${MILITARY_CARDS[action.tactic].name}`;
@@ -3870,11 +3942,11 @@ function createGalacticReach(options = {}) {
     return true;
   }
 
-  function combatPieces(playerId, coord, includeStarbase, defending = false) {
+  function combatPieces(playerId, coord, includeStarbase) {
     const pieces = [];
     const fleet = getFleet(coord,playerId);
     if (fleet) Object.keys(SHIP_STATS).forEach(type => {
-      for (let i=0;i<fleet[type];i+=1) pieces.push({ type, hull: defending ? SHIP_STATS[type].defendingHull || SHIP_STATS[type].hull : SHIP_STATS[type].hull, power: SHIP_STATS[type].power, damage: 0 });
+      for (let i=0;i<fleet[type];i+=1) pieces.push({ type, hull: SHIP_STATS[type].hull, power: SHIP_STATS[type].power, damage: 0 });
     });
     if (includeStarbase) {
       pieces.push({ type:'starbase', hull:SHIP_STATS.fleet.hull, power:SHIP_STATS.fleet.power, damage:0 });
@@ -3894,6 +3966,7 @@ function createGalacticReach(options = {}) {
     return pieces.filter(piece => piece.damage < piece.hull);
   }
 
+  // Rules #volley: the Destroyers, and the Shipyard, that carry out a side's card.
   function combatPower(pieces) {
     return aliveCombatPieces(pieces).reduce((sum,piece) => sum + (piece.power || 0),0);
   }
@@ -3909,9 +3982,24 @@ function createGalacticReach(options = {}) {
     return ALL_CARDS[card.key];
   }
 
-  function reactionStrength(playerId, reaction, fallback, pieces) {
-    const definition=useReaction(playerId,reaction,pieces);
-    return definition ? definition.strength || fallback : 0;
+  // Rules #volley: what one side's card does against the other's. `guns` are the Destroyers and
+  // Shipyard each side starts the volley with; `left(side,hits)` says how many of a side's still
+  // stand after that many hits. `silent[side]`: no hits reach that side this volley.
+  function volleyHits(cards, guns, left, silent = [false,false]) {
+    const enemy=side=>1-side,out=[null,null];
+    const strike=(side,firing)=>{
+      const card=cards[side],other=cards[enemy(side)],bypass=!!card.pierce||!!card.only&&other===MILITARY_CARDS[card.only];
+      const hits=!card.only||other===MILITARY_CARDS[card.only]?firing*card.attack:0,shields=guns[enemy(side)]*other.shield;
+      const through=Math.max(0,hits-(bypass?0:shields)),stopped=silent[enemy(side)]?through:0;
+      out[side]={count:guns[side],firing,hits,shields,pierce:bypass,first:!!card.first,damage:through-stopped,...(stopped?{preventedByRelic:stopped}:{})};
+    };
+    const fast=[0,1].filter(side=>cards[side].first);
+    if(fast.length===1) {
+      const [side]=fast;
+      strike(side,guns[side]);
+      strike(enemy(side),out[side].damage?left(enemy(side),out[side].damage):guns[enemy(side)]);
+    } else for(const side of [0,1])strike(side,guns[side]);
+    return out;
   }
 
   function applyCombatHits(pieces, hits) {
@@ -3962,6 +4050,7 @@ function createGalacticReach(options = {}) {
   function combatActor() {
     const battle=state.pendingCombat;
     if (!battle) return null;
+    if(battle.taking)return battle[`${battle.taking}Id`];
     if(battle.stage==='opening'||battle.stage==='aftermath'){const field=battle.stage==='opening'?'relicDone':'aftermathDone';const side=['attacker','defender'].find(side=>!battle[field]?.[side]);return side?battle[`${side}Id`]:null;}
     for (const side of ['attacker','defender']) {
       if (battle.stage==='escape' ? !battle.escapeDone[side] : battle.commitments[side]===null) return battle[`${side}Id`];
@@ -3974,17 +4063,18 @@ function createGalacticReach(options = {}) {
     return battle && (seat===battle.attackerId?'attacker':seat===battle.defenderId?'defender':null);
   }
 
-  // The only combat information supplied to policies and live observations. In
-  // particular, a pending opponent commitment is never copied into this view.
+  // The only combat information supplied to policies and live observations. A pending opponent
+  // commitment is never copied into this view, nor the cards an opponent drew (rules #military-deck),
+  // unless Eclipse Regalia showed them. `pile` is public: the cards each side drew its four from.
   function combatView(seat) {
     const battle=state.pendingCombat;
     if (!battle) return null;
     const own=combatSide(seat);
-    return clone({coord:battle.coord,origin:battle.origin,stage:battle.stage,volley:battle.volley+1,actor:combatActor(),side:own,
+    return clone({coord:battle.coord,origin:battle.origin,stage:battle.stage,taking:battle.taking||null,volley:battle.volley+1,actor:combatActor(),side:own,
       attackerId:battle.attackerId,defenderId:battle.defenderId,tag:battle.options.tag || null,
       sides:Object.fromEntries(['attacker','defender'].map(side=>[side,{
-        playerId:battle[`${side}Id`],pieces:battle[`${side}Pieces`],used:battle.used[side],available:battle.hands[side],
-        remaining:Object.values(battle.hands[side]).reduce((sum,n)=>sum+n,0),committed:battle.commitments[side]!==null,
+        playerId:battle[`${side}Id`],pieces:battle[`${side}Pieces`],used:battle.used[side],pile:battle.pile[side],taken:battle.taken[side],
+        ...(side===own||own&&battle.seen[own]?{available:battle.hands[side]}:{}),remaining:Object.values(battle.hands[side]).reduce((sum,n)=>sum+n,0),committed:battle.commitments[side]!==null,
         escapeDone:battle.escapeDone[side],...(side===own?{hand:battle.hands[side],choice:battle.commitments[side]}:{})
       }])),summary:battle.summary,volleys:battle.volleys});
   }
@@ -4009,12 +4099,16 @@ function createGalacticReach(options = {}) {
       if(!battle.escapeDone[side]&&!combatEscapeActions(battle[`${side}Id`],side).length)battle.escapeDone[side]=true;
       if(!battle.escapeDone[side])break;
     }
-    if(battle.escapeDone.attacker&&battle.escapeDone.defender)battle.stage='tactic';
+    if(!battle.escapeDone.attacker||!battle.escapeDone.defender)return;
+    battle.stage='tactic';
+    // With no Destroyer or Shipyard on either side nothing can be hit: the battle is over.
+    if(!combatPower(battle.attackerPieces)&&!combatPower(battle.defenderPieces))finishCombat();
   }
 
   function combatActions(seat) {
     const battle=state.pendingCombat, side=combatSide(seat);
     if (!battle || !side) return [];
+    if (battle.taking) return battle.taking===side?Object.keys(MILITARY_CARDS).filter(key=>battle.hands[side==='attacker'?'defender':'attacker'][key]>0).map(tactic=>({type:'combat_take',tactic})):[];
     if (battle.stage==='tactic' ? battle.commitments[side]!==null : combatActor()!==seat) return [];
     if(battle.stage==='opening'||battle.stage==='aftermath')return [...battleRelicActions(seat),{type:'combat_continue'}];
     if (battle.stage==='tactic') return [...battleRelicActions(seat),...Object.keys(MILITARY_CARDS).filter(key=>battle.hands[side][key]>0).map(tactic=>({type:'combat_tactic',tactic}))];
@@ -4032,7 +4126,8 @@ function createGalacticReach(options = {}) {
     const b=state.pendingCombat;
     if (!b) return;
     if(b.resolved){advanceBattleRelics();return;}
-    const {attackerId,defenderId,coord,origin}=b, planet=state.planets[coord];
+    const {attackerId,defenderId,coord,origin}=b;
+    discardBattleCards(b);
     syncCombatPieces(attackerId,coord,b.attackerPieces);
     syncCombatPieces(defenderId,coord,b.defenderPieces);
     let outcome;
@@ -4095,7 +4190,7 @@ function createGalacticReach(options = {}) {
       }
       return [side,{units,escaped:b.escapedUnits?.[side]||0}];
     }));
-    state.lastCombat={attackerId,defenderId,coord,summary:b.summary,volleys:b.volleys,outcome,prestigeWinner,forces,system:'secret-fixed-hand'};
+    state.lastCombat={attackerId,defenderId,coord,summary:b.summary,volleys:b.volleys,outcome,prestigeWinner,forces,system:'battle-deck'};
     if(state.parallelTurns) {
       state.parallelLastCombat??={};
       for(const seat of [attackerId,defenderId])state.parallelLastCombat[seat]=state.lastCombat;
@@ -4115,29 +4210,22 @@ function createGalacticReach(options = {}) {
 
   function resolveCombatVolley() {
     const b=state.pendingCombat, sides=['attacker','defender'];
-    const results={};
-    // Read all pre-volley survivors and reactions before applying either damage.
-    for (const side of sides) {
-      const pieces=b[`${side}Pieces`], id=b[`${side}Id`], key=b.commitments[side], tactic=MILITARY_CARDS[key];
-      b.played ||= {attacker:[...b.used.attacker],defender:[...b.used.defender]};
-      b.hands[side][key]--;b.used[side].push(key);b.played[side].push(key);
-      const base=combatPower(pieces), reaction=reactionStrength(id,'targeting',1,pieces);
-      const order=side==='attacker' && b.volley===0 ? b.options.tag==='alienAssault' && aliveCombatPieces(pieces).some(p=>p.type==='fleet') ? 2 : CARD_BY_TAG[b.options.tag]?.assault||0:0;
-      results[side]={tactic:key,base,bonus:tactic.attack+reaction+order,shields:tactic.shield+reactionStrength(id,'prevent',2,pieces),pierce:!!tactic.pierce};
-    }
-    // Phase Lance: the opponent's shields prevent none of this side's hits.
-    results.attacker.damage=Math.max(0,results.attacker.base+results.attacker.bonus-(results.attacker.pierce?0:results.defender.shields));
-    results.defender.damage=Math.max(0,results.defender.base+results.defender.bonus-(results.defender.pierce?0:results.attacker.shields));
-    for(const side of sides)if(b.silent?.[side]){const r=results[side==='attacker'?'defender':'attacker'];r.preventedByRelic=r.damage;r.damage=0;}
+    b.played ||= {attacker:[...b.used.attacker],defender:[...b.used.defender]};
+    const keys=sides.map(side=>b.commitments[side]),pieces=sides.map(side=>b[`${side}Pieces`]);
+    keys.forEach((key,i)=>{const side=sides[i];b.hands[side][key]--;b.used[side].push(key);b.played[side].push(key);});
+    const hits=volleyHits(keys.map(key=>MILITARY_CARDS[key]),pieces.map(combatPower),(i,n)=>{
+      const after=pieces[i].map(piece=>({...piece}));applyCombatHits(after,n);return combatPower(after);
+    },sides.map(side=>!!b.silent?.[side]));
+    const results=Object.fromEntries(sides.map((side,i)=>[side,{tactic:keys[i],...hits[i]}]));
     b.silent={};
     b.destroyedCount+=applyCombatHits(b.attackerPieces,results.defender.damage).length+applyCombatHits(b.defenderPieces,results.attacker.damage).length;
     const number=b.volley+1;
     b.volleys.push({number,...results});
-    b.summary.push(`Volley ${number}: ${sides.map(side=>{const r=results[side],enemy=results[side==='attacker'?'defender':'attacker'];return `${state.players[b[`${side}Id`]].name} revealed ${MILITARY_CARDS[r.tactic].name}: ${r.base} base + ${r.bonus} bonus − ${r.pierce?`0 shields (pierced ${enemy.shields})`:`${enemy.shields} shields`} = ${r.damage} damage${r.preventedByRelic?` (${r.preventedByRelic} prevented by The Silent Hour)`: ''}`;}).join('; ')}.`);
+    b.summary.push(`Volley ${number}: ${sides.map(side=>{const r=results[side],enemy=results[side==='attacker'?'defender':'attacker'];return `${state.players[b[`${side}Id`]].name} revealed ${MILITARY_CARDS[r.tactic].name}: ${r.firing<r.count?`${r.firing} of ${r.count} left to fire, `:''}${r.hits} ${r.hits===1?'hit':'hits'}${r.first&&!enemy.first?' first':''} − ${r.pierce?'0':r.shields} blocked = ${Math.max(0,r.hits-(r.pierce?0:r.shields))-(r.preventedByRelic||0)} damage${r.preventedByRelic?` (${r.preventedByRelic} prevented by The Silent Hour)`: ''}`;}).join('; ')}.`);
     b.volley++;
     syncCombatPieces(b.attackerId,b.coord,b.attackerPieces);syncCombatPieces(b.defenderId,b.coord,b.defenderPieces);
     appendHistory(b.summary[b.summary.length-1],{kind:'combat-volley',coordinate:b.coord,volley:number,results:clone(results)});
-    if (!aliveCombatPieces(b.attackerPieces).length || !aliveCombatPieces(b.defenderPieces).length || b.volley>=3) {finishCombat();return;}
+    if (!aliveCombatPieces(b.attackerPieces).length || !aliveCombatPieces(b.defenderPieces).length || !combatPower(b.attackerPieces)&&!combatPower(b.defenderPieces) || b.volley>=BATTLE_VOLLEYS) {finishCombat();return;}
     if (b.options.tag!=='overdrive' && combatPower(b.attackerPieces)<combatPower(b.defenderPieces)*.55 && useReaction(b.attackerId,'jump')) {
       b.destroyedCount+=applyCombatHits(b.attackerPieces,1).length;
       b.summary.push(`${state.players[b.attackerId].name} made an Emergency Jump and suffered one extra hit.`);
@@ -4151,6 +4239,7 @@ function createGalacticReach(options = {}) {
     const match=combatActions(seat).find(legal=>sameRelicCommand(legal,action));
     if (!match) return false;
     const b=state.pendingCombat, side=combatSide(seat);
+    if(action.type==='combat_take'){takeBattleCard(seat,action.tactic);render();saveGame();scheduleCombatAi();return true;}
     if(action.type==='combat_relic'){useBattleRelic(seat,action);render();saveGame();scheduleCombatAi();return true;}
     if(action.type==='combat_continue'){b[b.stage==='opening'?'relicDone':'aftermathDone'][side]=true;advanceBattleRelics();render();saveGame();scheduleCombatAi();return true;}
     appendHistory(`${state.players[seat].name} chose ${action.type==='combat_tactic'?MILITARY_CARDS[action.tactic].name:action.type==='combat_escape'?'Archaeologist escape':'to stay for combat'}.`,{kind:'combat-choice',actor:seat,action:clone(action),coordinate:b.coord,volley:b.volley+1});
@@ -4175,35 +4264,126 @@ function createGalacticReach(options = {}) {
     return true;
   }
 
-  // This chooser accepts the same sanitized view as an external policy. It
-  // cannot consult a hidden opponent commitment, regular hand, or draw order.
+  // How much owning one copy of a card adds to the chance of winning, in points, averaged over every
+  // fight of 1 to 5 Destroyers a side against the six basic cards (from the combat study).
+  const AI_CARD_GAIN = { railBattery:5.4, torpedoSpread:7.5, deflectorGrid:7.8, flakScreen:9.8, hardlightBulwark:13, phaseLance:18.1, novaBarrage:20.8, aegisLattice:21.1, victoryDoctrine:5.4 };
+  // One side of a battle as the hits it can take, in the order it takes them (applyCombatHits).
+  function battleLine(pieces) {
+    const alive=aliveCombatPieces(pieces),health=type=>alive.filter(p=>p.type===type).reduce((n,p)=>n+p.hull-p.damage,0);
+    const fleet=health('fleet'),yard=health('starbase'),total=fleet+health('settler')+health('explorer')+yard;
+    return {total,ships:alive.some(p=>p.type==='fleet'),guns:hits=>Math.ceil(Math.max(0,fleet-hits)/SHIP_STATS.fleet.hull)+(yard&&hits<total?1:0)};
+  }
+  // A small matrix game solved by fictitious play: the row player's mix and the value to it.
+  function solveMatrix(rows, rounds = 120) {
+    const m=rows.length,n=rows[0].length,rowPay=Array(m).fill(0),colPay=Array(n).fill(0),rowMix=Array(m).fill(0),colMix=Array(n).fill(0);
+    if(m===1&&n===1)return {row:[1],col:[1],value:rows[0][0]};
+    let i=0,j=0,total=0;
+    for(let t=1;t<=rounds;t++) {
+      // Later rounds count more, which settles much sooner than an even average.
+      rowMix[i]+=t;colMix[j]+=t;total+=t;
+      for(let x=0;x<m;x++)rowPay[x]+=t*rows[x][j];
+      for(let y=0;y<n;y++)colPay[y]+=t*rows[i][y];
+      i=rowPay.indexOf(Math.max(...rowPay));j=colPay.indexOf(Math.min(...colPay));
+    }
+    const row=rowMix.map(x=>x/total),col=colMix.map(x=>x/total);
+    return {row,col,value:row.reduce((sum,p,x)=>sum+p*rows[x].reduce((v,pay,y)=>v+pay*col[y],0),0)};
+  }
+  // The best mix of cards for `lines[0]` when `hands[0]` faces `hands[1]`. `bonus` is what winning with Victory Doctrine is worth to line 0. The result has
+  // the chance that one side alone is destroyed: `win` for line 1, `loss` for line 0.
+  function solveBattle(lines, hands, volleys, bonus = 0) {
+    const memo=new Map();
+    const end=(a,b,won)=>{
+      const win=b>=lines[1].total,loss=a>=lines[0].total;
+      return {value:win&&!loss?1+won:loss&&!win?-1:.4*(b/lines[1].total-a/lines[0].total),win:+(win&&!loss),loss:+(loss&&!win)};
+    };
+    const play=(a,b,mine,theirs,left,won)=>{
+      const guns=[lines[0].guns(a),lines[1].guns(b)];
+      if(!left||a>=lines[0].total||b>=lines[1].total||!guns[0]&&!guns[1])return end(a,b,won);
+      const marker=`${a}|${b}|${mine.join()}|${theirs.join()}|${left}|${won}`;
+      if(memo.has(marker))return memo.get(marker);
+      const mineKeys=[...new Set(mine)],theirKeys=[...new Set(theirs)],without=(keys,key)=>{const next=[...keys];next.splice(next.indexOf(key),1);return next;};
+      const cells=mineKeys.map(x=>theirKeys.map(y=>{
+        const hits=volleyHits([MILITARY_CARDS[x],MILITARY_CARDS[y]],guns,(side,n)=>lines[side].guns((side?b:a)+n));
+        return play(Math.min(lines[0].total,a+hits[1].damage),Math.min(lines[1].total,b+hits[0].damage),without(mine,x),without(theirs,y),left-1,won||(MILITARY_CARDS[x].victoryPrestige?bonus:0));
+      }));
+      const {row,col,value}=solveMatrix(cells.map(line=>line.map(cell=>cell.value)));
+      const mean=field=>row.reduce((sum,p,x)=>sum+p*cells[x].reduce((v,cell,y)=>v+cell[field]*col[y],0),0);
+      const result={value,win:mean('win'),loss:mean('loss'),keys:mineKeys,row,cells};
+      memo.set(marker,result);return result;
+    };
+    return play(0,0,[...hands[0]].sort(),[...hands[1]].sort(),volleys,0);
+  }
+
+  // The best mix against a hidden hand: `games` hold one possible rival hand each, equally likely, and
+  // the rival answers knowing its own.
+  function mixAgainstHands(games, rounds = 240) {
+    const keys=games[0].keys,mix=Array(keys.length).fill(0),rowPay=Array(keys.length).fill(0);
+    const pays=games.map(game=>game.cells.map(line=>line.map(cell=>cell.value))),colPays=pays.map(pay=>Array(pay[0].length).fill(0));
+    let i=0;
+    for(let t=1;t<=rounds;t++) {
+      mix[i]+=t;
+      pays.forEach((pay,g)=>{
+        const col=colPays[g];
+        for(let y=0;y<col.length;y++)col[y]+=t*pay[i][y];
+        const j=col.indexOf(Math.min(...col));
+        for(let x=0;x<keys.length;x++)rowPay[x]+=t*pay[x][j];
+      });
+      i=rowPay.indexOf(Math.max(...rowPay));
+    }
+    const total=mix.reduce((n,p)=>n+p,0);
+    return {keys,row:mix.map(p=>p/total)};
+  }
+
+  // This chooser accepts the same sanitized view as an external policy. It cannot consult a hidden
+  // opponent commitment, the cards an opponent drew, a regular hand or draw order.
   function chooseCombatAction(view,actions) {
     if (!view || !actions.length) return null;
     const me=view.sides[view.side],enemy=view.sides[view.side==='attacker'?'defender':'attacker'];
-    const alive=side=>side.pieces.filter(p=>p.damage<p.hull), power=side=>alive(side).reduce((n,p)=>n+p.power,0), hull=side=>alive(side).reduce((n,p)=>n+p.hull-p.damage,0);
+    const spread=counts=>Object.entries(counts||{}).flatMap(([key,n])=>Array(Math.max(0,n)).fill(key));
+    // What the enemy may still hold: its hand if you saw it, otherwise every card it could have drawn.
+    const possible=()=>{
+      if(enemy.available)return spread(enemy.available);
+      const left={...enemy.pile};
+      for(const key of new Set([...enemy.used,...Object.keys(enemy.taken||{})]))left[key]=(left[key]||0)+(enemy.taken?.[key]||0)-enemy.used.filter(k=>k===key).length;
+      return spread(left);
+    };
+    const weight=t=>AI_CARD_GAIN[t]||4;
+    const cards=actions.filter(a=>a.type==='combat_tactic'),bestCard=Math.max(0,...cards.map(x=>weight(x.tactic)));
+    if(view.taking)return [...actions].sort((a,b)=>weight(b.tactic)-weight(a.tactic))[0];
     const relics=actions.filter(a=>a.type==='combat_relic');
-    const weight=t=>{const c=MILITARY_CARDS[t];return (c?.attack||0)+(c?.shield||0)*.85+(c?.pierce?3:0)+(c?.victoryPrestige||0);};
-    const worth=a=>a.ability==='crown'?30:a.ability==='horizon'||a.ability==='phoenix'?Object.entries(a.units).reduce((n,[type,count])=>n+count*(type==='fleet'?10:type==='settler'?5:3),0):a.ability==='eclipse'?weight(a.tactic)*2:a.ability==='silent'?power(enemy)>0?20:0:a.ability==='warsong'?weight(a.tactic)-Math.max(0,...actions.filter(x=>x.type==='combat_tactic').map(x=>weight(x.tactic))):0;
+    const worth=a=>a.ability==='crown'?30:a.ability==='horizon'||a.ability==='phoenix'?Object.entries(a.units).reduce((n,[type,count])=>n+count*(type==='fleet'?10:type==='settler'?5:3),0):a.ability==='eclipse'?15:a.ability==='silent'?combatPower(enemy.pieces)>0?20:0:a.ability==='warsong'?weight(a.tactic)-bestCard:0;
     const bestRelic=relics.sort((a,b)=>worth(b)-worth(a))[0];
     if(bestRelic&&worth(bestRelic)>0)return bestRelic;
     if(view.stage==='opening'||view.stage==='aftermath')return actions.find(a=>a.type==='combat_continue');
-    actions=actions.filter(a=>a.type!=='combat_relic');
+    const lines=[battleLine(me.pieces),battleLine(enemy.pieces)];
     if (view.stage==='escape') {
       const exits=actions.filter(a=>a.type==='combat_escape');
-      if (exits.length && (power(enemy)>=hull(me) || alive(me).every(p=>p.type==='explorer'))) return exits.sort((a,b)=>b.amount-a.amount)[0];
+      if (exits.length && (lines[1].guns(0)*3>=lines[0].total || !lines[0].guns(0))) return exits.sort((a,b)=>b.amount-a.amount)[0];
       return actions.find(a=>a.type==='combat_stay');
     }
-    const score=action=>{
-      const card=MILITARY_CARDS[action.tactic];
-      const enemyFire=2-enemy.used.filter(key=>key==='concentratedFire').length, enemyScreen=2-enemy.used.filter(key=>key==='defensiveScreen').length;
-      const probability=enemyFire/(enemyFire+enemyScreen), shield=(1-probability)*2;
-      const dealt=Math.max(0,power(me)+card.attack-(card.pierce?0:shield)), received=Math.max(0,power(enemy)+probability-card.shield);
-      const focused=state.players[me.playerId]?.strategy==='militaryFocused'||maxBotPlays(me.playerId)&&MAXBOT_POLICY.doctrine;
-      const enemyBonus=Math.max(1,...Object.entries(enemy.available||{}).filter(([,count])=>count>0).map(([key])=>MILITARY_CARDS[key]?.attack||0));
-      const combatReward=focused&&power(me)>=power(enemy)&&hull(me)>power(enemy)+enemyBonus?(card.victoryPrestige||0)*FOCUSED_MILITARY_POLICY.doctrinePlay:0;
-      return dealt-received*.75+(dealt>=hull(enemy)?8:0)-(received>=hull(me)?10:0)+(view.volley===3 && view.side==='defender'?card.shield:0)+combatReward;
-    };
-    return [...actions].sort((a,b)=>score(b)-score(a))[0];
+    const strategy=state.players[me.playerId]?.strategy,bonus=!lines[1].ships?0:strategy==='militaryFocused'||maxBotPlays(me.playerId)&&MAXBOT_POLICY.doctrine?.5:.25;
+    // Chance here comes from this side's own cards and the battle so far, which a rival cannot see,
+    // and never from the game's shuffles.
+    let hash=2166136261;
+    for(const ch of JSON.stringify([state.round,state.operationsTurn?.serial,view.coord,view.origin,view.volley,view.side,me.available,state.players[me.playerId]?.hand?.map(c=>c.id)]))hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;
+    const chance=()=>{hash=hash+0x6D2B79F5>>>0;let x=Math.imul(hash^hash>>>15,hash|1);x^=x+Math.imul(x^x>>>7,x|61);return ((x^x>>>14)>>>0)/4294967296;};
+    const pool=possible(),volleys=BATTLE_VOLLEYS+1-view.volley,holding=Math.min(pool.length,enemy.remaining),deals=[];
+    if(!holding)return cards[0];
+    for(let n=pool.length===holding?1:8;n>0;n--) {
+      const left=[...pool];
+      deals.push(Array.from({length:holding},()=>left.splice(Math.floor(chance()*left.length),1)[0]));
+    }
+    const games=deals.map(hand=>solveBattle(lines,[spread(me.available),hand],volleys,bonus));
+    if(!games[0].keys)return cards[0];
+    const plan=mixAgainstHands(games);
+    let roll=chance();
+    // A sliver of a mix is noise from the solver.
+    const mix=plan.row.map(p=>p<.04?0:p),sum=mix.reduce((n,p)=>n+p,0);
+    for(let i=0;i<mix.length;i++) {
+      roll-=mix[i]/sum;
+      if(roll<0&&mix[i])return cards.find(a=>a.tactic===plan.keys[i])||cards[0];
+    }
+    return cards.find(a=>a.tactic===plan.keys[mix.indexOf(Math.max(...mix))])||cards[0];
   }
 
   function runAiCombat(seat) {
@@ -4236,22 +4416,48 @@ function createGalacticReach(options = {}) {
     return card.availableRound===undefined||card.availableRound<=state.round;
   }
 
-  // Rules #military-deck: purchases become eligible at the start of the next round.
-  function tacticHand(playerId) {
-    const hand = { ...BASIC_TACTIC_HAND };
-    for (const card of state.players[playerId].military || []) {
-      if (militaryCardAvailable(card)) hand[card.key] = (hand[card.key] || 0) + 1;
+  // Rules #military-deck: purchases join the battle deck at the start of the next round.
+  function battleDeck(playerId) {
+    return [...Object.entries(BASIC_BATTLE_DECK).flatMap(([key,count])=>Array(count).fill(key)),
+      ...(state.players[playerId].military||[]).filter(militaryCardAvailable).map(card=>card.key)];
+  }
+  function countCards(keys) {
+    const counts={};
+    for(const key of keys)counts[key]=(counts[key]||0)+1;
+    return counts;
+  }
+  // The cards left to draw: the battle deck without those played since the last shuffle.
+  function battlePile(playerId) {
+    const played=countCards(state.players[playerId].battleDiscard||[]);
+    return battleDeck(playerId).filter(key=>played[key]>0?(played[key]--,false):true);
+  }
+  // Too few left to draw: everything is shuffled back in, before the draw.
+  function drawBattleCards(playerId) {
+    if(battlePile(playerId).length<BATTLE_DRAW)state.players[playerId].battleDiscard=[];
+    const pile=battlePile(playerId);
+    return {pile:countCards(pile),hand:countCards(shuffled(pile,`battle-deck:${playerId}`).slice(0,BATTLE_DRAW))};
+  }
+  // A played card goes to its owner's discard, also one Eclipse Regalia took: a side with copies of
+  // its own played those first. A card War-Song returned and did not play again stays in the deck.
+  function discardBattleCards(b) {
+    for(const side of ['attacker','defender']) {
+      const other=side==='attacker'?'defender':'attacker';
+      for(const [key,played] of Object.entries(countCards(b.used[side]))) {
+        const own=Math.min(played,(b.drawn[side][key]||0)+Math.min(0,b.taken[side][key]||0));
+        const give=(to,n)=>{const player=state.players[b[`${to}Id`]];(player.battleDiscard||=[]).push(...Array(n).fill(key));};
+        give(side,own);give(other,played-own);
+      }
     }
-    return hand;
   }
 
   function resolveCombat(attackerId, coord, origin, options = {}, defenderId = findDefender(coord,attackerId)) {
     if (defenderId === null || state.pendingCombat) return;
-    const planet=state.planets[coord];
+    const planet=state.planets[coord],attacker=drawBattleCards(attackerId),defender=drawBattleCards(defenderId);
     state.pendingCombat={attackerId,defenderId,coord,origin,options:clone(options),
       attackerPieces:combatPieces(attackerId,coord,false),
-      defenderPieces:combatPieces(defenderId,coord,Boolean(planet && planet.owner===defenderId && planet.upgrade==='starbase'),true),
-      hands:{attacker:tacticHand(attackerId),defender:tacticHand(defenderId)},
+      defenderPieces:combatPieces(defenderId,coord,Boolean(planet && planet.owner===defenderId && planet.upgrade==='starbase')),
+      pile:{attacker:attacker.pile,defender:defender.pile},drawn:{attacker:attacker.hand,defender:defender.hand},
+      hands:{attacker:{...attacker.hand},defender:{...defender.hand}},taken:{attacker:{},defender:{}},seen:{attacker:false,defender:false},taking:null,
       used:{attacker:[],defender:[]},commitments:{attacker:null,defender:null},escapeDone:{attacker:false,defender:false},escapedUnits:{attacker:0,defender:0},
       stage:'opening',relicDone:{attacker:false,defender:false},volley:0,summary:[],volleys:[],destroyedCount:0};
     advanceBattleRelics();
@@ -4764,37 +4970,34 @@ function createGalacticReach(options = {}) {
     return income;
   }
 
-  // Enumerate the six legal three-volley sequences from the fixed four-card hand.
-  // This uses public base pieces only: reactions and enemy commitments stay private.
+  // The chance that one side alone is destroyed, from public pieces and the six basic cards a side.
   const aiBattleCache = new Map();
   function aiBattleEstimate(attacking, defending, yard = false) {
     const key = JSON.stringify([attacking.settler||0,attacking.explorer||0,attacking.fleet||0,defending.settler||0,defending.explorer||0,defending.fleet||0,yard]);
     if (aiBattleCache.has(key)) return aiBattleCache.get(key);
-    const pieces=(group,defense)=>Object.keys(SHIP_STATS).flatMap(type=>Array.from({length:group[type]||0},()=>({type,power:SHIP_STATS[type].power,hull:defense?(SHIP_STATS[type].defendingHull||SHIP_STATS[type].hull):SHIP_STATS[type].hull,damage:0})));
-    const sequences=[[0,0,1],[0,1,0],[0,1,1],[1,0,0],[1,0,1],[1,1,0]]; // 0=Fire, 1=Screen.
-    let wins=0,losses=0;
-    for (const a of sequences) for (const d of sequences) {
-      const own=pieces(attacking,false),other=pieces(defending,true);
-      if (yard) other.push({type:'starbase',power:SHIP_STATS.fleet.power,hull:SHIP_STATS.fleet.hull,damage:0});
-      for (let volley=0;volley<3&&combatPower(own)&&combatPower(other);volley++) {
-        const out=Math.max(0,combatPower(own)+(a[volley]?0:1)-(d[volley]?2:0));
-        const incoming=Math.max(0,combatPower(other)+(d[volley]?0:1)-(a[volley]?2:0));
-        applyCombatHits(other,out);applyCombatHits(own,incoming);
-      }
-      if (combatPower(own)>0 && !combatPower(other)) wins++;
-      if (!combatPower(own)) losses++;
-    }
-    const result={win:wins/36,loss:losses/36};aiBattleCache.set(key,result);return result;
+    const pieces=group=>Object.keys(SHIP_STATS).flatMap(type=>Array.from({length:group[type]||0},()=>({type,power:SHIP_STATS[type].power,hull:SHIP_STATS[type].hull,damage:0})));
+    const other=pieces(defending),deck=Object.entries(BASIC_BATTLE_DECK).flatMap(([card,count])=>Array(count).fill(card));
+    if (yard) other.push({type:'starbase',power:SHIP_STATS.fleet.power,hull:SHIP_STATS.fleet.hull,damage:0});
+    const {win,loss}=solveBattle([battleLine(pieces(attacking)),battleLine(other)],[deck,deck],BATTLE_VOLLEYS);
+    const result={win,loss};aiBattleCache.set(key,result);return result;
+  }
+  // What a side's bought cards add to its chances, from the public battle decks.
+  function aiDeckEdge(playerId, rival) {
+    const gain=seat=>battleDeck(seat).reduce((n,key)=>n+(AI_CARD_GAIN[key]||0),0)/100;
+    return Math.max(-.4,Math.min(.4,gain(playerId)-gain(rival)));
   }
 
+  // The odds a rival takes on: about two Destroyers to one, or three to two.
+  const AI_FIGHT = { win:.65, loss:.2 };
   function aiCanFight(playerId, moving, target) {
     const defender=findDefender(target,playerId);
     if (defender===null) return true;
+    if (!moving.fleet) return false;
     const other=state.fleets[target]?.[defender]||{},p=state.planets[target];
     const yard=p?.owner===defender&&p.upgrade==='starbase';
-    const estimate=aiBattleEstimate(moving,other,yard);
+    const estimate=aiBattleEstimate(moving,other,yard),edge=estimate.loss||estimate.win<.98?aiDeckEdge(playerId,defender):0;
     // A Settler needs an escort that reliably survives; avoid speculative attacks.
-    return estimate.win>=.85 && estimate.loss===0;
+    return estimate.win+edge>=AI_FIGHT.win && estimate.loss-edge/2<=AI_FIGHT.loss;
   }
 
   function aiThreat(playerId, moving, destination, source = null, range = 3) {
@@ -4848,7 +5051,7 @@ function createGalacticReach(options = {}) {
   function aiStockpile(playerId) {
     const p=state.players[playerId];
     const before=new Set(p.hand.map(c=>c.id));
-    for (const card of p.hand.filter(canConvertCard)) {
+    for (const card of p.hand.filter(card=>conversionFits(playerId,card))) {
       let reserve=aiReserves(playerId);
       const gain=conversionGain(card),def=ALL_CARDS[card.key];
       if (def.reaction || def.buyEffect) continue;
@@ -5030,10 +5233,27 @@ function createGalacticReach(options = {}) {
   function chooseAiTerraform(playerId) {
     const steps=aiBridgeSteps(playerId);
     if (!steps.size) return null;
+    const income=aiIncome(playerId),resource=[...RESOURCES].sort((a,b)=>income[a]-income[b])[0];
+    const ring=aiRingPlan(playerId,[...steps.keys()]);
+    if (ring && (ring.missing===1 || Math.min(...steps.values())===Infinity)) return {coord:ring.coord,resource};
     const coord=[...steps.keys()].sort((a,b)=>(steps.get(a)===steps.get(b)?0:steps.get(a)-steps.get(b))||aiCompareCoords(a,b,playerId))[0];
     if (steps.get(coord)===Infinity && Object.keys(state.planets).some(key=>canClaimStructureHex(playerId,key))) return null;
-    const income=aiIncome(playerId);
-    return {coord,resource:[...RESOURCES].sort((a,b)=>income[a]-income[b])[0]};
+    return {coord,resource};
+  }
+  // The unfinished ring that needs the fewest hexes, and a space on it to fill now. A ring with a space
+  // that can never be filled, beside a rival's Colony, is left alone.
+  const AI_RING_LIMIT=7;
+  function aiRingPlan(playerId, sites = terraformSites(playerId)) {
+    let best=null;
+    for (const world of state.clusters) if (world.kind==='world' && world.center && colonyOwner(world.id)===playerId) for (const ring of ringsAround(world.center)) {
+      const open=ring.filter(key=>looksEmpty(playerId,key));
+      if (!open.length || open.length>AI_RING_LIMIT || open.length>=(best?.missing??Infinity)) continue;
+      if (ring.some(key=>!open.includes(key) && state.planets[key]?.type!=='moon' && colonyOwner(state.planets[key].cluster)!==playerId)) continue;
+      if (open.some(key=>planetsBeside(key).some(planet=>![null,playerId].includes(colonyOwner(planet.cluster))))) continue;
+      const coord=open.filter(key=>sites.includes(key)).sort((a,b)=>aiCompareCoords(a,b,playerId))[0];
+      if (coord) best={coord,missing:open.length};
+    }
+    return best;
   }
   function aiPlayMapCard(playerId) {
     const hand=state.players[playerId].hand,held=order=>hand.find(c=>ALL_CARDS[c.key].order===order);
@@ -5067,6 +5287,8 @@ function createGalacticReach(options = {}) {
     if(def.order==='terraform') {
       const steps=Math.min(Infinity,...aiBridgeSteps(playerId).values());
       value+=steps===Infinity?-10:Math.min(1,uses/Math.max(1,steps))*acquisition*COLONY_PRESTIGE*8;
+      const ring=aiRingPlan(playerId);
+      if(ring)value+=Math.min(1,uses/ring.missing)*acquisition*RING_PRESTIGE*8;
     }
     if(def.order==='move')value+=(def.range||0)*2+(fleets?Math.min(4,def.assault||0)*2:0);
     if(def.order==='construct'&&def.buildDiscount)value+=(def.buildDiscount==='free'?8:6)*uses*acquisition+(def.secondBuild?3:0);
@@ -5083,7 +5305,7 @@ function createGalacticReach(options = {}) {
     if(def.relicAbility){const bonus={echoes:28,warsong:fleets?28:8,compass:countPlacedShips(playerId,'explorer')&&aiRelicsRemain()?28:2,horizon:fleets?24:8,keepers:28,reservoir:12,hourglass:28,crown:fleets?40:12,phoenix:fleets?32:8,worldseed:state.clusters.some(freeWorld)?45:0,silent:fleets?35:8,gravity:24,eclipse:fleets?32:8,oracle:32};value+=(bonus[def.relicAbility]||0)*acquisition;}
     if (def.military) {
       if (!fleets && !(p.strategy==='militaryFocused'&&aiFocusedMilitaryWorlds(playerId).forward)) return -20;
-      const power=c=>(c.attack||0)+(c.shield||0)*.8+(c.pierce?2:0)+(c.victoryPrestige||0)*1.5;
+      const power=c=>(AI_CARD_GAIN[c.key]||AI_CARD_GAIN[Object.keys(MARKET_MILITARY).find(k=>MARKET_MILITARY[k]===c)]||0)/2+(c.victoryPrestige||0)*1.5;
       const current=p.military.map(c=>power(ALL_CARDS[c.key])).sort((a,b)=>b-a);
       const improvement=power(def)-(current[2]||1);
       value=10+improvement*5+(['military','militaryFocused'].includes(p.strategy)?4:0);
@@ -5407,7 +5629,7 @@ function createGalacticReach(options = {}) {
             const turns=Math.ceil(travelDistance(source,at)/movementRange(hunters,card));
             // #military-focused-rival: civilians alone cannot earn combat Prestige.
             const objective=enemy.fleet?24:-12*Math.max(1,turns);
-            const value=125+objective-fleetPower(enemy)*4-(yardDefense?12:0)-(escape?(policy.escapePenalty??40):0)-turns*policy.distancePenalty-count*policy.countPenalty;
+            const value=125+objective-fleetPower(enemy)*12-(yardDefense?12:0)-(escape?(policy.escapePenalty??40):0)-turns*policy.distancePenalty-count*policy.countPenalty;
             if(add(source,hunters,at,value,'ships',cannotAttack,policy.maxRisk,count<5&&policy.immediateSmallRaid))break;
           }
         }
@@ -6680,7 +6902,7 @@ function createGalacticReach(options = {}) {
     $('#faction-profile-description').textContent=human?'This faction is controlled by a person.':STRATEGY_DESCRIPTIONS[player.strategy]||'This table records no description for this computer profile.';
     $('#prestige-stats').textContent = `${state.activePlayer===playerId && state.winner===null ? 'Acting' : player.passed ? 'Passed' : 'Ready'} · ${worlds} ${worlds===1?'world':'worlds'} · ${player.cardsPurchased||0} cards bought · ${strongestFleet(playerId)} fleet power`;
     $('#prestige-breakdown').innerHTML = [
-      [`Colonies · ${COLONY_PRESTIGE} per world${colonyPlanets(playerId).some(([,planet])=>planet.improved)?`, +${UPGRADE_PRESTIGE} if upgraded`:''}`,points.colonies],
+      [`Colonies · ${COLONY_PRESTIGE} per world${colonyPlanets(playerId).some(([,planet])=>planet.improved)?`, +${UPGRADE_PRESTIGE} if upgraded`:''}${points.rings?`, +${RING_PRESTIGE} per full ring (${points.rings})`:''}`,points.colonies],
       [`Excavated relics · ${EXCAVATED_RELIC_PRESTIGE} each`,points.relics],[`Decisive combat victories · ${COMBAT_VICTORY_PRESTIGE} each`,points.combat],['Card Prestige',points.cards]
     ].map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('') +
       cardPrestigeRows(playerId).map(([name,value])=>`<div class="prestige-card-source"><dt>${esc(name)}</dt><dd>${value}</dd></div>`).join('');
@@ -6693,8 +6915,8 @@ function createGalacticReach(options = {}) {
   const STANDINGS_COLUMNS = [
     ['settler', 'Settlers', 'Settlers on the map: move 1, colonize and capture', () => BOARD_ICONS.settler],
     ['explorer', 'Archaeologists', 'Archaeologists on the map: move 3, probe and excavate relics', () => BOARD_ICONS.explorer],
-    ['fleet', 'Destroyers', 'Destroyers on the map: move 2, 3 attack and 7 hull each', () => BOARD_ICONS.fleet],
-    ['power', 'Strongest fleet power', 'Strongest fleet power: the most attack the faction has together on one hex', () => VOCAB_ICONS.hit],
+    ['fleet', 'Destroyers', 'Destroyers on the map: move 2, 3 hull each', () => BOARD_ICONS.fleet],
+    ['power', 'Largest Destroyer group', 'Largest Destroyer group: the most Destroyers the faction has together on one hex', () => VOCAB_ICONS.hit],
     ['colony', 'Worlds', 'Worlds in its Colonies: 3 Prestige each, and 1 more for each upgraded Colony', () => BOARD_ICONS.colony],
     ['harvester', 'Harvesters', 'Harvesters: each produces 2 of its hex’s resource per round, 3 if upgraded', () => BOARD_ICONS.harvester],
     ['starbase', 'Shipyards', 'Shipyards: construct ships and defend their hex', () => BOARD_ICONS.starbase],
@@ -6712,7 +6934,7 @@ function createGalacticReach(options = {}) {
   // The shared interface's score card shows only where each faction's Prestige comes from (rules
   // #victory), one column per source; Max's UI keeps the public counts above.
   const SCORE_SOURCE_COLUMNS = [
-    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony, `${COLONY_PRESTIGE} per world in your Colonies, and ${UPGRADE_PRESTIGE} more for each upgraded Colony`],
+    ['colonies', 'Prestige from Colonies', () => BOARD_ICONS.colony, `${COLONY_PRESTIGE} per world in your Colonies, ${UPGRADE_PRESTIGE} more for each upgraded Colony, and ${RING_PRESTIGE} for each full ring around a world`],
     ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`, `${EXCAVATED_RELIC_PRESTIGE} per relic you excavate`],
     ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit, `${COMBAT_VICTORY_PRESTIGE} per decisive victory`],
     ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw, 'amount shown on each card'],
@@ -7243,6 +7465,12 @@ function createGalacticReach(options = {}) {
       note.textContent=`Reaches ${world.name}: it joins your Colony for ${COLONY_PRESTIGE} Prestige.`;
       group.appendChild(note);
     }
+    const rings=fullRings(ME,state,coord)-fullRings(ME);
+    if (rings>0) {
+      const note=document.createElement('p'); note.className='terraform-reach';
+      note.textContent=`Completes ${rings===1?'a ring':`${rings} rings`}: +${rings*RING_PRESTIGE} Prestige.`;
+      group.appendChild(note);
+    }
     return group;
   }
 
@@ -7333,7 +7561,7 @@ function createGalacticReach(options = {}) {
     const definition=card.key==='keepersArchive'&&!state.parallelTurns
       ?{...ALL_CARDS[card.key],text:LEGACY_KEEPERS_TEXT}:ALL_CARDS[card.key];
     const isHumanOps=!replayMode&&state.phase==='operations'&&state.activePlayer===ME;
-    const canResource=location==='hand'&&canConvertCards()&&canConvertCard(card);
+    const canResource=location==='hand'&&canConvertCards()&&conversionFits(ME,card);
     const canStoreCard=overflowPlayer()<0;
     const buyExchange=location==='hand'&&state.phase==='buy'&&canPlayExchange(ME,card.id);
     const buyKeepers=!replayMode&&canPlayKeepers(ME,card);
@@ -7350,7 +7578,7 @@ function createGalacticReach(options = {}) {
     const definition=card.key==='keepersArchive'&&!state.parallelTurns
       ?{...ALL_CARDS[card.key],text:LEGACY_KEEPERS_TEXT}:ALL_CARDS[card.key];
     const isHumanOps=!replayMode&&state.phase==='operations'&&state.activePlayer===ME;
-    const canResource=location==='hand'&&canConvertCards()&&canConvertCard(card);
+    const canResource=location==='hand'&&canConvertCards()&&conversionFits(ME,card);
     const canStoreCard=overflowPlayer()<0;
     const buyExchange=location==='hand'&&state.phase==='buy'&&canPlayExchange(ME,card.id);
     const buyKeepers=!replayMode&&canPlayKeepers(ME,card);
@@ -7376,9 +7604,10 @@ function createGalacticReach(options = {}) {
       : orderCorner('right',(definition.buyEffect||buyKeepers)?'Use in Buy':buyExchange?'Use 2:1':card.key==='excavate'?'Excavate':'Use order',effectLabel,parts,canOrder||canBuyEffect);
     const gain=canConvertCard(card)?conversionGain(card):null, gainText=gain?RESOURCES.filter(r=>gain[r]).map(r=>`${gain[r]} ${RESOURCE_NAMES[r]}`).join(', '):'';
     const gainTab=gain?RESOURCES.filter(r=>gain[r]).map(r=>` tab-${r}`).join(''):'';
+    const convertWait=gain&&inHand&&canConvertCards()&&!canResource?'no room under your limit':'not now';
     const convertCorner=probe&&inHand ? orderCorner('left','Probe','Locate a relic',[{key:'probe',count:1}],canOrder,'probe')
       : !gain?'':canResource?`<button type="button" class="card-footer corner-button${gainTab}" data-resource-card="${card.id}" aria-label="Convert to ${gainText}${canStoreCard?'':' (choose excess resources first)'}" title="${canStoreCard?`Convert to ${gainText}`:'Choose excess resources first'}" ${canStoreCard?'':'disabled'}>${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`
-      :inHand?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (not now)" title="Convert to ${gainText} (not now)">${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
+      :inHand?`<button type="button" class="card-footer corner-button${gainTab}" disabled aria-label="Convert to ${gainText} (${convertWait})" title="Convert to ${gainText} (${convertWait})">${cornerDots(gain,'Converts to')}${cornerLabel('Convert')}</button>`:`<div class="card-footer">${cornerDots(gain,'Converts to')}</div>`;
     const textButtons=!inHand?'':`${canOrder&&canConstructDraw(ME,card.id)?`<button class="button button-primary" data-construct-draw="${card.id}" aria-label="Play Construct III to draw one card without constructing">Draw 1 only</button>`:''}${canOrder&&canOrderDraw(ME,card.id)?`<button class="button button-primary" data-order-draw="${card.id}" aria-label="Play Seed Ark to draw two cards instead of colonizing">Draw 2 instead</button>`:''}${canTrash?`<button class="button" data-trash-hand="${card.id}" aria-label="Trash ${esc(definition.name)}: choose a payment">Trash…</button>`:''}${definition.battleRelic?'<span class="muted">Play during battle</span>':definition.reaction&&isHumanOps?'<span class="muted">Automatic reaction</span>':''}`;
     // A resting card shows its name, art and effect cue. Raising it reveals its full face.
     const name=`${definition.name}${starterLevel(card)===3?' III':card.upgraded?' II':''}`;
@@ -7518,7 +7747,7 @@ function createGalacticReach(options = {}) {
     const prep=state.phase==='operations'&&state.activePlayer===ME&&state.turnStage==='prep';
     const convertAll = $('#convert-all-button');
     // Shown only when it can do something: you may convert now and hold a level I starter.
-    convertAll.hidden = !canConvertCards() || !player.hand.some(canConvertCard);
+    convertAll.hidden = !canConvertCards() || !player.hand.some(card => conversionFits(ME, card));
     convertAll.disabled = convertAll.hidden;
     convertAll.innerHTML = `<span>Convert all</span><span class="conversion-symbols" aria-hidden="true">${['matter','energy'].map(resource => resourceDot(resource)).join('')}</span>`;
     $('#finish-construct').hidden=replayMode || !state.pendingConstruct || state.activePlayer!==ME;
@@ -7862,7 +8091,6 @@ function createGalacticReach(options = {}) {
       if (upgradeStarter(ME,button.dataset.upgradeCard,$('#upgrade-resource').value)) { $('#upgrade-dialog').close(); render(); saveGame(); }
     }));
   }
-  // Every battle starts with the basic tactics and any military cards the faction bought.
   function battleSideOf(playerId) {
     const battle = state.pendingCombat;
     if (!battle) return null;
@@ -7873,24 +8101,24 @@ function createGalacticReach(options = {}) {
     if (!button) return;
     const player = state.players[viewSeat];
     const side = battleSideOf(viewSeat), left = side ? state.pendingCombat.hands?.[side] : null;
-    const counts = tacticHand(viewSeat);
+    const counts = countCards(battleDeck(viewSeat)), played = countCards(player.battleDiscard || []);
     const waiting = (player.military || []).filter(card=>!militaryCardAvailable(card));
-    const waitingCounts = {};
-    for (const card of waiting) waitingCounts[card.key] = (waitingCounts[card.key] || 0) + 1;
-    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const waitingCounts = countCards(waiting.map(card=>card.key));
+    const total = Object.values(counts).reduce((sum, count) => sum + count, 0), toDraw = battlePile(viewSeat).length;
     const unused = left ? Object.values(left).reduce((sum, count) => sum + count, 0) : total;
     $('#military-count').textContent = unused;
     renderPile('military', unused, null);
     button.classList.toggle('in-battle', !!left);
     const who = replayMode ? `${player.name}’s` : 'Your';
-    button.setAttribute('aria-label', `${who} military deck: ${total} tactics${left ? `, ${unused} unused in this battle` : ''}. Inspect`);
+    button.setAttribute('aria-label', `${who} military deck: ${total} cards${left ? `, ${unused} in hand in this battle` : ''}. Inspect`);
     $('#military-dialog-count').textContent = total + waiting.length;
-    $('#military-dialog-help').textContent = `${left ? `In this battle: ${unused} of ${total} tactics left. ` : ''}The four starting tactics and any bought military cards. Each can be used once per battle and returns for the next one.${waiting.length ? ` ${waiting.length} available next round.` : ''}`;
+    $('#military-dialog-help').textContent = `Each battle you draw ${BATTLE_DRAW} of these cards and play up to ${BATTLE_VOLLEYS}. ${toDraw} of ${total} are left to draw. Played cards are shuffled back in when fewer than ${BATTLE_DRAW} are left.${waiting.length ? ` ${waiting.length} available next round.` : ''}`;
     $('#military-row').innerHTML = Object.entries(counts).map(([key, count]) => {
-      const used = left ? Math.max(0, count - (left[key] || 0)) : 0;
+      const used = Math.min(count, played[key] || 0), held = left?.[key] || 0;
       const basic = BASIC_TACTICS[key];
       const face = basic ? `<article class="game-card face-card">${cardFace(basic, {}, { price: null })}</article>` : cardMarkup({ key }, 'military');
-      return `<div class="deck-card-group${used === count ? ' spent' : ''}"><strong class="deck-card-count">${count}×</strong>${face}${used ? `<small class="military-used">${used} used this battle</small>` : ''}</div>`;
+      const note = [held ? `${held} in hand` : '', used ? `${used} played` : ''].filter(Boolean).join(' · ');
+      return `<div class="deck-card-group${used === count ? ' spent' : ''}"><strong class="deck-card-count">${count}×</strong>${face}${note ? `<small class="military-used">${note}</small>` : ''}</div>`;
     }).join('') + Object.entries(waitingCounts).map(([key,count]) =>
       `<div class="deck-card-group spent"><strong class="deck-card-count">${count}×</strong>${cardMarkup({key}, 'military')}<small class="military-used">Available next round</small></div>`
     ).join('');
@@ -8080,7 +8308,7 @@ function createGalacticReach(options = {}) {
     if(state.winner!==null)instruction='The game is over.';
     $('#report-button').hidden=state.winner===null&&(!state.lastCombat || !!state.pendingCombat);
     $('#report-button').textContent=state.winner!==null?'Standings':'Combat report';
-    $('#turn-instruction').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: construct one more thing at full cost, or finish after one.`:state.pendingCombat?'Battle pending: finish escape and secret tactic choices.':state.pendingConsortium?'Choose your Trade Consortium gain or exchanges.':state.pendingColonyBuild?.playerId===ME?'Colonize II: choose an adjacent building at full cost, or finish without building.':instruction;
+    $('#turn-instruction').textContent=state.pendingConstruct?.playerId===ME?`${pendingBuildName()}: construct one more thing at full cost, or finish after one.`:state.pendingCombat?'Battle pending: finish escape and secret card choices.':state.pendingConsortium?'Choose your Trade Consortium gain or exchanges.':state.pendingColonyBuild?.playerId===ME?'Colonize II: choose an adjacent building at full cost, or finish without building.':instruction;
     $('#pass-button').hidden=!!state.parallelTurns||!!state.pendingCombat || !(state.phase==='operations'&&humanTurn&&(state.turnStage==='prep'||state.turnStage==='action'));
     $('#end-turn-button').hidden=!canEndOperationsTurn(ME)||!humanTurn;
     $('#pass-rest-button').hidden=!!state.parallelTurns||$('#end-turn-button').hidden;
@@ -8426,41 +8654,50 @@ function createGalacticReach(options = {}) {
     else if (state.activePlayer!==ME && state.phase==='buy') scheduleAiTurn('buy',runAiBuy,650);
   }
 
-  // Presentation only (#combat-table). Derive both inventories from the public
-  // military deck and revealed tactics, never from an opponent's pending hand or choice.
+  // Presentation only (#combat-table), drawn from combatView.
   let combatTableUi = { key: null, tactic: null, inspect: null, escape: 0 };
+  // Your cards and any you can see are what the side holds; a hidden hand is every card it could have
+  // drawn (rules #military-deck), so nothing here narrows down what a rival is holding.
   function combatTableInventory(force) {
-    const counts = tacticHand(force.playerId), used = {};
-    for (const key of force.used) used[key] = (used[key] || 0) + 1;
-    if(force.available)for(const key of new Set([...Object.keys(counts),...Object.keys(force.available)]))counts[key]=(force.available[key]||0)+(used[key]||0);
+    const counts = {}, used = countCards(force.used);
+    if (force.available) for (const key of Object.keys(MILITARY_CARDS)) counts[key] = (force.available[key] || 0) + (used[key] || 0);
+    else for (const key of Object.keys(MILITARY_CARDS)) counts[key] = (force.pile[key] || 0) + (force.taken[key] || 0);
     return Object.entries(counts).filter(([,count])=>count>0).map(([key, count]) => ({ key, count, used: used[key] || 0, left: Math.max(0, count - (used[key] || 0)) }));
   }
 
   function combatTableUnits(force) {
     return `<div class="combat-units">${force.pieces.map(piece => {
       const name = SHIP_STATS[piece.type]?.name || 'Shipyard', hull = Math.max(0, piece.hull - piece.damage), destroyed = hull === 0;
-      const label = `${name}: ${destroyed ? 'destroyed' : `${piece.power} attack, ${hull}/${piece.hull} hull`}`;
-      return `<figure class="combat-unit${destroyed ? ' destroyed' : ''}" aria-label="${esc(label)}">${boardIcon(piece.type, 1, false)}<figcaption><strong>${esc(name)}</strong><span>${destroyed ? 'Destroyed' : `<b>${piece.power}</b> attack · <b>${hull}/${piece.hull}</b> hull`}</span></figcaption><span class="combat-hull" aria-hidden="true"><span style="width:${100 * hull / piece.hull}%"></span></span></figure>`;
+      const label = `${name}: ${destroyed ? 'destroyed' : `${piece.power ? '' : 'deals no hits, '}${hull}/${piece.hull} hull`}`;
+      return `<figure class="combat-unit${destroyed ? ' destroyed' : ''}" aria-label="${esc(label)}">${boardIcon(piece.type, 1, false)}<figcaption><strong>${esc(name)}</strong><span>${destroyed ? 'Destroyed' : `<b>${hull}/${piece.hull}</b> hull${piece.power ? '' : ' · no hits'}`}</span></figcaption><span class="combat-hull" aria-hidden="true"><span style="width:${100 * hull / piece.hull}%"></span></span></figure>`;
     }).join('') || '<p class="muted">No units remain.</p>'}</div>`;
   }
 
   function combatTableCards(force, own, actions) {
-    const inventory = combatTableInventory(force), total = inventory.reduce((n, card) => n + card.count, 0);
-    return `<div class="combat-hand"><div class="combat-hand-heading"><h3>${own ? 'Your tactics' : 'Enemy tactics'}</h3><span>${force.remaining} of ${total} available</span></div><div class="combat-card-row">${inventory.map(card => {
+    const inventory = combatTableInventory(force), open = !!force.available;
+    return `<div class="combat-hand"><div class="combat-hand-heading"><h3>${own ? 'Your cards' : open ? 'Enemy cards' : 'Cards the enemy may hold'}</h3><span>${force.remaining} in hand${open ? '' : ', face down'}</span></div><div class="combat-card-row">${inventory.map(card => {
       const definition = MILITARY_CARDS[card.key], selected = own && (force.committed ? force.choice : combatTableUi.tactic) === card.key;
       const legal = own && actions.some(action => action.type === 'combat_tactic' && action.tactic === card.key);
-      const stats = [definition.attack ? `+${definition.attack} hit${definition.attack === 1 ? '' : 's'}` : '', definition.shield ? `Block ${definition.shield}` : ''].filter(Boolean).join(' · ');
-      const extra = definition.pierce ? 'Pierces shields' : definition.victoryPrestige ? `Decisive win: +${definition.victoryPrestige} Prestige` : '';
-      const label = `${definition.name}: ${card.left} available, ${card.used} used. ${definition.text}`;
-      return `<button type="button" class="combat-tactic${!card.left ? ' spent' : ''}${selected ? ' selected' : ''}" style="--tactic-accent:${definition.shield && !definition.attack ? 'var(--cyan)' : 'var(--red)'}" ${own ? `data-combat-tactic="${card.key}" aria-pressed="${selected}" ${legal ? '' : 'disabled'}` : `data-combat-inspect="${card.key}"`} aria-label="${esc(label)}"><strong>${esc(definition.name)}</strong><span class="combat-tactic-stats">${esc(stats)}${extra ? ` · ${esc(extra)}` : ''}</span><span class="combat-tactic-count">${card.left} available${card.used ? ` · ${card.used} used` : ''}${selected ? ' · Selected' : ''}</span></button>`;
+      const stats = [definition.shield ? `Block ${definition.shield}` : '', definition.attack ? `${definition.attack} hit${definition.attack === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+      const extra = [definition.first ? 'Strikes first' : '', definition.pierce ? 'Ignores shields' : '', definition.only ? `Only against ${MILITARY_CARDS[definition.only].name}` : '', definition.victoryPrestige ? `Decisive win: +${definition.victoryPrestige} Prestige` : ''].filter(Boolean).join(' · ');
+      const left = open ? `${card.left} in hand` : `Up to ${Math.min(card.left, force.remaining)}`;
+      const label = `${definition.name}: ${left}, ${card.used} played. ${definition.text}`;
+      return `<button type="button" class="combat-tactic${!card.left ? ' spent' : ''}${selected ? ' selected' : ''}" style="--tactic-accent:${definition.shield ? 'var(--cyan)' : 'var(--red)'}" ${own ? `data-combat-tactic="${card.key}" aria-pressed="${selected}" ${legal ? '' : 'disabled'}` : `data-combat-inspect="${card.key}"`} aria-label="${esc(label)}"><strong>${esc(definition.name)}</strong><span class="combat-tactic-stats">${esc(stats)}${extra ? ` · ${esc(extra)}` : ''}</span><span class="combat-tactic-count">${card.left ? left : 'Played'}${card.used && card.left ? ` · ${card.used} played` : ''}${selected ? ' · Selected' : ''}</span></button>`;
     }).join('')}</div></div>`;
+  }
+  // A card's whole effect for the Destroyers a side has now.
+  function cardForFleet(key, pieces) {
+    const card = MILITARY_CARDS[key], ships = combatPower(pieces);
+    if (!ships) return `${card.name}: no effect without a Destroyer or Shipyard.`;
+    const total = [card.shield ? `blocks ${card.shield * ships}` : '', card.attack ? `deals ${card.attack * ships}` : ''].filter(Boolean).join(' and ');
+    return `${card.name}: ${card.text}${ships > 1 ? ` With ${ships} it ${total}.` : ''}`;
   }
 
   function combatTableSide(view, side, own, actions) {
     const force = view.sides[side], player = state.players[force.playerId];
-    const units = `<div class="combat-fleet"><header><div class="combat-faction"><span class="combat-faction-dot" aria-hidden="true"></span><h3>${esc(player.name)}</h3></div><span class="combat-role">${own ? 'You' : 'Enemy'} · ${side === 'attacker' ? 'Attacking' : 'Defending'}</span><span class="combat-power"><b>${combatPower(force.pieces)}</b> base attack</span></header>${combatTableUnits(force)}</div>`;
+    const units = `<div class="combat-fleet"><header><div class="combat-faction"><span class="combat-faction-dot" aria-hidden="true"></span><h3>${esc(player.name)}</h3></div><span class="combat-role">${own ? 'You' : 'Enemy'} · ${side === 'attacker' ? 'Attacking' : 'Defending'}</span><span class="combat-power" title="Each card counts once for each Destroyer, and a Shipyard counts as one">Cards count <b>${combatPower(force.pieces)}</b>×</span></header>${combatTableUnits(force)}</div>`;
     const cards = combatTableCards(force, own, actions);
-    return `<section class="combat-side ${own ? 'combat-own' : 'combat-enemy'}" style="--combat-owner:${playerColor(force.playerId)}" aria-label="${own ? 'Your' : 'Enemy'} forces and tactics">${own ? units + cards : cards + units}</section>`;
+    return `<section class="combat-side ${own ? 'combat-own' : 'combat-enemy'}" style="--combat-owner:${playerColor(force.playerId)}" aria-label="${own ? 'Your' : 'Enemy'} forces and cards">${own ? units + cards : cards + units}</section>`;
   }
 
   function renderCombat() {
@@ -8478,15 +8715,15 @@ function createGalacticReach(options = {}) {
     $('#combat-volley').hidden=false;
     $('#combat-volley').textContent=view.stage==='opening'?'Opening relics':view.stage==='aftermath'?'After battle':view.stage==='escape'?'Before combat':`Volley ${view.volley} of 3`;
     $('#combat-title').textContent=state.planets[b.coord]?`Battle at ${nameForCoord(b.coord)}`:'Battle in empty space';
-    $('#combat-status').textContent=['opening','aftermath'].includes(view.stage)?actor===ME?'Choose a relic or continue.':'Waiting for the other faction’s relic decision.':view.stage==='escape' ? actor===ME?'Escape with Archaeologists or stay and fight.':'Waiting for the enemy’s escape decision.' : mine.committed?'Your tactic is committed. Waiting for the enemy.':'Select a tactic, then commit. Both sides reveal together.';
+    $('#combat-status').textContent=['opening','aftermath'].includes(view.stage)?view.taking&&actor===ME?'Take one of the enemy’s cards for this battle.':actor===ME?'Choose a relic or continue.':'Waiting for the other faction’s relic decision.':view.stage==='escape' ? actor===ME?'Escape with Archaeologists or stay and fight.':'Waiting for the enemy’s escape decision.' : mine.committed?'Your card is committed. Waiting for the enemy.':'Select a card, then commit. Both sides reveal together.';
     const enemySide=view.side==='attacker'?'defender':'attacker';
     const commitment=force=>['opening','aftermath'].includes(view.stage)?'Relic decisions':view.stage==='escape'?(force.escapeDone?'Ready':'Escape decision pending'):(force.committed?'Committed · face down':'Not committed');
     $('#combat-forces').innerHTML=combatTableSide(view,enemySide,false,actions)+`<div class="combat-table-divider"><span>Enemy: ${commitment(enemy)}</span><span>${view.stage==='escape'?'Prepare for combat':'Reveal together'}</span><span>You: ${commitment(mine)}</span></div>`+combatTableSide(view,view.side,true,actions);
     const inspected=MILITARY_CARDS[combatTableUi.inspect || combatTableUi.tactic];
-    $('#combat-help').textContent=inspected?`${inspected.name}: ${inspected.text}`:view.stage==='tactic'?'Damage is simultaneous. Tap any enemy tactic to read its effect; their committed choice stays hidden.':'Only the chosen Archaeologists escape. Other units stay. Pay 1 Energy for each escaping Archaeologist.';
+    $('#combat-help').textContent=inspected?cardForFleet(combatTableUi.inspect || combatTableUi.tactic,(combatTableUi.inspect?enemy:mine).pieces):view.taking?'It returns to the enemy after the battle.':view.stage==='opening'?'Battle relics are played before the first volley.':view.stage==='tactic'?'Each card counts once for each of your Destroyers. Tap an enemy card to read it.':'Only the chosen Archaeologists escape. Other units stay. Pay 1 Energy for each escaping Archaeologist.';
     const listed=actions.filter(a=>a.type==='combat_relic'&&a.source);
     if(view.stage==='opening'&&actions.length&&!document.body?.classList?.contains('background-stars')) {
-      // One button per choice: Crown of the Usurper, each tactic Eclipse Regalia can take, and Continue.
+      // One button per choice: Crown of the Usurper, Eclipse Regalia, each card it can take, and Continue.
       // Horizon Sail can have dozens of groups to bring, so those stay in a list.
       $('#combat-options').innerHTML=actions.map((a,i)=>a.type==='combat_continue'?`<button class="button button-primary" type="button" data-combat-action="${i}">Continue</button>`:a.source?'':`<button class="button combat-relic-action" type="button" data-combat-action="${i}">${esc(relicActionLabel(a))}</button>`).join('')
         +(listed.length?`<label class="combat-escape-picker" for="battle-relic-option">Reinforcements<select id="battle-relic-option">${listed.map(a=>`<option value="${actions.indexOf(a)}">${esc(relicActionLabel(a))}</option>`).join('')}</select></label><button class="button" id="battle-relic-confirm" type="button">Bring them</button>`:'');
@@ -8501,7 +8738,7 @@ function createGalacticReach(options = {}) {
       if (actions.length>1) $('#combat-escape-option').addEventListener('change',event=>{combatTableUi.escape=Number(event.target.value);renderCombat();$('#combat-escape-option').focus();});
     } else if (actions.length) {
       const index=actions.findIndex(action=>action.type==='combat_tactic'&&action.tactic===combatTableUi.tactic);
-      $('#combat-options').innerHTML=`<span class="combat-action-note">${index<0?'Choose one available tactic above.':'Your tactic stays face down until both commit.'}</span><button class="button button-primary" type="button" data-combat-action="${index}" ${index<0?'disabled':''}>${index<0?'Select a tactic':`Commit ${esc(MILITARY_CARDS[combatTableUi.tactic].name)}`}</button>`;
+      $('#combat-options').innerHTML=`<span class="combat-action-note">${index<0?'Choose one of your cards above.':'Your card stays face down until both commit.'}</span><button class="button button-primary" type="button" data-combat-action="${index}" ${index<0?'disabled':''}>${index<0?'Select a card':`Commit ${esc(MILITARY_CARDS[combatTableUi.tactic].name)}`}</button>`;
     } else $('#combat-options').innerHTML='<span class="combat-action-note">Waiting for the other faction. Your choices are saved.</span>';
     if(view.stage==='tactic')$('#combat-options').insertAdjacentHTML('afterbegin',actions.map((a,i)=>a.type==='combat_relic'?`<button class="button combat-relic-action" type="button" data-combat-action="${i}">${esc(relicActionLabel(a))}</button>`:'').join(''));
     const historyOpen=$('#combat-history').querySelector('details')?.open;
@@ -8512,7 +8749,7 @@ function createGalacticReach(options = {}) {
       const action=actions[Number(button.dataset.combatAction)];
       if(action && tutorialAllows(ME, 'tactic')) {button.disabled=true;applyCombatAction(ME,action);}
     }));
-    // The Sector Scan that started the move must not lie over the battle's tactics.
+    // The Sector Scan that started the move must not lie over the battle's cards.
     if (!dialog.open) { if ($('#sector-popover')?.matches?.(':popover-open')) $('#sector-popover').hidePopover(); dialog.showModal(); }
   }
 
@@ -8742,7 +8979,7 @@ function createGalacticReach(options = {}) {
       colonyCost: COLONY_LIFE_COST, colonyTerms, turnSerial: () => turnSerial,
       ordersAt: (coord, cardId = null) => availableContextOrders(coord, cardId),
       canAfford: cost => canAfford(me(), cost), purchaseCost: key => purchaseCost(me(), key),
-      canConvertCards, canConvertCard, canBuyCapacity: () => canBuyCapacity(ME), capacityCost: () => storageUpgradeCost(ME),
+      canConvertCards, canConvertCard: card => conversionFits(ME, card), canBuyCapacity: () => canBuyCapacity(ME), capacityCost: () => storageUpgradeCost(ME),
       relicsRemain, starterLevel, upgradePrice, canBankTrade: (give, get) => canBankTrade(ME, give, get), overflow: () => overflowPlayer(),
       limits: () => resourceLimits(ME), maxLimit: MAX_RESOURCE_LIMIT, prestige: id => calculatePrestige(id), prestigeBreakdown, victoryTarget, trashEligible: () => trashEligibleCards(me()),
       relicKnown: cluster => relicKnown(cluster, ME), clusterKnown: cluster => clusterKnown(cluster, ME), canConstructDraw: card => canConstructDraw(ME, card),
@@ -10128,8 +10365,20 @@ function createGalacticReach(options = {}) {
     passOperations = id => mine(id) && state.phase === 'operations' && state.activePlayer === ME && send({type:'pass'});
     finishHumanBuy = () => { if (state.phase === 'buy' && state.activePlayer === ME && overflowPlayer() < 0) send({type:'finish_buy'}); };
     nextBuyPlayer = () => state.phase === 'buy' && state.activePlayer === ME && send({type:'finish_buy'});
-    playResourceMode = cardId => canConvertCards() && state.players[ME].hand.some(c => c.id === cardId&&canConvertCard(c)) && send({type:'resource',card:cardId});
-    convertAllResources = () => { if (canConvertCards()) send(...state.players[ME].hand.filter(canConvertCard).map(c => ({type:'resource',card:c.id}))); };
+    playResourceMode = cardId => canConvertCards() && state.players[ME].hand.some(c => c.id === cardId&&conversionFits(ME,c)) && send({type:'resource',card:cardId});
+    convertAllResources = () => { 
+      if (!canConvertCards()) return;
+      // Name only the cards that fit together, in hand order (rules #resources).
+      const room = remainingResourceRoom(ME);
+      const fits = state.players[ME].hand.filter(card => {
+        if (!canConvertCard(card)) return false;
+        const gain = conversionGain(card);
+        if (RESOURCES.some(r => (gain[r]||0) > room[r])) return false;
+        RESOURCES.forEach(r => { room[r] -= gain[r]||0; });
+        return true;
+      });
+      if (fits.length) send(...fits.map(c => ({type:'resource',card:c.id})));
+    };
     resolveHumanSpecial = (card, definition, id = ME, allocation = null) => {
       if(definition.relicAbility){if(mine(id))openRelicChoice(card.id);return false;}
       if (!mine(id) || !card || state.pendingCombat) return false;
@@ -10290,8 +10539,8 @@ function createGalacticReach(options = {}) {
       parallelOrder, runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
       operationAllowed, operationsUsed, movementOperation, canEndOperationsTurn, endOperationsTurn, humanBuyHasChoice, bankPlanForCost,
       advanceTurnClock, turnClockSeat, turnTimeMs, formatTurnTime,
-      clone, deckContents, canPlayExchange, exchangeResources, COLONY_LIFE_COST, colonyTerms, colonyId, colonyOwner, canBuildStructureAt, worldsHeld, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, nearestProbeRelic,
-      canAfford, canConvertCard, cardResources, resourceGainTotal, remainingResourceCapacity, addResources,
+      clone, deckContents, canPlayExchange, exchangeResources, COLONY_LIFE_COST, RING_PRESTIGE, fullRings, colonyTerms, colonyId, colonyOwner, canBuildStructureAt, worldsHeld, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, nearestProbeRelic,
+      canAfford, canConvertCard, conversionFits, cardResources, resourceGainTotal, remainingResourceCapacity, addResources,
       removeHandCard, passOperations, completeAction, nextBuyPlayer, buyCard, upgradeStarter,
       decommission, trashEligibleCards, excavatedRelicCount, useBuyEffect, resolveHumanSpecial,
       colonizePlanet, buildUpgrade, probeStatus, probeRelic, excavate, buildShip, getFleet, fleetCount,
@@ -10302,7 +10551,7 @@ function createGalacticReach(options = {}) {
       canOrderDraw, useOrderDraw, canConstructDraw, useConstructDraw, performConstructOrder, canSecondConstruct, finishConstruct, movementRange, constructionCost, constructAt, applyColonizeOrder, canColonyBuild, finishColonyBuild, improveBuilding, terraform, terraformSites, aiBridgeSteps,
       canBuyCapacity, buyCapacity, STARTER_PRICES, canBuyStarter, canManageResources, convertCard, drawStarterBonus, starterLevel, upgradePrice, discardResources, canBankTrade, bankTrade,
       canOfferTrade, offerTrade, tradeResponseAllowed, tradeBlockReason, respondTrade, cancelTrade,
-      purchaseCost, buildDiscountOptions, avoidsHostile, applyBuildBonus, victoryTarget, tacticHand, MARKET_CARDS, HARVESTER_YIELD,
+      purchaseCost, buildDiscountOptions, avoidsHostile, applyBuildBonus, victoryTarget, battleDeck, battlePile, drawBattleCards, volleyHits, aiBattleEstimate, solveBattle, battleLine, AI_FIGHT, BATTLE_DRAW, BATTLE_VOLLEYS, MARKET_CARDS, HARVESTER_YIELD,
       archivePurgeChoices, MILITARY_CARDS, COMBAT_VICTORY_PRESTIGE
     };
   }

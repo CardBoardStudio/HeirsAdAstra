@@ -6,7 +6,7 @@ use heirs_rules::{
     Resources, Role, Row, Rule, Ruleset, Site, Stage, Status, StepKind, TacticKind, Terms, Unit,
     Units, Xorshift, fill,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const RICH: Resources = Resources::FREE.matter(20).energy(20).life(20).data(20);
 const CENTER: Hex = Hex::new(0, 0);
@@ -1350,12 +1350,36 @@ fn attack(game: &mut Game, attackers: Units) -> Game {
     game.clone()
 }
 
+/// Gives a side these tactics in place of the ones it drew.
+fn draw_instead(game: &mut Game, role: Role, tactics: &[TacticKind]) {
+    let mut drawn = BTreeMap::new();
+    for &tactic in tactics {
+        *drawn.entry(tactic).or_default() += 1;
+    }
+    let side = game.battle_mut().side_mut(role);
+    side.tactics = drawn.clone();
+    side.drawn = drawn;
+}
+
+/// The seat commits a tactic, which it drew if it did not hold one.
+fn commit(game: &mut Game, seat: usize, tactic: TacticKind) {
+    let battle = game.battle_mut();
+    let role = battle.role_of(seat).expect("the seat fights");
+    let side = battle.side_mut(role);
+    let held = side.tactics.entry(tactic).or_default();
+    if *held == 0 {
+        *held = 1;
+        *side.drawn.entry(tactic).or_default() += 1;
+    }
+    game.choose(seat, &Choice::Commit(tactic))
+        .unwrap_or_else(|e| panic!("seat {seat}: {e}"));
+}
+
 /// The attacker (seat 0) and then the defender (seat 1) commit a tactic.
 fn volley(game: &mut Game, attacker: TacticKind, defender: TacticKind) {
     for (seat, tactic) in [(0, attacker), (1, defender)] {
         assert_eq!(game.battle_actor(), Some(seat));
-        game.choose(seat, &Choice::Commit(tactic))
-            .unwrap_or_else(|e| panic!("seat {seat}: {e}"));
+        commit(game, seat, tactic);
     }
 }
 
@@ -1388,7 +1412,7 @@ const fn units(settler: u32, explorer: u32, fleet: u32) -> Units {
 }
 
 use PieceKind::{Explorer, Fleet, Settler, Shipyard};
-use TacticKind::{ConcentratedFire as Fire, DefensiveScreen as Screen};
+use TacticKind::{ConcentratedFire as Fire, DefensiveScreen as Screen, FlankingManeuver as Flank};
 
 #[test]
 fn a_battle_plays_out_as_the_rulebooks_worked_example() {
@@ -1396,14 +1420,8 @@ fn a_battle_plays_out_as_the_rulebooks_worked_example() {
     step_says(
         StepKind::Battle,
         &format!(
-            "a Fleet has {} attack and {} hull, a Settler {} and {}, or {} hull while defending, an Explorer {} and {}",
-            n.fleet_attack,
-            n.fleet_hull,
-            n.settler_attack,
-            n.settler_hull,
-            n.settler_defending_hull,
-            n.explorer_attack,
-            n.explorer_hull
+            "a Fleet has {}, a Settler {} and an Explorer {}",
+            n.fleet_hull, n.settler_hull, n.explorer_hull
         ),
     );
     step_says(
@@ -1412,7 +1430,7 @@ fn a_battle_plays_out_as_the_rulebooks_worked_example() {
     );
     step_says(
         StepKind::Volley,
-        "the attack of all its surviving pieces, plus its tactic's hits, minus the opponent's shields, never below zero",
+        "Each side deals its tactic's hits minus the hits the opponent's tactic blocks, never below zero",
     );
     step_says(
         StepKind::Volley,
@@ -1423,29 +1441,32 @@ fn a_battle_plays_out_as_the_rulebooks_worked_example() {
         "Finish the battle before completing the action that started it: a Move ends the turn",
     );
 
-    // Your two Fleets attack Ember Directorate's Fleet and Settler, which defends
-    // with 4 hull. Nobody has an Explorer, so the volleys begin at once.
+    // Your two Fleets attack Ember Directorate's Fleet and Settler. Nobody has an
+    // Explorer, so the volleys begin at once.
     let mut game = battle(fleets(2), ESCORTED);
     assert_eq!(game.battle().stage, Stage::Volleys);
-    assert_eq!(left(&game, Role::Defender), [(Fleet, 7), (Settler, 4)]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 3), (Settler, 1)]);
     assert_eq!(game.round.active, 0, "the turn waits for the battle");
 
-    // Volley 1: you deal 3 + 3 + 1 - 2 = 5; Ember deals 3 + 1 = 4.
+    draw_instead(&mut game, Role::Attacker, &[Fire, Fire, Flank, Screen]);
+    draw_instead(&mut game, Role::Defender, &[Fire, Screen, Screen, Flank]);
+    // Volley 1: you deal 3 x 2 - 4 x 1 = 2; Ember deals 1 x 1 = 1.
     volley(&mut game, Fire, Screen);
-    assert_eq!(left(&game, Role::Attacker), [(Fleet, 3), (Fleet, 7)]);
-    assert_eq!(left(&game, Role::Defender), [(Fleet, 2), (Settler, 4)]);
-    // Volley 2: the same tactics, 5 hits and 4 again.
-    volley(&mut game, Fire, Screen);
-    assert_eq!(left(&game, Role::Attacker), [(Fleet, 6)]);
-    assert_eq!(left(&game, Role::Defender), [(Settler, 1)]);
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 2), (Fleet, 3)]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 1), (Settler, 1)]);
+    // Volley 2: your Flanking Maneuver meets no Screen, and deals nothing; Ember
+    // deals 3 x 1 = 3.
+    volley(&mut game, Flank, Fire);
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 2)]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 1), (Settler, 1)]);
     assert_eq!(
-        game.units(SPACE, 1),
-        SETTLER,
+        game.units(SPACE, 0),
+        FLEET,
         "a destroyed Fleet leaves the map"
     );
-    // Volley 3: your Fire is spent. You deal 3 + 0 - 0 = 3; Ember 1 + 1 - 2 = 0.
-    assert!(!game.legal_choices(0).contains(&Choice::Commit(Fire)));
-    volley(&mut game, Screen, Fire);
+    // Volley 3: your Flanking Maneuver is spent. You deal 3 x 1 = 3; Ember nothing.
+    assert!(!game.legal_choices(0).contains(&Choice::Commit(Flank)));
+    volley(&mut game, Fire, Flank);
     assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
     assert_eq!(game.units(SPACE, 0), fleets(1));
     assert_eq!(game.units(SPACE, 1), Units::default());
@@ -1467,11 +1488,11 @@ fn attackers_facing_defenders_after_the_last_volley_retreat_or_are_destroyed() {
             n.fleets_per_hex
         ),
     );
-    // A Fleet against a Fleet, screened twice, then firing: 1, 1, then 4 hits each.
+    // A Fleet against a Fleet: two Screens, then two Flanks that meet no Screen.
     let fight = |game: &mut Game| {
         volley(game, Screen, Screen);
         volley(game, Screen, Screen);
-        volley(game, Fire, Fire);
+        volley(game, Flank, Flank);
     };
 
     // Both survive: the attacker retreats to where it came from.
@@ -1527,7 +1548,7 @@ fn a_retreat_that_cannot_go_back_goes_anticlockwise_from_the_right() {
     let fight = |game: &mut Game| {
         volley(game, Screen, Screen);
         volley(game, Screen, Screen);
-        volley(game, Fire, Fire);
+        volley(game, Flank, Flank);
     };
     // The attackers came from the lower right. With it and the right taken, they
     // go upper right.
@@ -1592,7 +1613,7 @@ fn a_retreat_or_an_escape_surveys_what_it_reaches() {
     place(&mut game, from, 1, EXPLORER);
     volley(&mut game, Screen, Screen);
     volley(&mut game, Screen, Screen);
-    volley(&mut game, Fire, Fire);
+    volley(&mut game, Flank, Flank);
     assert_eq!(outcome(&game), (Outcome::Retreated(MOON), None));
     assert_eq!(game.clusters[1].surveyed_by, [0, 1]);
 }
@@ -1619,13 +1640,35 @@ fn a_battle_ends_when_either_side_has_no_pieces_left() {
 }
 
 #[test]
+fn a_battle_nobody_can_fire_in_ends_without_a_volley() {
+    step_says(
+        StepKind::Escapes,
+        "If neither side has a Fleet or a Shipyard, nothing can be hit, and the battle ends without a volley too",
+    );
+    // A Settler against a Settler: the attacker goes back.
+    let mut game = moving_table();
+    place(&mut game, SPACE, 1, SETTLER);
+    place(&mut game, NEAR, 0, SETTLER);
+    make_move(&mut game, "move-1", NEAR, SETTLER, SPACE);
+    assert_eq!(outcome(&game), (Outcome::Retreated(NEAR), None));
+    assert_eq!(game.units(NEAR, 0), SETTLER);
+    assert_eq!(game.units(SPACE, 1), SETTLER);
+
+    // One each beside a Fleet: once the last Fleets are gone, so is the battle.
+    let mut game = battle(ESCORTED, ESCORTED);
+    volley(&mut game, Fire, Fire);
+    assert_eq!(outcome(&game), (Outcome::Retreated(NEAR), None));
+    assert_eq!(game.units(NEAR, 0), SETTLER);
+}
+
+#[test]
 fn a_defending_shipyard_fights_and_once_destroyed_clears_its_hex() {
     let n = Ruleset::standard().numbers;
     step_says(
         StepKind::Battle,
         &format!(
-            "A defending Shipyard fights too, with {} attack and {} hull",
-            n.shipyard_attack, n.shipyard_hull
+            "A defending Shipyard fights too: it counts as one more Fleet, with {} hull",
+            n.shipyard_hull
         ),
     );
     step_says(
@@ -1646,15 +1689,17 @@ fn a_defending_shipyard_fights_and_once_destroyed_clears_its_hex() {
     assert!(game.site(outside).is_none());
     place(&mut game, outside, 0, FLEET);
     make_move(&mut game, "move-1", outside, FLEET, yard);
-    assert_eq!(left(&game, Role::Defender), [(Shipyard, 7)]);
-
-    // 3 + 1 - 2 = 2 hits on the Shipyard, 3 on the Fleet: damaged, it keeps its owner.
-    volley(&mut game, Fire, Screen);
-    assert_eq!(left(&game, Role::Defender), [(Shipyard, 5)]);
-    assert_eq!(game.site(yard).unwrap().owner, Some(1));
-    volley(&mut game, Fire, Screen);
     assert_eq!(left(&game, Role::Defender), [(Shipyard, 3)]);
+
+    // Your Screen deals 1 and blocks all 3 hits of its Fire: damaged, it keeps its
+    // owner.
     volley(&mut game, Screen, Fire);
+    assert_eq!(left(&game, Role::Defender), [(Shipyard, 2)]);
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 3)]);
+    assert_eq!(game.site(yard).unwrap().owner, Some(1));
+    volley(&mut game, Screen, Fire);
+    assert_eq!(left(&game, Role::Defender), [(Shipyard, 1)]);
+    volley(&mut game, Fire, Fire);
     assert_eq!(outcome(&game), (Outcome::AttackersGone, None));
     let site = game.site(yard).unwrap();
     assert_eq!((site.owner, site.building), (None, None));
@@ -1680,17 +1725,16 @@ fn a_commissioned_unit_attacks_with_your_other_units_and_your_shipyard_sits_out(
     place(&mut game, yard, 0, SETTLER);
     place(&mut game, yard, 1, FLEET);
     play(&mut game, OrderKind::CommissionFleet, yard);
-    // The new Fleet and the Settler, with its attacking hull; no Shipyard.
-    assert_eq!(left(&game, Role::Attacker), [(Fleet, 7), (Settler, 2)]);
-    assert_eq!(left(&game, Role::Defender), [(Fleet, 7)]);
+    // The new Fleet and the Settler; no Shipyard.
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 3), (Settler, 1)]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 3)]);
     assert_eq!(
         game.round.actions_taken, 0,
         "the order completes after the battle"
     );
+    // Two Screens block all; then your Flank bypasses a Screen, which deals 1.
     volley(&mut game, Screen, Screen);
-    volley(&mut game, Screen, Screen);
-    volley(&mut game, Fire, Fire);
-    // 4 + 0 - 2, twice, then 4 + 1: 9 hits on the enemy Fleet. 1, 1, then 4 on yours.
+    volley(&mut game, Flank, Screen);
     assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
     assert_eq!(game.units(yard, 0), units(1, 0, 1));
     assert_eq!(game.round.actions_taken, 1);
@@ -1711,14 +1755,14 @@ fn every_unit_you_have_on_the_hex_attacks() {
     make_move(&mut game, "move-1", SPACE, FLEET, SPACE);
     assert_eq!(
         left(&game, Role::Attacker),
-        [(Fleet, 7), (Fleet, 7), (Settler, 2)]
+        [(Fleet, 3), (Fleet, 3), (Settler, 1)]
     );
     // And a Fleet that joins one already there attacks with it.
     let mut game = moving_table();
     place(&mut game, SPACE, 0, FLEET);
     place(&mut game, SPACE, 1, FLEET);
     let game = attack(&mut game, FLEET);
-    assert_eq!(left(&game, Role::Attacker), [(Fleet, 7), (Fleet, 7)]);
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 3), (Fleet, 3)]);
 }
 
 #[test]
@@ -1745,7 +1789,7 @@ fn only_one_faction_defends() {
     game.play(1, &play).unwrap();
     let battle = game.battle();
     assert_eq!((battle.attacker.seat, battle.defender.seat), (1, 0));
-    assert_eq!(left(&game, Role::Defender), [(Fleet, 7)]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 3)]);
 
     // Seat 0 attacks seat 2's Shipyard, where seat 1 has a Fleet: seat 1 defends,
     // and the Shipyard sits the battle out.
@@ -1758,7 +1802,7 @@ fn only_one_faction_defends() {
     place(&mut game, outside, 0, fleets(2));
     make_move(&mut game, "move-1", outside, fleets(2), yard);
     assert_eq!(game.battle().defender.seat, 1);
-    assert_eq!(left(&game, Role::Defender), [(Fleet, 7)]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 3)]);
     for _ in 0..2 {
         volley(&mut game, Fire, Screen);
     }
@@ -1777,8 +1821,7 @@ fn after_a_constructs_battle_your_turn_goes_on() {
     hold(&mut game, 0, Card::Construct, "construct-2");
     hold(&mut game, 0, Card::Construct, "construct-3");
     play(&mut game, OrderKind::CommissionFleet, yard);
-    // 3 + 1 - 2 hits, twice, on the Settler's 4 hull.
-    volley(&mut game, Fire, Screen);
+    // 3 hits on the Settler, which no Fleet's Screen covers.
     volley(&mut game, Fire, Screen);
     assert_eq!(outcome(&game).0, Outcome::AttackerWon);
     // One action taken, and the turn is still yours: another Construct, then another.
@@ -1819,16 +1862,17 @@ fn a_shipyard_built_beside_enemy_ships_is_attacked_at_once() {
         (1, 0, hex),
         "seat 1, the earliest other seat, attacks from the hex"
     );
-    assert_eq!(left(&game, Role::Attacker), [(Fleet, 7)]);
-    assert_eq!(left(&game, Role::Defender), [(Fleet, 7), (Shipyard, 7)]);
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 3)]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 3), (Shipyard, 3)]);
     assert_eq!(
         game.round.actions_taken, 0,
         "the order completes after the battle"
     );
-    // 3 + 1 hits on your Fleet; 3 + 3 + 1 on the attacking Fleet's 7 hull.
-    for (seat, tactic) in [(1, Fire), (0, Fire)] {
+    // 1 hit on your Fleet; 6 x 2 past the Screen on the attacking Fleet, as the
+    // Shipyard counts too.
+    for (seat, tactic) in [(1, Screen), (0, Flank)] {
         assert_eq!(game.battle_actor(), Some(seat));
-        game.choose(seat, &Choice::Commit(tactic)).unwrap();
+        commit(&mut game, seat, tactic);
     }
     assert_eq!(outcome(&game), (Outcome::AttackersGone, Some(0)));
     assert_eq!(game.units(hex, 0), FLEET);
@@ -1896,13 +1940,13 @@ fn explorers_may_escape_a_battle_for_energy() {
     assert_eq!(game.units(NEAR, 1), EXPLORER);
     assert_eq!(game.units(SPACE, 1), units(0, 1, 1));
     assert_eq!(game.battle().stage, Stage::Volleys);
-    // 9 + 1 - 2 hits: the Fleet and the Explorer left behind are destroyed, but one
+    // 9 - 4 hits: the Fleet and the Explorer left behind are destroyed, but one
     // escaped, so the victory is not decisive.
     volley(&mut game, Fire, Screen);
     assert_eq!(outcome(&game), (Outcome::AttackerWon, None));
 
-    // Had the Explorers stayed, 9 + 1 hits against Fire would have destroyed all
-    // three: decisive.
+    // Had the Explorers stayed, 9 hits against Fire would have destroyed all three:
+    // decisive.
     stayed.choose(1, &Choice::Stay).unwrap();
     volley(&mut stayed, Fire, Fire);
     assert_eq!(outcome(&stayed), (Outcome::AttackerWon, Some(0)));
@@ -1919,18 +1963,18 @@ fn a_decisive_victory_needs_an_opposing_fleet_and_a_survivor() {
         StepKind::DecisiveVictory,
         "nobody does if both sides are wiped out. Destroying only Settlers, Explorers or a Shipyard scores nothing",
     );
-    // Only a Settler destroyed, with 6 + 1 - 2 hits: no decisive victory.
+    // Only a Settler destroyed: no decisive victory.
     let mut game = battle(fleets(2), SETTLER);
     volley(&mut game, Fire, Screen);
     assert_eq!(outcome(&game), (Outcome::AttackerWon, None));
     assert_eq!(game.players[0].combat_victories, 0);
 
-    // Both wiped out: nobody scores. Two Fleets, damaged to 2 hull left, attack one
-    // Fleet with 2 hull left.
+    // Both wiped out: nobody scores. Two Fleets, damaged to 1 hull left, attack one
+    // Fleet with 1 hull left.
     let mut game = battle(fleets(2), FLEET);
     for role in Role::BOTH {
         for piece in &mut game.battle_mut().side_mut(role).pieces {
-            piece.damage = n.fleet_hull - 2;
+            piece.damage = n.fleet_hull - 1;
         }
     }
     volley(&mut game, Fire, Fire);
@@ -1938,81 +1982,131 @@ fn a_decisive_victory_needs_an_opposing_fleet_and_a_survivor() {
 }
 
 #[test]
-fn each_side_holds_the_basic_tactics_and_one_for_each_military_card() {
+fn each_side_draws_four_tactics_from_its_battle_deck() {
     let rules = Ruleset::standard();
-    let (fire, screen) = (rules.tactic(Fire), rules.tactic(Screen));
+    let n = rules.numbers;
+    let [fire, screen, flank] = [Fire, Screen, Flank].map(|kind| rules.tactic(kind));
     tactic_says(
         Fire,
         &format!(
-            "+{} hit. Every side holds {} in every battle",
+            "Deal {} hits per Fleet. Every battle deck holds {}",
             fire.attack, fire.copies
         ),
     );
     tactic_says(
         Screen,
         &format!(
-            "Prevent {} hits. Every side holds {} in every battle",
-            screen.shield, screen.copies
+            "Block {} hits and deal {} hit per Fleet. Every battle deck holds {}",
+            screen.shield, screen.attack, screen.copies
         ),
     );
-    decision_says(
-        DecisionKind::Commit,
-        "Each tactic can be used once per battle, and all return for the next battle",
+    tactic_says(
+        Flank,
+        &format!(
+            "Deal {} hits per Fleet if the opponent plays Defensive Screen, which does not block them; otherwise none. Every battle deck holds {}",
+            flank.attack, flank.copies
+        ),
     );
-    decision_says(
-        DecisionKind::Commit,
-        "Each military card you own is one more tactic in every battle",
+    step_says(
+        StepKind::Battle,
+        &format!(
+            "the basic tactics, plus one for each military card it owns. As the battle begins, each side secretly draws {} of its cards",
+            n.battle_draw
+        ),
     );
+    step_says(
+        StepKind::Battle,
+        &format!(
+            "If fewer than {} are left to draw, every card it has played is shuffled back in first",
+            n.battle_draw
+        ),
+    );
+    decision_says(DecisionKind::Commit, "Each tactic is used once in a battle");
+    step_says(
+        StepKind::BattleEnd,
+        "The tactics played go to their factions' battle discards, and those drawn but not played go back into the deck",
+    );
+    let (rail, lance) = (TacticKind::RailBattery, TacticKind::PhaseLance);
     let mut game = moving_table();
-    game.players[0].military = vec![
-        TacticKind::RailBattery,
-        TacticKind::RailBattery,
-        TacticKind::PhaseLance,
-    ];
+    game.players[0].military = vec![rail, rail, lance];
+    let six = [Fire, Fire, Screen, Screen, Flank, Flank];
+    assert_eq!(game.battle_deck(1), six);
+    let nine = [Fire, Fire, Screen, Screen, Flank, Flank, rail, rail, lance];
+    assert_eq!(game.battle_deck(0), nine);
+    // Only four are left to draw: exactly those are drawn.
+    game.players[0].battle_discard = vec![Fire, Screen, Flank, Fire, rail];
+    assert_eq!(game.battle_pile(0), [Screen, Flank, rail, lance]);
+    // Three are left: the whole deck is shuffled first.
+    game.players[1].battle_discard = vec![Flank, Fire, Flank];
+    assert_eq!(game.battle_pile(1), [Fire, Screen, Screen]);
     place(&mut game, SPACE, 1, FLEET);
     let mut game = attack(&mut game, FLEET);
-    let held = |role| {
-        game.battle()
-            .side(role)
-            .tactics
-            .iter()
-            .map(|(&t, &n)| (t, n))
-            .collect::<Vec<_>>()
-    };
     assert_eq!(
-        held(Role::Attacker),
-        [
-            (Fire, fire.copies),
-            (Screen, screen.copies),
-            (TacticKind::RailBattery, 2),
-            (TacticKind::PhaseLance, 1)
-        ]
+        game.tactics_left(Role::Attacker),
+        [Screen, Flank, rail, lance]
     );
-    assert_eq!(
-        held(Role::Defender),
-        [(Fire, fire.copies), (Screen, screen.copies)]
-    );
-    assert_eq!(
-        game.legal_choices(0),
-        [
-            Fire,
-            Screen,
-            TacticKind::RailBattery,
-            TacticKind::PhaseLance
-        ]
-        .map(Choice::Commit)
-    );
-    assert_eq!(game.legal_choices(1), [Fire, Screen].map(Choice::Commit));
+    assert_eq!(game.players[0].battle_discard.len(), 5);
+    let drew: u32 = game.battle().defender.tactics.values().sum();
+    assert_eq!(drew, n.battle_draw);
+    assert!(game.players[1].battle_discard.is_empty());
+    let mut legal = game.legal_choices(0);
+    legal.sort();
+    assert_eq!(legal, [Screen, Flank, rail, lance].map(Choice::Commit));
+
+    // Either side commits first, and each tactic once.
+    draw_instead(&mut game, Role::Defender, &[Screen, Screen, Flank, Fire]);
     game.choose(1, &Choice::Commit(Screen)).unwrap();
     assert!(game.legal_choices(1).is_empty());
-    assert!(game.legal_choices(0).contains(&Choice::Commit(Fire)));
     assert_eq!(game.battle().volleys, 0);
-    game.choose(0, &Choice::Commit(Fire)).unwrap();
+    // Rail Battery: 5 - 4 = 1 hit, and the Screen deals 1.
+    game.choose(0, &Choice::Commit(rail)).unwrap();
     assert_eq!(game.battle().volleys, 1);
+    assert!(!game.legal_choices(0).contains(&Choice::Commit(rail)));
+    volley(&mut game, lance, Fire);
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
+    // What was played waits in the discard; what was not is left to draw.
+    assert_eq!(game.battle_pile(0), [Screen, Flank]);
+    assert_eq!(game.players[1].battle_discard, [Fire, Screen]);
 }
 
 #[test]
-fn military_tactics_pierce_shields_and_score_prestige() {
+fn a_tactic_eclipse_regalia_took_goes_back_to_its_owners_discard() {
+    let eclipse = [(0, Relic::EclipseRegalia, "eclipse-1")];
+    let mut game = relic_battle(fleets(2), FLEET, &eclipse);
+    draw_instead(&mut game, Role::Attacker, &[Fire, Screen, Screen, Flank]);
+    draw_instead(&mut game, Role::Defender, &[Fire, Fire, Screen, Flank]);
+    let card = "eclipse-1".into();
+    game.choose(0, &Choice::Eclipse { card }).unwrap();
+    game.choose(0, &Choice::Take(Fire)).unwrap();
+    // Two Fires: the first is seat 0's own, the second the one it took. Each deals 2
+    // past the Screen, then 6 against no block.
+    game.choose(0, &Choice::Commit(Fire)).unwrap();
+    game.choose(1, &Choice::Commit(Screen)).unwrap();
+    game.choose(0, &Choice::Commit(Fire)).unwrap();
+    game.choose(1, &Choice::Commit(Flank)).unwrap();
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
+    assert_eq!(game.players[0].battle_discard, [Fire]);
+    let mut theirs = game.players[1].battle_discard.clone();
+    theirs.sort();
+    assert_eq!(theirs, [Fire, Screen, Flank]);
+}
+
+#[test]
+fn flanking_maneuver_bypasses_only_a_defensive_screen() {
+    // Against a Screen: 6 x 1, unblocked.
+    let mut game = battle(FLEET, FLEET);
+    volley(&mut game, Flank, Screen);
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
+    // Against any other card, blocking or not: nothing.
+    for other in [Fire, TacticKind::DeflectorGrid] {
+        let mut game = battle(fleets(2), FLEET);
+        volley(&mut game, Flank, other);
+        assert_eq!(left(&game, Role::Defender), [(Fleet, 3)], "{other:?}");
+    }
+}
+
+#[test]
+fn military_tactics_pierce_shields_strike_first_and_score_prestige() {
     let rules = Ruleset::standard();
     let n = rules.numbers;
     let (lance, doctrine) = (
@@ -2022,7 +2116,7 @@ fn military_tactics_pierce_shields_and_score_prestige() {
     tactic_says(
         TacticKind::PhaseLance,
         &format!(
-            "+{} hits this volley. The opponent's shields prevent none of your hits",
+            "Strikes first. Deal {} hits per Fleet that ignore shields",
             lance.attack
         ),
     );
@@ -2030,11 +2124,15 @@ fn military_tactics_pierce_shields_and_score_prestige() {
         TacticKind::VictoryDoctrine,
         &format!("gain {} more permanent Prestige", doctrine.prestige),
     );
+    step_says(
+        StepKind::Volley,
+        "Then its hits land before the opponent's, and Fleets they destroy do not fire, though the opponent's tactic still blocks in full",
+    );
     let mut game = moving_table();
     game.players[0].military = vec![TacticKind::PhaseLance, TacticKind::VictoryDoctrine];
     place(&mut game, SPACE, 1, FLEET);
     let mut game = attack(&mut game, fleets(2));
-    // Phase Lance: 6 + 2 hits, and the Screen prevents none of them.
+    // Phase Lance: 4 x 2 hits, and the Screen prevents none of them.
     volley(&mut game, TacticKind::PhaseLance, Screen);
     assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
     assert_eq!(
@@ -2051,6 +2149,70 @@ fn military_tactics_pierce_shields_and_score_prestige() {
     assert_eq!(game.players[0].combat_victories, 1);
     assert_eq!(game.players[0].card_prestige, doctrine.prestige);
     assert_eq!(game.combat_prestige(0), n.victory_prestige);
+
+    // The rulebook's example: two Fleets' Nova Barrage sinks all three that play
+    // Concentrated Fire before they fire. Against Screens it is blocked in full.
+    let nova = TacticKind::NovaBarrage;
+    let mut game = battle(fleets(2), fleets(3));
+    volley(&mut game, nova, Fire);
+    assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
+    assert_eq!(game.units(SPACE, 0), fleets(2));
+    let mut game = battle(fleets(2), fleets(3));
+    volley(&mut game, nova, Screen);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 3); 3]);
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 3)]);
+    // Four of five defenders sunk: only the one left fires. When both sides strike
+    // first, both land.
+    let mut game = battle(fleets(2), fleets(5));
+    volley(&mut game, nova, Fire);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 3)]);
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, 3)]);
+    let mut game = battle(FLEET, FLEET);
+    volley(&mut game, nova, nova);
+    assert_eq!(outcome(&game), (Outcome::AttackersGone, None));
+}
+
+#[test]
+fn a_full_ring_around_a_world_scores_while_you_hold_the_colony() {
+    let n = Ruleset::standard().numbers;
+    says(
+        OrderKind::Terraform,
+        &format!(
+            "Close a full ring of hexes around a world in your Colony and it scores {} Prestige while you hold that Colony",
+            n.ring_prestige
+        ),
+    );
+    says(
+        OrderKind::Terraform,
+        "Spaces off the board do not count, and a moon every faction has surveyed is skipped",
+    );
+    assert!(RULEBOOK.contains("Each full ring scores another 4"));
+    let mut game = table();
+    own(&mut game, CENTER, 0, true, None);
+    let ring = game.rings_around(CENTER)[0].clone();
+    assert_eq!(ring.len(), 12);
+    // At the edge of the map, only the seven spaces on it count.
+    let home = Hex::new(1 - n.board_radius as i32, 0);
+    assert_eq!(game.rings_around(home)[0].len(), 7);
+    let (gap, rest) = ring.split_last().unwrap();
+    let filler = game.sites[&CENTER.neighbours()[0]].clone();
+    for &hex in rest {
+        game.sites.insert(hex, filler.clone());
+    }
+    assert_eq!(game.prestige(0), n.colony_prestige, "one space short");
+    // A moon in the last space: skipped once everyone has surveyed it.
+    let mut moon = game.clone();
+    let site = moon.sites.remove(&MOON).unwrap();
+    moon.sites.insert(*gap, site);
+    assert_eq!(moon.full_rings(0), 0);
+    moon.clusters[1].surveyed_by = vec![0, 1];
+    assert_eq!(moon.full_rings(0), 1);
+    // Closed, it scores, and goes with the Colony to its captor.
+    game.sites.insert(*gap, filler);
+    assert_eq!(game.prestige(0), n.colony_prestige + n.ring_prestige);
+    game.sites.get_mut(&CENTER).unwrap().owner = Some(1);
+    assert_eq!(game.prestige(0), 0);
+    assert_eq!(game.prestige(1), n.colony_prestige + n.ring_prestige);
 }
 
 // Battle relics.
@@ -2091,7 +2253,11 @@ fn the_opening_window_comes_before_the_escapes() {
     );
     decision_says(
         DecisionKind::EclipseRegalia,
-        "take one copy of a tactic the enemy still holds",
+        "play it to look at the tactics the enemy drew, and take one of them for this battle",
+    );
+    decision_says(
+        DecisionKind::TakeTactic,
+        "Only your side may commit it this battle, and it returns after the battle",
     );
     decision_says(
         DecisionKind::HorizonSailInDefense,
@@ -2130,12 +2296,10 @@ fn the_opening_window_comes_before_the_escapes() {
     };
     let open = choices(&game, 0);
     assert!(open.contains(&Choice::CarryOn) && open.contains(&crown));
-    for tactic in [Fire, Screen] {
-        assert!(open.contains(&Choice::Eclipse {
-            card: "eclipse-1".into(),
-            tactic
-        }));
-    }
+    let eclipse = Choice::Eclipse {
+        card: "eclipse-1".into(),
+    };
+    assert!(open.contains(&eclipse));
     assert!(game.legal_choices(1).is_empty(), "the defender waits");
 
     // Crown: one of the enemy's Fleets fights for seat 0.
@@ -2146,19 +2310,22 @@ fn the_opening_window_comes_before_the_escapes() {
         (3, 1)
     );
     assert_eq!(ids(&game.players[0].in_play), ["move-1", "crown-1"]);
-    // Eclipse: a Concentrated Fire changes sides for the battle.
+    // Eclipse: seat 0 sees what the enemy drew, and must take one of them before the
+    // battle goes on. A Concentrated Fire changes sides.
+    draw_instead(&mut game, Role::Attacker, &[Screen, Screen, Flank, Fire]);
+    draw_instead(&mut game, Role::Defender, &[Flank, Fire, Fire, Screen]);
+    game.choose(0, &eclipse).unwrap();
+    assert!(game.battle().attacker.seen && !game.battle().defender.seen);
+    assert_eq!(game.battle_actor(), Some(0));
+    assert_eq!(
+        choices(&game, 0),
+        BTreeSet::from([Fire, Screen, Flank].map(Choice::Take))
+    );
+    assert!(game.legal_choices(1).is_empty(), "the defender still waits");
     let fire = |game: &Game, role| game.battle().side(role).tactics[&Fire];
-    let (attacking, defending) = (fire(&game, Role::Attacker), fire(&game, Role::Defender));
-    game.choose(
-        0,
-        &Choice::Eclipse {
-            card: "eclipse-1".into(),
-            tactic: Fire,
-        },
-    )
-    .unwrap();
-    assert_eq!(fire(&game, Role::Attacker), attacking + 1);
-    assert_eq!(fire(&game, Role::Defender), defending - 1);
+    game.choose(0, &Choice::Take(Fire)).unwrap();
+    assert_eq!(fire(&game, Role::Attacker), 2);
+    assert_eq!(fire(&game, Role::Defender), 1);
 
     // Nothing left to play closes the attacker's window: the defender may summon the
     // Fleet within reach, never the one beyond it.
@@ -2183,7 +2350,7 @@ fn the_opening_window_comes_before_the_escapes() {
         [
             (Fleet, n.fleet_hull),
             (Fleet, n.fleet_hull),
-            (Settler, n.settler_defending_hull)
+            (Settler, n.settler_hull)
         ]
     );
     // Both windows are closed, and there is nothing to escape with.
@@ -2289,24 +2456,24 @@ fn war_song_and_the_silent_hour_are_played_before_a_tactic() {
     );
     decision_says(
         DecisionKind::TheSilentHour,
-        "your side takes no damage that volley, even from hits that pierce shields, and attacks as usual",
+        "your side takes no damage that volley, even from hits no tactic blocks or that land first, and attacks as usual",
     );
     step_says(
         StepKind::Volley,
-        "A side The Silent Hour protects takes none.",
+        "A side The Silent Hour protects takes no damage.",
     );
-    // Three Fleets that own Victory Doctrine attack two Fleets that own Phase Lance.
+    // Two Fleets that own Victory Doctrine attack four Fleets that own Phase Lance.
     let mut game = moving_table();
     game.players[0].military = vec![TacticKind::VictoryDoctrine];
     game.players[1].military = vec![TacticKind::PhaseLance];
-    place(&mut game, SPACE, 1, units(0, 0, 2));
+    place(&mut game, SPACE, 1, units(0, 0, 4));
     game.players[0]
         .hand
         .push(relic_card(Relic::WarSongOfTheHollowStars, "song-1"));
     game.players[0]
         .hand
         .push(relic_card(Relic::TheSilentHour, "hour-1"));
-    let mut game = attack(&mut game, units(0, 0, 3));
+    let mut game = attack(&mut game, units(0, 0, 2));
     let silence = Choice::Silence {
         card: "hour-1".into(),
     };
@@ -2319,13 +2486,15 @@ fn war_song_and_the_silent_hour_are_played_before_a_tactic() {
     assert!(choices(&game, 0).contains(&silence));
     game.choose(0, &silence).unwrap();
     assert!(!choices(&game, 0).contains(&silence), "once a volley");
-    // Phase Lance pierces; The Silent Hour still takes it all.
+    // Phase Lance strikes first and ignores shields; The Silent Hour still takes it
+    // all, and both Fleets fire: 5 x 2 hits.
     volley(
         &mut game,
         TacticKind::VictoryDoctrine,
         TacticKind::PhaseLance,
     );
-    assert_eq!(left(&game, Role::Attacker), [(Fleet, n.fleet_hull); 3]);
+    assert_eq!(left(&game, Role::Attacker), [(Fleet, n.fleet_hull); 2]);
+    assert_eq!(left(&game, Role::Defender), [(Fleet, 2)]);
     assert!(!game.battle().attacker.silent, "one volley only");
     // War-Song recovers Victory Doctrine, which then scores twice in the decisive
     // victory.
@@ -2373,7 +2542,6 @@ fn phoenix_crucible_rebuilds_lost_ships_after_the_battle() {
             .hand
             .push(relic_card(Relic::PhoenixCrucible, "phoenix-1"));
         let mut game = attack(game, units(0, 0, 4));
-        volley(&mut game, Fire, Fire);
         volley(&mut game, Fire, Fire);
         game
     };
@@ -2483,7 +2651,6 @@ fn phoenix_crucible_rebuilds_the_ships_destroyed_on_your_side() {
     let mut game = attack(&mut game, units(1, 0, 0));
     game.choose(0, &crown).unwrap();
     volley(&mut game, Fire, Fire);
-    volley(&mut game, Fire, Fire);
     assert_eq!(game.battle().stage, Stage::Aftermath);
     assert_eq!(rebuilt(&game, 0), [units(0, 0, 1)]);
 
@@ -2557,8 +2724,8 @@ fn prestige_counts_colonies_relics_decisive_victories_and_cards() {
     step_says(
         StepKind::Victory,
         &format!(
-            "Score Prestige: {} for each world in your Colonies while you hold them, which a capture takes to the captor; {} for each relic you excavate; {} for each decisive victory; and what cards print",
-            n.colony_prestige, n.excavation_prestige, n.victory_prestige
+            "Score Prestige: {} for each world in your Colonies and {} for each full ring around one while you hold them, which a capture takes to the captor; {} for each relic you excavate; {} for each decisive victory; and what cards print",
+            n.colony_prestige, n.ring_prestige, n.excavation_prestige, n.victory_prestige
         ),
     );
     step_says(
@@ -3225,8 +3392,15 @@ fn level_one_starters_convert_for_free_any_time_in_operations_or_buy() {
     );
     assert_eq!(ids(&game.players[0].in_play), ["move-1"]);
     assert_eq!(game.round.actions_taken, 0, "no action");
-    // At the limit, the gain is lost.
+    // At the limit, the card cannot be converted, and stays in the hand.
+    deal_says(
+        DecisionKind::Convert,
+        "A card whose resource does not fit under your limit cannot be converted: it stays in your hand.",
+    );
     game.players[0].resources = Resources::FREE.matter(n.starting_limit);
+    assert!(deals(&game, 0, DecisionKind::Convert).is_empty());
+    assert!(game.choose(0, &convert("construct-1")).is_err());
+    game.players[0].resources.matter -= n.conversion_yield;
     deal(&mut game, 0, convert("construct-1"));
     assert_eq!(game.players[0].resources.matter, n.starting_limit);
 }
@@ -3678,8 +3852,10 @@ fn construct_two_builds_twice_as_one_action() {
     assert!(!may(&game, 0, CommandKind::EndTurn));
     assert!(!may(&game, 0, CommandKind::Pass));
     assert!(deals(&game, 0, DecisionKind::PlayCard).is_empty());
+    let mut poor = game.clone();
+    poor.players[0].resources = Resources::FREE;
     assert!(
-        !deals(&game, 0, DecisionKind::Convert).is_empty(),
+        !deals(&poor, 0, DecisionKind::Convert).is_empty(),
         "conversions stay free"
     );
     let builds = deals(&game, 0, DecisionKind::SecondBuild);
@@ -5077,36 +5253,30 @@ fn the_canonical_rulebook_states_the_same_combat() {
     let rules = Ruleset::standard();
     let n = rules.numbers;
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
-    // #combat: the pieces' attack and hull.
-    let piece = |name: &str, attack: u32, hull: String| {
+    // #combat: the pieces' hull, and which of them the cards count.
+    let piece = |name: &str, hull: u32, counts: &str| {
         says(format!(
-            "{name}</span></th><td>{attack}</td><td>{hull}</td></tr>"
+            "{name}</span></th><td>{hull}</td><td>{counts}</td></tr>"
         ))
     };
-    piece("Destroyer", n.fleet_attack, n.fleet_hull.to_string());
+    piece("Destroyer", n.fleet_hull, "Yes");
     piece(
-        "Archaeologist",
-        n.explorer_attack,
-        n.explorer_hull.to_string(),
+        "Shipyard",
+        n.shipyard_hull,
+        "Yes, when it defends: as one more Destroyer",
     );
-    piece(
-        "Settler",
-        n.settler_attack,
-        format!(
-            "{} attacking; {} defending",
-            n.settler_hull, n.settler_defending_hull
-        ),
-    );
-    piece("Shipyard", n.shipyard_attack, n.shipyard_hull.to_string());
+    piece("Settler", n.settler_hull, "No");
+    piece("Archaeologist", n.explorer_hull, "No");
     says(format!(
-        "A battle is up to {} volleys.",
+        "In each of up to {} volleys, both commit one card in secret, then reveal.",
         WORDS[n.volleys as usize]
     ));
+    says(format!(
+        "<strong>Draw</strong>Each side draws {} battle cards.",
+        n.battle_draw
+    ));
     says("<strong>Up to 3 volleys</strong>".replace('3', &n.volleys.to_string()));
-    says(
-        "Attackers facing defenders after volley 3 retreat or are destroyed."
-            .replace('3', &n.volleys.to_string()),
-    );
+    says("Attackers still facing defenders retreat or are destroyed.".into());
     says("Your Shipyard sits that attack out: only a defending Shipyard can be destroyed.".into());
     says("Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order.".into());
     assert!(!RULEBOOK.contains("Construct may leave one non-movement action"));
@@ -5126,16 +5296,32 @@ fn the_canonical_rulebook_states_the_same_combat() {
     );
     says("If every defender escapes and no defending Shipyard remains, the attacker takes the hex without a volley.".into());
     // #military-deck: the basic tactics.
-    let (fire, screen) = (
-        rules.tactic(TacticKind::ConcentratedFire),
-        rules.tactic(TacticKind::DefensiveScreen),
-    );
+    let [fire, screen, flank] = [
+        TacticKind::ConcentratedFire,
+        TacticKind::DefensiveScreen,
+        TacticKind::FlankingManeuver,
+    ]
+    .map(|kind| rules.tactic(kind));
+    assert_eq!([fire.copies, screen.copies, flank.copies], [2; 3]);
+    says("holds six cards from the start, two of each, plus every military card you buy".into());
     says(format!(
-        "each side holds <strong>{} Concentrated Fire</strong> (+{} hit) and <strong>{} Defensive Screen</strong> (prevent {} hits), plus <strong>one tactic for each military card it owned at the start of the round</strong>.",
-        fire.copies, fire.attack, screen.copies, screen.shield
+        "<th>Concentrated Fire</th><td>{} hits</td>",
+        fire.attack
     ));
-    // #combat-tactics
-    says("<strong>Damage</strong> = the attack of all your surviving pieces + your tactic + any card bonuses − your opponent’s shields, never below 0.".into());
+    says(format!(
+        "<th>Defensive Screen</th><td>Blocks {} hits and deals {}</td>",
+        screen.shield, screen.attack
+    ));
+    says(format!(
+        "<th>Flanking Maneuver</th><td>{} hits, only if your rival plays Defensive Screen, which it bypasses</td>",
+        flank.attack
+    ));
+    says(format!(
+        "each side shuffles its deck and draws <strong>{}</strong> cards in secret",
+        WORDS[n.battle_draw as usize]
+    ));
+    // #volley
+    says("<strong>Damage</strong> = your card’s hits × your Destroyers − your rival’s blocked hits × their Destroyers, never below 0. A defending Shipyard counts as one of its owner’s Destroyers.".into());
     says("Destroyers first, then Settlers, then Archaeologists, then Shipyards. Within a type, the piece with the least hull left goes first.".into());
     // Decisive victory.
     says(format!(
@@ -5598,13 +5784,13 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
         "Before escapes, either side may take one enemy Destroyer. It fights for you and stays yours if it survives. Requires room below {} Destroyers here.",
         word(n.fleets_per_hex)
     ));
-    says("Before the first tactic commitments, take one enemy tactic for this battle. Only you may use that copy; ownership returns after battle.".into());
+    says("Before the first volley, look at your rival’s four cards and take one for this battle. It returns to its owner afterwards.".into());
     says(format!(
         "Summon a chosen friendly ship group from within {} hexes to your ships, Colony or Shipyard. You may also play it when attacked, before escapes, to reinforce your defense.",
         word(n.horizon_reach)
     ));
-    says("Play during battle, before committing your tactic. Recover one of your tactics used in this battle so you may choose it again.".into());
-    says("Play during battle before committing your tactic. Prevent all damage to your side for that volley; your side attacks normally.".into());
+    says("Play during battle, before committing your card. Recover one of your cards used in this battle so you may choose it again.".into());
+    says("Play during battle before committing your card. Prevent all damage to your side for that volley; your side attacks normally.".into());
     says("After battle, rebuild any or all ships you lost in that battle at one friendly, enemy-free Shipyard, for free. Ship limits apply. Restored ships grant no bundled cards.".into());
     // #relic-timing
     says("A battle relic is optional: play it from your regular hand, and it stays in play until cleanup.".into());
@@ -5614,9 +5800,9 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
         word(n.fleets_per_hex),
         word(n.fleets_per_hex)
     ));
-    says("War-Song and The Silent Hour are played before your own tactic in any volley. They do not replace the tactic.".into());
-    says("A recovered tactic applies its effect again when replayed, Victory Doctrine’s bonus included.".into());
-    says("The Silent Hour prevents damage even when Phase Lance pierces shields.".into());
+    says("War-Song and The Silent Hour are played before your own card in any volley. They do not replace the card.".into());
+    says("A recovered card applies its effect again when replayed, Victory Doctrine’s bonus included.".into());
+    says("The Silent Hour prevents damage even from Phase Lance or a Flanking Maneuver, and from a card that strikes first: none of your Destroyers sink, so all of them fire.".into());
     says("After the battle window closes, the attacker and then the defender may use Phoenix Crucible before play resumes.".into());
     says("Declining an opening or after-battle window keeps the unused cards.".into());
     says("If a stolen Destroyer was the enemy’s last unit, the battle can end without a volley once both opening windows close. Taking control earns no Prestige".into());
@@ -5883,6 +6069,7 @@ fn turns_with_nothing_to_decide_finish_by_themselves() {
 
     // A battle, or a card to play, waits.
     let mut game = table();
+    game.players[0].resources = Resources::FREE;
     assert_eq!(automatic(&game, 0), None, "a card to convert");
     game.players[0].hand.clear();
     place(&mut game, FAR, 0, FLEET);

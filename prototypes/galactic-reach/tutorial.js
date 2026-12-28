@@ -175,20 +175,20 @@
   const scanBuildOrder = () => scanOpen() ? $('#sector-popover [data-scan-order-card][aria-label^="Construct"]:not([disabled])') : null;
   const hexAt = coord => coord && globalThis.galacticReachGuide.hex(coord);
   // The battle window's next control for you, in the order you use them: Stay and fight, then a
-  // tactic (each one you may pick), then Commit.
+  // card (each one you may pick), then Commit.
   function battleControl() {
     const actions = $$('#combat-dialog #combat-options [data-combat-action]:not(:disabled)');
     const stay = actions.find(b => /^Stay and fight$/.test(b.textContent.trim()));
     if (stay) return { text: 'Choose Stay and fight to begin the volleys.', lit: [stay] };
     const commit = actions.find(b => /^Commit\b/.test(b.textContent.trim()));
-    if (commit) return { text: 'Choose Commit to lock your tactic. Both sides reveal together and deal damage at the same time. Check the hull bars and previous volley before choosing again.', lit: [commit] };
+    if (commit) return { text: 'Choose Commit to lock your card. Both sides reveal together and deal damage at the same time. Check the hull bars and previous volley before choosing again.', lit: [commit] };
     const tactics = $$('#combat-dialog [data-combat-tactic]:not(:disabled)');
-    const named = b => `${b.querySelector('strong')?.textContent || 'a tactic'} (${b.querySelector('.combat-tactic-stats')?.textContent || ''})`.replace(' ()', '');
+    const named = b => `${b.querySelector('strong')?.textContent || 'a card'} (${b.querySelector('.combat-tactic-stats')?.textContent || ''})`.replace(' ()', '');
     if (tactics.length) return {
-      text: `${$('#combat-history summary') ? 'Open Previous volleys to check the last exchange. ' : ''}Pick a tactic. Concentrated Fire adds 1 hit and Defensive Screen blocks 2. Each copy can be used once in this battle. Available now: ${tactics.map(named).join(', ')}.`,
+      text: `${$('#combat-history summary') ? 'Open Previous volleys to check the last exchange. ' : ''}Pick a card. Fire beats Flanking Maneuver, Defensive Screen beats Fire, and Flanking Maneuver beats Defensive Screen. In your hand: ${tactics.map(named).join(', ')}.`,
       lit: tactics,
     };
-    return { text: 'Compare the two sides’ attack and hull. Choose a tactic to add hits or prevent damage, then commit it privately.', lit: [] };
+    return { text: 'Compare the two sides’ Destroyers. Choose a card, then commit it privately.', lit: [] };
   }
 
   function conversionStep(id, key, resource, text, card = hand(key)) {
@@ -705,7 +705,7 @@
           const at = open.find(c => distance(c, from) === 2) || open[0];
           if (at) s.ensureFleet(at, 1).fleet = 1;
         },
-        text: () => 'Your two Destroyers will attack the marked enemy Destroyer together. You gain 1 Prestige for destroying every unit in an enemy group that contains a Destroyer, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before tactics.',
+        text: () => 'Your two Destroyers will attack the marked enemy Destroyer together. You gain 1 Prestige for destroying every unit in an enemy group that contains a Destroyer, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before the first volley.',
         show: state => ({ spotlight: [hexAt(unitsAt(state, 'fleet', 1)[0]), hexAt(unitsAt(state, 'fleet')[0])] }),
         marks: state => [hexAt(unitsAt(state, 'fleet', 1)[0])] },
       { id: 'attack', title: 'Attack the enemy Destroyer', rule: 'combat', movement: true,
@@ -716,13 +716,13 @@
         show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'fleet')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'fleet', 1)[0]), label: 'Enemy Destroyer' }, { el: hexAt(unitsAt(state, 'fleet')[0]), label: 'Your Destroyers' }] }),
         anchor: state => hand('move')(state) || passForDraw(state),
         done: (state, base) => Boolean(state.pendingCombat || state.pendingCombatReport) || (me(state).combatVictories || 0) > base.wins },
-      { id: 'combat-forces', title: 'Attack and hull', rule: 'combat', dialog: '#combat-dialog', info: true,
-        text: () => 'Each Destroyer contributes 3 attack and starts with 7 hull. Your two Destroyers begin with 6 base attack. The enemy Destroyer has 3. For example, if you add 1 with Concentrated Fire and the enemy blocks 2 with Defensive Screen, you deal 5 damage. Its Destroyer has 2 hull left. Both sides deal damage at the same time.',
+      { id: 'combat-forces', title: 'Cards and Destroyers', rule: 'combat', dialog: '#combat-dialog', info: true,
+        text: () => 'A Destroyer has 3 hull, and does nothing in battle without a card. Each card counts once for each of your Destroyers. Concentrated Fire deals 3 hits per Destroyer, so your two deal 6. If the enemy plays Defensive Screen, its one Destroyer blocks 4, and 2 get through. Both sides deal damage at the same time.',
         marks: () => $$('#combat-dialog .combat-power, #combat-dialog .combat-unit figcaption') },
       { id: 'combat-deck', title: 'Your military deck', rule: 'military-deck', dialog: '#combat-dialog', info: true,
-        text: () => 'You start each battle with your whole military deck available. There is no draw. You have two Concentrated Fire and two Defensive Screen tactics, plus any military cards you bought. Choose any unspent tactic for a volley. Each copy can be spent once in this battle.',
+        text: () => 'Your military deck starts with two each of Concentrated Fire, Defensive Screen and Flanking Maneuver. You draw four cards for each battle, and the enemy cannot see them. A battle lasts up to three volleys, with one card a volley. Flanking Maneuver deals 6 hits per Destroyer, but only if the enemy plays Defensive Screen. Military cards you buy join this deck.',
         marks: () => $$('#combat-dialog .combat-own .combat-hand') },
-      { id: 'tactics', title: 'Choose tactics', rule: 'combat-tactics', dialog: '#combat-dialog',
+      { id: 'tactics', title: 'Choose cards', rule: 'combat-tactics', dialog: '#combat-dialog',
         text: () => battleControl().text,
         anchor: () => battleControl().lit[0] || null, lit: () => battleControl().lit.slice(1),
         marks: () => [$('#combat-history summary')],

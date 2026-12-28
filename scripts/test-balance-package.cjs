@@ -98,8 +98,8 @@ for (const key of ['colonize', 'colonyPods']) {
   s.market = [{ key: 'monumentOfAccord', id: 'senate' }, { key: 'dysonLattice', id: 'dyson' }, { key: 'railBattery', id: 'marines' }];
   const view = g.adapter().observe(0);
   assert.deepEqual(plain(view.marketPrestige), [3, 5, 0]);
-  assert.deepEqual(plain(view.tacticStats.railBattery), { attack: 2, shield: 0, pierce: false });
-  assert.deepEqual(plain(view.tacticStats.phaseLance), { attack: 2, shield: 0, pierce: true });
+  assert.deepEqual(plain(view.tacticStats.railBattery), { attack: 5, shield: 0, pierce: false, first: false, only: null });
+  assert.deepEqual(plain(view.tacticStats.phaseLance), { attack: 4, shield: 0, pierce: true, first: true, only: null });
   act(g, 0, 'buy', a => a.key === 'monumentOfAccord'); assert.equal(p.cardPrestige, 3);
 }
 // Prefab Yards: one discounted build, then you may build once more at full price.

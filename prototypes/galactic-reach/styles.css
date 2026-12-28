@@ -3527,6 +3527,7 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
   .card-table-battle.combat-dense .combat-side { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: center; gap: 12px; }
   .card-table-battle.combat-dense .combat-hand { grid-column: 2; grid-row: 1; }
   .card-table-battle.combat-dense .combat-fleet { grid-column: 1; grid-row: 1; grid-template-columns: 1fr; gap: 8px; }
+  body:not(.background-stars) .card-table-battle.combat-dense .combat-fleet > header { display: grid; grid-template-columns: 1fr; gap: 2px; }
   .card-table-battle.combat-dense .combat-tactic { flex-basis: 112px; }
   .card-table-battle.combat-dense .combat-units { gap: 7px; }
   .card-table-battle.combat-dense .combat-unit { width: 62px; min-width: 0; max-width: 90px; }

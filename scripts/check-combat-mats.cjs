@@ -10,18 +10,24 @@ const SOURCE = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
 const SAVE = `galactic-reach-save-v${SOURCE.match(/const SAVE_FORMAT_VERSION = (\d+)/)[1]}`;
 const sizes = (process.env.CHECK_SIZES || '1280x720,1440x900,960x600,1024x768,768x1024,844x390,667x375').split(',').map(s => s.split('x').map(Number));
 const plain = x => JSON.parse(JSON.stringify(x));
+// Deals these battle cards to a side, in place of the ones it drew.
+function dealBattle(s, side, keys) {
+  const hand = {}; for (const key of keys) hand[key] = (hand[key] || 0) + 1;
+  s.pendingCombat.hands[side] = hand; s.pendingCombat.drawn[side] = { ...hand };
+}
 function fixture(kind = 'large', secret = 'concentratedFire') {
   const { engine: e, state: s } = freshEngine();
   s.activePlayer = 0; s.phase = 'operations'; s.turnStage = 'action';
   s.fleets = { '10,-10': { 0: { fleet: 5, settler: 6, explorer: 0 } }, '9,-10': { 1: { fleet: 5, settler: 6, explorer: 0 } } };
   s.players.forEach(p => { p.hand = []; p.resources = { matter: 0, energy: 0, biomass: 0, data: 0 }; });
-  for (const p of s.players.slice(0, 2)) p.military = Object.keys(e.MILITARY_CARDS).filter(k => !['concentratedFire','defensiveScreen'].includes(k)).map(key => ({key, id:`mat-${p.id}-${key}`}));
+  for (const p of s.players.slice(0, 2)) p.military = Object.keys(e.MILITARY_CARDS).filter(k => !['concentratedFire','defensiveScreen','flankingManeuver'].includes(k)).map(key => ({key, id:`mat-${p.id}-${key}`}));
   e.executeMove(0, '10,-10', '9,-10', {moveGroup:'all'});
   assert.equal(s.pendingCombat.stage, 'tactic');
+  for (const side of ['attacker','defender']) dealBattle(s, side, kind === 'report' ? ['defensiveScreen','defensiveScreen','flankingManeuver','flankingManeuver'] : ['concentratedFire','defensiveScreen','flankingManeuver','phaseLance']);
   if (kind === 'large') {
     // Simulate a loaded position with more than one partially damaged piece.
     const fleets = s.pendingCombat.attackerPieces.filter(p => p.type === 'fleet');
-    fleets[0].damage = 4; fleets[1].damage = 2;
+    fleets[0].damage = 2; fleets[1].damage = 1;
   } else if (kind === 'revealed') {
     e.applyCombatAction(0, {type:'combat_tactic', tactic:'phaseLance'});
     e.applyCombatAction(1, {type:'combat_tactic', tactic:'defensiveScreen'});
@@ -89,12 +95,14 @@ async function main() {
       const before=await snapshot();
       const own = await evaluate(`[...document.querySelectorAll('.combat-own .combat-unit')].map(e=>e.getAttribute('aria-label'))`);
       assert.equal(own.length, 11, 'Every ship has its own hull bar');
-      assert(own.some(text=>text.includes('3/7 hull')));
-      assert(own.some(text=>text.includes('5/7 hull')));
+      assert(own.some(text=>text.includes('1/3 hull')));
+      assert(own.some(text=>text.includes('2/3 hull')));
       const tactics = await evaluate(`[...document.querySelectorAll('.combat-own [data-combat-tactic]')].map(e=>e.dataset.combatTactic)`);
-      assert.equal(new Set(tactics).size,Object.keys(freshEngine().engine.MILITARY_CARDS).length,'Every owned tactic is reachable');
+      assert.deepEqual(new Set(tactics),new Set(['concentratedFire','defensiveScreen','flankingManeuver','phaseLance']),'Every card drawn is reachable');
+      const inspectable = await evaluate(`[...document.querySelectorAll('.combat-enemy [data-combat-inspect]')].map(e=>e.dataset.combatInspect)`);
+      assert.equal(new Set(inspectable).size,Object.keys(freshEngine().engine.MILITARY_CARDS).length,'Every card the enemy may have drawn is listed');
       await pointer('[data-combat-inspect="defensiveScreen"]',touch);
-      assert.match(await evaluate('document.querySelector("#combat-help").textContent'),/Prevent 2 hits/);
+      assert.match(await evaluate('document.querySelector("#combat-help").textContent'),/With 5 it blocks 20 and deals 5/);
       assert.equal(await snapshot(),before,'Inspecting an enemy tactic is read-only');
       if(!touch) {
         await evaluate('document.querySelector(".combat-own [data-combat-tactic=concentratedFire]").focus()');await key('Enter');

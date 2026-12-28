@@ -244,6 +244,8 @@ function combatStorage(attacker=0,stage='escape') {
   a.applyAction(attacker,a.legalActions(attacker).find(x=>x.type==='move'&&x.source==='10,-10'&&x.destination==='9,-10'));
   if(stage!=='escape') {
     engine.applyCombatAction(attacker,{type:'combat_stay'});engine.applyCombatAction(defender,{type:'combat_stay'});
+    // Open hands, so the test can name any card; the draw has its own test.
+    for(const side of ['attacker','defender'])state.pendingCombat.hands[side]={concentratedFire:2,defensiveScreen:2,...(state.pendingCombat[side+'Id']===0?{flankingManeuver:2}:{})};
     if(stage==='committed')engine.applyCombatAction(attacker,{type:'combat_tactic',tactic:'defensiveScreen'});
     if(stage==='later') {engine.applyCombatAction(attacker,{type:'combat_tactic',tactic:'defensiveScreen'});engine.applyCombatAction(defender,{type:'combat_tactic',tactic:'defensiveScreen'});}
   }
@@ -587,7 +589,7 @@ test('battle table previews and enemy inspection spend nothing; only Commit lock
   const game=boot(combatStorage(0,'tactic')),before=JSON.stringify(game.saved()),rng=game.randomCalls();
   assert(game.dom.lastQuery('[data-combat-action]')[0].disabled,'Commit needs a selected tactic');
   game.dom.lastQuery('[data-combat-inspect]').find(button=>button.dataset.combatInspect==='defensiveScreen').click();
-  assert.match(game.dom.element('combat-help').textContent,/Defensive Screen: Prevent 2 hits/);
+  assert.match(game.dom.element('combat-help').textContent,/Defensive Screen: Block 4 hits and deal 1 hit per Destroyer/);
   game.dom.lastQuery('[data-combat-tactic]').find(button=>button.dataset.combatTactic==='concentratedFire').click();
   assert.match(game.dom.element('combat-options').innerHTML,/Commit Concentrated Fire/);
   assert.equal(JSON.stringify(game.saved()),before,'Reading and selecting cards do not change the saved position');
@@ -596,7 +598,7 @@ test('battle table previews and enemy inspection spend nothing; only Commit lock
   commit.click();game.settle();
   const after=JSON.stringify(game.saved());assert.notEqual(after,before);
   commit.click();game.settle();assert.equal(JSON.stringify(game.saved()),after,'An old Commit button cannot submit twice');
-  assert.equal(game.saved().pendingCombat.volleys[0].attacker.tactic,'concentratedFire');
+  assert.equal((game.saved().pendingCombat||game.saved().lastCombat).volleys[0].attacker.tactic,'concentratedFire');
 });
 
 test('battle table shows public purchased tactics and usage without leaking the enemy commitment or regular hand',()=>{
@@ -604,15 +606,15 @@ test('battle table shows public purchased tactics and usage without leaking the 
   state.players[1].military=[{key:'railBattery',id:'rail-a'},{key:'railBattery',id:'rail-b'},{key:'phaseLance',id:'lance'}];
   state.players[1].hand=[{key:'warSongOfHollowStars',id:'private-reaction'}];
   Object.assign(state.pendingCombat.hands.attacker,{railBattery:1,phaseLance:1});
-  state.pendingCombat.used.attacker=['railBattery'];
+  Object.assign(state.pendingCombat.pile.attacker,{railBattery:2,phaseLance:1});state.pendingCombat.used.attacker=['railBattery'];
   writeSave(storage,state);const first=boot(storage),html=first.dom.element('combat-forces').innerHTML;
   assert(html.indexOf('combat-enemy')<html.indexOf('combat-own'),'Enemy is above you even when you defend');
-  assert.match(html,/Rail Battery: 1 available, 1 used/);assert.match(html,/Phase Lance/);
+  assert.match(html,/Rail Battery: Up to 1, 1 played/);assert.match(html,/Phase Lance/);
   assert.doesNotMatch(html,/War-Song|private-reaction/);
   const other=JSON.parse(JSON.stringify(state));other.pendingCombat.commitments.attacker='phaseLance';
   const otherStorage=createStorage();writeSave(otherStorage,other);
   const second=boot(otherStorage);assert.equal(second.dom.element('combat-forces').innerHTML,html,'Different hidden choices produce exactly the same battle table');
-  assert.match(second.dom.element('combat-options').innerHTML,/Select a tactic/,'Human defender may choose after a committed opponent');
+  assert.match(second.dom.element('combat-options').innerHTML,/Select a card/,'Human defender may choose after a committed opponent');
 });
 
 test('Both battle table styles show every ship individually without changing combat',()=>{
@@ -622,7 +624,7 @@ test('Both battle table styles show every ship individually without changing com
   game.dom.lastQuery('[data-combat-inspect]')[0].click();
   const html=game.dom.element('combat-forces').innerHTML;
   assert.equal((html.match(/<figure class="combat-unit/g)||[]).length,6,'Five enemy Destroyers and one own Destroyer are separate pieces');
-  assert.doesNotMatch(html,/×5|5 × Destroyer/);assert.match(html,/Destroyer: 3 attack, 5\/7 hull/);assert.equal((html.match(/Destroyer: 3 attack, 7\/7 hull/g)||[]).length,5);
+  assert.doesNotMatch(html,/×5|5 × Destroyer/);assert.match(html,/Destroyer: 1\/3 hull/);assert.equal((html.match(/Destroyer: 3\/3 hull/g)||[]).length,5);assert.match(html,/Cards the enemy may hold/);
   assert.deepEqual(game.saved(),before,'The view never changes pieces, commitments or damage');
   game.dom.document.body.classList.contains=name=>name==='background-stars';
   game.dom.lastQuery('[data-combat-inspect]')[0].click();
@@ -635,7 +637,7 @@ test('a shared battle at seat two selects locally and sends one explicit commit'
   state.activePlayer=2;state.pendingCombat.attackerId=2;
   const network={seat:2,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state},busy:()=>false,act:commands=>{sent.push(JSON.parse(JSON.stringify(commands)));return true;}};
   const game=boot(createStorage(),20261013,{hostname:'localhost',search:''},{network});
-  assert.match(game.dom.element('combat-status').textContent,/Select a tactic/);
+  assert.match(game.dom.element('combat-status').textContent,/Select a card/);
   game.dom.lastQuery('[data-combat-tactic]').find(button=>button.dataset.combatTactic==='defensiveScreen').click();
   assert.deepEqual(sent,[],'A preview is not a network command');
   game.dom.lastQuery('[data-combat-action]')[0].click();
@@ -874,14 +876,14 @@ test('Shared-table bulk conversion sends only eligible starters and no empty req
  game.sync({seq:2,state:next});assert(game.dom.element('convert-all-button').disabled);
  game.click('convert-all-button');assert.equal(sent.length,1);
 });
-test('resource conversion discards excess without a dialog or extra choice',()=>{
+test('a card whose resource is full stays in hand, and nothing is lost',()=>{
  const storage=createStorage(),state=boot(storage).saved();state.players[0].resources={matter:4,energy:0,biomass:0,data:0};state.players[0].hand=[{id:'auto-cap',key:'construct',starter:true}];writeSave(storage,state);
- const game=boot(storage);game.click('convert-all-button');assert.equal(game.saved().players[0].resources.matter,4);assert(!game.dialog('overflow').open);assert.equal(game.saved().players[0].inPlay.length,1);assert(game.saved().log.some(l=>l.includes('automatically discarded 1 Matter')));
+ const game=boot(storage);game.click('convert-all-button');assert.equal(game.saved().players[0].resources.matter,4);assert(!game.dialog('overflow').open);assert.equal(game.saved().players[0].inPlay.length,0);assert.deepEqual(game.saved().players[0].hand.map(c=>c.id),['auto-cap']);assert(game.dom.element('convert-all-button').hidden,'Convert all shows only while a card fits');
 });
 
-test('automatic excess results persist across reload without a pending choice',()=>{
+test('full resources keep both starters across reload without a pending choice',()=>{
  const storage=createStorage(),state=boot(storage).saved();state.players[0].resources={matter:4,energy:4,biomass:0,data:0};state.players[0].hand=[{id:'m',key:'construct',starter:true},{id:'e',key:'move',starter:true}];writeSave(storage,state);
- const game=boot(storage);game.click('convert-all-button');const saved=game.saved();assert.equal(saved.players[0].hand.length,0);assert.deepEqual(saved.players[0].resources,{matter:4,energy:4,biomass:0,data:0});const reload=boot(storage);assert.deepEqual(reload.saved(),saved);assert(!reload.dialog('overflow').open);
+ const game=boot(storage);game.click('convert-all-button');const saved=game.saved();assert.equal(saved.players[0].hand.length,2);assert.deepEqual(saved.players[0].resources,{matter:4,energy:4,biomass:0,data:0});const reload=boot(storage);assert.deepEqual(reload.saved(),saved);assert(!reload.dialog('overflow').open);
 });
 
 test('current markup has no overflow-choice dialog',()=>{assert(!indexHtml.includes('id="overflow-dialog"'));});
@@ -1000,9 +1002,9 @@ test('Capacity Module pile buys a card into discard during Buy and survives relo
   assert.equal(reloaded.saved().capacitySupply, before.capacitySupply - 1);
 });
 
-test('convert-all continues after automatic excess loss',()=>{
+test('convert-all skips a full resource and converts the rest',()=>{
  const storage=createStorage(),state=boot(storage).saved();state.players[0].resources={matter:4,energy:0,biomass:0,data:1};state.players[0].hand=[{id:'full',key:'construct',starter:true},{id:'next',key:'move',starter:true}];writeSave(storage,state);
- const game=boot(storage);game.click('convert-all-button');assert(!game.dialog('overflow').open);assert.equal(game.saved().players[0].resources.matter,4);assert.equal(game.saved().players[0].resources.energy,1);assert.equal(game.saved().players[0].hand.length,0);
+ const game=boot(storage);game.click('convert-all-button');assert(!game.dialog('overflow').open);assert.equal(game.saved().players[0].resources.matter,4);assert.equal(game.saved().players[0].resources.energy,1);assert.deepEqual(game.saved().players[0].hand.map(c=>c.id),['full']);
 });
 
 test('Buy automatically finishes after its last payment and Undo restores that Buy payment',()=>{
@@ -1061,7 +1063,7 @@ test('Standings table shows public counts and the military deck is a pile of its
   // The shared interface: Prestige by source only, no counts.
   const shared=boot(storage).dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
-  for(const tooltip of ['Prestige from Colonies · 3 per world in your Colonies, and 1 more for each upgraded Colony','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards · amount shown on each card']){
+  for(const tooltip of ['Prestige from Colonies · 3 per world in your Colonies, 1 more for each upgraded Colony, and 4 for each full ring around a world','Prestige from relics · 2 per relic you excavate','Prestige from battles · 1 per decisive victory','Prestige from cards · amount shown on each card']){
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
     assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
@@ -1075,7 +1077,7 @@ test('Standings table shows public counts and the military deck is a pile of its
   const game=boot(storage,undefined,undefined,{},{backgroundStars:true});
   const track=game.dom.element('prestige-track').innerHTML;
   assert(track.includes('role="table"'),'The standings are a table');
-  for(const label of ['Settlers','Archaeologists','Destroyers','Strongest fleet power','Worlds','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
+  for(const label of ['Settlers','Archaeologists','Destroyers','Largest Destroyer group','Worlds','Harvesters','Shipyards','Excavated relics','Cards bought'])assert(track.includes(`aria-label="${label}"`),`${label} column`);
   const row=track.split('role="row"').find(part=>part.includes(`<span class="sr-only">${game.saved().players[1].name}</span>`));
   assert(row,"A row for the second faction");
   const saved=game.saved(),total=type=>Object.values(saved.fleets).reduce((n,group)=>n+(group[1]?.[type]||0),0);
@@ -1083,10 +1085,10 @@ test('Standings table shows public counts and the military deck is a pile of its
   assert(total('fleet')>=3&&harvesters>=1);
   for(const [label,value] of [['settlers',total('settler')],['archaeologists',total('explorer')],['destroyers',total('fleet')],['harvesters',harvesters],['excavated relics',1],['cards bought',4]])
     assert(row.includes(`: ${value} ${label}"`),`${label} is ${value}`);
-  assert.equal(String(game.dom.element('military-count').textContent),'7');
+  assert.equal(String(game.dom.element('military-count').textContent),'9');
   assert(game.dom.element('military-row').innerHTML.includes('2×'),'Two copies group');
   assert(game.dom.element('military-row').innerHTML.includes('Concentrated Fire'));
-  assert.equal(game.dom.element('military-dialog-count').textContent,7,'Four basic tactics plus three cards');
+  assert.equal(game.dom.element('military-dialog-count').textContent,9,'Six starting cards plus three bought');
   assert(!/id="(fleet-panel|fleet-tab|fleet-glance)"/.test(fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach/index.html'),'utf8')),'The Destroyer panel is gone');
 });
 function productionNumbers(game) {
@@ -1618,7 +1620,7 @@ test('Buildings have no upgrade actions; Shipyard still offers commissions', () 
 
 test('decisive combat awards Prestige once and the saved report preserves it', () => {
  const storage=combatStorage(0,'tactic'),state=JSON.parse(storage.getItem(SAVE_KEY));
- state.pendingCombat.defenderPieces=[{type:'fleet',hull:7,power:3,damage:6}];
+ state.pendingCombat.defenderPieces=[{type:'fleet',hull:3,power:1,damage:2}];state.pendingCombat.hands.defender={flankingManeuver:3};
  state.fleets['9,-10'][1]={settler:0,explorer:0,fleet:1};writeSave(storage,state);
  const game=boot(storage);let choices=0;
  while(game.saved().pendingCombat){assert(choices++<8);continueCombat(game);}
@@ -1752,7 +1754,7 @@ test('combat history retains secret choices and volley arithmetic without changi
  continueCombat(game);game.click('export-game-report');
  const events=game.downloads.at(-1).save.gameHistory.events;
  assert(events.some(e=>e.kind==='combat-choice'&&e.actor===0&&e.action.tactic==='concentratedFire'));
- const volley=events.find(e=>e.kind==='combat-volley');assert(volley);assert.equal(volley.results.attacker.base,3);
+ const volley=events.find(e=>e.kind==='combat-volley');assert(volley);assert.equal(volley.results.attacker.hits,3);
  assert(Number.isFinite(volley.results.defender.damage));
 });
 

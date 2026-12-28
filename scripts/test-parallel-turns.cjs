@@ -327,10 +327,10 @@ for(const key of ['colonize','worldseed']) {
   state.market=[{key:'railBattery',id:'tactic-fixture'}];
   play(game,0,'buy');
   assert.equal(state.players[0].military[0].availableRound,state.round+1);
-  assert(!engine.tacticHand(0).railBattery);
+  assert(!engine.battleDeck(0).includes('railBattery'));
   const restored=fixture(game.snapshotState());
   restored.state.round++;
-  assert.equal(restored.engine.tacticHand(0).railBattery,1);
+  assert(restored.engine.battleDeck(0).includes('railBattery'));
 }
 
 // #parallel-early-action: an Action turn starts before the others have chosen; nothing else does.

@@ -788,15 +788,20 @@ pub struct Tactic<K = TacticKind> {
     pub text: &'static str,
     /// The canonical rulebook section (`rulebook.html#<section>`) this rule ports.
     pub section: &'static str,
-    /// Copies every side holds in every battle. A military card's tactic has none:
-    /// a side holds one for each card of it the faction owns.
+    /// Copies every faction's battle deck begins with. A military card's tactic has
+    /// none: the deck holds one for each card of it the faction owns.
     pub copies: u32,
-    /// Hits it adds to its side's attack.
+    /// Hits it deals for each Fleet, a defending Shipyard counting as one.
     pub attack: u32,
-    /// Hits it prevents of the opponent's.
+    /// Hits it blocks for each Fleet, a defending Shipyard counting as one.
     pub shield: u32,
-    /// Whether the opponent's shields prevent none of its side's hits.
+    /// The only tactic its hits land against, which does not block them; none if
+    /// they land against any.
+    pub only: Option<K>,
+    /// Whether no tactic blocks its hits.
     pub pierce: bool,
+    /// Whether its hits land before the opponent's.
+    pub first: bool,
     /// Prestige it scores when played in a decisive victory against a Fleet.
     pub prestige: u32,
 }
@@ -1287,8 +1292,9 @@ macro_rules! __or {
 }
 
 /// Declares the tactics. Each is its doc comment (the rulebook text), its name,
-/// `section`, optionally `copies` (held in every battle; none for a military card),
-/// `attack`, `shield`, and optionally `pierce` and `prestige`. It declares
+/// `section`, optionally `copies` (in every battle deck; none for a military card),
+/// `attack`, `shield`, and optionally `only`, `pierce`, `first` and `prestige`, in
+/// that order. It declares
 /// `TacticKind` and `standard_tactics()`; the doc comment may quote `{copies}`,
 /// `{attack}`, `{shield}` and `{prestige}`.
 #[macro_export]
@@ -1298,7 +1304,9 @@ macro_rules! tactics {
         $(copies: $copies:expr,)?
         attack: $attack:expr,
         shield: $shield:expr
+        $(, only: $only:ident)?
         $(, pierce: $pierce:expr)?
+        $(, first: $first:expr)?
         $(, prestige: $prestige:expr)? $(,)?
     } )*) => {
         /// The tactics, one per rule, in the order a battle lists them.
@@ -1320,7 +1328,9 @@ macro_rules! tactics {
                     copies: $crate::__or!(0; $($copies)?),
                     attack: $attack,
                     shield: $shield,
+                    only: $crate::__or!(None; $(Some(TacticKind::$only))?),
                     pierce: $crate::__or!(false; $($pierce)?),
+                    first: $crate::__or!(false; $($first)?),
                     prestige: $crate::__or!(0; $($prestige)?),
                 }
             ),*]

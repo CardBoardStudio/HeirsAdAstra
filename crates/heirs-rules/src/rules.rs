@@ -35,8 +35,8 @@
 //! Excavate.
 use crate::{
     Answer, Building, Card, Chapter, Choice, Cost, Draft, Game, Gives, Hex, Outcome, Phase,
-    PieceKind, Play, Relic, Resource, Resources, Role, Row, Stage, Status, Stored, Tactic, Targets,
-    Terms, Then, Unit,
+    PieceKind, Play, Relic, Resource, Resources, Role, Row, Stage, Status, Stored, Targets, Terms,
+    Then, Unit,
 };
 
 crate::numbers! {
@@ -51,6 +51,8 @@ crate::numbers! {
     colony_prestige = 3;
     /// How much more Prestige an upgraded Colony scores.
     upgrade_prestige = 1;
+    /// Prestige each full ring around a world in a held Colony scores.
+    ring_prestige = 4;
     /// The Prestige target a table plays to unless it chooses another when the game
     /// is created.
     victory_target = 30;
@@ -122,24 +124,16 @@ crate::numbers! {
     bonus_turns = 2;
     /// Cards a bonus turn may play. Ordinary turns have no limit.
     bonus_turn_limit = 1;
-    /// Hits a Fleet deals each volley.
-    fleet_attack = 3;
     /// Hits that destroy a Fleet.
-    fleet_hull = 7;
-    /// Hits a Settler deals each volley.
-    settler_attack = 1;
-    /// Hits that destroy an attacking Settler.
-    settler_hull = 2;
-    /// Hits that destroy a defending Settler.
-    settler_defending_hull = 4;
-    /// Hits an Explorer deals each volley.
-    explorer_attack = 1;
+    fleet_hull = 3;
+    /// Hits that destroy a Settler.
+    settler_hull = 1;
     /// Hits that destroy an Explorer.
     explorer_hull = 1;
-    /// Hits a defending Shipyard deals each volley.
-    shipyard_attack = 3;
     /// Hits that destroy a Shipyard.
-    shipyard_hull = 7;
+    shipyard_hull = 3;
+    /// Cards each side draws from its battle deck when a battle begins.
+    battle_draw = 4;
     /// Most volleys in one battle.
     volleys = 3;
     /// Energy each Explorer pays to escape a battle.
@@ -199,8 +193,9 @@ crate::numbers! {
 }
 
 crate::steps! {
-    /// Victory. Score Prestige: {colony_prestige} for each world in your Colonies while
-    /// you hold them, which a capture takes to the captor; {excavation_prestige} for
+    /// Victory. Score Prestige: {colony_prestige} for each world in your Colonies and
+    /// {ring_prestige} for each full ring around one while you hold them, which a
+    /// capture takes to the captor; {excavation_prestige} for
     /// each relic you excavate; {victory_prestige} for each decisive victory; and what
     /// cards print: a Wonder's when you buy it, Ascendancy Codex's each time you play
     /// it, Genesis Charter's for each Colony it founds or captures, and Victory
@@ -403,13 +398,16 @@ crate::steps! {
     /// Construct counts as one action, and your turn goes on as after any other
     /// order.
     ///
-    /// Units fight as pieces, each with its attack and hull: a Fleet has
-    /// {fleet_attack} attack and {fleet_hull} hull, a Settler {settler_attack} and
-    /// {settler_hull}, or {settler_defending_hull} hull while defending, an Explorer
-    /// {explorer_attack} and {explorer_hull}. A defending Shipyard fights too, with
-    /// {shipyard_attack} attack and {shipyard_hull} hull; your own Shipyard sits out
-    /// an attack you make from it. Each side holds its tactics: the basic ones, plus
-    /// one for each military card its faction owns. Then comes the opening window.
+    /// Units fight as pieces, each with its hull: a Fleet has {fleet_hull}, a Settler
+    /// {settler_hull} and an Explorer {explorer_hull}. A defending Shipyard fights too:
+    /// it counts as one more Fleet, with {shipyard_hull} hull; your own Shipyard sits
+    /// out an attack you make from it. Settlers and Explorers deal no hits.
+    ///
+    /// Each faction has a battle deck: the basic tactics, plus one for each military
+    /// card it owns. As the battle begins, each side secretly draws {battle_draw} of
+    /// its cards. You can see which cards a rival owns and which it has played, never
+    /// which it drew. If fewer than {battle_draw} are left to draw, every card it has
+    /// played is shuffled back in first. Then comes the opening window.
     Battle {
         section: "combat",
         chapter: Chapter::Battles,
@@ -454,7 +452,8 @@ crate::steps! {
     /// escape with Explorers; a side is asked only when an escape is open to it. If
     /// either side then has no pieces left, the battle ends without a volley: if
     /// every defender escapes and no defending Shipyard remains, the attacker takes
-    /// the hex. Otherwise the volleys begin.
+    /// the hex. If neither side has a Fleet or a Shipyard, nothing can be hit, and the
+    /// battle ends without a volley too. Otherwise the volleys begin.
     Escapes {
         section: "explorer-escape",
         chapter: Chapter::Battles,
@@ -472,47 +471,68 @@ crate::steps! {
                 }
             }
             g.battle_mut().stage = Stage::Volleys;
+            if g.unarmed() {
+                g.run(StepKind::BattleEnd);
+            }
         },
     }
 
-    /// A volley. A battle is up to {volleys} volleys. Once both sides have committed
-    /// a tactic, both are revealed and set aside for the rest of the battle. Each
-    /// side deals damage: the attack of all its surviving pieces, plus its tactic's
-    /// hits, minus the opponent's shields, never below zero. Both deal it at the same
-    /// time, with the pieces alive at the start of the volley. A side The Silent Hour
-    /// protects takes none.
+    /// A volley. A battle is up to {volleys} volleys. Once both sides have committed a
+    /// tactic, both are revealed and set aside for the rest of the battle. A tactic's
+    /// hits and blocks are for each of its side's surviving Fleets, a defending
+    /// Shipyard counting as one. Each side deals its tactic's hits minus the hits the
+    /// opponent's tactic blocks, never below zero; nothing blocks hits that ignore
+    /// shields. Both sides deal damage at the same time, with the pieces alive at the
+    /// start of the volley, unless exactly one tactic strikes first. Then its hits
+    /// land before the opponent's, and Fleets they destroy do not fire, though the
+    /// opponent's tactic still blocks in full. A side The Silent Hour protects takes
+    /// no damage.
     ///
     /// Hits land on Fleets first, then Settlers, then Explorers, then a Shipyard;
     /// within a kind, on the piece with the least hull left. Damage stays on pieces
-    /// between volleys, and survivors repair fully after the battle. The battle ends
-    /// when either side has no pieces left, or after the last volley.
+    /// between volleys, and survivors repair fully after the battle. No side retreats
+    /// between volleys. The battle ends when either side has no pieces left, when
+    /// neither has a Fleet or a Shipyard left, or after the last volley.
     Volley {
-        section: "combat-tactics",
+        section: "volley",
         chapter: Chapter::Battles,
         effect: |g| {
             let [attacking, defending] = Role::BOTH.map(|role| {
                 let tactic = g.reveal(role);
                 g.rules.tactic(tactic).clone()
             });
-            let deals = |g: &Game, role, own: &Tactic, other: &Tactic| {
-                let shields = if own.pierce { 0 } else { other.shield };
-                (g.attack(role) + own.attack).saturating_sub(shields)
+            let guns = |g: &Game| Role::BOTH.map(|role| g.battle().side(role).guns());
+            let [attackers, defenders] = guns(g);
+            let by_attacker = |firing| Game::volley_hits(&attacking, &defending, firing, defenders);
+            let by_defender = |firing| Game::volley_hits(&defending, &attacking, firing, attackers);
+            let land = |g: &mut Game, role: Role, hits: u32| {
+                if !g.battle().side(role).silent {
+                    g.hit(role, hits);
+                }
             };
-            // Both sides deal damage at once, from the pieces alive before either lands.
-            let mut by_attacker = deals(g, Role::Attacker, &attacking, &defending);
-            let mut by_defender = deals(g, Role::Defender, &defending, &attacking);
-            let battle = g.battle_mut();
-            if std::mem::take(&mut battle.attacker.silent) {
-                by_defender = 0;
+            match (attacking.first, defending.first) {
+                (true, false) => {
+                    land(g, Role::Defender, by_attacker(attackers));
+                    let [_, firing] = guns(g);
+                    land(g, Role::Attacker, by_defender(firing));
+                }
+                (false, true) => {
+                    land(g, Role::Attacker, by_defender(defenders));
+                    let [firing, _] = guns(g);
+                    land(g, Role::Defender, by_attacker(firing));
+                }
+                // Both at once, from the pieces alive before either lands.
+                _ => {
+                    land(g, Role::Defender, by_attacker(attackers));
+                    land(g, Role::Attacker, by_defender(defenders));
+                }
             }
-            if std::mem::take(&mut battle.defender.silent) {
-                by_attacker = 0;
+            for role in Role::BOTH {
+                g.battle_mut().side_mut(role).silent = false;
             }
-            g.hit(Role::Defender, by_attacker);
-            g.hit(Role::Attacker, by_defender);
             g.run(StepKind::Losses);
             g.battle_mut().volleys += 1;
-            if g.side_gone() || g.battle().volleys >= g.n().volleys {
+            if g.side_gone() || g.unarmed() || g.battle().volleys >= g.n().volleys {
                 g.run(StepKind::BattleEnd);
             }
         },
@@ -548,12 +568,14 @@ crate::steps! {
     /// {fleets_per_hex} of your Fleets may end up on that hex.
     /// If there is no such hex, they are destroyed. No side ever retreats for being
     /// weaker. A retreat is not a Move, but it still surveys a world or moon it
-    /// reaches. Then a decisive victory is scored, and the after-battle window
-    /// opens.
+    /// reaches. The tactics played go to their factions' battle discards, and those
+    /// drawn but not played go back into the deck. Then a decisive victory is scored,
+    /// and the after-battle window opens.
     BattleEnd {
         section: "combat",
         chapter: Chapter::Battles,
         effect: |g| {
+            g.discard_tactics();
             g.run(StepKind::Losses);
             let battle = g.battle();
             let (hex, origin, attacker) = (battle.hex, battle.origin, battle.attacker.seat);
@@ -1094,6 +1116,13 @@ crate::orders! {
     /// The space may not touch any other Colony, not even another of yours. A moon does
     /// not count, and nothing crosses the corner portal.
     ///
+    /// Close a full ring of hexes around a world in your Colony and it scores
+    /// {ring_prestige} Prestige while you hold that Colony. The first ring is every space
+    /// directly around the hexes of the world, the second every space around the first,
+    /// and so on; each full ring scores, and each world in the Colony has rings of its
+    /// own. Every space of a ring on the board must be a hex of a Colony you hold. Spaces
+    /// off the board do not count, and a moon every faction has surveyed is skipped.
+    ///
     /// If the new hex touches a world in nobody's Colony, that world joins yours at once,
     /// with no Settler and at no cost, whoever has ships there. It gets no Colony of its
     /// own: its center is a hex to build on, and it scores {colony_prestige} Prestige
@@ -1149,11 +1178,10 @@ crate::decisions! {
     }
 
     /// Commit a tactic. Before each volley, each side privately commits one of the
-    /// tactics it still holds. Either side may commit first. You can see whether
-    /// your opponent has committed, never what. Each tactic can be used once per battle, and all
-    /// return for the next battle. Any piece type can use any tactic. Each military
-    /// card you own is one more tactic in every battle. Once both have committed,
-    /// the volley is fought.
+    /// tactics it drew and still holds. Either side may commit first. You can see
+    /// whether your opponent has committed, never what. Each tactic is used once in a
+    /// battle, unless War-Song of the Hollow Stars recovers it. Once both have
+    /// committed, the volley is fought.
     Commit {
         section: "combat-tactics",
         options: |g, seat| match g.deciding(seat, Stage::Volleys) {
@@ -1217,9 +1245,8 @@ crate::decisions! {
         },
     }
 
-    /// Eclipse Regalia. In the opening window, play it to take one copy of a tactic
-    /// the enemy still holds: only your side may commit it this battle, and it
-    /// returns after the battle.
+    /// Eclipse Regalia. In the opening window, play it to look at the tactics the enemy
+    /// drew, and take one of them for this battle.
     EclipseRegalia {
         section: "alien-relics",
         options: |g, seat| match g.deciding(seat, Stage::Opening) {
@@ -1231,9 +1258,33 @@ crate::decisions! {
             None => vec![],
         },
         effect: |g, seat, choice| {
-            if let &Choice::Eclipse { ref card, tactic } = choice {
+            if let Choice::Eclipse { card } = choice {
                 g.into_play(seat, card);
-                g.eclipse(seat, tactic);
+                g.eclipse(seat);
+            }
+        },
+    }
+
+    /// Take a tactic. Once Eclipse Regalia has shown your side the enemy's tactics,
+    /// take one copy of any of them. Only your side may commit it this battle, and it
+    /// returns after the battle. The battle waits until you choose.
+    TakeTactic {
+        section: "alien-relics",
+        options: |g, seat| {
+            let Some(battle) = &g.battle else {
+                return vec![];
+            };
+            match battle.taking {
+                Some(role) if battle.side(role).seat == seat => {
+                    let held = g.tactics_left(role.other());
+                    held.into_iter().map(Choice::Take).collect()
+                }
+                _ => vec![],
+            }
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Take(tactic) = choice {
+                g.take_tactic(seat, tactic);
                 g.run(StepKind::Opening);
             }
         },
@@ -1292,8 +1343,8 @@ crate::decisions! {
     }
 
     /// The Silent Hour. Before committing your tactic for a volley, play it: your side
-    /// takes no damage that volley, even from hits that pierce shields, and attacks
-    /// as usual. It stays in play until cleanup.
+    /// takes no damage that volley, even from hits no tactic blocks or that land first,
+    /// and attacks as usual. It stays in play until cleanup.
     TheSilentHour {
         section: "alien-relics",
         options: |g, seat| match g.deciding(seat, Stage::Volleys) {
@@ -1344,8 +1395,8 @@ crate::decisions! {
     /// {conversion_yield} Energy and a Construct {conversion_yield} Matter, and the
     /// card goes into play. No other card converts. Converting is free: it costs no
     /// action and draws no card. Convert any time in Operations or Buy, even on
-    /// another faction's turn, but not while a battle is fought. A full limit never
-    /// stops a conversion: the excess is lost.
+    /// another faction's turn, but not while a battle is fought. A card whose resource
+    /// does not fit under your limit cannot be converted: it stays in your hand.
     Convert {
         section: "orders",
         chapter: Chapter::Market,
@@ -1356,7 +1407,7 @@ crate::decisions! {
             g.players[seat]
                 .hand
                 .iter()
-                .filter(|h| h.card.converts_to().is_some())
+                .filter(|h| g.conversion_fits(seat, h.card))
                 .map(|h| Choice::Convert { card: h.id.clone() })
                 .collect()
         },
@@ -2222,88 +2273,105 @@ crate::decisions! {
 }
 
 crate::tactics! {
-    /// Concentrated Fire. +{attack} hit. Every side holds {copies} in every battle.
+    /// Concentrated Fire. Deal {attack} hits per Fleet. Every battle deck holds
+    /// {copies}.
     ConcentratedFire {
         section: "military-deck",
         copies: 2,
-        attack: 1,
+        attack: 3,
         shield: 0,
     }
 
-    /// Defensive Screen. Prevent {shield} hits. Every side holds {copies} in every
-    /// battle.
+    /// Defensive Screen. Block {shield} hits and deal {attack} hit per Fleet. Every
+    /// battle deck holds {copies}.
     DefensiveScreen {
         section: "military-deck",
         copies: 2,
-        attack: 0,
-        shield: 2,
-    }
-
-    /// Rail Battery, a military card. +{attack} hits this volley.
-    RailBattery {
-        section: "cards",
-        attack: 2,
-        shield: 0,
-    }
-
-    /// Deflector Grid, a military card. Prevent {shield} hits this volley.
-    DeflectorGrid {
-        section: "cards",
-        attack: 0,
+        attack: 1,
         shield: 4,
     }
 
-    /// Flak Screen, a military card. +{attack} hit and prevent {shield} hits this
-    /// volley.
-    FlakScreen {
-        section: "cards",
-        attack: 1,
-        shield: 2,
+    /// Flanking Maneuver. Deal {attack} hits per Fleet if the opponent plays Defensive
+    /// Screen, which does not block them; otherwise none. Every battle deck holds
+    /// {copies}.
+    FlankingManeuver {
+        section: "military-deck",
+        copies: 2,
+        attack: 6,
+        shield: 0,
+        only: DefensiveScreen,
     }
 
-    /// Torpedo Spread, a military card. +{attack} hits this volley.
-    TorpedoSpread {
+    /// Rail Battery, a military card. Deal {attack} hits per Fleet.
+    RailBattery {
         section: "cards",
-        attack: 4,
+        attack: 5,
         shield: 0,
     }
 
-    /// Hardlight Bulwark, a military card. Prevent {shield} hits this volley.
-    HardlightBulwark {
+    /// Deflector Grid, a military card. Block {shield} hits and deal {attack} hits per
+    /// Fleet.
+    DeflectorGrid {
         section: "cards",
-        attack: 0,
+        attack: 2,
         shield: 6,
     }
 
-    /// Phase Lance, a military card. +{attack} hits this volley. The opponent's
-    /// shields prevent none of your hits.
+    /// Flak Screen, a military card. Block {shield} hits and deal {attack} hits per
+    /// Fleet.
+    FlakScreen {
+        section: "cards",
+        attack: 3,
+        shield: 3,
+    }
+
+    /// Torpedo Spread, a military card. Deal {attack} hits per Fleet.
+    TorpedoSpread {
+        section: "cards",
+        attack: 6,
+        shield: 0,
+    }
+
+    /// Hardlight Bulwark, a military card. Block {shield} hits and deal {attack} hits
+    /// per Fleet.
+    HardlightBulwark {
+        section: "cards",
+        attack: 3,
+        shield: 5,
+    }
+
+    /// Phase Lance, a military card. Strikes first. Deal {attack} hits per Fleet that
+    /// ignore shields.
     PhaseLance {
         section: "cards",
-        attack: 2,
+        attack: 4,
         shield: 0,
         pierce: true,
+        first: true,
     }
 
-    /// Nova Barrage, a military card. +{attack} hits this volley.
+    /// Nova Barrage, a military card. Strikes first. Deal {attack} hits per Fleet.
     NovaBarrage {
         section: "cards",
-        attack: 10,
+        attack: 6,
         shield: 0,
+        first: true,
     }
 
-    /// Aegis Lattice, a military card. Prevent {shield} hits this volley.
+    /// Aegis Lattice, a military card. Block {shield} hits and deal {attack} hits per
+    /// Fleet.
     AegisLattice {
         section: "cards",
-        attack: 0,
-        shield: 10,
+        attack: 6,
+        shield: 6,
     }
 
-    /// Victory Doctrine, a military card. +{attack} hits this volley. If your side
+    /// Victory Doctrine, a military card. Deal {attack} hits per Fleet. If your side
     /// wins a decisive combat victory against at least one enemy Fleet, gain
     /// {prestige} more permanent Prestige.
     VictoryDoctrine {
         section: "cards",
-        attack: 2,
+        attack: 5,
         shield: 0,
         prestige: 2,
     }
@@ -2598,7 +2666,7 @@ crate::designs! {
         name: "Torpedo Spread",
         section: "cards",
         row: Row::Moderate,
-        cost: Cost::FREE.energy(3).data(1),
+        cost: Cost::FREE.energy(2).data(1),
         tactic: TacticKind::TorpedoSpread,
     }
 
@@ -2607,7 +2675,7 @@ crate::designs! {
         name: "Hardlight Bulwark",
         section: "cards",
         row: Row::Moderate,
-        cost: Cost::FREE.matter(3).energy(1),
+        cost: Cost::FREE.matter(4).energy(1),
         tactic: TacticKind::HardlightBulwark,
     }
 
@@ -2634,7 +2702,7 @@ crate::designs! {
         name: "Aegis Lattice",
         section: "cards",
         row: Row::Expensive,
-        cost: Cost::FREE.matter(5).energy(2),
+        cost: Cost::FREE.matter(5).energy(3),
         tactic: TacticKind::AegisLattice,
     }
 

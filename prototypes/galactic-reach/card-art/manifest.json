@@ -189,6 +189,31 @@
    },
    "license": "CC0 1.0 (NGA Open Access)"
   },
+  "flankingManeuver": {
+   "family": "Basic tactic",
+   "image": "card-art/flankingManeuver.webp",
+   "ngaObjectId": 156252,
+   "title": "A Naval Encounter between Dutch and Spanish Warships",
+   "artist": "Cornelis Verbeeck",
+   "date": "c. 1618/1620",
+   "medium": "oil on panel",
+   "accession": "1995.21.1-2",
+   "creditLine": "Gift of Dorothea V. Hammond",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.156252.html",
+   "iiif": "https://api.nga.gov/iiif/c03e90c9-de57-4cc4-8b4c-fa77545c9564/2212,0,9898,4949/600,300/0/default.jpg",
+   "crop": {
+    "region": "2212,0,9898,4949",
+    "imageSize": [
+     14323,
+     4949
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
   "ionThrusters": {
    "family": "Movement",
    "image": "card-art/ionThrusters.webp",
