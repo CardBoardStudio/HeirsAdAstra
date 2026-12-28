@@ -5290,3 +5290,6 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
   :root body .trade-panel .trade-form > label > input { min-height: 32px; padding-block: 2px; }
   :root body .trade-panel .trade-heading p { margin-right: -74px; font-size: 12px !important; line-height: 1.35; }
 }
+
+/* A window with nothing to explain leaves no gap where its help would be. */
+:is(#relic-row-help, #storage-allocation-help, #combat-help):empty { display: none; }

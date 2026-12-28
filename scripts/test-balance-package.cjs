@@ -83,7 +83,7 @@ for (const key of ['colonize', 'colonyPods']) {
 // #cards: printed values of the trimmed Wonders and reworked cheap cards.
 {
   const { e } = game(), C = e.ALL_CARDS;
-  assert.equal(C.dysonLattice.gainPrestige, 5); assert.match(C.dysonLattice.text, /gain 5 permanent Prestige/);
+  assert.equal(C.dysonLattice.gainPrestige, 5); assert.match(C.dysonLattice.text, /Gain 5 Prestige/);
   assert(!C.senateSeat);
   assert(!C.boardingMarines);
   assert(!C.miningCharter && !C.bioReactor);
