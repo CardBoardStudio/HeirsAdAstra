@@ -38,7 +38,7 @@ const prices = Object.values(cards).map(c => Object.values(c.cost).reduce((n, x)
 assert.equal(Math.min(...prices), 2, 'The cheapest cards cost two resources');
 assert.equal(Math.max(...prices), 14, 'Top cards stay aspirational');
 assert.equal(prices.reduce((n, p) => n + p, 0), 221, 'One more than before new combat priced Torpedo Spread, Hardlight Bulwark and Aegis Lattice; Upgrade (4 each) and Terraform (5 each) add 27 to the 193 of the card rebalance');
-assert.equal(catalog.rulesVersion, 'galactic-reach/47.52');
+assert.equal(catalog.rulesVersion, 'galactic-reach/48.53');
 
 // Setup: nine face-up cards (three per price tier) from 98 cards that mix both decks; target defaults to 30.
 {

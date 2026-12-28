@@ -2,6 +2,12 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 48.53 · Playtest 2026-12-28
+
+<!-- release after 509ed2a0d56abbeb4ff88c0479c98d12de6b125c -->
+Rules-changing release: start a new game. Unfinished 47.52 games and tables keep the archived 47.52 Playtest 2026-12-25 engine.
+- **Permanent 2:1 trades from an upgraded Colony, and a lighter battle deck** (rules change): An [upgraded Colony](rulebook.html#upgrade-cards) now gives 1 Prestige and **2:1 bank trades on one resource you choose**, for as long as you hold it, instead of an extra resource; a captured Colony loses its upgrade. At an upgraded Shipyard a Destroyer costs 2 Matter and 1 Energy. On your Buy turn you can [trash battle cards](rulebook.html#trash-battle-cards) too, down to four. The market holds [twelve Terraform cards](rulebook.html#market-tiers). In battle the enemy's cards lie [face down](rulebook.html#combat-table) until played. The flag column of the score card counts everything your worlds score and lists it when you point at it, building and ship notes are short lists, and the gaps between hexes are even. New games only.
+
 ## 47.52 · Playtest 2026-12-25
 
 <!-- release after 28fa6b2bb9c09e0c7b5e2371c34010392425bfde -->
