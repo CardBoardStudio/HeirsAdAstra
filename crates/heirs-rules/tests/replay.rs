@@ -772,7 +772,7 @@ fn tactic(key: &str) -> TacticKind {
 }
 
 /// The tactic a battle card's id names: `battle-defensiveScreen-1` is a basic one, and
-/// `railBattery-12` a military card.
+/// `torpedoSpread-12` a military card.
 fn battle_card(id: &str) -> Option<TacticKind> {
     let key = id.strip_prefix("battle-").unwrap_or(id).split('-').next()?;
     TacticKind::ALL.iter().copied().find(|&t| js_key(t) == key)
@@ -2549,6 +2549,22 @@ fn a_shared_table_is_dealt_as_its_authority_names() {
     let (_, theirs) = snapshot_game(&table);
     same_whole_table(&ours, &theirs, "the dealt shared table");
     assert_eq!(ours.target, 40);
+    // The same with the corner portal, whose corner worlds sit a hex further in.
+    let table = GalacticReach::shared_on_with_turns(
+        galactic_reach::RULES,
+        &seats(),
+        40,
+        true,
+        None,
+        false,
+        deal,
+    )
+    .unwrap();
+    let mut linked = Ruleset::standard();
+    linked.corner_portal = true;
+    let ours = Game::deal(linked, Some(40), Box::new(InOrder));
+    let (_, theirs) = snapshot_game(&table);
+    same_whole_table(&ours, &theirs, "the shared table with the corner portal");
     // A target that is not one of the choices plays to the default.
     let rules = Ruleset::standard();
     let default = Game::deal(rules.clone(), Some(35), Box::new(InOrder));
@@ -2780,7 +2796,21 @@ fn deal(n: usize, _: &str) -> Vec<usize> {
 /// A table dealt on the current JavaScript rules, as a snapshot to edit, and the
 /// seat to act.
 fn dealt() -> (Value, usize) {
-    let table = GalacticReach::shared(galactic_reach::RULES, &seats(), 30, deal).unwrap();
+    dealt_on(false)
+}
+
+/// [`dealt`], with the corner portal if `corner_portal`.
+fn dealt_on(corner_portal: bool) -> (Value, usize) {
+    let table = GalacticReach::shared_on_with_turns(
+        galactic_reach::RULES,
+        &seats(),
+        30,
+        corner_portal,
+        None,
+        false,
+        deal,
+    )
+    .unwrap();
     let seat = table.active_seat().unwrap();
     (
         serde_json::from_str(&table.snapshot().unwrap()).unwrap(),
@@ -2903,7 +2933,7 @@ fn play_both(snapshot: &Value, seat: usize, listed: &Listed) {
 /// position set up, against this crate.
 #[test]
 fn moves_through_the_corner_portal_agree_in_both_engines() {
-    let (mut snapshot, seat) = dealt();
+    let (mut snapshot, seat) = dealt_on(true);
     let enemy = (seat + 1) % 4;
     let state = &mut snapshot["state"];
     // Two lower-left entrances and their upper-right exits.
@@ -4762,7 +4792,7 @@ fn buying_from_the_market_agrees_in_both_engines() {
         js_card("novaBarrage", "novaBarrage-900"),
         js_card("monumentOfAccord", "monumentOfAccord-900"),
         js_card("ionThrusters", "ionThrusters-900"),
-        js_card("railBattery", "railBattery-900"),
+        js_card("torpedoSpread", "torpedoSpread-900"),
         js_card("strategyCore", "strategyCore-900"),
         js_card("signalRelay", "signalRelay-900"),
         js_card("exchangeProtocol", "exchangeProtocol-900"),
@@ -4786,7 +4816,7 @@ fn buying_from_the_market_agrees_in_both_engines() {
         row(&both, Row::Moderate),
         [
             "slipstreamCharts-900",
-            "railBattery-900",
+            "torpedoSpread-900",
             "strategyCore-900"
         ],
         "its slot refills in place"
@@ -4797,7 +4827,7 @@ fn buying_from_the_market_agrees_in_both_engines() {
     );
     assert_eq!(
         row(&both, Row::Moderate),
-        ["railBattery-900", "strategyCore-900"]
+        ["torpedoSpread-900", "strategyCore-900"]
     );
     both.step(
         "Tactical Briefing, from an empty deck",
@@ -4808,8 +4838,11 @@ fn buying_from_the_market_agrees_in_both_engines() {
         ["signalRelay-900", "exchangeProtocol-900"],
         "no card moves in from another row"
     );
-    both.step("a military card", buying("railBattery"));
-    assert_eq!(both.ours.players[seat].military, [TacticKind::RailBattery]);
+    both.step("a military card", buying("torpedoSpread"));
+    assert_eq!(
+        both.ours.players[seat].military,
+        [TacticKind::TorpedoSpread]
+    );
     both.step("a Capacity Module", |a| {
         kind(a) == "buy" && a["source"] == "capacity"
     });
@@ -4877,7 +4910,7 @@ fn upgrades_and_trashing_agree_in_both_engines() {
         .as_array_mut()
         .unwrap()
         .push(json!({"key": "move", "id": "move-903", "starter": true, "upgraded": false}));
-    player["military"] = json!([js_card("railBattery", "railBattery-905")]);
+    player["military"] = json!([js_card("torpedoSpread", "torpedoSpread-905")]);
     stock(state, 10, 15);
     let mut both = Both::new(&snapshot);
     both.step("Pass & buy", command_named("pass"));
@@ -4917,7 +4950,12 @@ fn upgrades_and_trashing_agree_in_both_engines() {
     );
     both.step(
         "a military card trashed from the battle deck",
-        dealing("decommission", "railBattery-905", "resource", json!("data")),
+        dealing(
+            "decommission",
+            "torpedoSpread-905",
+            "resource",
+            json!("data"),
+        ),
     );
     let player = &both.ours.players[seat];
     assert!(

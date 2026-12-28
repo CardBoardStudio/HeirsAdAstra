@@ -39,11 +39,11 @@ globalThis.heirsRules = {
     starting_data: 2,
     // Copies of each Expensive or Moderate design in its row's deck.
     market_copies: 2,
-    // Copies of each Cheap design in its row's deck.
+    // Copies of each Upgrade design in the Cheap row's deck.
     utility_copies: 4,
-    // Copies of each Cheap design that draws cards in its row's deck.
+    // Copies of each draw-two design in the Cheap row's deck.
     draw_copies: 5,
-    // Copies of each exchange design in its row's deck.
+    // Copies of each exchange design in the Cheap row's deck.
     exchange_copies: 3,
     // Copies of Strategy Core in its row's deck.
     strategy_core_copies: 8,
