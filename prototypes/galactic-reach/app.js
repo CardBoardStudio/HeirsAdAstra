@@ -5156,10 +5156,14 @@ function createGalacticReach(options = {}) {
   // One draw card once Data is being produced, a second and a third later on (first round for each in drawSchedule).
   function maxBotDrawsDue(playerId) { return MAXBOT_POLICY.drawSchedule.filter(round=>state.round>=round).length-maxBotDraws(playerId); }
   function maxBotWantsDraw(playerId) { return aiIncome(playerId).data>=2&&maxBotDrawsDue(playerId)>0; }
+  // Upgrade does not wait for the starter upgrades once there is a Shipyard.
+  function maxBotUpgradesEarly(playerId, key) {
+    return maxBotPlays(playerId)&&ALL_CARDS[key].order==='improve'&&controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase');
+  }
   // Before its first Shipyard or Construct upgrade MaxBot buys only its first draw cards and a card that scores on every use.
   function maxBotOpeningCard(playerId, key) {
     const effect=ALL_CARDS[key].effect||{};
-    return maxBotPlays(playerId)&&((effect.draw||0)>=2&&maxBotWantsDraw(playerId)||MAXBOT_POLICY.repeatPrestige&&maxBotRepeats(key));
+    return maxBotPlays(playerId)&&((effect.draw||0)>=2&&maxBotWantsDraw(playerId)||maxBotUpgradesEarly(playerId,key)||MAXBOT_POLICY.repeatPrestige&&maxBotRepeats(key));
   }
   // A card with permanent Prestige is worth more than the reserve for a relic or a ship, and worth saving for over several rounds.
   function maxBotCloses(playerId, key) { return maxBotPlays(playerId)&&MAXBOT_POLICY.saveRounds>0&&Boolean(ALL_CARDS[key]?.gainPrestige); }
@@ -5181,6 +5185,63 @@ function createGalacticReach(options = {}) {
   function aiWantsRoom(playerId) {
     return MAXBOT_POLICY.room>0&&MAXBOT_POLICY.roomFor.includes(state.players[playerId].strategy)&&state.capacitySupply>0
       &&aiInvestmentHorizon()>=2&&!aiUnplayedModules(playerId)&&aiWastedProduction(playerId)>=MAXBOT_POLICY.room;
+  }
+  // #maxbot: Upgrade and Terraform are worth what their next plays add, not a flat amount per play.
+  // How often one more such card is still played: about once each time the deck comes round.
+  function maxBotMapPlays(playerId) {
+    const leader=Math.max(...state.players.map((_,id)=>calculatePrestige(id)));
+    const rounds=Math.max(0,Math.min(16-state.round,Math.ceil((victoryTarget()-leader)/1.8)));
+    return {rounds,plays:Math.min(6,Math.floor(rounds*5/Math.max(8,aiCards(playerId).length+1)))};
+  }
+  function maxBotCopies(playerId, order) { return aiCards(playerId).filter(c=>ALL_CARDS[c.key].order===order).length; }
+  // Upgrade: a Colony's Prestige and lasting 2:1 trade, then Harvester output, then Shipyards. Copies already
+  // held use the best buildings first.
+  function maxBotUpgradeValue(playerId) {
+    const {rounds,plays}=maxBotMapPlays(playerId);
+    if(!plays)return -20;
+    const trade=colonyTradeChoices(playerId).length?5:0;
+    const worth=controlledPlanets(playerId).filter(([coord])=>canImprove(playerId,coord))
+      .map(([,planet])=>planet.hasColony?9+trade:planet.upgrade==='harvester'?Math.min(9,rounds*1.2):3);
+    if(countPlacedShips(playerId,'settler'))worth.push(9); // the Colony it is about to found
+    const from=maxBotCopies(playerId,'improve')*plays;
+    return worth.sort((a,b)=>b-a).slice(from,from+plays).reduce((n,v)=>n+v,0);
+  }
+  // Terraform: what this card's plays add to the plan below, after the copies already held have done their part.
+  // Part of a home ring counts for less than a full one, and a bridge counts only when it arrives.
+  function maxBotTerraformValue(playerId) {
+    const {plays}=maxBotMapPlays(playerId),goals=plays?maxBotTerraformGoals(playerId):[];
+    if(!goals.length)return -20;
+    const reached=turns=>{
+      let value=0;
+      for(const goal of goals) {
+        const worth=goal.prestige*9;
+        if(turns<goal.hexes)return value+(goal.home?worth*.6*turns/goal.hexes:0);
+        value+=worth;turns-=goal.hexes;
+      }
+      return value;
+    };
+    const held=maxBotCopies(playerId,'terraform')*plays;
+    return (reached(held+plays)-reached(held))||-20;
+  }
+  // Where MaxBot adds hexes, in order: a ring or free world it nearly has, the ring around its home world,
+  // another ring, then a longer bridge.
+  function maxBotTerraformGoals(playerId, steps = aiBridgeSteps(playerId)) {
+    const sites=[...steps.keys()],near=2;
+    if(!sites.length)return [];
+    const length=Math.min(...steps.values()),bridge=length<Infinity&&{hexes:length,prestige:COLONY_PRESTIGE,
+      coord:sites.filter(coord=>steps.get(coord)===length).sort((a,b)=>aiCompareCoords(a,b,playerId))[0]};
+    const ringGoal=(plan,home)=>plan&&{hexes:plan.missing,prestige:RING_PRESTIGE,coord:plan.coord,home};
+    const home=ringGoal(aiRingPlan(playerId,sites,{worlds:[aiHomeCluster(playerId)],limit:12,steps}),true);
+    const others=state.clusters.filter(world=>world!==aiHomeCluster(playerId));
+    const ring=ringGoal(aiRingPlan(playerId,sites,{worlds:others}),false);
+    const rank=goal=>goal.hexes===1&&goal!==bridge?0:goal===bridge&&goal.hexes<=near?1:goal===ring&&goal.hexes<=near?2:goal===home?3:goal===ring?4:5;
+    return [bridge,home,ring].filter(Boolean).sort((a,b)=>rank(a)-rank(b));
+  }
+  // With none of those left it still builds beside its home world, so a Terraform in hand is always played.
+  function maxBotTerraformSite(playerId, steps) {
+    const center=aiHomeCluster(playerId).center;
+    return maxBotTerraformGoals(playerId,steps)[0]?.coord
+      ||[...steps.keys()].sort((a,b)=>hexDistance(center,a)-hexDistance(center,b)||aiCompareCoords(a,b,playerId))[0];
   }
   function maxBotRepeats(key) { return Boolean(ALL_CARDS[key]?.effect?.prestige||ALL_CARDS[key]?.colonyPrestige); }
 
@@ -5255,6 +5316,7 @@ function createGalacticReach(options = {}) {
     const steps=aiBridgeSteps(playerId);
     if (!steps.size) return null;
     const income=aiIncome(playerId),resource=[...RESOURCES].sort((a,b)=>income[a]-income[b])[0];
+    if (maxBotPlays(playerId)) return {coord:maxBotTerraformSite(playerId,steps),resource};
     const ring=aiRingPlan(playerId,[...steps.keys()]);
     if (ring && (ring.missing===1 || Math.min(...steps.values())===Infinity)) return {coord:ring.coord,resource};
     const coord=[...steps.keys()].sort((a,b)=>(steps.get(a)===steps.get(b)?0:steps.get(a)-steps.get(b))||aiCompareCoords(a,b,playerId))[0];
@@ -5264,14 +5326,16 @@ function createGalacticReach(options = {}) {
   // The unfinished ring that needs the fewest hexes, and a space on it to fill now. A ring with a space
   // that can never be filled, beside a rival's Colony, is left alone.
   const AI_RING_LIMIT=7;
-  function aiRingPlan(playerId, sites = terraformSites(playerId)) {
+  // Of the spaces to fill now it prefers one that `steps` says also starts a bridge.
+  function aiRingPlan(playerId, sites = terraformSites(playerId), {worlds = state.clusters, limit = AI_RING_LIMIT, steps} = {}) {
     let best=null;
-    for (const world of state.clusters) if (world.kind==='world' && world.center && colonyOwner(world.id)===playerId) for (const ring of ringsAround(world.center)) {
+    for (const world of worlds) if (world.kind==='world' && world.center && colonyOwner(world.id)===playerId) for (const ring of ringsAround(world.center)) {
       const open=ring.filter(key=>canFill(playerId,key));
-      if (!open.length || open.length>AI_RING_LIMIT || open.length>=(best?.missing??Infinity)) continue;
+      if (!open.length || open.length>limit || open.length>=(best?.missing??Infinity)) continue;
       if (ring.some(key=>!open.includes(key) && colonyOwner(state.planets[key].cluster)!==playerId)) continue;
       if (open.some(key=>planetsBeside(key).some(planet=>![null,playerId].includes(colonyOwner(planet.cluster))))) continue;
-      const coord=open.filter(key=>sites.includes(key)).sort((a,b)=>aiCompareCoords(a,b,playerId))[0];
+      const bridges=key=>steps?.get(key)<Infinity?1:0;
+      const coord=open.filter(key=>sites.includes(key)).sort((a,b)=>bridges(b)-bridges(a)||aiCompareCoords(a,b,playerId))[0];
       if (coord) best={coord,missing:open.length};
     }
     return best;
@@ -5353,7 +5417,8 @@ function createGalacticReach(options = {}) {
     const p=state.players[playerId],def=ALL_CARDS[key];
     if (!def?.cost || !maxBotOpeningCard(playerId,key)&&!controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')) return -1;
     const income=aiIncome(playerId),limits=resourceLimits(playerId);
-    let value=aiCardUtility(playerId,key);
+    let value=maxBotPlays(playerId)&&def.order==='improve'?maxBotUpgradeValue(playerId)
+      :maxBotPlays(playerId)&&def.order==='terraform'?maxBotTerraformValue(playerId):aiCardUtility(playerId,key);
     if(p.strategy==='militaryFocused') {
       const effect=def.effect||{};
       if(def.gainPrestige||effect.prestige||def.colonyPrestige)return -1;
@@ -5398,7 +5463,7 @@ function createGalacticReach(options = {}) {
   function aiBuyInvestment(playerId) {
     const p=state.players[playerId];
     if(!controlledPlanets(playerId).some(([,planet])=>planet.upgrade==='starbase')
-      ||!(maxBotPlays(playerId)&&state.round>=MAXBOT_POLICY.upgradeRound)&&!aiCards(playerId).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2)
+      ||!marketOffers().some(c=>maxBotUpgradesEarly(playerId,c.key)&&aiBuyValue(playerId,c.key)>=18)&&!(maxBotPlays(playerId)&&state.round>=MAXBOT_POLICY.upgradeRound)&&!aiCards(playerId).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2)
       ||p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(playerId).forward)return null;
     const closer=maxBotCloserPlan(playerId);
     if(closer)return closer;
