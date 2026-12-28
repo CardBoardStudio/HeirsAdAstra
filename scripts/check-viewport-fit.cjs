@@ -360,7 +360,7 @@ const CASES = [
   // Trading with the bank on the mat: drag (mouse, and touch on iPads), and tap then tap.
   { name: 'mat: drag Matter onto Data trades 4 for 1', save: matTradeState(), matTrade: { from: 'matter', to: 'data', how: 'drag', expect: { matter: -4, data: 1 } }, devices: 'tablet' },
   { name: 'mat: tap Matter, then Data', save: matTradeState(), matTrade: { from: 'matter', to: 'data', how: 'tap', expect: { matter: -4, data: 1 } }, devices: true },
-  // Willem's resource card at every size: each face's hexes against its values, the gold limit and its
+  // The resource card at every size: each face's hexes against its values, the gold limit and its
   // glow, no red anywhere, and each face a whole trade target (on a narrow phone, in the Mat drawer).
   { name: 'resource card: zero, mid, at its limit and a gain cut at the limit', save: cardState(), cardStates: true, guidanceOff: true, devices: true },
   // The market drawer (rulebook #shared-board): closed by default, the map taking its room; the
@@ -527,7 +527,7 @@ const MEASURE = `(() => {
   if (((!phone || sideways) && doc.scrollHeight > H + 1) || doc.scrollWidth > W + 1) problems.push('page scrolls: ' + doc.scrollWidth + 'x' + doc.scrollHeight);
   // Only a phone held upright shows the prompt to turn it (phone.js): never a tablet or a desktop window.
   if (document.querySelector('#rotate-prompt')?.checkVisibility()) problems.push('the turn-sideways prompt shows');
-  if (!phone && matchMedia('(orientation: landscape)').matches && !document.body.classList.contains('background-stars') && !document.documentElement.classList.contains('market-full')) {
+  if (!phone && matchMedia('(orientation: landscape)').matches && !document.documentElement.classList.contains('market-full')) {
     const bounds = selector => document.querySelector(selector).getBoundingClientRect();
     const deck = bounds('#deck-button'), played = bounds('#in-play-button'), military = bounds('#military-button');
     const hand = bounds('#hand-row'), discard = bounds('#discard-button');
@@ -538,7 +538,7 @@ const MEASURE = `(() => {
       problems.push('card piles and turn buttons do not leave a clear middle for the hand');
     }
   }
-  if (!phone && matchMedia('(orientation: landscape)').matches && !document.body.classList.contains('background-stars')) {
+  if (!phone && matchMedia('(orientation: landscape)').matches) {
     const primary = document.querySelector('#board-primary'), convert = document.querySelector('#convert-all-button');
     const mat = document.querySelector('#resource-grid.resource-card'), discard = document.querySelector('#discard-button');
     const tools = primary.parentElement;
@@ -729,7 +729,7 @@ const MEASURE = `(() => {
       if (!['top', 'bottom', 'left', 'right'].includes(note.dataset.side) && !pointer) problems.push('guidance note does not point at its target: ' + label(target));
     }
   }
-  // Willem's UI (Max's keeps its own): a guidance note, on the table or in a window, prints one step
+  // A guidance note, on the table or in a window, prints one step
   // larger than the table's small print (guide.css --note-step), its symbols 1.3 times its text's
   // height. The resource card (rulebook #player-mat) shows four clock faces, in one line or in rows
   // of two; each face's symbol is at least as tall as a hex drawn on the board (measured; a zoomed
@@ -737,7 +737,7 @@ const MEASURE = `(() => {
   // or more on screen (icons.js). The card lies over none of your hand, the comms, the turn's
   // buttons, the piles or the map tools; on a phone held sideways it also stays clear of the map's
   // region and the guidance note's column (in the Mat drawer it lies in the sheet above your hand).
-  if (!document.body.classList.contains('background-stars')) {
+  {
     for (const note of document.querySelectorAll('#gr-coach')) {
       if (note.hidden || !note.getClientRects().length || getComputedStyle(note).display === 'none') continue;
       const text = note.querySelector('.gr-coach-text'), size = text ? parseFloat(getComputedStyle(text).fontSize) : 0;
@@ -799,7 +799,7 @@ const MEASURE = `(() => {
     const blocked = [0.06, 0.5, 0.94].map(f => [r.left + r.width * f, y]).find(([x]) => { const hit = document.elementFromPoint(x, y); return !hit || !hex.contains(hit) && !hit.closest('.sector-popover, .piece-popover.pinned, .log-panel.open, .trade-drawer.open, #gr-coach, .gr-coach-pointer, .gr-stage, .market-full :is(.market-sheet, #market-panel, #upgrade-group), .market-relics #relics-panel'); });
     if (blocked) { const hit = document.elementFromPoint(...blocked); problems.push('hex covered at ' + Math.round(blocked[0]) + ',' + Math.round(y) + ' by ' + (hit ? label(hit) : 'nothing')); break; }
   }
-  if (!phone && !document.body.classList.contains('background-stars')) {
+  if (!phone) {
     const legend = document.querySelector('#map-legend-corner'), round = document.querySelector('.phase-stepper');
     if (shown(legend) && shown(round)) {
       const a = legend.getBoundingClientRect(), b = round.getBoundingClientRect();
@@ -906,7 +906,7 @@ async function runCase(browser, origin, testCase, viewport) {
     await browser.navigate(`${origin}/?game=galactic-reach#lobby/${TABLE_ID}`);
   } else {
     await browser.navigate(`${origin}/galactic-reach/rulebook.html`);
-    await browser.evaluate(`localStorage.clear(); ${process.env.CHECK_BACKGROUND === 'stars' ? "localStorage.setItem('galactic-reach-background','stars');" : ''} ${testCase.guidanceOff ? "localStorage.setItem('galactic-reach-guide-v1', JSON.stringify({ enabled: false, seen: {} }));" : ''} ${Object.entries(testCase.storage || {}).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join(' ')} ${testCase.table || testCase.tutorial ? '' : `localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(testCase.save))});`} true`);
+    await browser.evaluate(`localStorage.clear(); ${testCase.guidanceOff ? "localStorage.setItem('galactic-reach-guide-v1', JSON.stringify({ enabled: false, seen: {} }));" : ''} ${Object.entries(testCase.storage || {}).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join(' ')} ${testCase.table || testCase.tutorial ? '' : `localStorage.setItem(${JSON.stringify(SAVE_KEY)}, ${JSON.stringify(JSON.stringify(testCase.save))});`} true`);
     tableSave = testCase.table ? { state: clone(testCase.save), turnHistory: { pending: null, undo: null } } : null;
     sharedTable = testCase.shared || null;
     await browser.navigate(`${origin}/galactic-reach/${testCase.table ? `?table=${TABLE_ID}` : testCase.shared ? `?shared=${TABLE_ID}` : testCase.tutorial ? '?tutorial=1' : ''}`);
@@ -1243,7 +1243,7 @@ async function runCase(browser, origin, testCase, viewport) {
   // Held sideways with the market closed, the map has most of the screen: the share of points
   // where a tap lands on the map rather than on a panel, button or your hand.
   if (testCase.mapShare) {
-    // (Where Willem's resource card stands along the top edge, the share is of the screen below it:
+    // (Where the resource card stands along the top edge, the share is of the screen below it:
     // the card's band is the card's by design, rulebook #player-mat.)
     const share = await browser.evaluate(`(() => { let map = 0, all = 0; const card = document.querySelector('#resource-grid.resource-card'), band = card?.checkVisibility() && getComputedStyle(card).position === 'fixed' ? card.getBoundingClientRect().bottom : 0; for (let y = 3; y < innerHeight; y += 6) for (let x = 3; x < innerWidth; x += 6) { if (y < band) continue; all++; const hit = document.elementFromPoint(x, y); if (hit?.closest('.board-map-region') && !hit.closest('.map-tools')) map++; } return map / all; })()`);
     if (share < testCase.mapShare) problems.push(`the map has ${Math.round(share * 100)}% of the screen below any top-edge card (at least ${Math.round(testCase.mapShare * 100)}% expected)`);
@@ -1289,7 +1289,7 @@ async function runCase(browser, origin, testCase, viewport) {
     const buttons=[...dialog.querySelectorAll('[data-parallel-choice]')];
     if(!dialog.open||buttons.length!==3) return ['secret turn picker did not open'];
     if(!dialog.contains(document.activeElement)) return ['keyboard focus did not enter the turn picker'];
-    if (!document.body.classList.contains('background-stars')) {
+    {
       const box = selector => document.querySelector(selector).getBoundingClientRect();
       const tracker = box('#resource-grid'), relics = box('#relics-handle'), market = box('#market-handle'), guide = box('#guide-switch');
       if (Math.abs(relics.left - tracker.left) > 1 || Math.abs(market.right - tracker.right) > 1 ||
@@ -1317,7 +1317,6 @@ async function runCase(browser, origin, testCase, viewport) {
     if (!await browser.evaluate(`!document.querySelector('${picker}').open && !document.querySelector('${reopen}').hidden`))
       problems.push('closing the chooser did not let the player inspect the table');
     problems.push(...await browser.evaluate(`(() => {
-      if (document.body.classList.contains('background-stars')) return [];
       const button = document.querySelector('${reopen}').getBoundingClientRect();
       const overlaps = rect => button.left < rect.right && button.right > rect.left &&
         button.top < rect.bottom && button.bottom > rect.top;

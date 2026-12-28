@@ -41,6 +41,9 @@ const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8'
 const show = (ref, rel) => git('show', `${ref}:${rel}`);
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
+// Older versions the game's "New in this playtest" panel links.
+const ARCHIVE_LINKS = 3;
+
 function fail(message) { console.error(`release: ${message}`); process.exit(1); }
 
 function args(list) {
@@ -199,6 +202,9 @@ ${marker}`);
       text = text.replace(/(\d+\.\d+) playtest, built on the (\d+\.\d+) (.+?) rules/,
         `${to.label} playtest, built on the ${from.label} ${from.name.replace(/ playtest$/, '')} rules`);
       if (!text.includes(archiveLink)) text = text.replace('<a href="rules/', `${archiveLink}<a href="rules/`);
+      // The panel links the last three older versions. Earlier ones keep working at their own addresses.
+      let links = 0;
+      text = text.replace(/ · <a href="rules\/\d+\.\d+\/">Continue a \d+\.\d+ game<\/a>/g, link => ++links > ARCHIVE_LINKS ? '' : link);
     }
     write(rel, text);
   }

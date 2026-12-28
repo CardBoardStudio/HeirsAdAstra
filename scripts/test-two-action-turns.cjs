@@ -43,6 +43,7 @@ for(const relic of ['gravityScepter','starfarersCompass','horizonSail']){
 }
 {
  const g=game();g.s.phase='buy';g.s.turnStage='buy';g.p.passed=true;g.s.market=[];g.s.marketDecks={};g.s.capacitySupply=0;g.p.hand=[card('phoenixCrucible')];g.p.resources={matter:0,energy:0,biomass:4,data:0};
+ assert.equal(g.a().automaticTurnAction(0),null,'A battle card can be trashed');g.p.trashedBattleCards=['battle-flankingManeuver-1','battle-flankingManeuver-2'];
  assert.equal(g.a().automaticTurnAction(0).type,'finish_buy','A bank exchange alone is not a Buy choice');
  const c={...card('construct'),starter:true};g.p.discard=[c];g.p.resources={matter:0,energy:0,biomass:0,data:0};assert.equal(g.a().automaticTurnAction(0).type,'finish_buy','Unaffordable upgrades finish Buy');
  g.p.resources.matter=2;assert.equal(g.a().automaticTurnAction(0),null,'Affordable upgrades remain available');

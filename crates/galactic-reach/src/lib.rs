@@ -637,5 +637,36 @@ pub fn historical_agent(
     version: &str,
     seed: [u8; 32],
 ) -> Result<Box<dyn PlayerAgent<GalacticReach>>, String> {
-    archived_rust::agent(version, seed)
+    let policy = archived_rust::agent(version, seed)?;
+    Ok(Box::new(ArchivedAgent(policy)))
+}
+
+/// An archived policy on any rules it may meet. It looks a card to trash up in its
+/// hand, discard and play, so it is not offered the battle cards that current rules
+/// also let it trash (#buy). Older rules offer none, and their games play as before.
+struct ArchivedAgent(Box<dyn PlayerAgent<GalacticReach>>);
+
+impl PlayerAgent<GalacticReach> for ArchivedAgent {
+    fn policy_version(&self) -> &str {
+        self.0.policy_version()
+    }
+    fn select_action(&mut self, view: &Value, legal: &[Value]) -> usize {
+        let me = &view["players"][view["seat"].as_u64().unwrap_or(0) as usize];
+        let holds = |id: &Value| {
+            ["hand", "discard", "inPlay"]
+                .iter()
+                .filter_map(|pile| me[*pile].as_array())
+                .flatten()
+                .any(|card| card["id"] == *id)
+        };
+        let known: Vec<usize> = (0..legal.len())
+            .filter(|&i| legal[i]["type"] != "decommission" || holds(&legal[i]["card"]))
+            .collect();
+        if known.len() == legal.len() {
+            return self.0.select_action(view, legal);
+        }
+        let offered: Vec<Value> = known.iter().map(|&i| legal[i].clone()).collect();
+        let pick = self.0.select_action(view, &offered);
+        known.get(pick).copied().unwrap_or(0)
+    }
 }

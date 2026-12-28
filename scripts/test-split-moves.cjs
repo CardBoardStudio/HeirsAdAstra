@@ -145,9 +145,9 @@ const record = [];
 {
   const source = read('prototypes/galactic-reach/app.js');
   const boot = source.indexOf('\n  if (headless) {\n    state = newState();'); assert(boot > 0);
-  const context = vm.createContext({ console, setTimeout: () => 0, clearTimeout: () => {}, document: { querySelector: () => ({ open: false }), querySelectorAll: () => [] } });
+  const context = vm.createContext({ console, setTimeout: () => 0, clearTimeout: () => {}, document: { querySelector: () => ({ open: false, matches: () => false }), querySelectorAll: () => [] } });
   vm.runInContext(source.slice(0, boot) + `
-  render=()=>{};toast=()=>{};showMessage=()=>{};scheduleAiTurn=()=>{};saveGame=()=>{};
+  render=()=>{};renderSelection=()=>{};toast=()=>{};showMessage=()=>{};scheduleAiTurn=()=>{};saveGame=()=>{};
   return {get state(){return state;},set state(s){state=s;},newState,makeCard,humanSelectHex,setMoveUnits,playOrder};
 }`, context);
   const r = context.createGalacticReach({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });

@@ -13,8 +13,7 @@
    An upright table (an iPad held upright) lays each one as a band over the foot of the map.
    app.js (showMarket) sets :root.market-drawer, .market-no-column and one of .market-closed,
    .market-full, .market-relics; .market-in and .market-out run the one movement in or out,
-   .market-moving lasts until it has settled. Without .market-drawer (Max's table, retained
-   engines) nothing here applies. ==== */
+   .market-moving lasts until it has settled. Without .market-drawer (retained engines) nothing here applies. ==== */
 .market-handles[hidden], .market-sheet, .market-tier-labels { display: none; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
@@ -218,18 +217,18 @@
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
   :root.market-drawer.market-full .market-tier-labels:not(:empty) { row-gap: var(--card-gap); }
 }
-/* The supply uses the same slate surfaces as the other boxes on Willem's table. */
+/* The supply uses the same slate surfaces as the other boxes on the table. */
 @media (min-width: 600px) and (min-height: 600px) {
-  :root.market-drawer body:not(.background-stars) :is(.market-sheet, #relics-panel, .market-handle, .market-size) {
+  :root.market-drawer:root body :is(.market-sheet, #relics-panel, .market-handle, .market-size) {
     background: var(--table-panel-fill);
     border-color: var(--table-panel-edge);
   }
-  :root.market-drawer body:not(.background-stars) :is(.market-handle, .market-size) {
+  :root.market-drawer:root body :is(.market-handle, .market-size) {
     --gold: var(--table-panel-accent);
   }
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
-  :root.market-drawer body:not(.background-stars) :is(#market-panel, #upgrade-group) {
+  :root.market-drawer:root body :is(#market-panel, #upgrade-group) {
     background: var(--table-panel-fill);
     border-color: var(--table-panel-edge);
   }
@@ -257,4 +256,4 @@
 }
 
 /* Keep the ordered Buy tray out of the way while Archive targets its market purchase. */
-body:not(.background-stars) #upgrade-group.keeper-purchase { display: none !important; }
+:root body #upgrade-group.keeper-purchase { display: none !important; }

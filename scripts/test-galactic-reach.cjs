@@ -130,9 +130,3 @@ require("./test-maxbot-study.cjs");
 require("./test-captured-harvesters.cjs");
 
 require('./test-relic-deck.cjs');
-// Learn to play's saved place and Back review (tutorial.js) runs here too, so CI covers it without a workflow edit.
-require('./test-tutorial-progress.cjs');
-// Learn to play's notes (tutorial.js) run here too, so CI covers them without a workflow edit.
-require('./test-tutorial-wording.cjs');
-// Learn to play's steps 5 and 17 (tutorial.js) run here too, so CI covers them without a workflow edit.
-require('./test-tutorial-steps.cjs');

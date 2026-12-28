@@ -24,7 +24,8 @@ function game(seed = 1729) {
 }
 const card = (key, id, extra = {}) => ({ key, id, starter: false, upgraded: false, ...extra });
 const all = p => [...p.hand, ...p.deck, ...p.discard, ...p.inPlay];
-const trashable = g => new Set(g.adapter().legalActions(0).filter(a => a.type === 'decommission').map(a => a.card));
+const offered = g => new Set(g.adapter().legalActions(0).filter(a => a.type === 'decommission').map(a => a.card));
+const trashable = g => new Set([...offered(g)].filter(id => !id.startsWith('battle-')));
 
 // Cards held at the start of Buy can be trashed, including starters converted on passing.
 {
@@ -91,6 +92,34 @@ const trashable = g => new Set(g.adapter().legalActions(0).filter(a => a.type ==
   delete p.buyStartHandIds;
   p.buyStartDiscardIds = []; p.buyStartInPlayIds = [];
   assert.equal(trashable(g).size, 0);
+}
+
+// Battle cards can go too, starting ones included, until the deck is down to the four a battle draws.
+{
+  const g = game(), { e, s } = g, p = s.players[0];
+  Object.assign(s, { phase: 'operations', activePlayer: 0 });
+  Object.assign(p, { hand: [], deck: [], discard: [], inPlay: [], military: [{ key: 'railBattery', id: 'rail' }], battleDiscard: ['concentratedFire', 'concentratedFire', 'railBattery'],
+    resources: { matter: 30, energy: 0, biomass: 0, data: 0 }, resourceLimits: { matter: 40, energy: 20, biomass: 20, data: 20 } });
+  g.adapter().applyAction(0, { type: 'pass' });
+  p.military.push({ key: 'phaseLance', id: 'new' });
+  assert.deepEqual([...offered(g)].sort(), ['battle-concentratedFire-1', 'battle-concentratedFire-2', 'battle-defensiveScreen-1', 'battle-defensiveScreen-2', 'battle-flankingManeuver-1', 'battle-flankingManeuver-2', 'rail'], 'not one bought in this Buy');
+  p.military.pop();
+  const trash = card => g.adapter().applyAction(0, { type: 'decommission', card, resource: 'matter' });
+  trash('battle-concentratedFire-2');
+  assert.equal(p.resources.matter, 27);
+  assert.deepEqual(plain(e.battleDeck(0)).sort(), ['concentratedFire', 'defensiveScreen', 'defensiveScreen', 'flankingManeuver', 'flankingManeuver', 'railBattery']);
+  assert.deepEqual(plain(p.battleDiscard), ['concentratedFire', 'railBattery'], 'the played pile never holds more copies than the deck');
+  assert.deepEqual(plain(g.adapter().publicState().players[0].trashedBattleCards), ['battle-concentratedFire-2']);
+  trash('rail');
+  assert.equal(p.military.length, 0);
+  assert.deepEqual(plain(p.battleDiscard), ['concentratedFire']);
+  trash('battle-flankingManeuver-1');
+  assert.equal(e.battleDeck(0).length, 4);
+  assert.equal(offered(g).size, 0, 'four battle cards must stay');
+  assert.equal(e.decommission(0, 'battle-defensiveScreen-1', 'matter'), false);
+  // A save from before this rule still has all six.
+  delete p.trashedBattleCards;
+  assert.equal(e.battleDeck(0).length, 6);
 }
 
 // Browser rivals weigh hand cards with the same priorities as discard and in-play cards.

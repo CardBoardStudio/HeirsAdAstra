@@ -110,19 +110,18 @@
   }
   // Where a table's own controls sit (rules #game-windows): inside the game menu, and only while
   // something needs you (a save that failed, a lost connection, a refused choice) as a notice over
-  // the map, outside the page part a stopped table turns off. Max's UI keeps the bar above the
-  // table, and so does a kept page whose menu cannot hold it. `banner` is always in view.
+  // the map, outside the page part a stopped table turns off. A kept page whose menu cannot
+  // hold the bar keeps it above the table. `banner` is always in view.
   function tableBar(bar, shell, {menu = document.querySelector('#table-menu[data-holds-table-bar]'), banner = () => null} = {}) {
     let trouble = false;
     function place() {
-      const inMenu = !!menu && !document.body.classList.contains('background-stars'), flag = banner();
+      const inMenu = !!menu, flag = banner();
       document.body.classList.toggle('table-bar-in-menu', inMenu);
       if (inMenu && !trouble) { if (bar.parentElement !== menu) menu.querySelector('.header-actions').after(bar); }
       else if (bar.nextElementSibling !== shell) shell.before(bar);
       if (flag && inMenu && flag.parentElement !== document.body) document.body.append(flag);
       else if (flag && !inMenu && flag.parentElement !== bar) bar.append(flag);
     }
-    window.addEventListener('galactic-reach-themechange', place);
     place();
     return {place, trouble(on) { if (trouble !== on) { trouble = on; place(); } }};
   }
