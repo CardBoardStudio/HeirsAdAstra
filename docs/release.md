@@ -14,7 +14,8 @@ Change PRs merge into `main` and go live on dev. Several merges later, one relea
 1. Branch from `origin/main` and open the PR into `main`. Apply `playtest-safe` or `playtest-breaking` as before.
 2. Pair every logic change with its rulebook update in the same PR. In the rulebook prose, write "this playtest", not a version number. The cut updates version labels.
 3. If players would notice the change, add one entry in `changes/` ([format](../changes/README.md)). Use `compat: breaking` for `playtest-breaking` work.
-4. Do not touch `SAVE_FORMAT_VERSION`, `RULES_REVISION`, `RULES`, `EXPERIMENT`, the "New in this playtest" panel, `crates/galactic-reach/rules/`, `scripts/archive-hashes/`, or an existing `changes/` entry. The `Rules contract` CI job enforces this with `node scripts/release.cjs check`.
+4. Do not touch `SAVE_FORMAT_VERSION`, `RULES_REVISION`, `RULES`, `EXPERIMENT`, the "New in this playtest" panel, `crates/galactic-reach/rules/`, `scripts/archive-hashes/`, or an existing `changes/` entry. The `Rules contract` CI job enforces this with `node scripts/release.cjs check`. Corrections are allowed: when a change makes a sentence in the panel or in `docs/releases.md` wrong, fix or drop it in the same PR.
+5. Leave the tutorial and the Rust copy of the rules alone. List what each will need in the PR; they are [caught up before the release](#release-only-checks).
 
 Two PRs never conflict over version numbers or release notes: each one adds its own entry file.
 
@@ -40,8 +41,10 @@ The standing Release PR (`main` → `stable`) shows what is unreleased. Test the
 
 The cut PR appears automatically. After every push to `main` that leaves entries in `changes/`, the **Release cut** workflow (`.github/workflows/release-cut.yml`, running `scripts/release-cut.sh`) cuts them on a fresh `release/next` from `main` and opens or updates the single **"Cut: next release"** PR into `main`, labelled `playtest-breaking` or `playtest-safe`. A rules-changing release is named "Playtest <date>" by default. To rename it, edit the `Release name:` line in the PR description; the workflow cuts again with that name. You can also run the workflow from the Actions tab with a name. When the batch is ready:
 
-1. Check that CI passed on the cut PR's head commit, including the [heavy tests](#heavy-tests), review what the cut lists in the PR (rulebook prose, the catalog description), and merge it.
-2. Verify the release candidate, announce the reset if rules changed, and merge the Release PR with a **merge commit** (squash or rebase would detach `stable` from `main`).
+1. Merge the [catch-up PR](#release-only-checks) for the tutorial and the Rust copy of the rules into `main`, so the cut includes it.
+2. Check that CI passed on the cut PR's head commit, including the [heavy tests](#heavy-tests), review what the cut lists in the PR (rulebook prose, the catalog description), and merge it.
+3. Check that CI passed on the Release PR, including the [release-only checks](#release-only-checks). Fix a mistake they find in `main` first, then release.
+4. Verify the release candidate, announce the reset if rules changed, and merge the Release PR with a **merge commit** (squash or rebase would detach `stable` from `main`).
 
 `release/next` belongs to the workflow: each new `main` commit replaces it, so a fix goes in its own change PR into `main`. Nothing pending is a no-op, and if a cut merges by hand, the workflow closes its stale PR. It never reopens a cut PR someone closed until `main` moves.
 
@@ -65,7 +68,7 @@ If any pending entry is `breaking`, `cut` makes a single version bump for the wh
 - adds the archived revision to `SHARED_RULES`, the engine's `include_str!` arms, the saved-table validator, `build-web.sh`, and the saved-table and replay routes;
 - updates `RULES`, `EXPERIMENT`, the version constants, cache-busting queries, the rulebook masthead, and the tests that assert the current version;
 - carries the server's human-turn Undo revision list forward, retaining the outgoing revision for archived tables;
-- writes `docs/releases.md` and the game's "New in this playtest" panel from the entries, then deletes the entries.
+- writes `docs/releases.md` and the game's "New in this playtest" panel from the entries, then deletes the entries. The panel links the last three older versions; earlier ones keep working at their own addresses.
 
 A batch with only `safe` entries makes no bump. It writes a save-compatible update section, and games in progress continue. `--name` is needed only when rules change. Rerunning `cut` later in the same cycle adds newly merged entries to the same release without bumping again.
 
@@ -77,9 +80,21 @@ The release-tooling test builds its own `main` and `stable` branches inside disp
 
 The same check fails a Release PR that still has pending entries: cut them first.
 
+## Release-only checks
+
+Two parts of the repository follow the rules without deciding them: the interactive tutorial (`tutorial.js`) and the Rust copy of the rules (`crates/heirs-rules`, which writes `rules-data.js`). Change PRs leave both alone. They are brought up to date once per release, and the CI job **Tutorial and Rust rules copy** checks them only on the Release PR (`main` → `stable`) and on a manual run (Actions → *Rust and container* → *Run workflow*). Between releases that job is expected to be red on the standing Release PR.
+
+Before each stable release:
+
+1. Read the merged change PRs since the last release for what the tutorial and the Rust copy need. Update both in one PR into `main`. Regenerate `rules-data.js` with `cargo run -p heirs-rules -- --interface`; a difference from the numbers edited by hand is a mistake in one of them. Renew the seeds of the recorded games when the shuffles changed.
+2. Run the job on that branch from the Actions tab, and merge when it passes.
+3. **Fix mistakes in `main` first.** These checks compare two independent versions of the rules, so they sometimes catch a mistake in the game itself. Fix it in `main` with its own rulebook clarification and test, then merge `main` into `stable`, so dev and stable both have the fix. Never fix it on `stable` alone. Report what the checks caught with the release.
+
+The server's own Rust tests, and the rulebook, bot and game checks, still run on every PR.
+
 ## Heavy tests
 
-Five Rust tests play whole Heirs Ad Astra matches, and the JavaScript balance harness plays 24 more. Together they took most of CI's time, so they no longer run on change PRs. CI runs them as two jobs in `.github/workflows/ci.yml`, **Heavy simulations** (the Rust heavy tier in `.config/nextest.toml`) and **Balance harness**, on:
+Several Rust tests play whole Heirs Ad Astra matches, and the JavaScript balance harness plays 24 more. Together they took most of CI's time, so they no longer run on change PRs. CI runs them as two jobs in `.github/workflows/ci.yml`, **Heavy simulations** (the Rust heavy tier in `.config/nextest.toml`) and **Balance harness**, on:
 
 - the cut PR (`release/next` → `main`), whose CI the Release cut workflow starts with `workflow_dispatch`;
 - the standing Release PR (`main` → `stable`), which every merge to `main` synchronizes, so the heavy tests still run after each merge and a regression shows up before it can ship;
@@ -92,8 +107,9 @@ The maintained shared-table replay fixture lives in `shared_replay_tests.rs`, ou
 CI runs Rust tests with [cargo-nextest](https://nexte.st/). `.config/nextest.toml` holds the split: the default profile skips the heavy tier and the `heavy` profile runs only it. Both stop at the first failing test. Locally:
 
 ```sh
-cargo nextest run --workspace --locked                   # what change PRs run
-cargo nextest run --workspace --locked --profile heavy   # the heavy tier
+cargo nextest run --workspace --exclude heirs-rules --locked                   # what change PRs run
+cargo nextest run --workspace --exclude heirs-rules --locked --profile heavy   # the heavy tier
+cargo nextest run -p heirs-rules --locked                # the Rust copy of the rules
 cargo test --workspace --locked                          # everything, without nextest
 ```
 

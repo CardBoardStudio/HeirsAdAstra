@@ -105,6 +105,7 @@ try {
   const page = fs.readFileSync(path.join(repo, 'prototypes/galactic-reach/index.html'), 'utf8');
   assert.match(page, /<!-- release:summary -->\d+\.\d+ Harbor: Harbors refit Fleets<!-- \/release:summary -->/);
   assert.match(page, new RegExp(`<a href="rules/${from.join('.')}/">Continue a ${from.join('.')} game</a>`));
+  assert.equal((page.match(/>Continue a \d+\.\d+ game</g) || []).length, 3, 'the panel links the last three older versions');
   assert.deepEqual(fs.readdirSync(path.join(repo, 'changes')).filter(n => n !== 'README.md'), [], 'entries are consumed');
   // Resume an existing cycle whose legacy marker used a different Git abbreviation.
   const fullMarker = `<!-- release after ${git('rev-parse', 'stable').trim()} -->`;

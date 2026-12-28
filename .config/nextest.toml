@@ -8,6 +8,9 @@
 # Maintained heavy tests are named `heavy_*`, except the two native-policy tests
 # listed by name below. The frozen shared-replay fixture stays excluded from the
 # default profile; the heavy profile runs its maintained replacement instead.
+#
+# The Rust copy of the rules (crates/heirs-rules) is tested only on the Release PR, in both
+# profiles: CI's other runs exclude that package. See docs/release.md#release-only-checks.
 
 [profile.default]
 default-filter = """not (test(/(^|::)heavy_/) | (package(galactic-reach) & (
