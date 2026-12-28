@@ -6589,7 +6589,12 @@ fn a_moon_is_terraformed_like_an_empty_space() {
     assert_eq!(game.clusters[1].surveyed_by, [0, 1]);
     assert_eq!(game.clusters[1].joined, Some(0));
     assert_eq!(game.colonies(0), worlds, "a moon is not a world");
-    assert!(game.players[0].in_play.iter().any(|h| h.id == "terraform-1"));
+    assert!(
+        game.players[0]
+            .in_play
+            .iter()
+            .any(|h| h.id == "terraform-1")
+    );
     assert_eq!(game.round.actions_taken, 1);
     assert!(game.may_build_on_world(MOON, 0));
     assert!(!can(&game, order, MOON));
