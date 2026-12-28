@@ -358,6 +358,7 @@ mod tests {
                     ("friend".into(), "Friend".into()),
                 ]),
                 victory_target: 30,
+                corner_portal: false,
                 committed_only: false,
                 parallel_turns: false,
             })

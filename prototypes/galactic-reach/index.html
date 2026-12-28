@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101d22">
-  <title>Heirs Ad Astra · 48.53 · Playtest 2026-12-28</title>
+  <title>Heirs Ad Astra · 49.54 · Playtest 2026-12-28</title>
   <meta name="description" content="Play Heirs Ad Astra against three computer-controlled rival factions.">
   <script type="importmap">{"imports":{
     "@aztec/bb.js":"/galactic-reach/zk/vendor/bb.js/index.js",
@@ -159,7 +159,7 @@
         <div class="brand-seal" aria-hidden="true">✦</div>
         <div><div class="eyebrow">A GAME OF EXPLORATION &amp; EMPIRE</div>
         <h1>Heirs Ad Astra</h1></div>
-        <small class="rules-badge">48.53 · playtest</small>
+        <small class="rules-badge">49.54 · playtest</small>
       </div>
       <div class="header-actions">
         <a class="button button-ghost" href="/" style="text-decoration:none">Home</a>
@@ -178,12 +178,12 @@
     </header>
     <button class="table-menu-button" id="table-menu-button" type="button" aria-expanded="false" aria-controls="table-menu" aria-label="Game menu"><span aria-hidden="true"></span></button>
     <details class="playtest-changes" id="playtest-changes">
-      <summary><span class="new-feature">New in this playtest</span> <span class="summary-text"><!-- release:summary -->48.53 Playtest 2026-12-28: Permanent 2:1 trades from an upgraded Colony, and a lighter battle deck<!-- /release:summary --></span> <span class="summary-hint">View changes</span></summary>
+      <summary><span class="new-feature">New in this playtest</span> <span class="summary-text"><!-- release:summary -->49.54 Playtest 2026-12-28: Shorter text, an optional corner portal and new card counts<!-- /release:summary --></span> <span class="summary-hint">View changes</span></summary>
       <ul><!-- release:items -->
-        <li><strong>Permanent 2:1 trades from an upgraded Colony, and a lighter battle deck:</strong> An <a href="rulebook.html#upgrade-cards">upgraded Colony</a> now gives 1 Prestige and <strong>2:1 bank trades on one resource you choose</strong>, for as long as you hold it, instead of an extra resource; a captured Colony loses its upgrade. At an upgraded Shipyard a Destroyer costs 2 Matter and 1 Energy. On your Buy turn you can <a href="rulebook.html#trash-battle-cards">trash battle cards</a> too, down to four. The market holds <a href="rulebook.html#market-tiers">twelve Terraform cards</a>. In battle the enemy's cards lie <a href="rulebook.html#combat-table">face down</a> until played. The flag column of the score card counts everything your worlds score and lists it when you point at it, building and ship notes are short lists, and the gaps between hexes are even. New games only.</li>
+        <li><strong>Shorter text, an optional corner portal and new card counts:</strong> The <a href="rulebook.html#corner-portals">corner portal</a> is now an option for a new game, off by default, and without it the two corner worlds touch the rim. The <a href="rulebook.html#market-tiers">market</a> drops Rail Battery and holds eight Strategy Core, three of each 2:1 card and five of each draw-two card. The prestige box keeps each player on one line, the final standings show what points are made of, and cards, tooltips and the <a href="rulebook.html#start">rulebook</a> say the same in far fewer words.</li>
         <!-- /release:items -->
       </ul>
-      <p>Start a new game for 48.53. Existing tables keep their archived rules. The adopted Balance Package rules are retained. <a href="rulebook.html#free-economy">Current rules</a> · <a href="rules/47.52/">Continue a 47.52 game</a> · <a href="rules/46.51/">Continue a 46.51 game</a> · <a href="rules/45.50/">Continue a 45.50 game</a>.</p>
+      <p>Start a new game for 49.54. Existing tables keep their archived rules. The adopted Balance Package rules are retained. <a href="rulebook.html#free-economy">Current rules</a> · <a href="rules/48.53/">Continue a 48.53 game</a> · <a href="rules/47.52/">Continue a 47.52 game</a> · <a href="rules/46.51/">Continue a 46.51 game</a>.</p>
     </details>
 
     <section class="game-layout">
@@ -354,7 +354,7 @@
           </div>
           <div class="tab-panel" id="relics-panel" data-panel="relics" role="tabpanel" aria-labelledby="relics-tab" tabindex="0" hidden>
             <div class="section-intro"><div><h2 id="relic-row-title">Alien relics</h2><p id="relic-deck-count"></p></div><a class="button button-ghost" data-card-gallery href="cards.html?deck=relic" target="_blank" rel="noopener" aria-label="Open relic card gallery">Gallery ↗</a><button class="button" id="cancel-excavate" type="button" hidden>Cancel Excavate</button></div>
-            <p class="muted" id="relic-row-help">Browse rewards here. Use Excavate with your Archaeologist at a relic to choose one.</p>
+            <p class="muted" id="relic-row-help"></p>
             <div class="relic-row" id="relic-row"></div>
           </div>
         </div>
@@ -391,12 +391,11 @@
       <p>This replaces your current guest save.</p>
       <label for="new-game-target">Prestige target</label>
       <select id="new-game-target"></select>
-      <p class="muted">The highest Prestige at or above the target wins when a round ends. The usual target is 30.</p>
+      <p class="muted">Checked at the end of each round.</p>
       <div id="new-game-rivals" hidden>
         <div><label for="new-game-rival-1">Ember Directorate</label><select id="new-game-rival-1"></select></div>
         <div><label for="new-game-rival-2">Violet Assembly</label><select id="new-game-rival-2"></select></div>
         <div><label for="new-game-rival-3">Helios Compact</label><select id="new-game-rival-3"></select></div>
-        <p class="muted">Choose each rival's strategy. Repeated strategies are allowed.</p>
       </div>
       <!-- Kept engines use these controls with the current shared markup. -->
       <div id="new-game-legacy-rivals">
@@ -404,6 +403,8 @@
         <label for="new-game-military-profile">Military rival</label>
         <select id="new-game-military-profile"><option value="military">Military</option><option value="militaryFocused">Military Focused</option></select>
       </div>
+      <!-- Shown only by engines that offer the choice. -->
+      <p id="new-game-portal-option" class="new-game-portal-option" hidden><label><input type="checkbox" id="new-game-portal"> Corner portal</label> <a href="rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></p>
       <p id="new-game-neighbor" class="new-game-neighbor"></p>
       <div class="dialog-actions"><button class="button button-ghost" value="cancel" type="submit">Cancel</button><button class="button button-primary" value="start" type="submit" id="new-game-start">Start new game</button></div>
     </form>
@@ -414,18 +415,17 @@
     <section class="faction-profile" aria-labelledby="faction-profile-name"><h3 id="faction-profile-name"></h3><p id="faction-profile-description"></p></section>
     <p class="prestige-stats" id="prestige-stats"></p>
     <dl class="prestige-breakdown" id="prestige-breakdown"></dl>
-    <p class="muted">Each world in your Colonies scores 3 and each excavated relic 2. A decisive victory scores 1 only against a group containing an enemy Destroyer. Civilian-only fights give no combat or Victory Doctrine Prestige. Relic, combat and card points are permanent.</p>
     <p><a href="rulebook.html#victory" target="_blank" rel="noopener">Scoring rules ↗</a></p>
   </dialog>
 
   <dialog id="rules-dialog" aria-labelledby="rules-title">
     <div class="dialog-heading"><div><div class="eyebrow">QUICK REFERENCE</div><h2 id="rules-title">How to command your faction</h2></div><button class="button button-ghost dialog-close" id="close-rules" type="button" aria-label="Close rules">Close</button></div>
-    <p><a class="button button-primary" href="rulebook.html" target="_blank" rel="noopener">Read the rulebook · 48.53 ↗</a></p>
+    <p><a class="button button-primary" href="rulebook.html" target="_blank" rel="noopener">Read the rulebook · 49.54 ↗</a></p>
     <div class="rules-grid">
-      <section><h3>Your turn</h3><p id="quick-turn-rule">Convert level I starters for resources for free. Take any number of non-movement actions, or one movement action alone. End turn keeps you in Operations; End round &amp; buy starts your Buy turn. Turns without playable choices finish automatically.</p></section>
-      <section><h3>Your round</h3><p id="quick-round-rule">Produce → Operations (pass → your Buy turn) → everyone finishes → cleanup → victory check → draw five → next round.</p></section>
-      <section><h3>Your deck</h3><p>Buy as many cards as you can afford during your Buy turn. Upgrade original starters to II for two of one resource, then III for three of one resource; III draws one card when used as an order. Only level I starters convert to resources. Trash eligible discarded cards, including starters, for three of one chosen resource type each. There is no one-card trash limit. Gained cards go to discard. Played and converted cards stay in play until shared cleanup. Buy a Capacity Module from the Upgrades tray (1 of each resource, every time); play it during Operations to add 4 capacity points, and it stays in your permanent Storage pile. Successful Colonize, Excavate and Cargo Expansion are permanently trashed. Probe keeps its combined card. Stored resources carry forward.</p></section>
-      <section><h3>Your goal</h3><p>Reach the table’s Prestige target (30 unless chosen otherwise when the game was created) at the end of a round. Colonies, excavated relics, and decisive combat victories contribute. Click a point total to see its breakdown. The rulebook includes costs, scoring, and current card clarifications.</p></section>
+      <section><h3>Your turn</h3><p id="quick-turn-rule">Choose Action (any number of cards), Move (one card) or End round &amp; buy.</p></section>
+      <section><h3>Your round</h3><p id="quick-round-rule">Produce, take turns until everyone has bought, then discard and draw five.</p></section>
+      <section><h3>Your deck</h3><p>Play each card, or convert it if it is level I. Cards you buy go to your discard.</p></section>
+      <section><h3>Your goal</h3><p>Have the most Prestige when a round ends with someone at the target.</p></section>
     </div>
   </dialog>
 
@@ -445,7 +445,7 @@
 
   <dialog id="storage-allocation-dialog" class="storage-allocation-dialog" aria-labelledby="storage-allocation-title" aria-describedby="storage-allocation-help">
     <div class="dialog-heading"><div><div class="eyebrow">YOUR RESOURCE LIMITS</div><h2 id="storage-allocation-title">Allocate capacity</h2></div><button type="button" class="button button-ghost dialog-close" id="storage-allocation-cancel">Cancel</button></div>
-    <p id="storage-allocation-help">Each point raises one resource limit by 1.</p>
+    <p id="storage-allocation-help"></p>
     <form id="storage-allocation-form">
       <div class="capacity-row capacity-head" aria-hidden="true"><span>Resource</span><span id="storage-allocation-points-label">Points</span><span>Limit</span><span>Now → new</span></div>
       <div id="storage-allocation-options" class="storage-allocation-grid"></div>
@@ -457,7 +457,7 @@
 
   <dialog id="exchange-resource-dialog" class="choice-dialog" aria-labelledby="exchange-resource-title" aria-describedby="exchange-resource-help">
     <div class="dialog-heading"><div><div class="eyebrow default-only">BANK EXCHANGE</div><h2 id="exchange-resource-title">Choose your exchange resource</h2></div><button type="button" class="button" id="exchange-resource-cancel">Cancel</button></div>
-    <p id="exchange-resource-help">Give two of your chosen resource for one other resource until your Buy turn ends. Choosing plays the card.</p>
+    <p id="exchange-resource-help">Choose the resource to trade at 2:1.</p>
     <div id="exchange-resource-options" class="bank-resource-options"></div>
   </dialog>
 
@@ -510,7 +510,7 @@
   <!-- Older retained dev engines keep their dialog. The current engine moves these
        same controls into trade-panel during setup; their IDs remain unique. -->
   <dialog id="trade-dialog" class="choice-dialog trade-dialog" aria-labelledby="trade-dialog-title">
-      <div class="dialog-heading trade-heading"><div><div class="eyebrow">OPERATIONS</div><h2 id="trade-dialog-title">Trade channel</h2><p>Publish one open offer per round as your action. Each other faction can accept or reject on its turn, without spending an action. First acceptance settles the trade. Offers expire when Operations end; resources must still be available when accepted.</p></div><button class="button button-ghost dialog-close" id="close-trade" type="button">Close</button></div>
+      <div class="dialog-heading trade-heading"><div><div class="eyebrow">OPERATIONS</div><h2 id="trade-dialog-title">Trade channel</h2><p>One offer per round. The first rival to accept gets it.</p></div><button class="button button-ghost dialog-close" id="close-trade" type="button">Close</button></div>
       <form id="trade-form" class="trade-form">
         <label class="tiles-select">You give<select id="trade-give-type"></select></label>
         <div class="resource-tiles-box" id="trade-give-type-tiles"></div>
@@ -526,7 +526,7 @@
   </dialog>
 
   <dialog id="trash-dialog" class="choice-dialog trash-dialog" aria-labelledby="trash-dialog-title">
-    <div class="dialog-heading"><div><div class="eyebrow">YOUR BUY TURN</div><h2 id="trash-dialog-title">Trash a card</h2><p>Permanently remove cards that were in your hand, discard, battle deck or in play when this Buy turn began. Each costs 3 of one resource.</p></div><button class="button button-ghost dialog-close" id="close-trash" type="button">Close</button></div>
+    <div class="dialog-heading"><div><div class="eyebrow">YOUR BUY TURN</div><h2 id="trash-dialog-title">Trash a card</h2><p>Each costs 3 of one resource.</p></div><button class="button button-ghost dialog-close" id="close-trash" type="button">Close</button></div>
     <div class="decommission" id="decommission-area"></div>
   </dialog>
 
@@ -546,14 +546,14 @@
 
   <dialog id="deck-dialog" class="pile-dialog" aria-labelledby="deck-dialog-title">
     <div class="dialog-heading">
-      <div><div class="eyebrow">YOUR CARDS</div><h2 id="deck-dialog-title">Deck <span id="deck-dialog-count">0</span></h2><p>Remaining cards grouped by name and level. Draw order is hidden.</p></div>
+      <div><div class="eyebrow">YOUR CARDS</div><h2 id="deck-dialog-title">Deck <span id="deck-dialog-count">0</span></h2><p>Draw order is hidden.</p></div>
       <button class="button button-ghost dialog-close" id="close-deck" type="button" aria-label="Close deck">Close</button>
     </div>
     <div class="discard-scroll"><div class="card-row discard-row" id="deck-row"></div></div>
   </dialog>
 
   <dialog id="in-play-dialog" class="pile-dialog" aria-labelledby="in-play-title">
-    <div class="panel-heading"><div><div class="eyebrow">USED THIS ROUND</div><h2 id="in-play-title">In play <span id="in-play-dialog-count">0</span></h2><p>These cards cannot be drawn or recovered from discard. They enter discard at the shared round cleanup.</p></div><button class="button button-ghost" id="close-in-play" type="button">Close</button></div>
+    <div class="panel-heading"><div><div class="eyebrow">USED THIS ROUND</div><h2 id="in-play-title">In play <span id="in-play-dialog-count">0</span></h2><p>These go to your discard at the end of the round.</p></div><button class="button button-ghost" id="close-in-play" type="button">Close</button></div>
     <div id="in-play-row" class="card-row"></div>
   </dialog>
 
@@ -570,7 +570,7 @@
 
   <dialog id="discard-dialog" class="pile-dialog" aria-labelledby="discard-title">
     <div class="dialog-heading">
-      <div><div class="eyebrow">YOUR CARDS</div><h2 id="discard-title">Discard pile <span id="discard-dialog-count">0</span></h2><p>Most recently discarded cards appear first.</p></div>
+      <div><div class="eyebrow">YOUR CARDS</div><h2 id="discard-title">Discard pile <span id="discard-dialog-count">0</span></h2><p>Newest first.</p></div>
       <button class="button button-ghost dialog-close" id="close-discard" type="button" aria-label="Close discard pile">Close</button>
     </div>
     <div class="discard-scroll"><div class="card-row discard-row" id="discard-row"></div></div>
@@ -584,7 +584,7 @@
               <div class="scan-title-line"><span id="inspect-kind" class="scan-kind"></span><h2 class="gr-coach-title" id="inspect-title">Select a hex</h2><span id="inspect-facts" class="scan-facts"></span></div>
               <button class="scan-close" id="close-sector-scan" type="button" aria-label="Close" title="Close (Esc)" popovertarget="sector-popover" popovertargetaction="hide"><span aria-hidden="true">×</span></button>
             </div>
-            <div id="inspect-detail" class="scan-notes muted">Choose a planet or space hex to inspect fleets, control, and possible actions.</div>
+            <div id="inspect-detail" class="scan-notes muted">Choose a planet or space hex to inspect ships, control, and possible actions.</div>
             <div id="context-actions" class="context-actions"></div>
           </div>
           <span class="gr-coach-arrow" aria-hidden="true"></span>
@@ -667,7 +667,7 @@
   <script src="table.js?v=fewer-clicks"></script>
   <script src="tabletop-controls.js"></script>
   <script src="shared.js?v=fewer-clicks"></script>
-  <script src="replay.js?v=playtest-2026-12-28-48-53"></script>
+  <script src="replay.js?v=playtest-2026-12-28-49-54"></script>
   <script src="card-feel.js?v=double-click"></script>
   <script src="tutorial.js?v=fewer-clicks"></script>
   <script src="guide.js?v=fewer-clicks"></script>
@@ -682,7 +682,7 @@
        directory (crates/server/src/tabletop/phones.rs), so it must go whole. Try again reloads the
        page, as the loading screen's does: a module that failed to download stays failed in this page. -->
   <script>(() => { const zk = '/galactic-reach/zk/', status = document.getElementById('chain-status'); const load = () => { document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: zk + 'seat.css' })); import(zk + 'seat.js').catch(error => { console.error(error); const retry = Object.assign(document.createElement('button'), { type: 'button', className: 'button button-ghost', textContent: 'Try again' }); retry.addEventListener('click', () => location.reload()); status.replaceChildren('The Testnet seat did not download. Check the connection, then try again. ', retry); }); }; if (['nido_address', 'nido_connect', 'delegation'].some(key => new URLSearchParams(location.search).has(key))) return load(); try { const open = indexedDB.open('galactic-reach-testnet-seat', 1); open.onupgradeneeded = () => open.transaction.abort(); open.onerror = event => event.preventDefault(); open.onsuccess = () => { const db = open.result; try { const get = db.transaction('kv').objectStore('kv').get('seat'); get.onsuccess = () => { db.close(); if (get.result) load(); }; get.onerror = () => db.close(); } catch { db.close(); } }; } catch { /* no IndexedDB, so no seat */ } })();</script>
-  <script src="playtest-notes.js?v=2" data-game="Heirs Ad Astra" data-rules="48.53"></script>
+  <script src="playtest-notes.js?v=2" data-game="Heirs Ad Astra" data-rules="49.54"></script>
   <script src="change-queue.js?v=1"></script>
   <script src="/galactic-reach/report-issue.js?v=1"></script>
 </body>

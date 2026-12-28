@@ -44,8 +44,8 @@ decisions! {
 }
 
 tactics! {
-    /// Rail Battery. +{attack} hits this volley.
-    RailBattery {
+    /// Torpedo Spread. +{attack} hits this volley.
+    TorpedoSpread {
         section: "cards",
         attack: 2,
         shield: 0,

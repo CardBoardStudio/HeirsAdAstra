@@ -1,10 +1,10 @@
 // #corner-portals: straight-across boundary pairs, weighted Move routes and public information.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8'),plain=x=>JSON.parse(JSON.stringify(x));
-function game(prefix='prototypes/galactic-reach/',keepMap=false){
+function game(prefix='prototypes/galactic-reach/',keepMap=false,cornerPortal=true){
  const c=vm.createContext({});vm.runInContext(read(prefix+'adapter.js')+read(prefix+'app.js').replace('      clone, deckContents,','      chooseAiMove, clone, deckContents,'),c);
  let e,seed=1729;const factory=c.createGalacticAdapter;c.createGalacticAdapter=x=>{e=x;return factory(x);};
- c.createGalacticReach({headless:true,random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)});
+ c.createGalacticReach({headless:true,cornerPortal,random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)});
  const s=e.state;s.phase='operations';s.activePlayer=0;s.players.forEach(p=>{p.hand=[];});if(!keepMap)s.planets={};
  return {e,s,p:s.players[0],a:()=>factory(e)};
 }
@@ -16,10 +16,19 @@ const distance=(a,b)=>{const [q,r]=a.split(',').map(Number),[x,y]=b.split(',').m
 // The screenshot's two five-hex arms share their corner. Keep the aligned order, without rotation.
 {
  const g=game(),left=['-10,6','-10,7','-10,8','-10,9','-10,10','-9,10','-8,10','-7,10','-6,10'],right=['6,-10','7,-10','8,-10','9,-10','10,-10','10,-9','10,-8','10,-7','10,-6'];
- assert.equal(g.a().rulesVersion,'galactic-reach/48.53');assert.equal(g.s.version,48);assert.equal(g.s.rulesRevision,53);
+ assert.equal(g.a().rulesVersion,'galactic-reach/49.54');assert.equal(g.s.version,49);assert.equal(g.s.rulesRevision,54);
  assert.deepEqual(plain(g.s.portalLinks),Object.fromEntries(left.flatMap((a,i)=>[[a,right[i]],[right[i],a]])));
  assert.notEqual(g.s.portalLinks['-10,6'],'10,-6','The exits are straight across, not rotated 180 degrees');
  for(let seat=0;seat<4;seat++){const v=g.a().observe(seat);assert.deepEqual(plain(v.portalLinks),plain(g.s.portalLinks));assert.equal(v.portalMovementCost,2);}
+}
+// The portal is a new-game option, off by default: no links, routes or bot threats without it.
+{
+ const g=game(undefined,true),off=game(undefined,true,false);assert.equal(Object.keys(g.s.portalLinks).length,18);
+ assert.deepEqual(plain(off.s.portalLinks),{});off.s.fleets={[from]:{0:units(0,0,1)}};off.p.hand=[{key:'move',id:'m'}];
+ assert(!off.e.reachableFrom(from,0,3).includes(exit));assert(!moves(off).some(a=>a.destination===exit));assert.deepEqual(plain(off.a().observe(1).portalLinks),{});
+ const c=vm.createContext({});vm.runInContext(read('prototypes/galactic-reach/adapter.js')+read('prototypes/galactic-reach/app.js'),c);
+ const links=options=>Object.keys(c.createGalacticReach({headless:true,random:Math.random,...options}).privateState(0).portalLinks).length;
+ assert.equal(links({}),0,'Off by default');assert.equal(links({cornerPortal:true}),18);assert.equal(links({newGameSettings:{cornerPortal:true}}),18);
 }
 // A Fleet crosses for exactly 2 movement, with one Move card and no resource payment.
 {

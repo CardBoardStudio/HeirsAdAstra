@@ -110,7 +110,7 @@ fn rule_text_with_a_digit_or_without_a_doc_comment_does_not_compile() {
     // And so are a battle's decisions and tactics.
     fails_with(
         "digit_in_tactic",
-        "rule `RailBattery` has a digit in its text; quote the number by name",
+        "rule `TorpedoSpread` has a digit in its text; quote the number by name",
     );
     fails_with(
         "decision_missing_doc",
@@ -166,9 +166,9 @@ fn a_misspelt_placeholder_fails_the_rulebook_and_names_the_rule() {
     assert!(error.contains("{escape_costs}"), "{error}");
 
     let mut rules = Ruleset::standard();
-    rules.tactic_mut(TacticKind::RailBattery).text = " +{atack} hits.\n";
+    rules.tactic_mut(TacticKind::TorpedoSpread).text = " +{atack} hits.\n";
     let error = render(&rules).unwrap_err();
-    assert!(error.contains("rule `RailBattery`"), "{error}");
+    assert!(error.contains("rule `TorpedoSpread`"), "{error}");
 
     // And the market's decisions and card designs.
     let mut rules = Ruleset::standard();
@@ -331,6 +331,7 @@ fn a_changed_starting_kit_and_decks_reach_the_printed_setup_and_the_deal_with_no
     changed.numbers.utility_copies = 3;
     changed.numbers.face_up_relics = 2;
     changed.numbers.portal_reach = 2;
+    changed.corner_portal = true;
     let before = render(&standard).unwrap();
     let after = render(&changed).unwrap();
     assert!(before.contains("3 Move and 3 Construct starters"));

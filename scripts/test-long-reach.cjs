@@ -69,7 +69,7 @@ function assertGalaxy(s) {
   assert.equal(Object.values(s.planets).filter(p=>p.special==='gate').length,0);
   assert(Object.values(s.planets).every(p=>!('rich' in p)&&p.special!=='rich'),'Rich is absent, not just visually hidden');
   const homes=s.clusters.slice(0,4), worlds=s.clusters.filter(c=>c.kind==='world'&&c.id>=4), moons=s.clusters.filter(c=>c.kind==='moon');
-  const expected=['8,-8','-8,8','6,-3','3,-6','-3,-3','-6,3','-3,6','3,3','0,0'];
+  const expected=['9,-9','-9,9','6,-3','3,-6','-3,-3','-6,3','-3,6','3,3','0,0'];
   assert.deepEqual(new Set(Array.from(worlds,w=>w.center)),new Set(expected),'The approved world geometry stays fixed');
   const access=homes.map(h=>Math.min(...moons.map(m=>r.hexDistance(h.center,m.center))));
   assert(access.every(d=>d>=4&&d<=7));assert(Math.max(...access)-Math.min(...access)<=1);
@@ -153,8 +153,8 @@ r.playOrder(order.id); assert.equal(r.state.actionMode,'move'); assert.equal(r.s
 r.playOrder(order.id); assert.equal(r.state.actionMode,null,'Clicking again cancels without spending the card');
 assert.equal(r.state.players[0].hand.length,1);
 const old='untouched-v4-save'; storage.set('galactic-reach-save-v4',old);
-assert.equal(r.SAVE_KEY,'galactic-reach-save-v48');
-assert.equal(r.TURN_HISTORY_KEY,'galactic-reach-turn-history-v48');
+assert.equal(r.SAVE_KEY,'galactic-reach-save-v49');
+assert.equal(r.TURN_HISTORY_KEY,'galactic-reach-turn-history-v49');
 fresh(123);r.saveGame();const saved=JSON.stringify(r.state);fresh(456);
 assert(r.loadGame()); assert.equal(JSON.stringify(r.state),saved,'Reload retains randomized placement');
 assert.equal(storage.get('galactic-reach-save-v4'),old);

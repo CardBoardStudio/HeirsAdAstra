@@ -283,6 +283,7 @@ impl Live {
                 | "galactic-reach/46.51"
                 | "galactic-reach/47.52"
                 | "galactic-reach/48.53"
+                | "galactic-reach/49.54"
         ) {
             if !self.table.seats[seat].human() {
                 return Err("Only human players can undo.".into());
@@ -475,6 +476,7 @@ fn fold(
             &table.rules,
             &seats,
             table.victory_target,
+            table.corner_portal,
             resume,
             table.parallel_turns,
             shuffle,
@@ -484,6 +486,7 @@ fn fold(
             kept.sources(),
             &seats,
             table.victory_target,
+            table.corner_portal,
             resume,
             table.parallel_turns,
             shuffle,

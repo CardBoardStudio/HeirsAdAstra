@@ -37,7 +37,7 @@ for(const [mine,theirs,out,back] of [
  ['novaBarrage','aegisLattice',6,0],['novaBarrage','concentratedFire',12,0],['novaBarrage','novaBarrage',12,6],['novaBarrage','phaseLance',12,4],
  ['aegisLattice','railBattery',12,0],['victoryDoctrine','flankingManeuver',10,0]]){
  const g=fixture({a:{fleet:2},d:{fleet:1}});
- [mine,theirs].forEach((key,seat)=>{g.s.players[seat].military=[{key,id:'x'+seat}].filter(c=>g.e.MARKET_CARDS[c.key]);});
+ [mine,theirs].forEach((key,seat)=>{g.s.players[seat].military=[{key,id:'x'+seat}].filter(c=>g.e.MARKET_CARDS[c.key]||c.key==='railBattery');});
  g.start();stays(g);volley(g,mine,theirs);const v=(g.s.pendingCombat||g.s.lastCombat).volleys[0];
  assert.deepEqual([v.attacker.damage,v.defender.damage],[out,back],`${mine} against ${theirs}`);
 }

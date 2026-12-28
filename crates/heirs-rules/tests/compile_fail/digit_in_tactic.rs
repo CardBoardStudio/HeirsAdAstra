@@ -2,8 +2,8 @@
 use heirs_rules::tactics;
 
 tactics! {
-    /// Rail Battery. +2 hits this volley.
-    RailBattery {
+    /// Torpedo Spread. +2 hits this volley.
+    TorpedoSpread {
         section: "cards",
         attack: 2,
         shield: 0,

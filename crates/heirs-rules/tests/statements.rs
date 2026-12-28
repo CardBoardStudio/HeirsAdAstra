@@ -2027,16 +2027,18 @@ fn each_side_draws_four_tactics_from_its_battle_deck() {
         StepKind::BattleEnd,
         "The tactics played go to their factions' battle discards, and those drawn but not played go back into the deck",
     );
-    let (rail, lance) = (TacticKind::RailBattery, TacticKind::PhaseLance);
+    let (torpedo, lance) = (TacticKind::TorpedoSpread, TacticKind::PhaseLance);
     let mut game = moving_table();
-    game.players[0].military = vec![rail, rail, lance];
+    game.players[0].military = vec![torpedo, torpedo, lance];
     let six = [Fire, Fire, Screen, Screen, Flank, Flank];
     assert_eq!(game.battle_deck(1), six);
-    let nine = [Fire, Fire, Screen, Screen, Flank, Flank, rail, rail, lance];
+    let nine = [
+        Fire, Fire, Screen, Screen, Flank, Flank, torpedo, torpedo, lance,
+    ];
     assert_eq!(game.battle_deck(0), nine);
     // Only four are left to draw: exactly those are drawn.
-    game.players[0].battle_discard = vec![Fire, Screen, Flank, Fire, rail];
-    assert_eq!(game.battle_pile(0), [Screen, Flank, rail, lance]);
+    game.players[0].battle_discard = vec![Fire, Screen, Flank, Fire, torpedo];
+    assert_eq!(game.battle_pile(0), [Screen, Flank, torpedo, lance]);
     // Three are left: the whole deck is shuffled first.
     game.players[1].battle_discard = vec![Flank, Fire, Flank];
     assert_eq!(game.battle_pile(1), [Fire, Screen, Screen]);
@@ -2044,7 +2046,7 @@ fn each_side_draws_four_tactics_from_its_battle_deck() {
     let mut game = attack(&mut game, FLEET);
     assert_eq!(
         game.tactics_left(Role::Attacker),
-        [Screen, Flank, rail, lance]
+        [Screen, Flank, torpedo, lance]
     );
     assert_eq!(game.players[0].battle_discard.len(), 5);
     let drew: u32 = game.battle().defender.tactics.values().sum();
@@ -2052,17 +2054,17 @@ fn each_side_draws_four_tactics_from_its_battle_deck() {
     assert!(game.players[1].battle_discard.is_empty());
     let mut legal = game.legal_choices(0);
     legal.sort();
-    assert_eq!(legal, [Screen, Flank, rail, lance].map(Choice::Commit));
+    assert_eq!(legal, [Screen, Flank, torpedo, lance].map(Choice::Commit));
 
     // Either side commits first, and each tactic once.
     draw_instead(&mut game, Role::Defender, &[Screen, Screen, Flank, Fire]);
     game.choose(1, &Choice::Commit(Screen)).unwrap();
     assert!(game.legal_choices(1).is_empty());
     assert_eq!(game.battle().volleys, 0);
-    // Rail Battery: 5 - 4 = 1 hit, and the Screen deals 1.
-    game.choose(0, &Choice::Commit(rail)).unwrap();
+    // Torpedo Spread: 6 - 4 = 2 hits, and the Screen deals 1.
+    game.choose(0, &Choice::Commit(torpedo)).unwrap();
     assert_eq!(game.battle().volleys, 1);
-    assert!(!game.legal_choices(0).contains(&Choice::Commit(rail)));
+    assert!(!game.legal_choices(0).contains(&Choice::Commit(torpedo)));
     volley(&mut game, lance, Fire);
     assert_eq!(outcome(&game), (Outcome::AttackerWon, Some(0)));
     // What was played waits in the discard; what was not is left to draw.
@@ -2123,7 +2125,10 @@ fn military_tactics_pierce_shields_strike_first_and_score_prestige() {
     );
     tactic_says(
         TacticKind::VictoryDoctrine,
-        &format!("gain {} more permanent Prestige", doctrine.prestige),
+        &format!(
+            "Gain {} more Prestige for a decisive victory",
+            doctrine.prestige
+        ),
     );
     step_says(
         StepKind::Volley,
@@ -2187,7 +2192,7 @@ fn a_full_ring_around_a_world_scores_while_you_hold_the_colony() {
         OrderKind::Terraform,
         "Every space of a ring on the board, moons included, must be a hex of a Colony you hold. Spaces off the board do not count.",
     );
-    assert!(RULEBOOK.contains("Each full ring scores another 4"));
+    assert_eq!(tile("Each full ring"), n.ring_prestige);
     let mut game = table();
     own(&mut game, CENTER, 0, true, None);
     let ring = game.rings_around(CENTER)[0].clone();
@@ -2428,7 +2433,7 @@ fn after_a_crown_a_decisive_victory_needs_an_enemy_fleet_that_remains() {
         "Destroying every enemy unit that remains still earns a decisive victory if one of them is a Fleet.",
     );
     assert!(RULEBOOK.contains(
-        "A Destroyer you take no longer counts as the enemy’s: destroying every enemy unit that remains earns a decisive victory only if one of them is a Destroyer."
+        "A Destroyer you take with Crown of the Usurper no longer counts as the enemy’s for a decisive victory."
     ));
     let crown = [(0, Relic::CrownOfTheUsurper, "crown-1")];
     let take = |game: &mut Game| {
@@ -2623,7 +2628,7 @@ fn phoenix_crucible_rebuilds_the_ships_destroyed_on_your_side() {
         "The ships your side lost are those destroyed fighting on it: a Fleet you took with Crown of the Usurper counts, and one taken from you does not.",
     );
     assert!(RULEBOOK.contains(
-        "The ships you lost are those destroyed fighting on your side: a Destroyer you took with Crown of the Usurper counts, and one taken from you does not."
+        "A Destroyer you took with Crown of the Usurper counts as yours, and one taken from you does not."
     ));
     let rebuilt = |game: &Game, seat| -> Vec<Units> {
         let mut units: Vec<Units> = choices(game, seat)
@@ -2773,9 +2778,7 @@ fn genesis_charter_scores_for_a_colony_it_captures_too() {
         StepKind::Victory,
         "Genesis Charter's for each Colony it founds or captures",
     );
-    assert!(RULEBOOK.contains(&format!(
-        "Genesis Charter {prestige} per Colony it founds or captures;"
-    )));
+    assert!(RULEBOOK.contains(&format!("Genesis Charter {prestige} per use;")));
     let n = Ruleset::standard().numbers;
     let mut game = scoring_table();
     own(&mut game, FAR, 1, true, None);
@@ -2983,10 +2986,10 @@ fn the_market_deals_three_rows() {
     assert_eq!(row(DesignKind::IonThrusters), Row::Moderate);
     assert_eq!(row(DesignKind::FlakScreen), Row::Moderate);
     // Its price is no higher than a Cheap card's, and its row is still its own.
-    assert_eq!(row(DesignKind::RailBattery), Row::Moderate);
+    assert_eq!(row(DesignKind::TorpedoSpread), Row::Moderate);
     assert_eq!(
-        rules.design(DesignKind::RailBattery).cost.total(),
-        rules.design(DesignKind::ClearingHouse).cost.total()
+        rules.design(DesignKind::TorpedoSpread).cost.total(),
+        rules.design(DesignKind::SignalRelay).cost.total()
     );
     assert_eq!(row(DesignKind::SignalRelay), Row::Cheap);
     assert_eq!(row(DesignKind::ClearingHouse), Row::Cheap);
@@ -3045,7 +3048,7 @@ fn buying_a_card_pays_its_price_and_refills_its_slot_from_its_row() {
             &[
                 (StrategyCore, "core-2"),
                 (StrategyCore, "core-1"),
-                (RailBattery, "rail-1"),
+                (TorpedoSpread, "torpedo-1"),
                 (IonThrusters, "ion-1"),
             ],
         ),
@@ -3058,7 +3061,10 @@ fn buying_a_card_pays_its_price_and_refills_its_slot_from_its_row() {
             ],
         ),
     ]);
-    assert_eq!(face_up(&game, Row::Moderate), ["ion-1", "rail-1", "core-1"]);
+    assert_eq!(
+        face_up(&game, Row::Moderate),
+        ["ion-1", "torpedo-1", "core-1"]
+    );
     let buy = |id: &str| Choice::Buy { card: id.into() };
     // Nothing is bought outside a Buy turn.
     assert!(deals(&table(), 0, DecisionKind::BuyCard).is_empty());
@@ -3068,7 +3074,7 @@ fn buying_a_card_pays_its_price_and_refills_its_slot_from_its_row() {
     deal(&mut game, 0, buy("ion-1"));
     assert_eq!(
         face_up(&game, Row::Moderate),
-        ["core-2", "rail-1", "core-1"]
+        ["core-2", "torpedo-1", "core-1"]
     );
     let paid = rules.design(IonThrusters).cost;
     assert_eq!(
@@ -3078,7 +3084,7 @@ fn buying_a_card_pays_its_price_and_refills_its_slot_from_its_row() {
     assert_eq!(game.players[0].discard.last().unwrap().id, "ion-1");
     // The new card can be bought too; with the deck empty, its slot stays empty.
     deal(&mut game, 0, buy("core-2"));
-    assert_eq!(face_up(&game, Row::Moderate), ["rail-1", "core-1"]);
+    assert_eq!(face_up(&game, Row::Moderate), ["torpedo-1", "core-1"]);
     assert_eq!(
         face_up(&game, Row::Cheap).len(),
         3,
@@ -3086,8 +3092,8 @@ fn buying_a_card_pays_its_price_and_refills_its_slot_from_its_row() {
     );
     // A military card joins the military deck, never the discard.
     let discarded = game.players[0].discard.len();
-    deal(&mut game, 0, buy("rail-1"));
-    assert_eq!(game.players[0].military, [TacticKind::RailBattery]);
+    deal(&mut game, 0, buy("torpedo-1"));
+    assert_eq!(game.players[0].military, [TacticKind::TorpedoSpread]);
     assert_eq!(game.players[0].discard.len(), discarded);
     // A Wonder gives its Prestige the moment it is bought.
     let wonder = rules.design(DysonLattice);
@@ -3299,7 +3305,7 @@ fn trashing_takes_only_cards_held_when_the_buy_turn_began() {
         id: "move-2".into(),
         card: Card::Move,
     });
-    game.players[0].military.push(TacticKind::RailBattery);
+    game.players[0].military.push(TacticKind::TorpedoSpread);
     game.market.decks.insert(
         Row::Cheap,
         vec![design_card(TacticalBriefing, "briefing-1")],
@@ -3413,7 +3419,9 @@ fn you_may_discard_resources_on_your_own_turn() {
         DecisionKind::DiscardResources,
         "On your own turn in Operations or Buy, you may discard as many of your resources as you like, one resource at a time, except during a battle. It costs no action.",
     );
-    assert!(RULEBOOK.contains("<p><strong>Discarding.</strong> On your own turn in Operations or Buy, you may discard as many of your resources as you like, one resource at a time, except during a battle. It costs no action.</p>"));
+    assert!(RULEBOOK.contains(
+        "On your own turn, except during a battle, you may discard any of your resources for free."
+    ));
     let mut game = table();
     game.players[0].resources = Resources::FREE.matter(2).data(1);
     game.players[1].resources = Resources::FREE.matter(2);
@@ -3638,7 +3646,7 @@ fn an_offer_every_rival_rejects_closes() {
         "Once every faction still in Operations when the offer was made has rejected it, the offer closes.",
     );
     assert!(RULEBOOK.contains(
-        "Once every rival still in Operations when you made it has rejected it, the offer closes."
+        "An offer closes when every rival has rejected it, or when the last faction leaves Operations."
     ));
     let terms = Terms {
         give: Resource::Matter,
@@ -4307,9 +4315,7 @@ fn echoes_reaches_cards_in_play_which_no_draw_can() {
         DecisionKind::EchoesOfTheFirstDawn,
         "It reaches cards in play, which no draw can: a level I starter it returns may be converted again.",
     );
-    assert!(RULEBOOK.contains(
-        "No draw can reach them, and only Echoes of the First Dawn returns them to your hand"
-    ));
+    assert!(RULEBOOK.contains("so no draw can reach them"));
     assert!(!RULEBOOK.contains("No draw or recovery effect can reach them"));
     // A converted Move comes back to the hand, and converts again.
     let mut game = table();
@@ -4509,7 +4515,7 @@ fn horizon_sail_summons_only_to_a_world_or_moon_hex() {
         "on a world or moon hex, never your ships in open space, free of enemy ships and Shipyards",
     );
     assert!(RULEBOOK.contains(
-        "on an enemy-free world or moon hex during Operations, never to ships in open space"
+        "In Operations your ships must be on a world or moon hex with no enemies to receive them"
     ));
     let mut game = table();
     let near = Hex::new(MOON.q, MOON.r + 2);
@@ -4634,9 +4640,9 @@ fn units_horizon_sail_or_gravity_scepter_moves_survey_what_they_reach() {
         DecisionKind::HorizonSail,
         "and arriving surveys a world or moon as usual.",
     );
-    assert!(RULEBOOK.contains(
-        "Units that Horizon Sail or Gravity Scepter moves survey a world or moon they reach in the same way."
-    ));
+    assert!(
+        RULEBOOK.contains("A unit that ends on a hidden moon reveals its terrain to everyone.")
+    );
     deal_says(
         DecisionKind::GravityScepter,
         "They never change owner, and arriving surveys a world or moon as usual.",
@@ -4763,7 +4769,7 @@ fn oracle_buys_from_a_deck_into_your_hand() {
         (
             Row::Moderate,
             &[
-                (DesignKind::RailBattery, "railBattery-1"),
+                (DesignKind::TorpedoSpread, "torpedoSpread-1"),
                 (DesignKind::IonThrusters, "ionThrusters-4"),
                 (DesignKind::IonThrusters, "ionThrusters-3"),
                 (DesignKind::CargoExpansion, "cargoExpansion-1"),
@@ -4774,7 +4780,7 @@ fn oracle_buys_from_a_deck_into_your_hand() {
         (Row::Cheap, &[]),
     ]);
     let rows = game.market.rows.clone();
-    game.players[0].resources = Resources::FREE.matter(4).energy(4);
+    game.players[0].resources = Resources::FREE.energy(6).data(1);
     for id in ["oracleOfTheUnmade-1", "oracleOfTheUnmade-2"] {
         game.players[0]
             .hand
@@ -4793,7 +4799,7 @@ fn oracle_buys_from_a_deck_into_your_hand() {
     };
     assert_eq!(
         bought(&game),
-        BTreeSet::from(["ionThrusters-3".to_string(), "railBattery-1".to_string()]),
+        BTreeSet::from(["ionThrusters-3".to_string(), "torpedoSpread-1".to_string()]),
         "one copy of each design left in a deck"
     );
     deal(
@@ -4805,17 +4811,17 @@ fn oracle_buys_from_a_deck_into_your_hand() {
         },
     );
     assert!(ids(&game.players[0].hand).contains(&"ionThrusters-3".to_string()));
-    assert_eq!(game.players[0].resources, Resources::FREE.matter(4));
+    assert_eq!(game.players[0].resources, Resources::FREE.energy(2).data(1));
     assert_eq!(game.market.rows, rows, "the face-up cards stay");
     deal(
         &mut game,
         0,
         Choice::Oracle {
             card: "oracleOfTheUnmade-2".into(),
-            purchase: "railBattery-1".into(),
+            purchase: "torpedoSpread-1".into(),
         },
     );
-    assert_eq!(game.players[0].military, [TacticKind::RailBattery]);
+    assert_eq!(game.players[0].military, [TacticKind::TorpedoSpread]);
     assert_eq!(
         ids(game.market.decks.get(&Row::Moderate).unwrap()),
         ["ionThrusters-4"]
@@ -4972,7 +4978,7 @@ fn a_prismatic_reservoir_needs_a_limit_above_its_floor() {
         ),
     );
     assert!(RULEBOOK.contains(&format!(
-        "no limit may fall below {0} or the resources you hold. You can play it only when at least one limit is above both {0} and what you hold of it.",
+        "None may drop below {} or what you hold.",
         n.starting_limit
     )));
     let mut game = table();
@@ -5041,9 +5047,11 @@ fn worldseed_surveys_the_world_it_founds_a_colony_on() {
         OrderKind::Worldseed,
         "Founding it surveys that world for everyone.",
     );
-    assert!(RULEBOOK.contains(
-        "Pay the normal 3 Life Colony cost. Founding it surveys that world for everyone."
-    ));
+    assert!(
+        RULEBOOK.contains(
+            "Found a Colony on an unoccupied neutral world for 3 Life, without a Settler."
+        )
+    );
     let mut game = table();
     game.clusters[2].surveyed_by.clear();
     game.players[0]
@@ -5134,13 +5142,10 @@ fn the_canonical_rulebook_prints_the_same_numbers() {
         n.explorer_limit
     );
     assert!(RULEBOOK.contains("Destroyer</span></th><td>No card</td><td>None</td>"));
-    assert_eq!(
-        number_after("holds the world and scores "),
-        n.colony_prestige
-    );
-    assert_eq!(number_after("<td>Produces "), n.harvester_yield);
+    assert_eq!(tile("Each world in your Colonies"), n.colony_prestige);
+    assert_eq!(number_after("Makes its hex produce "), n.harvester_yield);
     assert!(RULEBOOK.contains(&format!(
-        "at most <strong>{} of your Destroyers</strong> may share a hex",
+        "at most <strong>{} of your Destroyers</strong> may end on a hex",
         WORDS[n.fleets_per_hex as usize]
     )));
 }
@@ -5156,17 +5161,13 @@ fn the_canonical_rulebook_states_the_same_movement() {
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
     // #movement
     says(format!(
-        "<strong>Speed:</strong> Settlers move {}, Destroyers {}, Archaeologists {}. Each hex step costs {} movement. Move II adds {},",
-        n.settler_speed, n.fleet_speed, n.explorer_speed, n.step_cost, n.move_two_bonus
+        "<strong>Speed:</strong> Settlers move {}, Destroyers {}, Archaeologists {}. Move II and III add {}, and a movement card adds its range.",
+        n.settler_speed, n.fleet_speed, n.explorer_speed, n.move_two_bonus
     ));
-    says("A group that starts its move on a hostile hex may leave it.".into());
-    // #corner-portals, and the Move card's own text.
+    says("A group that starts on a hostile hex may leave it.".into());
+    // #corner-portals
     says(format!(
         "<strong>Crossing costs {} movement</strong>",
-        n.portal_cost
-    ));
-    says(format!(
-        "Crossing the corner portal costs {} movement.",
         n.portal_cost
     ));
     // #setup
@@ -5177,9 +5178,9 @@ fn the_canonical_rulebook_states_the_same_movement() {
         3 * r * (r + 1) + 1
     ));
     // The experiment preserves movement itself and adds a separate Move queue.
-    says("On a <strong>Move</strong> turn, play one movement action.".into());
-    says("Resolve the move and its battle before the next mover acts.".into());
-    says("If your move ends anywhere on a world whose Colony belongs to an enemy still taking their Action turn, go to the back of the Move queue.".into());
+    says("Play one movement order, then resolve its battle.".into());
+    says("Movers go one at a time in turn order, and so do buyers.".into());
+    says("If your move ends on a world whose Colony belongs to an enemy still taking an Action turn, go to the back of the Move queue.".into());
 }
 
 #[test]
@@ -5192,14 +5193,12 @@ fn the_canonical_rulebook_states_the_parallel_round() {
             .into(),
     );
     says("Once you choose End round &amp; buy, you leave Operations for that round.".into());
-    says(
-        "If you choose Action, start playing at once, even while others are still choosing.".into(),
-    );
+    says("If you choose Action, start at once, even while others are still choosing.".into());
     says("No battle starts before the reveal".into());
-    says("If your pick has gone, refill the row to three from the relic deck".into());
-    says("Only the host can use <strong>Undo turn</strong>.".into());
-    says("return everyone to the start of the set, before the secret choices.".into());
-    says("Each further Undo goes back one more set, into earlier rounds too, even if others have already chosen.".into());
+    says("If your pick is gone, refill the row to three and choose again.".into());
+    says("Only the host can use <strong>Undo turn</strong>".into());
+    says("returns everyone to the start of the set, before the secret choices.".into());
+    says("Repeat it to go back further, into earlier rounds too.".into());
     says(format!(
         "everyone draws {} and the first player moves one seat on.",
         n.hand_size
@@ -5209,13 +5208,12 @@ fn the_canonical_rulebook_states_the_parallel_round() {
         "You draw your next {} cards at the end of the round",
         WORDS[n.hand_size as usize]
     ));
-    says("Whenever you must draw from an empty deck, shuffle your discard pile into a new deck. No hand is drawn after the game ends.".into());
-    says(format!(
-        "You draw your last deck card, shuffle your discard, this round’s purchases included, into a new deck, and draw {} more.",
-        WORDS[n.hand_size as usize - 1]
-    ));
+    says(
+        "Whenever you must draw from an empty deck, shuffle your discard pile into a new deck."
+            .into(),
+    );
     // #buy
-    says("Choose <strong>Finish Buy</strong> when you are done; you cannot return to Operations this round.".into());
+    says("Choose <strong>Finish Buy</strong> when you are done.".into());
     assert!(!RULEBOOK.contains("data-card=\"hourglassOfTwoSuns\""));
 }
 
@@ -5241,8 +5239,8 @@ fn the_canonical_rulebook_states_the_same_production() {
         "Each resource starts with a limit of {}",
         n.starting_limit
     ));
-    says("Space for one resource never holds another".into());
-    says("Whenever you gain resources, anything above that resource’s limit is discarded at once, with no prompt".into());
+    says("Four resources, four separate limits.".into());
+    says("Anything you gain above a resource’s limit is lost at once.".into());
     // #setup: the starting kit.
     says(format!(
         "with a limit of {} for each resource.",
@@ -5270,7 +5268,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
     piece("Settler", n.settler_hull, "No");
     piece("Archaeologist", n.explorer_hull, "No");
     says(format!(
-        "In each of up to {} volleys, both commit one card in secret, then reveal.",
+        "plays one in each of up to {} volleys.",
         WORDS[n.volleys as usize]
     ));
     says(format!(
@@ -5279,24 +5277,21 @@ fn the_canonical_rulebook_states_the_same_combat() {
     ));
     says("<strong>Up to 3 volleys</strong>".replace('3', &n.volleys.to_string()));
     says("Attackers still facing defenders retreat or are destroyed.".into());
-    says("Your Shipyard sits that attack out: only a defending Shipyard can be destroyed.".into());
-    says("Finish the battle before completing that action: Move ends the turn; Construct counts as one action, and your turn goes on as after any other order.".into());
+    says("Your Shipyard sits that attack out.".into());
     assert!(!RULEBOOK.contains("Construct may leave one non-movement action"));
-    says("All your units on the hex attack, not only those the Move took.".into());
-    says("when a Shipyard is built on a hex with enemy ships on it,".into());
-    says("A Shipyard you build is attacked instead: the faction in the earliest seat with ships there attacks it, and it defends with your units there".into());
+    says("All your units on the hex attack; a Shipyard you build is <a href=\"#shipyard-battle\">attacked instead</a>.".into());
+    says("when a unit or Shipyard is built on a hex with enemy ships,".into());
     // #building
-    says("If enemy ships are on the hex where you build a Shipyard, they attack it at once, after you pay".into());
+    says("If enemy ships are on the hex where you build a Shipyard, they attack it at once".into());
     says("If more than one other faction has ships there, only the one in the earliest seat attacks.".into());
-    says("an escape follows the <a href=\"#explorer-escape\">combat rules</a>. Each still surveys a world or moon it reaches.".into());
-    says("their starting hex if possible. If it is not, they take the first such hex going anticlockwise round the battle hex, starting from the hex to its right.".into());
-    says("If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard’s owner. Any other faction’s Shipyard sits the battle out.".into());
+    says("their starting hex if possible, otherwise the first such hex going anticlockwise from the one to the right.".into());
+    says("If more than one other faction is on the hex, only one defends: the one in the earliest seat with units there or, with none, the Shipyard’s owner.".into());
     // #explorer-escape
     assert_eq!(
-        price_after("may move some or all of their Archaeologists"),
+        price_after("may move any of their Archaeologists"),
         Resources::FREE.energy(n.escape_cost)
     );
-    says("If every defender escapes and no defending Shipyard remains, the attacker takes the hex without a volley.".into());
+    says("If nothing is left to defend, the battle ends without a volley.".into());
     // #military-deck: the basic tactics.
     let [fire, screen, flank] = [
         TacticKind::ConcentratedFire,
@@ -5319,7 +5314,7 @@ fn the_canonical_rulebook_states_the_same_combat() {
         flank.attack
     ));
     says(format!(
-        "each side shuffles its deck and draws <strong>{}</strong> cards in secret",
+        "Each side shuffles its deck and draws <strong>{}</strong> cards in secret",
         WORDS[n.battle_draw as usize]
     ));
     // #volley
@@ -5327,11 +5322,11 @@ fn the_canonical_rulebook_states_the_same_combat() {
     says("Destroyers first, then Settlers, then Archaeologists, then Shipyards. Within a type, the piece with the least hull left goes first.".into());
     // Decisive victory.
     says(format!(
-        "Gain <strong>{} permanent Prestige</strong> when the opposing side brought at least one Destroyer",
+        "Gain <strong>{} permanent Prestige</strong> when your side survives and destroys <strong>every opposing unit that took part</strong>, including at least one Destroyer.",
         n.victory_prestige
     ));
     // #destroyed-shipyards
-    says("Destroying a Shipyard is the only way a battle changes who owns a hex. Remove it and clear its hex’s owner, even if both sides were wiped out".into());
+    says("When a Shipyard is destroyed, nobody owns its hex, and anyone who could normally build there may. Battles change no other ownership.".into());
     // #cards: each military card's tactic, as its row in the card reference.
     // The rules code keeps the unit's saved name, Fleet; players read Destroyer.
     for tactic in rules.tactics.iter().filter(|t| t.copies == 0) {
@@ -5406,10 +5401,7 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         assert_eq!(price(label), design.cost, "{key}'s price");
         if design.prestige > 0 {
             assert!(
-                row.contains(&format!(
-                    "When bought, gain {} permanent Prestige.",
-                    design.prestige
-                )),
+                row.contains(&format!("Gain {} Prestige when bought.", design.prestige)),
                 "{key}: {row}"
             );
         }
@@ -5448,10 +5440,12 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         }
     }
     // #market
-    says("A bought card’s slot refills at once from the same row’s deck, so you may buy the new card too.".into());
-    says("When a row’s deck is empty, its empty slot stays empty. No card moves in from another row.".into());
-    says("A bought military card joins your <a href=\"#military-deck\">military deck</a> and becomes usable next round; every other card enters your discard.".into());
-    says("A Wonder gives its Prestige the moment you buy it".into());
+    says(
+        "Refill each slot at once from the same row’s deck, so you may buy the new card too."
+            .into(),
+    );
+    says("An empty deck leaves its slot empty.".into());
+    says("One you buy joins the military deck when the next round begins.".into());
     // #buy: upgrades and trashing.
     assert_eq!(
         price_after("<tr><th>Buy another Move I</th>"),
@@ -5470,14 +5464,11 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         n.top_upgrade_price
     );
     assert_eq!(any_one_after("<tr><th>Trash cards</th>"), n.trash_price);
-    says(format!(
-        "<strong>Trashing</strong> removes a card from the game for {} of one resource each.",
-        n.trash_price
-    ));
-    says("Not a card you gained, drew or discarded during this Buy turn, or put into play during it.".into());
+    says("<strong>Trashing</strong> removes a card from the game.".into());
+    says("You may trash any card that was in your hand, discard or in play when your Buy turn began and is still there.".into());
     // #storage-allocation and #capacity-module
     assert_eq!(
-        price_after("<strong>The price never changes:</strong>"),
+        price_after("<strong>Buy it</strong>"),
         Cost::each(n.module_price)
     );
     says(format!(
@@ -5485,11 +5476,11 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         n.module_supply
     ));
     says(format!(
-        "split {} capacity points among limits that are below {}.",
-        n.module_points, n.max_limit
+        "split {} points among your limits.",
+        n.module_points
     ));
     says(format!(
-        "Each resource starts with a limit of {} and can unlock at most <strong>{}</strong>.",
+        "Each resource starts with a limit of {}, which cards can raise for the rest of the game, up to <strong>{}</strong>.",
         n.starting_limit, n.max_limit
     ));
     // #trade
@@ -5506,15 +5497,12 @@ fn the_canonical_rulebook_states_the_same_market_and_trade() {
         n.offer_most
     ));
     says(format!(
-        "improve one resource’s bank rate to <strong>{}:1</strong>",
-        n.exchange_rate
+        "Until your Buy turn ends, the bank takes {} of it instead of {}.",
+        n.exchange_rate, n.bank_rate
     ));
-    says("Every open offer expires when the last faction passes, before its Buy turn.".into());
+    says("or when the last faction leaves Operations.".into());
     // #orders: conversions.
-    says(format!(
-        "A Move gives {0} Energy and a Construct {0} Matter.",
-        n.conversion_yield
-    ));
+    says(format!("convert a Move for {} Energy", n.conversion_yield));
 }
 
 #[test]
@@ -5573,16 +5561,17 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
             Gives::FreeBuild { draw } => row_says(
                 &key,
                 format!(
-                    "Build or commission once at no resource cost, then draw {} card.",
+                    "Construct one ship or building for free, then draw {} card.",
                     WORDS[draw as usize]
                 ),
             ),
-            Gives::Colonize { life, prestige, .. } => row_says(
-                &key,
-                format!(
-                    "Colonize for {life} Life without consuming the Settler, and gain {prestige} permanent Prestige."
-                ),
-            ),
+            Gives::Colonize { life, prestige, .. } => {
+                assert_eq!(life, 0, "the row says it is free");
+                row_says(
+                    &key,
+                    format!("Colonize for free, gain {prestige} Prestige and keep the Settler."),
+                )
+            }
             Gives::Effect {
                 limits,
                 prestige,
@@ -5590,19 +5579,16 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
                 trash,
             } => {
                 if limits > 0 {
-                    row_says(
-                        &key,
-                        format!("Permanently raise each resource limit by {limits}"),
-                    );
+                    row_says(&key, format!("Raise each resource limit by {limits}."));
                 }
                 if prestige > 0 {
-                    row_says(&key, format!("Gain {prestige} permanent Prestige"));
+                    row_says(&key, format!("Gain {prestige} Prestige."));
                 }
                 if draw > 0 {
                     row_says(&key, format!("draw {} card", WORDS[draw as usize]));
                 }
                 if trash {
-                    row_says(&key, "then trash this card".into());
+                    row_says(&key, "Trash this card.".into());
                 }
             }
             Gives::Upgrade => {
@@ -5610,8 +5596,8 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
                 row_says(
                     &key,
                     format!(
-                        "a Colony scores {} more and trades one resource at {}:1, a Harvester produces {harvester}, or a Shipyard’s ships cost {} less",
-                        n.upgrade_prestige, n.exchange_rate, n.upgrade_ship_discount
+                        "Colony: +{} Prestige and {}:1 trades on one resource. Harvester: makes {harvester}. Shipyard: Settler 1 Matter 1 Life,",
+                        n.upgrade_prestige, n.exchange_rate
                     ),
                 );
             }
@@ -5634,11 +5620,11 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
         "just to <strong>draw {} card</strong>",
         n.level_three_draw
     ));
-    says("Any legal ship, structure and site, even the same Shipyard, at its full price.".into());
+    says("any legal ship, building and site, at its full price.".into());
     // #probe and #excavation
-    says("by ordinary hex distance, with ties broken in a fixed site order".into());
+    says("by ordinary hex distance, with ties broken in a fixed order".into());
     assert_eq!(cost(OrderKind::Excavate), Resources::FREE);
-    says("play Excavate. It costs no resources.".into());
+    says("<strong>Excavate</strong> with any Probe / Excavate card.".into());
     says(format!(
         "gain <strong>{} permanent Prestige</strong>",
         n.excavation_prestige
@@ -5647,48 +5633,45 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
     row_says(
         "firstDawnEchoes",
         format!(
-            "Return up to {} other cards from your In play pile to your hand.",
+            "Return up to {} other cards in play to your hand.",
             WORDS[n.echoes_returns as usize]
         ),
     );
     row_says(
         "omniscientChorus",
         format!(
-            "draw {} card, then permanently trash",
+            "draw {} card. Trash this card.",
             WORDS[n.chorus_draw as usize]
         ),
     );
     row_says(
         "foldedWarehouse",
         format!(
-            "Raise each resource limit by {}, then draw {} cards.",
+            "Raise each resource limit by {}. Draw {} cards.",
             n.warehouse_limits, WORDS[n.warehouse_draw as usize]
         ),
     );
     row_says(
         "horizonSail",
-        format!("from within {} hexes", WORDS[n.horizon_reach as usize]),
+        format!("from up to {} hexes away", n.horizon_reach),
     );
-    row_says(
-        "gravityScepter",
-        format!("up to {} hexes", WORDS[n.gravity_reach as usize]),
-    );
+    row_says("gravityScepter", format!("up to {} hexes", n.gravity_reach));
     // This effect differs from the sequential reference engine.
     row_says(
         "keepersArchive",
-        "During Buy, purchase one face-up market card for three fewer resources total.".into(),
+        "Buy one market card for 3 fewer resources of your choice.".into(),
     );
     row_says(
         "worldseed",
         format!(
-            "Pay the normal {} Life Colony cost.",
+            "on an unoccupied neutral world for {} Life",
             cost(OrderKind::Worldseed).life
         ),
     );
     // #relic-capacity
     says(format!(
-        "every limit stays between {} and {} and at least what you hold",
-        n.starting_limit, n.max_limit
+        "None may drop below {} or what you hold.",
+        n.starting_limit
     ));
 }
 
@@ -5721,8 +5704,8 @@ fn the_canonical_rulebook_states_the_same_victory() {
     assert_eq!(tile("Each relic you excavate"), n.excavation_prestige);
     assert_eq!(tile("Each decisive victory"), n.victory_prestige);
     says(format!(
-        "While you hold it. A captured Colony takes its {}",
-        n.colony_prestige
+        "While you hold it. An <a href=\"#upgrade-cards\">upgraded</a> Colony scores {} more.",
+        n.upgrade_prestige
     ));
     says(
         "<strong>Each relic you excavate</strong>Permanent, even after you use or trash the card."
@@ -5734,17 +5717,16 @@ fn the_canonical_rulebook_states_the_same_victory() {
         _ => 0,
     };
     says(format!(
-        "Permanent: Monument of Accord {} and Dyson Lattice {} when bought; Ascendancy Codex {} per use; Genesis Charter {} per Colony it founds",
+        "Permanent: Monument of Accord {} and Dyson Lattice {} when bought; Ascendancy Codex {} per use; Genesis Charter {} per use;",
         bought(DesignKind::MonumentOfAccord),
         bought(DesignKind::DysonLattice),
         played(DesignKind::AscendancyCodex),
         played(DesignKind::GenesisCharter),
     ));
     says(format!(
-        "Victory Doctrine {} more each time it is played in a battle you win decisively against at least one enemy Destroyer.",
+        "Victory Doctrine {} per play in a decisive victory.",
         rules.tactic(TacticKind::VictoryDoctrine).prestige
     ));
-    says("Nothing else scores: Shipyards and ordinary purchases are worth nothing.".into());
     let (c, r, v) = (n.colony_prestige, n.excavation_prestige, n.victory_prestige);
     says(format!(
         "One way to reach {} Prestige: five Colonies for {}, three relics for {}, four decisive victories for {} and a Dyson Lattice for {}.",
@@ -5762,54 +5744,39 @@ fn the_canonical_rulebook_states_the_same_victory() {
     let targets: Vec<String> = rules.targets().iter().map(u32::to_string).collect();
     let (last, rest) = targets.split_last().unwrap();
     says(format!(
-        "{} or {last}, and {} unless you change it. It is saved with the game and never changes.",
+        "{} or {last}, and {} unless you change it.",
         rest.join(", "),
         n.victory_target
     ));
-    says(format!(
-        "A save made before targets existed keeps its original {}-point goal.",
-        n.legacy_target
-    ));
-    says("<strong>Victory is checked only at the end of a round</strong>, after cleanup. If anyone has reached the target, the highest Prestige wins. Reaching the target mid-round locks nothing in, and there is no round limit. Ties go to the most worlds in Colonies, then the most stored resources, then the earliest seat.".into());
+    says("<strong>Victory is checked only at the end of a round</strong>, after cleanup. There is no round limit. Ties go to the most worlds in Colonies, then the most stored resources, then the earliest seat.".into());
     // #cleanup-draw
-    says("No hand is drawn after the game ends.".into());
 }
 
 #[test]
 fn the_canonical_rulebook_states_the_same_battle_relics() {
     let n = Ruleset::standard().numbers;
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
-    let word = |n: u32| WORDS[n as usize];
     // #alien-relics
     says(format!(
-        "Before escapes, either side may take one enemy Destroyer. It fights for you and stays yours if it survives. Requires room below {} Destroyers here.",
-        word(n.fleets_per_hex)
+        "take one enemy Destroyer for good, if you have fewer than {} here.",
+        n.fleets_per_hex
     ));
-    says("Before the first volley, look at your rival’s four cards and take one for this battle. It returns to its owner afterwards.".into());
+    says("see your rival’s four cards and take one for this battle.".into());
     says(format!(
-        "Summon a chosen friendly ship group from within {} hexes to your ships, Colony or Shipyard. You may also play it when attacked, before escapes, to reinforce your defense.",
-        word(n.horizon_reach)
+        "Bring one of your ship groups from up to {} hexes away to your ships, Colony or Shipyard. Also playable when you are attacked.",
+        n.horizon_reach
     ));
-    says("Play during battle, before committing your card. Recover one of your cards used in this battle so you may choose it again.".into());
-    says("Play during battle before committing your card. Prevent all damage to your side for that volley; your side attacks normally.".into());
-    says("After battle, rebuild any or all ships you lost in that battle at one friendly, enemy-free Shipyard, for free. Ship limits apply. Restored ships grant no bundled cards.".into());
+    says("Before you commit a battle card: take back one you used this battle.".into());
+    says("Before you commit a battle card: your side takes no damage this volley.".into());
+    says("After a battle: rebuild the ships you lost in it for free, at one of your Shipyards with no enemies. They bring no cards.".into());
     // #relic-timing
-    says("A battle relic is optional: play it from your regular hand, and it stays in play until cleanup.".into());
-    says("Before escapes, the attacker and then the defender may play opening relics or carry on. In this window Horizon Sail can reinforce only the defender.".into());
-    says(format!(
-        "You need fewer than {} Destroyers on the battle hex. For example, an attacking group of {} cannot take a sixth Destroyer. Losing a Destroyer later does not reopen the start-of-battle window.",
-        word(n.fleets_per_hex),
-        word(n.fleets_per_hex)
-    ));
-    says("War-Song and The Silent Hour are played before your own card in any volley. They do not replace the card.".into());
-    says("A recovered card applies its effect again when replayed, Victory Doctrine’s bonus included.".into());
-    says("The Silent Hour prevents damage even from Phase Lance or a Flanking Maneuver, and from a card that strikes first: none of your Destroyers sink, so all of them fire.".into());
-    says("After the battle window closes, the attacker and then the defender may use Phoenix Crucible before play resumes.".into());
-    says("Declining an opening or after-battle window keeps the unused cards.".into());
-    says("If a stolen Destroyer was the enemy’s last unit, the battle can end without a volley once both opening windows close. Taking control earns no Prestige".into());
+    says("Play battle relics from your regular hand; they are optional, and do not replace your battle card.".into());
+    says("Before escapes, the attacker and then the defender may play start-of-battle relics. Only the defender may play Horizon Sail then.".into());
+    says("adds 2 more Prestige, again if War-Song lets you replay it.".into());
+    says("The Silent Hour stops even Phase Lance, Flanking Maneuver and hits that strike first, so all your Destroyers fire.".into());
+    says("After the battle, the attacker and then the defender may play Phoenix Crucible.".into());
     // #relic-targeting and #relic-purchases
-    says("played in defense, it may join the battle hex.".into());
-    says("Restoring ships with Phoenix Crucible is not commissioning: it brings no Colonize or Probe cards and changes neither the battle’s outcome nor its score.".into());
+    says("in defense they may join the battle hex.".into());
 }
 
 // Setup.
@@ -5845,8 +5812,13 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
     step_says(
         StepKind::Setup,
         &format!(
-            "Each market row's deck holds {} copies of each design of that row, or {} in the Cheap row, and {} of each Terraform",
-            n.market_copies, n.utility_copies, n.terraform_copies
+            "Each market row's deck holds {} copies of each design of that row, normal and military mixed, shuffled, except {} of Strategy Core, {} of each Terraform, {} of each Upgrade, {} of each draw-two card and {} of each exchange card",
+            n.market_copies,
+            n.strategy_core_copies,
+            n.terraform_copies,
+            n.utility_copies,
+            n.draw_copies,
+            n.exchange_copies
         ),
     );
     step_says(
@@ -5917,12 +5889,26 @@ fn setup_deals_the_board_each_kit_and_the_decks() {
             .count();
         assert_eq!(six, 2, "two neutral world centers six steps from {home}");
     }
+    // Without the corner portal the two corner worlds touch the rim. With it they sit
+    // a hex further in.
+    let corner = |game: &Game, edge: i32| {
+        let has = |q, r| game.clusters.iter().any(|c| c.center == Hex::new(q, r));
+        has(edge, -edge) && has(-edge, edge)
+    };
+    let edge = radius as i32 - 1;
+    assert!(game.portals.is_empty());
+    assert!(corner(&game, edge));
+    let mut chosen = rules.clone();
+    chosen.corner_portal = true;
+    let linked = dealt(chosen, 7);
+    assert!(corner(&linked, edge - 1));
     let entrances = 2 * n.portal_reach as usize + 1;
-    assert_eq!(game.portals.len(), 2 * entrances);
+    assert_eq!(linked.portals.len(), 2 * entrances);
     assert!(
-        game.portals
+        linked
+            .portals
             .iter()
-            .all(|(a, b)| (b.q, b.r) == (a.r, a.q) && game.portals[b] == *a)
+            .all(|(a, b)| (b.q, b.r) == (a.r, a.q) && linked.portals[b] == *a)
     );
     // Each kit, after the first round's production: the Colony's Matter.
     for (seat, player) in game.players.iter().enumerate() {
@@ -6231,9 +6217,12 @@ fn bank_exchanges_are_planned_greedily_within_the_limits() {
 
 #[test]
 fn an_exchange_card_to_play_holds_a_buy_turn_open() {
-    let sentence = "An exchange card you could play holds your Buy turn open";
+    step_says(
+        StepKind::AutomaticTurn,
+        "An exchange card you could play holds your Buy turn open",
+    );
+    let sentence = "when you have nothing left to buy, upgrade, trash, convert, exchange or play.";
     assert!(RULEBOOK.contains(sentence), "rulebook.html: {sentence:?}");
-    step_says(StepKind::AutomaticTurn, sentence);
     let mut game = Game::new(Ruleset::standard(), 2);
     let card = "barterNetwork-1";
     hold(&mut game, 0, Card::Design(DesignKind::BarterNetwork), card);
@@ -6281,9 +6270,9 @@ fn the_canonical_rulebook_states_the_same_setup() {
         spelled(worlds),
         spelled(moons)
     ));
-    says("Every home has two neutral world centers six steps away.".into());
+    says("Every home has two neutral world centers six steps away,".into());
     says(format!(
-        "There are <strong>{} relic sites</strong>: one on each of the {} neutral worlds, the center included, and one on each moon.",
+        "There are <strong>{} relic sites</strong>: one on each of the {} neutral worlds and one on each moon.",
         spelled(neutral + moons),
         spelled(neutral)
     ));
@@ -6308,20 +6297,30 @@ fn the_canonical_rulebook_states_the_same_setup() {
     let designs = DesignKind::ALL.len();
     let cards: u32 = DesignKind::ALL.iter().map(|&d| rules.copies_of(d)).sum();
     says(format!(
-        "At setup, shuffle each deck and deal its row. Breakthroughs and Enhancements hold {} copies of each of their designs, except {} of each Terraform, and Utilities holds {}, normal and military mixed: {designs} designs, {cards} cards in all.",
-        spelled(n.market_copies as usize),
-        spelled(n.terraform_copies as usize),
-        spelled(n.utility_copies as usize)
+        "{designs} designs, {cards} cards in all. There are {} copies of each design unless the table says otherwise.",
+        spelled(n.market_copies as usize)
     ));
+    for (text, copies) in [
+        ("Strategy Core ({} cards)", n.strategy_core_copies),
+        (
+            "Terraform (three prices, {} cards each)",
+            n.terraform_copies,
+        ),
+        ("Living Archives ({} cards each)", n.draw_copies),
+        ("Clearing House ({} each)", n.exchange_copies),
+        ("Upgrade (three prices, {} cards each)", n.utility_copies),
+    ] {
+        says(text.replace("{}", spelled(copies as usize)));
+    }
     // The relic row.
     says(format!(
-        "The relic deck holds <strong>{} different cards</strong>. {} lie face up from setup, for everyone to see.",
+        "The relic deck holds <strong>{} different cards</strong> (<a href=\"#alien-relics\">card reference</a>), {} of them face up.",
         Relic::ALL.len() - 1, // Hourglass of Two Suns is excluded from the experiment.
-        capital(spelled(n.face_up_relics as usize))
+        spelled(n.face_up_relics as usize)
     ));
     // #corner-portals
     says(format!(
-        "Each has <strong>{} entrances</strong>: the corner hex and {} rim hexes along each side.",
+        "Each corner has <strong>{} entrances</strong>: the corner hex and {} rim hexes along each side.",
         spelled(2 * n.portal_reach as usize + 1),
         spelled(n.portal_reach as usize)
     ));
@@ -6330,14 +6329,10 @@ fn the_canonical_rulebook_states_the_same_setup() {
 #[test]
 fn the_canonical_rulebook_distinguishes_parallel_and_sequential_buy_completion() {
     let says = |text: &str| assert!(RULEBOOK.contains(text), "rulebook.html: {text:?}");
-    says("Choose your own Action, Move or Buy turn and finish your own Action or Move choices.");
+    says("Choose again once all three groups finish");
     says(
-        "Outside the parallel turns experiment, a Buy turn ends automatically when you cannot buy, upgrade or trash anything",
+        "A Buy turn ends by itself when you have nothing left to buy, upgrade, trash, convert, exchange or play.",
     );
-    says(
-        "The market shows a notice when you have no available purchase, upgrade, trash payment or other Buy card effect. Select Finish when you are done with Buy.",
-    );
-    says("The table also waits when bank exchanges can fund a payment.");
 }
 
 #[test]
@@ -6346,25 +6341,13 @@ fn the_canonical_rulebook_states_the_same_resource_limit_everywhere() {
     let n = Ruleset::standard().numbers;
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
     // #resources
-    says(format!(
-        "Every capacity gain stops at {} for that resource,",
-        n.max_limit
-    ));
+    says(format!("Any capacity beyond {} is lost.", n.max_limit));
     // #storage-allocation, #storage-pile and #capacity-module
-    says(format!("without taking any limit above {}.", n.max_limit));
     says(format!(
-        "plus any capacity from relics and market cards, up to {} per resource.",
-        n.max_limit
-    ));
-    says(format!(
-        "Once all four limits are {}, you cannot buy more modules.",
+        "You cannot buy one once all four of your limits are {}.",
         n.max_limit
     ));
     // #alien-relics (Folded Warehouse)
-    says(format!(
-        "raise all four limits by {}, up to {}, then draw two cards.",
-        n.warehouse_limits, n.max_limit
-    ));
 }
 
 #[test]
@@ -6503,7 +6486,7 @@ fn battle_cards_are_trashed_down_to_what_a_battle_draws() {
         ),
     );
     let mut game = table();
-    game.players[0].military = vec![RailBattery];
+    game.players[0].military = vec![TorpedoSpread];
     game.start_buy(0);
     game.players[0].resources = Resources::each(n.max_limit);
     // Bought during this Buy turn: it waits, and does not count.
@@ -6511,7 +6494,7 @@ fn battle_cards_are_trashed_down_to_what_a_battle_draws() {
     let kinds = [ConcentratedFire, DefensiveScreen, FlankingManeuver];
     assert_eq!(
         game.trashable_tactics(0),
-        [&kinds[..], &[RailBattery]].concat()
+        [&kinds[..], &[TorpedoSpread]].concat()
     );
     game.players[0].battle_discard = vec![FlankingManeuver, FlankingManeuver];
     let trash = |tactic| Choice::TrashTactic {
@@ -6521,7 +6504,7 @@ fn battle_cards_are_trashed_down_to_what_a_battle_draws() {
     deal(&mut game, 0, trash(FlankingManeuver));
     // No more copies count as played than the deck holds.
     assert_eq!(game.players[0].battle_discard, [FlankingManeuver]);
-    deal(&mut game, 0, trash(RailBattery));
+    deal(&mut game, 0, trash(TorpedoSpread));
     assert_eq!(game.players[0].military, [PhaseLance]);
     assert_eq!(game.trashable_tactics(0), kinds);
     deal(&mut game, 0, trash(FlankingManeuver));

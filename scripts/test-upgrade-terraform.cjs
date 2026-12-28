@@ -7,10 +7,10 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const RES = ['matter', 'energy', 'biomass', 'data'];
 const UPGRADES = ['upgradeData', 'upgradeEnergy', 'upgradeMatter'], TERRAFORMS = ['terraformEnergy', 'terraformMatter', 'terraformData'];
 
-function table({ parallel = false, seed = 1729, resume, victoryTarget } = {}) {
+function table({ parallel = false, seed = 1729, resume, victoryTarget, cornerPortal } = {}) {
   let e;
   global.createGalacticAdapter = port => { e = port; return createAdapter(port); };
-  const a = createEngine({ headless: true, parallelTurns: parallel, browserPolicy: true, resume, victoryTarget,
+  const a = createEngine({ headless: true, parallelTurns: parallel, browserPolicy: true, resume, victoryTarget, cornerPortal,
     random: () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32) });
   return { a, e, get s() { return e.state; } };
 }
@@ -49,7 +49,7 @@ function approach(g, world) {
   return null;
 }
 const reachable = g => { for (const world of free(g)) { const at = approach(g, world); if (at) return { world, ...at }; } throw Error('no approach'); };
-function start(seed) { const g = table({ seed }); for (const p of g.s.players) rich(p); const seat = g.a.activeSeat(); g.s.players[seat].hand = []; return { g, seat, p: g.s.players[seat] }; }
+function start(seed, options) { const g = table({ seed, ...options }); for (const p of g.s.players) rich(p); const seat = g.a.activeSeat(); g.s.players[seat].hand = []; return { g, seat, p: g.s.players[seat] }; }
 
 // Prices, rows and copies.
 {
@@ -59,7 +59,7 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
   assert.deepEqual(TERRAFORMS.map(price), [[1, 2, 2, 0], [2, 0, 1, 2], [0, 2, 1, 2]]);
   const supply = [...g.s.market, ...Object.values(g.s.marketDecks).flat()];
   for (const key of [...UPGRADES, ...TERRAFORMS]) { const upgrade = UPGRADES.includes(key); assert.equal(g.e.marketTier(key), upgrade ? 'cheap' : 'medium'); assert.equal(supply.filter(c => c.key === key).length, 4); assert.equal(g.e.MARKET_CARDS[key].name, upgrade ? 'Upgrade' : 'Terraform'); }
-  assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'medium').length, 32); assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'cheap').length, 44);
+  assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'medium').length, 36); assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'cheap').length, 46);
 }
 
 // Upgrade: Colony, Harvester, Shipyard; once each; it is one action and the card stays in play.
@@ -194,7 +194,7 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
 
 // Every space offered is on the board, at its edge and beside a portal too.
 {
-  const { g, seat } = start(4), n = g.e.BOARD_RADIUS; let filled = 0;
+  const { g, seat } = start(4, { cornerPortal: true }), n = g.e.BOARD_RADIUS; let filled = 0;
   for (const corner of [`${n},0`, ...Object.keys(g.s.portalLinks)]) {
     if (g.s.planets[corner]) continue;
     const from = near(g, corner).filter(k => !g.s.planets[k]).slice(0, 2);

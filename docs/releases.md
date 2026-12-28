@@ -2,6 +2,12 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 49.54 · Playtest 2026-12-28
+
+<!-- release after fa5ca967667ad722cd096fb7be5e830a07c1de90 -->
+Rules-changing release: start a new game. Unfinished 48.53 games and tables keep the archived 48.53 Playtest 2026-12-28 engine.
+- **Shorter text, an optional corner portal and new card counts** (rules change): The [corner portal](rulebook.html#corner-portals) is now an option for a new game, off by default, and without it the two corner worlds touch the rim. The [market](rulebook.html#market-tiers) drops Rail Battery and holds eight Strategy Core, three of each 2:1 card and five of each draw-two card. The prestige box keeps each player on one line, the final standings show what points are made of, and cards, tooltips and the [rulebook](rulebook.html#start) say the same in far fewer words.
+
 ## 48.53 · Playtest 2026-12-28
 
 <!-- release after 509ed2a0d56abbeb4ff88c0479c98d12de6b125c -->

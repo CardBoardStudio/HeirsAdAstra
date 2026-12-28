@@ -589,7 +589,7 @@ test('battle table previews and enemy inspection spend nothing; only Commit lock
   assert(!game.dom.lastQuery('[data-combat-inspect]').length,'The enemy hand is face down');
   game.dom.lastQuery('[data-combat-possible]')[0].click();
   game.dom.lastQuery('[data-combat-inspect]').find(button=>button.dataset.combatInspect==='defensiveScreen').click();
-  assert.match(game.dom.element('combat-help').textContent,/Defensive Screen: Block 4 hits and deal 1 hit per Destroyer/);
+  assert.match(game.dom.element('combat-help').textContent,/Defensive Screen: Per Destroyer: block 4, deal 1/);
   game.dom.lastQuery('[data-combat-tactic]').find(button=>button.dataset.combatTactic==='concentratedFire').click();
   assert.match(game.dom.element('combat-options').innerHTML,/Commit Concentrated Fire/);
   assert.equal(JSON.stringify(game.saved()),before,'Reading and selecting cards do not change the saved position');
@@ -617,7 +617,7 @@ test('battle table shows public purchased tactics and usage without leaking the 
   const second=boot(otherStorage);first.dom.lastQuery('[data-combat-possible]')[0].click();const possible=first.dom.element('combat-forces').innerHTML;
   assert.match(possible,/Rail Battery: Up to 1 in hand/);assert.match(possible,/Phase Lance: Up to 1 in hand/);assert.doesNotMatch(possible,/War-Song|private-reaction/);
   assert.equal(second.dom.element('combat-forces').innerHTML,html,'Different hidden choices produce exactly the same battle table');
-  assert.match(second.dom.element('combat-options').innerHTML,/Select a card/,'Human defender may choose after a committed opponent');
+  assert.match(second.dom.element('combat-options').innerHTML,/Choose one of your cards/,'Human defender may choose after a committed opponent');
 });
 
 test('The battle table shows every ship individually without changing combat',()=>{
@@ -636,7 +636,7 @@ test('a shared battle at seat two selects locally and sends one explicit commit'
   state.activePlayer=2;state.pendingCombat.attackerId=2;
   const network={seat:2,rules:`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`,initial:{seq:1,state},busy:()=>false,act:commands=>{sent.push(JSON.parse(JSON.stringify(commands)));return true;}};
   const game=boot(createStorage(),20261013,{hostname:'localhost',search:''},{network});
-  assert.match(game.dom.element('combat-status').textContent,/Select a card/);
+  assert.match(game.dom.element('combat-status').textContent,/Choose a card/);
   game.dom.lastQuery('[data-combat-tactic]').find(button=>button.dataset.combatTactic==='defensiveScreen').click();
   assert.deepEqual(sent,[],'A preview is not a network command');
   game.dom.lastQuery('[data-combat-action]')[0].click();
@@ -1105,8 +1105,8 @@ const legendRow = (html, kind) => html.match(new RegExp(`data-cost-kind="${kind}
 test('Map legend: its prices and limits are the rules crate\'s', () => {
   const shown = boot(createStorage());
   assert.match(legendRow(shown.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="2 Matter, 2 Energy"/);
-  assert.match(shown.dom.element('symbol-legend').innerHTML, /At most 5 on one hex, any number on the map/);
-  assert.match(shown.dom.element('symbol-legend').innerHTML, /<li>Makes 2 of its hex’s resource each round\.<\/li>/);
+  assert.match(shown.dom.element('symbol-legend').innerHTML, /At most 5 per hex/);
+  assert.match(shown.dom.element('symbol-legend').innerHTML, /<li>Produces 2 of its hex’s resource each round\.<\/li>/);
   // A changed price or limit in the crate's data reaches the legend, with nothing else edited.
   const changed = rulesData(data => {
     data.orders.CommissionFleet.cost = { matter: 3, energy: 2 };
@@ -1115,7 +1115,7 @@ test('Map legend: its prices and limits are the rules crate\'s', () => {
   });
   const standard = boot(createStorage(), undefined, undefined, {}, { heirsRules: changed });
   assert.match(legendRow(standard.dom.element('map-legend-corner').innerHTML, 'fleet'), /aria-label="3 Matter, 2 Energy"/);
-  assert.match(standard.dom.element('symbol-legend').innerHTML, /At most 4 on one hex, any number on the map/);
+  assert.match(standard.dom.element('symbol-legend').innerHTML, /At most 4 per hex/);
 });
 test('Rules data: the engine plays with the rules crate\'s prices and limits', () => {
   const data = rulesData(), start = source.indexOf('\n  if (headless) {\n    state = newState();');
@@ -1225,7 +1225,7 @@ test('Probe resolves from empty space without selecting or reaching a world',()=
  assert.equal(after.fleets['2,2'][0].explorer,1);assert.deepEqual(after.players[0].resources,before.players[0].resources);assert.equal(game.randomCalls(),calls);
  assert.equal(after.clusters.filter(c=>c.scannedBy.includes(0)).length,before.clusters.filter(c=>c.scannedBy.includes(0)).length+1);
  assert.deepEqual(after.clusters.map(c=>c.revealedBy),before.clusters.map(c=>c.revealedBy));
- game.click('export-game-report');const report=game.downloads.at(-1);assert(report.save.gameHistory.events.some(e=>e.text.includes('combined card stays in play')));const p=report.save.state.players[0];assert(![...p.hand,...p.deck,...p.discard].some(c=>c.id==='remote-probe'));assert(p.inPlay.some(c=>c.id==='remote-probe'),'Probe keeps the combined card in play');assert(!p.discard.some(c=>c.key==='excavate'));
+ game.click('export-game-report');const report=game.downloads.at(-1);assert(report.save.gameHistory.events.some(e=>e.text.includes('closest undiscovered relic')));const p=report.save.state.players[0];assert(![...p.hand,...p.deck,...p.discard].some(c=>c.id==='remote-probe'));assert(p.inPlay.some(c=>c.id==='remote-probe'),'Probe keeps the combined card in play');assert(!p.discard.some(c=>c.key==='excavate'));
 });
 test('Multiple Archaeologists let the player choose the Probe origin',()=>{
  const storage=createStorage(),state=boot(storage).saved();Object.assign(state,{phase:'operations',activePlayer:0,turnStage:'prep',selected:null});
@@ -1679,6 +1679,16 @@ test('New game asks for the Prestige target; Cancel keeps the current game', () 
  assert.equal(boot(storage).saved().victoryTarget,40,'The chosen target is saved with the game');
 });
 
+// Rules #corner-portals: off by default, chosen for the new game and kept with it.
+test('New game offers the corner portal, off by default', () => {
+ const storage=createStorage(),game=boot(storage),box=()=>game.dom.element('new-game-portal'),links=()=>Object.keys(game.saved().portalLinks).length;
+ assert.equal(links(),0);game.click('new-game-button');assert.equal(game.dom.element('new-game-portal-option').hidden,false);assert.equal(box().checked,false);
+ box().checked=true;game.dialog('new-game').returnValue='cancel';game.dialog('new-game').close();game.settle();assert.equal(links(),0,'Cancel changes nothing');
+ game.click('new-game-button');assert.equal(box().checked,false);box().checked=true;game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
+ assert.equal(links(),18);assert.equal(Object.keys(boot(storage).saved().portalLinks).length,18,'The portal stays with the saved game');
+ game.click('new-game-button');assert.equal(box().checked,true,'The window starts from the current game');
+});
+
 // Rules #solo-seating: preview and log follow physical home assignment, which survives reload.
 test('New solo games randomize all four starting positions and name the actual neighbor', () => {
  const storage=createStorage(),game=boot(storage),profiles={'Ember Directorate':'militaryFocused','Violet Assembly':'economy','Helios Compact':'expansion'};
@@ -1947,7 +1957,7 @@ test('storage allocations cancel atomically, survive commitment and undo with th
  playModule(game);game.settle();game.dom.element('storage-points-data').value='4';fire(game.dom.element('storage-points-data'),'input');game=boot(storage);assert.deepEqual(game.saved(),before,'Reloading a draft plays nothing');
  playModule(game);game.settle();for(const r of ['matter','energy','biomass','data'])game.dom.element('storage-points-'+r).value='1';fire(game.dom.element('storage-points-data'),'input');
  fire(game.dom.element('storage-allocation-form'),'submit',{cancelable:true});game.settle();assert.deepEqual(game.saved().players[0].resourceLimits,{matter:5,energy:5,biomass:5,data:5});
- const owned=p=>[...p.hand,...p.deck,...p.discard,...p.inPlay];assert(!owned(game.saved().players[0]).some(c=>c.id==='module'),'The played module leaves the deck cycle');assert.deepEqual(game.saved().players[0].storage.map(c=>c.id),['module'],'It is stored');assert.equal(game.dom.element('storage-pile-count').textContent,1,'The Storage pile count shows beside the mat');assert.match(game.dom.element('storage-pile').title,/next Capacity Module costs 1 of each resource/,'Stored modules do not raise the displayed price');
+ const owned=p=>[...p.hand,...p.deck,...p.discard,...p.inPlay];assert(!owned(game.saved().players[0]).some(c=>c.id==='module'),'The played module leaves the deck cycle');assert.deepEqual(game.saved().players[0].storage.map(c=>c.id),['module'],'It is stored');assert.equal(game.dom.element('storage-pile-count').textContent,1,'The Storage pile count shows beside the mat');assert.match(game.dom.element('storage-pile').title,/^Storage pile: \+/,'The pile lists each stored split');
  const cleanup=boot(storage);assert.deepEqual(cleanup.saved().players[0].storage.map(c=>c.id),['module'],'The Storage pile survives reload');
  game.click('export-game-report');const report=game.downloads.at(-1);assert.deepEqual(report.save.state.players[0].resourceLimits,game.saved().players[0].resourceLimits);
  assert(report.save.gameHistory.events.some(e=>e.changes.some(c=>c.path.join('.')==='players.0.resourceLimits.data')));
@@ -2106,7 +2116,7 @@ test('Buy exchange stays in Buy, can cancel, trades at 2:1, and keeps the held c
  game=boot(storage);button().click();game.dom.lastQuery('[data-exchange-resource]').find(b=>b.dataset.exchangeResource==='energy').click();game.settle();
  assert.equal(game.saved().phase,'buy');assert.equal(game.saved().activePlayer,0);assert(game.saved().players[0].inPlay.some(c=>c.id==='buy-exchange'));
  game.click('bank-give-energy').click('bank-get-data');assert.equal(game.dom.element('bank-give-rate').textContent,'Give 2');fire(game.dom.element('bank-trade-form'),'submit',{cancelable:true});game.settle();assert.equal(game.saved().players[0].resources.energy,2);assert.equal(game.saved().players[0].resources.data,1);
- assert(game.dom.element('upgrade-market').innerHTML.includes('Pay 3 of one resource per card.'));assert(game.dom.element('upgrade-market').innerHTML.includes('aria-label="Trash pile: pay 3 of one resource per card'));
+ assert(game.dom.element('upgrade-market').innerHTML.includes('Trash a card for 3 of one resource'));assert(game.dom.element('upgrade-market').innerHTML.includes('aria-label="Trash pile: pay 3 of one resource per card'));
 });
 test('A held exchange prevents automatic Buy skipping even with no resources',()=>{
  const storage=createStorage(),state=boot(storage).saved();Object.assign(state,{phase:'buy',activePlayer:0,turnStage:'buy'});state.players[0].passed=true;state.players[0].hand=[{id:'empty-exchange',key:'barterNetwork'}];state.players[0].resources={matter:0,energy:0,biomass:0,data:0};writeSave(storage,state);
@@ -2122,9 +2132,10 @@ test('Retained Seed Ark has no unadopted draw alternative',()=>{
 });
 test('MaxBot is optional, previewed by name and retained through reload',()=>{
  const storage=createStorage(),game=boot(storage);assert(!game.saved().players.some(p=>p.strategy==='maxbot'));
- game.click('new-game-button');game.dom.element('new-game-rival-2').value='maxbot';
- game.dom.element('new-game-rival-2').listeners.change.forEach(fn=>fn({type:'change'}));
- assert(game.dom.element('new-game-neighbor').textContent.includes('MaxBot'));
+ game.click('new-game-button');
+ // Whichever rival shares your half of the map, choosing MaxBot for it renames the preview.
+ const previews=[1,2,3].filter(n=>{const pick=game.dom.element(`new-game-rival-${n}`),was=pick.value;pick.value='maxbot';pick.listeners.change.forEach(fn=>fn({type:'change'}));const named=game.dom.element('new-game-neighbor').textContent.includes('MaxBot');pick.value=was;return named;});
+ assert.equal(previews.length,1);
  game.dialog('new-game').returnValue='cancel';game.dialog('new-game').close();assert(!game.saved().players.some(p=>p.strategy==='maxbot'));
  game.click('new-game-button');game.dom.element('new-game-rival-2').value='maxbot';game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
  const max=game.saved().players.find(p=>p.strategy==='maxbot');assert(max);assert.equal(max.name,'MaxBot');assert.equal(game.saved().players.filter(p=>p.strategy==='maxbot').length,1);

@@ -50,6 +50,15 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
             "ALTER TABLE gr_lobbies ADD COLUMN victory_target INTEGER NOT NULL DEFAULT 40;",
         )?;
     }
+    let has_portal = db
+        .prepare("PRAGMA table_info(gr_lobbies)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .any(|c| c.as_deref() == Ok("corner_portal"));
+    if !has_portal {
+        db.execute_batch(
+            "ALTER TABLE gr_lobbies ADD COLUMN corner_portal INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
     Ok(())
 }
 
@@ -58,17 +67,24 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
 pub fn table_settings(db: &Connection, table_id: &str) -> ApiResult<Option<serde_json::Value>> {
     let settings = db
         .query_row(
-            "SELECT coalesce((SELECT victory_target FROM gr_lobbies WHERE table_id=t.id),t.victory_target),t.bot_profiles
+            "SELECT coalesce((SELECT victory_target FROM gr_lobbies WHERE table_id=t.id),t.victory_target),t.bot_profiles,
+                coalesce((SELECT corner_portal FROM gr_lobbies WHERE table_id=t.id),t.corner_portal)
          FROM solo_tables t WHERE t.id=?",
             [table_id],
-            |r| Ok((r.get::<_, Option<u32>>(0)?, r.get::<_, Option<String>>(1)?)),
+            |r| {
+                Ok((
+                    r.get::<_, Option<u32>>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, bool>(2)?,
+                ))
+            },
         )
         .optional()
         .map_err(internal)?;
-    let Some((target, profiles)) = settings else {
+    let Some((target, profiles, portal)) = settings else {
         return Ok(None);
     };
-    if target.is_none() && profiles.is_none() {
+    if target.is_none() && profiles.is_none() && !portal {
         return Ok(None);
     }
     let profiles = profiles
@@ -76,7 +92,7 @@ pub fn table_settings(db: &Connection, table_id: &str) -> ApiResult<Option<serde
         .transpose()
         .map_err(internal)?;
     Ok(Some(
-        json!({"victory_target":target,"bot_profiles":profiles}),
+        json!({"victory_target":target,"bot_profiles":profiles,"corner_portal":portal}),
     ))
 }
 
@@ -149,6 +165,7 @@ struct Lobby {
     ai_rivals: u32,
     difficulty: String,
     victory_target: u32,
+    corner_portal: bool,
     status: String,
     guests: Vec<(String, String)>,
     /// Started as a shared table (friends seated), not a solo browser table.
@@ -180,7 +197,7 @@ impl Lobby {
 fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
     let found = db
         .query_row(
-            "SELECT t.name,t.owner_id,a.name,l.invite,l.ai_rivals,l.difficulty,l.status,l.victory_target
+            "SELECT t.name,t.owner_id,a.name,l.invite,l.ai_rivals,l.difficulty,l.status,l.victory_target,l.corner_portal
              FROM gr_lobbies l JOIN solo_tables t ON t.id=l.table_id JOIN accounts a ON a.id=t.owner_id
              WHERE l.table_id=?",
             [id],
@@ -193,6 +210,7 @@ fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
                     difficulty: r.get(5)?,
                     status: r.get(6)?,
                     victory_target: r.get(7)?,
+                    corner_portal: r.get(8)?,
                     guests: vec![],
                     shared: false,
                     paired: false,
@@ -238,6 +256,7 @@ fn view(app: &App, id: &str, lobby: &Lobby, me: &str) -> serde_json::Value {
         "id":id,"name":lobby.name,"status":lobby.status,"host":host,"member":lobby.member(me),
         "rules_version":galactic_reach::RULES,"ai_rivals":lobby.ai_rivals,"difficulty":lobby.difficulty,
         "victory_target":lobby.victory_target,"victory_targets":VICTORY_TARGETS,
+        "corner_portal":lobby.corner_portal,
         "max_ai_rivals":SEATS-lobby.humans(),"min_ai_rivals":u32::from(lobby.humans()==1),
         "difficulties":DIFFICULTIES.iter().map(|(id,name,about)|json!({"id":id,"name":name,"description":about})).collect::<Vec<_>>(),
         "seats":seats,"blocked":lobby.blocked(),"paired":lobby.paired,
@@ -343,6 +362,8 @@ pub struct Settings {
     difficulty: String,
     #[serde(default = "default_victory_target")]
     victory_target: u32,
+    #[serde(default)]
+    corner_portal: bool,
 }
 fn default_victory_target() -> u32 {
     DEFAULT_VICTORY_TARGET
@@ -376,13 +397,14 @@ pub async fn settings(
             "Rivals are fixed for now: Standard AI rivals fill every seat not taken by a player.",
         ));
     }
-    // The Prestige target is the host's one table choice (rules #victory-target).
+    // The host's table choices: the Prestige target (rules #victory-target) and the
+    // corner portal (rules #corner-portals).
     if !VICTORY_TARGETS.contains(&input.victory_target) {
         return Err(bad("Choose a listed Prestige target."));
     }
     db.execute(
-        "UPDATE gr_lobbies SET victory_target=? WHERE table_id=?",
-        params![input.victory_target, id],
+        "UPDATE gr_lobbies SET victory_target=?,corner_portal=? WHERE table_id=?",
+        params![input.victory_target, input.corner_portal, id],
     )
     .map_err(internal)?;
     Ok(Json(view(&app, &id, &load(&db, &id)?, &u.id)))
@@ -431,6 +453,7 @@ pub async fn start(
                 status: "active".into(),
                 seats,
                 victory_target: lobby.victory_target,
+                corner_portal: lobby.corner_portal,
                 committed_only: false,
                 parallel_turns: true,
             })

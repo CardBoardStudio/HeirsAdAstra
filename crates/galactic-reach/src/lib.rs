@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 /// cutover never strands a running shared game. At a cutover, archive the
 /// outgoing engine (rules/vNN-*, with `include_str!` arms in `boot`) and add its
 /// revision here.
-pub const SHARED_RULES: [&str; 19] = [
+pub const SHARED_RULES: [&str; 20] = [
     RULES,
     "galactic-reach/34.39",
     "galactic-reach/35.40",
@@ -32,6 +32,7 @@ pub const SHARED_RULES: [&str; 19] = [
     "galactic-reach/45.50",
     "galactic-reach/46.51",
     "galactic-reach/47.52",
+    "galactic-reach/48.53",
     "galactic-reach/33.38",
     "galactic-reach/32.37",
     "galactic-reach/31.36",
@@ -41,7 +42,7 @@ pub const SHARED_RULES: [&str; 19] = [
 pub fn shared_rules(rules: &str) -> Option<&'static str> {
     SHARED_RULES.iter().find(|r| **r == rules).copied()
 }
-pub const RULES: &str = "galactic-reach/48.53";
+pub const RULES: &str = "galactic-reach/49.54";
 /// How many rules-changing (`compat: breaking`) entries were pending in
 /// `changes/` when this was built (see build.rs). A dev build of `main` names its
 /// rules [`dev_rules`], so each breaking merge starts a new dev revision and a dev
@@ -160,6 +161,7 @@ impl GalacticReach {
             "galactic-reach/45.50" => "galactic-reach/45.50",
             "galactic-reach/46.51" => "galactic-reach/46.51",
             "galactic-reach/47.52" => "galactic-reach/47.52",
+            "galactic-reach/48.53" => "galactic-reach/48.53",
 
             "galactic-reach/33.38" => "galactic-reach/33.38",
             "galactic-reach/4.9" => "galactic-reach/4.9",
@@ -234,14 +236,16 @@ impl GalacticReach {
         resume: Option<&str>,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
     ) -> Result<Self, String> {
-        Self::shared_on_with_turns(rules, seats, victory_target, resume, false, shuffle)
+        Self::shared_on_with_turns(rules, seats, victory_target, false, resume, false, shuffle)
     }
 
-    /// Boot a shared table with its dealt turn structure.
+    /// Boot a shared table with its dealt turn structure, and the corner portal if
+    /// its host chose it (rules #corner-portals).
     pub fn shared_on_with_turns(
         rules: &str,
         seats: &[(String, bool); 4],
         victory_target: u32,
+        corner_portal: bool,
         resume: Option<&str>,
         parallel_turns: bool,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
@@ -253,6 +257,7 @@ impl GalacticReach {
             None,
             seats,
             victory_target,
+            corner_portal,
             resume,
             parallel_turns,
             shuffle,
@@ -260,11 +265,13 @@ impl GalacticReach {
     }
     /// [`Self::shared_on`] for rules this server does not compile in: a dev
     /// revision the server kept, booted from its stored `sources`.
+    #[allow(clippy::too_many_arguments)]
     pub fn shared_source(
         rules: &str,
         sources: Sources,
         seats: &[(String, bool); 4],
         victory_target: u32,
+        corner_portal: bool,
         resume: Option<&str>,
         parallel_turns: bool,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
@@ -274,16 +281,19 @@ impl GalacticReach {
             Some(sources),
             seats,
             victory_target,
+            corner_portal,
             resume,
             parallel_turns,
             shuffle,
         )
     }
+    #[allow(clippy::too_many_arguments)]
     fn shared_from(
         rules: &'static str,
         sources: Option<Sources>,
         seats: &[(String, bool); 4],
         victory_target: u32,
+        corner_portal: bool,
         resume: Option<&str>,
         parallel_turns: bool,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
@@ -321,7 +331,7 @@ impl GalacticReach {
                 )
             },
             &format!(
-                "globalThis.game = createGalacticReach({{headless: true, browserPolicy: true, parallelTurns: {parallel_turns}, shuffle: authorityShuffle, names: {}, controllers: {}, victoryTarget: {}, resume: {}}});",
+                "globalThis.game = createGalacticReach({{headless: true, browserPolicy: true, parallelTurns: {parallel_turns}, shuffle: authorityShuffle, names: {}, controllers: {}, victoryTarget: {}, cornerPortal: {corner_portal}, resume: {}}});",
                 json!(names),
                 json!(controllers),
                 victory_target,
@@ -425,6 +435,7 @@ impl GalacticReach {
                         "galactic-reach/45.50" => include_str!("../rules/v45-adapter.js"),
                         "galactic-reach/46.51" => include_str!("../rules/v46-adapter.js"),
                         "galactic-reach/47.52" => include_str!("../rules/v47-adapter.js"),
+                        "galactic-reach/48.53" => include_str!("../rules/v48-adapter.js"),
                         "galactic-reach/16.21" => include_str!("../rules/v16-adapter.js"),
                         "galactic-reach/15.20" => include_str!("../rules/v15-adapter.js"),
                         "galactic-reach/14.19" => include_str!("../rules/v14-adapter.js"),
@@ -477,6 +488,7 @@ impl GalacticReach {
                         "galactic-reach/45.50" => include_str!("../rules/v45-app.js"),
                         "galactic-reach/46.51" => include_str!("../rules/v46-app.js"),
                         "galactic-reach/47.52" => include_str!("../rules/v47-app.js"),
+                        "galactic-reach/48.53" => include_str!("../rules/v48-app.js"),
                         "galactic-reach/16.21" => include_str!("../rules/v16-app.js"),
                         "galactic-reach/15.20" => include_str!("../rules/v15-app.js"),
                         "galactic-reach/14.19" => include_str!("../rules/v14-app.js"),

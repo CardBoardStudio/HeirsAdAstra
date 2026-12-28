@@ -29,6 +29,15 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
     if !has_target {
         db.execute_batch("ALTER TABLE solo_tables ADD COLUMN victory_target INTEGER;")?;
     }
+    let has_portal = db
+        .prepare("PRAGMA table_info(solo_tables)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .any(|c| c.as_deref() == Ok("corner_portal"));
+    if !has_portal {
+        db.execute_batch(
+            "ALTER TABLE solo_tables ADD COLUMN corner_portal INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
     let has_profiles = db
         .prepare("PRAGMA table_info(solo_tables)")?
         .query_map([], |r| r.get::<_, String>(1))?
@@ -123,6 +132,10 @@ pub struct Create {
     /// (rules #victory-target). A waiting room's host chooses it in the room.
     #[serde(default)]
     victory_target: Option<u32>,
+    /// Played alone: deal the corner portal (rules #corner-portals). A waiting
+    /// room's host chooses it in the room.
+    #[serde(default)]
+    corner_portal: bool,
     /// Solo setup only: profiles for Ember, Violet and Helios (rules #solo-seating).
     #[serde(default)]
     bot_profiles: Option<Vec<String>>,
@@ -202,8 +215,8 @@ pub async fn create(
     let id = uuid::Uuid::new_v4().simple().to_string();
     // Played alone, this row is the whole game: no waiting room, invitation or shared table.
     db.execute(
-        "INSERT INTO solo_tables(id,owner_id,name,created,updated,rules_version,victory_target,bot_profiles) VALUES(?,?,?,?,?,?,?,?)",
-        params![id, u.id, name, now(), now(),galactic_reach::RULES,input.victory_target,bot_profiles],
+        "INSERT INTO solo_tables(id,owner_id,name,created,updated,rules_version,victory_target,bot_profiles,corner_portal) VALUES(?,?,?,?,?,?,?,?,?)",
+        params![id, u.id, name, now(), now(),galactic_reach::RULES,input.victory_target,bot_profiles,input.corner_portal],
     )
     .map_err(internal)?;
     if input.lobby {
@@ -317,7 +330,8 @@ fn validate(save: &serde_json::Value) -> ApiResult<()> {
         || (s["version"] == 45 && s["rulesRevision"] == 50)
         || (s["version"] == 46 && s["rulesRevision"] == 51)
         || (s["version"] == 47 && s["rulesRevision"] == 52)
-        || (s["version"] == 48 && s["rulesRevision"] == 53))
+        || (s["version"] == 48 && s["rulesRevision"] == 53)
+        || (s["version"] == 49 && s["rulesRevision"] == 54))
         || (s["version"].as_u64().unwrap_or(0) >= 12 && s["phase"] == "directive")
         || (s["version"].as_u64().is_some_and(|v| v >= 9) && s["phase"] == "policy")
         || s["players"].as_array().is_none_or(|p| p.len() != 4)
@@ -422,7 +436,7 @@ mod tests {
     #[test]
     fn solo_parallel_saves_accept_the_secret_choice_phase() {
         let mut save = json!({"state":{
-            "version":48,"rulesRevision":53,"players":[{},{},{},{}],
+            "version":49,"rulesRevision":54,"players":[{},{},{},{}],
             "planets":{},"fleets":{},"clusters":[],"round":3,
             "activePlayer":null,"phase":"choose","winner":null
         }});
@@ -497,7 +511,7 @@ mod tests {
             "POST",
             "/api/tables",
             &me,
-            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":40,"bot_profiles":["military","military","maxbot"]}),
+            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":40,"corner_portal":true,"bot_profiles":["military","military","maxbot"]}),
         )
         .await;
         assert_eq!(s, StatusCode::OK, "{t}");
@@ -509,6 +523,7 @@ mod tests {
         assert!(table["lobby"].is_null(), "{table}");
         assert!(table["shared_url"].is_null(), "{table}");
         assert_eq!(table["settings"]["victory_target"], 40);
+        assert_eq!(table["settings"]["corner_portal"], true);
         assert_eq!(
             table["settings"]["bot_profiles"],
             json!(["military", "military", "maxbot"])
@@ -714,7 +729,7 @@ mod tests {
             "POST",
             &format!("{lobby}/settings"),
             &host,
-            json!({"ai_rivals":3,"difficulty":"standard","victory_target":30}),
+            json!({"ai_rivals":3,"difficulty":"standard","victory_target":30,"corner_portal":true}),
         )
         .await;
         assert_eq!(
@@ -726,6 +741,7 @@ mod tests {
             .2;
         assert_eq!(started["table_url"], format!("/galactic-reach/?table={id}"));
         assert_eq!(started["victory_target"], 30);
+        assert_eq!(started["corner_portal"], true);
         assert_eq!(
             call(&a, "GET", &format!("/api/tables/{id}"), &host, json!({}))
                 .await
@@ -780,7 +796,7 @@ mod tests {
             galactic_reach::RULES
         );
         // A realistic size above the normal 16 KiB request limit is accepted here only.
-        let save = json!({"state":{"version":48,"rulesRevision":53,"players":[{},{},{},{}],"planets":{},"fleets":{},"clusters":[],"round":3,"activePlayer":0,"phase":"operations","winner":null,"log":"x".repeat(40000)},"turnHistory":{"pending":null,"undo":null},"gameHistory":{"format":1,"complete":true,"events":[{"text":"x".repeat(1100000)}]}});
+        let save = json!({"state":{"version":49,"rulesRevision":54,"players":[{},{},{},{}],"planets":{},"fleets":{},"clusters":[],"round":3,"activePlayer":0,"phase":"operations","winner":null,"log":"x".repeat(40000)},"turnHistory":{"pending":null,"undo":null},"gameHistory":{"format":1,"complete":true,"events":[{"text":"x".repeat(1100000)}]}});
         let body = json!({"revision":0,"save":save});
         let mut wrong = body.clone();
         wrong["save"]["state"]["version"] = json!(5);

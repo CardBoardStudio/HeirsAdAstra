@@ -78,8 +78,14 @@ crate::numbers! {
     starting_data = 2;
     /// Copies of each Expensive or Moderate design in its row's deck.
     market_copies = 2;
-    /// Copies of each Cheap design in its row's deck.
+    /// Copies of each Upgrade design in the Cheap row's deck.
     utility_copies = 4;
+    /// Copies of each draw-two design in the Cheap row's deck.
+    draw_copies = 5;
+    /// Copies of each exchange design in the Cheap row's deck.
+    exchange_copies = 3;
+    /// Copies of Strategy Core in its row's deck.
+    strategy_core_copies = 8;
     /// Copies of each Terraform design in its row's deck.
     terraform_copies = 4;
     /// Relics dealt face up to the relic row at setup.
@@ -224,9 +230,13 @@ crate::steps! {
     /// random, in one of the layouts that keeps them clear of every world and of
     /// each other, with comparable travel from every home. Every world is public
     /// from the start; moons and relic sites start hidden. Each neutral world and
-    /// each moon holds one relic site. The corner portal joins the lower-left and
-    /// upper-right corners: the corner hex and the {portal_reach} rim hexes along
-    /// each side of it lead to the matching hex straight across at the other corner.
+    /// each moon holds one relic site.
+    ///
+    /// A table may choose the corner portal when it is created; most do not. Without
+    /// it the two corner worlds touch the rim. With it they sit one hex in, and the
+    /// portal joins the lower-left and upper-right corners: the corner hex and the
+    /// {portal_reach} rim hexes along each side of it lead to the matching hex
+    /// straight across at the other corner.
     ///
     /// Each faction begins with its Colony, {starting_moves} Move and
     /// {starting_constructs} Construct starters at level I, shuffled into its deck,
@@ -235,9 +245,10 @@ crate::steps! {
     /// Energy. Each faction draws {opening_hand}.
     ///
     /// Each market row's deck holds {market_copies} copies of each design of that
-    /// row, or {utility_copies} in the Cheap row, and {terraform_copies} of each
-    /// Terraform, normal and military mixed, shuffled; each row then deals from its
-    /// deck.
+    /// row, normal and military mixed, shuffled, except {strategy_core_copies} of
+    /// Strategy Core, {terraform_copies} of each Terraform, {utility_copies} of each
+    /// Upgrade, {draw_copies} of each draw-two card and {exchange_copies} of each
+    /// exchange card; each row then deals from its deck.
     /// The relic deck holds one card of each relic, shuffled, and {face_up_relics}
     /// lie face up in the relic row. The Capacity Module supply holds
     /// {module_supply}. The first seat is the first player, and the first round
@@ -987,10 +998,10 @@ crate::orders! {
     /// {move_two_bonus}, and a movement card its printed range. Move III also draws
     /// {level_three_draw} card as you play it, before the units move. Each step to a
     /// neighbouring hex costs {step_cost} movement,
-    /// and no move leaves the board. The lower-left and upper-right corners are
-    /// joined by a portal: crossing from an entrance to its paired exit costs
-    /// {portal_cost} movement, and the group may keep moving after it. A group may
-    /// also stay where it is, using no movement.
+    /// and no move leaves the board. At a table with the corner portal, the
+    /// lower-left and upper-right corners are joined: crossing from an entrance to its
+    /// paired exit costs {portal_cost} movement, and the group may keep moving after
+    /// it. A group may also stay where it is, using no movement.
     ///
     /// A hex with enemy ships or an enemy Shipyard is hostile. The group may end its
     /// move there, which starts a battle, but never moves through it. A group that
@@ -2327,23 +2338,16 @@ crate::tactics! {
         only: DefensiveScreen,
     }
 
-    /// Rail Battery, a military card. Deal {attack} hits per Fleet.
-    RailBattery {
-        section: "cards",
-        attack: 5,
-        shield: 0,
-    }
-
-    /// Deflector Grid, a military card. Block {shield} hits and deal {attack} hits per
-    /// Fleet.
+    /// Deflector Grid, a military card. Per Fleet: block {shield}, deal
+    /// {attack}.
     DeflectorGrid {
         section: "cards",
         attack: 2,
         shield: 6,
     }
 
-    /// Flak Screen, a military card. Block {shield} hits and deal {attack} hits per
-    /// Fleet.
+    /// Flak Screen, a military card. Per Fleet: block {shield}, deal
+    /// {attack}.
     FlakScreen {
         section: "cards",
         attack: 3,
@@ -2357,8 +2361,8 @@ crate::tactics! {
         shield: 0,
     }
 
-    /// Hardlight Bulwark, a military card. Block {shield} hits and deal {attack} hits
-    /// per Fleet.
+    /// Hardlight Bulwark, a military card. Per Fleet: block {shield}, deal
+    /// {attack}.
     HardlightBulwark {
         section: "cards",
         attack: 3,
@@ -2383,17 +2387,16 @@ crate::tactics! {
         first: true,
     }
 
-    /// Aegis Lattice, a military card. Block {shield} hits and deal {attack} hits per
-    /// Fleet.
+    /// Aegis Lattice, a military card. Per Fleet: block {shield}, deal
+    /// {attack}.
     AegisLattice {
         section: "cards",
         attack: 6,
         shield: 6,
     }
 
-    /// Victory Doctrine, a military card. Deal {attack} hits per Fleet. If your side
-    /// wins a decisive combat victory against at least one enemy Fleet, gain
-    /// {prestige} more permanent Prestige.
+    /// Victory Doctrine, a military card. Deal {attack} hits per Fleet. Gain
+    /// {prestige} more Prestige for a decisive victory.
     VictoryDoctrine {
         section: "cards",
         attack: 5,
@@ -2657,15 +2660,6 @@ crate::designs! {
         row: Row::Moderate,
         cost: Cost::FREE.energy(2).life(1).data(2),
         gives: Gives::Terraform,
-    }
-
-    /// Rail Battery, a military card.
-    RailBattery {
-        name: "Rail Battery",
-        section: "cards",
-        row: Row::Moderate,
-        cost: Cost::FREE.matter(2),
-        tactic: TacticKind::RailBattery,
     }
 
     /// Deflector Grid, a military card.

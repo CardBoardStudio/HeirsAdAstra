@@ -38,15 +38,16 @@ const prices = Object.values(cards).map(c => Object.values(c.cost).reduce((n, x)
 assert.equal(Math.min(...prices), 2, 'The cheapest cards cost two resources');
 assert.equal(Math.max(...prices), 14, 'Top cards stay aspirational');
 assert.equal(prices.reduce((n, p) => n + p, 0), 221, 'One more than before new combat priced Torpedo Spread, Hardlight Bulwark and Aegis Lattice; Upgrade (4 each) and Terraform (5 each) add 27 to the 193 of the card rebalance');
-assert.equal(catalog.rulesVersion, 'galactic-reach/48.53');
+assert.equal(catalog.rulesVersion, 'galactic-reach/49.54');
 
-// Setup: nine face-up cards (three per price tier) from 98 cards that mix both decks; target defaults to 30.
+// Setup: nine face-up cards (three per price tier) from 104 cards that mix both decks; target defaults to 30.
 {
   const g = game(), { s } = g, decks = Object.values(s.marketDecks).flat();
-  assert.equal(s.market.length, 9); assert.equal(s.market.length + decks.length, 98); assert.equal(s.victoryTarget, 30);
+  assert.equal(s.market.length, 9); assert.equal(s.market.length + decks.length, 104); assert.equal(s.victoryTarget, 30);
   delete s.victoryTarget; assert.equal(g.e.victoryTarget(),40,'Legacy targetless saves retain40');
   const supply = [...s.market, ...decks].map(c => c.key);
-  for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, catalog.marketTier(key) === 'cheap' || key.startsWith('terraform') ? 4 : 2, `${key} has two copies, three of a Terraform, or four of a Utility`);
+  const copies = key => ({ strategyCore: 8, exchangeProtocol: 3, barterNetwork: 3, clearingHouse: 3 })[key] || (key.startsWith('terraform') || key.startsWith('upgrade') ? 4 : catalog.marketTier(key) === 'cheap' ? 5 : 2);
+  for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, copies(key), `${key} has its number of copies`);
   assert.equal(game({ victoryTarget: 40 }).s.victoryTarget, 40, 'Explicit40-point games retain their chosen target'); assert.equal(game({ victoryTarget: 35 }).s.victoryTarget, 30, 'Unlisted targets fall back to 30');
   assert.equal(game({ newGameSettings: { victoryTarget: 60 } }).s.victoryTarget, 60, 'Table settings choose the target');
 }
