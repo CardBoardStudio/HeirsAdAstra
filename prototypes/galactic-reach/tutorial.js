@@ -365,7 +365,7 @@
       aimText: state => state.moveSource ? (crossing ? crossingText : 'Choose the ringed portal entrance to move onto it.') : null,
       text: state => crossing
         ? state.moveSource ? crossingText : 'Play another Move on the Destroyer at the entrance. This Move takes you through the portal to the matching exit across the board.'
-        : 'The portal links opposite corners of the board. A regular Destroyer can move 2, and crossing costs 2. Play a Move on the practice Destroyer and choose the ringed entrance beside it. You’ll cross on your next turn.',
+        : 'New games can add a portal, which links opposite corners of the board. A regular Destroyer can move 2, and crossing costs 2. Play a Move on the practice Destroyer and choose the ringed entrance beside it. You’ll cross on your next turn.',
       anchor: state => cue(state) || passForDraw(state),
       marks: state => [hexAt(state.moveSource ? target(state) : source(state))],
       show: state => ({

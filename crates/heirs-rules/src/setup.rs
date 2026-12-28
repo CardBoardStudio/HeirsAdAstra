@@ -86,12 +86,12 @@ impl Stream for Withheld {
 }
 
 /// The neutral worlds' places, in the order `centralTerrainPositions` lists them
-/// (`slots`): two corner worlds a hex in from the rim, then the ring of six around
+/// (`slots`): two corner worlds touching the rim, then the ring of six around
 /// the center. The neutral worlds are dealt to them in shuffled order, and one more
 /// neutral world takes the board's center hex.
 const NEUTRAL_PLACES: [(i32, i32); 8] = [
-    (8, -8),
-    (-8, 8),
+    (9, -9),
+    (-9, 9),
     (6, -3),
     (3, -6),
     (-3, -3),
@@ -228,7 +228,13 @@ impl Game {
         let homes = self.homes();
         let places: Vec<Hex> = NEUTRAL_PLACES
             .iter()
-            .map(|&(q, r)| Hex::new(q, r))
+            .map(|&(q, r)| match (q, r) {
+                // The portal needs the corners: its two worlds sit a hex further in.
+                (9, -9) | (-9, 9) if self.rules.corner_portal => {
+                    Hex::new(q - q.signum(), r - r.signum())
+                }
+                _ => Hex::new(q, r),
+            })
             .collect();
         let order = self.stream.shuffle(places.len(), "world-positions");
         let mut centers = homes.clone();
@@ -292,7 +298,9 @@ impl Game {
                 );
             }
         }
-        self.deal_portal();
+        if self.rules.corner_portal {
+            self.deal_portal();
+        }
         for center in moons {
             let cluster = self.clusters.len();
             self.clusters.push(Cluster {

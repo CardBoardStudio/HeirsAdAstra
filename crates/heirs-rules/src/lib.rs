@@ -941,6 +941,9 @@ pub struct Ruleset {
     pub decisions: Vec<Decision>,
     pub tactics: Vec<Tactic>,
     pub designs: Vec<Design>,
+    /// Whether the table plays with the corner portal (`options.cornerPortal`),
+    /// chosen when it is created.
+    pub corner_portal: bool,
 }
 
 impl Ruleset {
@@ -953,6 +956,7 @@ impl Ruleset {
             decisions: rules::standard_decisions(),
             tactics: rules::standard_tactics(),
             designs: rules::standard_designs(),
+            corner_portal: false,
         }
     }
     pub fn design(&self, kind: DesignKind) -> &Design {
@@ -965,7 +969,10 @@ impl Ruleset {
     pub fn copies_of(&self, kind: DesignKind) -> u32 {
         let design = self.design(kind);
         match (design.gives, design.row) {
+            _ if kind == DesignKind::StrategyCore => self.numbers.strategy_core_copies,
             (Gives::Terraform, _) => self.numbers.terraform_copies,
+            (Gives::Exchange, Row::Cheap) => self.numbers.exchange_copies,
+            (Gives::Effect { .. }, Row::Cheap) => self.numbers.draw_copies,
             (_, Row::Cheap) => self.numbers.utility_copies,
             _ => self.numbers.market_copies,
         }
