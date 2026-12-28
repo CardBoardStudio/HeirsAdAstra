@@ -182,12 +182,7 @@ pub async fn create(
     if let Some(profiles) = &input.bot_profiles
         && (input.lobby
             || profiles.len() != 3
-            || profiles.iter().any(|profile| {
-                !matches!(
-                    profile.as_str(),
-                    "militaryFocused" | "military" | "economy" | "expansion" | "maxbot"
-                )
-            }))
+            || profiles.iter().any(|name| lobby::bot(name).is_none()))
     {
         return Err(bad(
             "Choose a listed profile for each of the three solo rivals.",
@@ -692,18 +687,37 @@ mod tests {
             room["ai_rivals"], 3,
             "the friend's seat returns to an AI rival"
         );
+        // The host chooses the bots; a room starts with the three Play alone offers first.
+        let bots = |room: &serde_json::Value| {
+            room["seats"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|seat| seat["kind"] == "ai")
+                .map(|seat| seat["bot"].clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(bots(&joined), ["militaryFocused", "economy"]);
+        assert_eq!(bots(&room), ["militaryFocused", "economy", "expansion"]);
+        let chosen = json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["maxbot","maxbot","military"]});
+        let room = call(&a, "POST", &format!("{lobby}/settings"), &host, chosen)
+            .await
+            .2;
+        assert_eq!(bots(&room), ["maxbot", "maxbot", "military"]);
+        assert_eq!(room["bots"].as_array().unwrap().len(), 5);
         assert_eq!(room["difficulty"], "standard");
         assert!(room["blocked"].is_null());
         for choice in [
             json!({"ai_rivals":2,"difficulty":"standard"}),
             json!({"ai_rivals":3,"difficulty":"easy"}),
+            json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["market","maxbot","maxbot"]}),
         ] {
             assert_eq!(
                 call(&a, "POST", &format!("{lobby}/settings"), &host, choice)
                     .await
                     .0,
                 StatusCode::BAD_REQUEST,
-                "fewer or Easy rivals are not offered"
+                "fewer or Easy rivals and unlisted bots are not offered"
             );
         }
         // 31.36 #victory: the host picks the Prestige target; 30 by default.
@@ -742,6 +756,11 @@ mod tests {
         assert_eq!(started["table_url"], format!("/galactic-reach/?table={id}"));
         assert_eq!(started["victory_target"], 30);
         assert_eq!(started["corner_portal"], true);
+        assert_eq!(
+            bots(&started),
+            ["maxbot", "maxbot", "military"],
+            "other settings leave the bots alone"
+        );
         assert_eq!(
             call(&a, "GET", &format!("/api/tables/{id}"), &host, json!({}))
                 .await

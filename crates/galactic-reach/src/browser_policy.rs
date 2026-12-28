@@ -6,6 +6,7 @@ pub enum BrowserProfile {
     Economy,
     Market,
     Expansion,
+    MaxBot,
 }
 impl BrowserProfile {
     pub fn name(self) -> &'static str {
@@ -15,6 +16,18 @@ impl BrowserProfile {
             Self::Economy => "economy",
             Self::Market => "market",
             Self::Expansion => "expansion",
+            Self::MaxBot => "maxbot",
+        }
+    }
+    /// The name a person chooses it by.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Military => "Military",
+            Self::MilitaryFocused => "Military Focused",
+            Self::Economy => "Economy",
+            Self::Market => "Market",
+            Self::Expansion => "Expansion",
+            Self::MaxBot => "MaxBot",
         }
     }
     pub fn version(self) -> &'static str {
@@ -24,6 +37,7 @@ impl BrowserProfile {
             Self::Economy => "gr-browser-economy/1",
             Self::Market => "gr-browser-market/1",
             Self::Expansion => "gr-browser-expansion/1",
+            Self::MaxBot => "gr-browser-maxbot/1",
         }
     }
     pub fn parse(version: &str) -> Option<Self> {
@@ -33,6 +47,7 @@ impl BrowserProfile {
             Self::Economy,
             Self::Market,
             Self::Expansion,
+            Self::MaxBot,
         ]
         .into_iter()
         .find(|p| p.version() == version)
@@ -89,15 +104,16 @@ mod tests {
         );
     }
     #[test]
-    fn focused_military_is_a_distinct_browser_profile() {
-        let profile = BrowserProfile::MilitaryFocused;
-        assert_eq!(BrowserProfile::parse(profile.version()), Some(profile));
-        assert_ne!(profile.version(), BrowserProfile::Military.version());
-        let mut g = GalacticReach::new([7; 32]).unwrap();
-        g.set_browser_profiles([Some(profile), None, None, None])
-            .unwrap();
-        let action = json!({"type":"browser_policy","profile":profile.name()});
-        assert_eq!(g.legal_actions(0), vec![action.clone()]);
-        g.apply_action(0, action).unwrap();
+    fn focused_military_and_maxbot_are_distinct_browser_profiles() {
+        for profile in [BrowserProfile::MilitaryFocused, BrowserProfile::MaxBot] {
+            assert_eq!(BrowserProfile::parse(profile.version()), Some(profile));
+            assert_ne!(profile.version(), BrowserProfile::Military.version());
+            let mut g = GalacticReach::new([7; 32]).unwrap();
+            g.set_browser_profiles([Some(profile), None, None, None])
+                .unwrap();
+            let action = json!({"type":"browser_policy","profile":profile.name()});
+            assert_eq!(g.legal_actions(0), vec![action.clone()]);
+            g.apply_action(0, action).unwrap();
+        }
     }
 }

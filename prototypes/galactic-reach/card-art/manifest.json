@@ -601,6 +601,31 @@
    },
    "license": "CC0 1.0 (NGA Open Access)"
   },
+  "matterCreation": {
+   "family": "Expansion",
+   "image": "card-art/matterCreation.webp",
+   "ngaObjectId": 50299,
+   "title": "El Rio de Luz (The River of Light)",
+   "artist": "Frederic Edwin Church",
+   "date": "1877",
+   "medium": "oil on canvas",
+   "accession": "1965.14.1",
+   "creditLine": "Gift of the Avalon Foundation",
+   "objectPage": "https://www.nga.gov/collection/art-object-page.50299.html",
+   "iiif": "https://api.nga.gov/iiif/9d96691b-10b2-44c9-8670-a642e0cd9ce2/0,2688,36733,18366/600,300/0/default.jpg",
+   "crop": {
+    "region": "0,2688,36733,18366",
+    "imageSize": [
+     36733,
+     23743
+    ],
+    "output": [
+     600,
+     300
+    ]
+   },
+   "license": "CC0 1.0 (NGA Open Access)"
+  },
   "strategyCore": {
    "family": "Deckcraft",
    "image": "card-art/strategyCore.webp",

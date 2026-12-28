@@ -1,6 +1,6 @@
 //! Heirs Ad Astra waiting room. A host's table gets a private invite link, seats
-//! fill as signed-in friends join, and the host chooses the number of AI rivals
-//! and their difficulty before Start.
+//! fill as signed-in friends join, and the host chooses the bots for the seats
+//! nobody takes before Start.
 //!
 //! The current rules seat four factions with standard rivals. Start opens a solo
 //! browser table for one person, or a shared table (the `shared` table service)
@@ -8,6 +8,7 @@
 //! Start explains what is still missing.
 use crate::*;
 use axum::extract::Query;
+use galactic_reach::BrowserProfile;
 use rusqlite::{Connection, OptionalExtension, params};
 
 const SEATS: u32 = 4;
@@ -27,6 +28,32 @@ pub const DIFFICULTIES: [(&str, &str, &str); 2] = [
         "Wanderer: seeded random legal play, from the AI arena.",
     ),
 ];
+
+/// The bots a person can choose, as Play alone offers them (rules #solo-seating).
+pub const BOTS: [BrowserProfile; 5] = [
+    BrowserProfile::MilitaryFocused,
+    BrowserProfile::Military,
+    BrowserProfile::Economy,
+    BrowserProfile::Expansion,
+    BrowserProfile::MaxBot,
+];
+/// A new room's bots. The empty seats take them in order, so a friend who joins replaces the last.
+pub const DEFAULT_BOTS: [BrowserProfile; 3] = [
+    BrowserProfile::MilitaryFocused,
+    BrowserProfile::Economy,
+    BrowserProfile::Expansion,
+];
+pub fn bot(name: &str) -> Option<BrowserProfile> {
+    BOTS.into_iter().find(|bot| bot.name() == name)
+}
+/// The bots saved with a room; one from before the host could choose has the default three.
+pub fn saved_bots(saved: Option<&str>) -> [BrowserProfile; 3] {
+    let names = saved.and_then(|text| serde_json::from_str::<[String; 3]>(text).ok());
+    match names.map(|names| names.map(|name| bot(&name))) {
+        Some([Some(a), Some(b), Some(c)]) => [a, b, c],
+        _ => DEFAULT_BOTS,
+    }
+}
 
 pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
     db.execute_batch(
@@ -58,6 +85,13 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
         db.execute_batch(
             "ALTER TABLE gr_lobbies ADD COLUMN corner_portal INTEGER NOT NULL DEFAULT 0;",
         )?;
+    }
+    let has_bots = db
+        .prepare("PRAGMA table_info(gr_lobbies)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .any(|c| c.as_deref() == Ok("bot_profiles"));
+    if !has_bots {
+        db.execute_batch("ALTER TABLE gr_lobbies ADD COLUMN bot_profiles TEXT;")?;
     }
     Ok(())
 }
@@ -166,6 +200,8 @@ struct Lobby {
     difficulty: String,
     victory_target: u32,
     corner_portal: bool,
+    /// The host's bots, in the order the empty seats take them.
+    bots: [BrowserProfile; 3],
     status: String,
     guests: Vec<(String, String)>,
     /// Started as a shared table (friends seated), not a solo browser table.
@@ -176,6 +212,10 @@ struct Lobby {
 impl Lobby {
     fn humans(&self) -> u32 {
         1 + self.guests.len() as u32
+    }
+    /// The bots now at the table: one for each seat nobody has taken.
+    fn seated_bots(&self) -> &[BrowserProfile] {
+        &self.bots[..self.ai_rivals as usize]
     }
     fn member(&self, id: &str) -> bool {
         self.owner.0 == id || self.guests.iter().any(|g| g.0 == id)
@@ -197,7 +237,7 @@ impl Lobby {
 fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
     let found = db
         .query_row(
-            "SELECT t.name,t.owner_id,a.name,l.invite,l.ai_rivals,l.difficulty,l.status,l.victory_target,l.corner_portal
+            "SELECT t.name,t.owner_id,a.name,l.invite,l.ai_rivals,l.difficulty,l.status,l.victory_target,l.corner_portal,l.bot_profiles
              FROM gr_lobbies l JOIN solo_tables t ON t.id=l.table_id JOIN accounts a ON a.id=t.owner_id
              WHERE l.table_id=?",
             [id],
@@ -211,6 +251,7 @@ fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
                     status: r.get(6)?,
                     victory_target: r.get(7)?,
                     corner_portal: r.get(8)?,
+                    bots: saved_bots(r.get::<_, Option<String>>(9)?.as_deref()),
                     guests: vec![],
                     shared: false,
                     paired: false,
@@ -233,8 +274,8 @@ fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
         .map_err(internal)?;
     lobby.shared = crate::shared::status(db, id)?.is_some();
     lobby.paired = crate::tabletop::enabled(db, id)?;
-    // Rivals are not a host choice (captain, 2026-11-14): Standard AI rivals fill
-    // every seat a person has not taken. Fewer or Easy rivals return once built.
+    // Bots fill every seat a person has not taken, and the host chooses which.
+    // Fewer or Easy rivals return once built.
     lobby.ai_rivals = SEATS - lobby.humans();
     lobby.difficulty = "standard".into();
     Ok(lobby)
@@ -250,13 +291,17 @@ fn view(app: &App, id: &str, lobby: &Lobby, me: &str) -> serde_json::Value {
             .map(|(gid, name)| json!({"kind":"friend","name":name,"you":gid==me})),
     );
     let open = SEATS - lobby.humans() - lobby.ai_rivals;
-    seats.extend((0..lobby.ai_rivals).map(|_| json!({"kind":"ai","difficulty":lobby.difficulty})));
+    for bot in lobby.seated_bots() {
+        seats.push(json!({"kind":"ai","difficulty":lobby.difficulty,"bot":bot.name()}));
+    }
     seats.extend((0..open).map(|_| json!({"kind":"open"})));
     json!({
         "id":id,"name":lobby.name,"status":lobby.status,"host":host,"member":lobby.member(me),
         "rules_version":galactic_reach::RULES,"ai_rivals":lobby.ai_rivals,"difficulty":lobby.difficulty,
         "victory_target":lobby.victory_target,"victory_targets":VICTORY_TARGETS,
         "corner_portal":lobby.corner_portal,
+        "bot_profiles":lobby.bots.map(|bot|bot.name()),
+        "bots":BOTS.map(|bot|json!({"id":bot.name(),"name":bot.title()})),
         "max_ai_rivals":SEATS-lobby.humans(),"min_ai_rivals":u32::from(lobby.humans()==1),
         "difficulties":DIFFICULTIES.iter().map(|(id,name,about)|json!({"id":id,"name":name,"description":about})).collect::<Vec<_>>(),
         "seats":seats,"blocked":lobby.blocked(),"paired":lobby.paired,
@@ -264,6 +309,15 @@ fn view(app: &App, id: &str, lobby: &Lobby, me: &str) -> serde_json::Value {
         "shared": lobby.shared,
         "table_url":(lobby.status=="started").then(|| if lobby.shared { crate::shared::url(id) } else { format!("/galactic-reach/?table={id}") }),
     })
+}
+
+/// What a friend who waits sees of the host's choices.
+pub fn choices(db: &Connection, id: &str) -> ApiResult<serde_json::Value> {
+    let lobby = load(db, id)?;
+    let bots: Vec<_> = lobby.seated_bots().iter().map(|bot| bot.title()).collect();
+    Ok(json!({
+        "bots":bots,"victory_target":lobby.victory_target,"corner_portal":lobby.corner_portal,
+    }))
 }
 
 #[derive(Deserialize, Default)]
@@ -364,6 +418,9 @@ pub struct Settings {
     victory_target: u32,
     #[serde(default)]
     corner_portal: bool,
+    /// Every bot the room keeps, also those a friend has replaced; left out, they stay.
+    #[serde(default)]
+    bot_profiles: Option<[String; 3]>,
 }
 fn default_victory_target() -> u32 {
     DEFAULT_VICTORY_TARGET
@@ -394,17 +451,23 @@ pub async fn settings(
     let lobby = host_lobby(&db, &id, &u.id)?;
     if input.ai_rivals != lobby.ai_rivals || input.difficulty != lobby.difficulty {
         return Err(bad(
-            "Rivals are fixed for now: Standard AI rivals fill every seat not taken by a player.",
+            "The table changed. Bots fill every seat not taken by a player.",
         ));
     }
-    // The host's table choices: the Prestige target (rules #victory-target) and the
-    // corner portal (rules #corner-portals).
+    // The host's table choices: the Prestige target (rules #victory-target), the
+    // corner portal (rules #corner-portals) and the bots (rules #shared-tables).
     if !VICTORY_TARGETS.contains(&input.victory_target) {
         return Err(bad("Choose a listed Prestige target."));
     }
+    let bots = match input.bot_profiles.map(|names| names.map(|name| bot(&name))) {
+        None => lobby.bots,
+        Some([Some(a), Some(b), Some(c)]) => [a, b, c],
+        Some(_) => return Err(bad("Choose a listed bot for each empty seat.")),
+    };
+    let bots = serde_json::to_string(&bots.map(|bot| bot.name())).map_err(internal)?;
     db.execute(
-        "UPDATE gr_lobbies SET victory_target=?,corner_portal=? WHERE table_id=?",
-        params![input.victory_target, input.corner_portal, id],
+        "UPDATE gr_lobbies SET victory_target=?,corner_portal=?,bot_profiles=? WHERE table_id=?",
+        params![input.victory_target, input.corner_portal, bots, id],
     )
     .map_err(internal)?;
     Ok(Json(view(&app, &id, &load(&db, &id)?, &u.id)))
@@ -431,15 +494,16 @@ pub async fn start(
         return Err(ApiError(StatusCode::CONFLICT, reason.into()));
     }
     if !lobby.guests.is_empty() {
-        // People take random seats (rulebook #shared-tables); AI rivals fill the rest.
+        // People take random seats (rulebook #shared-tables); the host's bots fill the rest.
         let people: Vec<(String, String)> = std::iter::once(lobby.owner.clone())
             .chain(lobby.guests.iter().cloned())
             .collect();
-        let seats = crate::shared::random_seats(&people, &mut rand::thread_rng());
+        let seats = crate::shared::random_seats(&people, &lobby.bots, &mut rand::thread_rng());
         #[cfg(test)]
         let seats = match app.shared.seed {
             Some(seed) => crate::shared::random_seats(
                 &people,
+                &lobby.bots,
                 &mut <rand::rngs::StdRng as rand::SeedableRng>::from_seed(seed),
             ),
             None => seats,

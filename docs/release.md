@@ -92,6 +92,12 @@ Before each stable release:
 
 The server's own Rust tests, and the rulebook, bot and game checks, still run on every PR.
 
+## Whole-site trial run
+
+**Preview container smoke** builds the deployment image, starts it and plays a match through it. On a change PR it does so only when a file that can break the image or that match changed: `crates/`, the Cargo files, `zk/`, `deploy/`, `Dockerfile`, `.dockerignore`, `render.yaml`, `scripts/build-web.sh`, `scripts/smoke.py` with its helper, or the workflow itself (`CONTAINER_FILES` in `.github/workflows/ci.yml`; add a file there when the image starts to need it). It always runs on PRs and pushes to `stable`, on the cut PR's branch (`workflow_dispatch`) and on any manual run, so every stable release has passed it.
+
+The job itself always runs and passes in a few seconds when there is nothing to build. It is never skipped, because the [change queue](developer-change-queue.md) counts a skipped required check as not passed.
+
 ## Heavy tests
 
 Several Rust tests play whole Heirs Ad Astra matches, and the JavaScript balance harness plays 24 more. Together they took most of CI's time, so they no longer run on change PRs. CI runs them as two jobs in `.github/workflows/ci.yml`, **Heavy simulations** (the Rust heavy tier in `.config/nextest.toml`) and **Balance harness**, on:

@@ -1354,7 +1354,8 @@ pub fn status(db: &Connection, id: &str) -> ApiResult<Option<String>> {
 #[cfg(test)]
 pub fn seats(humans: &[(String, String)]) -> Vec<Seat> {
     // Historical fixture tables may select an archived engine. They retain native IDs.
-    let mut seats = seats_at(humans, &[0, 1, 2, 3]);
+    let bots = &crate::lobby::DEFAULT_BOTS[humans.len().clamp(1, 4) - 1..];
+    let mut seats = seats_at(humans, &[0, 1, 2, 3], bots);
     for seat in &mut seats {
         if let Some(policy) = &seat.policy {
             let profile = policy
@@ -1375,22 +1376,32 @@ pub fn seats(humans: &[(String, String)]) -> Vec<Seat> {
 
 /// Seats a waiting room's people at random when the host starts (rulebook
 /// #shared-tables), so two people are not always neighbors on one half of the map;
-/// AI rivals take the remaining seats.
-pub fn random_seats(humans: &[(String, String)], rng: &mut impl rand::Rng) -> Vec<Seat> {
+/// the host's bots take the remaining seats in order.
+pub fn random_seats(
+    humans: &[(String, String)],
+    bots: &[BrowserProfile],
+    rng: &mut impl rand::Rng,
+) -> Vec<Seat> {
     use rand::seq::SliceRandom;
     let mut order = [0, 1, 2, 3];
     order.shuffle(rng);
-    seats_at(humans, &order)
+    seats_at(humans, &order, bots)
 }
 
-/// `order[i]` is the seat of the `i`-th person who joined.
-fn seats_at(humans: &[(String, String)], order: &[usize; 4]) -> Vec<Seat> {
-    const RIVALS: [(&str, BrowserProfile); 4] = [
-        ("Cyan Concord", BrowserProfile::MilitaryFocused),
-        ("Ember Directorate", BrowserProfile::MilitaryFocused),
-        ("Violet Assembly", BrowserProfile::Economy),
-        ("Helios Compact", BrowserProfile::Expansion),
+/// `order[i]` is the seat of the `i`-th person who joined. A bot is named after its
+/// seat's faction, except MaxBot, which keeps its own name as in a solo game.
+fn seats_at(
+    humans: &[(String, String)],
+    order: &[usize; 4],
+    chosen: &[BrowserProfile],
+) -> Vec<Seat> {
+    const FACTIONS: [&str; 4] = [
+        "Cyan Concord",
+        "Ember Directorate",
+        "Violet Assembly",
+        "Helios Compact",
     ];
+    let mut bots = chosen.iter().copied();
     (0..4)
         .map(|seat| {
             let person = order[..humans.len().min(4)]
@@ -1406,12 +1417,20 @@ fn seats_at(humans: &[(String, String)], order: &[usize; 4]) -> Vec<Seat> {
                 name: name.clone(),
                 policy: None,
             },
-            None => Seat {
-                seat,
-                account: None,
-                name: RIVALS[seat].0.into(),
-                policy: Some(RIVALS[seat].1.version().into()),
-            },
+            None => {
+                let bot = bots.next().unwrap_or(BrowserProfile::MilitaryFocused);
+                let name = if bot == BrowserProfile::MaxBot {
+                    bot.title()
+                } else {
+                    FACTIONS[seat]
+                };
+                Seat {
+                    seat,
+                    account: None,
+                    name: name.into(),
+                    policy: Some(bot.version().into()),
+                }
+            }
         })
         .collect()
 }

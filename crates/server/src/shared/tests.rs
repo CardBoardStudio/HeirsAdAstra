@@ -525,14 +525,15 @@ async fn private_views_never_hold_another_seats_hand_or_deck_order() {
             .flat_map(|deck| deck.as_array().unwrap())
             .all(|c| c == &json!({"hidden":true}))
     );
-    assert_eq!(
+    let supply = |state: &Value| {
+        let decks = state["marketDecks"].as_object().unwrap();
         decks
             .values()
             .map(|deck| deck.as_array().unwrap().len())
             .sum::<usize>()
-            + bo["state"]["market"].as_array().unwrap().len(),
-        104
-    );
+            + state["market"].as_array().unwrap().len()
+    };
+    assert_eq!(supply(&bo["state"]), supply(&full));
     // A seat's own deck is listed without its order.
     let deck: Vec<&str> = bo["state"]["players"][1]["deck"]
         .as_array()
@@ -727,6 +728,7 @@ async fn heavy_two_accounts_play_a_shared_game_to_the_end_over_http() {
                 "build",
                 "buy",
                 "finish_construct",
+                "finish_terraform",
                 "finish_colony_build",
                 "end_turn",
                 "finish_buy",
@@ -1490,6 +1492,11 @@ async fn undo_is_refused_when_no_rebuildable_position_exists() {
 #[test]
 fn start_deals_people_to_random_seats_and_rivals_fill_the_rest() {
     use rand::SeedableRng;
+    let bots = [
+        BrowserProfile::Economy,
+        BrowserProfile::MaxBot,
+        BrowserProfile::Expansion,
+    ];
     let people = [
         ("a".to_string(), "Ada".to_string()),
         ("b".to_string(), "Bo".to_string()),
@@ -1502,7 +1509,8 @@ fn start_deals_people_to_random_seats_and_rivals_fill_the_rest() {
     ];
     let (mut split, mut host_seats) = (0, std::collections::BTreeSet::new());
     for seed in 0..64 {
-        let dealt = random_seats(&people, &mut rand::rngs::StdRng::seed_from_u64(seed));
+        let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+        let dealt = random_seats(&people, &bots, &mut rng);
         assert_eq!(
             dealt.iter().map(|s| s.seat).collect::<Vec<_>>(),
             [0, 1, 2, 3]
@@ -1518,24 +1526,16 @@ fn start_deals_people_to_random_seats_and_rivals_fill_the_rest() {
         assert_ne!(ada, bo);
         assert_eq!(dealt[ada].name, "Ada");
         assert_eq!(dealt[bo].name, "Bo");
-        for seat in dealt.iter().filter(|s| s.account.is_none()) {
-            assert_eq!(
-                seat.name, rivals[seat.seat],
-                "rivals keep their seat's faction"
-            );
-            assert!(
-                seat.policy
-                    .as_deref()
-                    .and_then(BrowserProfile::parse)
-                    .is_some()
-            );
-            if seat.seat < 2 {
-                assert_eq!(
-                    seat.policy.as_deref(),
-                    Some(BrowserProfile::MilitaryFocused.version())
-                );
-            }
-        }
+        // The first bots the host chose take the two seats left; the third was replaced.
+        let left: Vec<_> = dealt.iter().filter(|s| s.account.is_none()).collect();
+        assert_eq!(left.len(), 2);
+        assert_eq!(left[0].policy.as_deref(), Some(bots[0].version()));
+        assert_eq!(left[1].policy.as_deref(), Some(bots[1].version()));
+        assert_eq!(
+            left[0].name, rivals[left[0].seat],
+            "rivals keep their seat's faction"
+        );
+        assert_eq!(left[1].name, "MaxBot");
         host_seats.insert(ada);
         split += usize::from(ada / 2 != bo / 2);
     }
@@ -2311,7 +2311,11 @@ async fn new_browser_rivals_are_logged_and_refold_exactly() {
     let log = Arc::new(SqliteTableLog(store));
     let service = Service::start(log.clone(), Arc::new(TrustedAuthority), Duration::ZERO);
     let mut t = table("browser-policy", &[("a", "Ada")]);
-    t.seats = seats_at(&[("a".into(), "Ada".into())], &[0, 1, 2, 3]);
+    t.seats = seats_at(
+        &[("a".into(), "Ada".into())],
+        &[0, 1, 2, 3],
+        &crate::lobby::DEFAULT_BOTS,
+    );
     service.open(t).await.unwrap();
     let seq = service.view("browser-policy", "a").await.unwrap()["seq"]
         .as_u64()

@@ -126,6 +126,19 @@
     if ($('manual-link').value !== link.url) { $('manual-link').value = link.url; qrImage($('qr'), link.qr); $('copy').textContent = 'Copy link'; }
     $('share').hidden = typeof navigator.share !== 'function';
   }
+  // Which bot plays a place nobody has taken (rulebook #shared-tables).
+  function botChoice(bot, index) {
+    const select = document.createElement('select');
+    select.dataset.bot = index; select.setAttribute('aria-label', `Bot ${index + 1}`);
+    select.append(...room.bots.map(b => new Option(b.name, b.id, false, b.id === bot)));
+    select.onchange = saveSettings;
+    return select;
+  }
+  const saveSettings = event => action(async () => {
+    const bots = room.bot_profiles.map((bot, i) => document.querySelector(`#roster [data-bot="${i}"]`)?.value || bot);
+    room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked, bot_profiles:bots});
+    event.target.blur(); await refreshHost();
+  });
   const humans = () => room.seats.filter(s => s.kind === 'host' || s.kind === 'friend').length;
   async function refreshHost() {
     [room, phones] = await Promise.all([api(`/api/tables/${id}/lobby`), scoped('requests')]);
@@ -151,7 +164,7 @@
     $('start').disabled = !waiting || people < 2 || !ready;
     const rivals = 4 - people;
     $('start').textContent = people < 2 ? 'Waiting for someone to join' : !choice ? 'Choose how you’ll use this device'
-      : !ready ? 'Connect your phone to start' : `Start · ${people} people${rivals ? ` + ${rivals} computer rival${rivals === 1 ? '' : 's'}` : ''}`;
+      : !ready ? 'Connect your phone to start' : `Start · ${people} people${rivals ? ` + ${rivals} bot${rivals === 1 ? '' : 's'}` : ''}`;
     $('continue').hidden = waiting || !choice;
     $('continue').textContent = choice === 'board' ? 'Open the board' : choice === 'hand' ? 'Open my hand' : 'Open my game';
     $('status').textContent = started ? (choice ? 'The game has started.' : 'The game has started. Choose how you’ll use this device to open it.')
@@ -168,14 +181,15 @@
     if (document.activeElement !== portal) portal.checked = !!room.corner_portal;
     portal.disabled = !waiting;
     const roster = JSON.stringify([room.status, room.seats]);
-    if (roster !== rosterKey) {
-      rosterKey = roster;
+    $('bots-note').hidden = !waiting || !rivals;
+    if (roster !== rosterKey && !document.activeElement?.matches('#roster select')) {
+      rosterKey = roster; let bots = 0;
       $('roster').replaceChildren(...room.seats.map(s => {
         const li = document.createElement('li'), label = document.createElement('strong'), detail = document.createElement('small');
         li.className = s.kind;
-        label.textContent = s.kind === 'host' ? `${s.name} (you)` : s.kind === 'friend' ? s.name : 'Computer rival';
-        detail.textContent = s.kind === 'host' ? 'Host' : s.kind === 'friend' ? 'Joined' : waiting ? 'Plays this place unless someone joins' : 'Plays this place';
-        li.append(label, detail); return li;
+        label.textContent = s.kind === 'host' ? `${s.name} (you)` : s.kind === 'friend' ? s.name : 'Bot';
+        detail.textContent = s.kind === 'host' ? 'Host' : s.kind === 'friend' ? 'Joined' : waiting ? '' : room.bots.find(b => b.id === s.bot)?.name;
+        li.append(label, s.kind === 'ai' && waiting ? botChoice(s.bot, bots++) : detail); return li;
       }));
     }
     const requestState = JSON.stringify([room.status, phones.requests]);
@@ -234,7 +248,7 @@
     $('next').textContent = 'This screen updates by itself. Keep it open.';
     if (view.status === 'pending') { joining(false); $('status').textContent = 'Waiting for the host to let you in. They will check your name and code.'; }
     else if (view.status === 'closed') { $('join').hidden = true; $('status').textContent = 'This game started before you joined.'; $('next').textContent = 'Ask the host to include you in the next game.'; }
-    else if (view.status === 'waiting') { joining(false); $('status').textContent = 'You’re in. The game opens here when the host starts it.'; $('next').textContent = 'On a phone, turn it sideways to play.'; }
+    else if (view.status === 'waiting') { joining(false); $('status').textContent = 'You’re in. The game opens here when the host starts it.'; $('next').textContent = 'On a phone, turn it sideways to play.'; if (view.room) $('room').textContent = [`Race to ${view.room.victory_target} Prestige`, view.room.bots.length && `Bots: ${view.room.bots.join(', ')}`, view.room.corner_portal && 'Corner portal'].filter(Boolean).join(' · '); }
     else if (view.client_path && !entering) {
       $('join').hidden = true;
       if (!choice) choose('game');
@@ -285,10 +299,6 @@
     $('new-link').onclick = $('refresh-invite').onclick = () => action(async () => {
       if (storedInvite() && !confirm('Make a new link? The link you sent stops working.')) return;
       await newInvite(); await refreshHost();
-    });
-    const saveSettings = event => action(async () => {
-      room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked});
-      event.target.blur(); await refreshHost();
     });
     $('target').onchange = $('portal').onchange = saveSettings;
     $('start').onclick = () => action(async () => {

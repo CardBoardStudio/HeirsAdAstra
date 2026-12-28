@@ -54,7 +54,7 @@ function createGalacticAdapter(e) {
       // Rules #storage-allocation: Capacity Modules left in the shared pile; each seat's price is storageUpgradeCost.
       capacitySupply: state.capacitySupply,
       fleets: state.fleets, simulationCatalogMarket:e.catalogMarketEnabled(), market: offers, catalogCounts:e.catalogMarketEnabled()?Object.fromEntries(offers.map(c=>[c.key,e.marketCopiesRemaining(c.key)])):null, relicRow: state.relicRow, relicDeckCount: state.relicDeck.length,
-      pendingConsortium: state.pendingConsortium, tradeOffers: state.tradeOffers, pendingConstruct: state.pendingConstruct, pendingColonyBuild: state.pendingColonyBuild
+      pendingConsortium: state.pendingConsortium, tradeOffers: state.tradeOffers, pendingConstruct: state.pendingConstruct, pendingTerraform: state.pendingTerraform, pendingColonyBuild: state.pendingColonyBuild
     });
   }
   function observe(seat) {
@@ -96,13 +96,17 @@ function createGalacticAdapter(e) {
       }
       actions.push({type:state.pendingConsortium.trades ? 'finish_consortium' : 'cancel_consortium'});
 
-    } else if (state.pendingConstruct) {
+    } else if (state.pendingConstruct || state.pendingTerraform) {
       state.tradeOffers.forEach(offer=>{
         if(e.tradeResponseAllowed(seat,offer)){actions.push({type:'trade_reject',offer:offer.id});if(!e.tradeBlockReason(seat,offer))actions.push({type:'trade_accept',offer:offer.id});}
         if(offer.status==='open'&&offer.from===seat)actions.push({type:'trade_cancel',offer:offer.id});
       });
-      actions.push({type:'finish_construct'});
-      for(const coord of Object.keys(state.planets))for(const kind of [...Object.keys(e.STRUCTURES),...Object.keys(e.SHIP_STATS)])
+      if(state.pendingTerraform) {
+        actions.push({type:'finish_terraform'});
+        for(const coord of e.terraformSites(seat))for(const resource of e.RESOURCES)
+          if(e.canSecondTerraform(seat,coord,resource))actions.push({type:'second_terraform',coord,resource});
+      } else actions.push({type:'finish_construct'});
+      if(state.pendingConstruct)for(const coord of Object.keys(state.planets))for(const kind of [...Object.keys(e.STRUCTURES),...Object.keys(e.SHIP_STATS)])
         if(e.canSecondConstruct(seat,coord,kind))actions.push({type:'second_build',coord,kind});
       p.hand.filter(card=>e.conversionFits(seat,card)).forEach(card=>actions.push({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
     } else if (state.phase === 'buy') {
@@ -225,7 +229,7 @@ function createGalacticAdapter(e) {
   function automaticTurnAction(seat) {
     if(s().parallelTurns)return null;
     const state=s(),p=state.players[seat];
-    if(activeSeat()!==seat||state.winner!==null||state.pendingCombat||state.pendingMove||state.pendingCombatReport||state.pendingRelic||state.pendingConstruct||state.pendingColonyBuild||state.pendingConsortium)return null;
+    if(activeSeat()!==seat||state.winner!==null||state.pendingCombat||state.pendingMove||state.pendingCombatReport||state.pendingRelic||state.pendingConstruct||state.pendingTerraform||state.pendingColonyBuild||state.pendingConsortium)return null;
     if(state.phase==='buy')return e.humanBuyHasChoice(seat)?null:{type:'finish_buy'};
     if(state.phase!=='operations'||p.passed)return null;
     const actions=legalActions(seat),ignored=new Set(['pass','end_turn','trade_offer','trade_cancel','discard_resources','bank_trade']);
@@ -349,6 +353,8 @@ function createGalacticAdapter(e) {
       case 'colonize': e.applyColonizeOrder(seat, action.coord, card); return;
       case 'improve': e.improveBuilding(seat, action.coord, action.card, false, action.resource ?? null); return;
       case 'terraform': e.terraform(seat, action.coord, action.resource, action.card); return;
+      case 'finish_terraform': e.finishTerraform(seat); return;
+      case 'second_terraform': e.finishTerraform(seat,action.coord,action.resource); return;
       case 'order_draw': e.useOrderDraw(seat,action.card); return;
       case 'construct_draw': e.useConstructDraw(seat,action.card); return;
       case 'build': e.performConstructOrder(seat,action.coord,action.kind,card); return;
