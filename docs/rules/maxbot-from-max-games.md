@@ -27,6 +27,8 @@ Only the MaxBot profile changes ([MaxBot](../../prototypes/galactic-reach/rulebo
 6. From round 10, or at 65% of the target, gather Destroyers and hunt enemy ones, and value Victory Doctrine (`raids`, `doctrine`).
 7. Keep the whole price of a card with permanent Prestige through builds for up to three rounds, ahead of a relic or ship reserve (`saveRounds`).
 8. Buy a Capacity Module when the next production would waste at least 2 resources even with only 1 of each kept, one unplayed module at a time (`room`).
+9. Value Upgrade by what its next plays give (Colony Prestige and 2:1 trade, then Harvesters, then Shipyards), and buy it once there is a Shipyard, before the starter upgrades (`maxBotUpgradeValue`).
+10. Play every Terraform drawn: finish a ring or reach a free world that is one or two hexes away, otherwise fill the ring around the home world. Buy it for what its plays add to that plan (`maxBotTerraformGoals`).
 
 ## Evidence
 
@@ -99,6 +101,12 @@ No game failed or was left unfinished. Holding two unplayed modules, valuing Car
 A later report (44.49+dev.2, exact replay) had three MaxBots with habit 8. The human lost 27 to 30 in round 17. The MaxBots still lost 22% to 33% of their production to limits: up to 35 splits of a Capacity Module tied on score, and the first one listed put all 4 points on Data. One MaxBot had limits of 4, 4, 4 and 16. Ties now go to the split that leaves the largest shortfalls smallest, for every rival.
 
 This corrects a mistake; it is not a measured gain. Over 96 maps in parallel turns (384 games per version), MaxBot won 52.9% before, 52.6% with the fix for MaxBot alone (-0.3 ± 4.6) and 55.5% with it for all four profiles (+2.6 ± 5.1). MaxBot's highest and lowest limits ended 3.1 apart instead of 4.9.
+
+## Upgrade and Terraform
+
+A parallel-turn report under rules 48.53+dev.1 (exact replay) had three MaxBots with habits 1 to 8. The human won 31 to 27, 21 and 16 in round 17 and played two Upgrade cards 12 times. Upgrade was on display every round and no MaxBot bought one: in round 7 all three rated it best and could pay, but spent on starter upgrades first. Their score also left out its Prestige and its lasting 2:1 trade.
+
+Habits 9 and 10 are judgement, **not a measured gain**: no games were played to compare them. They were checked one decision at a time on the 797 recorded MaxBot decisions, without an error; MaxBot now buys Upgrade from round 4. With a Terraform added to its hand in each of 51 rounds, it played the card beside its home world every time. An earlier study found that a MaxBot built around long Terraform bridges won less than its share, so bridges longer than two hexes come last.
 
 ## Limits
 
