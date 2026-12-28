@@ -294,7 +294,7 @@
           <span>Hand <strong id="hand-pile-count">0</strong></span>
           <button id="in-play-button" type="button" title="Inspect used cards held outside discard until shared cleanup"><span class="pile-card" aria-hidden="true"></span><span class="pile-label">In play</span> <strong id="in-play-count">0</strong></button>
           <!-- Rules #military-deck: owned military cards, a pile of their own that is never drawn or discarded. -->
-          <button id="military-button" type="button" title="Inspect your military deck: the tactics you add to every battle"><span class="pile-card" aria-hidden="true"></span><span class="pile-label">Military</span> <strong id="military-count">0</strong></button>
+          <button id="military-button" type="button" title="Inspect your military deck: the cards you draw from in every battle"><span class="pile-card" aria-hidden="true"></span><span class="pile-label">Military</span> <strong id="military-count">0</strong></button>
           <button id="discard-button" type="button" title="Browse your discard pile"><span class="pile-card" aria-hidden="true"></span><span class="pile-label">Discard</span> <strong id="discard-count">0</strong></button>
         </div>
         <!-- Rules #storage-pile: played Capacity Modules, on the mat where the +4 token was (its
@@ -592,12 +592,12 @@
 
   <dialog id="military-dialog" class="pile-dialog military-dialog" aria-labelledby="military-dialog-title">
     <div class="dialog-heading">
-      <div><div class="eyebrow">YOUR TACTICS</div><h2 id="military-dialog-title">Military deck <span id="military-dialog-count">0</span></h2><p id="military-dialog-help"></p></div>
+      <div><div class="eyebrow">YOUR BATTLE CARDS</div><h2 id="military-dialog-title">Military deck <span id="military-dialog-count">0</span></h2><p id="military-dialog-help"></p></div>
       <button class="button button-ghost dialog-close" id="close-military" type="button" aria-label="Close military deck">Close</button>
     </div>
     <div class="discard-scroll">
       <div class="card-row discard-row" id="military-row"></div>
-      <div class="military-legacy-basic"><h3 class="military-basic-title">Basic tactics in every battle</h3><div class="military-card-grid" id="military-basic-row"></div></div>
+      <div class="military-legacy-basic"><h3 class="military-basic-title">Basic cards in every deck</h3><div class="military-card-grid" id="military-basic-row"></div></div>
     </div>
   </dialog>
 

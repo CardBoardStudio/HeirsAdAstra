@@ -75,7 +75,7 @@ use game_core::GameAdapter;
 use heirs_rules::{
     Action, Answer, Battle, Building, BuyStart, Card, Choice, Cluster, CommandKind, Commitment,
     DecisionKind, DesignKind, Draft, Game, Gives, HeldCard, Hex, Market, OrderKind, Outcome, Phase,
-    Piece, PieceKind, Play, Player, Relic, Relics, Report, Resource, Resources, Round, Row,
+    Piece, PieceKind, Play, Player, Relic, Relics, Report, Resource, Resources, Role, Round, Row,
     Ruleset, Side, Site, Stage, Status, StepKind, Stored, Stream, TacticKind, Terms, Then,
     TradeOffer, Units,
 };
@@ -617,6 +617,12 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 .flatten()
                 .map(|card| tactic(card["key"].as_str().unwrap()))
                 .collect(),
+            battle_discard: js["battleDiscard"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|key| tactic(key.as_str().unwrap()))
+                .collect(),
             combat_victories: js["combatVictories"].as_u64().unwrap_or(0) as u32,
             card_prestige: js["cardPrestige"].as_u64().unwrap_or(0) as u32,
             relics_excavated: js["relicsExcavated"].as_u64().unwrap_or(0) as u32,
@@ -780,12 +786,15 @@ fn js_battle(js: &Value) -> Option<Battle> {
                 damage: count(&p["damage"]),
             })
             .collect();
-        let tactics = js["hands"][role]
-            .as_object()
-            .unwrap()
-            .iter()
-            .map(|(key, copies)| (tactic(key), count(copies)))
-            .collect();
+        let copies_of = |hand: &Value| -> BTreeMap<TacticKind, u32> {
+            let cards = hand[role].as_object().unwrap().iter();
+            cards
+                .map(|(key, copies)| (tactic(key), count(copies)))
+                .collect()
+        };
+        // Net of what each side took from the other: below zero for what it lost.
+        let taken = js["taken"][role].as_object().unwrap().iter();
+        let taken = taken.filter(|(_, net)| net.as_i64().unwrap() > 0);
         let tactics_of = |keys: &Value| -> Vec<TacticKind> {
             let keys = keys.as_array().unwrap();
             keys.iter()
@@ -801,7 +810,11 @@ fn js_battle(js: &Value) -> Option<Battle> {
         Side {
             seat: seat_of(&js[format!("{role}Id")]).unwrap(),
             pieces,
-            tactics,
+            tactics: copies_of(&js["hands"]),
+            drawn: copies_of(&js["drawn"]),
+            unseen: 0,
+            taken: taken.map(|(key, _)| tactic(key)).collect(),
+            seen: done("seen"),
             played: tactics_of(played),
             used: tactics_of(used),
             committed: js["commitments"][role]
@@ -824,6 +837,11 @@ fn js_battle(js: &Value) -> Option<Battle> {
             Some("tactic") => Stage::Volleys,
             Some("aftermath") => Stage::Aftermath,
             other => panic!("an unknown battle stage {other:?}"),
+        },
+        taking: match js["taking"].as_str() {
+            Some("attacker") => Some(Role::Attacker),
+            Some("defender") => Some(Role::Defender),
+            _ => None,
         },
         volleys: count(&js["volley"]),
         attacker: side("attacker"),
@@ -859,16 +877,14 @@ fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
             explorers: action["amount"].as_u64()? as u32,
         }),
         "combat_tactic" => Some(Choice::Commit(tactic(action["tactic"].as_str()?))),
+        "combat_take" => Some(Choice::Take(tactic(action["tactic"].as_str()?))),
         "combat_continue" => Some(Choice::CarryOn),
         "combat_relic" => {
             let card = card()?;
             let taken = || Some(tactic(action["tactic"].as_str()?));
             match action["ability"].as_str()? {
                 "crown" => Some(Choice::Crown { card }),
-                "eclipse" => Some(Choice::Eclipse {
-                    card,
-                    tactic: taken()?,
-                }),
+                "eclipse" => Some(Choice::Eclipse { card }),
                 "horizon" => Some(Choice::Reinforce {
                     card,
                     from: hex("source")?,
@@ -1009,6 +1025,7 @@ fn decision(choice: &Choice) -> DecisionKind {
         Choice::CarryOn => DecisionKind::CarryOn,
         Choice::Crown { .. } => DecisionKind::CrownOfTheUsurper,
         Choice::Eclipse { .. } => DecisionKind::EclipseRegalia,
+        Choice::Take(_) => DecisionKind::TakeTactic,
         Choice::Reinforce { .. } => DecisionKind::HorizonSailInDefense,
         Choice::WarSong { .. } => DecisionKind::WarSongOfTheHollowStars,
         Choice::Silence { .. } => DecisionKind::TheSilentHour,
@@ -1104,12 +1121,12 @@ fn battle_view(game: &Game, full: bool) -> Value {
             .map(|p| format!("{:?} {}/{}", p.kind, p.damage, p.hull))
             .collect();
         pieces.sort();
-        let tactics: BTreeMap<String, u32> = side
-            .tactics
-            .iter()
-            .filter(|&(_, &copies)| copies > 0)
-            .map(|(t, &copies)| (format!("{t:?}"), copies))
-            .collect();
+        let copies = |tactics: &BTreeMap<TacticKind, u32>| -> Value {
+            let held = tactics.iter().filter(|&(_, &copies)| copies > 0);
+            held.map(|(t, &copies)| (format!("{t:?}"), json!(copies)))
+                .collect()
+        };
+        let tactics = copies(&side.tactics);
         let played: Vec<String> = side.played.iter().map(|t| format!("{t:?}")).collect();
         let mut view = json!({"seat": side.seat, "pieces": pieces, "tactics": tactics, "played": played, "escaped": side.escaped});
         if full {
@@ -1124,6 +1141,9 @@ fn battle_view(game: &Game, full: bool) -> Value {
             view["aftermathDone"] = json!(side.aftermath_done);
             view["used"] = json!(used);
             view["silent"] = json!(side.silent);
+            view["drawn"] = copies(&side.drawn);
+            view["taken"] = json!(format!("{:?}", side.taken));
+            view["seen"] = json!(side.seen);
         }
         view
     };
@@ -1136,6 +1156,7 @@ fn battle_view(game: &Game, full: bool) -> Value {
     });
     if full {
         view["stage"] = json!(format!("{:?}", battle.stage));
+        view["taking"] = json!(format!("{:?}", battle.taking));
     }
     view
 }
@@ -1340,6 +1361,9 @@ fn project(game: &Game) -> Value {
             discard.sort();
             let mut military: Vec<String> = p.military.iter().map(|t| format!("{t:?}")).collect();
             military.sort();
+            let mut battle_discard: Vec<String> =
+                p.battle_discard.iter().map(|t| format!("{t:?}")).collect();
+            battle_discard.sort();
             let storage: Vec<Value> = p
                 .storage
                 .iter()
@@ -1354,6 +1378,7 @@ fn project(game: &Game) -> Value {
                 "discardCount": p.discard.len(),
                 "discard": discard,
                 "military": military,
+                "battleDiscard": battle_discard,
                 "storage": storage,
                 "exchange": exchange,
                 "colonyPrestige": game.colony_prestige(seat),
@@ -1492,8 +1517,9 @@ fn drawn(ours: &Game, theirs: &Game, seat: usize) -> Vec<HeldCard> {
 /// shows were drawn: they are dealt there first. A draw that empties the deck
 /// shuffles the discard into a new one, each engine with its own random stream:
 /// then the hand, cards in play, discard and deck must be as large in both, and
-/// this crate takes the JavaScript engine's hand and deck. Returns how many cards
-/// the deck dealt and whether it was reshuffled.
+/// this crate takes the JavaScript engine's hand and deck. A battle the decision
+/// starts draws its tactics by those streams too ([`take_tactics`]). Returns how many
+/// cards the deck dealt and whether it was reshuffled.
 fn follow(
     ours: &mut Game,
     theirs: &Game,
@@ -1507,7 +1533,11 @@ fn follow(
         deck[top - 1 - i] = card.clone();
     }
     let reshuffles = ours.reshuffles;
+    let fighting = ours.battle.is_some();
     decide(ours);
+    if !fighting {
+        take_tactics(ours, theirs);
+    }
     let reshuffled = ours.reshuffles != reshuffles;
     if reshuffled {
         let sizes = |p: &Player| [p.hand.len(), p.in_play.len(), p.discard.len(), p.deck.len()];
@@ -1523,6 +1553,32 @@ fn follow(
         mine.deck = deck;
     }
     (drawn.len().min(top), reshuffled)
+}
+
+/// A battle just started: each side drew as many tactics in both engines, all of them
+/// left in its battle deck, and this crate takes the ones the JavaScript engine drew.
+fn take_tactics(ours: &mut Game, theirs: &Game) {
+    let Some(js) = &theirs.battle else {
+        return;
+    };
+    for role in Role::BOTH {
+        let theirs = js.side(role);
+        let mut pile = ours.battle_pile(theirs.seat);
+        for (&tactic, &copies) in &theirs.drawn {
+            for _ in 0..copies {
+                let at = pile.iter().position(|&card| card == tactic);
+                pile.swap_remove(at.expect("app.js drew a card left in the battle deck"));
+            }
+        }
+        let mine = ours.battle_mut().side_mut(role);
+        assert_eq!(
+            mine.drawn.values().sum::<u32>(),
+            theirs.drawn.values().sum::<u32>(),
+            "the tactics drawn (left: this crate, right: app.js)"
+        );
+        mine.drawn = theirs.drawn.clone();
+        mine.tactics = theirs.tactics.clone();
+    }
 }
 
 /// Whose turn it is and where the round stands, as both engines can show it. Once
@@ -2420,10 +2476,10 @@ fn whole_match(seed: u8, decisions: usize) -> Match {
 
 /// Rules #setup, #cleanup-draw and #automatic-turns, and every rule a match
 /// reaches: a whole match, dealt in both engines from one seed and played to its
-/// end on each engine's own state, here seed 91, a match with battles.
+/// end on each engine's own state, here seed 18, a match with battles.
 #[test]
 fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
-    let agreed = whole_match(91, 2000);
+    let agreed = whole_match(18, 2000);
     println!("{agreed:?}");
     assert!(agreed.decisions > 0);
     assert!(agreed.reshuffles > 0, "no deck was reshuffled: {agreed:?}");
@@ -3385,10 +3441,17 @@ fn ended(both: &Both) -> (Outcome, Option<usize>) {
 
 const FIRE: &str = "concentratedFire";
 const SCREEN: &str = "defensiveScreen";
+const FLANK: &str = "flankingManeuver";
+
+/// Leaves a faction of a JavaScript table to draw all but these cards of its battle
+/// deck: four left are the four it draws.
+fn played(state: &mut Value, seat: usize, cards: &[&str]) {
+    state["players"][seat]["battleDiscard"] = json!(cards);
+}
 
 /// Rules #combat and #combat-tactics where the recorded games rarely go: the
 /// rulebook's worked battle, volley by volley. Your two Fleets attack a Fleet and a
-/// Settler, which defends with its defending hull, and win a decisive victory.
+/// Settler, and win a decisive victory.
 /// Checked on the JavaScript engine itself, resumed from a dealt table with that
 /// position set up, against this crate.
 #[test]
@@ -3399,12 +3462,14 @@ fn the_rulebooks_worked_battle_agrees_in_both_engines() {
     let (hex, from) = open_space(state);
     put(state, from, seat, (0, 0, 2));
     put(state, hex, enemy, (1, 0, 1));
+    played(state, seat, &[SCREEN, SCREEN]);
+    played(state, enemy, &[FIRE, SCREEN]);
     let mut both = Both::new(&snapshot);
     both.step(
         "two Fleets attack a Fleet and a Settler",
         moving_to("move-900", from, hex, (0, 0, 2)),
     );
-    for (attacker, defender) in [(FIRE, SCREEN), (FIRE, SCREEN), (SCREEN, FIRE)] {
+    for (attacker, defender) in [(FIRE, SCREEN), (FLANK, FIRE), (FIRE, FLANK)] {
         both.step("the attacker commits", committing(attacker));
         both.step("the defender commits", committing(defender));
     }
@@ -3421,9 +3486,9 @@ fn the_rulebooks_worked_battle_agrees_in_both_engines() {
 /// nowhere to go are destroyed, which is the defenders' decisive victory.
 #[test]
 fn retreats_agree_in_both_engines() {
-    // A Fleet against a Fleet, screened twice, then firing: both survive.
+    // A Fleet against a Fleet: two Screens, then two Flanks: both survive.
     let fight = |both: &mut Both| {
-        for (attacker, defender) in [(SCREEN, SCREEN), (SCREEN, SCREEN), (FIRE, FIRE)] {
+        for (attacker, defender) in [(SCREEN, SCREEN), (SCREEN, SCREEN), (FLANK, FLANK)] {
             both.step("the attacker commits", committing(attacker));
             both.step("the defender commits", committing(defender));
         }
@@ -3435,6 +3500,8 @@ fn retreats_agree_in_both_engines() {
         let (hex, from) = open_space(state);
         put(state, from, seat, (0, 0, 1));
         put(state, hex, enemy, (0, 0, 1));
+        played(state, seat, &[FIRE, FIRE]);
+        played(state, enemy, &[FIRE, FIRE]);
         if blocked {
             // Enemy Explorers on every neighbour, the attackers' own hex included.
             for near in hex.neighbours() {
@@ -3522,7 +3589,7 @@ fn explorer_escapes_agree_in_both_engines() {
 }
 
 /// Rules #military-deck and the military cards where the recorded games rarely go:
-/// a faction that owns Phase Lance and Victory Doctrine holds them as tactics. The
+/// a faction that owns Phase Lance and Victory Doctrine draws them as tactics. The
 /// Lance's hits pierce a Screen; Victory Doctrine scores its Prestige in a decisive
 /// victory.
 #[test]
@@ -3535,6 +3602,7 @@ fn military_tactics_agree_in_both_engines() {
             {"key": "phaseLance", "id": "phaseLance-900"},
             {"key": "victoryDoctrine", "id": "victoryDoctrine-900"},
         ]);
+        played(state, seat, &[FIRE, FIRE, SCREEN, SCREEN]);
         let (hex, from) = open_space(state);
         put(state, from, seat, (0, 0, 2));
         put(state, hex, enemy, (0, 0, 1));
@@ -3614,10 +3682,8 @@ fn after_a_constructs_battle_the_turn_goes_on_in_both_engines() {
         "commission a Fleet beside an enemy Settler",
         building("construct-901", "fleet", yard),
     );
-    for _ in 0..2 {
-        both.step("the attacker commits", committing(FIRE));
-        both.step("the defender commits", committing(SCREEN));
-    }
+    both.step("the attacker commits", committing(FIRE));
+    both.step("the defender commits", committing(SCREEN));
     assert_eq!(ended(&both), (Outcome::AttackerWon, None));
     assert_eq!(
         (both.ours.round.active, both.ours.round.actions_taken),
@@ -3665,20 +3731,20 @@ fn a_shipyard_built_beside_enemy_ships_is_attacked_in_both_engines() {
             "the enemy Fleet attacks the new Shipyard"
         );
         if defended {
-            // 3 + 1 hits on the seat's Fleet; 3 + 3 + 1 destroy the enemy Fleet.
+            // 3 hits on the seat's Fleet; 3 x 2 destroy the enemy Fleet.
             both.step("the enemy Fleet commits", committing(FIRE));
             both.step("the Shipyard's owner commits", committing(FIRE));
             assert_eq!(ended(&both), (Outcome::AttackersGone, Some(seat)));
             assert_eq!(both.ours.site(yard).unwrap().owner, Some(seat));
         } else {
-            // The Shipyard survives two volleys of 3 + 1 - 2 hits.
+            // The Shipyard survives two volleys of Screens.
             for _ in 0..2 {
-                both.step("the enemy Fleet commits", committing(FIRE));
+                both.step("the enemy Fleet commits", committing(SCREEN));
                 both.step("the Shipyard's owner commits", committing(SCREEN));
             }
             assert_eq!(both.ours.site(yard).unwrap().owner, Some(seat));
-            // Three more hits exhaust the Shipyard's seven hull.
-            both.step("the enemy Fleet commits a screen", committing(SCREEN));
+            // Three hits each destroy both.
+            both.step("the enemy Fleet commits fire", committing(FIRE));
             both.step("the Shipyard's owner commits fire", committing(FIRE));
             assert_eq!(ended(&both), (Outcome::AttackersGone, None));
             let site = both.ours.site(yard).unwrap();
@@ -3766,6 +3832,8 @@ fn a_retreat_goes_anticlockwise_from_the_right_in_both_engines() {
     let [right, upper_right, ..] = hex.neighbours();
     put(state, from, seat, (0, 0, 1));
     put(state, hex, enemy, (0, 0, 1));
+    played(state, seat, &[FIRE, FIRE]);
+    played(state, enemy, &[FIRE, FIRE]);
     for taken in [from, right] {
         put(state, taken, enemy, (0, 1, 0));
     }
@@ -3774,7 +3842,7 @@ fn a_retreat_goes_anticlockwise_from_the_right_in_both_engines() {
         "a Fleet attacks a Fleet",
         moving_to("move-900", from, hex, (0, 0, 1)),
     );
-    for (attacker, defender) in [(SCREEN, SCREEN), (SCREEN, SCREEN), (FIRE, FIRE)] {
+    for (attacker, defender) in [(SCREEN, SCREEN), (SCREEN, SCREEN), (FLANK, FLANK)] {
         both.step("the attacker commits", committing(attacker));
         both.step("the defender commits", committing(defender));
     }
@@ -3876,8 +3944,10 @@ fn opening_relics_agree_in_both_engines() {
     assert_eq!(both.ours.battle().stage, Stage::Opening);
     both.step("Crown of the Usurper", battle_relic("crown"));
     assert_eq!(both.ours.units(hex, seat).fleet, 3);
-    both.step("Eclipse Regalia", |a| {
-        battle_relic("eclipse")(a) && a["tactic"] == FIRE
+    both.step("Eclipse Regalia", battle_relic("eclipse"));
+    assert_eq!(both.ours.battle_actor(), Some(seat), "it must take a card");
+    both.step("taking a Concentrated Fire", |a| {
+        kind(a) == "combat_take" && a["tactic"] == FIRE
     });
     assert_eq!(
         both.ours.battle_actor(),
@@ -3981,6 +4051,7 @@ fn volley_relics_agree_in_both_engines() {
     let enemy = (seat + 1) % 4;
     let state = &mut snapshot["state"];
     state["players"][seat]["military"] = json!([js_card("victoryDoctrine", "victoryDoctrine-900")]);
+    played(state, seat, &[FIRE, FIRE, SCREEN]);
     let (hex, from) = open_space(state);
     put(state, from, seat, (0, 0, 3));
     put(state, hex, enemy, (0, 0, 3));
@@ -4014,8 +4085,6 @@ fn volley_relics_agree_in_both_engines() {
     });
     both.step("the attacker commits again", committing(DOCTRINE));
     both.step("the defender commits", committing(SCREEN));
-    both.step("the attacker commits", committing(FIRE));
-    both.step("the defender commits", committing(FIRE));
     assert_eq!(ended(&both), (Outcome::AttackerWon, Some(seat)));
     let n = Ruleset::standard().numbers;
     let doctrine = Ruleset::standard()
@@ -4029,10 +4098,10 @@ fn volley_relics_agree_in_both_engines() {
 
 /// Rules #relic-timing and #relic-purchases where the recorded games never go: the
 /// after-battle window. Three Fleets attack two defending Fleets and a Settler and
-/// destroy them for one Fleet of their own. The defender, holding Phoenix Crucible,
+/// destroy them for two Fleets of their own. The defender, holding Phoenix Crucible,
 /// rebuilds a Fleet and the Settler at its Shipyard on its home world, or skips the
-/// recovery and keeps the card; or the attacker, holding it, rebuilds the one Fleet
-/// it lost, never one that survived.
+/// recovery and keeps the card; or the attacker, holding it, rebuilds one of the
+/// Fleets it lost, never one that survived.
 #[test]
 fn phoenix_crucible_agrees_in_both_engines() {
     for (attacker_keeps, rebuilt) in [
@@ -4383,10 +4452,12 @@ fn move_three_agrees_in_both_engines() {
 /// JavaScript engine itself, resumed from a dealt table, against this crate.
 #[test]
 fn echoes_returns_a_converted_starter_in_both_engines() {
-    let (snapshot, seat) = dealt_with(&[
+    let (mut snapshot, seat) = dealt_with(&[
         ("move", "move-900"),
         ("firstDawnEchoes", "firstDawnEchoes-900"),
     ]);
+    // Room for the Energy it converts to: a full limit would refuse it.
+    snapshot["state"]["players"][seat]["resources"]["energy"] = json!(0);
     let mut both = Both::new(&snapshot);
     let converting = |a: &Value| kind(a) == "resource" && a["card"] == "move-900";
     both.step("a Move converted", converting);

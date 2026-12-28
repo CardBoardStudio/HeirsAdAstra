@@ -115,10 +115,9 @@ function legal(g,move,card){g.p.hand=[card];const fresh=g.c.createGalacticAdapte
 {
   const g=game();g.p.strategy='militaryFocused';
   const piece=(type,power,hull)=>({type,power,hull,damage:0});
-  const view={stage:'tactic',side:'attacker',volley:1,sides:{attacker:{playerId:1,pieces:Array.from({length:3},()=>piece('fleet',3,7)),used:[]},defender:{playerId:0,pieces:[piece('settler',1,4)],used:[],available:{concentratedFire:2,defensiveScreen:2}}}};
+  const view={stage:'tactic',side:'attacker',volley:1,sides:{attacker:{playerId:1,pieces:Array.from({length:3},()=>piece('fleet',1,3)),used:[],available:{novaBarrage:1,victoryDoctrine:1}},defender:{playerId:0,pieces:[piece('fleet',1,3)],used:[],pile:{concentratedFire:2,defensiveScreen:2,flankingManeuver:2},remaining:4}}};
   const actions=[{type:'combat_tactic',tactic:'novaBarrage'},{type:'combat_tactic',tactic:'victoryDoctrine'}];
   assert.equal(g.e.chooseCombatAction(view,actions).tactic,'victoryDoctrine','Use the combat reward in a safe decisive fight');
-  g.p.strategy='military';assert.equal(g.e.chooseCombatAction(view,actions).tactic,'novaBarrage','Original Military tactic choices are unchanged');
 }
 {
   const g=game(),world=second(g);yard(g,g.s.clusters[1]);const forward=yard(g,world);g.s.fleets={[forward]:{1:{fleet:5}}};

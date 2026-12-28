@@ -718,6 +718,7 @@ async fn heavy_two_accounts_play_a_shared_game_to_the_end_over_http() {
             legal.iter().find(|a| a["lane"] == lane).unwrap()
         } else {
             [
+                "combat_take",
                 "combat_tactic",
                 "combat_stay",
                 "combat_continue",

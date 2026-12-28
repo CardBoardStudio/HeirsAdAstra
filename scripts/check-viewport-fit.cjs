@@ -237,17 +237,23 @@ function relicChoiceState() {
   state.players[0].resources = { matter: 0, energy: 1, biomass: 0, data: 3 };
   return state;
 }
+// Deals these battle cards to a side, in place of the ones it drew.
+function dealBattle(s, side, keys) {
+  const hand = {}; for (const key of keys) hand[key] = (hand[key] || 0) + 1;
+  s.pendingCombat.hands[side] = hand; s.pendingCombat.drawn[side] = { ...hand };
+}
 function combatState(stage, military = false) {
   const { adapter, engine, state } = freshEngine();
   state.activePlayer = 0; state.phase = 'operations'; state.turnStage = 'action';
   state.fleets = { '10,-10': { 0: { fleet: 3, explorer: 0, settler: 1 } }, '9,-10': { 1: { fleet: 2, explorer: 1, settler: 0 } } };
   state.players.forEach((p, id) => { p.hand = id === 0 ? [card('move', { starter: true })] : []; p.resources = { matter: 0, energy: 0, biomass: 0, data: 0 }; });
   if (military) for (const player of state.players.slice(0, 2)) player.military = Object.keys(engine.MILITARY_CARDS)
-    .filter(key => !['concentratedFire', 'defensiveScreen'].includes(key)).flatMap(key => [card(key), card(key)]);
+    .filter(key => !['concentratedFire', 'defensiveScreen', 'flankingManeuver'].includes(key)).flatMap(key => [card(key), card(key)]);
   const move = adapter.legalActions(0).find(x => x.type === 'move' && x.source === '10,-10' && x.destination === '9,-10');
   adapter.applyAction(0, move);
+  for (const side of ['attacker', 'defender']) dealBattle(state, side, military ? ['railBattery', 'deflectorGrid', 'hardlightBulwark', 'victoryDoctrine'] : ['concentratedFire', 'concentratedFire', 'defensiveScreen', 'flankingManeuver']);
   if (stage !== 'escape') { engine.applyCombatAction(0, { type: 'combat_stay' }); engine.applyCombatAction(1, { type: 'combat_stay' }); }
-  if (stage === 'damaged') { engine.applyCombatAction(0, { type: 'combat_tactic', tactic: 'defensiveScreen' }); engine.applyCombatAction(1, { type: 'combat_tactic', tactic: 'defensiveScreen' }); }
+  if (stage === 'damaged') { engine.applyCombatAction(0, { type: 'combat_tactic', tactic: 'concentratedFire' }); engine.applyCombatAction(1, { type: 'combat_tactic', tactic: 'defensiveScreen' }); }
   return state;
 }
 function combatEscapeState() {
@@ -255,7 +261,7 @@ function combatEscapeState() {
   state.pendingCombat.stage = 'escape'; state.pendingCombat.escapeDone = {attacker:false,defender:true};
   state.players[0].resources.energy = 3;
   state.fleets['9,-10'][0].explorer = 3;
-  state.pendingCombat.attackerPieces.push(...Array.from({length:3}, () => ({type:'explorer', hull:1, power:1, damage:0})));
+  state.pendingCombat.attackerPieces.push(...Array.from({length:3}, () => ({type:'explorer', hull:1, power:0, damage:0})));
   return state;
 }
 

@@ -15,6 +15,8 @@ globalThis.heirsRules = {
     colony_prestige: 3,
     // How much more Prestige an upgraded Colony scores.
     upgrade_prestige: 1,
+    // Prestige each full ring around a world in a held Colony scores.
+    ring_prestige: 4,
     // The Prestige target a table plays to unless it chooses another when the game is created.
     victory_target: 30,
     // The lowest Prestige target a table may choose.
@@ -75,24 +77,16 @@ globalThis.heirsRules = {
     bonus_turns: 2,
     // Cards a bonus turn may play. Ordinary turns have no limit.
     bonus_turn_limit: 1,
-    // Hits a Fleet deals each volley.
-    fleet_attack: 3,
     // Hits that destroy a Fleet.
-    fleet_hull: 7,
-    // Hits a Settler deals each volley.
-    settler_attack: 1,
-    // Hits that destroy an attacking Settler.
-    settler_hull: 2,
-    // Hits that destroy a defending Settler.
-    settler_defending_hull: 4,
-    // Hits an Explorer deals each volley.
-    explorer_attack: 1,
+    fleet_hull: 3,
+    // Hits that destroy a Settler.
+    settler_hull: 1,
     // Hits that destroy an Explorer.
     explorer_hull: 1,
-    // Hits a defending Shipyard deals each volley.
-    shipyard_attack: 3,
     // Hits that destroy a Shipyard.
-    shipyard_hull: 7,
+    shipyard_hull: 3,
+    // Cards each side draws from its battle deck when a battle begins.
+    battle_draw: 4,
     // Most volleys in one battle.
     volleys: 3,
     // Energy each Explorer pays to escape a battle.

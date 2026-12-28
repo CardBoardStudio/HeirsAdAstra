@@ -10,7 +10,7 @@ function fixture({attacker=0,a={fleet:1},d={settler:1},tag=null,prefix='prototyp
  const s=e.state,defender=attacker===0?1:0;
  s.planets={};s.fleets={'0,0':{[attacker]:{settler:0,explorer:0,fleet:0,...a}},'1,0':{[defender]:{settler:0,explorer:0,fleet:0,...d}}};s.activePlayer=attacker;s.phase='operations';s.turnStage='prep';
  for(const p of s.players){p.hand=[];p.resources={matter:0,energy:0,biomass:0,data:0};}
- return {e,s,attacker,defender,...extra,adapter:()=>factory(e),start(){assert(e.executeMove(attacker,'0,0','1,0',{tag,moveGroup:'all'}));}};
+ return {e,s,attacker,defender,...extra,adapter:()=>factory(e),start(){assert(e.executeMove(attacker,'0,0','1,0',{tag,moveGroup:'all'}));const b=s.pendingCombat;if(b?.pile)for(const side of ['attacker','defender']){b.hands[side]={concentratedFire:4,defensiveScreen:4,flankingManeuver:4};b.drawn[side]={...b.hands[side]};}}};
 }
 function choose(g,action){assert(g.e.applyCombatAction(g.e.combatActor(),action));}
 function stays(g){while(g.s.pendingCombat?.stage==='escape')choose(g,{type:'combat_stay'});}
@@ -47,7 +47,7 @@ for(const d of [{explorer:1},{explorer:1,settler:1}]){
 }
 // A legal withdrawal, an Emergency Jump, and mutual destruction award no points.
 {
- const g=fixture({d:{fleet:1}});g.start();stays(g);volley(g,'defensiveScreen','defensiveScreen');volley(g);volley(g,'defensiveScreen','defensiveScreen');
+ const g=fixture({d:{fleet:1}});g.start();stays(g);volley(g,'defensiveScreen','defensiveScreen');volley(g,'flankingManeuver','flankingManeuver');volley(g,'flankingManeuver','flankingManeuver');
  assert.match(g.s.lastCombat.outcome,/retreated/);awards(g,[0,0,0,0]);
 }
 {
@@ -56,12 +56,12 @@ for(const d of [{explorer:1},{explorer:1,settler:1}]){
  assert.match(g.s.lastCombat.summary.join(' '),/Emergency Jump/);assert.match(g.s.lastCombat.outcome,/retreated/);awards(g,[0,0,0,0]);
 }
 {
- const g=fixture({d:{fleet:1}});g.start();stays(g);volley(g);volley(g);assert(!g.s.fleets['1,0']);awards(g,[0,0,0,0]);
+ const g=fixture({d:{fleet:1}});g.start();stays(g);volley(g);assert(!g.s.fleets['1,0']);awards(g,[0,0,0,0]);
 }
 // Failed retreat destroys the remaining attacker, so the surviving defender qualifies.
 {
  const g=fixture({d:{fleet:1}});g.start();stays(g);for(const coord of ['2,0','2,-1','1,-1','0,1','1,1'])g.s.fleets[coord]={2:{fleet:1}};g.s.fleets['0,0']={2:{fleet:1}};
- volley(g,'defensiveScreen','defensiveScreen');volley(g);volley(g,'defensiveScreen','defensiveScreen');
+ volley(g,'defensiveScreen','defensiveScreen');volley(g,'flankingManeuver','flankingManeuver');volley(g,'flankingManeuver','flankingManeuver');
  assert.match(g.s.lastCombat.outcome,/surviving ship was destroyed/);awards(g,[0,1,0,0]);
 }
 // Empty territory and a structure without enemy units cannot be farmed for Prestige.

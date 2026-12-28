@@ -14,7 +14,7 @@ function yard(g,coord,owner=0){Object.assign(g.s.planets[coord],{owner,upgrade:'
 function battle(g,attack=1,defend=1){
  const at='0,0';Object.assign(g.s.planets[at],{owner:null,upgrade:null,hasColony:false});
  g.s.fleets[at]={0:ships(attack),1:ships(defend)};
- assert(g.e.executeMove(0,at,at,{units:ships(attack)}));assert(g.s.pendingCombat);return at;
+ assert(g.e.executeMove(0,at,at,{units:ships(attack)}));assert(g.s.pendingCombat);for(const side of ['attacker','defender'])g.s.pendingCombat.hands[side]={concentratedFire:4,defensiveScreen:4,flankingManeuver:4};return at;
 }
 function volley(g,tactic='concentratedFire'){for(const seat of [0,1])assert(g.e.applyCombatAction(seat,{type:'combat_tactic',tactic}));}
 {
@@ -49,7 +49,7 @@ function volley(g,tactic='concentratedFire'){for(const seat of [0,1])assert(g.e.
 {
  const g=game(),at=battle(g);g.s.fleets['1,0']={0:ships(5)};
  for(const next of ['1,-1','0,-1','-1,0','-1,1','0,1'])g.s.fleets[next]={1:ships(1)};
- assert.equal(g.e.findRetreat(at,0),null);volley(g,'defensiveScreen');volley(g,'defensiveScreen');volley(g);
+ assert.equal(g.e.findRetreat(at,0),null);volley(g,'flankingManeuver');volley(g,'flankingManeuver');volley(g,'flankingManeuver');
  assert(!g.s.fleets[at]?.[0],'Trapped attacking survivors are destroyed instead of overfilling a retreat hex');assert.equal(g.s.fleets['1,0'][0].fleet,5);
 }
 {
@@ -71,7 +71,7 @@ function volley(g,tactic='concentratedFire'){for(const seat of [0,1])assert(g.e.
 {
  const g=game();g.p.hand=[card('phoenixCrucible')];
  const sites=g.s.clusters[0].coords.filter(c=>c!==g.s.clusters[0].center),full=yard(g,sites[0]),open=yard(g,sites[1]);g.s.fleets[full]={0:ships(5)};g.s.fleets[open]={0:ships(4)};
- battle(g);volley(g);volley(g);assert.equal(g.s.pendingCombat.stage,'aftermath');
+ battle(g);volley(g);assert.equal(g.s.pendingCombat.stage,'aftermath');
  const choices=g.e.combatActions(0).filter(a=>a.ability==='phoenix');assert(!choices.some(a=>a.destination===full));assert(choices.some(a=>a.destination===open&&a.units.fleet===1));
  assert(g.e.applyCombatAction(0,choices.find(a=>a.destination===open)));assert.equal(g.s.fleets[open][0].fleet,5);
 }

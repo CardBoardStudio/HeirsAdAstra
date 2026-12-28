@@ -152,7 +152,7 @@
       text: () => `Play it to split up to 4 points among your limits, for good. Each resource can reach at most ${port.maxLimit ?? 15}.`,
       anchor: c => handCard(c.player.hand.find(card => card.key === 'capacityModule').id) },
     { id: 'combat', when: c => Boolean(c.state.pendingCombat), inDialog: '#combat-dialog', title: 'Battle', rule: 'combat',
-      text: () => 'Each volley, pick one tactic: Fire adds a hit, Screen blocks 2.' },
+      text: () => 'You drew four cards. Play one each volley: it counts once for each of your Destroyers.' },
     { id: 'halfway', when: c => port.prestige(c.me) >= port.victoryTarget() / 2, title: 'Halfway there', rule: 'victory',
       text: () => `You have ${port.prestige(port.me)}★; the goal is ${port.victoryTarget()}★ at a round’s end.`,
       anchor: () => firstShown('[data-score-player="0"]') },
