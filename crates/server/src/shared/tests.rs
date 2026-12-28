@@ -525,14 +525,15 @@ async fn private_views_never_hold_another_seats_hand_or_deck_order() {
             .flat_map(|deck| deck.as_array().unwrap())
             .all(|c| c == &json!({"hidden":true}))
     );
-    assert_eq!(
+    let supply = |state: &Value| {
+        let decks = state["marketDecks"].as_object().unwrap();
         decks
             .values()
             .map(|deck| deck.as_array().unwrap().len())
             .sum::<usize>()
-            + bo["state"]["market"].as_array().unwrap().len(),
-        104
-    );
+            + state["market"].as_array().unwrap().len()
+    };
+    assert_eq!(supply(&bo["state"]), supply(&full));
     // A seat's own deck is listed without its order.
     let deck: Vec<&str> = bo["state"]["players"][1]["deck"]
         .as_array()
