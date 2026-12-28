@@ -255,9 +255,9 @@ function createGalacticReach(options = {}) {
     upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
     upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
     upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:'Upgrade one of your buildings, once each. Colony: +1 Prestige and makes 2. Harvester: makes 3. Shipyard: ships cost 1 less.' },
-    terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
   };
 
   // Military-deck market cards (codes M01-M10). Buying one adds it to your battle deck, never your
@@ -1892,10 +1892,11 @@ function createGalacticReach(options = {}) {
     return true;
   }
 
-  // Whether `coord` is empty space as far as this player knows. A moon it has not surveyed looks empty.
-  function looksEmpty(playerId, coord) {
-    const cluster=clusterForCoord(coord);
-    return boardHas(coord) && !(cluster && (clusterKnown(cluster,playerId) || relicKnown(cluster,playerId)));
+  // Whether Terraform can fill `coord`: empty space, or a moon without a rival's Shipyard. A hidden
+  // moon never has a Shipyard, so this gives none away.
+  function canFill(playerId, coord) {
+    const planet=state.planets[coord];
+    return boardHas(coord) && (!planet || planet.type==='moon' && (planet.owner===null || planet.owner===playerId));
   }
   // The planet hexes beside a space, without moons.
   function planetsBeside(coord) {
@@ -1908,7 +1909,7 @@ function createGalacticReach(options = {}) {
     return planetsBeside(coord).filter(planet=>colonyId(planet.cluster)===id && (planet.owner===null || planet.owner===playerId)).length;
   }
   function terraformCluster(playerId, coord) {
-    if (!looksEmpty(playerId,coord)) return null;
+    if (!canFill(playerId,coord)) return null;
     const held=planetsBeside(coord).filter(planet=>colonyOwner(planet.cluster)!==null);
     if (!held.length || new Set(held.map(planet=>colonyId(planet.cluster))).size>1 || colonyOwner(held[0].cluster)!==playerId) return null;
     const id=colonyId(held[0].cluster);
@@ -1930,23 +1931,19 @@ function createGalacticReach(options = {}) {
     if (id===null) return false;
     if (dryRun) return true;
     if (!tutorialAllows(playerId,'terraform',{coord})) return false;
-    const player=state.players[playerId];
-    if (state.planets[coord]) {
-      // The space held a hidden moon: everyone sees it now, and the card and action are kept.
-      clearAction();
-      revealClusterAt(coord,playerId);
-      logEvent(`${player.name} tried to terraform ${coord} and found a moon there. The card and action are kept.`);
-      if (!headless&&playerId===ME) toast('There is a moon here. Your card and action are kept.');
-      render(); saveGame();
-      return true;
-    }
+    const player=state.players[playerId], moon=state.planets[coord];
     const cluster=state.clusters[id], [q,r]=parseCoord(coord);
     const number=1+Object.values(state.planets).filter(planet=>planet.terraformed && planet.cluster===id).length;
     const reached=terraformReaches(coord),ringsBefore=fullRings(playerId);
-    state.planets[coord]={q,r,cluster:id,name:`${cluster.name} Bridge ${number}`,type:resource,special:null,owner:null,originalFounder:null,
+    if (moon) {
+      // Everyone sees a hidden moon now. Its relic and your Shipyard there stay where they are.
+      revealClusterAt(coord,playerId);
+      state.clusters[moon.cluster].joined=id;
+      Object.assign(moon,{type:resource,terraformed:true});
+    } else state.planets[coord]={q,r,cluster:id,name:`${cluster.name} Bridge ${number}`,type:resource,special:null,owner:null,originalFounder:null,
       hasColony:false,upgrade:null,upgradeLevel:0,relicClaimed:false,conquest:null,terraformed:true};
     removeHandCard(player,cardId);
-    logEvent(`${player.name} terraformed ${coord} into a new ${RESOURCE_NAMES[resource]} hex.`);
+    logEvent(`${player.name} terraformed ${moon?moon.name:coord} into a new ${RESOURCE_NAMES[resource]} hex.`);
     for (const world of reached) {
       world.joined=id;
       revealClusterAt(world.center,playerId);
@@ -2239,16 +2236,13 @@ function createGalacticReach(options = {}) {
     return RING_CACHE.get(center);
   }
   // Full rings around every world in the player's Colonies. Each space must be a hex of a Colony
-  // that player holds. A moon every faction has surveyed is skipped: until then its space still
-  // looks empty to someone, and a score must not give it away. `added` tests one more hex.
+  // that player holds, so a moon counts once it is terraformed. `added` tests one more hex.
   function fullRings(playerId, position = state, added = null) {
     const {planets,clusters}=position;
     const holder=id=>{const center=planets[clusters[clusters[id].joined??id].center];return center?.hasColony?center.owner:null;};
     const filled=key=>{
       if (key===added) return true;
-      const planet=planets[key],cluster=planet&&clusters[planet.cluster];
-      if (!cluster) return false;
-      return cluster.kind==='moon' ? position.players.every((_,id)=>cluster.revealedBy.includes(id)) : holder(cluster.id)===playerId;
+      return key in planets && holder(planets[key].cluster)===playerId;
     };
     let count=0;
     for (const world of clusters) if (world.kind==='world' && world.center && holder(world.id)===playerId)
@@ -2259,7 +2253,7 @@ function createGalacticReach(options = {}) {
   // Rules #victory: a colony counts once for each world in it.
   function worldsHeld(playerId, position = state) {
     const colonies = Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony).map(planet=>planet.cluster);
-    return colonies.length + position.clusters.filter(cluster=>colonies.includes(cluster.joined)).length;
+    return colonies.length + position.clusters.filter(cluster=>cluster.kind==='world' && colonies.includes(cluster.joined)).length;
   }
 
   function victoryTarget(position = state) {
@@ -5199,7 +5193,7 @@ function createGalacticReach(options = {}) {
     const shores=[...new Set(state.clusters.filter(freeWorld).flatMap(world=>world.coords).flatMap(adjacentKeys))];
     let shortest=AI_BRIDGE_LIMIT;
     for(const id of new Set(sites.map(coord=>terraformCluster(playerId,coord)))) {
-      const usable=key=>looksEmpty(playerId,key)&&planetsBeside(key).every(planet=>colonyOwner(planet.cluster)===null||colonyId(planet.cluster)===id);
+      const usable=key=>canFill(playerId,key)&&planetsBeside(key).every(planet=>colonyOwner(planet.cluster)===null||colonyId(planet.cluster)===id);
       // Spaces by their distance from a free world, and how many of the colony's hexes each touches now.
       const away=new Map(),touches=new Map();
       for(let edge=shores.filter(usable),d=1;edge.length&&d<=AI_BRIDGE_LIMIT;d++) {
@@ -5246,9 +5240,9 @@ function createGalacticReach(options = {}) {
   function aiRingPlan(playerId, sites = terraformSites(playerId)) {
     let best=null;
     for (const world of state.clusters) if (world.kind==='world' && world.center && colonyOwner(world.id)===playerId) for (const ring of ringsAround(world.center)) {
-      const open=ring.filter(key=>looksEmpty(playerId,key));
+      const open=ring.filter(key=>canFill(playerId,key));
       if (!open.length || open.length>AI_RING_LIMIT || open.length>=(best?.missing??Infinity)) continue;
-      if (ring.some(key=>!open.includes(key) && state.planets[key]?.type!=='moon' && colonyOwner(state.planets[key].cluster)!==playerId)) continue;
+      if (ring.some(key=>!open.includes(key) && colonyOwner(state.planets[key].cluster)!==playerId)) continue;
       if (open.some(key=>planetsBeside(key).some(planet=>![null,playerId].includes(colonyOwner(planet.cluster))))) continue;
       const coord=open.filter(key=>sites.includes(key)).sort((a,b)=>aiCompareCoords(a,b,playerId))[0];
       if (coord) best={coord,missing:open.length};
@@ -6516,7 +6510,7 @@ function createGalacticReach(options = {}) {
   // Territory belongs to whoever holds the Colony of a world and everything bridged to
   // it, or the building on a moon. Neutral planets have no territory.
   function territoryOwner(cluster) {
-    return !cluster ? null : cluster.kind === 'world' ? colonyOwner(cluster.id) : state.planets[cluster.center]?.owner ?? null;
+    return !cluster ? null : cluster.kind === 'world' || cluster.joined !== undefined ? colonyOwner(cluster.id) : state.planets[cluster.center]?.owner ?? null;
   }
 
   // Edge i of a pointy-top hex faces DIRECTIONS[i], in the 100×115.47 hex box.

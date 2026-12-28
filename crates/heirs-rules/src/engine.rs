@@ -22,7 +22,7 @@ pub enum Building {
 pub struct Site {
     /// Index into [`Game::clusters`].
     pub cluster: usize,
-    /// `None` on a moon, which never produces.
+    /// `None` on a moon, which never produces until it is terraformed.
     pub resource: Option<Resource>,
     pub owner: Option<Seat>,
     pub colony: bool,
@@ -70,7 +70,7 @@ pub struct Cluster {
     /// Whether a faction began here (`HOME_CLUSTER_OWNERS`): its Colony is never
     /// captured.
     pub home: bool,
-    /// The world whose Colony this world joined, once Terraform reached it.
+    /// The world whose Colony this world or moon joined, once Terraform reached it.
     pub joined: Option<usize>,
     /// Seats that have surveyed it. A moon is unknown to the others.
     pub surveyed_by: Vec<Seat>,
@@ -1756,14 +1756,12 @@ impl Game {
         site.improved = true;
     }
 
-    /// `looksEmpty`: whether the hex is empty space as far as the seat knows. A
-    /// moon it has neither surveyed nor located the relic of looks empty to it.
-    pub fn looks_empty(&self, hex: Hex, seat: Seat) -> bool {
-        self.site(hex).is_none_or(|s| {
-            s.is_moon()
-                && !self.clusters[s.cluster].surveyed_by.contains(&seat)
-                && !self.located(s.cluster, seat)
-        })
+    /// `canFill`: whether Terraform can fill the hex: empty space, or a moon without
+    /// another faction's Shipyard. A moon nobody has surveyed never has a Shipyard, so
+    /// this gives none away.
+    pub fn may_fill(&self, hex: Hex, seat: Seat) -> bool {
+        self.site(hex)
+            .is_none_or(|s| s.is_moon() && s.owner.is_none_or(|o| o == seat))
     }
 
     /// `terraformCluster`: the colony a new hex would extend. It must touch exactly one
@@ -1781,14 +1779,20 @@ impl Game {
     }
 
     /// `terraform`: a new hex of the colony it extends, which nobody owns until they
-    /// build there. Each free world it touches joins that colony.
+    /// build there. A moon joins that colony as such a hex, and so does each free world
+    /// the new hex touches.
     pub fn terraform(&mut self, hex: Hex, seat: Seat, resource: Resource) {
         let cluster = self
             .extends(hex, seat)
             .expect("a new hex extends a colony the seat holds");
-        self.sites.insert(
-            hex,
-            Site {
+        if let Some(moon) = self.sites.get_mut(&hex) {
+            // Its relic and the seat's Shipyard there stay; everyone sees it now.
+            moon.resource = Some(resource);
+            let moon = moon.cluster;
+            self.clusters[moon].joined = Some(cluster);
+            self.survey(hex, seat);
+        } else {
+            let site = Site {
                 cluster,
                 resource: Some(resource),
                 owner: None,
@@ -1798,8 +1802,9 @@ impl Game {
                 original_founder: None,
                 relic: false,
                 improved: false,
-            },
-        );
+            };
+            self.sites.insert(hex, site);
+        }
         for neighbour in hex.neighbours() {
             let Some(world) = self.site(neighbour).map(|s| s.cluster) else {
                 continue;
@@ -2007,15 +2012,10 @@ impl Game {
     /// or left a second build open, the order counts as one of the turn's actions
     /// (`completeAction`): a turn takes any number of them, and a bonus turn ends at
     /// its limit. An order that started a battle completes once the battle is over.
-    /// A Terraform on a moon the seat had not discovered only surveys it: the card and
-    /// the action are kept. Refuses anything [`Game::legal_orders`] does not list.
+    /// Refuses anything [`Game::legal_orders`] does not list.
     pub fn play(&mut self, seat: Seat, play: &Play) -> Result<(), String> {
         if !self.legal_orders(seat).contains(play) {
             return Err(format!("Illegal order: {play:?}"));
-        }
-        if play.order == OrderKind::Terraform && self.site(play.hex).is_some() {
-            self.survey(play.hex, seat);
-            return Ok(());
         }
         let order = self.rules.order(play.order).clone();
         let player = &mut self.players[seat];
@@ -3100,17 +3100,11 @@ impl Game {
     }
 
     /// `fullRings`: the full rings round every world in the seat's Colonies. Each hex
-    /// must be in a Colony the seat holds, or be a moon every faction has surveyed.
+    /// must be in a Colony the seat holds, so a moon counts once it is terraformed.
     pub fn full_rings(&self, seat: Seat) -> u32 {
         let filled = |hex: &Hex| {
-            self.site(*hex).is_some_and(|site| {
-                if site.is_moon() {
-                    let surveyed = &self.clusters[site.cluster].surveyed_by;
-                    self.seats().all(|other| surveyed.contains(&other))
-                } else {
-                    self.holds_colony_on(site.cluster, seat)
-                }
-            })
+            self.site(*hex)
+                .is_some_and(|site| self.holds_colony_on(site.cluster, seat))
         };
         let mut full = 0;
         for (id, cluster) in self.clusters.iter().enumerate() {

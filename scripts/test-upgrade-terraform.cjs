@@ -243,15 +243,26 @@ for (const owner of [0, 1]) {
   bridge(g, other, b); assert(!can(g, seat, { type: 'terraform', coord: gap }));
 }
 
-// A moon nobody has surveyed looks like space: trying it surveys the moon and keeps the card and action.
-{
+// A moon is terraformed like an empty space, hidden or not. Its relic and your Shipyard stay; a rival's
+// Shipyard keeps it a moon. It is no world, so it scores only as part of a ring.
+for (const known of [false, true]) {
   const { g, seat, p } = start(7), moon = g.s.clusters.find(c => c.kind === 'moon');
   bridge(g, home(g, seat), near(g, moon.center).filter(k => !g.s.planets[k]).slice(0, 2));
   const card = give(g, seat, 'terraformEnergy');
-  assert(!(moon.center in g.a.privateState(seat).planets), 'the seat does not see the moon');
+  if (known) moon.revealedBy = [0, 1, 2, 3];
+  else assert(!(moon.center in g.a.privateState(seat).planets), 'the seat does not see the moon');
+  const site = g.s.planets[moon.center], worlds = g.e.worldsHeld(seat), score = g.e.calculatePrestige(seat);
+  if (known) {
+    Object.assign(site, { owner: (seat + 1) % 4, upgrade: 'starbase' });
+    assert(!can(g, seat, { type: 'terraform', coord: moon.center }), 'a rival’s Shipyard');
+    site.owner = seat;
+  }
   act(g, seat, { type: 'terraform', card: card.id, coord: moon.center, resource: 'data' });
-  assert(p.hand.some(c => c.id === card.id)); assert.equal(g.e.operationsUsed(seat), 0);
-  assert.equal(g.s.planets[moon.center].type, 'moon'); assert(moon.revealedBy.length === 4);
+  assert(p.inPlay.some(c => c.id === card.id)); assert.equal(g.e.operationsUsed(seat), 1);
+  assert.equal(site.type, 'data'); assert.equal(site.special, 'relic'); assert.equal(moon.revealedBy.length, 4);
+  assert.equal(g.e.colonyOwner(site.cluster), seat); assert.equal(site.upgrade, known ? 'starbase' : null);
+  assert.equal(g.e.worldsHeld(seat), worlds); assert.equal(g.e.calculatePrestige(seat), score);
+  assert.equal(g.e.canBuildStructureAt(seat, moon.center, 'harvester'), !known);
   assert(!can(g, seat, { type: 'terraform', coord: moon.center }));
 }
 
@@ -308,7 +319,6 @@ for (const added of [true, false]) {
       assert.equal(Math.min(...steps.values()), left);
       const coord = [...steps.keys()].find(k => steps.get(k) === left);
       assert(touching(g, coord, home(g, seat).id) >= 2);
-      const moon = g.s.planets[coord]; if (moon) break; // a hidden moon in the way: the plan starts again
       g.s.players[seat].operations = 0; g.s.players[seat].hand = []; g.s.activePlayer = seat;
       assert(g.e.terraform(seat, coord, 'data', give(g, seat, 'terraformData').id));
       assert.equal(g.e.worldsHeld(seat) > worlds, left === 1);
@@ -322,7 +332,7 @@ function check(g, hexes) {
   const { s, e } = g, ids = new Set();
   for (const [coord, p] of Object.entries(s.planets)) {
     assert(near(g, coord).length >= 3 && s.clusters[p.cluster]);
-    if (p.terraformed) { if (!hexes.has(coord)) hexes.set(coord, p.cluster); assert.equal(p.cluster, hexes.get(coord), `${coord} changed colony`); assert(!p.hasColony && !p.special); }
+    if (p.terraformed) { if (!hexes.has(coord)) hexes.set(coord, p.cluster); assert.equal(p.cluster, hexes.get(coord), `${coord} changed colony`); assert(!p.hasColony && (!p.special || s.clusters[p.cluster].kind === 'moon')); }
     else if (s.clusters[p.cluster].kind === 'world') assert(s.clusters[p.cluster].coords.includes(coord));
     if (p.improved) assert(p.owner !== null && (p.hasColony || p.upgrade), `${coord}: an upgrade with no building`);
     if (p.hasColony) { assert.equal(s.clusters[p.cluster].center, coord); assert.equal(s.clusters[p.cluster].joined, undefined, 'one Colony in each colony'); }
@@ -332,13 +342,13 @@ function check(g, hexes) {
   }
   for (const c of s.clusters) if (c.joined !== undefined) {
     const root = s.clusters[c.joined], base = s.planets[root.center];
-    assert(c.kind === 'world' && root.kind === 'world' && root.joined === undefined && base.hasColony && base.owner !== null);
+    assert(root.kind === 'world' && root.joined === undefined && base.hasColony && base.owner !== null);
   }
   for (const c of s.clusters.slice(0, 4)) { const p = s.planets[c.center]; assert(p.hasColony && p.owner === p.originalFounder, 'a home world was captured');
   }
   for (const coord of hexes.keys()) assert(s.planets[coord]?.terraformed, `${coord} vanished`);
   s.players.forEach((p, seat) => {
-    const held = Object.values(s.planets).filter(x => x.owner === seat && x.hasColony), worlds = held.length + s.clusters.filter(c => held.some(x => x.cluster === c.joined)).length;
+    const held = Object.values(s.planets).filter(x => x.owner === seat && x.hasColony), worlds = held.length + s.clusters.filter(c => c.kind === 'world' && held.some(x => x.cluster === c.joined)).length;
     assert.equal(e.worldsHeld(seat), worlds);
     assert.equal(e.calculatePrestige(seat), worlds * 3 + held.filter(x => x.improved).length + e.fullRings(seat) * 4 + (p.relicsExcavated || 0) * 2 + (p.combatVictories || 0) + (p.cardPrestige || 0));
     for (const r of RES) assert(p.resources[r] >= 0 && p.resources[r] <= p.resourceLimits[r], `${seat} ${r}`);
@@ -368,7 +378,7 @@ function playGame(seed, parallel, random) {
     used.terraform += added; used.improve += Math.max(0, now.filter(p => p.improved).length - was.improved);
     used.joined += joined() - was.joined; used.captured += Math.max(0, taken() - was.taken);
     for (const [coord, p] of Object.entries(g.s.planets)) if (p.terraformed && !colonyAt.has(coord))
-      assert(near(g, coord).filter(k => colonyAt.get(k) === p.cluster).length >= 2 || added > 1, `${coord} touched fewer than two hexes of its colony`);
+      assert(near(g, coord).filter(k => colonyAt.get(k) === g.e.colonyId(p.cluster)).length >= 2 || added > 1, `${coord} touched fewer than two hexes of its colony`);
     check(g, hexes);
     if (g.s.round !== round) { round = g.s.round;
       // A saved table resumes as it was.

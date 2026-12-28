@@ -75,8 +75,8 @@ use game_core::GameAdapter;
 use heirs_rules::{
     Action, Answer, Battle, Building, BuyStart, Card, Choice, Cluster, CommandKind, Commitment,
     DecisionKind, DesignKind, Draft, Game, Gives, HeldCard, Hex, Market, OrderKind, Outcome, Phase,
-    Piece, PieceKind, Play, Player, Relic, Relics, Report, Resource, Resources, Role, Round,
-    Row, Ruleset, Side, Site, Stage, Status, StepKind, Stored, Stream, TacticKind, Terms, Then,
+    Piece, PieceKind, Play, Player, Relic, Relics, Report, Resource, Resources, Role, Round, Row,
+    Ruleset, Side, Site, Stage, Status, StepKind, Stored, Stream, TacticKind, Terms, Then,
     TradeOffer, Units,
 };
 use rand::{Rng, SeedableRng, rngs::StdRng};

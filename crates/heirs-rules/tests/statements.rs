@@ -2184,7 +2184,7 @@ fn a_full_ring_around_a_world_scores_while_you_hold_the_colony() {
     );
     says(
         OrderKind::Terraform,
-        "Spaces off the board do not count, and a moon every faction has surveyed is skipped",
+        "Every space of a ring on the board, moons included, must be a hex of a Colony you hold. Spaces off the board do not count.",
     );
     assert!(RULEBOOK.contains("Each full ring scores another 4"));
     let mut game = table();
@@ -2200,12 +2200,13 @@ fn a_full_ring_around_a_world_scores_while_you_hold_the_colony() {
         game.sites.insert(hex, filler.clone());
     }
     assert_eq!(game.prestige(0), n.colony_prestige, "one space short");
-    // A moon in the last space: skipped once everyone has surveyed it.
+    // A moon in the last space leaves a gap until it is terraformed.
     let mut moon = game.clone();
     let site = moon.sites.remove(&MOON).unwrap();
     moon.sites.insert(*gap, site);
+    moon.clusters[1].center = *gap;
     assert_eq!(moon.full_rings(0), 0);
-    moon.clusters[1].surveyed_by = vec![0, 1];
+    moon.terraform(*gap, 0, Resource::Life);
     assert_eq!(moon.full_rings(0), 1);
     // Closed, it scores, and goes with the Colony to its captor.
     game.sites.insert(*gap, filler);
@@ -6546,11 +6547,15 @@ fn a_home_world_and_what_grew_from_it_are_never_captured() {
 }
 
 #[test]
-fn a_terraform_on_an_undiscovered_moon_only_surveys_it() {
+fn a_moon_is_terraformed_like_an_empty_space() {
     let order = OrderKind::Terraform;
     says(
         order,
-        "the moon is surveyed for everyone and you keep the card and the action",
+        "A hidden moon in the space you fill is terraformed too, and surveyed for everyone.",
+    );
+    says(
+        order,
+        "You may not terraform a moon with another faction's Shipyard.",
     );
     let mut game = table();
     own(&mut game, CENTER, 0, true, None);
@@ -6559,14 +6564,33 @@ fn a_terraform_on_an_undiscovered_moon_only_surveys_it() {
         game.terraform(Hex::new(q, 0), 0, Resource::Life);
     }
     game.terraform(Hex::new(5, -1), 0, Resource::Life);
+    game.sites.get_mut(&MOON).unwrap().relic = true;
     let card = Card::Design(DesignKind::TerraformEnergy);
     hold(&mut game, 0, card, "terraform-1");
-    assert!(!can(&game, order, MOON), "seat 0 has surveyed it");
+    assert!(can(&game, order, MOON), "seat 0 has surveyed it");
+    own(&mut game, MOON, 1, false, Some(Building::Shipyard));
+    assert!(!can(&game, order, MOON), "a rival's Shipyard");
+    own(&mut game, MOON, 0, false, Some(Building::Shipyard));
+    let mut yard = game.clone();
+    play(&mut yard, order, MOON);
+    let site = yard.site(MOON).unwrap();
+    assert_eq!(
+        (site.owner, site.building),
+        (Some(0), Some(Building::Shipyard))
+    );
+    // Hidden from seat 0: legal all the same, and everyone sees it afterwards.
+    let site = game.sites.get_mut(&MOON).unwrap();
+    (site.owner, site.building) = (None, None);
     game.clusters[1].surveyed_by.clear();
+    let worlds = game.colonies(0);
     play(&mut game, order, MOON);
-    assert!(game.site(MOON).unwrap().is_moon());
+    let site = game.site(MOON).unwrap();
+    assert!(!site.is_moon() && site.relic, "its relic stays");
     assert_eq!(game.clusters[1].surveyed_by, [0, 1]);
-    assert!(game.players[0].hand.iter().any(|h| h.id == "terraform-1"));
-    assert_eq!(game.round.actions_taken, 0);
+    assert_eq!(game.clusters[1].joined, Some(0));
+    assert_eq!(game.colonies(0), worlds, "a moon is not a world");
+    assert!(game.players[0].in_play.iter().any(|h| h.id == "terraform-1"));
+    assert_eq!(game.round.actions_taken, 1);
+    assert!(game.may_build_on_world(MOON, 0));
     assert!(!can(&game, order, MOON));
 }

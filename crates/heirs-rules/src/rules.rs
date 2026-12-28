@@ -1109,33 +1109,38 @@ crate::orders! {
         effect: |g, _, &Play { hex, .. }| g.improve(hex),
     }
 
-    /// Terraform. Play {card} on an empty space of the board that touches at least two
-    /// hexes of a Colony you hold, whoever has ships there, and choose a resource: the
-    /// space becomes a hex of that resource in the same Colony, like any other. Any hex
-    /// of the Colony counts, built on or not, except one with another faction's building.
-    /// The space may not touch any other Colony, not even another of yours. A moon does
-    /// not count, and nothing crosses the corner portal.
+    /// Terraform. Play {card} on an empty space of the board or a moon that touches at
+    /// least two hexes of a Colony you hold, whoever has ships there, and choose a
+    /// resource: it becomes a hex of that resource in the same Colony, like any other.
+    /// Any hex of the Colony counts, built on or not, except one with another
+    /// faction's building. The space may not touch any other Colony, not even another
+    /// of yours. A moon counts only once it is terraformed, and nothing crosses the
+    /// corner portal.
     ///
     /// Close a full ring of hexes around a world in your Colony and it scores
-    /// {ring_prestige} Prestige while you hold that Colony. The first ring is every space
-    /// directly around the hexes of the world, the second every space around the first,
-    /// and so on; each full ring scores, and each world in the Colony has rings of its
-    /// own. Every space of a ring on the board must be a hex of a Colony you hold. Spaces
-    /// off the board do not count, and a moon every faction has surveyed is skipped.
+    /// {ring_prestige} Prestige while you hold that Colony. The first ring is every
+    /// space directly around the hexes of the world, the second every space around the
+    /// first, and so on; each full ring scores, and each world in the Colony has rings
+    /// of its own. Every space of a ring on the board, moons included, must be a hex
+    /// of a Colony you hold. Spaces off the board do not count.
     ///
-    /// If the new hex touches a world in nobody's Colony, that world joins yours at once,
-    /// with no Settler and at no cost, whoever has ships there. It gets no Colony of its
-    /// own: its center is a hex to build on, and it scores {colony_prestige} Prestige
-    /// while you hold the Colony it joined. If the space holds a moon you had not
-    /// discovered, the moon is surveyed for everyone and you keep the card and the
-    /// action. Otherwise {card} stays in play until cleanup.
+    /// A terraformed moon keeps its relic, if it has one, for whoever excavates it,
+    /// and your Shipyard there stays. You may not terraform a moon with another
+    /// faction's Shipyard. A hidden moon in the space you fill is terraformed too, and
+    /// surveyed for everyone.
+    ///
+    /// If the new hex touches a world in nobody's Colony, that world joins yours at
+    /// once, with no Settler and at no cost, whoever has ships there. It gets no
+    /// Colony of its own: its center is a hex to build on, and it scores
+    /// {colony_prestige} Prestige while you hold the Colony it joined. {card} stays in
+    /// play until cleanup.
     Terraform {
         section: "terraform-cards",
         card: Card::Design(DesignKind::TerraformEnergy),
         cost: Cost::FREE,
         targets: Targets::Spaces,
         condition: |g, seat, &Play { hex, .. }| {
-            g.looks_empty(hex, seat) && g.extends(hex, seat).is_some()
+            g.may_fill(hex, seat) && g.extends(hex, seat).is_some()
         },
         effect: |g, seat, &Play { hex, ref pick, .. }| {
             let named = pick.as_deref().expect("a Terraform names a resource");
