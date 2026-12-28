@@ -33,11 +33,11 @@ function createGalacticAdapter(e) {
       // 34.39: printed Wonder Prestige, military card stats and the capture rule, published for the same reason.
       marketPrestige: offers.map(card => e.ALL_CARDS[card.key]?.gainPrestige || 0),
       // Printed effects are public; no deck order or private hand is included here.
-      cardStats: Object.fromEntries(Object.entries(e.ALL_CARDS).map(([key,c])=>[key,{order:c.order,kind:c.kind,tag:c.tag,relicAbility:c.relicAbility||null,battleRelic:!!c.battleRelic,military:!!c.military,draw:c.effect?.draw||c.orderDraw||(c.tag==='alienEchoes'?3:0),fallbackDraw:c.fallbackDraw||0,limits:c.effect?.limits,prestige:c.effect?.prestige||0,gainPrestige:c.gainPrestige||0,buildDiscount:c.buildDiscount||null,range:c.range||0,assault:c.assault||0,pathfinder:!!c.pathfinder,secondBuild:!!c.secondBuild,colonyCost:c.colonyCost??null,keepSettler:!!c.keepSettler,colonyPrestige:c.colonyPrestige||0,bankRate:c.effect?.bankRate||0,buyEffect:c.buyEffect||null,trashSelf:!!c.effect?.trashSelf,trashStarters:c.effect?.trashStarters||0,victoryPrestige:c.victoryPrestige||0,attack:c.attack||0,shield:c.shield||0,pierce:!!c.pierce}])),
-      tacticStats: Object.fromEntries(Object.entries(e.MILITARY_CARDS).map(([key, c]) => [key, { attack: c.attack || 0, shield: c.shield || 0, pierce: !!c.pierce }])),
+      cardStats: Object.fromEntries(Object.entries(e.ALL_CARDS).map(([key,c])=>[key,{order:c.order,kind:c.kind,tag:c.tag,relicAbility:c.relicAbility||null,battleRelic:!!c.battleRelic,military:!!c.military,draw:c.effect?.draw||c.orderDraw||(c.tag==='alienEchoes'?3:0),fallbackDraw:c.fallbackDraw||0,limits:c.effect?.limits,prestige:c.effect?.prestige||0,gainPrestige:c.gainPrestige||0,buildDiscount:c.buildDiscount||null,range:c.range||0,assault:c.assault||0,pathfinder:!!c.pathfinder,secondBuild:!!c.secondBuild,colonyCost:c.colonyCost??null,keepSettler:!!c.keepSettler,colonyPrestige:c.colonyPrestige||0,bankRate:c.effect?.bankRate||0,buyEffect:c.buyEffect||null,trashSelf:!!c.effect?.trashSelf,trashStarters:c.effect?.trashStarters||0,victoryPrestige:c.victoryPrestige||0,attack:c.attack||0,shield:c.shield||0,pierce:!!c.pierce,first:!!c.first,only:c.only||null}])),
+      tacticStats: Object.fromEntries(Object.entries(e.MILITARY_CARDS).map(([key, c]) => [key, { attack: c.attack || 0, shield: c.shield || 0, pierce: !!c.pierce, first: !!c.first, only: c.only || null }])),
       combatVictoryPrestige: e.COMBAT_VICTORY_PRESTIGE, captureNeedsFleet: true, phase: state.phase, firstPlayer: state.firstPlayer, overflowPlayer: e.overflowPlayer(),
       players: state.players.map((p, id) => ({
-        id, bankExchangeResources:p.bankExchangeResources||[], bankTradeRates:Object.fromEntries(e.RESOURCES.map(r=>[r,e.bankTradeRate(id,r)])), resources: p.resources, relicsExcavated: e.excavatedRelicCount(id), combatVictories: p.combatVictories || 0, cardPrestige: p.cardPrestige || 0, cardPrestigeSources: p.cardPrestigeSources || {}, military: p.military, storageUpgrades: p.storageUpgrades, storagePurchases: p.storagePurchases || 0, storageUpgradeCost: e.storageUpgradeCost(id), storage: p.storage || [],
+        id, bankExchangeResources:p.bankExchangeResources||[], bankTradeRates:Object.fromEntries(e.RESOURCES.map(r=>[r,e.bankTradeRate(id,r)])), resources: p.resources, relicsExcavated: e.excavatedRelicCount(id), combatVictories: p.combatVictories || 0, cardPrestige: p.cardPrestige || 0, cardPrestigeSources: p.cardPrestigeSources || {}, military: p.military, battleDiscard: p.battleDiscard || [], storageUpgrades: p.storageUpgrades, storagePurchases: p.storagePurchases || 0, storageUpgradeCost: e.storageUpgradeCost(id), storage: p.storage || [],
         prestige: e.calculatePrestige(id), capacity: e.playerCapacity(id), resourceLimits: e.resourceLimits(id),
         hand: id === seat ? p.hand : undefined, discard: p.discard, inPlay: p.inPlay,
         handCount: p.hand.length, deckCount: p.deck.length, deckContents: id === seat ? e.deckContents(p) : undefined,
@@ -82,7 +82,7 @@ function createGalacticAdapter(e) {
     if (s().pendingCombat) return e.clone(e.combatActions(seat));
     if(sequentialSeat()!==seat) {
       if(!e.canManageResources(seat))return [];
-      const p=s().players[seat],free=p.hand.filter(e.canConvertCard).map(card=>({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
+      const p=s().players[seat],free=p.hand.filter(card=>e.conversionFits(seat,card)).map(card=>({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
       for(const giveType of e.RESOURCES)for(const getType of e.RESOURCES)if(e.canBankTrade(seat,giveType,getType))free.push({type:'bank_trade',giveType,getType});
       return e.clone(free);
     }
@@ -104,7 +104,7 @@ function createGalacticAdapter(e) {
       actions.push({type:'finish_construct'});
       for(const coord of Object.keys(state.planets))for(const kind of [...Object.keys(e.STRUCTURES),...Object.keys(e.SHIP_STATS)])
         if(e.canSecondConstruct(seat,coord,kind))actions.push({type:'second_build',coord,kind});
-      p.hand.filter(e.canConvertCard).forEach(card=>actions.push({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
+      p.hand.filter(card=>e.conversionFits(seat,card)).forEach(card=>actions.push({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
     } else if (state.phase === 'buy') {
       actions.push({ type: 'finish_buy' }, ...e.relicOperations(seat));
       // #buy: any number of affordable market purchases, including refilled cards.
@@ -154,7 +154,7 @@ function createGalacticAdapter(e) {
       p.hand.forEach(card => {
         const def = e.ALL_CARDS[card.key], base = { card: card.id, key: card.key };
         const gain = e.cardResources(card);
-        if (e.canConvertCard(card)) actions.push({ type: 'resource', ...base, gain });
+        if (e.conversionFits(seat,card)) actions.push({ type: 'resource', ...base, gain });
         if (state.pendingColonyBuild) return;
         if(def.relicAbility){actions.push(...e.relicOperations(seat,card.id,allowFutureMovement));return;}
         if(e.canConstructDraw(seat,card.id))actions.push({type:'construct_draw',...base});
@@ -162,6 +162,13 @@ function createGalacticAdapter(e) {
         if (def.order === 'colonize') Object.keys(state.planets).forEach(coord => {
           if (e.colonizePlanet(seat, coord, { tag: def.tag }, true)) actions.push({ type: 'colonize', ...base, coord });
         });
+        // Rules #upgrade-cards and #terraform-cards.
+        if (def.order === 'improve') Object.keys(state.planets).forEach(coord => {
+          if (e.improveBuilding(seat, coord, card.id, true)) actions.push({ type: 'improve', ...base, coord });
+        });
+        if (def.order === 'terraform') e.terraformSites(seat).forEach(coord => e.RESOURCES.forEach(resource => {
+          if (e.terraform(seat, coord, resource, card.id, true)) actions.push({ type: 'terraform', ...base, coord, resource });
+        }));
         if (def.order === 'construct') Object.keys(state.planets).forEach(coord => {
           // 31.36 Construct cards print their own discount (Prefab Yards, World Engine); see #cards.
           const discountResource = e.buildDiscountOptions(card)[0];
@@ -198,7 +205,7 @@ function createGalacticAdapter(e) {
         }
       });
     }
-    if(state.phase==='buy'&&e.canManageResources(seat))p.hand.filter(e.canConvertCard).forEach(card=>actions.push({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
+    if(state.phase==='buy'&&e.canManageResources(seat))p.hand.filter(card=>e.conversionFits(seat,card)).forEach(card=>actions.push({type:'resource',card:card.id,key:card.key,gain:e.cardResources(card)}));
     if (e.canManageResources(seat)) {
       for (const resource of e.RESOURCES) {
         for (let amount = 1; amount <= p.resources[resource]; amount++) actions.push({type:'discard_resources',resource,amount});
@@ -228,16 +235,15 @@ function createGalacticAdapter(e) {
     return {type:'pass'};
   }
   // Rules #automatic-turns: a simultaneous Action or Move turn with nothing left to do but trade
-  // counts down to its end, and so does a Buy turn with nothing left to choose and at most one
-  // resource, or with a 2:1 card that has no pair to trade. A Move I or Construct I still in hand
-  // holds any of them open.
+  // counts down to its end, and so does a Buy turn with nothing left to buy, play or trade with the
+  // bank (a 2:1 card counts only with a pair to trade). A Move I or Construct I still in hand, or a
+  // trade offer to answer, holds any of them open.
   function idleTurn(seat) {
     const status=s().parallelTurns?.revealed?parallelStatus(seat):null,p=s().players[seat];
-    if(!['action','move','buy'].includes(status)||p.hand.some(e.canConvertCard))return false;
+    if(!['action','move','buy'].includes(status)||p.hand.some(card=>e.conversionFits(seat,card)))return false;
     const stuckExchange=status==='buy'&&e.RESOURCES.every(r=>p.resources[r]<2)&&(a=>e.ALL_CARDS[a.key]?.effect?.bankRate);
-    if(status==='buy'&&e.totalResources(p)>1&&!(stuckExchange&&p.hand.some(stuckExchange)))return false;
     const end=status==='buy'?'finish_buy':'end_turn';
-    const actions=legalActions(seat),ignored=new Set(['pass',end,'trade_offer','trade_cancel','discard_resources','bank_trade']);
+    const actions=legalActions(seat),ignored=new Set(['pass',end,'trade_offer','trade_cancel','discard_resources',...(status==='buy'?[]:['bank_trade'])]);
     return actions.some(a=>a.type===end)&&actions.every(a=>ignored.has(a.type)||a.type==='special'&&stuckExchange&&stuckExchange(a));
   }
   function bankFundsOperation(seat) {
@@ -253,7 +259,6 @@ function createGalacticAdapter(e) {
       let cost;
       if(action.type==='build')cost=e.constructionCost(seat,action.coord,action.kind,action.discountResource);
       else if(action.type==='colonize')cost={biomass:e.colonyTerms(def.tag,state.planets[action.coord].owner!==null).biomass};
-      else if(action.type==='excavate')cost=e.EXCAVATION_COST;
       else if(action.type==='relic'&&action.ability==='worldseed')cost={biomass:e.COLONY_LIFE_COST};
       else if(action.type==='relic'&&['keepers','oracle'].includes(action.ability))cost=Object.fromEntries(e.RESOURCES.map(r=>[r,Math.max(0,(e.purchaseCost(p,action.key)[r]||0)-(action.discount[r]||0))]));
       return cost&&e.bankPlanForCost(p,cost)!==null;
@@ -315,7 +320,7 @@ function createGalacticAdapter(e) {
     switch (action.type) {
       case 'relic': case 'relic_shift': case 'relic_confirm': case 'relic_cancel': e.applyRelicAction(seat,action); return;
       case 'combat_relic': case 'combat_continue': e.applyCombatAction(seat,action); return;
-      case 'combat_escape': case 'combat_stay': case 'combat_tactic': e.applyCombatAction(seat,action); return;
+      case 'combat_escape': case 'combat_stay': case 'combat_tactic': case 'combat_take': e.applyCombatAction(seat,action); return;
       case 'consortium_gain': e.consortiumGain(seat,action.resource); return;
       case 'consortium_exchange': e.consortiumExchange(seat,action.giveType,action.getType); return;
       case 'finish_consortium': e.finishConsortium(seat); return;
@@ -339,6 +344,8 @@ function createGalacticAdapter(e) {
       case 'finish_colony_build': e.finishColonyBuild(seat); return;
       case 'colony_build': e.finishColonyBuild(seat,action.coord,action.kind); return;
       case 'colonize': e.applyColonizeOrder(seat, action.coord, card); return;
+      case 'improve': e.improveBuilding(seat, action.coord, action.card); return;
+      case 'terraform': e.terraform(seat, action.coord, action.resource, action.card); return;
       case 'order_draw': e.useOrderDraw(seat,action.card); return;
       case 'construct_draw': e.useConstructDraw(seat,action.card); return;
       case 'build': e.performConstructOrder(seat,action.coord,action.kind,card); return;
@@ -352,7 +359,7 @@ function createGalacticAdapter(e) {
     e.completeAction(seat);
   }
   function standings() {
-    const rows=s().players.map((p,seat)=>({seat,prestige:e.calculatePrestige(seat),colonies:e.colonyPlanets(seat).length,resources:e.totalResources(p)}));
+    const rows=s().players.map((p,seat)=>({seat,prestige:e.calculatePrestige(seat),colonies:e.worldsHeld(seat),resources:e.totalResources(p)}));
     const compare=(a,b)=>b.prestige-a.prestige || b.colonies-a.colonies || b.resources-a.resources;
     rows.sort(compare);
     return rows.map(row=>({...row,rank:1+rows.filter(other=>compare(other,row)<0).length}));
@@ -436,8 +443,15 @@ function createGalacticAdapter(e) {
       return known ? {...cluster, scannedBy} : {...cluster, scannedBy, center: located ? cluster.center : null, coords: located ? cluster.coords.filter(c => state.planets[c]) : []};
     });
     const battle = state.pendingCombat;
-    if (battle) for (const side of ['attacker','defender'])
-      if (battle[`${side}Id`] !== seat && battle.commitments[side] !== null) battle.commitments[side] = 'hidden';
+    if (battle) for (const side of ['attacker','defender']) if (battle[`${side}Id`] !== seat) {
+      if (battle.commitments[side] !== null) battle.commitments[side] = 'hidden';
+      // The four cards a side drew are its own (rules #military-deck): others see how many are left,
+      // unless Eclipse Regalia showed them to the other side.
+      const other = side === 'attacker' ? 'defender' : 'attacker';
+      delete battle.drawn[side];
+      if (battle[`${other}Id`] !== seat || !battle.seen[other])
+        battle.hands[side] = {hidden: Object.values(battle.hands[side]).reduce((sum, n) => sum + n, 0)};
+    }
     return state;
   }
   // Deliberate public allowlist. Never clone the authoritative state or combine
@@ -460,11 +474,11 @@ function createGalacticAdapter(e) {
         id, name:p.name, color:p.color, resources:p.resources, limits:e.resourceLimits(id),
         prestige:e.calculatePrestige(id), passed:p.passed,
         handCount:p.hand.length, deckCount:p.deck.length,
-        discard:cards(p.discard), inPlay:cards(p.inPlay), military:cards(p.military)
+        discard:cards(p.discard), inPlay:cards(p.inPlay), military:cards(p.military), battleDiscard:[...(p.battleDiscard||[])]
       })),
       planets:Object.fromEntries(Object.entries(state.planets).filter(([,p]) => known(state.clusters[p.cluster])).map(([coord,p]) => [coord, {
         name:p.name, type:p.type, owner:p.owner, hasColony:p.hasColony,
-        upgrade:p.upgrade, upgradeLevel:p.upgradeLevel,
+        upgrade:p.upgrade, upgradeLevel:p.upgradeLevel, ...(p.improved?{improved:true}:{}), ...(p.terraformed?{terraformed:true}:{}),
         relic:located(state.clusters[p.cluster]) && p.special === 'relic',
         relicClaimed:located(state.clusters[p.cluster]) && p.relicClaimed
       }])),
@@ -482,7 +496,10 @@ function createGalacticAdapter(e) {
     const state = s();
     return {
       turn: e.turnSerial,
-      ...(state.parallelTurns?{parallel:true,clockSeats:parallelProgress()}:{}),
+      // `unchosen` lists the seats still to choose in the open set: their Undo reaches
+      // past it. Older engines omit it and keep their original, shorter Undo window.
+      ...(state.parallelTurns?{parallel:true,unchosen:state.parallelTurns.revealed?[]
+        :state.players.map(p=>p.id).filter(id=>state.parallelTurns.choices[id]===undefined),clockSeats:parallelProgress()}:{}),
       reveal: {
         decks: state.players.map(p => p.deck.length), market: Object.values(state.marketDecks).reduce((n, deck) => n + deck.length, 0), relics: state.relicDeck.length,
         surveys: state.clusters.map(c => c.revealedBy.length), located: state.clusters.map(c => [...c.scannedBy].sort().join('.')),
@@ -536,6 +553,6 @@ function createGalacticAdapter(e) {
     const seat = activeSeat();
     return { active: seat, observation: seat === null ? null : observe(seat), legal: legalActions(seat), scores: scores() };
   }
-  return { automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/46.51', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
+  return { automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/47.52', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = createGalacticAdapter;

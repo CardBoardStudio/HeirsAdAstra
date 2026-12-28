@@ -4,10 +4,10 @@
 //! comment names it.
 use crate::{
     Card, CommandKind, Cost, Gives, HeldCard, Hex, Numbers, Order, OrderKind, Relic, Resource,
-    Resources, Ruleset, Seat, StepKind, Stream, TacticKind, Targets, Xorshift,
+    Resources, Ruleset, Seat, StepKind, Stream, Tactic, TacticKind, Targets, Xorshift,
 };
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::ops::Range;
 
 /// A building on a hex. A Colony is not one of these: it is [`Site::colony`].
@@ -22,7 +22,7 @@ pub enum Building {
 pub struct Site {
     /// Index into [`Game::clusters`].
     pub cluster: usize,
-    /// `None` on a moon, which never produces.
+    /// `None` on a moon, which never produces until it is terraformed.
     pub resource: Option<Resource>,
     pub owner: Option<Seat>,
     pub colony: bool,
@@ -34,6 +34,8 @@ pub struct Site {
     /// Whether a relic lies here, not yet excavated (`special` is `relic`, and not
     /// `relicClaimed`). A world or moon has at most one.
     pub relic: bool,
+    /// Whether an Upgrade card improved the building here.
+    pub improved: bool,
 }
 
 impl Site {
@@ -44,13 +46,32 @@ impl Site {
     pub fn has_building(&self) -> bool {
         self.colony || self.building.is_some()
     }
+    /// `ownerProductionAmount`: what a world hex makes for its owner.
+    pub fn owner_yield(&self, n: &Numbers) -> u32 {
+        let harvester = self.building == Some(Building::Harvester);
+        let made = if harvester {
+            n.harvester_yield
+        } else {
+            n.hex_yield
+        };
+        if self.improved && (self.colony || harvester) {
+            made + n.upgrade_production
+        } else {
+            made
+        }
+    }
 }
 
-/// A seven-hex world or a one-hex moon.
+/// A seven-hex world, with any hexes Terraform added to its colony, or a one-hex moon.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cluster {
     pub center: Hex,
     pub moon: bool,
+    /// Whether a faction began here (`HOME_CLUSTER_OWNERS`): its Colony is never
+    /// captured.
+    pub home: bool,
+    /// The world whose Colony this world or moon joined, once Terraform reached it.
+    pub joined: Option<usize>,
     /// Seats that have surveyed it. A moon is unknown to the others.
     pub surveyed_by: Vec<Seat>,
     /// Seats that have located its relic site (`scannedBy`), in the order they
@@ -70,8 +91,7 @@ impl Units {
     pub fn total(&self) -> u32 {
         self.settler + self.explorer + self.fleet
     }
-    /// Settlers and Fleets: the units that fight, and that produce where they stand
-    /// (`combatShipCount`). Explorers are neither.
+    /// Settlers and Fleets, without Explorers (`combatShipCount`).
     pub fn ships(&self) -> u32 {
         self.settler + self.fleet
     }
@@ -181,9 +201,12 @@ pub struct Player {
     pub passed: bool,
     /// The round in which it last played Hourglass of Two Suns (`hourglassRound`).
     pub hourglass_round: Option<u32>,
-    /// The military cards it owns, each one more tactic in every battle (`military`),
-    /// bought from the market.
+    /// The military cards it owns, each one more tactic in its battle deck
+    /// (`military`), bought from the market.
     pub military: Vec<TacticKind>,
+    /// The cards of its battle deck it has played since that deck was last shuffled
+    /// (`battleDiscard`).
+    pub battle_discard: Vec<TacticKind>,
     /// Decisive victories it has won (`combatVictories`).
     pub combat_victories: u32,
     /// Permanent Prestige printed on its cards (`cardPrestige`): Victory Doctrine's,
@@ -358,14 +381,14 @@ pub struct Group {
 
 /// An order played: which order, with which card, on which hex. A Move also names
 /// its group, and its hex is where the group ends; an Excavate names the relic it
-/// takes.
+/// takes, and a Terraform the new hex's resource.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Play {
     pub order: OrderKind,
     pub card: String,
     pub hex: Hex,
     pub group: Option<Group>,
-    /// The relic row's card an Excavate takes.
+    /// The relic row's card an Excavate takes, or the name of a Terraform's resource.
     pub pick: Option<String>,
 }
 
@@ -397,9 +420,11 @@ pub enum Choice {
     CarryOn,
     /// Crown of the Usurper: take an enemy Fleet (`combat_relic`, `crown`).
     Crown { card: String },
-    /// Eclipse Regalia: take one copy of this enemy tactic (`combat_relic`,
-    /// `eclipse`).
-    Eclipse { card: String, tactic: TacticKind },
+    /// Eclipse Regalia: look at the enemy's tactics (`combat_relic`, `eclipse`).
+    Eclipse { card: String },
+    /// Eclipse Regalia's second step: take one copy of this enemy tactic
+    /// (`combat_take`).
+    Take(TacticKind),
     /// Horizon Sail in defence: summon this group to the battle hex
     /// (`combat_relic`, `horizon`).
     Reinforce {
@@ -527,23 +552,18 @@ impl PieceKind {
             PieceKind::Shipyard => None,
         }
     }
-    /// The hits it deals each volley (`SHIP_STATS[type].power`).
-    pub fn attack(self, n: &Numbers) -> u32 {
-        match self {
-            PieceKind::Fleet => n.fleet_attack,
-            PieceKind::Settler => n.settler_attack,
-            PieceKind::Explorer => n.explorer_attack,
-            PieceKind::Shipyard => n.shipyard_attack,
-        }
+    /// Whether tactics count it: a Fleet, or a defending Shipyard
+    /// (`SHIP_STATS[type].power`).
+    pub fn armed(self) -> bool {
+        matches!(self, PieceKind::Fleet | PieceKind::Shipyard)
     }
-    /// The hits it takes to destroy (`hull`, or `defendingHull` for a defender).
-    pub fn hull(self, n: &Numbers, role: Role) -> u32 {
-        match (self, role) {
-            (PieceKind::Settler, Role::Defender) => n.settler_defending_hull,
-            (PieceKind::Settler, Role::Attacker) => n.settler_hull,
-            (PieceKind::Fleet, _) => n.fleet_hull,
-            (PieceKind::Explorer, _) => n.explorer_hull,
-            (PieceKind::Shipyard, _) => n.shipyard_hull,
+    /// The hits it takes to destroy (`hull`).
+    pub fn hull(self, n: &Numbers) -> u32 {
+        match self {
+            PieceKind::Settler => n.settler_hull,
+            PieceKind::Fleet => n.fleet_hull,
+            PieceKind::Explorer => n.explorer_hull,
+            PieceKind::Shipyard => n.shipyard_hull,
         }
     }
 }
@@ -598,8 +618,18 @@ pub enum Commitment {
 pub struct Side {
     pub seat: Seat,
     pub pieces: Vec<Piece>,
-    /// The copies of each tactic it may still commit this battle (`hands`).
+    /// The copies of each tactic it may still commit this battle (`hands`). The
+    /// opponent does not see them ([`Side::unseen`]).
     pub tactics: BTreeMap<TacticKind, u32>,
+    /// The tactics it drew when the battle began (`drawn`).
+    pub drawn: BTreeMap<TacticKind, u32>,
+    /// In another seat's view, how many tactics it may still commit (`hidden`).
+    pub unseen: u32,
+    /// The tactic it took from the opponent with Eclipse Regalia, once for each
+    /// (`taken`).
+    pub taken: Vec<TacticKind>,
+    /// Whether Eclipse Regalia has shown it the opponent's tactics (`seen`).
+    pub seen: bool,
     /// The tactics it has revealed, in order (`played`), a tactic War-Song of the
     /// Hollow Stars recovered and replayed included.
     pub played: Vec<TacticKind>,
@@ -628,6 +658,10 @@ impl Side {
             seat,
             pieces: vec![],
             tactics: BTreeMap::new(),
+            drawn: BTreeMap::new(),
+            unseen: 0,
+            taken: vec![],
+            seen: false,
             played: vec![],
             used: vec![],
             committed: None,
@@ -641,6 +675,12 @@ impl Side {
     /// Whether any of its pieces is still in the battle.
     pub fn alive(&self) -> bool {
         self.pieces.iter().any(Piece::alive)
+    }
+    /// `combatPower`: its surviving Fleets and Shipyard, which its tactic's hits and
+    /// blocks are counted by.
+    pub fn guns(&self) -> u32 {
+        let armed = self.pieces.iter().filter(|p| p.alive() && p.kind.armed());
+        armed.count() as u32
     }
 }
 
@@ -677,6 +717,9 @@ pub struct Battle {
     /// on their hex.
     pub origin: Hex,
     pub stage: Stage,
+    /// The side Eclipse Regalia has shown the opponent's tactics, until it takes one
+    /// (`taking`). The battle waits for it.
+    pub taking: Option<Role>,
     /// Volleys fought so far.
     pub volleys: u32,
     pub attacker: Side,
@@ -859,10 +902,35 @@ impl Game {
             .sum()
     }
 
-    /// `isColonySite`: the center hex of a world (never a moon).
+    /// `isColonySite`: the center hex of a world (never a moon) that has not joined
+    /// another world's colony.
     pub fn is_world_center(&self, hex: Hex) -> bool {
-        self.site(hex)
-            .is_some_and(|s| !s.is_moon() && self.clusters[s.cluster].center == hex)
+        self.site(hex).is_some_and(|s| {
+            let cluster = &self.clusters[s.cluster];
+            !s.is_moon() && cluster.center == hex && cluster.joined.is_none()
+        })
+    }
+
+    /// `colonyId`: the world whose Colony a cluster belongs to, itself unless it joined
+    /// another.
+    pub fn colony_of(&self, cluster: usize) -> usize {
+        self.clusters[cluster].joined.unwrap_or(cluster)
+    }
+
+    /// `colonyOwner`: who holds the Colony a cluster belongs to.
+    pub fn colony_owner(&self, cluster: usize) -> Option<Seat> {
+        let center = self.clusters[self.colony_of(cluster)].center;
+        self.site(center).filter(|s| s.colony)?.owner
+    }
+
+    /// `freeWorld`: a world nobody holds, which Terraform may reach.
+    pub fn is_free_world(&self, cluster: usize) -> bool {
+        let world = &self.clusters[cluster];
+        !world.moon
+            && world.joined.is_none()
+            && self
+                .site(world.center)
+                .is_some_and(|s| s.owner.is_none() && !s.has_building())
     }
 
     /// `hostileAt`: another faction's ships, or another faction's Shipyard, on the hex.
@@ -877,16 +945,14 @@ impl Game {
                 .any(|((h, owner), units)| *h == hex && *owner != seat && units.total() > 0)
     }
 
-    /// `clusterHasColony`: whether the seat holds a Colony on this cluster.
+    /// `clusterHasColony`: whether the seat holds the Colony this cluster belongs to.
     pub fn holds_colony_on(&self, cluster: usize, seat: Seat) -> bool {
-        self.sites
-            .values()
-            .any(|s| s.cluster == cluster && s.owner == Some(seat) && s.colony)
+        self.colony_owner(cluster) == Some(seat)
     }
 
     /// `canBuildStructureAt` for a world hex, without the Harvester replacement: an
-    /// empty hex the seat owns, or an empty, unowned hex next to one it owns on a
-    /// world whose Colony it holds (`canClaimStructureHex`).
+    /// empty hex the seat owns, or an empty, unowned hex of a colony it holds
+    /// (`canClaimStructureHex`).
     pub fn may_build_on_world(&self, hex: Hex, seat: Seat) -> bool {
         let Some(site) = self.site(hex) else {
             return false;
@@ -897,16 +963,11 @@ impl Game {
         if site.owner == Some(seat) {
             return true;
         }
-        site.owner.is_none()
-            && self.holds_colony_on(site.cluster, seat)
-            && hex.neighbours().iter().any(|n| {
-                self.site(*n)
-                    .is_some_and(|s| s.cluster == site.cluster && s.owner == Some(seat))
-            })
+        site.owner.is_none() && self.holds_colony_on(site.cluster, seat)
     }
 
     /// `canBuildStructureAt`'s replacement branch: another faction's Harvester, with
-    /// no Colony, on a world whose Colony the seat holds.
+    /// no Colony, in a colony the seat holds.
     pub fn enemy_harvester_on_held_world(&self, hex: Hex, seat: Seat) -> bool {
         self.site(hex).is_some_and(|s| {
             !s.is_moon()
@@ -1053,6 +1114,7 @@ impl Game {
             hex,
             origin,
             stage: Stage::Opening,
+            taking: None,
             volleys: 0,
             attacker: Side::new(attacker),
             defender: Side::new(defender),
@@ -1085,10 +1147,9 @@ impl Game {
         self.battle.as_mut().expect("a battle is being fought")
     }
 
-    /// `combatPieces` and `tacticHand`: a side's pieces and tactics. Every unit its
-    /// faction has on the hex is a piece, with its defending hull for the defender;
-    /// a Shipyard there fights only for its owner, as the defender. Each tactic's
-    /// copies, and one more for each military card the faction owns.
+    /// `combatPieces` and `drawBattleCards`: a side's pieces and tactics. Every unit
+    /// its faction has on the hex is a piece; a Shipyard there fights only for its
+    /// owner, as the defender. The tactics are the ones it draws from its battle deck.
     pub fn muster(&mut self, role: Role) {
         let n = *self.n();
         let (hex, seat) = (self.battle().hex, self.battle().side(role).seat);
@@ -1099,7 +1160,7 @@ impl Game {
             for _ in 0..unit.get(&units) {
                 pieces.push(Piece {
                     kind,
-                    hull: kind.hull(&n, role),
+                    hull: kind.hull(&n),
                     damage: 0,
                 });
             }
@@ -1108,26 +1169,91 @@ impl Game {
             let kind = PieceKind::Shipyard;
             pieces.push(Piece {
                 kind,
-                hull: kind.hull(&n, role),
+                hull: kind.hull(&n),
                 damage: 0,
             });
         }
-        let mut tactics = BTreeMap::new();
-        for tactic in self.rules.tactics.iter().filter(|t| t.copies > 0) {
-            tactics.insert(tactic.kind, tactic.copies);
-        }
-        for &card in &self.players[seat].military {
-            *tactics.entry(card).or_default() += 1;
+        let mut drawn = BTreeMap::new();
+        for tactic in self.draw_tactics(seat) {
+            *drawn.entry(tactic).or_default() += 1;
         }
         let side = self.battle_mut().side_mut(role);
         side.pieces = pieces;
-        side.tactics = tactics;
+        side.tactics = drawn.clone();
+        side.drawn = drawn;
+    }
+
+    /// `battleDeck`: every card of a faction's battle deck, the basic tactics' copies
+    /// and then its military cards.
+    pub fn battle_deck(&self, seat: Seat) -> Vec<TacticKind> {
+        let basic = self.rules.tactics.iter();
+        basic
+            .flat_map(|t| std::iter::repeat_n(t.kind, t.copies as usize))
+            .chain(self.players[seat].military.iter().copied())
+            .collect()
+    }
+
+    /// `battlePile`: the cards left to draw, those of the battle deck not played since
+    /// it was last shuffled.
+    pub fn battle_pile(&self, seat: Seat) -> Vec<TacticKind> {
+        let mut played = self.players[seat].battle_discard.clone();
+        let mut pile = self.battle_deck(seat);
+        pile.retain(|card| match played.iter().position(|p| p == card) {
+            Some(at) => {
+                played.swap_remove(at);
+                false
+            }
+            None => true,
+        });
+        pile
+    }
+
+    /// `drawBattleCards`: the tactics a faction draws as a battle begins. With too few
+    /// left to draw, every played card is shuffled back in first.
+    fn draw_tactics(&mut self, seat: Seat) -> Vec<TacticKind> {
+        let draw = self.n().battle_draw as usize;
+        if self.battle_pile(seat).len() < draw {
+            self.players[seat].battle_discard.clear();
+        }
+        let pile = self.battle_pile(seat);
+        let purpose = format!("battle-deck:{seat}");
+        let order = self.stream.shuffle(pile.len(), &purpose);
+        order.into_iter().take(draw).map(|i| pile[i]).collect()
+    }
+
+    /// `discardBattleCards`: the tactics played go to their owners' battle discards,
+    /// one Eclipse Regalia took to the faction it was taken from. A side with copies of
+    /// its own played those first. A tactic War-Song of the Hollow Stars recovered and
+    /// that was not played again stays in the deck.
+    pub fn discard_tactics(&mut self) {
+        let battle = self.battle();
+        let count = |cards: &[TacticKind], card| cards.iter().filter(|&&c| c == card).count();
+        let mut discards = vec![];
+        for role in Role::BOTH {
+            let (side, enemy) = (battle.side(role), battle.side(role.other()));
+            for &card in TacticKind::ALL {
+                let drew = side.drawn.get(&card).map_or(0, |&copies| copies as usize);
+                // Net of what each took from the other (`taken`).
+                let lost = count(&enemy.taken, card).saturating_sub(count(&side.taken, card));
+                let played = count(&side.used, card);
+                let own = played.min(drew.saturating_sub(lost));
+                discards.push((side.seat, card, own));
+                discards.push((enemy.seat, card, played - own));
+            }
+        }
+        for (seat, card, copies) in discards {
+            let discard = &mut self.players[seat].battle_discard;
+            discard.extend(std::iter::repeat_n(card, copies));
+        }
     }
 
     /// `combatActor`: the first seat with a pending decision, in attacker-first
     /// order. During a volley, both sides may have an outstanding decision.
     pub fn battle_actor(&self) -> Option<Seat> {
         let battle = self.battle.as_ref()?;
+        if let Some(role) = battle.taking {
+            return Some(battle.side(role).seat);
+        }
         Role::BOTH
             .into_iter()
             .map(|role| battle.side(role))
@@ -1144,7 +1270,7 @@ impl Game {
     /// until it has committed. Other battle decisions follow the actor order.
     pub fn deciding(&self, seat: Seat, stage: Stage) -> Option<Role> {
         let battle = self.battle.as_ref()?;
-        if battle.stage != stage {
+        if battle.stage != stage || battle.taking.is_some() {
             return None;
         }
         let role = battle.role_of(seat)?;
@@ -1159,6 +1285,13 @@ impl Game {
     pub fn side_gone(&self) -> bool {
         let battle = self.battle();
         !battle.attacker.alive() || !battle.defender.alive()
+    }
+
+    /// Whether neither side has a Fleet or a Shipyard left, so that nothing can be
+    /// hit.
+    pub fn unarmed(&self) -> bool {
+        let battle = self.battle();
+        battle.attacker.guns() + battle.defender.guns() == 0
     }
 
     /// `combatEscapeActions`: each escape open to a side's Explorers. To each
@@ -1262,16 +1395,15 @@ impl Game {
         tactic
     }
 
-    /// `combatPower`: the attack of all a side's surviving pieces.
-    pub fn attack(&self, role: Role) -> u32 {
-        let n = self.n();
-        self.battle()
-            .side(role)
-            .pieces
-            .iter()
-            .filter(|p| p.alive())
-            .map(|p| p.kind.attack(n))
-            .sum()
+    /// `volleyHits`: the hits `own` lands against `other`, with `firing` Fleets or
+    /// Shipyards firing and `guarding` of them behind the opponent's tactic.
+    pub fn volley_hits(own: &Tactic, other: &Tactic, firing: u32, guarding: u32) -> u32 {
+        match own.only {
+            Some(only) if only != other.kind => 0,
+            Some(_) => firing * own.attack,
+            None if own.pierce => firing * own.attack,
+            None => (firing * own.attack).saturating_sub(guarding * other.shield),
+        }
     }
 
     /// `applyCombatHits`: lands `hits` on a side's pieces, one at a time, each on the
@@ -1555,7 +1687,11 @@ impl Game {
 
     /// Prestige from held Colonies (part of `prestigeBreakdown`).
     pub fn colony_prestige(&self, seat: Seat) -> u32 {
+        let held = self.sites.values();
+        let improved = held.filter(|s| s.owner == Some(seat) && s.colony && s.improved);
         self.colonies(seat) * self.n().colony_prestige
+            + improved.count() as u32 * self.n().upgrade_prestige
+            + self.full_rings(seat) * self.n().ring_prestige
     }
 
     /// Removes one of the seat's units from the hex, and the group once it is empty.
@@ -1581,7 +1717,8 @@ impl Game {
         site.conquest = Some(false);
     }
 
-    /// `colonizePlanet`, capturing: only the center changes owner.
+    /// `colonizePlanet`, capturing: only the center changes owner, and with it the
+    /// whole colony is the captor's.
     pub fn capture_colony(&mut self, hex: Hex, seat: Seat) {
         let site = self
             .sites
@@ -1607,6 +1744,76 @@ impl Game {
         }
         site.colony = false;
         site.building = Some(building);
+        site.improved = false;
+    }
+
+    /// `improveBuilding`: the building on the hex is upgraded.
+    pub fn improve(&mut self, hex: Hex) {
+        let site = self
+            .sites
+            .get_mut(&hex)
+            .expect("a legal order names a site");
+        site.improved = true;
+    }
+
+    /// `canFill`: whether Terraform can fill the hex: empty space, or a moon without
+    /// another faction's Shipyard. A moon nobody has surveyed never has a Shipyard, so
+    /// this gives none away.
+    pub fn may_fill(&self, hex: Hex, seat: Seat) -> bool {
+        self.site(hex)
+            .is_none_or(|s| s.is_moon() && s.owner.is_none_or(|o| o == seat))
+    }
+
+    /// `terraformCluster`: the colony a new hex would extend. It must touch exactly one
+    /// held colony, the seat's, at two or more hexes without a rival's building.
+    pub fn extends(&self, hex: Hex, seat: Seat) -> Option<usize> {
+        let neighbours = hex.neighbours();
+        let held = neighbours
+            .iter()
+            .filter_map(|n| self.site(*n))
+            .filter(|s| !s.is_moon() && self.colony_owner(s.cluster).is_some());
+        let colony = self.colony_of(held.clone().next()?.cluster);
+        let alone = held.clone().all(|s| self.colony_of(s.cluster) == colony);
+        let open = held.filter(|s| s.owner.is_none_or(|o| o == seat)).count() >= 2;
+        (alone && open && self.holds_colony_on(colony, seat)).then_some(colony)
+    }
+
+    /// `terraform`: a new hex of the colony it extends, which nobody owns until they
+    /// build there. A moon joins that colony as such a hex, and so does each free world
+    /// the new hex touches.
+    pub fn terraform(&mut self, hex: Hex, seat: Seat, resource: Resource) {
+        let cluster = self
+            .extends(hex, seat)
+            .expect("a new hex extends a colony the seat holds");
+        if let Some(moon) = self.sites.get_mut(&hex) {
+            // Its relic and the seat's Shipyard there stay; everyone sees it now.
+            moon.resource = Some(resource);
+            let moon = moon.cluster;
+            self.clusters[moon].joined = Some(cluster);
+            self.survey(hex, seat);
+        } else {
+            let site = Site {
+                cluster,
+                resource: Some(resource),
+                owner: None,
+                colony: false,
+                building: None,
+                conquest: None,
+                original_founder: None,
+                relic: false,
+                improved: false,
+            };
+            self.sites.insert(hex, site);
+        }
+        for neighbour in hex.neighbours() {
+            let Some(world) = self.site(neighbour).map(|s| s.cluster) else {
+                continue;
+            };
+            if self.is_free_world(world) {
+                self.clusters[world].joined = Some(cluster);
+                self.survey(self.clusters[world].center, seat);
+            }
+        }
     }
 
     /// `buildShip`: the unit joins the seat's group on the hex. On a hostile hex it
@@ -1646,11 +1853,9 @@ impl Game {
                 .iter()
                 .filter(|h| self.gives(h.card, order.card))
             {
-                if !player.resources.covers(&self.price(order, held.card)) {
-                    continue;
-                }
                 for play in self.targets(seat, order, held) {
-                    if (order.condition)(self, seat, &play) {
+                    let price = self.price(order, held.card, play.hex);
+                    if player.resources.covers(&price) && (order.condition)(self, seat, &play) {
                         plays.push(play);
                     }
                 }
@@ -1682,6 +1887,26 @@ impl Game {
                     for relic in &self.relics.row {
                         plays.push(Play {
                             pick: Some(relic.id.clone()),
+                            ..play(hex, None)
+                        });
+                    }
+                }
+                plays
+            }
+            Targets::Spaces => {
+                let held = self
+                    .sites
+                    .iter()
+                    .filter(|(_, s)| !s.is_moon() && self.holds_colony_on(s.cluster, seat));
+                let spaces: BTreeSet<Hex> = held
+                    .flat_map(|(hex, _)| hex.neighbours())
+                    .filter(|hex| hex.on_board(self.n().board_radius))
+                    .collect();
+                let mut plays = vec![];
+                for hex in spaces {
+                    for resource in Resource::ALL {
+                        plays.push(Play {
+                            pick: Some(resource.name().into()),
                             ..play(hex, None)
                         });
                     }
@@ -1795,7 +2020,7 @@ impl Game {
         let order = self.rules.order(play.order).clone();
         let player = &mut self.players[seat];
         let card = take_card(player, &play.card);
-        let price = self.price(&order, card.card);
+        let price = self.price(&order, card.card, play.hex);
         let player = &mut self.players[seat];
         player.in_play.push(card);
         pay(&mut player.resources, &price);
@@ -1813,23 +2038,48 @@ impl Game {
         let Card::Design(design) = held else {
             return held.plays(card);
         };
+        let gives = self.rules.design(design).gives;
+        // An order written for an Upgrade or a Terraform takes any of its designs.
+        if matches!(gives, Gives::Upgrade | Gives::Terraform) {
+            return self.design_gives(card) == gives;
+        }
         matches!(
-            (self.rules.design(design).gives, card),
+            (gives, card),
             (Gives::Move { .. }, Card::Move)
                 | (Gives::FreeBuild { .. }, Card::Construct)
                 | (Gives::Colonize { .. }, Card::Colonize)
         )
     }
 
-    /// What an order costs played with a held card (`constructionCost`,
-    /// `colonyTerms`): its own cost, nothing with a card that builds free, and at
+    /// What an order costs on a hex played with a held card (`constructionCost`,
+    /// `colonyTerms`): its cost there, nothing with a card that builds free, and at
     /// most a card's own Life with one that colonizes on its own terms.
-    pub fn price(&self, order: &Order, held: Card) -> Cost {
+    pub fn price(&self, order: &Order, held: Card, hex: Hex) -> Cost {
         match self.design_gives(held) {
             Gives::FreeBuild { .. } => Cost::FREE,
             Gives::Colonize { life, .. } => order.cost.life(order.cost.life.min(life)),
-            _ => order.cost,
+            _ => self.cost_at(order, hex),
         }
+    }
+
+    /// An order's own cost on a hex: less for a unit at an upgraded Shipyard
+    /// (`UPGRADED_SHIP_SAVES`).
+    pub fn cost_at(&self, order: &Order, hex: Hex) -> Cost {
+        let mut cost = order.cost;
+        let saves = match order.kind {
+            OrderKind::CommissionSettler => Resource::Life,
+            OrderKind::CommissionExplorer => Resource::Data,
+            OrderKind::CommissionFleet => Resource::Matter,
+            _ => return cost,
+        };
+        if self
+            .site(hex)
+            .is_some_and(|s| s.improved && s.building == Some(Building::Shipyard))
+        {
+            let part = cost.get_mut(saves);
+            *part = part.saturating_sub(self.n().upgrade_ship_discount);
+        }
+        cost
     }
 
     /// What a card's design gives; nothing for a card that is not a market card.
@@ -1966,7 +2216,7 @@ impl Game {
 
     /// The row a market design belongs in (`marketTier`).
     pub fn row_of(&self, design: crate::DesignKind) -> Row {
-        self.rules.row(&self.rules.design(design).cost)
+        self.rules.design(design).row
     }
 
     /// `fillMarket`: each row deals from its own deck until it shows as many cards
@@ -2066,6 +2316,16 @@ impl Game {
         let player = &mut self.players[seat];
         let card = take_card(player, id);
         player.in_play.push(card);
+    }
+
+    /// `conversionFits`: whether a card converts and all it converts to fits under the
+    /// seat's limit.
+    pub fn conversion_fits(&self, seat: Seat, card: Card) -> bool {
+        let player = &self.players[seat];
+        card.converts_to().is_some_and(|resource| {
+            player.resources.get(resource) + self.n().conversion_yield
+                <= player.limits.get(resource)
+        })
     }
 
     /// Moves a level I starter into play and collects its conversion yield.
@@ -2280,10 +2540,10 @@ impl Game {
             .iter()
             .filter(|o| o.card == Card::Construct)
         {
-            if !held.covers(&order.cost) {
-                continue;
-            }
             for &hex in self.sites.keys() {
+                if !held.covers(&self.cost_at(order, hex)) {
+                    continue;
+                }
                 let play = Play {
                     order: order.kind,
                     card: card.clone(),
@@ -2307,7 +2567,8 @@ impl Game {
     pub fn second_build(&mut self, seat: Seat, order: OrderKind, hex: Hex) {
         let (_, card) = self.pending_build.clone().expect("a second build is open");
         let order = self.rules.order(order).clone();
-        self.spend(seat, &order.cost);
+        let price = self.cost_at(&order, hex);
+        self.spend(seat, &price);
         let play = Play {
             order: order.kind,
             card,
@@ -2596,8 +2857,8 @@ impl Game {
     /// The relics a side may play in the opening window, while it is open, whoever's
     /// decision the battle waits for: Crown of the Usurper, with an enemy Fleet still
     /// fighting and room for one more Fleet on the hex and on the map; Eclipse
-    /// Regalia, for each tactic the enemy still holds; and for the defender, Horizon
-    /// Sail, for each group of its units within reach that the hex has room for.
+    /// Regalia; and for the defender, Horizon Sail, for each group of its units within
+    /// reach that the hex has room for.
     pub fn opening_relics(&self, role: Role) -> Vec<Choice> {
         let battle = self.battle();
         let side = battle.side(role);
@@ -2618,14 +2879,7 @@ impl Game {
             }
         }
         for card in self.relics_held(seat, Relic::EclipseRegalia) {
-            for (&tactic, &copies) in &enemy.tactics {
-                if copies > 0 {
-                    choices.push(Choice::Eclipse {
-                        card: card.clone(),
-                        tactic,
-                    });
-                }
-            }
+            choices.push(Choice::Eclipse { card });
         }
         if role == Role::Defender {
             for card in self.relics_held(seat, Relic::HorizonSail) {
@@ -2752,15 +3006,27 @@ impl Game {
         self.remove_destroyed(role);
     }
 
-    /// Eclipse Regalia: one copy of an enemy tactic is the seat's side's for the
-    /// battle.
-    pub fn eclipse(&mut self, seat: Seat, tactic: TacticKind) {
+    /// Eclipse Regalia: the seat's side sees the enemy's tactics, and the battle waits
+    /// until it takes one.
+    pub fn eclipse(&mut self, seat: Seat) {
         let role = self.side_of(seat);
         let battle = self.battle_mut();
+        battle.taking = Some(role);
+        battle.side_mut(role).seen = true;
+    }
+
+    /// `takeBattleCard`: one copy of an enemy tactic is the seat's side's for the
+    /// battle.
+    pub fn take_tactic(&mut self, seat: Seat, tactic: TacticKind) {
+        let role = self.side_of(seat);
+        let battle = self.battle_mut();
+        battle.taking = None;
         if let Some(copies) = battle.side_mut(role.other()).tactics.get_mut(&tactic) {
             *copies = copies.saturating_sub(1);
         }
-        *battle.side_mut(role).tactics.entry(tactic).or_default() += 1;
+        let side = battle.side_mut(role);
+        *side.tactics.entry(tactic).or_default() += 1;
+        side.taken.push(tactic);
     }
 
     /// Horizon Sail in defence: the group leaves its hex for the battle hex, where
@@ -2775,7 +3041,7 @@ impl Game {
             for _ in 0..unit.get(&units) {
                 pieces.push(Piece {
                     kind,
-                    hull: kind.hull(&n, role),
+                    hull: kind.hull(&n),
                     damage: 0,
                 });
             }
@@ -2815,6 +3081,41 @@ impl Game {
 
 /// Scoring and victory.
 impl Game {
+    /// `ringsAround`: the board's hexes at each distance from a world's center, from
+    /// the ring just outside the world outward.
+    pub fn rings_around(&self, center: Hex) -> Vec<Vec<Hex>> {
+        let radius = self.n().board_radius;
+        let reach = radius as i32;
+        let mut rings: BTreeMap<u32, Vec<Hex>> = BTreeMap::new();
+        for q in -reach..=reach {
+            for r in -reach..=reach {
+                let hex = Hex::new(q, r);
+                let distance = center.distance(hex);
+                if hex.on_board(radius) && distance > 1 {
+                    rings.entry(distance).or_default().push(hex);
+                }
+            }
+        }
+        rings.into_values().collect()
+    }
+
+    /// `fullRings`: the full rings round every world in the seat's Colonies. Each hex
+    /// must be in a Colony the seat holds, so a moon counts once it is terraformed.
+    pub fn full_rings(&self, seat: Seat) -> u32 {
+        let filled = |hex: &Hex| {
+            self.site(*hex)
+                .is_some_and(|site| self.holds_colony_on(site.cluster, seat))
+        };
+        let mut full = 0;
+        for (id, cluster) in self.clusters.iter().enumerate() {
+            if !cluster.moon && self.holds_colony_on(id, seat) {
+                let rings = self.rings_around(cluster.center);
+                full += rings.iter().filter(|ring| ring.iter().all(filled)).count() as u32;
+            }
+        }
+        full
+    }
+
     /// `calculatePrestige`: the seat's Prestige, from its Colonies, the relics it
     /// excavated, its decisive victories and what its cards printed
     /// (`prestigeBreakdown`).
@@ -2825,16 +3126,16 @@ impl Game {
             + self.players[seat].card_prestige
     }
 
-    /// The Colonies the seat holds (`colonyPlanets`).
+    /// The worlds in the seat's Colonies (`worldsHeld`): each Colony's own, and every
+    /// world that joined it.
     pub fn colonies(&self, seat: Seat) -> u32 {
-        self.sites
-            .values()
-            .filter(|s| s.owner == Some(seat) && s.colony)
+        (0..self.clusters.len())
+            .filter(|&c| !self.clusters[c].moon && self.holds_colony_on(c, seat))
             .count() as u32
     }
 
     /// What ranks the seat at the end of a round (`finishRound`, `standings` in
-    /// `adapter.js`): its Prestige, then its Colonies, then its stored resources
+    /// `adapter.js`): its Prestige, then its worlds, then its stored resources
     /// (`totalResources`), the higher the better.
     pub fn standing(&self, seat: Seat) -> (u32, u32, u32) {
         let stored = self.players[seat].resources.total();
@@ -2991,19 +3292,26 @@ impl Game {
 
     /// `bankFundsOperation` in `adapter.js`: whether bank exchanges could pay for an
     /// order or relic the seat could play were each of its resources at its limit:
-    /// a build or commission, a Colony, an Excavate, Worldseed, or a purchase with
-    /// Keepers' Archive or Oracle of the Unmade.
+    /// a build or commission, a Colony, Worldseed, or a purchase with Keepers' Archive
+    /// or Oracle of the Unmade.
     pub fn bank_funds_operation(&self, seat: Seat) -> bool {
         let mut rich = self.clone();
         rich.players[seat].resources = rich.players[seat].limits;
         rich.legal_actions(seat).iter().any(|action| {
             let cost = match action {
                 Action::Order(play)
-                    if !matches!(play.order, OrderKind::Move | OrderKind::Probe) =>
+                    if !matches!(
+                        play.order,
+                        OrderKind::Move
+                            | OrderKind::Probe
+                            | OrderKind::Excavate
+                            | OrderKind::UpgradeBuilding
+                            | OrderKind::Terraform
+                    ) =>
                 {
                     let held = rich.players[seat].hand.iter().find(|h| h.id == play.card);
                     let card = held.expect("an order's card is in hand").card;
-                    rich.price(rich.rules.order(play.order), card)
+                    rich.price(rich.rules.order(play.order), card, play.hex)
                 }
                 Action::Choice(Choice::Keepers {
                     purchase, discount, ..

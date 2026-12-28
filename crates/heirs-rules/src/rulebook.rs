@@ -58,9 +58,9 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
     out.push_str("\n## Tactics\n");
     for tactic in &rules.tactics {
         let terms: Vec<String> = [
-            ("Hits", tactic.attack),
-            ("Shields", tactic.shield),
-            ("In every battle", tactic.copies),
+            ("Hits per Fleet", tactic.attack),
+            ("Blocks per Fleet", tactic.shield),
+            ("In every battle deck", tactic.copies),
         ]
         .iter()
         .filter(|(_, value)| *value > 0)
@@ -79,7 +79,7 @@ pub fn render(rules: &Ruleset) -> Result<String, String> {
     for design in &rules.designs {
         let terms = [
             format!("- Cost: {}\n", design.cost),
-            format!("- Row: {:?}\n", rules.row(&design.cost)),
+            format!("- Row: {:?}\n", design.row),
         ];
         out.push_str(&rule(design, rules, &terms)?);
     }

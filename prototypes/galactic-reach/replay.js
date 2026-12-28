@@ -2,7 +2,7 @@
 // Observer only: frames are recorded state deltas; no rules or randomness run here.
 'use strict';
 (() => {
-  const RULES = 'galactic-reach/46.51';
+  const RULES = 'galactic-reach/47.52';
   const CHECKPOINT = 25;
   // Headless matches log the browser's default faction names; seat 0 is "You".
   const FACTIONS = ['You', 'Ember Directorate', 'Violet Assembly', 'Helios Compact'];
@@ -64,7 +64,7 @@
       const decision = { seat, ...describe(seat, action, state, names), combat: frame.changes.some(change => change.path[0] === 'lastCombat') };
       if (action.type === 'colonize' && state.players[seat].hand.find(card => card.id === action.card)?.upgraded) pending = { playerId: seat, colony: action.coord };
       if (action.type === 'colony_build' || action.type === 'finish_colony_build') pending = null;
-      if (action.type === 'buy') bought[seat] += 1;
+      if (action.type === 'buy' || action.purchase) bought[seat] += 1; // Keepers' Archive and Oracle buy too
       const before = [...(state.log || [])];
       state = applyChanges(state, frame.changes);
       const offer = action.type === 'trade_accept' && state.tradeOffers.find(o => o.id === action.offer);

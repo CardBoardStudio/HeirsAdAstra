@@ -76,12 +76,12 @@ const compactChild=spawnSync(process.execPath,['-e',`const fs=require('node:fs')
 assert.equal(compactChild.signal,'SIGKILL');const compactPartial=readArchive(compactChild.stdout);assert.equal(compactPartial.manifest.format,'galactic-reach-simulation/2');assert.equal(compactPartial.manifest.status,'running');assert.deepEqual(compactPartial.state.privateHand,['a','b']);assert.deepEqual(compactPartial.records.filter(r=>r.type==='random').map(r=>r.value),[.25]);assert.deepEqual(compactPartial.records.filter(r=>r.type==='after-decision').at(-1).counters,{turnSerial:4,cardSerial:3});
 const {makeGame}=require('./balance-simulations.cjs');
 const originalDirectory=process.env.GR_SIMULATION_ARCHIVE_DIR;process.env.GR_SIMULATION_ARCHIVE_DIR=root;
-for(const fleetProduction of [false,true]){
- const g=makeGame(818,['military','economy','expansion','military'],fleetProduction),s=g.getState(),home=s.clusters[0].center;
+{
+ const g=makeGame(818,['military','economy','expansion','military']),s=g.getState(),home=s.clusters[0].center;
  s.fleets[home]={0:{settler:0,explorer:0,fleet:1}};
  for(let i=0;i<40&&s.winner===null;i++)g.step();g.archive.finish({reason:'fixture',incomplete:s.winner===null});
  const a=readArchive(g.archive.directory),production=a.records.filter(r=>r.type==='event'&&r.event.type==='production');assert(production.length>1);
- for(const {event} of production)for(let id=0;id<4;id++)for(const r of ['matter','energy','biomass','data'])assert.equal(event.before[id].stock[r]+event.gross[id][r]-event.lost[id][r],event.after[id].stock[r],'Actual production reconciles with fleet toggle');
+ for(const {event} of production)for(let id=0;id<4;id++)for(const r of ['matter','energy','biomass','data'])assert.equal(event.before[id].stock[r]+event.gross[id][r]-event.lost[id][r],event.after[id].stock[r],'Actual production reconciles');
  assert.equal(JSON.stringify(a.state),JSON.stringify(s));
 }
 if(originalDirectory===undefined)delete process.env.GR_SIMULATION_ARCHIVE_DIR;else process.env.GR_SIMULATION_ARCHIVE_DIR=originalDirectory;

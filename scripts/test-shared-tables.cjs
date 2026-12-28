@@ -94,7 +94,9 @@ for (const seat of [0, 1]) {
   }
 }
 // An opponent's committed combat tactic stays hidden until both reveal.
-state.pendingCombat = {attackerId: 0, defenderId: 1, commitments: {attacker: 'concentratedFire', defender: null}};
+state.pendingCombat = {attackerId: 0, defenderId: 1, commitments: {attacker: 'concentratedFire', defender: null},
+  hands: {attacker: {concentratedFire: 2}, defender: {defensiveScreen: 1}}, drawn: {attacker: {concentratedFire: 2}, defender: {defensiveScreen: 1}}, seen: {attacker: false, defender: false}};
+assert.deepEqual(plain(game.adapter.privateState(1).pendingCombat.hands), {attacker: {hidden: 2}, defender: {defensiveScreen: 1}}, 'an opponent’s drawn cards stay hidden');
 assert.equal(game.adapter.privateState(1).pendingCombat.commitments.attacker, 'hidden');
 assert.equal(game.adapter.privateState(0).pendingCombat.commitments.attacker, 'concentratedFire');
 state.pendingCombat = null;
@@ -153,7 +155,8 @@ console.log('Shared table authority, fold, private views, undo marks and snapsho
   moon.revealedBy=[0,1,2,3];
   assert(adapter.publicState().planets[moon.center],'a surveyed moon is public');
   state.pendingCombat={coord:'0,0',origin:'1,0',stage:'tactic',volley:0,attackerId:0,defenderId:1,options:{},
-    attackerPieces:[],defenderPieces:[],used:{attacker:[],defender:[]},hands:{attacker:{concentratedFire:2},defender:{defensiveScreen:2}},
+    attackerPieces:[],defenderPieces:[],used:{attacker:[],defender:[]},hands:{attacker:{concentratedFire:2},defender:{defensiveScreen:2}},drawn:{attacker:{concentratedFire:2},defender:{defensiveScreen:2}},
+    pile:{attacker:{concentratedFire:2},defender:{defensiveScreen:2}},taken:{attacker:{},defender:{}},seen:{attacker:false,defender:false},
     commitments:{attacker:sentinel,defender:null},escapeDone:{attacker:true,defender:true},summary:[],volleys:[]};
   view=plain(adapter.publicState());
   assert.equal(view.combat.sides.attacker.committed,true);

@@ -81,8 +81,7 @@ fn store_with(accounts: &[&str]) -> Arc<Store> {
     store
 }
 
-#[tokio::test]
-async fn parallel_choices_are_private_and_only_the_host_can_rewind_the_set() {
+async fn parallel_table(rules: &str, bot: bool) -> (Arc<Service>, Arc<SqliteTableLog>) {
     let store = store_with(&["a", "b", "c", "d"]);
     {
         let db = store.0.lock().unwrap();
@@ -93,14 +92,38 @@ async fn parallel_choices_are_private_and_only_the_host_can_rewind_the_set() {
         .unwrap();
     }
     let log = Arc::new(SqliteTableLog(store));
-    let service = Service::start(log.clone(), Arc::new(TrustedAuthority), Duration::ZERO);
+    // Advance a computer seat explicitly so it cannot race a human command.
+    let service = Service::start_seeded(log.clone(), Duration::from_secs(60), [7; 32]);
     let mut dealt = table(
         "parallel",
         &[("a", "Ada"), ("b", "Bo"), ("c", "Cy"), ("d", "Dee")],
     );
     dealt.parallel_turns = true;
+    dealt.rules = rules.into();
+    if bot {
+        dealt.seats[3].account = None;
+        dealt.seats[3].policy = Some(BrowserProfile::Expansion.version().into());
+    }
     service.open(dealt).await.unwrap();
     assert!(log.table("parallel").unwrap().unwrap().parallel_turns);
+    (service, log)
+}
+
+async fn parallel_act(service: &Arc<Service>, account: &str, intent: Value) -> u64 {
+    let seq = service.view("parallel", account).await.unwrap()["seq"]
+        .as_u64()
+        .unwrap();
+    service
+        .act("parallel", account, seq, vec![intent])
+        .await
+        .unwrap()["seq"]
+        .as_u64()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn parallel_choices_are_private_and_only_the_host_can_rewind_the_set() {
+    let (service, log) = parallel_table(galactic_reach::RULES, false).await;
 
     let before = service.view("parallel", "a").await.unwrap();
     let seq = before["seq"].as_u64().unwrap();
@@ -133,6 +156,185 @@ async fn parallel_choices_are_private_and_only_the_host_can_rewind_the_set() {
         restored["state"]["players"][0]["resources"],
         before["state"]["players"][0]["resources"]
     );
+}
+
+// #parallel-close: a Move ends its turn immediately. When it also closes the
+// set, the host can recover the ship and its card from the next chooser.
+#[tokio::test]
+async fn parallel_undo_repeats_from_a_move_back_through_production() {
+    let (service, _) = parallel_table(galactic_reach::RULES, false).await;
+    let dealt = service.refolded("parallel", 0).await;
+    let buy = json!({"type":"choose_turn","lane":"buy"});
+    // Bank the opening hands to build a Shipyard and a Settler in round two.
+    for account in ["a", "b", "c", "d"] {
+        parallel_act(&service, account, buy.clone()).await;
+    }
+    for account in ["a", "b", "c", "d"] {
+        parallel_act(&service, account, json!({"type":"finish_buy"})).await;
+    }
+    let next_round = service.view("parallel", "c").await.unwrap();
+    assert_eq!(next_round["state"]["round"], 2);
+    assert_eq!(
+        next_round["undo"]["previous"], true,
+        "Undo reaches past production"
+    );
+    parallel_act(&service, "a", json!({"type":"choose_turn","lane":"action"})).await;
+    for account in ["b", "c", "d"] {
+        parallel_act(&service, account, buy.clone()).await;
+    }
+    for account in ["b", "c", "d"] {
+        parallel_act(&service, account, json!({"type":"finish_buy"})).await;
+    }
+    for kind in ["starbase", "settler"] {
+        let (_, _, legal) = service.turn("parallel").await.unwrap();
+        let build = legal
+            .into_iter()
+            .find(|a| a["type"] == "build" && a["kind"] == kind)
+            .unwrap();
+        parallel_act(&service, "a", build).await;
+    }
+    parallel_act(&service, "a", json!({"type":"end_turn"})).await;
+    let before = service.refolded("parallel", 0).await;
+    parallel_act(&service, "a", json!({"type":"choose_turn","lane":"move"})).await;
+    let (_, _, legal) = service.turn("parallel").await.unwrap();
+    let movement = legal
+        .into_iter()
+        .find(|a| a["type"] == "move" && a["destination"] != a["source"])
+        .unwrap();
+    let seq = parallel_act(&service, "a", movement).await;
+    let moved = service.refolded("parallel", 0).await;
+    assert_ne!(moved["fleets"], before["fleets"]);
+    assert_eq!(moved["parallelTurns"]["status"], "choose");
+    let host = service.view("parallel", "c").await.unwrap();
+    assert_eq!(host["undo"]["previous"], true);
+    assert!(service.undo("parallel", "a", seq).await.is_err());
+    let undone = service.undo("parallel", "c", seq).await.unwrap();
+    assert_eq!(undone["undone"], 2);
+    assert_eq!(service.refolded("parallel", 0).await, before);
+    // Again: the Action turn, then round one, where nothing is left to undo.
+    let again = service
+        .undo("parallel", "c", undone["seq"].as_u64().unwrap())
+        .await
+        .unwrap();
+    let round = service.refolded("parallel", 0).await;
+    assert_eq!(round["round"], 2);
+    assert_eq!(round["parallelTurns"]["number"], 1);
+    let first = service
+        .undo("parallel", "c", again["seq"].as_u64().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(service.refolded("parallel", 0).await, dealt);
+    assert!(
+        service
+            .undo("parallel", "c", first["seq"].as_u64().unwrap())
+            .await
+            .is_err()
+    );
+}
+
+async fn parallel_after_bot_choice() -> (Arc<Service>, Value) {
+    let (service, _) = parallel_table(galactic_reach::RULES, true).await;
+    let before = service.refolded("parallel", 0).await;
+    let step = || service.call(|t| t.step_ai("parallel"));
+    step().await.unwrap();
+    assert_eq!(
+        service.view("parallel", "c").await.unwrap()["undo"]["available"],
+        false
+    );
+    for account in ["a", "b", "c"] {
+        parallel_act(
+            &service,
+            account,
+            json!({"type":"choose_turn","lane":"action"}),
+        )
+        .await;
+        parallel_act(&service, account, json!({"type":"end_turn"})).await;
+    }
+    // Finish the rival's turn and let it choose again in the next set.
+    for _ in 0..10 {
+        if !step().await.unwrap() {
+            break;
+        }
+    }
+    let host = service.view("parallel", "c").await.unwrap();
+    assert_eq!(host["state"]["parallelTurns"]["number"], 2);
+    assert_eq!(host["state"]["parallelTurns"]["ready"][3], true);
+    assert_eq!(host["undo"]["previous"], true);
+    (service, before)
+}
+
+#[tokio::test]
+async fn parallel_undo_includes_new_bot_choices_with_the_previous_set() {
+    let (service, before) = parallel_after_bot_choice().await;
+    let host = service.view("parallel", "c").await.unwrap();
+    service
+        .undo("parallel", "c", host["seq"].as_u64().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(service.refolded("parallel", 0).await, before);
+}
+
+#[tokio::test]
+async fn parallel_undo_passes_choices_others_made_before_the_host_chooses() {
+    let (service, before) = parallel_after_bot_choice().await;
+    let seq = parallel_act(&service, "b", json!({"type":"choose_turn","lane":"move"})).await;
+    let host = service.view("parallel", "c").await.unwrap();
+    assert_eq!(host["undo"]["previous"], true);
+    service.undo("parallel", "c", seq).await.unwrap();
+    assert_eq!(service.refolded("parallel", 0).await, before);
+}
+
+#[tokio::test]
+async fn parallel_undo_returns_to_the_open_set_once_the_host_has_chosen() {
+    let (service, _) = parallel_after_bot_choice().await;
+    let seq = parallel_act(&service, "c", json!({"type":"choose_turn","lane":"move"})).await;
+    let host = service.view("parallel", "c").await.unwrap();
+    assert_eq!(host["undo"]["previous"], false);
+    assert_eq!(host["undo"]["actions"], 2);
+    service.undo("parallel", "c", seq).await.unwrap();
+    let restored = service.refolded("parallel", 0).await;
+    assert_eq!(restored["parallelTurns"]["number"], 2);
+    assert_eq!(
+        restored["parallelTurns"]["ready"],
+        json!([false, false, false, false])
+    );
+}
+
+/// A long rewind resumes from the stored start of its set, so those outlive the
+/// newest snapshots while Undo can still reach them.
+#[test]
+fn pruning_keeps_the_newest_snapshots_and_every_set_start() {
+    let log = SqliteTableLog(store_with(&["a"]));
+    log.create(&table("prune", &[("a", "Ada")])).unwrap();
+    for seq in 1..=100 {
+        log.save_snapshot("prune", seq, &json!({"seq": seq}))
+            .unwrap();
+    }
+    log.prune_snapshots("prune", &[3, 20]).unwrap();
+    let kept = |seq: u64| log.snapshots_to("prune", seq).unwrap();
+    assert_eq!(kept(100).len(), 64);
+    assert_eq!(kept(100)[0].0, 100);
+    assert_eq!(kept(36)[0].0, 20);
+    assert_eq!(kept(19), vec![(3, json!({"seq": 3}))]);
+    log.prune_snapshots("prune", &[]).unwrap();
+    assert!(kept(36).is_empty());
+}
+
+#[tokio::test]
+async fn parallel_undo_on_an_archived_engine_stops_at_the_open_set() {
+    let (service, _) = parallel_table("galactic-reach/45.50", false).await;
+    for account in ["a", "b", "c", "d"] {
+        parallel_act(
+            &service,
+            account,
+            json!({"type":"choose_turn","lane":"action"}),
+        )
+        .await;
+        parallel_act(&service, account, json!({"type":"end_turn"})).await;
+    }
+    let host = service.view("parallel", "c").await.unwrap();
+    assert_eq!(host["state"]["parallelTurns"]["status"], "choose");
+    assert_eq!(host["undo"]["available"], false);
 }
 
 #[tokio::test]
@@ -328,7 +530,7 @@ async fn private_views_never_hold_another_seats_hand_or_deck_order() {
             .map(|deck| deck.as_array().unwrap().len())
             .sum::<usize>()
             + bo["state"]["market"].as_array().unwrap().len(),
-        74
+        95
     );
     // A seat's own deck is listed without its order.
     let deck: Vec<&str> = bo["state"]["players"][1]["deck"]
@@ -516,6 +718,7 @@ async fn heavy_two_accounts_play_a_shared_game_to_the_end_over_http() {
             legal.iter().find(|a| a["lane"] == lane).unwrap()
         } else {
             [
+                "combat_take",
                 "combat_tactic",
                 "combat_stay",
                 "combat_continue",

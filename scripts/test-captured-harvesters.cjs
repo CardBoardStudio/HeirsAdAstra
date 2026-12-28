@@ -7,7 +7,9 @@ function game(){
  const factory=c.createGalacticAdapter;c.createGalacticAdapter=p=>{e=p;return factory(p);};
  const a=c.createGalacticReach({headless:true,random:()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32)}),s=e.state;
  for(const p of s.players){p.resources={matter:10,energy:10,biomass:10,data:10};p.resourceLimits={matter:100,energy:100,biomass:100,data:100};}
- const center=s.clusters[1].center,coord=s.clusters[1].coords.find(x=>x!==center),p=s.planets[coord];
+ // A home world cannot be captured (rules #home-worlds): use a Colony seat 1 founded.
+ const world=s.clusters.find(c=>c.kind==='world'&&s.planets[c.center].owner===null),center=world.center,coord=world.coords.find(x=>x!==center),p=s.planets[coord];
+ Object.assign(s.planets[center],{owner:1,originalFounder:1,hasColony:true,conquest:false});
  Object.assign(p,{owner:1,upgrade:'harvester',upgradeLevel:1,hasColony:false});
  s.fleets[center]={0:{settler:1,fleet:1}};
  return {e,a,s,center,coord,p};

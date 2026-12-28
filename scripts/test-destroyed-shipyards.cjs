@@ -10,6 +10,7 @@ function game(resume){
  return {e,a,s};
 }
 function finish(g){
+ const fire=()=>{const b=g.s.pendingCombat;if(b)for(const side of ['attacker','defender'])b.hands[side]={concentratedFire:4};};fire();
  let n=0;while(g.s.pendingCombat){assert(n++<16);const seat=g.e.combatActor(),actions=g.e.combatActions(seat);assert(g.e.applyCombatAction(seat,actions.find(a=>a.type==='combat_stay')||actions.find(a=>a.tactic==='concentratedFire')||actions[0]));}
 }
 for(const kind of ['world','moon']){

@@ -15,7 +15,7 @@
 
 ## Combat scope
 
-The discussed battle redesign is not approved by this refinement work. Do not change attack/hull values, the per-battle tactic allowance, or when base attack applies without a separate explicit request. Keep the existing combat resolution; the requested Gravity Scepter target change and combat presentation improvements are separate, explicit requests.
+The battle redesign was approved and built in December 2026: no base attack, every card counted per Destroyer, four cards drawn from each side’s battle deck, up to three volleys. Do not change hull, card hits and blocks, the draw, the number of volleys or how a volley resolves without a separate explicit request. The bought cards’ costs and numbers were tuned together so that win chance rises with cost.
 
 ## GitHub workflow
 

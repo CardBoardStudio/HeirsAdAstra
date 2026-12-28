@@ -5,6 +5,11 @@ const root=path.resolve(__dirname,'..'),dir=path.join(root,'prototypes/galactic-
 const saveKey=`galactic-reach-save-v${app.match(/const SAVE_FORMAT_VERSION = (\d+)/)[1]}`;
 const plain=x=>JSON.parse(JSON.stringify(x));let serial=0;const card=key=>({key,id:`ui-relic-${serial++}`});
 function game(){const c=vm.createContext({});vm.runInContext(adapter+app,c);let e,n=4;const create=c.createGalacticAdapter;c.createGalacticAdapter=p=>{e=p;return create(p);};c.createGalacticReach({headless:true,random:()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32)});const s=e.state;s.phase='operations';s.activePlayer=0;s.turnStage='prep';s.pendingCombat=null;s.fleets={};for(const p of s.players){p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];p.passed=false;}return {e,s,p:s.players[0]};}
+// Deals these battle cards to a side, in place of the ones it drew.
+function dealBattle(s, side, keys) {
+  const hand = {}; for (const key of keys) hand[key] = (hand[key] || 0) + 1;
+  s.pendingCombat.hands[side] = hand; s.pendingCombat.drawn[side] = { ...hand };
+}
 function fixture(kind){const g=game(),{s,p,e}=g;
  if(kind==='phoenix-attacker'||kind==='phoenix-defender'){
   const attacker=kind==='phoenix-attacker'?0:1,defender=1-attacker,at=s.clusters[4].center;
@@ -15,6 +20,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
   s.fleets[yards[2]]={1:{fleet:1,settler:0,explorer:0}};
   s.fleets[at]={0:{fleet:3,settler:1,explorer:0},1:{fleet:5,settler:0,explorer:0}};
   e.executeMove(attacker,at,at,{units:s.fleets[at][attacker],moveGroup:'ships'});
+  for(const side of ['attacker','defender'])dealBattle(s,side,['concentratedFire','concentratedFire','defensiveScreen','defensiveScreen']);
   let guard=0;while(s.pendingCombat&&s.pendingCombat.stage!=='aftermath'&&guard++<12){
    const seat=e.combatActor(),actions=e.combatActions(seat);
    e.applyCombatAction(seat,actions.find(a=>a.type==='combat_tactic')||actions.find(a=>a.type==='combat_stay')||actions.find(a=>a.type==='combat_continue'));
@@ -52,6 +58,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
   assert(e.executeMove(1,at,at,{units:{...units,explorer:0},moveGroup:'ships'}));
   assert(s.pendingCombat,'The battle fixture starts combat');
   for(const seat of [1,0])e.applyCombatAction(seat,{type:'combat_stay'});
+  dealBattle(s,'attacker',['concentratedFire','defensiveScreen','deflectorGrid','phaseLance']);
   e.applyCombatAction(1,{type:'combat_tactic',tactic:'concentratedFire'});
  }
  if(kind==='tactics'||kind==='reinforce'){
@@ -60,6 +67,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
    p.hand=[card('warSongOfHollowStars'),card('theSilentHour')];s.fleets[at]={0:{fleet:3,explorer:0,settler:0},1:{fleet:3,explorer:0,settler:0}};
    e.executeMove(0,at,at,{units:{fleet:3,explorer:0,settler:0},moveGroup:'ships'});
    for(const seat of [0,1])e.applyCombatAction(seat,{type:'combat_stay'});
+   for(const side of ['attacker','defender'])dealBattle(s,side,['concentratedFire','defensiveScreen','defensiveScreen','flankingManeuver']);
    for(const seat of [0,1])e.applyCombatAction(seat,{type:'combat_tactic',tactic:'defensiveScreen'});
   }else{
    p.hand=[card('horizonSail')];const near=Object.keys(s.planets).find(c=>c!==at&&Math.max(...c.split(',').map(Number).map(Math.abs))<2);
@@ -116,28 +124,28 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
     for(const stars of [false,true]){
      await load('board',stars);
      const legend = '#map-legend-corner .legend-piece-help';
-     const descriptions = ['colony', 'harvester', 'starbase', 'settler', 'explorer', 'fleet', 'excavate'];
+     const descriptions = ['colony', 'harvester', 'starbase', 'settler', 'explorer', 'fleet'];
      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${legend}')].map(button=>button.dataset.piece).sort()`), descriptions.sort());
      const shown = await evaluate(`document.querySelector('${legend}')?.checkVisibility()`);
      if (shown) {
-      const button = `${legend}[data-piece="excavate"]`;
+      const button = `${legend}[data-piece="colony"]`;
       if (touch) await pointer(button, true);
       else {
        const point = await evaluate(`(() => { const r=document.querySelector('${button}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}; })()`);
        await b.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
       }
-      await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Excavate'");
-      assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /2 Prestige/);
+      await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Colony'");
+      assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /3 Prestige/);
       if (touch) await pointer('#close-piece-info', true);
       else {
        await b.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:width/2, y:8});
        await wait("!document.querySelector('#piece-popover:popover-open')");
        await evaluate(`document.querySelector('${legend}[data-piece="starbase"]').focus()`);
        await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Shipyard'");
-       assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /3 attack and 7 hull/);
+       assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /defends its hex as one Destroyer, with 3 hull/);
       }
      } else {
-      assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /Play Excavate with an Archaeologist/);
+      assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /Holds a world, for 3 Prestige/);
      }
      await load('choose-reward',stars);
      await wait('document.querySelector("[data-excavate-relic]:not([aria-disabled=true])")?.checkVisibility()');
@@ -304,7 +312,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
    for(;;){const minus='[data-keeper-step="-1"][data-resource="matter"]:not(:disabled)';if(!await evaluate(`!!document.querySelector('${minus}')`))break;assert(await evaluate('document.querySelector("#keeper-payment-confirm").disabled'));await pointer(minus,touch);}
    assert.equal(await evaluate('document.querySelector("#keeper-payment-left").textContent'),'0 left to take off');
    await pointer('#keeper-payment-confirm',touch);
-   s=await saved();assert.equal(s.players[0].resources.matter,6);assert(s.players[0].discard.some(c=>c.key==='worldEngine'));
+   s=await saved();assert.equal(s.players[0].resources.matter,7);assert(s.players[0].discard.some(c=>c.key==='worldEngine'));
    // Both table styles use the signed deltas in the same four-row allocation form.
    await load('reservoir');await click('[data-order-card]');await wait('document.querySelector("#storage-allocation-dialog").open');await fit();
    assert.equal(await evaluate('document.querySelector("#relic-action-dialog").open'),false);
@@ -337,7 +345,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
    await pointer('[data-relic-card=signalRelay]',touch);assert.deepEqual(await saved(),beforeOracle,'Selecting a card spends nothing');await pointer('#relic-card-confirm',touch);await wait('!document.querySelector("#relic-card-dialog").open');
    s=await saved();assert(s.players[0].hand.some(c=>c.key==='signalRelay'));assert(s.players[0].inPlay.some(c=>c.key==='oracleOfTheUnmade'));assert(!s.marketDecks.cheap.some(c=>c.key==='signalRelay'));
    await load('oracle-empty',true);await click('[data-order-card]');await wait('document.querySelector("#relic-card-dialog").open');assert.equal(await evaluate('document.querySelector("[data-relic-card=signalRelay]")'),null,'Oracle hides a design with no remaining deck copy');await click('#relic-card-close');
-   await load('keepers',true);await click('[data-order-card]');await wait('document.querySelector("#relic-card-dialog").open');await fit();const beforeKeeper=await saved();await pointer('[data-relic-card=worldEngine]',touch);assert.deepEqual(await saved(),beforeKeeper);assert.equal(await evaluate('document.querySelector("#relic-card-payment-label").hidden'),false);const printed=await evaluate('document.querySelector("[data-relic-card=worldEngine] .card-footer").innerHTML');await select('#relic-card-payment','Pay 4 Matter');assert.equal(await evaluate('document.querySelector("[data-relic-card=worldEngine] .card-footer").innerHTML'),printed);await fit();await shot(`keepers-cards-${width}x${height}`);await pointer('#relic-card-confirm',touch);s=await saved();assert.equal(s.players[0].resources.matter,6);assert(s.players[0].discard.some(c=>c.key==='worldEngine'));
+   await load('keepers',true);await click('[data-order-card]');await wait('document.querySelector("#relic-card-dialog").open');await fit();const beforeKeeper=await saved();await pointer('[data-relic-card=worldEngine]',touch);assert.deepEqual(await saved(),beforeKeeper);assert.equal(await evaluate('document.querySelector("#relic-card-payment-label").hidden'),false);const printed=await evaluate('document.querySelector("[data-relic-card=worldEngine] .card-footer").innerHTML');await select('#relic-card-payment','Pay 3 Matter');assert.equal(await evaluate('document.querySelector("[data-relic-card=worldEngine] .card-footer").innerHTML'),printed);await fit();await shot(`keepers-cards-${width}x${height}`);await pointer('#relic-card-confirm',touch);s=await saved();assert.equal(s.players[0].resources.matter,7);assert(s.players[0].discard.some(c=>c.key==='worldEngine'));
    await load('echoes',true);await click('[data-order-card]');await wait('document.querySelector("#relic-card-dialog").open');await fit();const beforeEchoes=await saved();const ids=await evaluate('[...document.querySelectorAll("[data-relic-card]")].map(e=>e.dataset.relicCard)');assert.equal(ids.length,2);await pointer(`[data-relic-card="${ids[0]}"]`,touch);assert((await evaluate('document.querySelector("#relic-card-status").textContent')).includes('1 of 2'),'A picked card can be unpicked');await pointer(`[data-relic-card="${ids[0]}"]`,touch);assert.deepEqual(await saved(),beforeEchoes);assert((await evaluate('document.querySelector("#relic-card-status").textContent')).includes('2 of 2'));await shot(`echoes-cards-${width}x${height}`);await pointer('#relic-card-confirm',touch);s=await saved();assert.equal(s.players[0].hand.length,2);assert(s.players[0].hand.some(c=>c.key==='construct'&&c.level===3));
    await load('battle-five',true);await wait('document.querySelector("#combat-dialog").open');await fit();assert.equal(await evaluate('document.querySelectorAll(".combat-enemy .combat-unit").length'),5);assert.equal(await evaluate('document.querySelectorAll(".combat-own .combat-unit").length'),1);assert(!(await evaluate('document.querySelector(".combat-enemy .combat-units").textContent')).includes('×'));await shot(`battle-five-${width}x${height}`);
    await load('battle-many',true);await wait('document.querySelector("#combat-dialog").open');await fit();assert.equal(await evaluate('document.querySelectorAll(".combat-enemy .combat-unit").length'),18);assert.equal(await evaluate('document.querySelectorAll(".combat-own .combat-unit").length'),18);await shot(`battle-many-${width}x${height}`);

@@ -1,7 +1,7 @@
 const MARKET_LABELS = [
   ['expensive', 'Breakthroughs', 'High-cost game changers'],
   ['medium', 'Enhancements', 'Mid-cost boosts'],
-  ['cheap', 'Utilities', 'Low-cost draw and trade']
+  ['cheap', 'Utilities', 'Draw, trade and upgrade']
 ];
 
 // Run through the same browser session as the market control checks.

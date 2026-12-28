@@ -6,7 +6,7 @@ const unit=(settler=0,explorer=0,fleet=0)=>({settler,explorer,fleet});
 function card(g,key,id=key,extra={}){const c={key,id,...extra};g.p.hand.push(c);return c;}
 function battle(g){let n=0;while(g.s.pendingCombat&&n++<15){const a=g.a(),seat=a.activeSeat(),acts=a.legalActions(seat);a.applyAction(seat,acts.find(a=>a.type==='combat_stay')||acts.find(a=>a.tactic==='concentratedFire')||acts[0]);}assert(!g.s.pendingCombat);}
 {
- const g=game();assert.equal(g.s.version,46);assert.equal(g.s.rulesRevision,51);assert.equal(Object.values(g.s.planets).filter(p=>p.special==='relic').length,13);assert(g.s.clusters[12].coords.some(k=>g.s.planets[k].special==='relic'));
+ const g=game();assert.equal(g.s.version,47);assert.equal(g.s.rulesRevision,52);assert.equal(Object.values(g.s.planets).filter(p=>p.special==='relic').length,13);assert(g.s.clusters[12].coords.some(k=>g.s.planets[k].special==='relic'));
  assert.equal(Object.keys(g.e.RELIC_CARDS).length,16);assert(!g.e.ALL_CARDS.voidglassAstrolabe);
  for(const key of ['signalRelay','surveyNetwork','tacticalBriefing']){const d=g.e.ALL_CARDS[key];assert.equal(d.effect.draw,2);assert(Object.values(d.cost).every(n=>n<=4));}
  for(const d of Object.values(g.e.ALL_CARDS)){assert(!/reuse it each time/i.test(d.text));if(d.order==='special'&&d.effect)assert(d.effect.draw||d.effect.limits||d.effect.allocate||d.effect.prestige||d.effect.trashStarters||d.effect.bankRate===2,'No resource-only special orders');}
@@ -25,8 +25,8 @@ function battle(g){let n=0;while(g.s.pendingCombat&&n++<15){const a=g.a(),seat=a
  g.s.activePlayer=0;card(g,'cargoExpansion','convert');assert(!g.e.convertCard(0,'convert'));assert(g.p.hand.some(c=>c.id==='convert'));
 }
 {
- const g=game();card(g,'move','move',{starter:true});g.s.activePlayer=1;g.s.pendingConstruct={playerId:1,cardId:'other'};g.p.resources={matter:4,energy:4,biomass:4,data:4};g.p.resourceLimits={matter:4,energy:4,biomass:4,data:4};const acts=g.a().legalActions(0);assert(acts.some(a=>a.type==='resource'));assert(acts.some(a=>a.type==='bank_trade'));assert(!acts.some(a=>a.type==='increase_storage'),'Capacity is a card bought on your own Buy turn, never off turn');assert(acts.every(a=>['resource','bank_trade'].includes(a.type)));
- g.a().applyAction(0,acts.find(a=>a.type==='resource'));assert.equal(g.p.resources.energy,4,'Full limits allow conversion and lose excess');assert.equal(g.s.activePlayer,1);assert.equal(g.s.pendingConstruct.cardId,'other');assert(g.e.bankTrade(0,'matter','data'));g.p.resources.matter=1;assert(!g.e.buyCapacity(0),'No off-turn Capacity Module');assert.equal(g.s.activePlayer,1);assert.equal(g.s.pendingConstruct.cardId,'other');
+ const g=game();card(g,'move','move',{starter:true});g.s.activePlayer=1;g.s.pendingConstruct={playerId:1,cardId:'other'};g.p.resources={matter:4,energy:4,biomass:4,data:4};g.p.resourceLimits={matter:4,energy:4,biomass:4,data:4};assert(!g.a().legalActions(0).some(a=>a.type==='resource'),'A full resource keeps its card in hand');g.p.resources.energy=3;const acts=g.a().legalActions(0);assert(acts.some(a=>a.type==='resource'));assert(acts.some(a=>a.type==='bank_trade'));assert(!acts.some(a=>a.type==='increase_storage'),'Capacity is a card bought on your own Buy turn, never off turn');assert(acts.every(a=>['resource','bank_trade'].includes(a.type)));
+ g.a().applyAction(0,acts.find(a=>a.type==='resource'));assert.equal(g.p.resources.energy,4,'The card that fits converts off turn');assert.equal(g.s.activePlayer,1);assert.equal(g.s.pendingConstruct.cardId,'other');assert(g.e.bankTrade(0,'matter','data'));g.p.resources.matter=1;assert(!g.e.buyCapacity(0),'No off-turn Capacity Module');assert.equal(g.s.activePlayer,1);assert.equal(g.s.pendingConstruct.cardId,'other');
  assert.throws(()=>g.a().applyAction(0,{type:'pass'}),/Illegal/);
 }
 {

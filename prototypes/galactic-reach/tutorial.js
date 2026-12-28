@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(globalThis.location?.search || '');
-  const RULES = 'galactic-reach/46.51';
+  const RULES = 'galactic-reach/47.52';
   const CHECKPOINT = 'galactic-reach-tutorial-checkpoint-';
   const PROGRESS = 'galactic-reach-tutorial-progress-v1';
   if (params.get('tutorial') !== '1') {
@@ -105,7 +105,7 @@
   const scanOpen = () => Boolean($('#sector-popover')?.matches(':popover-open'));
   function targetWorld(state) {
     const home = colony(state);
-    return state.clusters.filter(c => c.kind === 'world' && state.planets[c.center].owner === null && !state.planets[c.center].hasColony)
+    return state.clusters.filter(c => c.kind === 'world' && c.joined === undefined && state.planets[c.center].owner === null && !state.planets[c.center].hasColony)
       .sort((a, b) => distance(a.center, home) - distance(b.center, home) || a.id - b.id)[0] || null;
   }
 
@@ -175,20 +175,20 @@
   const scanBuildOrder = () => scanOpen() ? $('#sector-popover [data-scan-order-card][aria-label^="Construct"]:not([disabled])') : null;
   const hexAt = coord => coord && globalThis.galacticReachGuide.hex(coord);
   // The battle window's next control for you, in the order you use them: Stay and fight, then a
-  // tactic (each one you may pick), then Commit.
+  // card (each one you may pick), then Commit.
   function battleControl() {
     const actions = $$('#combat-dialog #combat-options [data-combat-action]:not(:disabled)');
     const stay = actions.find(b => /^Stay and fight$/.test(b.textContent.trim()));
     if (stay) return { text: 'Choose Stay and fight to begin the volleys.', lit: [stay] };
     const commit = actions.find(b => /^Commit\b/.test(b.textContent.trim()));
-    if (commit) return { text: 'Choose Commit to lock your tactic. Both sides reveal together and deal damage at the same time. Check the hull bars and previous volley before choosing again.', lit: [commit] };
+    if (commit) return { text: 'Choose Commit to lock your card. Both sides reveal together and deal damage at the same time. Check the hull bars and previous volley before choosing again.', lit: [commit] };
     const tactics = $$('#combat-dialog [data-combat-tactic]:not(:disabled)');
-    const named = b => `${b.querySelector('strong')?.textContent || 'a tactic'} (${b.querySelector('.combat-tactic-stats')?.textContent || ''})`.replace(' ()', '');
+    const named = b => `${b.querySelector('strong')?.textContent || 'a card'} (${b.querySelector('.combat-tactic-stats')?.textContent || ''})`.replace(' ()', '');
     if (tactics.length) return {
-      text: `${$('#combat-history summary') ? 'Open Previous volleys to check the last exchange. ' : ''}Pick a tactic. Concentrated Fire adds 1 hit and Defensive Screen blocks 2. Each copy can be used once in this battle. Available now: ${tactics.map(named).join(', ')}.`,
+      text: `${$('#combat-history summary') ? 'Open Previous volleys to check the last exchange. ' : ''}Pick a card. Fire beats Flanking Maneuver, Defensive Screen beats Fire, and Flanking Maneuver beats Defensive Screen. In your hand: ${tactics.map(named).join(', ')}.`,
       lit: tactics,
     };
-    return { text: 'Compare the two sides’ attack and hull. Choose a tactic to add hits or prevent damage, then commit it privately.', lit: [] };
+    return { text: 'Compare the two sides’ Destroyers. Choose a card, then commit it privately.', lit: [] };
   }
 
   function conversionStep(id, key, resource, text, card = hand(key)) {
@@ -465,7 +465,7 @@
           : 'You’ve played or converted every card in your hand. The game switches you from Operations to Buy automatically when you run out of cards. If you pass with level I starters left in your hand, they turn into resources you can spend in Buy.',
         show: () => ({ spotlight: [$('.phase-stepper')] }) },
       { id: 'buy-overview-market', title: 'The market rows', rule: 'market-tiers', buy: true, info: true,
-        text: () => 'The market has Breakthroughs, Enhancements, and Utilities rows. Each row has its own deck. Utilities either draw two cards or give you a 2:1 bank trade. A bought slot refills from its own row. Ordinary purchases go to discard. Military cards go into your military deck.',
+        text: () => 'The market has Breakthroughs, Enhancements, and Utilities rows. Each row has its own deck. Utilities draw two cards, give you a 2:1 bank trade, or upgrade a building. A bought slot refills from its own row. Ordinary purchases go to discard. Military cards go into your military deck.',
         show: () => ({ spotlight: [$('#market-row'), ...$$('.market-tier-labels > span')] }) },
       { id: 'buy-overview-upgrades', title: 'Starter cards and upgrades', rule: 'buy', buy: true, info: true,
         text: () => 'You can buy another Move I for 2 Energy or Construct I for 2 Matter. The upgrades strengthen the Move and Construct cards you already own. Pay 2 of one resource to upgrade a level I starter to level II, or 3 of one resource to reach level III. Upgraded starters can no longer convert.',
@@ -604,11 +604,9 @@
         anchor: (state, port) => (myOps(state) ? hand('move')(state) : null) || passForDraw(state),
         done: (state, base, port) => { const site = knownRelic(state, port); return !site || unitsAt(state, 'explorer').includes(site); } },
       { id: 'excavate', title: 'Excavate', rule: 'excavation', aimAt: state => unitsAt(state, 'explorer')[0],
-        ensure: s => { ensureResources(s, s.EXCAVATION_COST); return `Supplied: the excavation cost (${costText(s.EXCAVATION_COST)}).`; },
-        needsEnsure: (state, port) => myOps(state) && handHas(state, 'probe') && !port.canAfford(port.excavationCost),
-        text: (state, port) => !handHas(state, 'probe')
+        text: state => !handHas(state, 'probe')
           ? `Probe / Excavate stays in play after you Probe. You need to draw it again to Excavate. ${drawNextRound(state)}`
-          : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate (${costText(port.excavationCost)}). Excavating uses up the Archaeologist and trashes this card.`,
+          : `Drag Probe / Excavate onto your Archaeologist on the ◈ and choose Excavate. It costs no resources, but it uses up the Archaeologist and trashes this card.`,
         show: state => handHas(state, 'probe') ? { ghost: { from: hand('probe')(state), to: hexAt(unitsAt(state, 'explorer')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'explorer')[0]), label: 'Archaeologist on the ◈' }] } : null,
         anchor: state => scanButton(/Excavate/)() || hand('probe')(state) || passForDraw(state),
         done: state => me(state).relicsExcavated > 0 || state.actionMode === 'excavate' },
@@ -630,7 +628,7 @@
         ensure: s => ensureResources(s, { energy: 1, data: 2 }),
         needsEnsure: (state, port) => myBuy(state) && !port.canAfford(port.purchaseCost('clearingHouse')),
         start: state => ({ copies: allCards(me(state)).filter(card => card.key === 'clearingHouse').length }),
-        text: state => !myBuy(state) ? 'Choose End round & buy to return to the market and buy Clearing House.' : 'Buy Clearing House for 1 Energy and 2 Data. Play it after you draw it and choose a resource. You can give 2 of that resource for 1 of another at the bank until your Buy turn ends. For example, trade 2 Energy for 1 Data each time. The Utilities row has only draw-two cards and 2:1 bank trade cards.',
+        text: state => !myBuy(state) ? 'Choose End round & buy to return to the market and buy Clearing House.' : 'Buy Clearing House for 1 Energy and 1 Data. Play it after you draw it and choose a resource. You can give 2 of that resource for 1 of another at the bank until your Buy turn ends. For example, trade 2 Energy for 1 Data each time. The Utilities row also has draw-two cards and Upgrade cards.',
         show: state => ({ spotlight: [$('#market-row'), ...$$('.market-tier-labels > span')], callouts: [{ el: marketCard('clearingHouse')(state), label: 'Clearing House' }] }),
         anchor: state => myBuy(state) ? marketCard('clearingHouse')(state) : passForDraw(state),
         done: (state, base) => allCards(me(state)).filter(card => card.key === 'clearingHouse').length > base.copies },
@@ -667,7 +665,7 @@
         text: () => 'Open the Market to see which card you’re saving Data for.',
         anchor: marketHandle, done: state => Boolean(codex(state)) },
       { id: 'codex-price', title: 'Save for Ascendancy Codex', rule: 'storage-allocation', info: true,
-        text: () => 'Ascendancy Codex is in the Breakthroughs row. Each time you play it, gain 2 permanent Prestige and draw a card. It costs 2 Energy, 4 Life and 8 Data. Raise your Data limit to 8 now so you can store enough Data to buy it later.',
+        text: () => 'Ascendancy Codex is in the Breakthroughs row. Each time you play it, gain 1 permanent Prestige and draw a card. It costs 2 Energy, 4 Life and 8 Data. Raise your Data limit to 8 now so you can store enough Data to buy it later.',
         show: state => ({ spotlight: [codex(state), matRow('data'), $('.market-tier-labels > span:first-child')] }),
         marks: state => [codex(state)] },
       { id: 'play-module', title: 'Raise your limits', rule: 'storage-allocation', orderCorner: '[data-order-card]', wait: state => !myOps(state),
@@ -692,7 +690,7 @@
         anchor: state => myBuy(state) ? marketCard(CODEX)(state) : passForDraw(state),
         done: ownsCodex },
       { id: 'codex-finish-buy', title: 'Finish Buy', rule: 'buy', buy: true,
-        text: () => 'Ascendancy Codex is in your discard pile. When you draw it in a future turn, play it to gain 2 Prestige and draw a card. Choose Finish Buy.',
+        text: () => 'Ascendancy Codex is in your discard pile. When you draw it in a future turn, play it to gain 1 Prestige and draw a card. Choose Finish Buy.',
         anchor: () => globalThis.galacticReachGuide.turnButton(),
         done: state => !myBuy(state) },
     ] },
@@ -707,7 +705,7 @@
           const at = open.find(c => distance(c, from) === 2) || open[0];
           if (at) s.ensureFleet(at, 1).fleet = 1;
         },
-        text: () => 'Your two Destroyers will attack the marked enemy Destroyer together. You gain 1 Prestige for destroying every unit in an enemy group that contains a Destroyer, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before tactics.',
+        text: () => 'Your two Destroyers will attack the marked enemy Destroyer together. You gain 1 Prestige for destroying every unit in an enemy group that contains a Destroyer, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before the first volley.',
         show: state => ({ spotlight: [hexAt(unitsAt(state, 'fleet', 1)[0]), hexAt(unitsAt(state, 'fleet')[0])] }),
         marks: state => [hexAt(unitsAt(state, 'fleet', 1)[0])] },
       { id: 'attack', title: 'Attack the enemy Destroyer', rule: 'combat', movement: true,
@@ -718,13 +716,13 @@
         show: state => ({ ghost: state.moveSource ? null : { from: hand('move')(state), to: hexAt(unitsAt(state, 'fleet')[0]) }, callouts: [{ el: hexAt(unitsAt(state, 'fleet', 1)[0]), label: 'Enemy Destroyer' }, { el: hexAt(unitsAt(state, 'fleet')[0]), label: 'Your Destroyers' }] }),
         anchor: state => hand('move')(state) || passForDraw(state),
         done: (state, base) => Boolean(state.pendingCombat || state.pendingCombatReport) || (me(state).combatVictories || 0) > base.wins },
-      { id: 'combat-forces', title: 'Attack and hull', rule: 'combat', dialog: '#combat-dialog', info: true,
-        text: () => 'Each Destroyer contributes 3 attack and starts with 7 hull. Your two Destroyers begin with 6 base attack. The enemy Destroyer has 3. For example, if you add 1 with Concentrated Fire and the enemy blocks 2 with Defensive Screen, you deal 5 damage. Its Destroyer has 2 hull left. Both sides deal damage at the same time.',
+      { id: 'combat-forces', title: 'Cards and Destroyers', rule: 'combat', dialog: '#combat-dialog', info: true,
+        text: () => 'A Destroyer has 3 hull, and does nothing in battle without a card. Each card counts once for each of your Destroyers. Concentrated Fire deals 3 hits per Destroyer, so your two deal 6. If the enemy plays Defensive Screen, its one Destroyer blocks 4, and 2 get through. Both sides deal damage at the same time.',
         marks: () => $$('#combat-dialog .combat-power, #combat-dialog .combat-unit figcaption') },
       { id: 'combat-deck', title: 'Your military deck', rule: 'military-deck', dialog: '#combat-dialog', info: true,
-        text: () => 'You start each battle with your whole military deck available. There is no draw. You have two Concentrated Fire and two Defensive Screen tactics, plus any military cards you bought. Choose any unspent tactic for a volley. Each copy can be spent once in this battle.',
+        text: () => 'Your military deck starts with two each of Concentrated Fire, Defensive Screen and Flanking Maneuver. You draw four cards for each battle, and the enemy cannot see them. A battle lasts up to three volleys, with one card a volley. Flanking Maneuver deals 6 hits per Destroyer, but only if the enemy plays Defensive Screen. Military cards you buy join this deck.',
         marks: () => $$('#combat-dialog .combat-own .combat-hand') },
-      { id: 'tactics', title: 'Choose tactics', rule: 'combat-tactics', dialog: '#combat-dialog',
+      { id: 'tactics', title: 'Choose cards', rule: 'combat-tactics', dialog: '#combat-dialog',
         text: () => battleControl().text,
         anchor: () => battleControl().lit[0] || null, lit: () => battleControl().lit.slice(1),
         marks: () => [$('#combat-history summary')],

@@ -37,13 +37,13 @@ function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('ad
  for(const r of e.RESOURCES)assert(p.resources[r]>=0&&p.resources[r]<=limits[r]);
 }
 {
- // #maxbot: a card with permanent Prestige keeps its whole price, even when a relic or ship reserve no longer fits beside it.
+ // #maxbot: a card with permanent Prestige keeps its whole price, even when a ship reserve no longer fits beside it.
  const {e,s}=game(),p=s.players[2];s.phase='operations';s.activePlayer=2;s.round=12;s.fleets={};s.players.forEach(p=>{p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});
  const home=s.clusters[2];home.coords.forEach((c,i)=>Object.assign(s.planets[c],{owner:2,upgrade:i===1?'starbase':'harvester'}));
  p.resourceLimits={matter:4,energy:8,biomass:4,data:8};p.resources={matter:4,energy:8,biomass:4,data:8};
  for(const tier of Object.keys(s.marketDecks))s.marketDecks[tier]=[];s.market=[{id:'dyson',key:'dysonLattice'}];
- const relic=Object.keys(s.planets).find(c=>s.planets[c].special==='relic');s.fleets[relic]={2:{settler:0,explorer:1,fleet:0}};s.planets[relic].relicClaimed=false;s.clusters[s.planets[relic].cluster].scannedBy=[2];
- assert(e.aiImmediateProtection(2).data>=3,'A relic reserve competes with the card');
+ const world=s.clusters.find(c=>c.kind==='world'&&s.planets[c.center].owner===null);Object.assign(s.planets[world.center],{owner:2,originalFounder:2,hasColony:true});s.fleets[world.coords[1]]={0:{settler:0,explorer:0,fleet:2}};
+ assert(e.aiImmediateProtection(2).energy>=2,'A ship reserve competes with the card');
  assert.equal(e.aiTargetCard(2).key,'dysonLattice');
  const cost=e.purchaseCost(p,'dysonLattice');let plan=e.aiBuyInvestment(2);assert.equal(plan.key,'dysonLattice');assert(!plan.saving);for(const r of e.RESOURCES)assert.equal(plan.cost[r]||0,cost[r]||0);
  // Two productions short: keep what is held toward it instead of spending it on routine builds.

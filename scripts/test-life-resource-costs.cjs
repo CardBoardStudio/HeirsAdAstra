@@ -15,10 +15,10 @@ function game(){
  p.hand=[];p.discard=[];p.inPlay=[];p.resources={matter:0,energy:0,biomass:0,data:0};
  return {e,s,p,api,elements};
 }
-const prices={settler:{matter:1,biomass:2},explorer:{energy:1,data:2},fleet:{matter:2,energy:2},colony:{biomass:3},harvester:{matter:1,energy:1,data:1},starbase:{matter:2,energy:2,data:1},excavate:{energy:1,data:3}};
+const prices={settler:{matter:1,biomass:2},explorer:{energy:1,data:2},fleet:{matter:2,energy:2},colony:{biomass:3},harvester:{matter:1,energy:1,data:1},starbase:{matter:2,energy:2,data:1}};
 {
  const {e,elements}=game();
- for(const [kind,cost] of Object.entries(prices))assert.deepEqual(plain(kind==='colony'?{biomass:e.COLONY_LIFE_COST}:kind==='excavate'?e.EXCAVATION_COST:e.SHIP_STATS[kind]?.cost||e.STRUCTURES[kind].cost),cost,kind);
+ for(const [kind,cost] of Object.entries(prices))assert.deepEqual(plain(kind==='colony'?{biomass:e.COLONY_LIFE_COST}:e.SHIP_STATS[kind]?.cost||e.STRUCTURES[kind].cost),cost,kind);
  const book=read('prototypes/galactic-reach/rulebook.html');
  for(const [kind,cost] of Object.entries(prices)){
   const row=book.match(new RegExp('<tr data-cost-kind="'+kind+'">([\\s\\S]*?)</tr>'));assert(row,kind+' has a canonical price row');
@@ -28,7 +28,7 @@ const prices={settler:{matter:1,biomass:2},explorer:{energy:1,data:2},fleet:{mat
  }
  assert(e.resourceText('2 Life').includes('aria-label="Life"'));assert(e.resourceText('2 Life').includes('biomass'),'Life retains the leaf glyph and stored resource identity');
  e.renderSymbolLegend();const legend=elements.get('#map-legend-corner').innerHTML;
- const labels={settler:'Settler',explorer:'Archaeologist',fleet:'Destroyer',colony:'Colony',harvester:'Harvester',starbase:'Shipyard',excavate:'Excavate'};
+ const labels={settler:'Settler',explorer:'Archaeologist',fleet:'Destroyer',colony:'Colony',harvester:'Harvester',starbase:'Shipyard'};
  for(const [kind,cost] of Object.entries(prices)){
   const row=legend.match(new RegExp('<b>'+labels[kind]+'</b></button></dt><dd>([\\s\\S]*?)</dd>'));assert(row,kind+' has a reference price');
   for(const resource of e.RESOURCES)assert.equal((row[1].match(new RegExp('class="resource-symbol '+resource+' ', 'g'))||[]).length,cost[resource]||0,kind+' repeats one '+resource+' symbol per unit paid');
@@ -71,10 +71,12 @@ function excavationFixture(funds){
  Object.assign(g.p.resources,funds);g.p.hand=[{id:'dig',key:'probe'}];return {...g,coord};
 }
 {
- const g=excavationFixture({matter:1,energy:1,data:2}),before=JSON.stringify(g.s);assert(!g.e.excavate(0,g.coord,'dig',g.s.relicRow[0].id));assert.equal(JSON.stringify(g.s),before,'The former excavation mix is rejected atomically');
+ // Excavate costs no resources (rules #excavation): neither price list names it, and it takes nothing.
+ const {e,elements}=game();e.renderSymbolLegend();assert(!/Excavate/.test(elements.get('#map-legend-corner').innerHTML));
+ const g=excavationFixture({matter:1,energy:1,data:3});assert(g.e.excavate(0,g.coord,'dig',g.s.relicRow[0].id));assert.deepEqual(plain(g.p.resources),{matter:1,energy:1,biomass:0,data:3});
 }
 {
- const g=excavationFixture(prices.excavate);assert(g.e.excavate(0,g.coord,'dig',g.s.relicRow[0].id));assert(g.e.RESOURCES.every(r=>g.p.resources[r]===0));assert.equal(g.p.relicsExcavated,1);assert.equal(g.s.planets[g.coord].special,null);assert.equal(g.s.fleets[g.coord]?.[0]?.explorer||0,0);
+ const g=excavationFixture({});assert(g.e.excavate(0,g.coord,'dig',g.s.relicRow[0].id));assert(g.e.RESOURCES.every(r=>g.p.resources[r]===0));assert.equal(g.p.relicsExcavated,1);assert.equal(g.s.planets[g.coord].special,null);assert.equal(g.s.fleets[g.coord]?.[0]?.explorer||0,0);
 }
 {
  const g=colonyFixture(3);assert.equal(g.e.aiImmediateProtection(0).biomass,3,'Browser rivals protect the new ready Colony payment');

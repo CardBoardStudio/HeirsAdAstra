@@ -22,44 +22,44 @@ const big = p => { p.resourceLimits = { matter: 30, energy: 30, biomass: 30, dat
 const catalog = vm.runInContext(app + ';createGalacticReach({catalog:true})', vm.createContext({}));
 const cards = { ...catalog.ADVANCED_CARDS, ...catalog.MARKET_MILITARY };
 const codes = Object.values(cards).map(c => c.code);
-assert.equal(Object.keys(catalog.ADVANCED_CARDS).length, 27); assert.equal(Object.keys(catalog.MARKET_MILITARY).length, 9);
-assert.equal(new Set(codes).size, 36, 'Card ids are unique');
-assert.deepEqual(codes.filter(c => c[0] === 'N').sort(), Array.from({ length: 34 }, (_, i) => `N${String(i + 1).padStart(2, '0')}`).filter(c=>!['N06','N11','N12','N13','N14','N15','N24'].includes(c)));
+assert.equal(Object.keys(catalog.ADVANCED_CARDS).length, 33); assert.equal(Object.keys(catalog.MARKET_MILITARY).length, 9);
+assert.equal(new Set(codes).size, 42, 'Card ids are unique');
+assert.deepEqual(codes.filter(c => c[0] === 'N').sort(), Array.from({ length: 40 }, (_, i) => `N${String(i + 1).padStart(2, '0')}`).filter(c=>!['N06','N11','N12','N13','N14','N15','N24'].includes(c)));
 assert.deepEqual(codes.filter(c => c[0] === 'M').sort(), Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`).filter(c=>c!=='M04'));
-// Nine Enhancements cost at most 4 of a resource; Fold-Space Gate and every Breakthrough need a raised limit.
-const FITS_STARTING_LIMITS = ['ionThrusters','slipstreamCharts','strategyCore','cargoExpansion','railBattery','deflectorGrid','flakScreen','torpedoSpread','hardlightBulwark'];
+// Twelve Enhancements and the Upgrades cost at most 4 of a resource; Fold-Space Gate and every Breakthrough need a raised limit.
+const FITS_STARTING_LIMITS = ['ionThrusters','slipstreamCharts','strategyCore','cargoExpansion','railBattery','deflectorGrid','flakScreen','torpedoSpread','hardlightBulwark','upgradeData','upgradeEnergy','upgradeMatter','terraformEnergy','terraformMatter','terraformData'];
 for (const [key, def] of Object.entries(cards)) {
   assert(['logisticsBriefing','livingArchives','exchangeProtocol','barterNetwork','clearingHouse','signalRelay','surveyNetwork','tacticalBriefing','strikeVector','prefabYards','seedArk','colonyPods','procurementHub','tradeSyndicate',...FITS_STARTING_LIMITS].includes(key)||Object.values(def.cost).some(n => n > catalog.STARTING_LIMIT), `${key} must need a raised limit`);
   if (FITS_STARTING_LIMITS.includes(key)) assert(Object.values(def.cost).every(n => n <= catalog.STARTING_LIMIT), `${key} fits the starting limits`);
   assert.equal(!!def.military, def.code[0] === 'M');
 }
 const prices = Object.values(cards).map(c => Object.values(c.cost).reduce((n, x) => n + x, 0));
-// From the three-resource draw cards to Dyson Lattice at 14.
-assert.equal(Math.min(...prices), 3, 'The cheapest draw cards still cost three resources');
+// From the two-resource exchange cards and Rail Battery to Dyson Lattice at 14.
+assert.equal(Math.min(...prices), 2, 'The cheapest cards cost two resources');
 assert.equal(Math.max(...prices), 14, 'Top cards stay aspirational');
-assert.equal(prices.reduce((n, p) => n + p, 0), 215, 'The ten Enhancements each cost one less than under price v1 (225)');
-assert.equal(catalog.rulesVersion, 'galactic-reach/46.51');
+assert.equal(prices.reduce((n, p) => n + p, 0), 221, 'One more than before new combat priced Torpedo Spread, Hardlight Bulwark and Aegis Lattice; Upgrade (4 each) and Terraform (5 each) add 27 to the 193 of the card rebalance');
+assert.equal(catalog.rulesVersion, 'galactic-reach/47.52');
 
-// Setup: nine face-up cards (three per price tier) from 74 cards that mix both decks; target defaults to 30.
+// Setup: nine face-up cards (three per price tier) from 95 cards that mix both decks; target defaults to 30.
 {
   const g = game(), { s } = g, decks = Object.values(s.marketDecks).flat();
-  assert.equal(s.market.length, 9); assert.equal(s.market.length + decks.length, 74); assert.equal(s.victoryTarget, 30);
+  assert.equal(s.market.length, 9); assert.equal(s.market.length + decks.length, 95); assert.equal(s.victoryTarget, 30);
   delete s.victoryTarget; assert.equal(g.e.victoryTarget(),40,'Legacy targetless saves retain40');
   const supply = [...s.market, ...decks].map(c => c.key);
-  for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, catalog.marketTier(key) === 'cheap' ? 4 : 2, `${key} has two copies, or four of a Utility`);
+  for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, catalog.marketTier(key) === 'cheap' ? 4 : key.startsWith('terraform') ? 3 : 2, `${key} has two copies, three of a Terraform, or four of a Utility`);
   assert.equal(game({ victoryTarget: 40 }).s.victoryTarget, 40, 'Explicit40-point games retain their chosen target'); assert.equal(game({ victoryTarget: 35 }).s.victoryTarget, 30, 'Unlisted targets fall back to 30');
   assert.equal(game({ newGameSettings: { victoryTarget: 60 } }).s.victoryTarget, 60, 'Table settings choose the target');
 }
-// Genesis Charter retains its eight-Life boundary after the rebalance rollback.
+// Genesis Charter costs 2 Matter, 5 Life and 1 Data: a Life limit of 4 cannot hold it.
 {
   const g=game(),{s,p}=g;s.phase='buy';s.activePlayer=0;p.passed=true;
-  p.resourceLimits={matter:4,energy:4,biomass:7,data:4};p.resources={matter:2,energy:0,biomass:7,data:1};
-  s.market=[{key:'genesisCharter',id:'eight-life-charter'}];
-  assert(!g.adapter().legalActions(0).some(a=>a.type==='buy'&&a.key==='genesisCharter'),'Seven Life cannot buy Genesis Charter');
-  p.resourceLimits.biomass=8;p.resources.biomass=8;
+  p.resourceLimits={matter:4,energy:4,biomass:4,data:4};p.resources={matter:2,energy:0,biomass:4,data:1};
+  s.market=[{key:'genesisCharter',id:'charter'}];
+  assert(!g.adapter().legalActions(0).some(a=>a.type==='buy'&&a.key==='genesisCharter'),'Four Life cannot buy Genesis Charter');
+  p.resourceLimits.biomass=5;p.resources.biomass=5;
   act(g,0,'buy',a=>a.index===0);
   assert.deepEqual(JSON.parse(JSON.stringify(p.resources)),{matter:0,energy:0,biomass:0,data:0});
-  assert(p.discard.some(c=>c.id==='eight-life-charter'));
+  assert(p.discard.some(c=>c.id==='charter'));
 }
 // Starting limits can hold the specified entry cards; higher-cost cards still need capacity.
 {
@@ -126,7 +126,7 @@ for (const stored of [0, 1, 8]) {
   assert.equal(p.cardPrestige, 5); assert.equal(g.e.calculatePrestige(0), 8, 'Colony 3 + Dyson Lattice 5 (34.39)');
   assert.equal(p.resources.energy, 19, 'Trade Syndicate and Procurement Hub each took 1 off each resource of the next purchase');
   assert.equal(p.buyDiscountEach, 0, 'The discounts are used up'); assert.equal(p.buyHubDiscounts, 0);
-  assert.deepEqual(JSON.parse(JSON.stringify(g.e.purchaseCost(p, 'novaBarrage'))), { matter: 3, energy: 7 }, 'The next purchase is at full price');
+  assert.deepEqual(JSON.parse(JSON.stringify(g.e.purchaseCost(p, 'novaBarrage'))), { matter: 3, energy: 5 }, 'The next purchase is at full price');
   act(g, 0, 'buy', a => a.key === 'novaBarrage');
   assert(p.military.some(c => c.id === 'nova')); assert(!p.discard.some(c => c.id === 'nova'), 'Military cards never enter discard');
   assert.equal(s.market.length, 3, 'Each bought slot refills in place from its own tier deck (rules #market)');
@@ -141,7 +141,7 @@ for (const stored of [0, 1, 8]) {
   assert.deepEqual(JSON.parse(JSON.stringify(p.resourceLimits)), { matter: 6, energy: 6, biomass: 6, data: 6 }, 'Cargo Expansion raises every limit');
   assert.equal(p.storagePurchases || 0, 0, 'Card capacity does not raise the next paid price');
   s.activePlayer = 0; p.hand = [{ key: 'ascendancyCodex', id: 'codex' }]; p.deck = [{ key: 'move', id: 'drawn' }];
-  act(g, 0, 'special', a => a.card === 'codex'); assert.equal(p.cardPrestige, 2); assert(p.hand.some(c => c.id === 'drawn'));
+  act(g, 0, 'special', a => a.card === 'codex'); assert.equal(p.cardPrestige, 1); assert(p.hand.some(c => c.id === 'drawn'));
   s.activePlayer = 0; p.hand = [{ key: 'commandNexus', id: 'nexus' }]; p.deck = [1, 2, 3, 4, 5].map(n => ({ key: 'move', id: `d${n}` }));
   act(g, 0, 'special', a => a.card === 'nexus'); assert.equal(p.hand.length, 4);
   assert(p.inPlay.some(c => c.id === 'nexus'), 'Used orders stay in play until cleanup');

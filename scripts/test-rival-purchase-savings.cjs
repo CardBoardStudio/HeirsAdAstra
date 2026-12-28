@@ -52,7 +52,11 @@ test('Free builds and real urgent defence take precedence without inventing paym
   const g=game();g.p.hand=[{id:'world',key:'worldEngine'}];g.p.deck.push({id:'established',key:'construct',starter:true,upgraded:true,level:2});
   assert.equal(g.e.chooseAiBuild(1)?.discount,'free');
   g.p.hand=[{id:'construct',key:'construct',starter:true,upgraded:true,level:2}];
-  g.s.fleets[g.home.coords[1]]={0:{fleet:2}};
+  // A home world cannot be captured (rules #home-worlds), so the threatened Colony is another.
+  const world=g.s.clusters.find(w=>w.kind==='world'&&g.s.planets[w.center].owner===null);
+  Object.assign(g.s.planets[world.center],{owner:1,originalFounder:1,hasColony:true});
+  Object.assign(g.s.planets[world.coords[6]],{owner:1,upgrade:'starbase'});
+  g.s.fleets[world.coords[1]]={0:{fleet:2}};
   const defence=g.e.chooseAiBuild(1);assert.equal(defence?.kind,'fleet');assert(defence.urgent);
 });
 test('Ready Colony still uses its real payment ahead of savings',()=>{

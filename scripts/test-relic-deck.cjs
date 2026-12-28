@@ -16,7 +16,7 @@ function battle({attacker=3,defender=3,attackCards=[],defendCards=[],defendExtra
  Object.assign(g.s.planets[coord],{owner:null,hasColony:false,upgrade:null});g.s.fleets[coord]={0:{fleet:attacker,settler:0,explorer:0},1:{fleet:defender,settler:0,explorer:0,...defendExtra}};
  p0.hand=attackCards.map(card);p1.hand=defendCards.map(card);
  g.e.executeMove(0,coord,coord,{units:{fleet:attacker,settler:0,explorer:0},moveGroup:'ships'}); // Zero-distance Move starts the real combat primitive.
- assert(g.s.pendingCombat);return {...g,coord,source};
+ assert(g.s.pendingCombat);for(const side of ['attacker','defender'])g.s.pendingCombat.hands[side]={concentratedFire:4,defensiveScreen:4,flankingManeuver:4};return {...g,coord,source};
 }
 function tactics(g,t0='concentratedFire',t1='concentratedFire'){
  let guard=0;while(g.s.pendingCombat?.stage==='escape'&&guard++<4){const seat=g.e.combatActor();act(g,'combat_stay',()=>true,seat);}
@@ -25,7 +25,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
 {
  const g=game(),c=g.c.createGalacticReach({catalog:true}),all=[...g.s.relicRow,...g.s.relicDeck];
  assert.equal(Object.keys(c.RELIC_CARDS).length,15);assert.equal(all.length,16);assert.equal(new Set(all.map(c=>c.key)).size,16);
- assert.equal(Object.values(c.MARKET_CARDS).filter(c=>!c.military).length,20);assert.equal(Object.values(c.MARKET_CARDS).filter(c=>c.military).length,9);
+ assert.equal(Object.values(c.MARKET_CARDS).filter(c=>!c.military).length,26);assert.equal(Object.values(c.MARKET_CARDS).filter(c=>c.military).length,9);
  for(const key of ['phaseShearDrive','obeliskOfAnnihilation','aegisOfSilentArchitects','memoryPrism','archiveOfTides','stellarCrucible','evergreenArk','cinderDrive'])assert(!c.RELIC_CARDS[key]);
  assert(!c.MARKET_CARDS.archivePurge);assert(![...g.s.market,...Object.values(g.s.marketDecks).flat()].some(c=>c.key==='archivePurge'));
  assert.equal(c.RELIC_CARDS.firstDawnEchoes.code,'R02');assert.equal(c.RELIC_CARDS.foldedWarehouse.code,'R13');assert.equal(c.RELIC_CARDS.oracleOfTheUnmade.code,'R24');
@@ -69,7 +69,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
  const a=act(g,'relic',a=>a.ability==='horizon'&&a.destination===home&&a.units.fleet===1&&!a.units.settler);assert.equal(g.s.fleets[source][0].fleet,1);assert.equal(g.s.fleets[home][0].fleet,1);assert.equal(g.s.fleets[source][0].explorer,1);assert(a.source!==a.destination);
 }
 {
- const g=setup('keepersArchive');const target=card('worldEngine');g.s.market=[target];g.p.resources={matter:4,energy:1,biomass:1,data:0};g.p.resourceLimits={matter:4,energy:4,biomass:4,data:4};
+ const g=setup('keepersArchive');const target=card('worldEngine');g.s.market=[target];g.p.resources={matter:3,energy:1,biomass:1,data:0};g.p.resourceLimits={matter:4,energy:4,biomass:4,data:4};
  const before=g.s.marketDecks.expensive.length;const choice=legal(g).find(a=>a.ability==='keepers'&&a.purchase===target.id);assert(choice);assert.equal(choice.discount.matter,2);
  reject(g,0,{...choice,discount:{matter:0,energy:0,biomass:0,data:2}});g.fresh().applyAction(0,choice);assert(g.p.discard.some(c=>c.id===target.id));assert.deepEqual(plain(g.p.resources),{matter:0,energy:0,biomass:0,data:0});assert(g.s.market.length>0);assert(g.s.marketDecks.expensive.length<before);
 }
@@ -106,12 +106,12 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
  act(g,'combat_relic',a=>a.ability==='horizon'&&a.units.fleet===2,1);assert.equal(g.s.fleets[g.coord][1].fleet,5);assert(!g.s.fleets[near]?.[1]);assert.equal(g.s.pendingCombat.stage,'tactic');checkpoint(g);
 }
 {
- const g=battle({attackCards:['warSongOfHollowStars'],attacker:5,defender:5});tactics(g);assert(g.s.pendingCombat.used.attacker.includes('concentratedFire'));
- const count=g.s.pendingCombat.hands.attacker.concentratedFire;act(g,'combat_relic',a=>a.ability==='warsong'&&a.tactic==='concentratedFire');assert.equal(g.s.pendingCombat.hands.attacker.concentratedFire,count+1);assert.equal(g.s.pendingCombat.used.attacker.filter(x=>x==='concentratedFire').length,0);checkpoint(g);
+ const g=battle({attackCards:['warSongOfHollowStars'],attacker:5,defender:5});tactics(g,'concentratedFire','defensiveScreen');assert(g.s.pendingCombat.used.attacker.includes('concentratedFire'));
+ assert(g.s.pendingCombat);const count=g.s.pendingCombat.hands.attacker.concentratedFire;act(g,'combat_relic',a=>a.ability==='warsong'&&a.tactic==='concentratedFire');assert.equal(g.s.pendingCombat.hands.attacker.concentratedFire,count+1);assert.equal(g.s.pendingCombat.used.attacker.filter(x=>x==='concentratedFire').length,0);checkpoint(g);
  act(g,'combat_tactic',a=>a.tactic==='concentratedFire');
 }
 {
- const g=battle({attackCards:['theSilentHour'],attacker:2,defender:2});while(g.s.pendingCombat.stage==='escape')act(g,'combat_stay',()=>true,g.e.combatActor());act(g,'combat_relic',a=>a.ability==='silent');tactics(g);assert.equal(g.s.pendingCombat.volleys[0].defender.damage,0);assert(g.s.pendingCombat.volleys[0].attacker.damage>0);tactics(g);const report=g.s.pendingCombat||g.s.lastCombat;assert(report.volleys[1].defender.damage>0);
+ const g=battle({attackCards:['theSilentHour'],attacker:2,defender:2});while(g.s.pendingCombat.stage==='escape')act(g,'combat_stay',()=>true,g.e.combatActor());act(g,'combat_relic',a=>a.ability==='silent');tactics(g,'defensiveScreen','flankingManeuver');assert.equal(g.s.pendingCombat.volleys[0].defender.damage,0);assert.equal(g.s.pendingCombat.volleys[0].defender.preventedByRelic,12);assert.equal(g.s.pendingCombat.volleys[0].attacker.damage,2);tactics(g);const report=g.s.pendingCombat||g.s.lastCombat;assert(report.volleys[1].defender.damage>0);
 }
 {
  const g=battle({defendCards:['phoenixCrucible'],attacker:3,defender:1,defendExtra:{explorer:1}}),yard=friendlyYard(g,1),beforeCards=g.s.players[1].discard.length;checkpoint(g);tactics(g);assert.equal(g.s.pendingCombat.stage,'aftermath');assert.equal(g.e.combatActor(),1);
@@ -149,7 +149,13 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
 }
 {
  const g=setup('move'),at=g.s.clusters[4].center;g.p.hand=[card('eclipseRegalia')];g.s.players[1].military=[card('aegisLattice')];g.s.fleets[at]={0:{fleet:3,explorer:0,settler:0},1:{fleet:3,explorer:0,settler:0}};g.e.executeMove(0,at,at,{units:{fleet:3,explorer:0,settler:0},moveGroup:'ships'});
- act(g,'combat_relic',a=>a.ability==='eclipse'&&a.tactic==='aegisLattice');assert.equal(g.s.pendingCombat.hands.attacker.aegisLattice,1);assert.equal(g.s.pendingCombat.hands.defender.aegisLattice,0);assert.equal(g.s.players[1].military.length,1);assert(!g.p.military.length);assert.equal(g.e.tacticHand(1).aegisLattice,1);assert.equal(g.e.combatView(0).sides.defender.available.aegisLattice,0);checkpoint(g);
+ g.s.pendingCombat.hands.defender={aegisLattice:1,concentratedFire:1,defensiveScreen:2};g.s.pendingCombat.drawn.defender={...g.s.pendingCombat.hands.defender};
+ assert(!g.e.combatView(0).sides.defender.available,'Hidden until the relic is played');assert.equal(legal(g).filter(a=>a.ability==='eclipse').length,1);
+ act(g,'combat_relic',a=>a.ability==='eclipse');assert.equal(g.s.pendingCombat.taking,'attacker');checkpoint(g);assert.deepEqual(plain(legal(g).map(a=>[a.type,a.tactic])),[['combat_take','concentratedFire'],['combat_take','defensiveScreen'],['combat_take','aegisLattice']]);assert.equal(g.fresh().legalActions(1).length,0);
+ assert.equal(plain(g.fresh().privateState(0).pendingCombat.hands.defender).aegisLattice,1);assert.deepEqual(Object.keys(plain(g.fresh().privateState(2).pendingCombat.hands.defender)),['hidden']);
+ act(g,'combat_take',a=>a.tactic==='aegisLattice');assert.equal(g.s.pendingCombat.hands.attacker.aegisLattice,1);assert.equal(g.s.pendingCombat.hands.defender.aegisLattice,0);assert.equal(g.s.players[1].military.length,1);assert(!g.p.military.length);assert(g.e.battleDeck(1).includes('aegisLattice'));assert.equal(g.e.combatView(0).sides.defender.available.aegisLattice,0);checkpoint(g);
+ g.s.pendingCombat.hands.defender.flankingManeuver=3;act(g,'combat_tactic',a=>a.tactic==='aegisLattice');act(g,'combat_tactic',a=>a.tactic==='flankingManeuver',1);
+ assert(!g.s.pendingCombat);assert(g.s.players[1].battleDiscard.includes('aegisLattice'),'A borrowed card goes to its owner’s discard');assert(!g.p.battleDiscard.includes('aegisLattice'));
 }
 // Opening defenses remain available after the last Fleet defects.
 {
@@ -160,7 +166,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
 }
 // A Reservoir rival finishes its private allocation instead of stalling its turn.
 {
- const g=setup('prismaticReservoir');friendlyYard(g,0);g.s.market=[card('worldEngine')];g.p.strategy='economy';g.p.resourceLimits={matter:4,energy:4,biomass:4,data:8};g.p.resources={matter:4,energy:1,biomass:1,data:0};g.e.runAiOperation();assert(g.s.pendingRelic);let guard=0;while(g.s.pendingRelic&&guard++<12)g.e.runAiOperation();assert(!g.s.pendingRelic);assert(g.p.resourceLimits.matter>=6);assert.equal(Object.values(g.p.resourceLimits).reduce((n,x)=>n+x,0),20);
+ const g=setup('prismaticReservoir');friendlyYard(g,0);g.s.market=[card('worldEngine')];g.p.strategy='economy';g.p.resourceLimits={matter:4,energy:4,biomass:4,data:8};g.p.resources={matter:4,energy:1,biomass:1,data:0};g.e.runAiOperation();assert(g.s.pendingRelic);let guard=0;while(g.s.pendingRelic&&guard++<12)g.e.runAiOperation();assert(!g.s.pendingRelic);assert(g.p.resourceLimits.matter>=5);assert.equal(Object.values(g.p.resourceLimits).reduce((n,x)=>n+x,0),20);
 }
 // Shared browser-policy commands make the same relic decision as solo decisions.
 for(const key of ['firstDawnEchoes','worldseed','hourglassOfTwoSuns','keepersArchive','oracleOfTheUnmade','gravityScepter']){

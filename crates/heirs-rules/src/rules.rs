@@ -35,8 +35,8 @@
 //! Excavate.
 use crate::{
     Answer, Building, Card, Chapter, Choice, Cost, Draft, Game, Gives, Hex, Outcome, Phase,
-    PieceKind, Play, Relic, Resource, Resources, Role, Stage, Status, Stored, Tactic, Targets,
-    Terms, Then, Unit,
+    PieceKind, Play, Relic, Resource, Resources, Role, Row, Stage, Status, Stored, Targets, Terms,
+    Then, Unit,
 };
 
 crate::numbers! {
@@ -47,8 +47,12 @@ crate::numbers! {
     /// Most of one faction's Fleets that may share a hex. Settlers and Explorers
     /// use none of these places.
     fleets_per_hex = 5;
-    /// Prestige a held Colony scores.
+    /// Prestige each world in a held Colony scores.
     colony_prestige = 3;
+    /// How much more Prestige an upgraded Colony scores.
+    upgrade_prestige = 1;
+    /// Prestige each full ring around a world in a held Colony scores.
+    ring_prestige = 4;
     /// The Prestige target a table plays to unless it chooses another when the game
     /// is created.
     victory_target = 30;
@@ -76,6 +80,8 @@ crate::numbers! {
     market_copies = 2;
     /// Copies of each Cheap design in its row's deck.
     utility_copies = 4;
+    /// Copies of each Terraform design in its row's deck.
+    terraform_copies = 3;
     /// Relics dealt face up to the relic row at setup.
     face_up_relics = 3;
     /// How much of its resource each world hex a faction owns produces for it each
@@ -84,10 +90,12 @@ crate::numbers! {
     /// How much of its hex's resource a Harvester produces each round, in all: in
     /// place of the hex's own yield, not on top of it.
     harvester_yield = 2;
-    /// How much more of a world hex's resource a faction's Settlers or Fleets on it
-    /// produce for that faction each round, however many there are and whoever owns
-    /// the hex.
-    ship_yield = 1;
+    /// How much more of its hex's resource an upgraded Colony or Harvester produces
+    /// each round.
+    upgrade_production = 1;
+    /// How much less a unit costs at an upgraded Shipyard: a Settler in Life, an
+    /// Explorer in Data and a Fleet in Matter.
+    upgrade_ship_discount = 1;
     /// Each resource's limit when the game begins: the most of it a faction may
     /// hold until it raises that limit.
     starting_limit = 4;
@@ -116,24 +124,16 @@ crate::numbers! {
     bonus_turns = 2;
     /// Cards a bonus turn may play. Ordinary turns have no limit.
     bonus_turn_limit = 1;
-    /// Hits a Fleet deals each volley.
-    fleet_attack = 3;
     /// Hits that destroy a Fleet.
-    fleet_hull = 7;
-    /// Hits a Settler deals each volley.
-    settler_attack = 1;
-    /// Hits that destroy an attacking Settler.
-    settler_hull = 2;
-    /// Hits that destroy a defending Settler.
-    settler_defending_hull = 4;
-    /// Hits an Explorer deals each volley.
-    explorer_attack = 1;
+    fleet_hull = 3;
+    /// Hits that destroy a Settler.
+    settler_hull = 1;
     /// Hits that destroy an Explorer.
     explorer_hull = 1;
-    /// Hits a defending Shipyard deals each volley.
-    shipyard_attack = 3;
     /// Hits that destroy a Shipyard.
-    shipyard_hull = 7;
+    shipyard_hull = 3;
+    /// Cards each side draws from its battle deck when a battle begins.
+    battle_draw = 4;
     /// Most volleys in one battle.
     volleys = 3;
     /// Energy each Explorer pays to escape a battle.
@@ -142,10 +142,6 @@ crate::numbers! {
     victory_prestige = 1;
     /// Face-up cards in each market row.
     market_slots = 3;
-    /// A card's total price from which it is in the Expensive row.
-    expensive_price = 8;
-    /// A card's total price from which, below Expensive, it is in the Moderate row.
-    moderate_price = 4;
     /// Capacity Modules in the supply the table shares.
     module_supply = 20;
     /// Of each resource, the price of a Capacity Module.
@@ -197,17 +193,19 @@ crate::numbers! {
 }
 
 crate::steps! {
-    /// Victory. Score Prestige: {colony_prestige} for each Colony while you hold it,
-    /// which a capture takes to the captor; {excavation_prestige} for each relic you
-    /// excavate; {victory_prestige} for each decisive victory; and what cards print: a
-    /// Wonder's when you buy it, Ascendancy Codex's each time you play it, Genesis
-    /// Charter's for each Colony it founds or captures, and Victory Doctrine's in a
-    /// decisive victory. All of it but a Colony's is permanent. Nothing else scores.
+    /// Victory. Score Prestige: {colony_prestige} for each world in your Colonies and
+    /// {ring_prestige} for each full ring around one while you hold them, which a
+    /// capture takes to the captor; {excavation_prestige} for
+    /// each relic you excavate; {victory_prestige} for each decisive victory; and what
+    /// cards print: a Wonder's when you buy it, Ascendancy Codex's each time you play
+    /// it, Genesis Charter's for each Colony it founds or captures, and Victory
+    /// Doctrine's in a decisive victory. All of it but a Colony's is permanent. Nothing
+    /// else scores.
     ///
     /// Victory is checked only at the end of a round, after cleanup. If anyone has
     /// reached the table's Prestige target, the highest Prestige wins and the game
     /// ends. Reaching the target mid-round locks nothing in, and there is no round
-    /// limit. Ties go to the most Colonies, then the most stored resources, then the
+    /// limit. Ties go to the most worlds in Colonies, then the most stored resources, then the
     /// earliest seat. The target is chosen when the game is created, {victory_target}
     /// unless the table chooses another, and never changes. The choices run from
     /// {fewest_target} to {most_target} in steps of {target_step}; a save made before
@@ -238,8 +236,9 @@ crate::steps! {
     /// Energy. Each faction draws {opening_hand}.
     ///
     /// Each market row's deck holds {market_copies} copies of each design of that
-    /// row, or {utility_copies} in the Cheap row, normal and military mixed,
-    /// shuffled; each row then deals from its deck.
+    /// row, or {utility_copies} in the Cheap row, and {terraform_copies} of each
+    /// Terraform, normal and military mixed, shuffled; each row then deals from its
+    /// deck.
     /// The relic deck holds one card of each relic, shuffled, and {face_up_relics}
     /// lie face up in the relic row. The Capacity Module supply holds
     /// {module_supply}. The first seat is the first player, and the first round
@@ -280,9 +279,8 @@ crate::steps! {
 
     /// Produce. Every faction collects resources at once. Each world hex you own
     /// produces {hex_yield} of its resource, and a hex with your Harvester
-    /// {harvester_yield} in all. Your Settlers or Fleets on any world hex produce
-    /// {ship_yield} more of its resource, whoever owns the hex: once per faction per
-    /// hex, however many ships. Moons, and Explorers on their own, produce nothing.
+    /// {harvester_yield} in all. An upgraded Colony or Harvester produces
+    /// {upgrade_production} more. Moons, units and hexes nobody owns produce nothing.
     /// Enemy ships never stop your production.
     ///
     /// Each resource has its own limit, {starting_limit} when the game begins. Space
@@ -295,19 +293,10 @@ crate::steps! {
             let n = *g.n();
             for seat in g.seats() {
                 let mut gain = Resources::FREE;
-                for (&hex, site) in &g.sites {
+                for site in g.sites.values().filter(|s| s.owner == Some(seat)) {
                     // A moon has no resource.
-                    let Some(resource) = site.resource else {
-                        continue;
-                    };
-                    if site.owner == Some(seat) {
-                        *gain.get_mut(resource) += match site.building {
-                            Some(Building::Harvester) => n.harvester_yield,
-                            _ => n.hex_yield,
-                        };
-                    }
-                    if g.units(hex, seat).ships() > 0 {
-                        *gain.get_mut(resource) += n.ship_yield;
+                    if let Some(resource) = site.resource {
+                        *gain.get_mut(resource) += site.owner_yield(&n);
                     }
                 }
                 g.collect(seat, gain);
@@ -409,13 +398,16 @@ crate::steps! {
     /// Construct counts as one action, and your turn goes on as after any other
     /// order.
     ///
-    /// Units fight as pieces, each with its attack and hull: a Fleet has
-    /// {fleet_attack} attack and {fleet_hull} hull, a Settler {settler_attack} and
-    /// {settler_hull}, or {settler_defending_hull} hull while defending, an Explorer
-    /// {explorer_attack} and {explorer_hull}. A defending Shipyard fights too, with
-    /// {shipyard_attack} attack and {shipyard_hull} hull; your own Shipyard sits out
-    /// an attack you make from it. Each side holds its tactics: the basic ones, plus
-    /// one for each military card its faction owns. Then comes the opening window.
+    /// Units fight as pieces, each with its hull: a Fleet has {fleet_hull}, a Settler
+    /// {settler_hull} and an Explorer {explorer_hull}. A defending Shipyard fights too:
+    /// it counts as one more Fleet, with {shipyard_hull} hull; your own Shipyard sits
+    /// out an attack you make from it. Settlers and Explorers deal no hits.
+    ///
+    /// Each faction has a battle deck: the basic tactics, plus one for each military
+    /// card it owns. As the battle begins, each side secretly draws {battle_draw} of
+    /// its cards. You can see which cards a rival owns and which it has played, never
+    /// which it drew. If fewer than {battle_draw} are left to draw, every card it has
+    /// played is shuffled back in first. Then comes the opening window.
     Battle {
         section: "combat",
         chapter: Chapter::Battles,
@@ -460,7 +452,8 @@ crate::steps! {
     /// escape with Explorers; a side is asked only when an escape is open to it. If
     /// either side then has no pieces left, the battle ends without a volley: if
     /// every defender escapes and no defending Shipyard remains, the attacker takes
-    /// the hex. Otherwise the volleys begin.
+    /// the hex. If neither side has a Fleet or a Shipyard, nothing can be hit, and the
+    /// battle ends without a volley too. Otherwise the volleys begin.
     Escapes {
         section: "explorer-escape",
         chapter: Chapter::Battles,
@@ -478,47 +471,68 @@ crate::steps! {
                 }
             }
             g.battle_mut().stage = Stage::Volleys;
+            if g.unarmed() {
+                g.run(StepKind::BattleEnd);
+            }
         },
     }
 
-    /// A volley. A battle is up to {volleys} volleys. Once both sides have committed
-    /// a tactic, both are revealed and set aside for the rest of the battle. Each
-    /// side deals damage: the attack of all its surviving pieces, plus its tactic's
-    /// hits, minus the opponent's shields, never below zero. Both deal it at the same
-    /// time, with the pieces alive at the start of the volley. A side The Silent Hour
-    /// protects takes none.
+    /// A volley. A battle is up to {volleys} volleys. Once both sides have committed a
+    /// tactic, both are revealed and set aside for the rest of the battle. A tactic's
+    /// hits and blocks are for each of its side's surviving Fleets, a defending
+    /// Shipyard counting as one. Each side deals its tactic's hits minus the hits the
+    /// opponent's tactic blocks, never below zero; nothing blocks hits that ignore
+    /// shields. Both sides deal damage at the same time, with the pieces alive at the
+    /// start of the volley, unless exactly one tactic strikes first. Then its hits
+    /// land before the opponent's, and Fleets they destroy do not fire, though the
+    /// opponent's tactic still blocks in full. A side The Silent Hour protects takes
+    /// no damage.
     ///
     /// Hits land on Fleets first, then Settlers, then Explorers, then a Shipyard;
     /// within a kind, on the piece with the least hull left. Damage stays on pieces
-    /// between volleys, and survivors repair fully after the battle. The battle ends
-    /// when either side has no pieces left, or after the last volley.
+    /// between volleys, and survivors repair fully after the battle. No side retreats
+    /// between volleys. The battle ends when either side has no pieces left, when
+    /// neither has a Fleet or a Shipyard left, or after the last volley.
     Volley {
-        section: "combat-tactics",
+        section: "volley",
         chapter: Chapter::Battles,
         effect: |g| {
             let [attacking, defending] = Role::BOTH.map(|role| {
                 let tactic = g.reveal(role);
                 g.rules.tactic(tactic).clone()
             });
-            let deals = |g: &Game, role, own: &Tactic, other: &Tactic| {
-                let shields = if own.pierce { 0 } else { other.shield };
-                (g.attack(role) + own.attack).saturating_sub(shields)
+            let guns = |g: &Game| Role::BOTH.map(|role| g.battle().side(role).guns());
+            let [attackers, defenders] = guns(g);
+            let by_attacker = |firing| Game::volley_hits(&attacking, &defending, firing, defenders);
+            let by_defender = |firing| Game::volley_hits(&defending, &attacking, firing, attackers);
+            let land = |g: &mut Game, role: Role, hits: u32| {
+                if !g.battle().side(role).silent {
+                    g.hit(role, hits);
+                }
             };
-            // Both sides deal damage at once, from the pieces alive before either lands.
-            let mut by_attacker = deals(g, Role::Attacker, &attacking, &defending);
-            let mut by_defender = deals(g, Role::Defender, &defending, &attacking);
-            let battle = g.battle_mut();
-            if std::mem::take(&mut battle.attacker.silent) {
-                by_defender = 0;
+            match (attacking.first, defending.first) {
+                (true, false) => {
+                    land(g, Role::Defender, by_attacker(attackers));
+                    let [_, firing] = guns(g);
+                    land(g, Role::Attacker, by_defender(firing));
+                }
+                (false, true) => {
+                    land(g, Role::Attacker, by_defender(defenders));
+                    let [firing, _] = guns(g);
+                    land(g, Role::Defender, by_attacker(firing));
+                }
+                // Both at once, from the pieces alive before either lands.
+                _ => {
+                    land(g, Role::Defender, by_attacker(attackers));
+                    land(g, Role::Attacker, by_defender(defenders));
+                }
             }
-            if std::mem::take(&mut battle.defender.silent) {
-                by_attacker = 0;
+            for role in Role::BOTH {
+                g.battle_mut().side_mut(role).silent = false;
             }
-            g.hit(Role::Defender, by_attacker);
-            g.hit(Role::Attacker, by_defender);
             g.run(StepKind::Losses);
             g.battle_mut().volleys += 1;
-            if g.side_gone() || g.battle().volleys >= g.n().volleys {
+            if g.side_gone() || g.unarmed() || g.battle().volleys >= g.n().volleys {
                 g.run(StepKind::BattleEnd);
             }
         },
@@ -539,6 +553,7 @@ crate::steps! {
                 if g.remove_destroyed(role) {
                     let site = g.sites.get_mut(&hex).expect("a Shipyard stands on a site");
                     site.building = None;
+                    site.improved = false;
                     site.owner = None;
                 }
             }
@@ -553,12 +568,14 @@ crate::steps! {
     /// {fleets_per_hex} of your Fleets may end up on that hex.
     /// If there is no such hex, they are destroyed. No side ever retreats for being
     /// weaker. A retreat is not a Move, but it still surveys a world or moon it
-    /// reaches. Then a decisive victory is scored, and the after-battle window
-    /// opens.
+    /// reaches. The tactics played go to their factions' battle discards, and those
+    /// drawn but not played go back into the deck. Then a decisive victory is scored,
+    /// and the after-battle window opens.
     BattleEnd {
         section: "combat",
         chapter: Chapter::Battles,
         effect: |g| {
+            g.discard_tactics();
             g.run(StepKind::Losses);
             let battle = g.battle();
             let (hex, origin, attacker) = (battle.hex, battle.origin, battle.attacker.seat);
@@ -653,10 +670,8 @@ crate::steps! {
 
     /// The market. It has three rows, Expensive, Moderate and Cheap, each with its
     /// own deck, and each deals from its deck until it shows {market_slots} face-up
-    /// cards. A card's row is set by its total printed price: {expensive_price} or
-    /// more is Expensive; {moderate_price} or more is Moderate. Every other card is
-    /// Cheap: below {moderate_price}. A discount changes what you pay, never a card's
-    /// row.
+    /// cards. Each design belongs to one row, whatever its price. A discount changes
+    /// what you pay, never a card's row.
     Market {
         section: "market-tiers",
         chapter: Chapter::Market,
@@ -798,11 +813,11 @@ crate::commands! {
 }
 
 crate::orders! {
-    /// Found a Colony. Play {card} on the center hex of a world with no Colony,
-    /// where you have a Settler, and pay {cost}. The Settler is used up and the
-    /// world is yours: its Colony scores {colony_prestige} Prestige while you hold
-    /// it. {card} is trashed after success; a failed attempt keeps it. Genesis
-    /// Charter gives this order on its own terms, as its card says.
+    /// Found a Colony. Play {card} on the center hex of a world in nobody's Colony,
+    /// where you have a Settler, and pay {cost}. The Settler is used up and the world
+    /// is yours: its Colony scores {colony_prestige} Prestige while you hold it. {card}
+    /// is trashed after success; a failed attempt keeps it. Genesis Charter gives this
+    /// order on its own terms, as its card says.
     Colonize {
         section: "colonies",
         card: Card::Colonize,
@@ -825,14 +840,16 @@ crate::orders! {
         },
     }
 
-    /// Capture a Colony. Play {card} on the center of another faction's Colony,
-    /// with no enemy ships or enemy Shipyard there, where you have a Settler and at
-    /// least one Fleet, and pay {cost}. The Settler is used up and the Fleet stays.
-    /// Only the center changes owner, and it gains a conquest marker: every other
-    /// building on the world keeps its owner. The Colony's {colony_prestige}
-    /// Prestige is now yours. A Settler alone cannot capture, and neither can a card
-    /// that colonizes on its own terms: Genesis Charter needs the Fleet too. {card}
-    /// is trashed after success.
+    /// Capture a Colony. Play {card} on the center of another faction's Colony, with no
+    /// enemy ships or enemy Shipyard there, where you have a Settler and at least one
+    /// Fleet, and pay {cost}. The Settler is used up and the Fleet stays. Only the
+    /// center changes owner, and it gains a conquest marker: every other building keeps
+    /// its owner. The whole Colony is now yours, with every world and hex Terraform
+    /// added to it, and no part of it can be captured alone. It scores you
+    /// {colony_prestige} Prestige for each of its worlds. A faction's home world, and a
+    /// Colony that grew from one, can never be captured. A Settler alone cannot
+    /// capture, and neither can a card that colonizes on its own terms: Genesis Charter
+    /// needs the Fleet too. {card} is trashed after success.
     Capture {
         section: "colonies",
         card: Card::Colonize,
@@ -840,7 +857,9 @@ crate::orders! {
         condition: |g, seat, &Play { hex, .. }| {
             let units = g.units(hex, seat);
             g.is_world_center(hex)
-                && g.site(hex).is_some_and(|s| s.owner.is_some_and(|o| o != seat))
+                && g.site(hex).is_some_and(|s| {
+                    s.owner.is_some_and(|o| o != seat) && !g.clusters[s.cluster].home
+                })
                 && !g.hostile(hex, seat)
                 && units.settler > 0
                 && units.fleet > 0
@@ -858,14 +877,12 @@ crate::orders! {
         },
     }
 
-    /// Build a Harvester. Play {card} and pay {cost}. On a world whose Colony you
-    /// hold, build it on an empty, unowned hex next to a hex of that world you
-    /// already own; the hex becomes yours. On an empty hex you already own, you may
-    /// build too, on any world, even one whose Colony you do not hold. After
-    /// capturing a world's Colony you may instead replace another faction's
-    /// Harvester anywhere on that world with your own, at the same cost. Never on a
-    /// moon. A Harvester produces {harvester_yield} of its hex's resource each round,
-    /// in all.
+    /// Build a Harvester. Play {card} and pay {cost}. Build it on any empty, unowned
+    /// hex of a Colony you hold; the hex becomes yours. On an empty hex you already
+    /// own, you may build too, even in a Colony you do not hold. After capturing a
+    /// Colony you may instead replace another faction's Harvester anywhere in it with
+    /// your own, at the same cost. Never on a moon. A Harvester produces
+    /// {harvester_yield} of its hex's resource each round, in all.
     BuildHarvester {
         section: "building",
         card: Card::Construct,
@@ -1032,16 +1049,16 @@ crate::orders! {
     }
 
     /// Excavate. Play {card} on the exact hex of a relic you have located, where you
-    /// have an Explorer, and pay {cost}. Choose one of the face-up relics and put it
-    /// in your discard pile; its slot in the relic row refills at once from the
-    /// relic deck, or with that deck empty, stays empty. The relic leaves the map,
-    /// you gain {excavation_prestige} permanent Prestige, one of your Explorers there
-    /// is used up, and {card} is trashed. Your other units there stay. Once no relic
-    /// is left on the map, the cards still in the row and the deck leave the game.
+    /// have an Explorer. It costs no resources. Choose one of the face-up relics and
+    /// put it in your discard pile; its slot in the relic row refills at once from the
+    /// relic deck, or with that deck empty, stays empty. The relic leaves the map, you
+    /// gain {excavation_prestige} permanent Prestige, one of your Explorers there is
+    /// used up, and {card} is trashed. Your other units there stay. Once no relic is
+    /// left on the map, the cards still in the row and the deck leave the game.
     Excavate {
         section: "excavation",
         card: Card::ProbeExcavate,
-        cost: Cost::FREE.energy(1).data(3),
+        cost: Cost::FREE,
         targets: Targets::Relics,
         condition: |g, seat, &Play { hex, .. }| {
             g.site(hex).is_some_and(|s| s.relic && g.located(s.cluster, seat))
@@ -1071,6 +1088,64 @@ crate::orders! {
         effect: |g, seat, &Play { hex, .. }| {
             g.found_colony(hex, seat);
             g.survey(hex, seat);
+        },
+    }
+
+    /// Upgrade a building. Play {card} on a building you own that has no upgrade yet.
+    /// A Colony scores {upgrade_prestige} more Prestige while you hold it and produces
+    /// {upgrade_production} more. A Harvester produces {upgrade_production} more. Each
+    /// unit you commission at an upgraded Shipyard costs {upgrade_ship_discount} less:
+    /// a Settler in Life, an Explorer in Data, a Fleet in Matter. The upgrade belongs
+    /// to the building: a captured Colony keeps it for its captor, and a building that
+    /// is destroyed or replaced loses it. {card} stays in play until cleanup.
+    UpgradeBuilding {
+        section: "upgrade-cards",
+        card: Card::Design(DesignKind::UpgradeData),
+        cost: Cost::FREE,
+        condition: |g, seat, &Play { hex, .. }| {
+            g.site(hex)
+                .is_some_and(|s| s.owner == Some(seat) && s.has_building() && !s.improved)
+        },
+        effect: |g, _, &Play { hex, .. }| g.improve(hex),
+    }
+
+    /// Terraform. Play {card} on an empty space of the board or a moon that touches at
+    /// least two hexes of a Colony you hold, whoever has ships there, and choose a
+    /// resource: it becomes a hex of that resource in the same Colony, like any other.
+    /// Any hex of the Colony counts, built on or not, except one with another
+    /// faction's building. The space may not touch any other Colony, not even another
+    /// of yours. A moon counts only once it is terraformed, and nothing crosses the
+    /// corner portal.
+    ///
+    /// Close a full ring of hexes around a world in your Colony and it scores
+    /// {ring_prestige} Prestige while you hold that Colony. The first ring is every
+    /// space directly around the hexes of the world, the second every space around the
+    /// first, and so on; each full ring scores, and each world in the Colony has rings
+    /// of its own. Every space of a ring on the board, moons included, must be a hex
+    /// of a Colony you hold. Spaces off the board do not count.
+    ///
+    /// A terraformed moon keeps its relic, if it has one, for whoever excavates it,
+    /// and your Shipyard there stays. You may not terraform a moon with another
+    /// faction's Shipyard. A hidden moon in the space you fill is terraformed too, and
+    /// surveyed for everyone.
+    ///
+    /// If the new hex touches a world in nobody's Colony, that world joins yours at
+    /// once, with no Settler and at no cost, whoever has ships there. It gets no
+    /// Colony of its own: its center is a hex to build on, and it scores
+    /// {colony_prestige} Prestige while you hold the Colony it joined. {card} stays in
+    /// play until cleanup.
+    Terraform {
+        section: "terraform-cards",
+        card: Card::Design(DesignKind::TerraformEnergy),
+        cost: Cost::FREE,
+        targets: Targets::Spaces,
+        condition: |g, seat, &Play { hex, .. }| {
+            g.may_fill(hex, seat) && g.extends(hex, seat).is_some()
+        },
+        effect: |g, seat, &Play { hex, ref pick, .. }| {
+            let named = pick.as_deref().expect("a Terraform names a resource");
+            let resource = Resource::ALL.into_iter().find(|r| r.name() == named);
+            g.terraform(hex, seat, resource.expect("a resource's name"));
         },
     }
 }
@@ -1108,11 +1183,10 @@ crate::decisions! {
     }
 
     /// Commit a tactic. Before each volley, each side privately commits one of the
-    /// tactics it still holds. Either side may commit first. You can see whether
-    /// your opponent has committed, never what. Each tactic can be used once per battle, and all
-    /// return for the next battle. Any piece type can use any tactic. Each military
-    /// card you own is one more tactic in every battle. Once both have committed,
-    /// the volley is fought.
+    /// tactics it drew and still holds. Either side may commit first. You can see
+    /// whether your opponent has committed, never what. Each tactic is used once in a
+    /// battle, unless War-Song of the Hollow Stars recovers it. Once both have
+    /// committed, the volley is fought.
     Commit {
         section: "combat-tactics",
         options: |g, seat| match g.deciding(seat, Stage::Volleys) {
@@ -1176,9 +1250,8 @@ crate::decisions! {
         },
     }
 
-    /// Eclipse Regalia. In the opening window, play it to take one copy of a tactic
-    /// the enemy still holds: only your side may commit it this battle, and it
-    /// returns after the battle.
+    /// Eclipse Regalia. In the opening window, play it to look at the tactics the enemy
+    /// drew, and take one of them for this battle.
     EclipseRegalia {
         section: "alien-relics",
         options: |g, seat| match g.deciding(seat, Stage::Opening) {
@@ -1190,9 +1263,33 @@ crate::decisions! {
             None => vec![],
         },
         effect: |g, seat, choice| {
-            if let &Choice::Eclipse { ref card, tactic } = choice {
+            if let Choice::Eclipse { card } = choice {
                 g.into_play(seat, card);
-                g.eclipse(seat, tactic);
+                g.eclipse(seat);
+            }
+        },
+    }
+
+    /// Take a tactic. Once Eclipse Regalia has shown your side the enemy's tactics,
+    /// take one copy of any of them. Only your side may commit it this battle, and it
+    /// returns after the battle. The battle waits until you choose.
+    TakeTactic {
+        section: "alien-relics",
+        options: |g, seat| {
+            let Some(battle) = &g.battle else {
+                return vec![];
+            };
+            match battle.taking {
+                Some(role) if battle.side(role).seat == seat => {
+                    let held = g.tactics_left(role.other());
+                    held.into_iter().map(Choice::Take).collect()
+                }
+                _ => vec![],
+            }
+        },
+        effect: |g, seat, choice| {
+            if let &Choice::Take(tactic) = choice {
+                g.take_tactic(seat, tactic);
                 g.run(StepKind::Opening);
             }
         },
@@ -1251,8 +1348,8 @@ crate::decisions! {
     }
 
     /// The Silent Hour. Before committing your tactic for a volley, play it: your side
-    /// takes no damage that volley, even from hits that pierce shields, and attacks
-    /// as usual. It stays in play until cleanup.
+    /// takes no damage that volley, even from hits no tactic blocks or that land first,
+    /// and attacks as usual. It stays in play until cleanup.
     TheSilentHour {
         section: "alien-relics",
         options: |g, seat| match g.deciding(seat, Stage::Volleys) {
@@ -1303,8 +1400,8 @@ crate::decisions! {
     /// {conversion_yield} Energy and a Construct {conversion_yield} Matter, and the
     /// card goes into play. No other card converts. Converting is free: it costs no
     /// action and draws no card. Convert any time in Operations or Buy, even on
-    /// another faction's turn, but not while a battle is fought. A full limit never
-    /// stops a conversion: the excess is lost.
+    /// another faction's turn, but not while a battle is fought. A card whose resource
+    /// does not fit under your limit cannot be converted: it stays in your hand.
     Convert {
         section: "orders",
         chapter: Chapter::Market,
@@ -1315,7 +1412,7 @@ crate::decisions! {
             g.players[seat]
                 .hand
                 .iter()
-                .filter(|h| h.card.converts_to().is_some())
+                .filter(|h| g.conversion_fits(seat, h.card))
                 .map(|h| Choice::Convert { card: h.id.clone() })
                 .collect()
         },
@@ -2181,88 +2278,105 @@ crate::decisions! {
 }
 
 crate::tactics! {
-    /// Concentrated Fire. +{attack} hit. Every side holds {copies} in every battle.
+    /// Concentrated Fire. Deal {attack} hits per Fleet. Every battle deck holds
+    /// {copies}.
     ConcentratedFire {
         section: "military-deck",
         copies: 2,
-        attack: 1,
-        shield: 0,
-    }
-
-    /// Defensive Screen. Prevent {shield} hits. Every side holds {copies} in every
-    /// battle.
-    DefensiveScreen {
-        section: "military-deck",
-        copies: 2,
-        attack: 0,
-        shield: 2,
-    }
-
-    /// Rail Battery, a military card. +{attack} hits this volley.
-    RailBattery {
-        section: "cards",
-        attack: 2,
-        shield: 0,
-    }
-
-    /// Deflector Grid, a military card. Prevent {shield} hits this volley.
-    DeflectorGrid {
-        section: "cards",
-        attack: 0,
-        shield: 3,
-    }
-
-    /// Flak Screen, a military card. +{attack} hit and prevent {shield} hits this
-    /// volley.
-    FlakScreen {
-        section: "cards",
-        attack: 1,
-        shield: 2,
-    }
-
-    /// Torpedo Spread, a military card. +{attack} hits this volley.
-    TorpedoSpread {
-        section: "cards",
         attack: 3,
         shield: 0,
     }
 
-    /// Hardlight Bulwark, a military card. Prevent {shield} hits this volley.
-    HardlightBulwark {
-        section: "cards",
-        attack: 0,
-        shield: 5,
+    /// Defensive Screen. Block {shield} hits and deal {attack} hit per Fleet. Every
+    /// battle deck holds {copies}.
+    DefensiveScreen {
+        section: "military-deck",
+        copies: 2,
+        attack: 1,
+        shield: 4,
     }
 
-    /// Phase Lance, a military card. +{attack} hits this volley. The opponent's
-    /// shields prevent none of your hits.
-    PhaseLance {
-        section: "cards",
-        attack: 2,
+    /// Flanking Maneuver. Deal {attack} hits per Fleet if the opponent plays Defensive
+    /// Screen, which does not block them; otherwise none. Every battle deck holds
+    /// {copies}.
+    FlankingManeuver {
+        section: "military-deck",
+        copies: 2,
+        attack: 6,
         shield: 0,
-        pierce: true,
+        only: DefensiveScreen,
     }
 
-    /// Nova Barrage, a military card. +{attack} hits this volley.
-    NovaBarrage {
+    /// Rail Battery, a military card. Deal {attack} hits per Fleet.
+    RailBattery {
         section: "cards",
         attack: 5,
         shield: 0,
     }
 
-    /// Aegis Lattice, a military card. Prevent {shield} hits this volley.
-    AegisLattice {
+    /// Deflector Grid, a military card. Block {shield} hits and deal {attack} hits per
+    /// Fleet.
+    DeflectorGrid {
         section: "cards",
-        attack: 0,
-        shield: 8,
+        attack: 2,
+        shield: 6,
     }
 
-    /// Victory Doctrine, a military card. +{attack} hits this volley. If your side
+    /// Flak Screen, a military card. Block {shield} hits and deal {attack} hits per
+    /// Fleet.
+    FlakScreen {
+        section: "cards",
+        attack: 3,
+        shield: 3,
+    }
+
+    /// Torpedo Spread, a military card. Deal {attack} hits per Fleet.
+    TorpedoSpread {
+        section: "cards",
+        attack: 6,
+        shield: 0,
+    }
+
+    /// Hardlight Bulwark, a military card. Block {shield} hits and deal {attack} hits
+    /// per Fleet.
+    HardlightBulwark {
+        section: "cards",
+        attack: 3,
+        shield: 5,
+    }
+
+    /// Phase Lance, a military card. Strikes first. Deal {attack} hits per Fleet that
+    /// ignore shields.
+    PhaseLance {
+        section: "cards",
+        attack: 4,
+        shield: 0,
+        pierce: true,
+        first: true,
+    }
+
+    /// Nova Barrage, a military card. Strikes first. Deal {attack} hits per Fleet.
+    NovaBarrage {
+        section: "cards",
+        attack: 6,
+        shield: 0,
+        first: true,
+    }
+
+    /// Aegis Lattice, a military card. Block {shield} hits and deal {attack} hits per
+    /// Fleet.
+    AegisLattice {
+        section: "cards",
+        attack: 6,
+        shield: 6,
+    }
+
+    /// Victory Doctrine, a military card. Deal {attack} hits per Fleet. If your side
     /// wins a decisive combat victory against at least one enemy Fleet, gain
     /// {prestige} more permanent Prestige.
     VictoryDoctrine {
         section: "cards",
-        attack: 2,
+        attack: 5,
         shield: 0,
         prestige: 2,
     }
@@ -2273,6 +2387,7 @@ crate::designs! {
     IonThrusters {
         name: "Ion Thrusters",
         section: "cards",
+        row: Row::Moderate,
         cost: Cost::FREE.energy(4),
         gives: Gives::Move { range: 2, avoids_hostile: false },
     }
@@ -2282,14 +2397,16 @@ crate::designs! {
     SlipstreamCharts {
         name: "Slipstream Charts",
         section: "cards",
-        cost: Cost::FREE.data(4),
-        gives: Gives::Move { range: 3, avoids_hostile: true },
+        row: Row::Moderate,
+        cost: Cost::FREE.data(3),
+        gives: Gives::Move { range: 4, avoids_hostile: true },
     }
 
     /// Fold-Space Gate, a movement card. Move one group with +{range} range.
     FoldSpaceGate {
         name: "Fold-Space Gate",
         section: "cards",
+        row: Row::Moderate,
         cost: Cost::FREE.energy(5).data(1),
         gives: Gives::Move { range: 5, avoids_hostile: false },
     }
@@ -2300,7 +2417,8 @@ crate::designs! {
     WorldEngine {
         name: "World Engine",
         section: "cards",
-        cost: Cost::FREE.matter(6).energy(1).life(1),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(5).energy(1).life(1),
         gives: Gives::FreeBuild { draw: 1 },
     }
 
@@ -2310,7 +2428,8 @@ crate::designs! {
     GenesisCharter {
         name: "Genesis Charter",
         section: "cards",
-        cost: Cost::FREE.matter(2).life(8).data(1),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(2).life(5).data(1),
         gives: Gives::Colonize { life: 0, keeps_settler: true, prestige: 2 },
     }
 
@@ -2318,7 +2437,8 @@ crate::designs! {
     StrategyCore {
         name: "Strategy Core",
         section: "cards",
-        cost: Cost::FREE.energy(1).data(4),
+        row: Row::Moderate,
+        cost: Cost::FREE.energy(1).data(3),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 3, trash: false },
     }
 
@@ -2326,7 +2446,8 @@ crate::designs! {
     CommandNexus {
         name: "Command Nexus",
         section: "cards",
-        cost: Cost::FREE.energy(2).data(6),
+        row: Row::Expensive,
+        cost: Cost::FREE.energy(2).data(5),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 4, trash: false },
     }
 
@@ -2335,6 +2456,7 @@ crate::designs! {
     CargoExpansion {
         name: "Cargo Expansion",
         section: "cards",
+        row: Row::Moderate,
         cost: Cost::FREE.matter(1).life(4),
         gives: Gives::Effect { limits: 2, prestige: 0, draw: 0, trash: true },
     }
@@ -2345,7 +2467,8 @@ crate::designs! {
     HyperspaceVaults {
         name: "Hyperspace Vaults",
         section: "cards",
-        cost: Cost::FREE.matter(2).energy(1).data(6),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(2).energy(1).data(5),
         gives: Gives::Effect { limits: 2, prestige: 0, draw: 1, trash: false },
     }
 
@@ -2355,6 +2478,7 @@ crate::designs! {
     MonumentOfAccord {
         name: "Monument of Accord",
         section: "cards",
+        row: Row::Expensive,
         cost: Cost::FREE.matter(6).life(2).data(2),
         prestige: 3,
     }
@@ -2365,6 +2489,7 @@ crate::designs! {
     DysonLattice {
         name: "Dyson Lattice",
         section: "cards",
+        row: Row::Expensive,
         cost: Cost::FREE.matter(4).energy(8).data(2),
         prestige: 5,
     }
@@ -2374,14 +2499,16 @@ crate::designs! {
     AscendancyCodex {
         name: "Ascendancy Codex",
         section: "cards",
+        row: Row::Expensive,
         cost: Cost::FREE.energy(2).life(4).data(8),
-        gives: Gives::Effect { limits: 0, prestige: 2, draw: 1, trash: false },
+        gives: Gives::Effect { limits: 0, prestige: 1, draw: 1, trash: false },
     }
 
     /// Signal Relay, a deckcraft card. Draw {draw} cards.
     SignalRelay {
         name: "Signal Relay",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.matter(1).energy(2),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2390,6 +2517,7 @@ crate::designs! {
     SurveyNetwork {
         name: "Survey Network",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.energy(1).life(2),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2398,6 +2526,7 @@ crate::designs! {
     TacticalBriefing {
         name: "Tactical Briefing",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.matter(1).data(2),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2406,6 +2535,7 @@ crate::designs! {
     LogisticsBriefing {
         name: "Logistics Briefing",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.matter(2).energy(1),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2414,6 +2544,7 @@ crate::designs! {
     LivingArchives {
         name: "Living Archives",
         section: "cards",
+        row: Row::Cheap,
         cost: Cost::FREE.matter(1).life(2),
         gives: Gives::Effect { limits: 0, prestige: 0, draw: 2, trash: false },
     }
@@ -2424,7 +2555,8 @@ crate::designs! {
     ExchangeProtocol {
         name: "Exchange Protocol",
         section: "cards",
-        cost: Cost::FREE.matter(2).life(1),
+        row: Row::Cheap,
+        cost: Cost::FREE.matter(1).life(1),
         gives: Gives::Exchange,
     }
 
@@ -2434,7 +2566,8 @@ crate::designs! {
     BarterNetwork {
         name: "Barter Network",
         section: "cards",
-        cost: Cost::FREE.life(2).data(1),
+        row: Row::Cheap,
+        cost: Cost::FREE.life(1).data(1),
         gives: Gives::Exchange,
     }
 
@@ -2444,15 +2577,74 @@ crate::designs! {
     ClearingHouse {
         name: "Clearing House",
         section: "cards",
-        cost: Cost::FREE.energy(1).data(2),
+        row: Row::Cheap,
+        cost: Cost::FREE.energy(1).data(1),
         gives: Gives::Exchange,
+    }
+
+    /// Upgrade, an industry card. Upgrade one building you own that has no upgrade yet.
+    UpgradeData {
+        name: "Upgrade",
+        section: "cards",
+        row: Row::Cheap,
+        cost: Cost::FREE.matter(1).energy(1).data(2),
+        gives: Gives::Upgrade,
+    }
+
+    /// Upgrade, an industry card. Upgrade one building you own that has no upgrade yet.
+    UpgradeEnergy {
+        name: "Upgrade",
+        section: "cards",
+        row: Row::Cheap,
+        cost: Cost::FREE.energy(2).life(1).data(1),
+        gives: Gives::Upgrade,
+    }
+
+    /// Upgrade, an industry card. Upgrade one building you own that has no upgrade yet.
+    UpgradeMatter {
+        name: "Upgrade",
+        section: "cards",
+        row: Row::Cheap,
+        cost: Cost::FREE.matter(2).life(1).data(1),
+        gives: Gives::Upgrade,
+    }
+
+    /// Terraform, an expansion card. Add a hex of any resource beside two hexes of
+    /// a Colony you own.
+    TerraformEnergy {
+        name: "Terraform",
+        section: "cards",
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(1).energy(2).life(2),
+        gives: Gives::Terraform,
+    }
+
+    /// Terraform, an expansion card. Add a hex of any resource beside two hexes of
+    /// a Colony you own.
+    TerraformMatter {
+        name: "Terraform",
+        section: "cards",
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(2).life(1).data(2),
+        gives: Gives::Terraform,
+    }
+
+    /// Terraform, an expansion card. Add a hex of any resource beside two hexes of
+    /// a Colony you own.
+    TerraformData {
+        name: "Terraform",
+        section: "cards",
+        row: Row::Moderate,
+        cost: Cost::FREE.energy(2).life(1).data(2),
+        gives: Gives::Terraform,
     }
 
     /// Rail Battery, a military card.
     RailBattery {
         name: "Rail Battery",
         section: "cards",
-        cost: Cost::FREE.matter(4),
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(2),
         tactic: TacticKind::RailBattery,
     }
 
@@ -2460,7 +2652,8 @@ crate::designs! {
     DeflectorGrid {
         name: "Deflector Grid",
         section: "cards",
-        cost: Cost::FREE.energy(4),
+        row: Row::Moderate,
+        cost: Cost::FREE.energy(3),
         tactic: TacticKind::DeflectorGrid,
     }
 
@@ -2468,7 +2661,8 @@ crate::designs! {
     FlakScreen {
         name: "Flak Screen",
         section: "cards",
-        cost: Cost::FREE.matter(1).life(4),
+        row: Row::Moderate,
+        cost: Cost::FREE.matter(1).life(3),
         tactic: TacticKind::FlakScreen,
     }
 
@@ -2476,7 +2670,8 @@ crate::designs! {
     TorpedoSpread {
         name: "Torpedo Spread",
         section: "cards",
-        cost: Cost::FREE.energy(4).data(1),
+        row: Row::Moderate,
+        cost: Cost::FREE.energy(2).data(1),
         tactic: TacticKind::TorpedoSpread,
     }
 
@@ -2484,6 +2679,7 @@ crate::designs! {
     HardlightBulwark {
         name: "Hardlight Bulwark",
         section: "cards",
+        row: Row::Moderate,
         cost: Cost::FREE.matter(4).energy(1),
         tactic: TacticKind::HardlightBulwark,
     }
@@ -2492,7 +2688,8 @@ crate::designs! {
     PhaseLance {
         name: "Phase Lance",
         section: "cards",
-        cost: Cost::FREE.energy(6).data(2),
+        row: Row::Expensive,
+        cost: Cost::FREE.energy(5).data(2),
         tactic: TacticKind::PhaseLance,
     }
 
@@ -2500,7 +2697,8 @@ crate::designs! {
     NovaBarrage {
         name: "Nova Barrage",
         section: "cards",
-        cost: Cost::FREE.matter(3).energy(7),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(3).energy(5),
         tactic: TacticKind::NovaBarrage,
     }
 
@@ -2508,7 +2706,8 @@ crate::designs! {
     AegisLattice {
         name: "Aegis Lattice",
         section: "cards",
-        cost: Cost::FREE.matter(7).energy(2),
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(5).energy(3),
         tactic: TacticKind::AegisLattice,
     }
 
@@ -2516,6 +2715,7 @@ crate::designs! {
     VictoryDoctrine {
         name: "Victory Doctrine",
         section: "cards",
+        row: Row::Expensive,
         cost: Cost::FREE.matter(1).energy(2).data(6),
         tactic: TacticKind::VictoryDoctrine,
     }

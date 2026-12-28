@@ -26,12 +26,13 @@ for(const profile of ['economy','expansion','military','market','maxbot']) {
   g.s.market=[{id:'draw',key:'surveyNetwork'}];g.e.runAiBuy();
   assert(g.p.discard.some(c=>c.id==='draw'),`${profile} buys the affordable draw before more upgrades`);
 }
-// A module toward Codex comes before repeated upgrades, and uses its real price.
-for(const profile of ['economy','expansion','military']) {
-  const g=game(profile);g.p.resources={matter:1,energy:2,biomass:2,data:3};g.s.market=[{id:'codex',key:'ascendancyCodex'}];
+// A module toward a valued Breakthrough comes before repeated upgrades, and uses its real
+// price: Codex for Economy, which prizes Prestige every use, and Dyson Lattice for the others.
+for(const [profile,target] of [['economy','ascendancyCodex'],['expansion','dysonLattice'],['military','dysonLattice']]) {
+  const g=game(profile);g.p.resources={matter:1,energy:2,biomass:2,data:3};g.s.market=[{id:'target',key:target}];
   assert.equal(g.e.aiBuyInvestment(1)?.key,'capacityModule');g.s.phase='buy';g.e.runAiBuy();
   assert(g.p.discard.some(c=>c.key==='capacityModule'));assert.equal(g.s.capacitySupply,19);
-  assert(!g.p.discard.some(c=>c.id==='codex'),'Raising capacity still requires drawing and playing the module');
+  assert(!g.p.discard.some(c=>c.id==='target'),'Raising capacity still requires drawing and playing the module');
 }
 // Held purchase payments survive ordinary commissions and their bank-trade goals.
 {
@@ -67,7 +68,10 @@ for(const profile of ['economy','expansion','military']) {
 }
 {
   const g=game();g.s.market=[{id:'draw',key:'tacticalBriefing'}];g.p.resources={matter:5,energy:5,biomass:3,data:4};
-  g.s.fleets={'0,-6':{0:{fleet:2}}};const build=g.e.chooseAiBuild(1);
+  // A home world cannot be captured (rules #home-worlds), so the threatened Colony is another.
+  const world=g.s.clusters[4];Object.assign(g.s.planets[world.center],{owner:1,originalFounder:1,hasColony:true});
+  Object.assign(g.s.planets[world.coords[6]],{owner:1,upgrade:'starbase'});
+  g.s.fleets={[world.coords[1]]:{0:{fleet:2}}};const build=g.e.chooseAiBuild(1);
   assert.equal(build.kind,'fleet');assert(build.score>=50);
 }
 // A ready scoring order still resolves before any purchase-saving plan.

@@ -84,15 +84,22 @@ pub trait TableLog: Send + Sync {
     /// Stores a resumable position taken after event `seq`. Like a solo save it
     /// holds the whole state, secrets included, and stays on the server. It lets
     /// a table continue after a save-compatible engine edit that would change a
-    /// replay of older events. The newest few are kept.
+    /// replay of older events.
     fn save_snapshot(&self, id: &str, seq: u64, snapshot: &Value) -> Result<(), String>;
-    /// Stored positions, newest first.
-    fn snapshots(&self, id: &str) -> Result<Vec<(u64, Value)>, String>;
+    /// Drops all but the newest few stored positions and those taken after an
+    /// event in `keep`, so a long Undo never has to replay the whole game.
+    fn prune_snapshots(&self, id: &str, keep: &[u64]) -> Result<(), String>;
+    /// The newest stored positions, newest first.
+    fn snapshots(&self, id: &str) -> Result<Vec<(u64, Value)>, String> {
+        self.snapshots_to(id, i64::MAX as u64)
+    }
+    /// The newest stored positions taken no later than event `seq`, newest first.
+    fn snapshots_to(&self, id: &str, seq: u64) -> Result<Vec<(u64, Value)>, String>;
     /// Ids of every unfinished table.
     fn active_tables(&self) -> Result<Vec<String>, String>;
 }
 
-/// Snapshots kept per table: enough to cover any Undo window.
+/// Newest snapshots kept per table, besides the start of each set Undo can reach.
 const SNAPSHOTS_KEPT: u64 = 64;
 
 pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
@@ -346,22 +353,33 @@ impl TableLog for SqliteTableLog {
              ON CONFLICT(table_id,seq) DO UPDATE SET data=excluded.data",
             params![id, seq, snapshot.to_string(), crate::now()],
         )
-        .map_err(sql)?;
+        .map(|_| ())
+        .map_err(sql)
+    }
+    fn prune_snapshots(&self, id: &str, keep: &[u64]) -> Result<(), String> {
+        let db = self.0.0.lock().map_err(sql)?;
+        let keep = serde_json::json!(keep).to_string();
         db.execute(
             "DELETE FROM gr_shared_snapshots WHERE table_id=? AND seq NOT IN
-             (SELECT seq FROM gr_shared_snapshots WHERE table_id=? ORDER BY seq DESC LIMIT ?)",
-            params![id, id, SNAPSHOTS_KEPT],
+             (SELECT seq FROM gr_shared_snapshots WHERE table_id=? ORDER BY seq DESC LIMIT ?)
+             AND seq NOT IN (SELECT value FROM json_each(?))",
+            params![id, id, SNAPSHOTS_KEPT, keep],
         )
         .map(|_| ())
         .map_err(sql)
     }
-    fn snapshots(&self, id: &str) -> Result<Vec<(u64, Value)>, String> {
+    fn snapshots_to(&self, id: &str, seq: u64) -> Result<Vec<(u64, Value)>, String> {
         let db = self.0.0.lock().map_err(sql)?;
         let mut query = db
-            .prepare("SELECT seq,data FROM gr_shared_snapshots WHERE table_id=? ORDER BY seq DESC")
+            .prepare(
+                "SELECT seq,data FROM gr_shared_snapshots WHERE table_id=? AND seq<=?
+                 ORDER BY seq DESC LIMIT ?",
+            )
             .map_err(sql)?;
         let rows = query
-            .query_map([id], |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)))
+            .query_map(params![id, seq, SNAPSHOTS_KEPT], |r| {
+                Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?))
+            })
             .map_err(sql)?;
         rows.map(|row| {
             let (seq, data) = row.map_err(sql)?;

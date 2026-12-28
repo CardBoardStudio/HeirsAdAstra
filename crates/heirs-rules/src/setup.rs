@@ -264,6 +264,8 @@ impl Game {
             self.clusters.push(Cluster {
                 center,
                 moon: false,
+                home,
+                joined: None,
                 surveyed_by: known.clone(),
                 located_by: known,
             });
@@ -284,6 +286,7 @@ impl Game {
                         conquest: owner.map(|_| false),
                         original_founder: owner,
                         relic: relic == Some(tile),
+                        improved: false,
                     },
                 );
             }
@@ -294,6 +297,8 @@ impl Game {
             self.clusters.push(Cluster {
                 center,
                 moon: true,
+                home: false,
+                joined: None,
                 surveyed_by: vec![],
                 located_by: vec![],
             });
@@ -308,6 +313,7 @@ impl Game {
                     conquest: None,
                     original_founder: None,
                     relic: true,
+                    improved: false,
                 },
             );
         }
@@ -387,16 +393,13 @@ impl Game {
     }
 
     /// `newState`'s market decks: for each row, every design of that row, so many
-    /// copies of each, in the order the designs are declared, shuffled.
+    /// copies of each (`copies_of`), in the order the designs are declared, shuffled.
     pub fn deal_market_decks(&mut self) {
         for row in Row::ALL {
-            let copies = match row {
-                Row::Cheap => self.n().utility_copies,
-                _ => self.n().market_copies,
-            };
             let mut cards = vec![];
             for &design in DesignKind::ALL {
                 if self.row_of(design) == row {
+                    let copies = self.rules.copies_of(design);
                     for _ in 0..copies {
                         cards.push(self.make_card(Card::Design(design)));
                     }

@@ -133,6 +133,7 @@ const SYMBOL_BUTTONS = [
   [/class="game-card\b/, 'a card: its corners, price and text'],
   [/data-consortium-gain=/, 'a choice of resource to gain'],
   [/data-resource-tile=/, 'a choice of resource to pay, give or receive (rules #game-windows)'],
+  [/legend-piece-help/, 'a map key row: the symbol it names'],
   [/data-exchange-resource=/, 'the two matching resources offered at the card’s 2:1 bank rate'],
   [/bank-resource-button/, 'a resource to give or take at the bank'],
   [/data-card-bank="relics"/, 'the Relics card bank (relics are excavated: Excavate)'],

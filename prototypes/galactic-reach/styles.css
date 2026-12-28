@@ -698,7 +698,7 @@ body.viewing-as::after { content:''; position:fixed; inset:0; z-index:2147482500
 /* Excavation playtest: shared face-up rewards and non-producing moons. */
 .hex.moon { --hex-fill: #626b7c; color: #f1f3f6; }
 
-.relic-payment { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+
 .relic-row { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
 .relic-row > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .relic-row .game-card { flex: 1; min-width: 0; }
@@ -1934,11 +1934,6 @@ body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-li
   #relics-panel > .section-intro h2 { font-size: 14px; }
   #relics-panel > .section-intro p { font-size: 11px; color: var(--muted); }
   #relic-row-help { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
-  .relic-payment { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--muted); font-size: 0; white-space: nowrap; }
-  #relic-cost { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }
-  #relic-cost::before { content: 'Excavate'; margin-right: 2px; color: var(--muted); font-size: 11px; }
-  .relic-payment .resource-chip { min-height: 20px; padding: 0 4px 0 2px; }
-  .relic-payment .resource-symbol { width: 13px; height: 13px; }
   .relic-row { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; min-height: 0; }
   .relic-row > div { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 0; }
   .relic-row > div:not(:has(> .button)) { height: var(--rtop-h, 56px); }
@@ -2141,7 +2136,7 @@ body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-li
   #open-trash { border: 0 !important; border-radius: 50% !important; width: 74px !important; height: 74px !important; align-self: center !important; padding: 6px !important; font-size: 11px !important;
     background: radial-gradient(circle at 35% 30%, #5a3b33, #3a2420 70%) !important; color: #f6e2d0 !important; box-shadow: inset 0 0 0 2px #c2a76b88, 0 2px 0 #1a0e0b, 0 8px 12px #0008 !important; }
   #relics-panel { border-top: 0 !important; }
-  #relics-panel > .section-intro h2, #relics-panel > .section-intro p, .relic-payment, #relic-cost::before { color: #f0e6cc !important; text-shadow: 0 1px 2px #0009; }
+  #relics-panel > .section-intro h2, #relics-panel > .section-intro p { color: #f0e6cc !important; text-shadow: 0 1px 2px #0009; }
   #relic-deck-count { display: inline-grid !important; place-items: center; width: 30px; height: 40px; margin-left: 6px; border-radius: 3px; font-size: 0 !important;
     background: repeating-linear-gradient(45deg, #23414d 0 3px, #1b3441 3px 6px); box-shadow: inset 0 0 0 2px #10202a, inset 0 0 0 3px #d9bd8080, 0 1px 0 #efe5cc, 0 2px 0 #a99a77, 0 3px 0 #efe5cc, 0 4px 0 #a99a77, 0 7px 8px #0009; vertical-align: middle; }
   #relic-deck-count::after { content: attr(data-count); font-size: 11px; font-weight: 800; color: var(--gold); }
@@ -2259,6 +2254,7 @@ body:not(.background-stars) .hex:is(.build-world, .cf-build-world) .territory-li
 /* Portrait notices: in the map's empty top-left corner. */
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   .toast { top: calc(124px * var(--table-zoom, 1)); bottom: auto; left: calc(16px * var(--table-zoom, 1)); width: calc(210px * var(--table-zoom, 1)); }
+  body:not(.background-stars) .toast { top: var(--portrait-notice-top, calc(124px * var(--table-zoom, 1))); }
 }
 
 /* ==== Phones (under 600 px in either direction): the map fills the screen and can be panned;
@@ -2706,7 +2702,7 @@ body.background-stars #resource-grid > .ring-key .unavailable i { background: #4
   /* Second: quieter until pointed at or focused. */
   #relics-panel .relic-row .game-card:not(:hover):not(:focus):not(:focus-within),
   #upgrade-market .game-card:not(:hover):not(:focus):not(:focus-within) { filter: saturate(.7) brightness(.9); }
-  #relics-panel > .section-intro, .relic-payment { opacity: .82; }
+  #relics-panel > .section-intro { opacity: .82; }
   .phase-stepper { filter: saturate(.65) brightness(.88); }
   .log-panel:not(.open) .game-log { color: #b7c2bb; }
   .log-panel:not(.open) .game-log .log-latest { color: var(--text); }
@@ -2841,7 +2837,7 @@ body.background-stars #resource-grid > .ring-key .unavailable i { background: #4
   .map-tools { grid-column: 2 !important; }
   .log-panel:not(.open) { align-self: start !important; }
   .map-legend-corner { grid-column: 1 !important; grid-row: 1 / 9 !important; justify-self: stretch; align-self: end !important; margin: 0 0 0 4px !important; }
-  #relics-panel > .section-intro:not(:has(#cancel-excavate:not([hidden]))), #relics-panel .relic-payment, #relic-row-help { display: none !important; }
+  #relics-panel > .section-intro:not(:has(#cancel-excavate:not([hidden]))), #relic-row-help { display: none !important; }
   /* The round's phases on top of the supply. */
   .app-shell, .has-saved-table .app-shell, .has-replay .app-shell { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto auto auto var(--front-h) !important; }
   .phase-stepper { grid-row: 1 !important; align-self: start !important; margin: 0 0 6px !important; }
@@ -3313,7 +3309,6 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
 :is(#map-legend-corner, #symbol-legend) .legend-section + .legend-section { margin-top: 3px; padding-top: 5px; border-top: 1.5px solid #d9bd8066; }
 :is(#map-legend-corner, #symbol-legend) .legend-section .legend-cost-list { grid-template-columns: minmax(max-content, 6.6em) minmax(0, 1fr); }
 :is(#map-legend-corner, #symbol-legend) .legend-section-title { color: var(--gold); font-size: 11px; font-weight: 800; letter-spacing: .12em; line-height: 1.2; text-transform: uppercase; }
-:is(#map-legend-corner, #symbol-legend) [data-legend-section="excavate"] .legend-cost-name b { color: var(--gold); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 /* The four resources atop the key (shared interface): each symbol in its colour, as tall as a board
    hex (--card-symbol, as on the resource card), over its name. */
 #map-legend-corner .legend-resource-key { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 2px 4px; padding-bottom: 2px; }
@@ -3399,9 +3394,10 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
   .standings-faction b { display: inline-block; padding: 1px 6px; border-radius: 8px; background: var(--player); color: #10201c; font-size: 11px; }
   .standings-header .standings-faction { min-width: 1px; }
 }
-/* The military deck pile: a red-backed stack beside In play; in a battle, the tactics still unused. */
+/* The military deck pile: a stack beside In play, wine-backed like its cards; in a battle, the tactics still unused. */
 @media (min-width: 600px) and (min-height: 600px) {
   #military-button .pile-card { background: radial-gradient(circle at 50% 50%, #e0a08a70 0 13%, #0000 14%), radial-gradient(circle at 50% 50%, #0000 0 24%, #e0a08a33 25% 27%, #0000 28%), repeating-linear-gradient(45deg, #4a2422 0 3px, #3a1b1a 3px 6px); box-shadow: inset 0 0 0 2px #200f0e, inset 0 0 0 3px #d98f7080, 0 0 0 1px #0b1517; }
+  body:not(.background-stars) #military-button:not([data-empty="true"]) .pile-card { background: radial-gradient(circle, color-mix(in srgb, var(--military) 60%, #fff6) 0 13%, #0000 14%), repeating-linear-gradient(45deg, color-mix(in srgb, var(--military) 45%, #150a12) 0 3px, color-mix(in srgb, var(--military) 32%, #150a12) 3px 6px); box-shadow: inset 0 0 0 2px #1c0b16, inset 0 0 0 3px var(--military), 0 0 0 1px #0b1517; }
   #military-button[data-empty="true"] .pile-card { background: #0000001f; box-shadow: inset 0 0 0 1.5px #d9bd8050; }
   #military-button.in-battle strong { box-shadow: 0 0 0 1.5px #e0735a; color: #ffb39f; }
 }
@@ -3531,6 +3527,7 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
   .card-table-battle.combat-dense .combat-side { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: center; gap: 12px; }
   .card-table-battle.combat-dense .combat-hand { grid-column: 2; grid-row: 1; }
   .card-table-battle.combat-dense .combat-fleet { grid-column: 1; grid-row: 1; grid-template-columns: 1fr; gap: 8px; }
+  body:not(.background-stars) .card-table-battle.combat-dense .combat-fleet > header { display: grid; grid-template-columns: 1fr; gap: 2px; }
   .card-table-battle.combat-dense .combat-tactic { flex-basis: 112px; }
   .card-table-battle.combat-dense .combat-units { gap: 7px; }
   .card-table-battle.combat-dense .combat-unit { width: 62px; min-width: 0; max-width: 90px; }
@@ -3666,7 +3663,7 @@ body.background-stars .max-bank-nav { display: flex; flex-direction: column; gap
 :is(#max-bank-dialog, .market-choice-dialog)[data-bank="market"] :is(#max-bank-content, .market-choice-content) > #market-panel,
 :is(#max-bank-dialog, .market-choice-dialog)[data-bank="relics"] :is(#max-bank-content, .market-choice-content) > #relics-panel,
 :is(#max-bank-dialog, .market-choice-dialog)[data-bank="basics"] :is(#max-bank-content, .market-choice-content) > #upgrade-group { display: flex !important; flex-direction: column; grid-area: auto !important; align-self: stretch !important; justify-self: stretch !important; width: 100%; min-height: 0; height: 100%; padding: 0 !important; margin: 0 !important; background: none; border: 0; pointer-events: auto; }
-:is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) :is(.section-intro, #basic-market, .relic-payment, #relic-row-help, #open-trash) { display: none !important; }
+:is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) :is(.section-intro, #basic-market, #relic-row-help, #open-trash) { display: none !important; }
 :is(#max-bank-dialog, .market-choice-dialog) .market-cards { display: contents !important; }
 :is(#max-bank-dialog, .market-choice-dialog) :is(#max-bank-content, .market-choice-content) :is(#market-row, #upgrade-market, .relic-row, .card-choice-row) { display: grid !important; flex: 1; min-height: 0; width: 100%; grid-template-columns: var(--choice-columns, repeat(3, minmax(0, 1fr))) !important; grid-template-rows: var(--choice-rows, repeat(3, minmax(0, 1fr))) !important; grid-auto-rows: auto !important; gap: 12px !important; padding: 0 !important; border: 0 !important; background: none !important; }
 :is(#max-bank-dialog, .market-choice-dialog) #upgrade-market { grid-template-rows: repeat(2, minmax(0, 1fr)) !important; }
@@ -5129,6 +5126,17 @@ body.background-stars #context-actions .commission-title { color: var(--gold); }
 #context-actions .commission-unit > span:first-of-type { margin-right: auto; font-weight: 800; }
 #context-actions .commission-unit > .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 
+/* ==== Upgrade and Terraform (rules #upgrade-cards, #terraform-cards): two chevrons under an
+   upgraded building, which moves up to make room, and the four resources a new hex can have. ==== */
+.hex .improved-mark { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; fill: none; stroke: #fff7df; stroke-width: 5; pointer-events: none; }
+.hex .improved-mark .improved-casing { stroke: #07101a; stroke-width: 10; }
+.hex.improved .hex-pieces { inset: 14% 10% 34%; }
+.hex.improved[data-markers="1"] .hex-pieces { inset: 12% 13% 28%; }
+#context-actions .terraform-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#context-actions .terraform-group > :is(.commission-title, .terraform-reach) { grid-column: 1 / -1; }
+#context-actions .terraform-resource { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; }
+#context-actions .terraform-reach { margin: 0; font-size: 13px; }
+
 /* A non-interactive cue needs contrast over both light and dark card art. */
 body:not(.background-stars) #hand-row > .face-card > .card-symbols:not(.corner-button) {
   background: #f0e4c8; color: #243245; border-radius: 4px;
@@ -5239,6 +5247,46 @@ body:not(.background-stars) .hex.probe-reveal::before {
 }
 .turn-picker #parallel-turn-title { margin: 0; }
 .turn-picker #parallel-turn-help { margin: 4px 0 16px; color: #bccbde; }
+body:not(.background-stars) #undo-last-set {
+  margin-top: 12px;
+  min-height: max(44px, calc(44px / var(--table-zoom, 1)));
+  padding-inline: 18px;
+  font-size: 14px;
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  body:not(.background-stars) #undo-last-set {
+    position: absolute;
+    inset: 12px auto auto 12px;
+    margin: 0;
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 12px;
+  }
+}
+/* Rules #construct-two-builds: asked once in the middle of the board after a building. */
+#construct-again {
+  position: fixed;
+  inset: auto;
+  translate: -50% -50%;
+  zoom: calc(1 / var(--table-zoom, 1));
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(580px, calc(100vw - 16px));
+  margin: 0;
+  padding: 22px 24px 24px;
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  background: #111c2e;
+  color: #e6edf8;
+  box-shadow: 0 12px 44px #000c;
+  text-align: center;
+}
+#construct-again h2 { margin: 0 0 20px; font-family: system-ui, sans-serif; font-weight: 600; font-size: 23px; line-height: 1.3; text-wrap: balance; }
+.construct-again-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.construct-again-choices .button { min-height: 48px; justify-content: center; font-size: 18px; }
+#construct-again-no { border-color: #6f8fba; background: #1b2a40; color: #e6edf8; }
+#construct-again-no:hover { background: #25395a; }
+#construct-again-yes { outline: 2px solid var(--gold); outline-offset: 3px; }
 .turn-picker #parallel-turn-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -5547,9 +5595,26 @@ body:not(.background-stars) .gr-bubble .button { border-color: #6f8fba; backgrou
 body:not(.background-stars) .gr-bubble .button:hover:not(:disabled) { border-color: var(--gold); background: #263b56; }
 body:not(.background-stars) .gr-bubble .button-primary { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
 body:not(.background-stars) .gr-bubble .button-primary:hover:not(:disabled) { border-color: var(--gold-hover); background: var(--gold-hover); color: var(--on-gold); }
-body:not(.background-stars) .gr-bubble .move-picker { border-color: #7598c366; }
+body:not(.background-stars) .gr-bubble .move-picker { width: 100%; min-width: 0; border-color: #7598c366; }
 body:not(.background-stars) .gr-bubble :is(.move-picker legend, .context-order-list > strong), body:not(.background-stars) .piece-popover .piece-price-word { color: var(--gold); }
-body:not(.background-stars) .gr-bubble .move-picker-row select { border-color: #6f8fba; background: #1b2a40; }
+body:not(.background-stars) .move-picker-row { gap: 4px; font-weight: 600; }
+body:not(.background-stars) .move-picker-row + .move-picker-row { border-top: 1px solid #7598c366; padding-top: 6px; }
+body:not(.background-stars) .move-picker-row > label { min-height: 28px; }
+body:not(.background-stars) .move-left { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--coach-muted); }
+body:not(.background-stars) .move-counts { display: grid; flex-basis: 100%; grid-template-columns: repeat(var(--columns), 1fr); gap: 6px; }
+body:not(.background-stars) .move-counts label {
+  position: relative; justify-content: center; min-height: 44px;
+  background: #1b2a40; border: 1px solid #6f8fba; border-radius: 6px;
+}
+body:not(.background-stars) .move-counts input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+body:not(.background-stars) .move-counts label:hover { border-color: var(--gold); }
+body:not(.background-stars) .move-counts label:has(:checked) { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+body:not(.background-stars) .move-counts label:has(:focus-visible) { outline: 2px solid white; outline-offset: 1px; }
+@media (max-height: 599px) and (orientation: landscape) {
+  /* Leave the centre of the map free for a three-step move on either side. */
+  body:not(.background-stars) #sector-popover:has(.move-counts) { width: clamp(174px, 50vw - 162px, 300px); }
+  body:not(.background-stars) .move-counts { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
+}
 body:not(.background-stars) .gr-bubble .resource-chip { border-color: color-mix(in srgb, var(--chip-color) 55%, #2c3c56); background: #17243a; }
 body:not(.background-stars) .piece-popover .piece-symbol { background: #1b2a3e; }
 

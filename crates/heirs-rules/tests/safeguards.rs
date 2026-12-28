@@ -230,6 +230,8 @@ fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
     game.clusters.push(Cluster {
         center,
         moon: false,
+        home: false,
+        joined: None,
         surveyed_by: vec![0, 1],
         located_by: vec![],
     });
@@ -242,6 +244,7 @@ fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
         conquest: Some(false),
         original_founder: Some(0),
         relic: false,
+        improved: false,
     };
     game.sites.insert(center, site(true, None));
     game.sites
@@ -355,15 +358,15 @@ fn a_changed_starting_kit_and_decks_reach_the_printed_setup_and_the_deal_with_no
 #[test]
 fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_game_end_with_nothing_else_edited()
  {
-    use heirs_rules::{Card, HeldCard};
+    use heirs_rules::{Card, Cluster, HeldCard};
     let standard = Ruleset::standard();
     let mut changed = standard.clone();
     changed.numbers.victory_target = 12;
     changed.numbers.colony_prestige = 4;
     let before = render(&standard).unwrap();
     let after = render(&changed).unwrap();
-    assert!(before.contains("Score Prestige: 3 for each Colony while you hold it"));
-    assert!(after.contains("Score Prestige: 4 for each Colony while you hold it"));
+    assert!(before.contains("Score Prestige: 3 for each world in your Colonies and"));
+    assert!(after.contains("Score Prestige: 4 for each world in your Colonies and"));
     assert!(before.contains("The target is chosen when the game is created, 30 unless"));
     assert!(after.contains("The target is chosen when the game is created, 12 unless"));
 
@@ -372,6 +375,14 @@ fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_g
     let mut game = Game::new(changed, 1);
     assert_eq!(game.target, 12);
     for (i, q) in [0, 3, 6].into_iter().enumerate() {
+        game.clusters.push(Cluster {
+            center: Hex::new(q, 0),
+            moon: false,
+            home: false,
+            joined: None,
+            surveyed_by: vec![0],
+            located_by: vec![],
+        });
         game.sites.insert(
             Hex::new(q, 0),
             Site {
@@ -383,6 +394,7 @@ fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_g
                 conquest: Some(false),
                 original_founder: Some(0),
                 relic: false,
+                improved: false,
             },
         );
     }
@@ -446,21 +458,23 @@ fn a_changed_hull_and_tactic_reach_the_printed_rules_and_the_battle_with_nothing
     use heirs_rules::{Card, Choice, Cluster, HeldCard, Outcome, PieceKind, Role, Units};
     let standard = Ruleset::standard();
     let mut changed = standard.clone();
-    changed.numbers.fleet_hull = 8;
-    changed.tactic_mut(TacticKind::ConcentratedFire).attack = 2;
+    changed.numbers.fleet_hull = 5;
+    changed.tactic_mut(TacticKind::ConcentratedFire).attack = 6;
     let before = render(&standard).unwrap();
     let after = render(&changed).unwrap();
-    assert!(before.contains("a Fleet has 3 attack and 7 hull"));
-    assert!(after.contains("a Fleet has 3 attack and 8 hull"));
-    assert!(before.contains("Concentrated Fire. +1 hit."));
-    assert!(after.contains("Concentrated Fire. +2 hit."));
+    assert!(before.contains("a Fleet has 3, a Settler"));
+    assert!(after.contains("a Fleet has 5, a Settler"));
+    assert!(before.contains("Concentrated Fire. Deal 3 hits per Fleet."));
+    assert!(after.contains("Concentrated Fire. Deal 6 hits per Fleet."));
 
     // And the engine fights with them: a Fleet that moves onto another seat's Fleet
-    // has 8 hull, and Concentrated Fire deals 3 + 2 hits.
+    // has 5 hull, and Concentrated Fire deals 6 hits.
     let mut game = Game::new(changed, 2);
     game.clusters.push(Cluster {
         center: Hex::new(9, 0),
         moon: true,
+        home: false,
+        joined: None,
         surveyed_by: vec![],
         located_by: vec![],
     });
@@ -489,23 +503,28 @@ fn a_changed_hull_and_tactic_reach_the_printed_rules_and_the_battle_with_nothing
             .map(|p| (p.kind, p.left()))
             .collect()
     };
-    assert_eq!(hulls(&game, Role::Defender), [(PieceKind::Fleet, 8)]);
+    assert_eq!(hulls(&game, Role::Defender), [(PieceKind::Fleet, 5)]);
     let volley = |game: &mut Game, attacker, defender| {
+        for (role, tactic) in [(Role::Attacker, attacker), (Role::Defender, defender)] {
+            let side = game.battle_mut().side_mut(role);
+            side.tactics.insert(tactic, 1);
+            side.drawn.insert(tactic, 1);
+        }
         game.choose(0, &Choice::Commit(attacker)).unwrap();
         game.choose(1, &Choice::Commit(defender)).unwrap();
     };
     use TacticKind::{ConcentratedFire as Fire, DefensiveScreen as Screen};
-    // 3 + 2 - 2 hits on the defender, 3 on the attacker.
+    // 6 - 4 hits on the defender, 1 on the attacker.
     volley(&mut game, Fire, Screen);
-    assert_eq!(hulls(&game, Role::Defender), [(PieceKind::Fleet, 8 - 3)]);
-    assert_eq!(hulls(&game, Role::Attacker), [(PieceKind::Fleet, 8 - 3)]);
-    volley(&mut game, Screen, Screen);
+    assert_eq!(hulls(&game, Role::Defender), [(PieceKind::Fleet, 5 - 2)]);
+    assert_eq!(hulls(&game, Role::Attacker), [(PieceKind::Fleet, 5 - 1)]);
+    volley(&mut game, Fire, Screen);
     volley(&mut game, Screen, Fire);
-    // 3, 1 and 3 hits on each Fleet: with 8 hull both survive, and the attacker
-    // retreats where it came from.
+    // 4 hits and then the Screen's 1 would leave nothing of 5 hull, so the attacker
+    // wins where a Fleet of 6 would have held.
     assert_eq!(
         game.last_battle.map(|r| r.outcome),
-        Some(Outcome::Retreated(from))
+        Some(Outcome::AttackerWon)
     );
 }
 
@@ -516,7 +535,9 @@ fn a_changed_bank_rate_and_card_price_reach_the_printed_rules_and_the_market_wit
     let standard = Ruleset::standard();
     let mut changed = standard.clone();
     changed.numbers.bank_rate = 3;
-    changed.design_mut(DesignKind::SignalRelay).cost = heirs_rules::Cost::FREE.energy(5);
+    let relay = changed.design_mut(DesignKind::SignalRelay);
+    relay.cost = heirs_rules::Cost::FREE.energy(5);
+    relay.row = Row::Moderate;
     let before = render(&standard).unwrap();
     let after = render(&changed).unwrap();
     assert!(before.contains("Give 4 of one resource for one of a different resource"));

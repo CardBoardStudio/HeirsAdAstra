@@ -10,7 +10,7 @@
 //! - `observe` is the table with every other seat's hand hidden, every deck's order
 //!   hidden, the market's and the relic row's decks hidden, the relics this seat has
 //!   not located hidden and every other seat's signals withheld, the opponent's
-//!   committed tactic hidden, and the table's random stream withheld.
+//!   tactics hidden, committed and held, and the table's random stream withheld.
 //! - `active_seat` is the seat whose turn it is, Operations or Buy; while a battle
 //!   is fought, the side whose choice it waits for.
 //! - `scores` is `None` until the game ends; then each seat scores the number of
@@ -69,11 +69,22 @@ impl GameAdapter for Game {
             }
         }
         if let Some(battle) = &mut view.battle {
-            // You see whether your opponent has committed, never what.
+            // You see whether your opponent has committed, never what, and how many
+            // tactics it holds, never which, unless Eclipse Regalia showed you them.
             for role in Role::BOTH {
+                let viewer = battle.side(role.other());
+                let shown = viewer.seat == seat && viewer.seen;
                 let side = battle.side_mut(role);
-                if side.seat != seat && side.committed.is_some() {
+                if side.seat == seat {
+                    continue;
+                }
+                if side.committed.is_some() {
                     side.committed = Some(Commitment::Hidden);
+                }
+                side.drawn.clear();
+                if !shown {
+                    side.unseen = side.tactics.values().sum();
+                    side.tactics.clear();
                 }
             }
         }

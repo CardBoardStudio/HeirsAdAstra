@@ -2,7 +2,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8'),plain=v=>JSON.parse(JSON.stringify(v));
 const V30='crates/galactic-reach/rules/v30-', V37='crates/galactic-reach/rules/v37-';
-function fixture({attacker=0,a={fleet:1},d={fleet:1},tag=null,card=false,prefix='prototypes/galactic-reach/'}={}) {
+// Rule checks below deal both sides an open hand, so a test can play any card; the draw has its own test.
+function open(g,cards=3){const b=g.s.pendingCombat;if(b?.pile)for(const side of ['attacker','defender']){const hand={concentratedFire:cards,defensiveScreen:cards,flankingManeuver:cards};for(const c of g.s.players[b[side+'Id']].military)hand[c.key]=(hand[c.key]||0)+1;b.hands[side]=hand;b.drawn[side]={...hand};}}
+function fixture({attacker=0,deal=true,a={fleet:1},d={fleet:1},tag=null,card=false,prefix='prototypes/galactic-reach/'}={}) {
   const c=vm.createContext({});vm.runInContext(read(prefix+'adapter.js')+read(prefix+'app.js'),c);
   let e,seed=1729,calls=0;const factory=c.createGalacticAdapter;c.createGalacticAdapter=x=>{e=x;return factory(x);};
   c.createGalacticReach({headless:true,random:()=>{calls++;return((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);}});
@@ -10,25 +12,45 @@ function fixture({attacker=0,a={fleet:1},d={fleet:1},tag=null,card=false,prefix=
   s.planets={};s.fleets={'0,0':{[attacker]:{settler:0,explorer:0,fleet:0,...a}},'1,0':{[defender]:{settler:0,explorer:0,fleet:0,...d}}};s.activePlayer=attacker;s.phase='operations';s.turnStage='prep';
   for(const p of s.players){p.hand=[];p.resources={matter:0,energy:0,biomass:0,data:0};}
   if(card)s.players[attacker].hand=[{key:'move',id:'battle-move'}];
-  return {e,s,attacker,defender,adapter:()=>factory(e),calls:()=>calls,start(){if(card){const adapter=factory(e);adapter.applyAction(attacker,adapter.legalActions(attacker).find(x=>x.type==='move'&&x.destination==='1,0'));}else assert(e.executeMove(attacker,'0,0','1,0',{tag,moveGroup:'all'}));}};
+  return {e,s,attacker,defender,adapter:()=>factory(e),calls:()=>calls,start(){if(card){const adapter=factory(e);adapter.applyAction(attacker,adapter.legalActions(attacker).find(x=>x.type==='move'&&x.destination==='1,0'));}else assert(e.executeMove(attacker,'0,0','1,0',{tag,moveGroup:'all'}));if(deal)open(this);}};
 }
 function choose(g,action){assert(g.e.applyCombatAction(g.e.combatActor(),action));}
 function stays(g){while(g.s.pendingCombat?.stage==='escape')choose(g,{type:'combat_stay'});}
 function volley(g,a='concentratedFire',d='concentratedFire'){choose(g,{type:'combat_tactic',tactic:a});choose(g,{type:'combat_tactic',tactic:d});}
 function finish(g){let n=0;while(g.s.pendingCombat){assert(n++<20);choose(g,g.e.combatActions(g.e.combatActor())[0]);}}
-// Fleets shield Settlers on both sides, including against their lower remaining hull.
+// Destroyers shield Settlers on both sides, and each card counts once per Destroyer.
 {
- const g=fixture({a:{fleet:1,settler:1},d:{fleet:1,settler:1}});g.start();stays(g);volley(g);
- for(const pieces of [g.s.pendingCombat.attackerPieces,g.s.pendingCombat.defenderPieces]){
-  assert.equal(pieces.find(p=>p.type==='fleet').damage,5);assert.equal(pieces.find(p=>p.type==='settler').damage,0);
- }
+ const g=fixture({a:{fleet:2,settler:1},d:{fleet:2,settler:1}});g.start();stays(g);volley(g,'concentratedFire','defensiveScreen');
+ assert.deepEqual(plain(g.s.pendingCombat.volleys[0].attacker),{tactic:'concentratedFire',count:2,firing:2,hits:6,shields:8,pierce:false,first:false,damage:0});
+ assert.deepEqual(plain(g.s.pendingCombat.volleys[0].defender),{tactic:'defensiveScreen',count:2,firing:2,hits:2,shields:0,pierce:false,first:false,damage:2});
+ assert.equal(g.s.pendingCombat.attackerPieces.find(p=>p.type==='settler').damage,0);
  const saved=JSON.stringify(g.s),resumed=fixture();Object.assign(resumed.s,JSON.parse(saved));
- volley(resumed);assert(!resumed.s.fleets['1,0']?.[0],'The attacking Fleet takes its last two hits before the Settler dies');
- assert.equal(resumed.s.fleets['1,0'][1].settler,1,'Defending Settler survives three remaining hits with its four hull');
+ volley(resumed,'flankingManeuver','concentratedFire');
+ assert(!resumed.s.pendingCombat,'Four hits left on the Destroyers, then one on the Settler');assert(!resumed.s.fleets['1,0'][0]);assert.equal(resumed.s.fleets['1,0'][1].fleet,2);
 }
-// No tactic randomness, fresh hand each battle, rejected commands and inspection pure.
+// Every card, from the numbers printed on it: what 2 attackers and 1 defender deal.
+for(const [mine,theirs,out,back] of [
+ ['concentratedFire','concentratedFire',6,3],['concentratedFire','defensiveScreen',2,1],['concentratedFire','flankingManeuver',6,0],
+ ['flankingManeuver','defensiveScreen',12,1],['flankingManeuver','concentratedFire',0,3],['flankingManeuver','deflectorGrid',0,2],
+ ['railBattery','defensiveScreen',6,1],['torpedoSpread','deflectorGrid',6,2],['deflectorGrid','novaBarrage',4,0],
+ ['flakScreen','concentratedFire',6,0],['hardlightBulwark','torpedoSpread',6,0],['phaseLance','aegisLattice',8,0],
+ ['novaBarrage','aegisLattice',6,0],['novaBarrage','concentratedFire',12,0],['novaBarrage','novaBarrage',12,6],['novaBarrage','phaseLance',12,4],
+ ['aegisLattice','railBattery',12,0],['victoryDoctrine','flankingManeuver',10,0]]){
+ const g=fixture({a:{fleet:2},d:{fleet:1}});
+ [mine,theirs].forEach((key,seat)=>{g.s.players[seat].military=[{key,id:'x'+seat}].filter(c=>g.e.MARKET_CARDS[c.key]);});
+ g.start();stays(g);volley(g,mine,theirs);const v=(g.s.pendingCombat||g.s.lastCombat).volleys[0];
+ assert.deepEqual([v.attacker.damage,v.defender.damage],[out,back],`${mine} against ${theirs}`);
+}
+// Strikes first: ships it sinks do not fire, but the rival's block still counts in full.
+{
+ const g=fixture({a:{fleet:2},d:{fleet:3}});g.s.players[0].military=[{key:'novaBarrage',id:'nova'}];g.start();stays(g);volley(g,'novaBarrage','defensiveScreen');
+ assert.deepEqual([g.s.pendingCombat.volleys[0].attacker.damage,g.s.pendingCombat.volleys[0].defender.damage],[0,3]);
+ const h=fixture({a:{fleet:2},d:{fleet:5}});h.s.players[0].military=[{key:'novaBarrage',id:'nova'}];h.start();stays(h);volley(h,'novaBarrage','concentratedFire');
+ const v=(h.s.pendingCombat||h.s.lastCombat).volleys[0];assert.equal(v.attacker.damage,12);assert.deepEqual([v.defender.count,v.defender.firing,v.defender.damage],[5,1,3]);
+}
+// The draw at the start is the only randomness; rejected commands and inspection are pure.
 for(const attacker of [0,1]){
-  const g=fixture({attacker,card:true});const rng=g.calls();g.start();const a=g.adapter();
+  const g=fixture({attacker,card:true});g.start();const rng=g.calls(),a=g.adapter();
   assert.equal(g.s.activePlayer,attacker);assert.equal(g.s.players[attacker].inPlay.filter(c=>c.id==='battle-move').length,1);
   assert(g.s.pendingMove);stays(g);
   for(const seat of [attacker,g.defender]){
@@ -37,14 +59,16 @@ for(const attacker of [0,1]){
   }
   choose(g,{type:'combat_tactic',tactic:'concentratedFire'});
   const second=g.e.combatView(g.defender),first=g.e.combatView(attacker);
-  assert(second.sides.attacker.committed);assert(!('choice' in second.sides.attacker));assert(!('hand' in second.sides.attacker));assert.equal(second.sides.attacker.remaining,4);assert.deepEqual(plain(second.sides.attacker.used),[]);
-  assert.equal(first.sides.attacker.choice,'concentratedFire');assert.equal(g.s.pendingCombat.hands.attacker.concentratedFire,2,'No public decrement until reveal');
+  assert(second.sides.attacker.committed);assert(!('choice' in second.sides.attacker));assert(!('hand' in second.sides.attacker));assert.equal(second.sides.attacker.remaining,9);assert(!('available' in second.sides.attacker),'A rival never sees which cards you drew');assert.deepEqual(plain(second.sides.attacker.pile),{concentratedFire:2,defensiveScreen:2,flankingManeuver:2});assert.deepEqual(plain(second.sides.attacker.used),[]);
+  assert.equal(first.sides.attacker.choice,'concentratedFire');assert.equal(g.s.pendingCombat.hands.attacker.concentratedFire,3,'No public decrement until reveal');
   const before=JSON.stringify(g.s);assert(!g.e.applyCombatAction(attacker,{type:'combat_tactic',tactic:'defensiveScreen'}));assert.equal(JSON.stringify(g.s),before);
   const view=a.observe(g.defender);assert.equal(view.combat.sides.attacker.choice,undefined);assert(!JSON.stringify(view).includes('commitments'));
   const fresh=g.adapter();assert(fresh.legalActions(g.defender).every(x=>x.type==='combat_tactic'));assert.throws(()=>fresh.applyAction(g.defender,{type:'pass'}),/Illegal action/);
   choose(g,{type:'combat_tactic',tactic:'defensiveScreen'});
-  assert.deepEqual(plain(g.s.pendingCombat.volleys[0].attacker),{tactic:'concentratedFire',base:3,bonus:1,shields:0,pierce:false,damage:2});
-  assert.equal(g.s.pendingCombat.attackerPieces[0].damage,3);assert.equal(g.s.pendingCombat.defenderPieces[0].damage,2);
+  assert.deepEqual(plain(g.s.pendingCombat.volleys[0].attacker),{tactic:'concentratedFire',count:1,firing:1,hits:3,shields:4,pierce:false,first:false,damage:0});
+  const other=a.privateState(g.defender).pendingCombat;assert.deepEqual(plain(other.hands.attacker),{hidden:8});assert(!other.drawn.attacker);assert(other.hands.defender.defensiveScreen);
+  assert(!JSON.stringify(a.privateState(2).pendingCombat.hands).includes('concentratedFire'));
+  assert.equal(g.s.pendingCombat.attackerPieces[0].damage,1);assert.equal(g.s.pendingCombat.defenderPieces[0].damage,0);
   assert.equal(g.calls(),rng,'Combat, inspection and rejection draw no random numbers');
   finish(g);assert.equal(g.s.activePlayer,(attacker+1)%4);assert(!g.s.pendingMove);assert.equal(g.s.players[attacker].inPlay.filter(c=>c.id==='battle-move').length,1);
   const after=JSON.stringify(g.s);assert(!g.e.applyCombatAction(g.defender,{type:'combat_tactic',tactic:'concentratedFire'}));assert.equal(JSON.stringify(g.s),after);
@@ -57,7 +81,7 @@ for(const attacker of [0,1]){
   const firstTactics=a.legalActions(first),secondTactics=a.legalActions(second);
   assert(firstTactics.length&&secondTactics.length);
   assert.deepEqual(plain(a.legalActions(2)),[]);
-  const tactic=firstTactics.find(x=>x.tactic===(index===2?'concentratedFire':'defensiveScreen'));
+  const tactic=firstTactics.find(x=>x.tactic===(index===2?'flankingManeuver':'defensiveScreen'));
   a.applyAction(first,tactic);
   assert.equal(g.s.pendingCombat.volleys.length,index);
   assert.deepEqual(plain(a.legalActions(first)),[]);
@@ -66,35 +90,46 @@ for(const attacker of [0,1]){
  }
  assert.equal(g.s.lastCombat.volleys.length,3);
 }
-// Exhaustion and simultaneous damage from pre-volley survivors.
+// Simultaneous damage, and a battle that ends once nobody can deal a hit.
 {
- const g=fixture();g.start();stays(g);volley(g);assert.equal(g.s.pendingCombat.attackerPieces[0].damage,4);volley(g);
- assert(!g.s.fleets['1,0']);assert.equal(g.s.lastCombat.volleys.length,2);assert.match(g.s.lastCombat.summary[0],/3 base \+ 1 bonus − 0 shields = 4 damage/);
- g.s.fleets={'0,0':{0:{fleet:1}},'1,0':{1:{fleet:1}}};g.start();assert.deepEqual(plain(g.s.pendingCombat.hands.attacker),{concentratedFire:2,defensiveScreen:2});
+ const g=fixture();g.start();stays(g);volley(g);assert(!g.s.fleets['1,0'],'Both sink at once');assert.equal(g.s.lastCombat.volleys.length,1);
+ assert.match(g.s.lastCombat.summary[0],/3 hits − 0 blocked = 3 damage/);
 }
 {
- const g=fixture();g.start();stays(g);volley(g,'defensiveScreen','defensiveScreen');volley(g,'defensiveScreen','defensiveScreen');
- assert(g.s.pendingCombat);assert.deepEqual(plain(g.e.combatActions(0)),[{type:'combat_tactic',tactic:'concentratedFire'}]);
- const before=JSON.stringify(g.s);assert(!g.e.applyCombatAction(0,{type:'combat_tactic',tactic:'defensiveScreen'}));assert.equal(JSON.stringify(g.s),before);finish(g);
-}
-{
- const g=fixture({a:{explorer:1},d:{explorer:1}});g.start();stays(g);volley(g);assert(!g.s.fleets['1,0'],'Both fragile attackers still deal their simultaneous damage');
+ const g=fixture({a:{explorer:1,settler:1},d:{settler:1}});g.start();assert(!g.s.pendingCombat,'Unarmed ships do not fight');assert.equal(g.s.lastCombat.volleys.length,0);
+ assert.match(g.s.lastCombat.outcome,/retreated/);assert.equal(g.s.fleets['0,0'][0].settler,1);assert.equal(g.s.fleets['1,0'][1].settler,1);
 }
 // Three volleys with damage persisting; defenders hold and survivors repair next fight.
 {
- const g=fixture();g.start();stays(g);volley(g,'defensiveScreen','defensiveScreen');volley(g);volley(g,'defensiveScreen','defensiveScreen');
+ const g=fixture();g.start();stays(g);volley(g,'defensiveScreen','defensiveScreen');volley(g,'flankingManeuver','flankingManeuver');volley(g,'concentratedFire','defensiveScreen');
  assert.equal(g.s.lastCombat.volleys.length,3);assert.equal(g.s.fleets['0,0'][0].fleet,1);assert.equal(g.s.fleets['1,0'][1].fleet,1);assert.match(g.s.lastCombat.outcome,/retreated/);
  g.start();assert.equal(g.s.pendingCombat.attackerPieces[0].damage,0);
+}
+// #military-deck: four cards from your own shuffled deck, a discard that comes back when it runs short.
+{
+ const g=fixture({deal:false,d:{fleet:5},a:{fleet:5}}),size=h=>Object.values(h).reduce((n,x)=>n+x,0),deck=['concentratedFire','concentratedFire','defensiveScreen','defensiveScreen','flankingManeuver','flankingManeuver'],seen=new Set();
+ assert.deepEqual(plain(g.e.battleDeck(0)),deck);
+ for(let n=0;n<40;n++){
+  g.s.fleets={'0,0':{0:{settler:0,explorer:0,fleet:5}},'1,0':{1:{settler:0,explorer:0,fleet:5}}};
+  const left=g.e.battlePile(0).length,discard=g.s.players[0].battleDiscard.length;assert.equal(left+discard,6);
+  g.start();const b=g.s.pendingCombat;assert.equal(size(b.hands.attacker),4);assert.equal(size(b.hands.defender),4);
+  assert.equal(size(b.pile.attacker),left<4?6:left,'Fewer than four left: everything is shuffled back in');
+  for(const [key,count] of Object.entries(b.hands.attacker))assert(count<=b.pile.attacker[key]);
+  seen.add(JSON.stringify(Object.entries(b.hands.attacker).sort()));
+  const kept=g.s.players[0].battleDiscard.length;stays(g);finish(g);
+  assert.equal(g.s.players[0].battleDiscard.length,kept+g.s.lastCombat.volleys.length,'Only cards you played leave the deck');
+ }
+ assert(seen.size>4,'Hands differ from battle to battle');
 }
 // Actual destruction when every retreat is unsafe or full; preferred origin capacity checked.
 {
  const g=fixture();g.start();stays(g);for(const coord of ['2,0','2,-1','1,-1','0,1','1,1'])g.s.fleets[coord]={2:{fleet:1}};g.s.fleets['0,0']={2:{fleet:1}};
- volley(g,'defensiveScreen','defensiveScreen');volley(g);volley(g,'defensiveScreen','defensiveScreen');assert(!g.s.fleets['1,0'][0]);assert.equal(g.s.fleets['0,0'][2].fleet,1);assert.match(g.s.lastCombat.outcome,/surviving ship was destroyed/);
+ volley(g,'defensiveScreen','defensiveScreen');volley(g,'flankingManeuver','flankingManeuver');volley(g,'flankingManeuver','flankingManeuver');assert(!g.s.fleets['1,0'][0]);assert.equal(g.s.fleets['0,0'][2].fleet,1);assert.match(g.s.lastCombat.outcome,/surviving ship was destroyed/);
 }
-// Defender Settler uses4 hull; attacker uses2. Fleet attack advantage is direct.
+// Civilians have 1 hull on either side and deal nothing.
 {
- const g=fixture({a:{settler:1},d:{settler:1}});g.start();assert.equal(g.s.pendingCombat.attackerPieces[0].hull,2);assert.equal(g.s.pendingCombat.defenderPieces[0].hull,4);stays(g);volley(g);assert(!g.s.fleets['1,0'][0]);assert.equal(g.s.fleets['1,0'][1].settler,1);
- const f=fixture({d:{settler:1}});f.start();stays(f);volley(f);assert.equal(f.s.fleets['1,0'][0].fleet,1);assert(!f.s.fleets['1,0'][1]);
+ const g=fixture({a:{settler:1},d:{fleet:1}});g.start();assert.equal(g.s.pendingCombat.attackerPieces[0].hull,1);stays(g);volley(g);assert(!g.s.fleets['1,0'][0]);assert.equal(g.s.lastCombat.volleys[0].attacker.damage,0);
+ const f=fixture({d:{settler:1}});f.start();assert.equal(f.s.pendingCombat.defenderPieces[0].hull,1);stays(f);volley(f);assert.equal(f.s.fleets['1,0'][0].fleet,1);assert(!f.s.fleets['1,0'][1]);
 }
 // Paid escape subsets, mixed units, capacity and legal destination/cost validation.
 {
@@ -137,16 +172,10 @@ for(const stage of ['escape','committed','later']){
  const g=fixture({card:true,a:{fleet:1,explorer:1}});g.s.players[0].resources.energy=1;g.start();if(stage!=='escape'){stays(g);choose(g,{type:'combat_tactic',tactic:'defensiveScreen'});}if(stage==='later'){choose(g,{type:'combat_tactic',tactic:'defensiveScreen'});volley(g,'concentratedFire','defensiveScreen');}
  const saved=JSON.stringify(g.s),resumed=fixture();Object.assign(resumed.s,JSON.parse(saved));const a=resumed.adapter();assert.equal(a.activeSeat(),g.e.combatActor());assert.deepEqual(plain(a.observe(a.activeSeat())),plain(g.adapter().observe(g.e.combatActor())));finish(resumed);assert.equal(resumed.s.activePlayer,1);assert.equal(resumed.s.players[0].inPlay.filter(c=>c.id==='battle-move').length,1);
 }
-// Enumerate all36 three-tactic sequence pairs: both choices have strategic use,
-// and most Fleet mirrors preserve a third decision instead of wiping in volley1.
+// Fire beats Flank, Screen beats Fire, Flank beats Screen: no opening card is safe between equals.
 {
- const sequences=['FFD','FDF','FDD','DFF','DFD','DDF'],outcomes={mutual:0,win:0,hold:0};let third=0;
- for(const attack of sequences)for(const defend of sequences){const g=fixture();g.start();stays(g);for(let n=0;n<3&&g.s.pendingCombat;n++)volley(g,attack[n]==='F'?'concentratedFire':'defensiveScreen',defend[n]==='F'?'concentratedFire':'defensiveScreen');
-   if(g.s.lastCombat.volleys.length===3)third++;
-   const attacker=Object.values(g.s.fleets).some(group=>group[0]?.fleet),defender=Object.values(g.s.fleets).some(group=>group[1]?.fleet);
-   outcomes[!attacker&&!defender?'mutual':!defender?'win':'hold']++;
- }
- assert.deepEqual(outcomes,{mutual:19,win:4,hold:13});assert.equal(third,27);
+ const beats={concentratedFire:'flankingManeuver',defensiveScreen:'concentratedFire',flankingManeuver:'defensiveScreen'};
+ for(const [winner,loser] of Object.entries(beats)){const g=fixture({a:{fleet:2},d:{fleet:2}});g.start();stays(g);volley(g,winner,loser);const v=(g.s.pendingCombat||g.s.lastCombat).volleys[0];assert(v.attacker.damage>v.defender.damage,`${winner} beats ${loser}`);}
 }
 // Emergency Jump keeps its explicit condition; Overdrive suppresses early Jump,
 // but the compulsory third-volley retreat still applies.
@@ -155,18 +184,15 @@ for(const tag of [null,'overdrive']){
  if(tag===null){assert(!g.s.pendingCombat);assert.match(g.s.lastCombat.summary.join(' '),/Emergency Jump/);assert(g.s.players[0].inPlay.some(c=>c.id==='jump'));}
  else{assert(g.s.pendingCombat);assert(g.s.players[0].hand.some(c=>c.id==='jump'));}
 }
-// 31.36 military deck (rules #combat): bought military cards join every battle's tactic hand once.
+// Bought military cards join the deck you draw from (rules #military-deck).
 {
- const g=fixture();g.s.players[0].military=[{key:'railBattery',id:'rail-1'},{key:'railBattery',id:'rail-2'},{key:'phaseLance',id:'lance'}];g.start();
- assert.deepEqual(plain(g.s.pendingCombat.hands.attacker),{concentratedFire:2,defensiveScreen:2,railBattery:2,phaseLance:1});
- assert.deepEqual(plain(g.s.pendingCombat.hands.defender),{concentratedFire:2,defensiveScreen:2});stays(g);
- assert(g.e.combatActions(0).some(x=>x.tactic==='phaseLance'));assert(!g.e.combatActions(1).some(x=>x.tactic==='phaseLance'),'Only the owner holds its military cards');
- volley(g,'phaseLance','defensiveScreen');const v=(g.s.pendingCombat||g.s.lastCombat).volleys[0].attacker;
- assert.deepEqual(plain(v),{tactic:'phaseLance',base:3,bonus:2,shields:0,pierce:true,damage:5},'Phase Lance ignores the 2-shield Screen');
- assert.match((g.s.pendingCombat||g.s.lastCombat).summary.at(-1),/pierced 2/);
- if(g.s.pendingCombat){assert(!g.e.combatActions(0).some(x=>x.tactic==='phaseLance'),'Each military card is usable once per battle');finish(g);}
- assert.equal(g.s.players[0].military.length,3,'Military cards are reused, never spent');
- g.s.fleets={'0,0':{0:{fleet:1}},'1,0':{1:{fleet:1}}};g.start();assert.equal(g.s.pendingCombat.hands.attacker.phaseLance,1,'Restored for the next battle');finish(g);
+ const g=fixture({deal:false,a:{fleet:2},d:{fleet:2}});g.s.players[0].military=[{key:'railBattery',id:'rail-1'},{key:'railBattery',id:'rail-2'},{key:'phaseLance',id:'lance',availableRound:g.s.round+1}];g.start();
+ assert.deepEqual(plain(g.s.pendingCombat.pile.attacker),{concentratedFire:2,defensiveScreen:2,flankingManeuver:2,railBattery:2},'A card bought this round waits for the next');
+ assert(!('railBattery' in g.s.pendingCombat.pile.defender));finish(g);assert.equal(g.s.players[0].military.length,3,'Military cards are reused, never spent');
+}
+{
+ const g=fixture();g.s.players[0].military=[{key:'phaseLance',id:'lance'}];g.start();stays(g);volley(g,'phaseLance','defensiveScreen');
+ const v=(g.s.pendingCombat||g.s.lastCombat).volleys[0].attacker;assert.deepEqual(plain(v),{tactic:'phaseLance',count:1,firing:1,hits:4,shields:4,pierce:true,first:true,damage:4},'Phase Lance ignores the Screen');
 }
 {
  // Victory Doctrine adds 2 Prestige only on a decisive win; surviving tactics grant no resource loot.
@@ -178,7 +204,7 @@ for(const tag of [null,'overdrive']){
 }
 {
  const g=fixture({d:{fleet:2}});g.s.players[0].military=[{key:'victoryDoctrine',id:'doctrine'}];g.s.players[0].resourceLimits={matter:10,energy:10,biomass:10,data:10};
- g.s.players[0].military.push({key:'railBattery',id:'marines'});g.start();stays(g);volley(g,'railBattery','concentratedFire');finish(g);
+ g.s.players[0].military.push({key:'railBattery',id:'marines'});g.start();stays(g);volley(g,'victoryDoctrine','concentratedFire');finish(g);
  assert.equal(g.s.players[0].cardPrestige||0,0,'No decisive win, no Victory Doctrine Prestige');assert.equal(g.s.players[0].resources.matter,0);assert.equal(g.s.players[0].resources.data,0,'Military tactics grant no resource loot after a defeat');
 }
 // Civilian-only victories never score, including with a Shipyard or an unrelated
@@ -207,11 +233,6 @@ for(const unit of ['settler','explorer'])for(const yard of [false,true]){
  assert.equal(g.s.players[1].cardPrestige,2);
  assert.equal(g.e.calculatePrestige(1),3,'Defender earns combat 1 plus Doctrine 2');
 }
-{
- // Strike Vector (N03) adds 2 hits to the attacker's first volley only.
- const g=fixture({tag:'strikeVector',d:{fleet:2}});g.start();stays(g);volley(g,'defensiveScreen','defensiveScreen');
- assert.equal(g.s.pendingCombat.volleys[0].attacker.bonus,2);volley(g,'defensiveScreen','defensiveScreen');assert.equal((g.s.pendingCombat||g.s.lastCombat).volleys[1].attacker.bonus,0);
-}
 // A defending structure remains after all Explorers escape, so battle continues.
 {
  const g=fixture({d:{explorer:1}});g.s.planets['1,0']={owner:1,upgrade:'starbase',upgradeLevel:1,cluster:0};g.s.players[1].resources.energy=1;g.start();assert.equal(g.e.combatActor(),1);choose(g,{type:'combat_escape',destination:'2,0',amount:1});assert(g.s.pendingCombat);assert.equal(g.s.pendingCombat.defenderPieces[0].type,'starbase');assert.equal(g.s.pendingCombat.stage,'tactic');
@@ -229,20 +250,19 @@ for(const defended of [false,true]){
  assert.deepEqual(plain(b.defenderPieces.map(p=>p.type)),defended?['fleet','starbase']:['starbase']);
  assert.equal(s.pendingBuildOrder?.playerId,0,'The Construct waits for the battle');
  const yard=b.defenderPieces.find(p=>p.type==='starbase');
- assert.deepEqual([yard.power,yard.hull],[3,7],'The stationary Shipyard fights with Fleet stats');
+ assert.deepEqual([yard.power,yard.hull],[1,3],'The stationary Shipyard fights as one Destroyer');open(g);
  stays(g);
  if(defended)volley(g);
  else {
-  for(let i=0;i<2;i++)volley(g,'concentratedFire','defensiveScreen');
-  assert.equal(yard.damage,4,'The Shipyard survives its first four hits');
-  volley(g,'defensiveScreen','concentratedFire');
+  volley(g,'concentratedFire','defensiveScreen');assert.equal(yard.damage,0);volley(g,'defensiveScreen','defensiveScreen');
+  volley(g,'concentratedFire','concentratedFire');
  }
  assert(!s.pendingCombat);assert.equal(s.lastCombat.attackerId,1);
  if(defended){
   assert.equal(s.planets['1,0'].upgrade,'starbase');assert.equal(s.planets['1,0'].owner,0);
-  assert(!s.fleets['1,0'][1],'3 + 3 + 1 hits destroy the attacking Fleet');assert.equal(s.lastCombat.prestigeWinner,0);
+  assert(!s.fleets['1,0']?.[1],'Two Fire cards at once destroy the attacking Destroyer');assert.equal(s.lastCombat.prestigeWinner,0);
  } else {
-  assert.equal(s.planets['1,0'].upgrade,null,'Seven hits destroy the Shipyard');assert.equal(s.planets['1,0'].owner,null);
+  assert.equal(s.planets['1,0'].upgrade,null,'Three hits destroy the Shipyard');assert.equal(s.planets['1,0'].owner,null);
   assert(!s.fleets['1,0']?.[1],'The final volley also destroys the attacker');assert.equal(s.lastCombat.prestigeWinner,null);
  }
  assert.equal(s.activePlayer,0,'The turn goes on');assert(!s.pendingBuildOrder);

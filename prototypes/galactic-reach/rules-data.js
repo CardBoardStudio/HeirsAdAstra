@@ -11,8 +11,12 @@ globalThis.heirsRules = {
     explorer_limit: 5,
     // Most of one faction's Fleets that may share a hex. Settlers and Explorers use none of these places.
     fleets_per_hex: 5,
-    // Prestige a held Colony scores.
+    // Prestige each world in a held Colony scores.
     colony_prestige: 3,
+    // How much more Prestige an upgraded Colony scores.
+    upgrade_prestige: 1,
+    // Prestige each full ring around a world in a held Colony scores.
+    ring_prestige: 4,
     // The Prestige target a table plays to unless it chooses another when the game is created.
     victory_target: 30,
     // The lowest Prestige target a table may choose.
@@ -37,14 +41,18 @@ globalThis.heirsRules = {
     market_copies: 2,
     // Copies of each Cheap design in its row's deck.
     utility_copies: 4,
+    // Copies of each Terraform design in its row's deck.
+    terraform_copies: 3,
     // Relics dealt face up to the relic row at setup.
     face_up_relics: 3,
     // How much of its resource each world hex a faction owns produces for it each round.
     hex_yield: 1,
     // How much of its hex's resource a Harvester produces each round, in all: in place of the hex's own yield, not on top of it.
     harvester_yield: 2,
-    // How much more of a world hex's resource a faction's Settlers or Fleets on it produce for that faction each round, however many there are and whoever owns the hex.
-    ship_yield: 1,
+    // How much more of its hex's resource an upgraded Colony or Harvester produces each round.
+    upgrade_production: 1,
+    // How much less a unit costs at an upgraded Shipyard: a Settler in Life, an Explorer in Data and a Fleet in Matter.
+    upgrade_ship_discount: 1,
     // Each resource's limit when the game begins: the most of it a faction may hold until it raises that limit.
     starting_limit: 4,
     // How far a Settler moves.
@@ -69,24 +77,16 @@ globalThis.heirsRules = {
     bonus_turns: 2,
     // Cards a bonus turn may play. Ordinary turns have no limit.
     bonus_turn_limit: 1,
-    // Hits a Fleet deals each volley.
-    fleet_attack: 3,
     // Hits that destroy a Fleet.
-    fleet_hull: 7,
-    // Hits a Settler deals each volley.
-    settler_attack: 1,
-    // Hits that destroy an attacking Settler.
-    settler_hull: 2,
-    // Hits that destroy a defending Settler.
-    settler_defending_hull: 4,
-    // Hits an Explorer deals each volley.
-    explorer_attack: 1,
+    fleet_hull: 3,
+    // Hits that destroy a Settler.
+    settler_hull: 1,
     // Hits that destroy an Explorer.
     explorer_hull: 1,
-    // Hits a defending Shipyard deals each volley.
-    shipyard_attack: 3,
     // Hits that destroy a Shipyard.
-    shipyard_hull: 7,
+    shipyard_hull: 3,
+    // Cards each side draws from its battle deck when a battle begins.
+    battle_draw: 4,
     // Most volleys in one battle.
     volleys: 3,
     // Energy each Explorer pays to escape a battle.
@@ -95,10 +95,6 @@ globalThis.heirsRules = {
     victory_prestige: 1,
     // Face-up cards in each market row.
     market_slots: 3,
-    // A card's total price from which it is in the Expensive row.
-    expensive_price: 8,
-    // A card's total price from which, below Expensive, it is in the Moderate row.
-    moderate_price: 4,
     // Capacity Modules in the supply the table shares.
     module_supply: 20,
     // Of each resource, the price of a Capacity Module.
@@ -154,7 +150,9 @@ globalThis.heirsRules = {
     CommissionFleet: { title: "Commission Fleet", section: "building", cost: { matter: 2, energy: 2 } },
     Move: { title: "Move", section: "movement", cost: {} },
     Probe: { title: "Probe", section: "probe", cost: {} },
-    Excavate: { title: "Excavate", section: "excavation", cost: { energy: 1, data: 3 } },
+    Excavate: { title: "Excavate", section: "excavation", cost: {} },
     Worldseed: { title: "Worldseed", section: "relic-targeting", cost: { biomass: 3 } },
+    UpgradeBuilding: { title: "Upgrade Building", section: "upgrade-cards", cost: {} },
+    Terraform: { title: "Terraform", section: "terraform-cards", cost: {} },
   },
 };
