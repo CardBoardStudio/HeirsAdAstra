@@ -1063,6 +1063,8 @@ dialog a { color: var(--gold); }
   .resource-tools summary { font-size: 11px; }
   #console { scroll-margin-top: 108px; }
   .game-card { scroll-margin-top: 108px; }
+  /* The page's top bar does not cover a window, so its cards need no room for it. */
+  dialog .game-card { scroll-margin-top: 0; }
   .resource-tools .bank-resource-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .bank-resource-button { flex-direction: column; gap: 4px; font-size: 9px; }
   .bank-resource-button .resource-symbol { width: 20px; height: 20px; }
