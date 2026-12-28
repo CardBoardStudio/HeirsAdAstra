@@ -234,14 +234,16 @@ impl GalacticReach {
         resume: Option<&str>,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
     ) -> Result<Self, String> {
-        Self::shared_on_with_turns(rules, seats, victory_target, resume, false, shuffle)
+        Self::shared_on_with_turns(rules, seats, victory_target, false, resume, false, shuffle)
     }
 
-    /// Boot a shared table with its dealt turn structure.
+    /// Boot a shared table with its dealt turn structure, and the corner portal if
+    /// its host chose it (rules #corner-portals).
     pub fn shared_on_with_turns(
         rules: &str,
         seats: &[(String, bool); 4],
         victory_target: u32,
+        corner_portal: bool,
         resume: Option<&str>,
         parallel_turns: bool,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
@@ -253,6 +255,7 @@ impl GalacticReach {
             None,
             seats,
             victory_target,
+            corner_portal,
             resume,
             parallel_turns,
             shuffle,
@@ -260,11 +263,13 @@ impl GalacticReach {
     }
     /// [`Self::shared_on`] for rules this server does not compile in: a dev
     /// revision the server kept, booted from its stored `sources`.
+    #[allow(clippy::too_many_arguments)]
     pub fn shared_source(
         rules: &str,
         sources: Sources,
         seats: &[(String, bool); 4],
         victory_target: u32,
+        corner_portal: bool,
         resume: Option<&str>,
         parallel_turns: bool,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
@@ -274,16 +279,19 @@ impl GalacticReach {
             Some(sources),
             seats,
             victory_target,
+            corner_portal,
             resume,
             parallel_turns,
             shuffle,
         )
     }
+    #[allow(clippy::too_many_arguments)]
     fn shared_from(
         rules: &'static str,
         sources: Option<Sources>,
         seats: &[(String, bool); 4],
         victory_target: u32,
+        corner_portal: bool,
         resume: Option<&str>,
         parallel_turns: bool,
         shuffle: impl FnMut(usize, &str) -> Vec<usize> + 'static,
@@ -321,7 +329,7 @@ impl GalacticReach {
                 )
             },
             &format!(
-                "globalThis.game = createGalacticReach({{headless: true, browserPolicy: true, parallelTurns: {parallel_turns}, shuffle: authorityShuffle, names: {}, controllers: {}, victoryTarget: {}, resume: {}}});",
+                "globalThis.game = createGalacticReach({{headless: true, browserPolicy: true, parallelTurns: {parallel_turns}, shuffle: authorityShuffle, names: {}, controllers: {}, victoryTarget: {}, cornerPortal: {corner_portal}, resume: {}}});",
                 json!(names),
                 json!(controllers),
                 victory_target,

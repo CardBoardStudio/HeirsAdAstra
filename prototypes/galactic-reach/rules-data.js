@@ -41,6 +41,12 @@ globalThis.heirsRules = {
     market_copies: 2,
     // Copies of each Cheap design in its row's deck.
     utility_copies: 4,
+    // Copies of each Cheap design that draws cards in its row's deck.
+    draw_copies: 5,
+    // Copies of each exchange design in its row's deck.
+    exchange_copies: 3,
+    // Copies of Strategy Core in its row's deck.
+    strategy_core_copies: 8,
     // Copies of each Terraform design in its row's deck.
     terraform_copies: 4,
     // Relics dealt face up to the relic row at setup.

@@ -11,7 +11,7 @@ function fixture(){
     if (headless && options.resume) {`);
   vm.runInContext(fs.readFileSync(path.join(root,'prototypes/galactic-reach/adapter.js'),'utf8')+app,c);
   let e,seed=73;const adapter=c.createGalacticAdapter;c.createGalacticAdapter=port=>{e=port;return adapter(port);};
-  c.createGalacticReach({headless:true,counts,random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)});
+  c.createGalacticReach({headless:true,cornerPortal:true,counts,random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)});
   const s=e.state,p=s.players[1];s.activePlayer=1;s.phase='operations';s.fleets={};s.market=[];
   s.players.forEach(p=>{p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});
   return {e,s,p,counts};

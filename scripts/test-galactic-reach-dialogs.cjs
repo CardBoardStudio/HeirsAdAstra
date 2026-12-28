@@ -1679,6 +1679,16 @@ test('New game asks for the Prestige target; Cancel keeps the current game', () 
  assert.equal(boot(storage).saved().victoryTarget,40,'The chosen target is saved with the game');
 });
 
+// Rules #corner-portals: off by default, chosen for the new game and kept with it.
+test('New game offers the corner portal, off by default', () => {
+ const storage=createStorage(),game=boot(storage),box=()=>game.dom.element('new-game-portal'),links=()=>Object.keys(game.saved().portalLinks).length;
+ assert.equal(links(),0);game.click('new-game-button');assert.equal(game.dom.element('new-game-portal-option').hidden,false);assert.equal(box().checked,false);
+ box().checked=true;game.dialog('new-game').returnValue='cancel';game.dialog('new-game').close();game.settle();assert.equal(links(),0,'Cancel changes nothing');
+ game.click('new-game-button');assert.equal(box().checked,false);box().checked=true;game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
+ assert.equal(links(),18);assert.equal(Object.keys(boot(storage).saved().portalLinks).length,18,'The portal stays with the saved game');
+ game.click('new-game-button');assert.equal(box().checked,true,'The window starts from the current game');
+});
+
 // Rules #solo-seating: preview and log follow physical home assignment, which survives reload.
 test('New solo games randomize all four starting positions and name the actual neighbor', () => {
  const storage=createStorage(),game=boot(storage),profiles={'Ember Directorate':'militaryFocused','Violet Assembly':'economy','Helios Compact':'expansion'};
@@ -2122,9 +2132,10 @@ test('Retained Seed Ark has no unadopted draw alternative',()=>{
 });
 test('MaxBot is optional, previewed by name and retained through reload',()=>{
  const storage=createStorage(),game=boot(storage);assert(!game.saved().players.some(p=>p.strategy==='maxbot'));
- game.click('new-game-button');game.dom.element('new-game-rival-2').value='maxbot';
- game.dom.element('new-game-rival-2').listeners.change.forEach(fn=>fn({type:'change'}));
- assert(game.dom.element('new-game-neighbor').textContent.includes('MaxBot'));
+ game.click('new-game-button');
+ // Whichever rival shares your half of the map, choosing MaxBot for it renames the preview.
+ const previews=[1,2,3].filter(n=>{const pick=game.dom.element(`new-game-rival-${n}`),was=pick.value;pick.value='maxbot';pick.listeners.change.forEach(fn=>fn({type:'change'}));const named=game.dom.element('new-game-neighbor').textContent.includes('MaxBot');pick.value=was;return named;});
+ assert.equal(previews.length,1);
  game.dialog('new-game').returnValue='cancel';game.dialog('new-game').close();assert(!game.saved().players.some(p=>p.strategy==='maxbot'));
  game.click('new-game-button');game.dom.element('new-game-rival-2').value='maxbot';game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
  const max=game.saved().players.find(p=>p.strategy==='maxbot');assert(max);assert.equal(max.name,'MaxBot');assert.equal(game.saved().players.filter(p=>p.strategy==='maxbot').length,1);

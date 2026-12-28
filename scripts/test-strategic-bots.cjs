@@ -1,12 +1,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const read=n=>fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach',n),'utf8');
 const plain=x=>JSON.parse(JSON.stringify(x));
-function game(strategy='economy') {
+function game(strategy='economy',cornerPortal=false) {
   const c=vm.createContext({});
   const source=read('app.js').replace('      clone, deckContents,','      runAiBuy, runAiOperation, bankPlanForCost, chooseAiBuild, chooseAiMove, aiTargetCard, aiStorageAllocation, aiBuyValue, aiCardUtility, aiColonyDefense, clone, deckContents,');
   vm.runInContext(read('adapter.js')+source,c);
   let e,seed=73;const f=c.createGalacticAdapter;c.createGalacticAdapter=x=>{e=x;return f(x);};
-  const a=c.createGalacticReach({headless:true,random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)});
+  const a=c.createGalacticReach({headless:true,cornerPortal,random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)});
   const s=e.state,p=s.players[1],home=s.clusters[1].center,yard=s.clusters[1].coords[6];
   s.activePlayer=1;s.phase='operations';s.fleets={};s.market=[];p.strategy=strategy;
   s.players.forEach(p=>{p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});
@@ -58,7 +58,7 @@ for(const strategy of ['military','economy','expansion']) {
   const raid=g.e.chooseAiMove(1,{key:'move',upgraded:true});assert(!raid||raid.source!==w.center,'Do not abandon a defended center for a raid');
 }
 {
-  const g=game(),w=colony(g);g.s.planets['8,-10']={...g.s.planets[w.center]};g.s.fleets={'-10,8':{0:{fleet:2}}};
+  const g=game('economy',true),w=colony(g);g.s.planets['8,-10']={...g.s.planets[w.center]};g.s.fleets={'-10,8':{0:{fleet:2}}};
   assert(g.e.aiColonyDefense(1).some(d=>d.coord==='8,-10'&&d.attackers===2),'Portal approach counts as a threat');
 }
 {

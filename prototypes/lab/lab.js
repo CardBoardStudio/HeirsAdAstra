@@ -215,10 +215,14 @@ const SOLO_PROFILES = [['militaryFocused','Military Focused'],['military','Milit
 function soloRivalSettings() {
   return SOLO_RIVALS.map(([name,profile],i)=>`<label for="alone-rival-${i+1}">${name}</label><select id="alone-rival-${i+1}" name="bot_profile_${i+1}">${SOLO_PROFILES.map(([value,label])=>`<option value="${value}"${value===profile?' selected':''}>${label}</option>`).join('')}</select>`).join('') + '<p class="form-note">Choose each rival’s strategy. Repeated strategies are allowed.</p>';
 }
+// The corner portal is off unless the game's creator turns it on (rules #corner-portals).
+function portalSetting(id, on) {
+  return `<label class="check-setting"><input type="checkbox" id="${id}" name="corner_portal"${on ? " checked" : ""}> Corner portal</label><p class="form-note">Joins two opposite corners of the map. <a class="text-link" href="/galactic-reach/rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></p>`;
+}
 function aloneView() {
   const intro = head("PLAY ALONE", "You against three computer rivals.", "Every game has four factions. Ember Directorate, Violet Assembly and Helios Compact play the other three.");
   if (!profile) return intro + `<section class="panel alone-panel"><p>Without an account, your game is saved in this browser.</p><a class="primary" href="/galactic-reach/?new=1">Choose the settings and start →</a><p class="form-note"><a class="text-link" href="#account">Sign in</a> to keep games in your account instead.</p></section>`;
-  return intro + `<section class="panel alone-panel"><form id="alone-form"><label for="alone-target">Prestige target</label><select id="alone-target" name="victory_target">${VICTORY_TARGETS.map(n => `<option value="${n}" ${n === 30 ? "selected" : ""}>${n} Prestige${n === 30 ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${soloRivalSettings()}<button class="primary">Start the game →</button><p class="form-note">Saved to your account, so you can continue from any browser.</p></form></section><p><a class="text-link" href="#library">← Back</a></p>`;
+  return intro + `<section class="panel alone-panel"><form id="alone-form"><label for="alone-target">Prestige target</label><select id="alone-target" name="victory_target">${VICTORY_TARGETS.map(n => `<option value="${n}" ${n === 30 ? "selected" : ""}>${n} Prestige${n === 30 ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${soloRivalSettings()}${portalSetting("alone-portal", false)}<button class="primary">Start the game →</button><p class="form-note">Saved to your account, so you can continue from any browser.</p></form></section><p><a class="text-link" href="#library">← Back</a></p>`;
 }
 // Read the current rules from the server's engine, never a hard-coded label.
 function rulesHint() {
@@ -240,8 +244,8 @@ function lobbyView() {
   const settings = `<p class="form-note">${lobby.ai_rivals} Standard AI rival${lobby.ai_rivals === 1 ? "" : "s"} (Vanguard, Architect, Pathfinder) fill the seat${lobby.ai_rivals === 1 ? "" : "s"} not taken by players. Friends who join take an AI seat.</p>`;
   // 31.36 #victory-target: the host chooses the Prestige target before Start.
   const target = lobby.victory_targets && lobby.host && !started
-    ? `<form id="lobby-settings" class="lobby-settings"><label for="lobby-target">Prestige target</label><select id="lobby-target" name="victory_target">${lobby.victory_targets.map(n => `<option value="${n}" ${n === lobby.victory_target ? "selected" : ""}>${n} Prestige${n === 30 ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p></form>`
-    : lobby.victory_target ? `<p class="form-note">Race to ${lobby.victory_target} Prestige.</p>` : "";
+    ? `<form id="lobby-settings" class="lobby-settings"><label for="lobby-target">Prestige target</label><select id="lobby-target" name="victory_target">${lobby.victory_targets.map(n => `<option value="${n}" ${n === lobby.victory_target ? "selected" : ""}>${n} Prestige${n === 30 ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${portalSetting("lobby-portal", lobby.corner_portal)}</form>`
+    : lobby.victory_target ? `<p class="form-note">Race to ${lobby.victory_target} Prestige${lobby.corner_portal ? ", with the corner portal" : ""}.</p>` : "";
   const invite = lobby.host && !started ? `<div class="lobby-invite"><label for="lobby-invite-link">Invite link</label><div class="lobby-invite-row"><input id="lobby-invite-link" readonly value="${esc(lobby.invite_url)}"><button class="secondary" id="copy-lobby-invite" type="button">Copy link</button></div><p class="form-note">Anyone with this link can take a seat after signing in. Share it privately.</p></div>` : "";
   // Played with others, Start waits for a second person (rules #shared-tables): say so,
   // and offer the game alone instead of a Start the server refuses.
@@ -498,7 +502,7 @@ function bind() {
   // Alone: a game of its own, never a waiting room or an invitation.
   onForm("#alone-form", async body => {
     const when = new Date().toLocaleString(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
-    const table = await api("/api/tables", {game:arenaGame, name:`Alone · ${when}`, victory_target:Number(body.victory_target), bot_profiles:SOLO_RIVALS.map((_,i)=>body[`bot_profile_${i+1}`])});
+    const table = await api("/api/tables", {game:arenaGame, name:`Alone · ${when}`, victory_target:Number(body.victory_target), corner_portal:!!body.corner_portal, bot_profiles:SOLO_RIVALS.map((_,i)=>body[`bot_profile_${i+1}`])});
     location.assign(table.url);
   });
   // With others: the game and its waiting screen, where the link is sent.
@@ -509,9 +513,9 @@ function bind() {
   const room = route => `/api/tables/${lobbyRoute()?.id}/lobby${route}`;
   onClick("#lobby-join", async () => { lobby = await api(room("/join"), {invite:lobbyRoute().invite}); location.hash = `#lobby/${lobbyRoute().id}`; });
   onClick("#lobby-leave", async () => { await api(room("/leave"), {}); location.hash = "#tables"; });
-  // The Prestige target saves on its own and redraws only the room (rules #victory-target).
-  $("#lobby-target")?.addEventListener("change", async () => {
-    const body = {ai_rivals:lobby.ai_rivals, difficulty:lobby.difficulty, victory_target:Number($("#lobby-target").value)};
+  // The table's settings save on their own and redraw only the room (rules #victory-target, #corner-portals).
+  $("#lobby-settings")?.addEventListener("change", async () => {
+    const body = {ai_rivals:lobby.ai_rivals, difficulty:lobby.difficulty, victory_target:Number($("#lobby-target").value), corner_portal:$("#lobby-portal").checked};
     try { lobby = await api(room("/settings"), body); notice(""); }
     catch (e) { notice(e.message, true); await loadLobby(); }
     finally { render(); }

@@ -110,6 +110,7 @@ function createGalacticReach(options = {}) {
     return {neighbor:near,far:far.join(' and ')};
   }
   const BOARD_RADIUS = 10;
+  // The corner portal is a new-game option, off by default (rules #corner-portals).
   const PORTAL_MOVEMENT_COST = 2;
   // Straight-across reflection: lower-left (q,r) meets upper-right (r,q).
   const PORTAL_PAIRS = [...Array.from({length:5},(_,i)=>[-10,6+i]),...Array.from({length:4},(_,i)=>[-9+i,10])]
@@ -214,13 +215,18 @@ function createGalacticReach(options = {}) {
   // Basic cards are not for sale. Cheap supplies draw-two and exchange designs.
   // Tiered market (rules #market): three decks, one for each `row`, each with three
   // face-up slots, listed in table order (the relic row lies above Expensive). Each deck holds
-  // `copies` of each of its designs, and TERRAFORM_COPIES of each Terraform.
+  // `copies` of each of its designs, unless CARD_COPIES gives a design its own count.
   const MARKET_TIERS = [
     { id: 'expensive', name: 'Breakthroughs', tagline: 'High-cost game changers', copies: 2 },
     { id: 'medium', name: 'Enhancements', tagline: 'Mid-cost boosts', copies: 2 },
     { id: 'cheap', name: 'Utilities', tagline: 'Draw, trade and upgrade', copies: 4 }
   ];
-  const TERRAFORM_COPIES = 4;
+  const CARD_COPIES = {
+    strategyCore: 8,
+    signalRelay: 5, surveyNetwork: 5, tacticalBriefing: 5, logisticsBriefing: 5, livingArchives: 5,
+    exchangeProtocol: 3, barterNetwork: 3, clearingHouse: 3,
+    terraformEnergy: 4, terraformMatter: 4, terraformData: 4
+  };
   const MARKET_TIER_SLOTS = 3;
   const MARKET_SIZE = MARKET_TIERS.length * MARKET_TIER_SLOTS;
   const STARTING_LIMIT = 4;
@@ -284,7 +290,7 @@ function createGalacticReach(options = {}) {
     aegisLattice: { code: 'M09', name: 'Aegis Lattice', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 5, energy: 3 }, attack: 6, shield: 6, text: 'Per Destroyer: block 6, deal 6.' },
     victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 1, energy: 2, data: 6 }, attack: 5, shield: 0, victoryPrestige: 2, text: 'Deal 5 hits per Destroyer. Gain 2 more Prestige for a decisive victory.' }
   };
-  const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge'];
+  const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge', 'railBattery'];
   const MARKET_CARDS = Object.fromEntries(Object.entries({ ...ADVANCED_CARDS, ...MARKET_MILITARY }).filter(([key]) => !RETIRED_MARKET_KEYS.includes(key)));
   // Rules #market-tiers: a design keeps its printed row whatever its price.
   function marketTier(key) {
@@ -1019,11 +1025,11 @@ function createGalacticReach(options = {}) {
     return copy;
   }
 
-  function randomizedMoonPositions(worlds, homes) {
+  function randomizedMoonPositions(worlds, homes, cornerPortal) {
     // Enumerate the bounded legal space once. Sampling it needs no random retries,
     // including when tests supply a constant RNG. The chosen positions alone save.
     const moonDistance=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]),Math.abs(a[0]+a[1]-b[0]-b[1]));
-    if (!moonLayoutChoices) {
+    if (moonLayoutChoices?.cornerPortal !== cornerPortal) {
       const pools = homes.map(()=>[]);
       for (let q=-BOARD_RADIUS;q<=BOARD_RADIUS;q++) for (let r=-BOARD_RADIUS;r<=BOARD_RADIUS;r++) {
         const key=coordKey(q,r);
@@ -1032,7 +1038,7 @@ function createGalacticReach(options = {}) {
         if (nearest<4 || nearest>7 || distances.filter(d=>d===nearest).length!==1) continue;
         pools[distances.indexOf(nearest)].push({point:[q,r],distance:nearest});
       }
-      moonLayoutChoices=[];
+      moonLayoutChoices=Object.assign([],{cornerPortal});
       const choose=(picked,distances)=>{
         if (picked.length===4) {
           const nearest=picked.map((p,i)=>Math.min(...picked.filter((_,j)=>j!==i).map(other=>moonDistance(p,other))));
@@ -1053,18 +1059,20 @@ function createGalacticReach(options = {}) {
     return moonLayoutChoices[choice].map(point=>[...point]);
   }
 
-  function centralTerrainPositions() {
-    const slots=[[8,-8],[-8,8],[6,-3],[3,-6],[-3,-3],[-6,3],[-3,6],[3,3]], edge=BOARD_RADIUS-1;
+  function centralTerrainPositions(cornerPortal) {
+    // The two corner worlds touch the rim, or sit one hex in when the portal needs the corners.
+    const corner=cornerPortal?8:9;
+    const slots=[[corner,-corner],[-corner,corner],[6,-3],[3,-6],[-3,-3],[-6,3],[-3,6],[3,3]], edge=BOARD_RADIUS-1;
     const homes=[[-edge,0],[0,-edge],[edge,0],[0,edge]];
-    return {worlds:[...shuffled(slots,'world-positions'),[0,0]],moons:randomizedMoonPositions([...homes,...slots,[0,0]],homes)};
+    return {worlds:[...shuffled(slots,'world-positions'),[0,0]],moons:randomizedMoonPositions([...homes,...slots,[0,0]],homes,cornerPortal)};
   }
 
-  function generateGalaxy(homeOrder=DEFAULT_HOME_ORDER) {
+  function generateGalaxy(homeOrder=DEFAULT_HOME_ORDER, cornerPortal=false) {
     // Seven-hex home worlds touch the rim; first AI Shipyards use the inward Energy hex.
     const edge = BOARD_RADIUS - 1;
     const physicalHomes = [[-edge,0],[0,-edge],[edge,0],[0,edge]];
     const homeCenters = homeOrder.map(slot=>physicalHomes[slot]);
-    const layout = centralTerrainPositions();
+    const layout = centralTerrainPositions(cornerPortal);
     const centers = [...homeCenters, ...layout.worlds];
     const names = ['Asterion','Borealis','Cygnus','Draco','Erebus','Fornax','Gemini','Helios','Icarus','Juno','Kepler','Lyra','Meridian'];
     const homes = new Map(HOME_CLUSTER_OWNERS);
@@ -1133,7 +1141,9 @@ function createGalacticReach(options = {}) {
     const homeOrder = validHomeOrder(options.homeOrder) ? [...options.homeOrder]
       : validHomeOrder(newGameSettings.homeOrder) ? [...newGameSettings.homeOrder]
       : solo ? rollHomeOrder() : DEFAULT_HOME_ORDER;
-    const galaxy = generateGalaxy(homeOrder);
+    // The practice game keeps the portal: one of its lessons crosses it.
+    const cornerPortal = TUTORIAL || (options.cornerPortal ?? newGameSettings.cornerPortal) === true;
+    const galaxy = generateGalaxy(homeOrder, cornerPortal);
     // The rival lineup is dealt after the map, so a solo game's galaxy is unchanged by it.
     const lineup = validLineup(options.lineup) ? options.lineup : validLineup(newGameSettings.lineup) ? newGameSettings.lineup
       : headless || options.names ? DEFAULT_LINEUP : rollLineup();
@@ -1141,7 +1151,7 @@ function createGalacticReach(options = {}) {
     const fleets = {};
     // Rules #market: one shuffled deck per price tier, each mixing normal-deck and military cards.
     const marketDecks = Object.fromEntries(MARKET_TIERS.map(tier => [tier.id, shuffled(Object.keys(MARKET_CARDS).filter(key => marketTier(key) === tier.id)
-      .flatMap(key => Array.from({ length: MARKET_CARDS[key].order === 'terraform' ? TERRAFORM_COPIES : tier.copies }, () => makeCard(key))), `market-deck:${tier.id}`)]));
+      .flatMap(key => Array.from({ length: CARD_COPIES[key] ?? tier.copies }, () => makeCard(key))), `market-deck:${tier.id}`)]));
     const target = Number(options.victoryTarget ?? newGameSettings.victoryTarget);
     const relicDeck = shuffled(Object.keys(headless&&options.parallelTurns?EXPERIMENT_RELIC_CARDS:RELIC_CARDS).map(key=>makeCard(key)),'relic-deck');
     const relicRow = [relicDeck.pop(),relicDeck.pop(),relicDeck.pop()];
@@ -1150,7 +1160,7 @@ function createGalacticReach(options = {}) {
     const initial = {
       version: SAVE_FORMAT_VERSION, round: 1, phase: 'production', firstPlayer: 0, activePlayer: 0, players,
       ...(solo || validHomeOrder(options.homeOrder) ? {homeOrder:[...homeOrder]} : {}),
-      portalLinks: {...CORNER_PORTAL_LINKS}, planets: galaxy.planets, clusters: galaxy.clusters, fleets, marketDecks, market: [], capacitySupply: CAPACITY_SUPPLY,
+      portalLinks: cornerPortal ? {...CORNER_PORTAL_LINKS} : {}, planets: galaxy.planets, clusters: galaxy.clusters, fleets, marketDecks, market: [], capacitySupply: CAPACITY_SUPPLY,
       selected: null, actionMode: null, actionCardId: null, actionOptions: {}, moveSource: null, reachable: [],
       turnStage: 'waiting', operationsTurn: null, log: [], winner: null,
       lastCombat: null, pendingCombat: null, pendingMove: null, pendingCombatReport: null, relicDeck, relicRow,
@@ -6439,6 +6449,12 @@ function createGalacticReach(options = {}) {
       : `You reached ${first.points.total} Prestige, ${first.points.total - second.points.total} ahead of ${second.player.name}.`;
     return `${first.player.name} won with ${first.points.total} Prestige${tie && mine === 1 ? `, breaking the tie${tie}` : ''}. You finished ${['first', 'second', 'third', 'fourth'][mine]} with ${rows[mine].points.total}.`;
   }
+  // Points from worlds and cards list what they are made of, as on the prestige tracker.
+  function gameEndCell({ id, player, points }, key) {
+    const [title, rows] = key === 'colonies' ? ['Worlds', worldPrestigeRows(points)] : key === 'cards' ? ['Cards', cardPrestigeRows(id)] : ['', []];
+    if (!points[key] || !rows.length) return `<td${points[key] ? '' : ' class="zero"'}>${points[key]}</td>`;
+    return `<td class="card-points" tabindex="0" aria-label="${esc(`${points[key]}. ${rows.map(([name, value]) => `${name} ${value}`).join(', ')}`)}">${points[key]}${pointsBox(player, title, rows)}</td>`;
+  }
   function openGameEnd() {
     const rows = finalStandings(), won = state.winner === ME;
     const dialog = $('#game-end-dialog');
@@ -6450,7 +6466,7 @@ function createGalacticReach(options = {}) {
     $('#game-end-table').innerHTML = `<thead><tr><th scope="col">Faction</th>${[['Colonies', BOARD_ICONS.colony], ['Relics', RELIC_ICON], ['Battles', VOCAB_ICONS.hit], ['Cards', VOCAB_ICONS.draw]]
       .map(([label, icon]) => `<th scope="col"><span class="game-end-source"><span class="game-end-icon" aria-hidden="true">${icon}</span>${label}</span></th>`).join('')}<th scope="col">Prestige</th></tr></thead><tbody>${rows.map((row, rank) =>
       `<tr${row.id === ME ? ' class="mine"' : ''} style="--player:${row.player.color}"><th scope="row"><span class="game-end-faction"><span class="game-end-rank">${rank + 1}</span><i aria-hidden="true"></i><span>${name(row)}</span></span></th>${['colonies', 'relics', 'combat', 'cards']
-        .map(key => `<td${row.points[key] ? '' : ' class="zero"'}>${row.points[key]}</td>`).join('')}<td class="game-end-total">${row.points.total}</td></tr>`).join('')}</tbody>`;
+        .map(key => gameEndCell(row, key)).join('')}<td class="game-end-total">${row.points.total}</td></tr>`).join('')}</tbody>`;
     $('#game-end-new').textContent = options.newTable ? 'Your tables' : 'New game';
     if (!dialog.open) dialog.showModal();
   }
@@ -6814,6 +6830,8 @@ function createGalacticReach(options = {}) {
   function renderBoard() {
     const board = $('#galaxy-board');
     const relicTargets=new Set(relicMapTargets());
+    // The map key explains the portal only in a game that has one (rules #corner-portals).
+    $$('.portal-key').forEach(note=>{note.hidden=!Object.keys(state.portalLinks||{}).length;});
     if (!replayMode && ['improve','terraform'].includes(state.actionMode)) state.reachable = mapCardTargets();
     const buildWorlds = new Set();
     if (!replayMode && state.activePlayer === ME && !state.pendingCombat) {
@@ -6944,7 +6962,7 @@ function createGalacticReach(options = {}) {
   // fitMap), each a table of its own with a row per faction. The layouts that hold the sources in the
   // race's card (renderScoreboard) are SCORE_ONE_CARD.
   let scoreboardLayout = 'side';
-  const SCORE_ONE_CARD = ['side', 'stack'];
+  const SCORE_ONE_CARD = ['side', 'side-slim', 'side-tight'];
   const SCORE_SOURCE_BANDS = [SCORE_SOURCE_COLUMNS.slice(0, 2), SCORE_SOURCE_COLUMNS.slice(2)];
   // What makes up a faction's points from cards, by named card. Everyone may read it: a card is
   // recorded here only when it awards Prestige, which the whole table sees.
@@ -6964,7 +6982,10 @@ function createGalacticReach(options = {}) {
   // A total that lists what it is made of when you point at it, or tap it.
   function pointsCell(player,key,label,title,points,rows) {
     const said=`${player.name}: ${points} ${label}${rows.length?`. ${rows.map(([name,value])=>`${name} ${value}`).join(', ')}`:''}`;
-    return `<span role="cell" class="standings-cell card-points${points?'':' zero'}" data-col="${key}"${points?' tabindex="0"':''} aria-label="${esc(said)}">${points}${points?`<span class="card-points-box" aria-hidden="true"><strong>${esc(player.name)} · ${title}</strong>${rows.map(([name,value])=>`<span><i>${esc(name)}</i><b>${value}</b></span>`).join('')}</span>`:''}</span>`;
+    return `<span role="cell" class="standings-cell card-points${points?'':' zero'}" data-col="${key}"${points?' tabindex="0"':''} aria-label="${esc(said)}">${points}${points?pointsBox(player,title,rows):''}</span>`;
+  }
+  function pointsBox(player,title,rows) {
+    return `<span class="card-points-box" aria-hidden="true"><strong>${esc(player.name)} · ${title}</strong>${rows.map(([name,value])=>`<span><i>${esc(name)}</i><b>${value}</b></span>`).join('')}</span>`;
   }
   // The score card's table: a row per faction, its Prestige from each source (prestigeBreakdown).
   function scoreSourcesTable(tag) {
@@ -9429,7 +9450,7 @@ function createGalacticReach(options = {}) {
   // The scoreboard's layout follows the board's hex size (--score-symbol, rules #shared-board).
   // Its icons leave a small gap in their slots. On the table it lies clear of the board and
   // fits around the map’s corner. The count columns follow the race lanes.
-  // On a narrower display, each faction’s name sits above its lane and counts.
+  // In a narrower corner the lanes and columns close up; each faction always keeps one line.
   const SCOREBOARD_LAYOUTS = SCORE_ONE_CARD;
   let scoreboardFit = null;
   function setScoreboard(layout, symbol) {
@@ -9441,14 +9462,13 @@ function createGalacticReach(options = {}) {
   }
   // Off the landscape table the board does not make room for the scoreboard: on a portrait table it
   // lies in the room above the board, its layout the first that keeps clear of every hex and the map
-  // tools; a phone's Table drawer is narrower than a name, the sources and a lane side by side, so it
-  // always shows each name on a line of its own ('stack').
+  // tools; a phone's Table drawer sizes the same card itself (styles.css).
   function fitScoreboardOffTable() {
     if (typeof document === 'undefined' || $('.board-stage.map-zoomed')) return;
     const hex = tableRect($('#galaxy-board .hex'));
     if (!hex?.height) return;
     const symbol = Math.ceil(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
-    if (!tableLayout()) { setScoreboard('stack', symbol); return; }
+    if (!tableLayout()) { setScoreboard('side', symbol); return; }
     const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(tableRect);
     const tools = [...document.querySelectorAll('.map-tools > :not([hidden]), #guide-switch')].map(tableRect).filter(r => r.width);
     const meets = (a, z) => a.left < z.right + 6 && a.right > z.left - 6 && a.top < z.bottom + 6 && a.bottom > z.top - 6;
@@ -9997,6 +10017,8 @@ function createGalacticReach(options = {}) {
       newGameHomeOrder=validHomeOrder(options.homeOrder) ? [...options.homeOrder] : TUTORIAL ? [...DEFAULT_HOME_ORDER] : rollHomeOrder();
       $('#new-game-rivals').hidden=false;
       $('#new-game-legacy-rivals').hidden=true;
+      $('#new-game-portal-option').hidden=false;
+      $('#new-game-portal').checked=Object.keys(state.portalLinks||{}).length>0;
       DEFAULT_LINEUP.forEach(faction=>{
         const select=$(`#new-game-rival-${faction}`);
         const profile=state.players.find(p=>p.id!==ME&&p.color===PLAYER_COLORS[faction])?.strategy||configuredBotProfiles()[faction-1];
@@ -10019,7 +10041,7 @@ function createGalacticReach(options = {}) {
       if ($('#new-game-dialog').returnValue!=='start') return;
       const botProfiles=selectedRivalProfiles();
       if(!validBotProfiles(botProfiles))return;
-      newGameSettings={victoryTarget:Number($('#new-game-target').value),lineup:newGameLineup,homeOrder:newGameHomeOrder,botProfiles};
+      newGameSettings={victoryTarget:Number($('#new-game-target').value),lineup:newGameLineup,homeOrder:newGameHomeOrder,botProfiles,cornerPortal:$('#new-game-portal').checked};
       if(network?.newGame){network.newGame();return;}
       if(options.parallelTurns&&!TUTORIAL) {
         network=makeLocalParallelTable();
@@ -10447,7 +10469,7 @@ function createGalacticReach(options = {}) {
     const create = resume => createGalacticReach({
       headless:true, parallelTurns:true, browserPolicy:true, controllers:['human','ai','ai','ai'],
       lineup:newGameSettings.lineup, homeOrder:newGameSettings.homeOrder,
-      victoryTarget:newGameSettings.victoryTarget, newGameSettings, resume,
+      victoryTarget:newGameSettings.victoryTarget, cornerPortal:newGameSettings.cornerPortal, newGameSettings, resume,
       random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)
     });
     const humanPlayed = () => events.some(event=>event.serial===serial&&event.seat===0);
