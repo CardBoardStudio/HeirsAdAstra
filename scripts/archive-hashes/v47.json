@@ -1,0 +1,15 @@
+{
+  "crates/galactic-reach/rules/v47-app.js": "72b88e7d9c5ab107cca24e15c8b0e58261db983cda011f9e81e1ee2315f00370",
+  "crates/galactic-reach/rules/v47-adapter.js": "3dd05ecc5571359fe3f606c2a3a2a3e51e5d58a76d9df287b35189b432dfaaff",
+  "crates/galactic-reach/rules/v47-index.html": "ee535958da83d9cbc20e4f68799f4d8f4c43dfca98c97d533034ebad83d15b04",
+  "crates/galactic-reach/rules/v47-styles.css": "a48c7208e37476569a361614280b18fb4495bfbd73601f68b46582ae4d2eef41",
+  "crates/galactic-reach/rules/v47-rulebook.html": "d5c21e4458bc846058067ed07381ecb0932d6fb2e3854276e2d8b8dfdb26cdfc",
+  "crates/galactic-reach/rules/v47-rulebook.css": "c629e15ca89a65afe044d0e74bb512d3f85c7907b9c403a7203f6d661abc4dae",
+  "crates/galactic-reach/rules/v47-replay.js": "67071d1fef19a487e1e77632007fc49c8c0865e02388fea5e26f2f94e4232996",
+  "crates/galactic-reach/rules/v47-playtest-notes.js": "55ec73789166c5b99025a4d97617a7c8c43a65498506622fc2f4e782a372d54a",
+  "crates/galactic-reach/rules/v47-playtest-notes.css": "3d8484181349c1720319d84189340fa6732ce9b7d7dee355019fc8ab0a5cef0d",
+  "crates/galactic-reach/rules/v47-shared.js": "f9e84c3cd5de93f3b7f043b72ab767f4fda7f2f429ef904738a5ed7cdea8c6c6",
+  "crates/galactic-reach/rules/v47-cards.html": "36d153527d5f706c32bf22df78fa879abe8f20935b23cbd33e077ff3553bdb97",
+  "crates/galactic-reach/rules/v47-icons.js": "8b213aae9a8508019609e89893d7bf6ac505316a0b3de7e79a99a43159088aaa",
+  "crates/galactic-reach/rules/v47-rules-data.js": "b9a30762b65fa670181d34d6b1f6993f56804efecfeeffeffb7abade33ccfbb5"
+}

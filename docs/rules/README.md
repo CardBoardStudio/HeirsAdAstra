@@ -1,12 +1,12 @@
 # Heirs Ad Astra rules maintenance
 
-The [canonical rulebook](../../prototypes/galactic-reach/rulebook.html) is the player-facing specification for **Heirs Ad Astra 47.52 / Playtest 2026-12-25**. It is semantic HTML so the exact reviewed source can ship unchanged, without a Markdown renderer or a second generated copy. Edit that file directly. Voidwright is outside this rulebook's scope.
+The [canonical rulebook](../../prototypes/galactic-reach/rulebook.html) is the player-facing specification for **Heirs Ad Astra 48.53 / Playtest 2026-12-28**. It is semantic HTML so the exact reviewed source can ship unchanged, without a Markdown renderer or a second generated copy. Edit that file directly. Voidwright is outside this rulebook's scope.
 
 ## Read, change, verify
 
 1. Read the relevant rulebook sections before implementing a PR. Describe the intended behavior and cite the section anchors in the PR template.
 2. Pair every game-logic change with a meaningful rulebook change. For an implementation fix, add the missing clarification or concrete example. Keep the initial [known discrepancies](implementation-notes.md) explicit until deliberately resolved.
-3. Update affected printed card text, quick help, tests, and (once built) tutorial steps. Clarifications alone must not change gameplay. Apply the [safe/breaking workflow](../playtest-workflow.md).
+3. Update affected printed card text, quick help and tests. Tutorial steps and the Rust copy of the rules wait for the [catch-up before a stable release](../release.md#release-only-checks). Clarifications alone must not change gameplay. Apply the [safe/breaking workflow](../playtest-workflow.md).
 4. Run the applicable checks. Verify the rulebook on the local candidate or PR mixer build before review, on Bitswell dev after merge, and on Bitswell stable after release. Preserve anchors when reorganizing content.
 5. Write rulebook prose for "this playtest" rather than a version number; the [release cut](../release.md) updates the masthead and version labels once per release.
 

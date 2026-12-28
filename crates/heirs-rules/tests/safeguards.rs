@@ -245,6 +245,7 @@ fn shipyard_table(rules: Ruleset) -> (Game, Hex) {
         original_founder: Some(0),
         relic: false,
         improved: false,
+        trade: None,
     };
     game.sites.insert(center, site(true, None));
     game.sites
@@ -341,6 +342,8 @@ fn a_changed_starting_kit_and_decks_reach_the_printed_setup_and_the_deal_with_no
     assert!(before.contains("the 4 rim hexes") && after.contains("the 2 rim hexes"));
 
     // And the table deals them.
+    let designs = DesignKind::ALL.iter();
+    let cards: u32 = designs.map(|&d| changed.copies_of(d)).sum();
     let game = Game::deal(changed, None, Box::new(Xorshift(3)));
     let player = &game.players[0];
     assert_eq!(player.hand.len(), 6);
@@ -350,7 +353,7 @@ fn a_changed_starting_kit_and_decks_reach_the_printed_setup_and_the_deal_with_no
     assert_eq!(player.resources.data, 3);
     let market: usize =
         game.market.decks.values().map(Vec::len).sum::<usize>() + game.market.face_up().len();
-    assert_eq!(market, 3 * DesignKind::ALL.len());
+    assert_eq!(market, cards as usize);
     assert_eq!(game.relics.row.len(), 2);
     assert_eq!(game.portals.len(), 2 * 5);
 }
@@ -395,6 +398,7 @@ fn a_changed_victory_target_and_colony_prestige_reach_the_printed_rule_and_the_g
                 original_founder: Some(0),
                 relic: false,
                 improved: false,
+                trade: None,
             },
         );
     }

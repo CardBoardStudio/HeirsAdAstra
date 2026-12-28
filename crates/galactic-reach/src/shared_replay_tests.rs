@@ -1,6 +1,11 @@
 // Maintained replay coverage lives outside the byte-frozen native policy archive.
 use super::*;
-use crate::archived_rust::BuiltinAgent;
+use game_core::run_match;
+
+/// An archived policy as a restored table seats it.
+fn archived(strategy: Strategy, seed: [u8; 32]) -> Box<dyn PlayerAgent<GalacticReach>> {
+    historical_agent(strategy.version(), seed).unwrap()
+}
 
 #[test]
 fn heavy_shared_tables_resume_exactly_on_every_shared_revision() {
@@ -23,8 +28,8 @@ fn heavy_shared_tables_resume_exactly_on_every_shared_revision() {
         })
         .unwrap();
         assert_eq!(game.rules_version(), rules);
-        let mut agents: Vec<BuiltinAgent> = (0..4)
-            .map(|i| BuiltinAgent::new(Strategy::Economy, [i; 32]))
+        let mut agents: Vec<Box<dyn PlayerAgent<GalacticReach>>> = (0..4)
+            .map(|i| archived(Strategy::Economy, [i; 32]))
             .collect();
         let mut step = |g: &mut GalacticReach| {
             // Each command has the service's request budget, not a whole-replay clock.
@@ -66,4 +71,87 @@ fn heavy_shared_tables_resume_exactly_on_every_shared_revision() {
             "{rules}: plays on identically"
         );
     }
+}
+
+#[test]
+fn heavy_reference_policies_complete_reproducible_four_player_matches() {
+    let play = || {
+        let mut game = GalacticReach::new([8; 32]).unwrap();
+        let mut agents: Vec<Box<dyn PlayerAgent<GalacticReach>>> = [
+            Strategy::Military,
+            Strategy::Economy,
+            Strategy::Expansion,
+            Strategy::Wanderer,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, s)| archived(s, [i as u8; 32]))
+        .collect();
+        run_match(&mut game, &mut agents, 10000).unwrap()
+    };
+    let result = play();
+    assert_eq!(result, play());
+    assert_eq!(result.rules_version, RULES);
+    assert_eq!(result.scores.len(), 4);
+    assert_eq!(result.scores.iter().copied().fold(0.0, f64::max), 3.0);
+    assert!(result.scores.iter().all(|s| (0.0..=3.0).contains(s)));
+}
+
+/// Rules #rival-cards: the reference rivals that ran shared tables buy market cards,
+/// raise their limits toward them and play them.
+#[test]
+fn heavy_reference_policies_buy_and_play_capacity_cards() {
+    let mut game = GalacticReach::new([8; 32]).unwrap();
+    let mut agents: Vec<Box<dyn PlayerAgent<GalacticReach>>> = [
+        Strategy::Military,
+        Strategy::Economy,
+        Strategy::Expansion,
+        Strategy::Military,
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, s)| archived(s, [i as u8; 32]))
+    .collect();
+    // Cards that come from the market, not the ones a deck begins with or is given.
+    let basic = ["move", "construct", "colonize", "probe", "excavate"];
+    let (mut bought, mut storage, mut played, mut modules) = (0, 0, 0, 0);
+    for _ in 0..12000 {
+        let Some(seat) = game.active_seat() else {
+            break;
+        };
+        let view = game.observe(seat).unwrap();
+        let legal = game.legal_actions(seat);
+        let action = legal[agents[seat].select_action(&view, &legal)].clone();
+        let key = action["key"].as_str().unwrap_or("");
+        match action["type"].as_str().unwrap_or("") {
+            "buy" if action["source"] == "market" => bought += 1,
+            "buy" if action["source"] == "capacity" => storage += 1,
+            "special" if key == "capacityModule" => modules += 1,
+            "special" | "move" | "build" | "colonize" if !basic.contains(&key) => played += 1,
+            _ => {}
+        }
+        game.apply_action(seat, action).unwrap();
+    }
+    eprintln!(
+        "market cards: bought {bought}, capacity {storage}, modules played {modules}, played {played}"
+    );
+    assert!(game.scores().is_some(), "the 40-point match finishes");
+    assert!(bought >= 4, "rivals buy new market cards ({bought})");
+    assert!(storage > 0, "rivals buy Capacity Modules ({storage})");
+    assert!(
+        modules > 0 && modules <= storage,
+        "Purchased modules are played ({modules}/{storage})"
+    );
+    let observed = game.observe(0).unwrap();
+    let stored: usize = observed["players"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["storage"].as_array().map_or(0, Vec::len))
+        .sum();
+    assert_eq!(
+        stored, modules,
+        "Every played module remains in its permanent pile"
+    );
+    assert!(played >= 2, "rivals play new cards ({played})");
 }

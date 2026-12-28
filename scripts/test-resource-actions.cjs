@@ -105,9 +105,9 @@ for(const resource of ['matter','energy','biomass','data']) {
 const source=read('prototypes/galactic-reach/app.js');
 const boot=source.indexOf('\n  if (headless) {\n    state = newState();');assert(boot>0);
 const storage=new Map(),tabs=[];
-const context=vm.createContext({console,setTimeout:()=>0,clearTimeout:()=>{},document:{querySelector:()=>({open:false}),querySelectorAll:()=>[]}});
+const context=vm.createContext({console,setTimeout:()=>0,clearTimeout:()=>{},document:{querySelector:()=>({open:false,matches:()=>false}),querySelectorAll:()=>[]}});
 vm.runInContext(read('prototypes/galactic-reach/adapter.js')+source.slice(0,boot)+`
-  render=()=>{};toast=()=>{};showMessage=()=>{};scheduleAiTurn=()=>{};switchTab=name=>options.onTab(name);
+  render=()=>{};renderSelection=()=>{};toast=()=>{};showMessage=()=>{};scheduleAiTurn=()=>{};switchTab=name=>options.onTab(name);
   return {get state(){return state;},set state(s){state=s;},newState,makeCard,availableContextOrders,startContextOrder,humanSelectHex,
     bankTrade,discardResources,playResourceMode, discardOverflow,bankPlanForCost,runAiBuy,passOperations,nextBuyPlayer,startOperationsTurn,
     saveGame,loadGame,SAVE_KEY,describeDecision,constructAt};

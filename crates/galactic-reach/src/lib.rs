@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 /// cutover never strands a running shared game. At a cutover, archive the
 /// outgoing engine (rules/vNN-*, with `include_str!` arms in `boot`) and add its
 /// revision here.
-pub const SHARED_RULES: [&str; 18] = [
+pub const SHARED_RULES: [&str; 19] = [
     RULES,
     "galactic-reach/34.39",
     "galactic-reach/35.40",
@@ -31,6 +31,7 @@ pub const SHARED_RULES: [&str; 18] = [
     "galactic-reach/44.49",
     "galactic-reach/45.50",
     "galactic-reach/46.51",
+    "galactic-reach/47.52",
     "galactic-reach/33.38",
     "galactic-reach/32.37",
     "galactic-reach/31.36",
@@ -40,7 +41,7 @@ pub const SHARED_RULES: [&str; 18] = [
 pub fn shared_rules(rules: &str) -> Option<&'static str> {
     SHARED_RULES.iter().find(|r| **r == rules).copied()
 }
-pub const RULES: &str = "galactic-reach/47.52";
+pub const RULES: &str = "galactic-reach/48.53";
 /// How many rules-changing (`compat: breaking`) entries were pending in
 /// `changes/` when this was built (see build.rs). A dev build of `main` names its
 /// rules [`dev_rules`], so each breaking merge starts a new dev revision and a dev
@@ -76,7 +77,7 @@ fn intern(rules: &str) -> &'static str {
     name
 }
 /// Player-facing name of the current rules, as printed on the rulebook masthead.
-pub const EXPERIMENT: &str = "Playtest 2026-12-25";
+pub const EXPERIMENT: &str = "Playtest 2026-12-28";
 mod legacy_v1;
 mod legacy_v10;
 mod legacy_v11;
@@ -158,6 +159,7 @@ impl GalacticReach {
             "galactic-reach/44.49" => "galactic-reach/44.49",
             "galactic-reach/45.50" => "galactic-reach/45.50",
             "galactic-reach/46.51" => "galactic-reach/46.51",
+            "galactic-reach/47.52" => "galactic-reach/47.52",
 
             "galactic-reach/33.38" => "galactic-reach/33.38",
             "galactic-reach/4.9" => "galactic-reach/4.9",
@@ -422,6 +424,7 @@ impl GalacticReach {
                         "galactic-reach/44.49" => include_str!("../rules/v44-adapter.js"),
                         "galactic-reach/45.50" => include_str!("../rules/v45-adapter.js"),
                         "galactic-reach/46.51" => include_str!("../rules/v46-adapter.js"),
+                        "galactic-reach/47.52" => include_str!("../rules/v47-adapter.js"),
                         "galactic-reach/16.21" => include_str!("../rules/v16-adapter.js"),
                         "galactic-reach/15.20" => include_str!("../rules/v15-adapter.js"),
                         "galactic-reach/14.19" => include_str!("../rules/v14-adapter.js"),
@@ -473,6 +476,7 @@ impl GalacticReach {
                         "galactic-reach/44.49" => include_str!("../rules/v44-app.js"),
                         "galactic-reach/45.50" => include_str!("../rules/v45-app.js"),
                         "galactic-reach/46.51" => include_str!("../rules/v46-app.js"),
+                        "galactic-reach/47.52" => include_str!("../rules/v47-app.js"),
                         "galactic-reach/16.21" => include_str!("../rules/v16-app.js"),
                         "galactic-reach/15.20" => include_str!("../rules/v15-app.js"),
                         "galactic-reach/14.19" => include_str!("../rules/v14-app.js"),
@@ -637,5 +641,36 @@ pub fn historical_agent(
     version: &str,
     seed: [u8; 32],
 ) -> Result<Box<dyn PlayerAgent<GalacticReach>>, String> {
-    archived_rust::agent(version, seed)
+    let policy = archived_rust::agent(version, seed)?;
+    Ok(Box::new(ArchivedAgent(policy)))
+}
+
+/// An archived policy on any rules it may meet. It looks a card to trash up in its
+/// hand, discard and play, so it is not offered the battle cards that current rules
+/// also let it trash (#buy). Older rules offer none, and their games play as before.
+struct ArchivedAgent(Box<dyn PlayerAgent<GalacticReach>>);
+
+impl PlayerAgent<GalacticReach> for ArchivedAgent {
+    fn policy_version(&self) -> &str {
+        self.0.policy_version()
+    }
+    fn select_action(&mut self, view: &Value, legal: &[Value]) -> usize {
+        let me = &view["players"][view["seat"].as_u64().unwrap_or(0) as usize];
+        let holds = |id: &Value| {
+            ["hand", "discard", "inPlay"]
+                .iter()
+                .filter_map(|pile| me[*pile].as_array())
+                .flatten()
+                .any(|card| card["id"] == *id)
+        };
+        let known: Vec<usize> = (0..legal.len())
+            .filter(|&i| legal[i]["type"] != "decommission" || holds(&legal[i]["card"]))
+            .collect();
+        if known.len() == legal.len() {
+            return self.0.select_action(view, legal);
+        }
+        let offered: Vec<Value> = known.iter().map(|&i| legal[i].clone()).collect();
+        let pick = self.0.select_action(view, &offered);
+        known.get(pick).copied().unwrap_or(0)
+    }
 }

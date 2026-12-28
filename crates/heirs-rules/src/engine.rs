@@ -36,6 +36,9 @@ pub struct Site {
     pub relic: bool,
     /// Whether an Upgrade card improved the building here.
     pub improved: bool,
+    /// The resource an upgraded Colony's owner trades with the bank at the better rate
+    /// (`tradeResource`).
+    pub trade: Option<Resource>,
 }
 
 impl Site {
@@ -54,7 +57,7 @@ impl Site {
         } else {
             n.hex_yield
         };
-        if self.improved && (self.colony || harvester) {
+        if self.improved && harvester {
             made + n.upgrade_production
         } else {
             made
@@ -207,6 +210,8 @@ pub struct Player {
     /// The cards of its battle deck it has played since that deck was last shuffled
     /// (`battleDiscard`).
     pub battle_discard: Vec<TacticKind>,
+    /// The basic tactics it has trashed from its battle deck (`trashedBattleCards`).
+    pub trashed_tactics: Vec<TacticKind>,
     /// Decisive victories it has won (`combatVictories`).
     pub combat_victories: u32,
     /// Permanent Prestige printed on its cards (`cardPrestige`): Victory Doctrine's,
@@ -234,13 +239,15 @@ pub struct Stored {
     pub points: Resources,
 }
 
-/// The ids of the cards a faction held in each pile when its Buy turn began: the
-/// cards it may trash. Empty outside a Buy turn.
+/// The ids of the cards a faction held in each pile when its Buy turn began, and its
+/// military cards then: the cards it may trash. Empty outside a Buy turn.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BuyStart {
     pub hand: Vec<String>,
     pub in_play: Vec<String>,
     pub discard: Vec<String>,
+    /// Those still in its battle deck (`buyStartMilitaryIds`).
+    pub military: Vec<TacticKind>,
 }
 
 /// A market row, in table order (`MARKET_TIERS`).
@@ -388,7 +395,8 @@ pub struct Play {
     pub card: String,
     pub hex: Hex,
     pub group: Option<Group>,
-    /// The relic row's card an Excavate takes, or the name of a Terraform's resource.
+    /// The relic row's card an Excavate takes, or the name of a Terraform's resource or
+    /// of the one an upgraded Colony trades.
     pub pick: Option<String>,
 }
 
@@ -457,6 +465,8 @@ pub enum Choice {
     Upgrade { card: String, pay: Resource },
     /// Trash a card, paying in one resource (`decommission`).
     Trash { card: String, pay: Resource },
+    /// Trash a card of its battle deck, paying in one resource (`decommission`).
+    TrashTactic { tactic: TacticKind, pay: Resource },
     /// Play an exchange card, choosing the resource it improves (`special`).
     Exchange { card: String, resource: Resource },
     /// Play a Capacity Module, with the points it adds to each limit (`special`).
@@ -1184,12 +1194,17 @@ impl Game {
     }
 
     /// `battleDeck`: every card of a faction's battle deck, the basic tactics' copies
-    /// and then its military cards.
+    /// it has not trashed and then its military cards.
     pub fn battle_deck(&self, seat: Seat) -> Vec<TacticKind> {
+        let player = &self.players[seat];
         let basic = self.rules.tactics.iter();
         basic
-            .flat_map(|t| std::iter::repeat_n(t.kind, t.copies as usize))
-            .chain(self.players[seat].military.iter().copied())
+            .flat_map(|t| {
+                let trashed = player.trashed_tactics.iter().filter(|&&k| k == t.kind);
+                let left = (t.copies as usize).saturating_sub(trashed.count());
+                std::iter::repeat_n(t.kind, left)
+            })
+            .chain(player.military.iter().copied())
             .collect()
     }
 
@@ -1555,6 +1570,7 @@ impl Game {
             hand: ids(&player.hand),
             in_play: ids(&player.in_play),
             discard: ids(&player.discard),
+            military: player.military.clone(),
         };
     }
 
@@ -1718,7 +1734,7 @@ impl Game {
     }
 
     /// `colonizePlanet`, capturing: only the center changes owner, and with it the
-    /// whole colony is the captor's.
+    /// whole colony is the captor's. The Colony loses its upgrade.
     pub fn capture_colony(&mut self, hex: Hex, seat: Seat) {
         let site = self
             .sites
@@ -1728,6 +1744,8 @@ impl Game {
         site.colony = true;
         site.building = None;
         site.conquest = Some(true);
+        site.improved = false;
+        site.trade = None;
     }
 
     /// `buildUpgrade`: the building replaces whatever stood there, and the hex is the
@@ -1745,15 +1763,37 @@ impl Game {
         site.colony = false;
         site.building = Some(building);
         site.improved = false;
+        site.trade = None;
     }
 
-    /// `improveBuilding`: the building on the hex is upgraded.
-    pub fn improve(&mut self, hex: Hex) {
+    /// `improveBuilding`: the building on the hex is upgraded, a Colony with the
+    /// resource it trades from then on.
+    pub fn improve(&mut self, hex: Hex, trade: Option<Resource>) {
         let site = self
             .sites
             .get_mut(&hex)
             .expect("a legal order names a site");
         site.improved = true;
+        site.trade = trade;
+    }
+
+    /// `hasColonyRate`: whether an upgraded Colony of the seat's trades the resource.
+    pub fn colony_trades(&self, seat: Seat, resource: Resource) -> bool {
+        self.sites
+            .values()
+            .any(|s| s.owner == Some(seat) && s.colony && s.improved && s.trade == Some(resource))
+    }
+
+    /// `colonyTradeChoices`: the resources the seat's next upgraded Colony may trade,
+    /// those none of its Colonies trades yet, or every one once they all do.
+    pub fn colony_trade_choices(&self, seat: Seat) -> Vec<Resource> {
+        let open = Resource::ALL.into_iter();
+        let open: Vec<Resource> = open.filter(|&r| !self.colony_trades(seat, r)).collect();
+        if open.is_empty() {
+            Resource::ALL.to_vec()
+        } else {
+            open
+        }
     }
 
     /// `canFill`: whether Terraform can fill the hex: empty space, or a moon without
@@ -1802,6 +1842,7 @@ impl Game {
                 original_founder: None,
                 relic: false,
                 improved: false,
+                trade: None,
             };
             self.sites.insert(hex, site);
         }
@@ -1889,6 +1930,21 @@ impl Game {
                             pick: Some(relic.id.clone()),
                             ..play(hex, None)
                         });
+                    }
+                }
+                plays
+            }
+            Targets::Buildings => {
+                let mut plays = vec![];
+                let trades = self.colony_trade_choices(seat);
+                for (&hex, site) in &self.sites {
+                    if site.owner == Some(seat) && site.colony {
+                        plays.extend(trades.iter().map(|resource| Play {
+                            pick: Some(resource.name().into()),
+                            ..play(hex, None)
+                        }));
+                    } else {
+                        plays.push(play(hex, None));
                     }
                 }
                 plays
@@ -2069,7 +2125,7 @@ impl Game {
         let saves = match order.kind {
             OrderKind::CommissionSettler => Resource::Life,
             OrderKind::CommissionExplorer => Resource::Data,
-            OrderKind::CommissionFleet => Resource::Matter,
+            OrderKind::CommissionFleet => Resource::Energy,
             _ => return cost,
         };
         if self
@@ -2148,7 +2204,8 @@ impl Game {
     /// `bankTradeRate`: how many of a resource the seat gives the bank for one of
     /// another.
     pub fn bank_rate(&self, seat: Seat, resource: Resource) -> u32 {
-        if self.players[seat].exchange.contains(&resource) {
+        let exchange = self.players[seat].exchange.contains(&resource);
+        if exchange || self.colony_trades(seat, resource) {
             self.n().exchange_rate
         } else {
             self.n().bank_rate
@@ -2287,6 +2344,51 @@ impl Game {
                 player.trash.push(card);
                 return;
             }
+        }
+    }
+
+    /// `trashableBattleCards`: the kinds of battle card the seat may trash on its Buy
+    /// turn, while its battle deck holds more than a battle draws: its basic tactics
+    /// and the military cards it had when the Buy turn began.
+    pub fn trashable_tactics(&self, seat: Seat) -> Vec<TacticKind> {
+        let player = &self.players[seat];
+        let deck = self.battle_deck(seat);
+        // A card bought during this Buy turn is not in the deck yet.
+        let bought = player.military.len() - player.buy_start.military.len();
+        if deck.len() - bought <= self.n().battle_draw as usize {
+            return vec![];
+        }
+        let basic = self.rules.tactics.iter().filter(|t| t.copies > 0);
+        let mut kinds: Vec<TacticKind> = basic
+            .map(|t| t.kind)
+            .filter(|kind| deck.contains(kind))
+            .collect();
+        for &kind in &player.buy_start.military {
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+        kinds
+    }
+
+    /// `trashBattleCard`: the card leaves the battle deck for good. A copy still to be
+    /// drawn goes first, so no more copies count as played than the deck holds.
+    pub fn trash_tactic(&mut self, seat: Seat, tactic: TacticKind) {
+        let player = &mut self.players[seat];
+        let noted = &mut player.buy_start.military;
+        if let Some(i) = noted.iter().position(|&t| t == tactic) {
+            noted.remove(i);
+            let i = player.military.iter().position(|&t| t == tactic);
+            player.military.remove(i.expect("a military card it had"));
+        } else {
+            player.trashed_tactics.push(tactic);
+        }
+        let copies = |cards: &[TacticKind]| cards.iter().filter(|&&t| t == tactic).count();
+        let left = copies(&self.battle_deck(seat));
+        let played = &mut self.players[seat].battle_discard;
+        if copies(played) > left {
+            let last = played.iter().rposition(|&t| t == tactic);
+            played.remove(last.expect("a played copy"));
         }
     }
 
@@ -3356,6 +3458,7 @@ impl Game {
                     | Choice::BuyStarter(_)
                     | Choice::Upgrade { .. }
                     | Choice::Trash { .. }
+                    | Choice::TrashTactic { .. }
                     | Choice::Convert { .. }
                     | Choice::Exchange { .. }
             )
@@ -3395,7 +3498,7 @@ impl Game {
                 goals.extend(Resource::ALL.map(|r| of_one(r, price)));
             }
         }
-        if !self.trashable(seat).is_empty() {
+        if !self.trashable(seat).is_empty() || !self.trashable_tactics(seat).is_empty() {
             goals.extend(Resource::ALL.map(|r| of_one(r, n.trash_price)));
         }
         goals

@@ -72,6 +72,7 @@ fn table() -> Game {
         original_founder: None,
         relic: false,
         improved: false,
+        trade: None,
     };
     game.sites.insert(CENTER, empty(0, Some(Resource::Life)));
     for hex in CENTER.neighbours() {
@@ -3451,7 +3452,7 @@ fn the_bank_takes_four_of_one_or_two_of_a_resource_an_exchange_card_improved() {
     deal_says(
         DecisionKind::BankExchange,
         &format!(
-            "Give {} of one resource for one of a different resource, as often as you can pay; a resource your exchange card improved costs only {}",
+            "Give {} of one resource for one of a different resource, as often as you can pay; a resource your exchange card improved, or one your upgraded Colony trades, costs only {}",
             n.bank_rate, n.exchange_rate
         ),
     );
@@ -5605,13 +5606,12 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
                 }
             }
             Gives::Upgrade => {
-                let colony = n.hex_yield + n.upgrade_production;
                 let harvester = n.harvester_yield + n.upgrade_production;
                 row_says(
                     &key,
                     format!(
-                        "a Colony scores {} more and produces {colony}, a Harvester produces {harvester}, or a Shipyard’s ships cost {} less.",
-                        n.upgrade_prestige, n.upgrade_ship_discount
+                        "a Colony scores {} more and trades one resource at {}:1, a Harvester produces {harvester}, or a Shipyard’s ships cost {} less",
+                        n.upgrade_prestige, n.exchange_rate, n.upgrade_ship_discount
                     ),
                 );
             }
@@ -6114,8 +6114,11 @@ fn a_buy_turn_with_a_choice_waits() {
     let short = Resources::each(n.module_price).data(0);
     game.players[0].resources = short.life(n.module_price + n.bank_rate);
     assert_eq!(automatic(&game, 0), None, "a bank exchange pays for it");
-    game.players[0].resources = short.life(n.bank_rate - 1);
+    game.players[0].resources = short.life(n.trash_price - 1);
     assert_eq!(automatic(&game, 0), Some(CommandKind::FinishBuy));
+    // Enough to trash a card of its battle deck.
+    game.players[0].resources = Resources::FREE.life(n.trash_price);
+    assert_eq!(automatic(&game, 0), None);
     // Enough for another starter.
     game.players[0].resources = Resources::FREE.energy(n.move_price);
     assert_eq!(automatic(&game, 0), None);
@@ -6371,11 +6374,14 @@ fn an_upgrade_improves_each_of_your_buildings_once() {
     says(
         order,
         &format!(
-            "A Colony scores {} more Prestige while you hold it and produces {} more",
-            n.upgrade_prestige, n.upgrade_production
+            "A Colony scores {} more Prestige, and the bank takes {} of one resource you choose for one of another, both while you hold it",
+            n.upgrade_prestige, n.exchange_rate
         ),
     );
-    says(order, "a captured Colony keeps it for its captor");
+    says(
+        order,
+        "A building that is captured, destroyed or replaced loses its upgrade",
+    );
     let mut game = table();
     let [farm, yard, rival, ..] = CENTER.neighbours();
     own(&mut game, CENTER, 0, true, None);
@@ -6403,7 +6409,7 @@ fn an_upgrade_improves_each_of_your_buildings_once() {
     assert_eq!(game.prestige(0), before + n.upgrade_prestige);
     assert_eq!(paid(&game), Resources::FREE);
     let made = |game: &Game, hex| game.site(hex).unwrap().owner_yield(&n);
-    assert_eq!(made(&game, CENTER), n.hex_yield + n.upgrade_production);
+    assert_eq!(made(&game, CENTER), n.hex_yield);
     assert_eq!(made(&game, farm), n.harvester_yield + n.upgrade_production);
     assert_eq!(made(&game, yard), n.hex_yield);
 
@@ -6411,7 +6417,7 @@ fn an_upgrade_improves_each_of_your_buildings_once() {
     for (commission, saves) in [
         (OrderKind::CommissionSettler, Resource::Life),
         (OrderKind::CommissionExplorer, Resource::Data),
-        (OrderKind::CommissionFleet, Resource::Matter),
+        (OrderKind::CommissionFleet, Resource::Energy),
     ] {
         let mut less = cost(commission);
         *less.get_mut(saves) -= n.upgrade_ship_discount;
@@ -6424,15 +6430,109 @@ fn an_upgrade_improves_each_of_your_buildings_once() {
         game.cost_at(game.rules.order(OrderKind::CommissionFleet), yard)
     );
 
-    // A captor gets the upgraded Colony; a building built over another starts anew.
+    // A captured Colony and a building built over another start anew.
     let theirs = game.prestige(1);
     game.capture_colony(CENTER, 1);
-    assert_eq!(
-        game.prestige(1),
-        theirs + n.colony_prestige + n.upgrade_prestige
-    );
+    assert_eq!(game.prestige(1), theirs + n.colony_prestige);
     game.build(farm, 1, Building::Harvester);
     assert_eq!(made(&game, farm), n.harvester_yield);
+}
+
+#[test]
+fn an_upgraded_colony_trades_one_resource_at_the_better_rate_while_held() {
+    let n = Ruleset::standard().numbers;
+    let order = OrderKind::UpgradeBuilding;
+    says(
+        order,
+        "Choose a resource none of your Colonies trades yet, while there is one",
+    );
+    deal_says(
+        DecisionKind::PlayExchange,
+        "a resource your upgraded Colony trades cannot be chosen",
+    );
+    let mut game = table();
+    own(&mut game, CENTER, 0, true, None);
+    own(&mut game, FAR, 0, true, None);
+    let card = Card::Design(DesignKind::UpgradeData);
+    hold(&mut game, 0, card, "upgrade-1");
+    hold(&mut game, 0, card, "upgrade-2");
+    let offered = |game: &Game, hex: Hex| -> Vec<String> {
+        let plays = game.legal_orders(0).into_iter();
+        plays
+            .filter(|p| p.order == order && p.hex == hex && p.card == "upgrade-2")
+            .map(|p| p.pick.expect("a Colony names a resource"))
+            .collect()
+    };
+    assert_eq!(offered(&game, FAR), ["Matter", "Energy", "Life", "Data"]);
+    let energy = Play {
+        pick: Some("Energy".into()),
+        ..legal(&game, order, CENTER).unwrap()
+    };
+    assert_eq!(energy.card, "upgrade-1");
+    game.play(0, &energy).unwrap();
+    assert_eq!(offered(&game, FAR), ["Matter", "Life", "Data"]);
+    let rates = |game: &Game| Resource::ALL.map(|r| game.bank_rate(0, r));
+    let (poor, good) = (n.bank_rate, n.exchange_rate);
+    assert_eq!(rates(&game), [poor, good, poor, poor]);
+    assert_eq!(game.bank_rate(1, Resource::Energy), n.bank_rate);
+    // It outlasts the Buy turn, and no exchange card improves it again.
+    hold(
+        &mut game,
+        0,
+        Card::Design(DesignKind::BarterNetwork),
+        "barter-1",
+    );
+    give(&mut game, 0, CommandKind::Pass);
+    assert_eq!(deals(&game, 0, DecisionKind::PlayExchange).len(), 3);
+    give(&mut game, 0, CommandKind::FinishBuy);
+    assert_eq!(rates(&game), [poor, good, poor, poor]);
+    game.capture_colony(CENTER, 1);
+    assert_eq!(rates(&game), [poor; 4]);
+    assert_eq!(game.bank_rate(1, Resource::Energy), n.bank_rate);
+}
+
+#[test]
+fn battle_cards_are_trashed_down_to_what_a_battle_draws() {
+    use TacticKind::*;
+    let n = Ruleset::standard().numbers;
+    deal_says(
+        DecisionKind::Trash,
+        &format!(
+            "while it holds more than the {} a battle draws",
+            n.battle_draw
+        ),
+    );
+    let mut game = table();
+    game.players[0].military = vec![RailBattery];
+    game.start_buy(0);
+    game.players[0].resources = Resources::each(n.max_limit);
+    // Bought during this Buy turn: it waits, and does not count.
+    game.players[0].military.push(PhaseLance);
+    let kinds = [ConcentratedFire, DefensiveScreen, FlankingManeuver];
+    assert_eq!(
+        game.trashable_tactics(0),
+        [&kinds[..], &[RailBattery]].concat()
+    );
+    game.players[0].battle_discard = vec![FlankingManeuver, FlankingManeuver];
+    let trash = |tactic| Choice::TrashTactic {
+        tactic,
+        pay: Resource::Life,
+    };
+    deal(&mut game, 0, trash(FlankingManeuver));
+    // No more copies count as played than the deck holds.
+    assert_eq!(game.players[0].battle_discard, [FlankingManeuver]);
+    deal(&mut game, 0, trash(RailBattery));
+    assert_eq!(game.players[0].military, [PhaseLance]);
+    assert_eq!(game.trashable_tactics(0), kinds);
+    deal(&mut game, 0, trash(FlankingManeuver));
+    assert!(game.players[0].battle_discard.is_empty());
+    assert_eq!(
+        game.players[0].resources.life,
+        n.max_limit - 3 * n.trash_price
+    );
+    assert!(game.trashable_tactics(0).is_empty(), "four are left");
+    assert_eq!(game.battle_deck(0).len(), n.battle_draw as usize + 1);
+    assert_eq!(game.battle_deck(1).len(), 6, "the others keep theirs");
 }
 
 /// [`table`] where seat 0 holds the Colony at [`CENTER`], with two Terraform cards.

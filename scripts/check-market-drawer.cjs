@@ -3,8 +3,7 @@
 // and the Relics handle the relics' card, both over the map, which never moves for them, and the
 // choice stays; your Buy turn brings the market and its end restores what you had; choosing a
 // relic for Excavate opens the relics while it lasts; a guidance note never rides along with the
-// moving panel; phones have a Market and a Relics handle for the Supply drawer; Max's table keeps
-// its card banks.
+// moving panel; phones have a Market and a Relics handle for the Supply drawer.
 //   node scripts/check-market-drawer.cjs
 //   CHECK_SIZES=1440x900,844x390 node scripts/check-market-drawer.cjs
 const assert = require('node:assert/strict');
@@ -45,10 +44,10 @@ async function main() {
     requestAnimationFrame(tick);
   })`);
   let touch = false;
-  async function load(state, { stars = false, guide = false, view = null, reduce = false } = {}) {
+  async function load(state, { guide = false, view = null, reduce = false } = {}) {
     await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }] });
     await browser.navigate(origin + '/galactic-reach/rulebook.html');
-    await evaluate(`localStorage.clear(); localStorage.setItem('galactic-reach-guide-v1', ${source(JSON.stringify(guide ? { enabled: true, seen: { welcome: true, 'hand-lifetime': true } } : { enabled: false }))}); localStorage.setItem(${source(KEY)}, ${source(JSON.stringify(state))}); localStorage.setItem('galactic-reach-background', ${source(stars ? 'stars' : 'green')}); ${view ? `localStorage.setItem('galactic-reach-market-view', ${source(view)});` : ''} true`);
+    await evaluate(`localStorage.clear(); localStorage.setItem('galactic-reach-guide-v1', ${source(JSON.stringify(guide ? { enabled: true, seen: { welcome: true, 'hand-lifetime': true } } : { enabled: false }))}); localStorage.setItem(${source(KEY)}, ${source(JSON.stringify(state))}); ${view ? `localStorage.setItem('galactic-reach-market-view', ${source(view)});` : ''} true`);
     browser.errors.length = 0;
     await browser.navigate(origin + '/galactic-reach/');
     await evaluate('document.fonts.ready');
@@ -87,12 +86,12 @@ async function main() {
     const problems = await evaluate(`(() => {
       const out = [];
       // The Market and Relics buttons share a row with the Guidance switch (rulebook #shared-board):
-      // never on it, at least 4px apart. Willem's UI has no Map key or Zoom map.
+      // never on it, at least 4px apart. The table has no Map key or Zoom map.
       const box = s => { const e = document.querySelector(s); return e?.checkVisibility() ? e.getBoundingClientRect() : null; };
       for (const a of ['#market-handle', '#relics-handle'].map(box).filter(Boolean)) for (const [name, c] of [['Guidance switch', box('#guide-switch')]]) {
         if (c && Math.max(c.left - a.right, a.left - c.right, c.top - a.bottom, a.top - c.bottom) < 4) out.push('the market handle crowds the ' + name);
       }
-      if (box('#open-map-key') || box('#map-zoom')) out.push('Willem’s UI shows Map key or Zoom map');
+      if (box('#open-map-key') || box('#map-zoom')) out.push('The table shows Map key or Zoom map');
       if (document.documentElement.scrollWidth > innerWidth + 1 || document.documentElement.scrollHeight > innerHeight + 1) out.push('page scrolls');
       for (const e of document.querySelectorAll('.market-handles button, #market-row .game-card, #upgrade-market .game-card')) {
         if (!e.checkVisibility()) continue;
@@ -289,10 +288,6 @@ async function main() {
       const classes = await evaluate(`new Promise(done => { const seen = new Set(); const o = new MutationObserver(() => document.documentElement.classList.forEach(c => seen.add(c))); o.observe(document.documentElement, { attributes: true }); document.querySelector('#market-handle').click(); setTimeout(() => { o.disconnect(); done([...seen]); }, 300); })`);
       assert(!classes.includes('market-in') && !classes.includes('market-out'), `${label}: no slide under reduced motion`);
       assert.equal(await view(), 'full');
-      // Max's table keeps its card banks and has no drawer.
-      await load(ops(), { stars: true });
-      assert.equal(await view(), 'none', `${label}: Max's table has no market drawer`);
-      assert.equal(await shown('#market-handle'), false);
       clean();
       console.log(`ok - ${label} market drawer: closed, market and relics over a still map, Buy turn and restore, notes, Excavate, keyboard, reduced motion`);
     }

@@ -11,7 +11,6 @@ mkdir -p dist/voidwright dist/galactic-reach dist/lab
 cp crates/web/index.html dist/voidwright/index.html
 cp crates/web/style.css dist/style.css
 cp prototypes/galactic-reach/index.html dist/galactic-reach/index.html
-cp prototypes/galactic-reach/max-ui.css dist/galactic-reach/
 cp prototypes/galactic-reach/styles.css prototypes/galactic-reach/palette.css dist/galactic-reach/
 cp prototypes/galactic-reach/card-feel.js prototypes/galactic-reach/card-feel.css prototypes/galactic-reach/card-face.css dist/galactic-reach/
 # On-table guidance and Max's tutorial (index.html?tutorial=1).
@@ -330,6 +329,13 @@ for asset in app.js adapter.js index.html styles.css rulebook.html rulebook.css 
   cp "crates/galactic-reach/rules/v46-$asset" "dist/galactic-reach/rules/46.51/$asset"
 done
 cp prototypes/galactic-reach/table.js dist/galactic-reach/rules/46.51/table.js
+
+# Preserve the exact 47.52 Playtest 2026-12-25 browser and shared-table engine.
+mkdir -p dist/galactic-reach/rules/47.52
+for asset in app.js adapter.js index.html styles.css rulebook.html rulebook.css replay.js playtest-notes.js playtest-notes.css shared.js cards.html icons.js rules-data.js; do
+  cp "crates/galactic-reach/rules/v47-$asset" "dist/galactic-reach/rules/47.52/$asset"
+done
+cp prototypes/galactic-reach/table.js dist/galactic-reach/rules/47.52/table.js
 
 # Testnet seat (Nido + zero-knowledge private draws) for the current tabletop.
 # The Docker image builds it in its own Node stage and sets SKIP_ZK_SEAT=1 here.

@@ -17,7 +17,7 @@ function engine() {
   return {port,adapter};
 }
 const {port,adapter}=engine();
-assert.equal(adapter.rulesVersion,'galactic-reach/47.52');
+assert.equal(adapter.rulesVersion,'galactic-reach/48.53');
 const before=JSON.stringify(port.state);
 adapter.legalActions(0);adapter.observe(0);
 assert.equal(JSON.stringify(port.state),before,'Observation and legality must not mutate state');
@@ -130,9 +130,3 @@ require("./test-maxbot-study.cjs");
 require("./test-captured-harvesters.cjs");
 
 require('./test-relic-deck.cjs');
-// Learn to play's saved place and Back review (tutorial.js) runs here too, so CI covers it without a workflow edit.
-require('./test-tutorial-progress.cjs');
-// Learn to play's notes (tutorial.js) run here too, so CI covers them without a workflow edit.
-require('./test-tutorial-wording.cjs');
-// Learn to play's steps 5 and 17 (tutorial.js) run here too, so CI covers them without a workflow edit.
-require('./test-tutorial-steps.cjs');

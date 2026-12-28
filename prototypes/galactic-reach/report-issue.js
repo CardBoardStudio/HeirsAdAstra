@@ -152,7 +152,7 @@
       round: roundOf(position, doc.getElementById('round-value')?.textContent),
       viewport: { width: host.innerWidth, height: host.innerHeight, scale: host.devicePixelRatio || 1 },
       page: pagePath(host.location.href),
-      interface: doc.body.classList.contains('background-stars') ? 'Max’s UI' : 'Willem’s UI'
+      interface: 'Standard' // the server still asks which interface was showing
     };
   }
   async function open() {

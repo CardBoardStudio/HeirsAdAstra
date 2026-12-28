@@ -71,8 +71,7 @@
 /* The frame in the card type's colour. */
 .card-face .cf-frame { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 var(--mm) var(--face-accent); pointer-events: none; }
 
-/* ==== Where the face appears (rulebook #card-face). Willem's UI only: Max's table draws its own
-   cards (max-ui.css) and has no .face-card. styles.css lays out the old card tops with ID selectors
+/* ==== Where the face appears (rulebook #card-face). styles.css lays out the old card tops with ID selectors
    and !important; :is(#_, .face-card) (an ID that never matches) lifts these rules above them. ==== */
 /* Every card outside the hand: the card is its face. The game card's own box draws nothing; its
    states (you can buy it, it is unavailable, the order in use) are drawn round the sheet. */
@@ -87,18 +86,18 @@
 .game-card.face-card .cf-sheet::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: radial-gradient(circle at var(--cf-mx, 28%) var(--cf-my, 0%), #ffffff40, #ffffff00 48%); mix-blend-mode: soft-light; opacity: .55; }
 .game-card.face-card.cf-tilting .cf-sheet::after { opacity: 1; }
-body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable { filter: none !important; }
-body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-art, .cf-backdrop, .cf-frame) { filter: saturate(.3) brightness(.85); }
+:root body :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable { filter: none !important; }
+:root body :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-art, .cf-backdrop, .cf-frame) { filter: saturate(.3) brightness(.85); }
 /* The wine border is dark: faded like the rest it would read as no colour at all. */
-body:not(.background-stars) #market-row .military-market-card.game-card.face-card.unavailable .cf-frame { filter: none; }
-body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-name, .cf-headline, .cf-small b) {
+:root body #market-row .military-market-card.game-card.face-card.unavailable .cf-frame { filter: none; }
+:root body :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-name, .cf-headline, .cf-small b) {
   color: color-mix(in srgb, var(--face-light), #969da8 38%);
 }
-body:not(.background-stars) :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-small, .cf-or, .cf-type, .cf-any) {
+:root body :is(#market-row, #upgrade-market, #relic-card-options) .game-card.face-card.unavailable :is(.cf-small, .cf-or, .cf-type, .cf-any) {
   color: color-mix(in srgb, var(--face-mute), #969da8 38%);
 }
 /* The diagonals stretch with the actual card face, including when it rises on hover. */
-body:not(.background-stars) :is(#market-row, #upgrade-market) > button.unavailable .cf-sheet::before {
+:root body :is(#market-row, #upgrade-market) > button.unavailable .cf-sheet::before {
   content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0L100 100M100 0L0 100' fill='none' stroke='white' stroke-width='1' stroke-dasharray='5 4' vector-effect='non-scaling-stroke' opacity='.9'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
@@ -128,7 +127,7 @@ body:not(.background-stars) :is(#market-row, #upgrade-market) > button.unavailab
 #market-row > .game-card.face-card:is(:nth-child(3n + 1), :nth-child(3n)), .relic-row > :is(:nth-child(3n + 1), :nth-child(3n)) { --tx: 0; }
 /* The shared interface's relics (browsing them, or choosing one for Excavate) grow like the
    market's middle row: about their middle, from their own column's edge, never only downward. */
-body:not(.background-stars) .relic-row > div:is(:hover, :focus-within) > .game-card.face-card .cf-sheet { top: 50%; translate: var(--tx, -50%) -50%; }
+:root body .relic-row > div:is(:hover, :focus-within) > .game-card.face-card .cf-sheet { top: 50%; translate: var(--tx, -50%) -50%; }
 /* Dialog rows (deck, discard, in play, military deck, relic catalog): whole cards in a grid. */
 :is(#deck-row, #discard-row, #in-play-row, #military-row, #relic-catalog-grid) .game-card.face-card { width: 100%; }
 
@@ -204,10 +203,10 @@ body:not(.background-stars) .relic-row > div:is(:hover, :focus-within) > .game-c
    not (its hexes would shrink by a third), and keeps its layout. While the supply band is open (your
    Buy turn) it holds the market and the Upgrades, and the map has no such height to give. */
 @media (min-width: 600px) and (min-height: 1500px) and (orientation: portrait) {
-  :root.market-closed body:not(.background-stars) :is(.app-shell, .has-saved-table .app-shell, .has-replay .app-shell) {
+  :root.market-closed:root body :is(.app-shell, .has-saved-table .app-shell, .has-replay .app-shell) {
     --raise-room: calc(280px * 88 / 63 + 44px + 24px - var(--front-h, 96px));
     grid-template-rows: auto auto minmax(0, 1fr) auto auto auto var(--mat-h) minmax(var(--raise-room), auto) var(--front-h) !important; }
-  body:not(.background-stars) .phase-stepper { align-self: end !important; }
+  :root body .phase-stepper { align-self: end !important; }
 }
 /* The raised card's other buttons (Probe, Excavate, Trash…) share a row under the face. */
 @media (min-width: 600px) and (min-height: 600px) {
@@ -317,43 +316,43 @@ body:not(.background-stars) .relic-row > div:is(:hover, :focus-within) > .game-c
   #upgrade-market > .face-card.face-offer > .card-face { width: min(calc(100cqw - 70px), calc(100cqh * 63 / 88)); }
 }
 
-/* On new Willem hands, the order is on the right and Convert or Probe is on
+/* In the hand, the order is on the right and Convert or Probe is on
    the left. A tight resting fan keeps the two tabs stacked until raised. */
-body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > :is(.card-symbols, .card-footer) {
+:root body :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > :is(.card-symbols, .card-footer) {
   position: absolute !important; grid-area: auto !important; top: 0; z-index: 2; margin: 0 !important;
 }
-body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > .card-symbols {
+:root body :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > .card-symbols {
   left: auto !important; right: 0 !important;
   border-width: 0 0 1.5px 1.5px !important; border-radius: 0 7px 0 9px !important;
 }
-body:not(.background-stars) :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > .card-footer {
+:root body :is(#hand-row:not(.fan-tight) > .right-order, #hand-row > .right-order:is(:hover, :focus-within), .phone-card-sheet .right-order) > .card-footer {
   right: auto !important; left: 0 !important;
   border-width: 0 1.5px 1.5px 0 !important; border-radius: 7px 0 9px 0 !important;
 }
-body:not(.background-stars) :is(#hand-row .right-order, .phone-card-sheet .right-order) > .card-symbols > .corner-label {
+:root body :is(#hand-row .right-order, .phone-card-sheet .right-order) > .card-symbols > .corner-label {
   left: auto; right: 0; text-align: right;
 }
-body:not(.background-stars) :is(#hand-row .right-order, .phone-card-sheet .right-order) > .card-footer > .corner-label {
+:root body :is(#hand-row .right-order, .phone-card-sheet .right-order) > .card-footer > .corner-label {
   right: auto; left: 0; text-align: left;
 }
-body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .corner-button {
+:root body :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .corner-button {
   --icon: min(24px, calc(var(--card-w, 136px) * .22));
 }
-body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name {
+:root body :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name {
   display: block !important; position: absolute; z-index: 3; left: 50%; right: auto; top: 6px; bottom: auto;
   translate: -50% 0; padding: 2px 3px; max-width: max(52%, calc(100% - 60px)); overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; pointer-events: none; font-size: clamp(7px, calc(var(--card-w, 136px) * .06), 11px); letter-spacing: -.02em;
   color: var(--ink); background: #f3ecdc; border-radius: 4px;
 }
-body:not(.background-stars) :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name > svg { display: none; }
+:root body :is(#hand-row .probe-card, .phone-card-sheet .probe-card) > .unit-name > svg { display: none; }
 
 
-/* Willem's relic picker uses the same illustrated sheets and readable price badges as Market. */
-body:not(.background-stars) #relic-card-options .card-choice-tier { container-type: size; }
-body:not(.background-stars) #relic-card-options .card-choice-row {
+/* The relic picker uses the same illustrated sheets and readable price badges as Market. */
+:root body #relic-card-options .card-choice-tier { container-type: size; }
+:root body #relic-card-options .card-choice-row {
   grid-auto-columns: min(100%, calc(100cqh * 63 / 88));
 }
-body:not(.background-stars) #relic-card-options .game-card.face-card {
+:root body #relic-card-options .game-card.face-card {
   padding: 0 !important;
   container-type: normal;
 }
@@ -376,7 +375,7 @@ body:not(.background-stars) #relic-card-options .game-card.face-card {
 @media (min-width: 600px) and (min-height: 600px) {
   /* WebKit can collapse the percentage height of an in-flow child of a
      button. Anchor the face directly to the sized market button instead. */
-  body:not(.background-stars) #market-row > button.face-card > .card-face {
+  :root body #market-row > button.face-card > .card-face {
     position: absolute;
     inset: 0;
     width: auto;
@@ -393,20 +392,20 @@ body:not(.background-stars) #relic-card-options .game-card.face-card {
 #upgrade-market > .starter-offer .starter-price { display: inline-flex; align-items: center; gap: 3px; color: #fbf4e2; font-size: 14px; }
 #upgrade-market > .face-card.face-offer.starter-offer > .card-face { height: 100%; width: min(calc(100cqw - 64px), calc(100cqh * 63 / 88)); }
 @media (min-width: 600px) and (min-height: 600px) {
-  body:not(.background-stars) .upgrade-group #upgrade-market > .starter-offer { order: 0; }
+  :root body .upgrade-group #upgrade-market > .starter-offer { order: 0; }
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
   /* The four rows are exactly as tall as the market's three rows of cards beside them. */
-  :root.market-drawer.market-full body:not(.background-stars) .upgrade-group #upgrade-market {
+  :root.market-drawer.market-full:root body .upgrade-group #upgrade-market {
     --starter-h: 46px; height: calc(3 * var(--card-h) + 2 * var(--card-gap));
     grid-template-rows: var(--starter-h) repeat(3, minmax(0, 1fr)) !important; }
-  :root.market-drawer.market-full body:not(.background-stars) .upgrade-group #upgrade-market > .game-card { height: 100% !important; }
+  :root.market-drawer.market-full:root body .upgrade-group #upgrade-market > .game-card { height: 100% !important; }
 }
 @media (min-width: 600px) and (min-height: 600px) and (orientation: portrait) {
   /* Upright, they share a fourth column beside the upgrades' two rows. */
-  body:not(.background-stars) .upgrade-group #upgrade-market { grid-template-columns: 16px repeat(3, minmax(0, 1fr)) minmax(0, .72fr) !important; }
-  body:not(.background-stars) .upgrade-group #upgrade-market > [data-starter-offer="move"] { grid-column: 5; grid-row: 1; }
-  body:not(.background-stars) .upgrade-group #upgrade-market > [data-starter-offer="construct"] { grid-column: 5; grid-row: 2; }
+  :root body .upgrade-group #upgrade-market { grid-template-columns: 16px repeat(3, minmax(0, 1fr)) minmax(0, .72fr) !important; }
+  :root body .upgrade-group #upgrade-market > [data-starter-offer="move"] { grid-column: 5; grid-row: 1; }
+  :root body .upgrade-group #upgrade-market > [data-starter-offer="construct"] { grid-column: 5; grid-row: 2; }
 }
 
 @media (min-width: 600px) and (max-width: 1100px) and (min-height: 600px) and (orientation: landscape) {
@@ -416,8 +415,8 @@ body:not(.background-stars) #relic-card-options .game-card.face-card {
 /* A raised hand card lies over an open market or relics card and its buttons, and a raised market,
    relic or upgrade card over those buttons too: what you point at is always whole. */
 @media (min-width: 600px) and (min-height: 600px) {
-  body:not(.background-stars) #hand-row:has(> .game-card:is(:hover, :focus-within)) { z-index: 45 !important; }
-  :root.market-drawer body:not(.background-stars) #market-panel:has(#market-row > .game-card:is(:hover, :focus-visible)),
-  :root.market-drawer body:not(.background-stars) #relics-panel:has(#relic-row > div:is(:hover, :focus-within)),
-  :root.market-drawer body:not(.background-stars) .upgrade-group:has(> #upgrade-market > :is(.face-offer, .pile-place):is(:hover, :focus-visible)) { z-index: 33 !important; }
+  :root body #hand-row:has(> .game-card:is(:hover, :focus-within)) { z-index: 45 !important; }
+  :root.market-drawer:root body #market-panel:has(#market-row > .game-card:is(:hover, :focus-visible)),
+  :root.market-drawer:root body #relics-panel:has(#relic-row > div:is(:hover, :focus-within)),
+  :root.market-drawer:root body .upgrade-group:has(> #upgrade-market > :is(.face-offer, .pile-place):is(:hover, :focus-visible)) { z-index: 33 !important; }
 }

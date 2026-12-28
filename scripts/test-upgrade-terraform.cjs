@@ -58,8 +58,8 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
   assert.deepEqual(UPGRADES.map(price), [[1, 1, 0, 2], [0, 2, 1, 1], [2, 0, 1, 1]]);
   assert.deepEqual(TERRAFORMS.map(price), [[1, 2, 2, 0], [2, 0, 1, 2], [0, 2, 1, 2]]);
   const supply = [...g.s.market, ...Object.values(g.s.marketDecks).flat()];
-  for (const key of [...UPGRADES, ...TERRAFORMS]) { const upgrade = UPGRADES.includes(key); assert.equal(g.e.marketTier(key), upgrade ? 'cheap' : 'medium'); assert.equal(supply.filter(c => c.key === key).length, upgrade ? 4 : 3); assert.equal(g.e.MARKET_CARDS[key].name, upgrade ? 'Upgrade' : 'Terraform'); }
-  assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'medium').length, 29); assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'cheap').length, 44);
+  for (const key of [...UPGRADES, ...TERRAFORMS]) { const upgrade = UPGRADES.includes(key); assert.equal(g.e.marketTier(key), upgrade ? 'cheap' : 'medium'); assert.equal(supply.filter(c => c.key === key).length, 4); assert.equal(g.e.MARKET_CARDS[key].name, upgrade ? 'Upgrade' : 'Terraform'); }
+  assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'medium').length, 32); assert.equal(supply.filter(c => g.e.marketTier(c.key) === 'cheap').length, 44);
 }
 
 // Upgrade: Colony, Harvester, Shipyard; once each; it is one action and the card stays in play.
@@ -70,31 +70,52 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
   Object.assign(g.s.planets[yard], { owner: seat, upgrade: 'starbase', upgradeLevel: 1 });
   const cards = UPGRADES.map(key => give(g, seat, key)), extra = give(g, seat, 'upgradeData');
   const before = score(g, seat), income = g.e.aiIncome(seat);
-  assert.equal(g.a.legalActions(seat, true).filter(a => a.type === 'improve' && a.card === cards[0].id).length, 3, 'only your three buildings');
-  act(g, seat, { type: 'improve', card: cards[0].id, coord: center });
+  assert.equal(g.a.legalActions(seat, true).filter(a => a.type === 'improve' && a.card === cards[0].id).length, 6, 'your Harvester and Shipyard, and the Colony once for each resource');
+  assert(!can(g, seat, { type: 'improve', card: cards[0].id, coord: farm, resource: 'data' }), 'only a Colony takes a resource');
+  assert.deepEqual(RES.map(r => g.e.bankTradeRate(seat, r)), [4, 4, 4, 4]);
+  act(g, seat, { type: 'improve', card: cards[0].id, coord: center, resource: 'data' });
+  assert.deepEqual(RES.map(r => g.e.bankTradeRate(seat, r)), [4, 4, 4, 2]);
+  assert.deepEqual(plain(g.e.exchangeResources(seat)), ['matter', 'energy', 'biomass'], 'an exchange card has nothing to add to Data');
   assert.equal(score(g, seat), before + 1);
   assert(p.inPlay.some(c => c.id === cards[0].id));
   assert.equal(g.e.operationsUsed(seat), 1);
   act(g, seat, { type: 'improve', card: cards[1].id, coord: farm });
   const later = g.e.aiIncome(seat), total = i => RES.reduce((n, r) => n + i[r], 0);
-  assert.equal(total(later), total(income) + 2, 'a Colony and a Harvester make 1 more each');
+  assert.equal(total(later), total(income) + 1, 'an upgraded Harvester makes 1 more, an upgraded Colony does not');
   const full = Object.fromEntries(Object.keys(g.e.SHIP_STATS).map(k => [k, g.e.constructionCost(seat, yard, k)]));
   act(g, seat, { type: 'improve', card: cards[2].id, coord: yard });
   assert.equal(total(g.e.aiIncome(seat)), total(later), 'a Shipyard makes no more');
   assert.deepEqual(full, { settler: { matter: 1, biomass: 2 }, explorer: { energy: 1, data: 2 }, fleet: { matter: 2, energy: 2 } });
-  assert.deepEqual(plain(Object.fromEntries(Object.keys(full).map(k => [k, g.e.constructionCost(seat, yard, k)]))), { settler: { matter: 1, biomass: 1 }, explorer: { energy: 1, data: 1 }, fleet: { matter: 1, energy: 2 } });
+  assert.deepEqual(plain(Object.fromEntries(Object.keys(full).map(k => [k, g.e.constructionCost(seat, yard, k)]))), { settler: { matter: 1, biomass: 1 }, explorer: { energy: 1, data: 1 }, fleet: { matter: 2, energy: 1 } });
   assert.deepEqual(plain(g.e.constructionCost(seat, yard, 'fleet', 'free')), {});
   assert(!can(g, seat, { type: 'improve', card: extra.id }), 'one upgrade per building');
   // The price is really charged.
   const build = give(g, seat, 'construct'), stock = plain(p.resources);
   act(g, seat, { type: 'build', card: build.id, coord: yard, kind: 'fleet' });
-  assert.deepEqual(plain(p.resources), { ...stock, matter: stock.matter - 1, energy: stock.energy - 2 });
+  assert.deepEqual(plain(p.resources), { ...stock, matter: stock.matter - 2, energy: stock.energy - 1 });
+  // Two Data buy one of anything else, now and on every later turn.
+  const held = plain(p.resources); assert(g.e.canBankTrade(seat, 'data', 'matter') || held.matter === p.resourceLimits.matter);
 }
 
-// A captured Colony keeps its upgrade, for its new owner. A home world is never captured.
+// The 2:1 rate is charged by the bank, stays after Buy ends, and a second Colony picks another resource.
+{
+  const { g, seat, p } = start(2), world = free(g)[0]; settle(g, seat, world);
+  act(g, seat, { type: 'improve', card: give(g, seat, 'upgradeData').id, coord: home(g, seat).center, resource: 'energy' });
+  p.resources = { matter: 0, energy: 2, biomass: 0, data: 0 };
+  act(g, seat, { type: 'bank_trade', giveType: 'energy', getType: 'data' });
+  assert.deepEqual(plain(p.resources), { matter: 0, energy: 0, biomass: 0, data: 1 });
+  const second = give(g, seat, 'upgradeData');
+  assert.deepEqual(g.a.legalActions(seat, true).filter(a => a.type === 'improve' && a.card === second.id).map(a => a.resource), ['matter', 'biomass', 'data']);
+  p.bankExchangeResources = [];
+  assert.equal(g.e.bankTradeRate(seat, 'energy'), 2);
+  const seen = g.a.publicState().planets[home(g, seat).center]; assert(seen.improved && seen.tradeResource === 'energy');
+}
+
+// A captured Colony loses its upgrade, and its new owner can upgrade it again. A home world is never captured.
 {
   const { g, seat } = start(2), rival = (seat + 1) % 4, world = free(g)[0], farm = world.coords.find(c => c !== world.center);
-  settle(g, seat, world); build(g, seat, farm); g.s.planets[world.center].improved = g.s.planets[farm].improved = true;
+  settle(g, seat, world); build(g, seat, farm); g.s.planets[world.center].improved = g.s.planets[farm].improved = true; g.s.planets[world.center].tradeResource = 'data';
+  assert.equal(g.e.bankTradeRate(seat, 'data'), 2);
   const land = at => { g.s.fleets[at] = { [rival]: { settler: 1, explorer: 0, fleet: 1 } }; };
   const at = home(g, seat).center; land(at); land(world.center);
   const [mine, theirs] = [score(g, seat), score(g, rival)];
@@ -102,7 +123,10 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
   g.s.activePlayer = rival; give(g, rival, 'colonize'); rich(g.s.players[rival]);
   assert.deepEqual(g.a.legalActions(rival, true).filter(a => a.type === 'colonize').map(a => a.coord), [world.center]);
   assert(g.e.colonizePlanet(rival, world.center, {}));
-  assert.equal(score(g, seat), mine - 4); assert.equal(score(g, rival), theirs + 4);
+  assert.equal(score(g, seat), mine - 4); assert.equal(score(g, rival), theirs + 3);
+  assert.deepEqual([seat, rival].map(who => g.e.bankTradeRate(who, 'data')), [4, 4]);
+  assert(!g.s.planets[world.center].improved && !g.s.planets[world.center].tradeResource && g.e.canImprove(rival, world.center));
+  assert(g.s.planets[farm].improved, 'a Harvester there keeps its upgrade');
   // Replacing the captured world's Harvester starts again without the upgrade.
   assert(g.e.buildUpgrade(rival, farm, 'harvester'));
   assert(!g.s.planets[farm].improved && g.s.planets[farm].owner === rival);
@@ -143,14 +167,14 @@ function start(seed) { const g = table({ seed }); for (const p of g.s.players) r
   assert.equal(g.e.aiIncome(seat).energy, income.energy + 2);
 }
 
-// Production at a round's start: upgraded Colony 2, upgraded Harvester 3, an empty hex 0, a new hex with
+// Production at a round's start: upgraded Colony 1, upgraded Harvester 3, an empty hex 0, a new hex with
 // its Harvester 2, and ships nothing, on your hexes, a rival's or nobody's.
 {
   const { g, seat } = start(3), world = home(g, seat), farm = world.coords.find(c => c !== world.center), edge = beside(g, world.coords);
   g.s.planets[world.center].improved = true;
   build(g, seat, farm); g.s.planets[farm].improved = true;
   bridge(g, world, edge[0], 'matter'); bridge(g, world, edge[1], 'energy'); build(g, seat, edge[1]);
-  const want = Object.fromEntries(RES.map(r => [r, 0])); want.energy += 2; want[g.s.planets[world.center].type] += 2; want[g.s.planets[farm].type] += 3;
+  const want = Object.fromEntries(RES.map(r => [r, 0])); want.energy += 2; want[g.s.planets[world.center].type] += 1; want[g.s.planets[farm].type] += 3;
   for (const [coord, p] of Object.entries(g.s.planets)) if (p.owner === seat && ![world.center, farm, edge[1]].includes(coord)) want[p.type] += p.upgrade === 'harvester' ? 2 : 1;
   for (const at of [farm, edge[0], free(g)[0].center]) g.s.fleets[at] = { [seat]: { settler: 1, explorer: 0, fleet: 2 } };
   assert.deepEqual(plain(g.e.aiIncome(seat)), want);
@@ -334,6 +358,7 @@ function check(g, hexes) {
     assert(near(g, coord).length >= 3 && s.clusters[p.cluster]);
     if (p.terraformed) { if (!hexes.has(coord)) hexes.set(coord, p.cluster); assert.equal(p.cluster, hexes.get(coord), `${coord} changed colony`); assert(!p.hasColony && (!p.special || s.clusters[p.cluster].kind === 'moon')); }
     else if (s.clusters[p.cluster].kind === 'world') assert(s.clusters[p.cluster].coords.includes(coord));
+    assert(!p.tradeResource || p.improved && p.hasColony, `${coord}: a 2:1 resource with no upgraded Colony`);
     if (p.improved) assert(p.owner !== null && (p.hasColony || p.upgrade), `${coord}: an upgrade with no building`);
     if (p.hasColony) { assert.equal(s.clusters[p.cluster].center, coord); assert.equal(s.clusters[p.cluster].joined, undefined, 'one Colony in each colony'); }
     if (p.owner !== null && !p.hasColony) assert(p.upgrade, `${coord}: owned without a building`);

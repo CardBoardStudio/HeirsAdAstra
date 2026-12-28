@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(globalThis.location?.search || '');
-  const RULES = 'galactic-reach/47.52';
+  const RULES = 'galactic-reach/48.53';
   const CHECKPOINT = 'galactic-reach-tutorial-checkpoint-';
   const PROGRESS = 'galactic-reach-tutorial-progress-v1';
   if (params.get('tutorial') !== '1') {
@@ -79,15 +79,14 @@
   // Find an empty production hex next to your starting Colony.
   const productionSite = (state, type) => { const home = colony(state); return Object.keys(state.planets).find(c => state.planets[c].cluster === state.planets[home]?.cluster && distance(c, home) === 1 && state.planets[c].type === type && !state.planets[c].upgrade) || null; };
   const shipyardSite = state => { const home = colony(state); return Object.keys(state.planets).find(c => state.planets[c].cluster === state.planets[home]?.cluster && distance(c, home) === 1 && !state.planets[c].upgrade && state.planets[c].type !== 'data') || null; };
-  // Parts of the mat and the home world a step can light or label. Willem's UI draws each resource
+  // Parts of the mat and the home world a step can light or label. The mat draws each resource
   // as a dial (app.js resourceCard) whose last filled hex, last outlined hex and gold limit hex are
-  // named in data-dial; Max's mat has tracks of pieces. A part a dial does not show (nothing held,
+  // named in data-dial. A part a dial does not show (nothing held,
   // nothing to gain) is the dial itself.
   const matRow = resource => $(`#resource-grid .resource-box[data-resource="${resource}"]`);
   const matPart = (resource, part) => matRow(resource)?.querySelector(part) || null;
-  const MAT_PART = { limit: '.mat-pips.now i.cap, [data-dial~="limit"]' };
-  const matStock = resource => matPart(resource, '.mat-pips.now') || matRow(resource);
-  const dials = () => !document.body.classList.contains('background-stars');
+  const MAT_PART = { limit: '[data-dial~="limit"]' };
+  const matStock = matRow;
   const planetHexes = (state, center) => (state.clusters[state.planets[center]?.cluster]?.coords || []).map(hexAt);
   const homeHexes = state => planetHexes(state, colony(state));
   const yard = state => Object.keys(state.planets).find(c => state.planets[c].owner === 0 && state.planets[c].upgrade === 'starbase') || null;
@@ -425,7 +424,7 @@
         show: () => ({ spotlight: [$('#map-legend-corner')] }) },
       { id: 'opening-market', title: 'Buy new cards', rule: 'buy', info: true, noPulse: true,
         text: () => 'You can also spend your resources to improve your deck. When you draw the cards you bought in later rounds, they give you more ways to build, explore, and earn Prestige.\n\nClick **Market** now if you’d like a look. We’ll explain how it works later.',
-        anchor: () => globalThis.galacticReachGuide.firstShown('#max-bank-nav [data-card-bank="market"]') || marketHandle() },
+        anchor: () => marketHandle() },
       { id: 'turn-sun', title: 'The bouncing sun', rule: 'shared-board', info: true, demonstrateSun: true,
         text: () => 'The sun in the top-right bounces to get your attention when it’s your turn. We made it extra bouncy for Willem’s ADHD. It settles after your first click or tap.',
         show: () => ({ spotlight: [$('.turn-star')] }) },
@@ -434,7 +433,7 @@
     ] },
     { id: 'resources', title: 'Resources', steps: [
       { id: 'mat', title: 'Read the resource tracker', rule: 'player-mat', info: true,
-        text: state => `On your Matter ${dials() ? 'dial' : 'track'}, you have ${me(state).resources.matter} stored. Filled spaces show what you have. Outlines show next round’s production. Faint spaces show room left. ${dials() ? 'An X marks production that won’t fit.' : 'Production beyond your limit is lost.'} You’ll expand storage later. To trade with the bank, drag or click from the resource you’ll give to the one you want. The rate is 4 for 1.`,
+        text: state => `On your Matter dial, you have ${me(state).resources.matter} stored. Filled spaces show what you have. Outlines show next round’s production. Faint spaces show room left. An X marks production that won’t fit. You’ll expand storage later. To trade with the bank, drag or click from the resource you’ll give to the one you want. The rate is 4 for 1.`,
         show: () => ({ spotlight: [$('#resource-grid')] }) },
       conversionStep('first-construct', 'move', 'energy',
         'Convert a starter card to get resources right away. Only level I starter cards can be converted this way. Hover over the marked Move card, then drag it onto your resource tracker for 1 Energy.'),
@@ -474,7 +473,7 @@
         text: () => 'Buy a Capacity Module for one of each resource. Once you draw and play it, you can split four storage points among your resource limits.',
         show: () => ({ spotlight: [$('[data-capacity-offer]')] }) },
       { id: 'buy-overview-trash', title: 'The Trash pile', rule: 'buy', buy: true, info: true,
-        text: () => 'Pay 3 of the same resource to permanently remove an eligible card from your hand, discard, or In play. The card must have been in one of those piles when Buy began. This can help you draw your stronger cards more often.',
+        text: () => 'Pay 3 of the same resource to permanently remove an eligible card from your hand, discard, or In play. The card must have been in one of those piles when Buy began. You can also trash cards from your battle deck, down to the four a battle draws. This can help you draw your stronger cards more often.',
         show: () => ({ spotlight: [$('[data-trash-pile]') || $('#open-trash')] }) },
       { id: 'first-archives', title: 'Buy Living Archives', rule: 'buy', buy: true,
         prepare: s => {
