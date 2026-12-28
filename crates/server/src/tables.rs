@@ -330,7 +330,8 @@ fn validate(save: &serde_json::Value) -> ApiResult<()> {
         || (s["version"] == 45 && s["rulesRevision"] == 50)
         || (s["version"] == 46 && s["rulesRevision"] == 51)
         || (s["version"] == 47 && s["rulesRevision"] == 52)
-        || (s["version"] == 48 && s["rulesRevision"] == 53))
+        || (s["version"] == 48 && s["rulesRevision"] == 53)
+        || (s["version"] == 49 && s["rulesRevision"] == 54))
         || (s["version"].as_u64().unwrap_or(0) >= 12 && s["phase"] == "directive")
         || (s["version"].as_u64().is_some_and(|v| v >= 9) && s["phase"] == "policy")
         || s["players"].as_array().is_none_or(|p| p.len() != 4)
@@ -435,7 +436,7 @@ mod tests {
     #[test]
     fn solo_parallel_saves_accept_the_secret_choice_phase() {
         let mut save = json!({"state":{
-            "version":48,"rulesRevision":53,"players":[{},{},{},{}],
+            "version":49,"rulesRevision":54,"players":[{},{},{},{}],
             "planets":{},"fleets":{},"clusters":[],"round":3,
             "activePlayer":null,"phase":"choose","winner":null
         }});
@@ -795,7 +796,7 @@ mod tests {
             galactic_reach::RULES
         );
         // A realistic size above the normal 16 KiB request limit is accepted here only.
-        let save = json!({"state":{"version":48,"rulesRevision":53,"players":[{},{},{},{}],"planets":{},"fleets":{},"clusters":[],"round":3,"activePlayer":0,"phase":"operations","winner":null,"log":"x".repeat(40000)},"turnHistory":{"pending":null,"undo":null},"gameHistory":{"format":1,"complete":true,"events":[{"text":"x".repeat(1100000)}]}});
+        let save = json!({"state":{"version":49,"rulesRevision":54,"players":[{},{},{},{}],"planets":{},"fleets":{},"clusters":[],"round":3,"activePlayer":0,"phase":"operations","winner":null,"log":"x".repeat(40000)},"turnHistory":{"pending":null,"undo":null},"gameHistory":{"format":1,"complete":true,"events":[{"text":"x".repeat(1100000)}]}});
         let body = json!({"revision":0,"save":save});
         let mut wrong = body.clone();
         wrong["save"]["state"]["version"] = json!(5);
