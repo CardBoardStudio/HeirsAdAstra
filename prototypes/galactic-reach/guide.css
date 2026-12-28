@@ -243,6 +243,11 @@ body.menu-open .gr-coach:not(.in-dialog) { display: none; }
 .piece-popover .piece-text li + li { margin-top: 2px; }
 .piece-popover .piece-text .inline-resource .resource-symbol, .piece-popover .piece-text .inline-resource svg { width: 16px; height: 16px; vertical-align: -3px; }
 .piece-popover .piece-text .cost-clusters { --cost-symbol: 15px; flex-wrap: nowrap; gap: 3px; vertical-align: -3px; }
+.piece-popover .piece-text .cost-clusters .resource-symbol { padding: 2px; border-radius: 50%; color: #10191b; }
+.piece-popover .piece-text .cost-clusters .matter > .resource-symbol { background: var(--matter); }
+.piece-popover .piece-text .cost-clusters .energy > .resource-symbol { background: var(--energy); }
+.piece-popover .piece-text .cost-clusters .biomass > .resource-symbol { background: var(--biomass); }
+.piece-popover .piece-text .cost-clusters .data > .resource-symbol { background: var(--data); }
 .piece-popover .piece-prices:empty { margin: 4px 0; }
 .piece-popover .piece-symbol .resource-symbol { width: var(--piece-symbol, 32px); height: var(--piece-symbol, 32px); }
 /* In the Sector Scan each piece is a button for its information. */

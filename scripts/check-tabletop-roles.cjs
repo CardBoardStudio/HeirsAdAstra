@@ -94,7 +94,7 @@ async function sized(browser, label, sizes) {
     await host.evaluate("[...document.querySelectorAll('#requests button')].find(b=>b.textContent==='Let them join').click()");
     await wait(guest, "document.querySelector('#status')?.textContent.includes('You’re in')");
     assert(await guest.evaluate("document.querySelector('input[name=device][value=hand]').checked"), 'the joiner keeps their choice while waiting');
-    await wait(host, "document.querySelector('#start')?.disabled===false && document.querySelector('#start').textContent.includes('2 computer rivals')");
+    await wait(host, "document.querySelector('#start')?.disabled===false && document.querySelector('#start').textContent.includes('2 bots')");
     await click(host, '#start');
     await wait(host, "location.pathname.includes('/client/') && document.querySelector('.app-shell') && !document.querySelector('.app-shell').inert");
     await wait(board, "document.querySelectorAll('.hex').length===331");

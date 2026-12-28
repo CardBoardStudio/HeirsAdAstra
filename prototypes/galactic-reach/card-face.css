@@ -43,7 +43,7 @@
 /* A price inside a bullet: one dot of the resource's colour per unit, as many as it costs. */
 .card-face .cf-bullet .cost-clusters { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: .15em; vertical-align: -.2em; line-height: 1; }
 .card-face .cf-bullet .cost-clusters .cost-cluster { display: inline-flex; gap: .1em; }
-:root body .card-face .cf-bullet .cost-clusters .cost-cluster > .resource-symbol { display: inline-grid; place-items: center; width: 1.2em !important; height: 1.2em !important; padding: 0; border-radius: 50%; }
+:root body .card-face .cf-bullet .cost-clusters .cost-cluster > .resource-symbol { display: inline-grid; place-items: center; width: 1.2em !important; height: 1.2em !important; padding: 0; border-radius: 50%; color: var(--face-ink); }
 .card-face .cf-bullet .cost-clusters .resource-symbol svg { width: 76%; height: 76%; }
 .card-face .cf-or { display: flex; align-items: center; gap: calc(1.5 * var(--mm)); font: italic calc(2.6 * var(--mm)) / 1 Georgia, serif; color: var(--face-mute); }
 .card-face .cf-or::before, .card-face .cf-or::after { content: ""; flex: 1; height: calc(.3 * var(--mm)); background: var(--face-accent); opacity: .55; }
@@ -68,10 +68,10 @@
 .card-face .cf-disc svg { width: calc(4.5 * var(--mm)); height: calc(4.5 * var(--mm)); }
 :is(.card-face, .pile-place) .cf-count { position: absolute; right: calc(-1.5 * var(--mm)); bottom: calc(-1.5 * var(--mm)); display: grid; place-items: center; box-sizing: border-box; min-width: calc(4.6 * var(--mm)); height: calc(4.6 * var(--mm)); padding: 0 calc(.6 * var(--mm));
   border-radius: calc(2.3 * var(--mm)); background: var(--face-light, #fbf4e2); box-shadow: 0 0 0 calc(.35 * var(--mm)) var(--face-ink, #14202a); color: var(--face-ink, #14202a); font: 800 calc(3.8 * var(--mm)) / 1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
-.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).matter { background: var(--matter); }
-.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).energy { background: var(--energy); }
-.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).biomass { background: var(--biomass); }
-.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol).data { background: var(--data); }
+.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol, .cost-cluster > .resource-symbol).matter { background: var(--matter); }
+.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol, .cost-cluster > .resource-symbol).energy { background: var(--energy); }
+.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol, .cost-cluster > .resource-symbol).biomass { background: var(--biomass); }
+.card-face :is(.cf-convert, .cf-disc, .inline-resource .resource-symbol, .cost-cluster > .resource-symbol).data { background: var(--data); }
 /* Keep the resource colors legible. A solid rim means a stock shortage;
    a dashed rim and lock indicate a capacity limit. */
 .card-face .cf-disc:is(.short, .locked) { outline: max(1px, calc(.45 * var(--mm))) solid #ff787c; outline-offset: 1px; }

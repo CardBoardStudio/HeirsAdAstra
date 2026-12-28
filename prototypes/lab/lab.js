@@ -233,18 +233,20 @@ function rulesHint() {
 }
 const seatLabel = seat => seat.kind === "host" ? `${esc(seat.name)}${seat.you ? " (you)" : ""}<small>Host</small>`
   : seat.kind === "friend" ? `${esc(seat.name)}${seat.you ? " (you)" : ""}<small>Friend · signed in</small>`
-  : seat.kind === "ai" ? `AI rival<small>${esc(lobby.difficulties.find(d => d.id === seat.difficulty)?.name || seat.difficulty)}</small>`
+  : seat.kind === "ai" ? `Bot<small>${esc(lobby.bots?.find(b => b.id === seat.bot)?.name || "")}</small>`
   : `Open seat<small>Waiting for a friend</small>`;
 function lobbyView() {
   const route = lobbyRoute();
   if (!session?.user) return head("HEIRS AD ASTRA · WAITING ROOM", "You’re invited to a table.", "Sign in to take a seat. Nido or your recovery key both work.") + `<section class="panel"><a class="primary" href="/?return_to=${encodeURIComponent("/?game=galactic-reach" + location.hash)}#account">Sign in to join →</a></section>`;
   if (!lobby) return head("HEIRS AD ASTRA · WAITING ROOM", "This waiting room isn’t available.", esc(lobbyError || "Check the link with the host.")) + `<a class="text-link" href="#tables">← Your tables</a>`;
   const started = lobby.status !== "waiting";
-  // Rivals are fixed for now (captain, 2026-11-14): Standard AI rivals fill every seat not taken by a player.
-  const settings = `<p class="form-note">${lobby.ai_rivals} Standard AI rival${lobby.ai_rivals === 1 ? "" : "s"} (Vanguard, Architect, Pathfinder) fill the seat${lobby.ai_rivals === 1 ? "" : "s"} not taken by players. Friends who join take an AI seat.</p>`;
+  // Bots fill every seat nobody takes; the host chooses which (rules #shared-tables).
+  const bots = lobby.host && !started && lobby.bots
+    ? lobby.seats.filter(seat => seat.kind === "ai").map((seat, i) => `<label for="lobby-bot-${i + 1}">Bot ${i + 1}</label><select id="lobby-bot-${i + 1}" data-bot="${i}">${lobby.bots.map(b => `<option value="${b.id}"${b.id === seat.bot ? " selected" : ""}>${esc(b.name)}</option>`).join("")}</select>`).join("")
+      + (lobby.ai_rivals ? `<p class="form-note">A friend who joins replaces the last bot.</p>` : "") : "";
   // 31.36 #victory-target: the host chooses the Prestige target before Start.
   const target = lobby.victory_targets && lobby.host && !started
-    ? `<form id="lobby-settings" class="lobby-settings"><label for="lobby-target">Prestige target</label><select id="lobby-target" name="victory_target">${lobby.victory_targets.map(n => `<option value="${n}" ${n === lobby.victory_target ? "selected" : ""}>${n} Prestige${n === 30 ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${portalSetting("lobby-portal", lobby.corner_portal)}</form>`
+    ? `<form id="lobby-settings" class="lobby-settings"><label for="lobby-target">Prestige target</label><select id="lobby-target" name="victory_target">${lobby.victory_targets.map(n => `<option value="${n}" ${n === lobby.victory_target ? "selected" : ""}>${n} Prestige${n === 30 ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${bots}${portalSetting("lobby-portal", lobby.corner_portal)}</form>`
     : lobby.victory_target ? `<p class="form-note">Race to ${lobby.victory_target} Prestige${lobby.corner_portal ? ", with the corner portal" : ""}.</p>` : "";
   const invite = lobby.host && !started ? `<div class="lobby-invite"><label for="lobby-invite-link">Invite link</label><div class="lobby-invite-row"><input id="lobby-invite-link" readonly value="${esc(lobby.invite_url)}"><button class="secondary" id="copy-lobby-invite" type="button">Copy link</button></div><p class="form-note">Anyone with this link can take a seat after signing in. Share it privately.</p></div>` : "";
   // Played with others, Start waits for a second person (rules #shared-tables): say so,
@@ -258,7 +260,7 @@ function lobbyView() {
     : lobby.member ? `<p class="form-note" role="status">You have a seat. Waiting for the host to start.${lobby.blocked ? ` ${esc(lobby.blocked)}` : ""}</p><button class="secondary" id="lobby-leave">Leave this table</button>`
     : `<button class="primary" id="lobby-join">Take a seat →</button>`;
   return head("HEIRS AD ASTRA · WAITING ROOM", esc(lobby.name), started ? "This table has started." : "Seats fill as friends join. The host starts the game.", `Rules ${esc(lobby.rules_version.split("/").pop())}`) +
-    `<div class="split"><section class="panel"><h2>Seats</h2><ol class="lobby-seats">${lobby.seats.map(seat => `<li class="lobby-seat ${seat.kind}">${seatLabel(seat)}</li>`).join("")}</ol></section><section class="panel"><h2>${lobby.host ? "Host controls" : "Table"}</h2>${invite}${settings}${target}${start}${phonePairing}</section></div><p><a class="text-link" href="#tables">← Your tables</a></p>`;
+    `<div class="split"><section class="panel"><h2>Seats</h2><ol class="lobby-seats">${lobby.seats.map(seat => `<li class="lobby-seat ${seat.kind}">${seatLabel(seat)}</li>`).join("")}</ol></section><section class="panel"><h2>${lobby.host ? "Host controls" : "Table"}</h2>${invite}${target}${start}${phonePairing}</section></div><p><a class="text-link" href="#tables">← Your tables</a></p>`;
 }
 function roster() {
   if (!arena.bots.length)
@@ -515,7 +517,8 @@ function bind() {
   onClick("#lobby-leave", async () => { await api(room("/leave"), {}); location.hash = "#tables"; });
   // The table's settings save on their own and redraw only the room (rules #victory-target, #corner-portals).
   $("#lobby-settings")?.addEventListener("change", async () => {
-    const body = {ai_rivals:lobby.ai_rivals, difficulty:lobby.difficulty, victory_target:Number($("#lobby-target").value), corner_portal:$("#lobby-portal").checked};
+    const body = {ai_rivals:lobby.ai_rivals, difficulty:lobby.difficulty, victory_target:Number($("#lobby-target").value), corner_portal:$("#lobby-portal").checked,
+      bot_profiles:lobby.bot_profiles.map((bot, i) => $(`#lobby-bot-${i + 1}`)?.value || bot)};
     try { lobby = await api(room("/settings"), body); notice(""); }
     catch (e) { notice(e.message, true); await loadLobby(); }
     finally { render(); }
