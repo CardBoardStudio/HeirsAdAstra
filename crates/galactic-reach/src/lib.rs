@@ -637,7 +637,8 @@ pub fn historical_agent(
     version: &str,
     seed: [u8; 32],
 ) -> Result<Box<dyn PlayerAgent<GalacticReach>>, String> {
-    Ok(Box::new(ArchivedAgent(archived_rust::agent(version, seed)?)))
+    let policy = archived_rust::agent(version, seed)?;
+    Ok(Box::new(ArchivedAgent(policy)))
 }
 
 /// An archived policy on any rules it may meet. It looks a card to trash up in its
