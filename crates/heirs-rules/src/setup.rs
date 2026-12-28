@@ -287,6 +287,7 @@ impl Game {
                         original_founder: owner,
                         relic: relic == Some(tile),
                         improved: false,
+                        trade: None,
                     },
                 );
             }
@@ -314,6 +315,7 @@ impl Game {
                     original_founder: None,
                     relic: true,
                     improved: false,
+                    trade: None,
                 },
             );
         }

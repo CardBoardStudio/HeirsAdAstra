@@ -81,7 +81,7 @@ crate::numbers! {
     /// Copies of each Cheap design in its row's deck.
     utility_copies = 4;
     /// Copies of each Terraform design in its row's deck.
-    terraform_copies = 3;
+    terraform_copies = 4;
     /// Relics dealt face up to the relic row at setup.
     face_up_relics = 3;
     /// How much of its resource each world hex a faction owns produces for it each
@@ -90,11 +90,10 @@ crate::numbers! {
     /// How much of its hex's resource a Harvester produces each round, in all: in
     /// place of the hex's own yield, not on top of it.
     harvester_yield = 2;
-    /// How much more of its hex's resource an upgraded Colony or Harvester produces
-    /// each round.
+    /// How much more of its hex's resource an upgraded Harvester produces each round.
     upgrade_production = 1;
     /// How much less a unit costs at an upgraded Shipyard: a Settler in Life, an
-    /// Explorer in Data and a Fleet in Matter.
+    /// Explorer in Data and a Fleet in Energy.
     upgrade_ship_discount = 1;
     /// Each resource's limit when the game begins: the most of it a faction may
     /// hold until it raises that limit.
@@ -162,8 +161,8 @@ crate::numbers! {
     trash_price = 3;
     /// Of one resource, what the bank takes for one of another.
     bank_rate = 4;
-    /// Of a resource an exchange card has improved, what the bank takes for one of
-    /// another.
+    /// Of a resource an exchange card or an upgraded Colony has improved, what the bank
+    /// takes for one of another.
     exchange_rate = 2;
     /// What a level I starter converts to: Energy for a Move, Matter for a
     /// Construct.
@@ -279,9 +278,9 @@ crate::steps! {
 
     /// Produce. Every faction collects resources at once. Each world hex you own
     /// produces {hex_yield} of its resource, and a hex with your Harvester
-    /// {harvester_yield} in all. An upgraded Colony or Harvester produces
-    /// {upgrade_production} more. Moons, units and hexes nobody owns produce nothing.
-    /// Enemy ships never stop your production.
+    /// {harvester_yield} in all. An upgraded Harvester produces {upgrade_production}
+    /// more. Moons, units and hexes nobody owns produce nothing. Enemy ships never stop
+    /// your production.
     ///
     /// Each resource has its own limit, {starting_limit} when the game begins. Space
     /// for one resource never holds another. Whatever you gain above a limit is lost
@@ -846,10 +845,11 @@ crate::orders! {
     /// center changes owner, and it gains a conquest marker: every other building keeps
     /// its owner. The whole Colony is now yours, with every world and hex Terraform
     /// added to it, and no part of it can be captured alone. It scores you
-    /// {colony_prestige} Prestige for each of its worlds. A faction's home world, and a
-    /// Colony that grew from one, can never be captured. A Settler alone cannot
-    /// capture, and neither can a card that colonizes on its own terms: Genesis Charter
-    /// needs the Fleet too. {card} is trashed after success.
+    /// {colony_prestige} Prestige for each of its worlds. An upgraded Colony loses its
+    /// upgrade. A faction's home world, and a Colony that grew from one, can never be
+    /// captured. A Settler alone cannot capture, and neither can a card that colonizes
+    /// on its own terms: Genesis Charter needs the Fleet too. {card} is trashed after
+    /// success.
     Capture {
         section: "colonies",
         card: Card::Colonize,
@@ -1092,21 +1092,27 @@ crate::orders! {
     }
 
     /// Upgrade a building. Play {card} on a building you own that has no upgrade yet.
-    /// A Colony scores {upgrade_prestige} more Prestige while you hold it and produces
-    /// {upgrade_production} more. A Harvester produces {upgrade_production} more. Each
-    /// unit you commission at an upgraded Shipyard costs {upgrade_ship_discount} less:
-    /// a Settler in Life, an Explorer in Data, a Fleet in Matter. The upgrade belongs
-    /// to the building: a captured Colony keeps it for its captor, and a building that
-    /// is destroyed or replaced loses it. {card} stays in play until cleanup.
+    /// A Colony scores {upgrade_prestige} more Prestige, and the bank takes
+    /// {exchange_rate} of one resource you choose for one of another, both while you
+    /// hold it. Choose a resource none of your Colonies trades yet, while there is one.
+    /// A Harvester produces {upgrade_production} more. Each unit you commission at an
+    /// upgraded Shipyard costs {upgrade_ship_discount} less: a Settler in Life, an
+    /// Explorer in Data, a Fleet in Energy. A building that is captured, destroyed or
+    /// replaced loses its upgrade. {card} stays in play until cleanup.
     UpgradeBuilding {
         section: "upgrade-cards",
         card: Card::Design(DesignKind::UpgradeData),
         cost: Cost::FREE,
+        targets: Targets::Buildings,
         condition: |g, seat, &Play { hex, .. }| {
             g.site(hex)
                 .is_some_and(|s| s.owner == Some(seat) && s.has_building() && !s.improved)
         },
-        effect: |g, _, &Play { hex, .. }| g.improve(hex),
+        effect: |g, _, &Play { hex, ref pick, .. }| {
+            let named = pick.as_deref();
+            let trade = named.and_then(|n| Resource::ALL.into_iter().find(|r| r.name() == n));
+            g.improve(hex, trade);
+        },
     }
 
     /// Terraform. Play {card} on an empty space of the board or a moon that touches at
@@ -1427,10 +1433,10 @@ crate::decisions! {
     }
 
     /// Trade with the bank. Give {bank_rate} of one resource for one of a different
-    /// resource, as often as you can pay; a resource your exchange card improved
-    /// costs only {exchange_rate}. It is free, any time in Operations or Buy, even on
-    /// another faction's turn, but not while a battle is fought. Whatever you receive
-    /// above its limit is lost.
+    /// resource, as often as you can pay; a resource your exchange card improved, or
+    /// one your upgraded Colony trades, costs only {exchange_rate}. It is free, any
+    /// time in Operations or Buy, even on another faction's turn, but not while a
+    /// battle is fought. Whatever you receive above its limit is lost.
     BankExchange {
         section: "trade",
         chapter: Chapter::Market,
@@ -1653,7 +1659,10 @@ crate::decisions! {
     /// remove a card from the game, as often as you can pay. It must have been in
     /// your hand, discard or in play when your Buy turn began, and still be there:
     /// not a card you gained, drew or discarded during this Buy turn, or put into
-    /// play during it. Military cards and your Storage pile are never trashed.
+    /// play during it. You may trash the cards of your battle deck too, the basic
+    /// tactics included, while it holds more than the {battle_draw} a battle draws; a
+    /// military card bought during this Buy turn has to wait. Your Storage pile is
+    /// never trashed.
     Trash {
         section: "buy",
         chapter: Chapter::Market,
@@ -1672,12 +1681,21 @@ crate::decisions! {
                     });
                 }
             }
+            for tactic in g.trashable_tactics(seat) {
+                for pay in Resource::ALL.into_iter().filter(|&r| held.get(r) >= price) {
+                    deals.push(Choice::TrashTactic { tactic, pay });
+                }
+            }
             deals
         },
         effect: |g, seat, choice| {
+            let price = g.n().trash_price;
             if let &Choice::Trash { ref card, pay } = choice {
-                *g.players[seat].resources.get_mut(pay) -= g.n().trash_price;
+                *g.players[seat].resources.get_mut(pay) -= price;
                 g.trash_card(seat, card);
+            } else if let &Choice::TrashTactic { tactic, pay } = choice {
+                *g.players[seat].resources.get_mut(pay) -= price;
+                g.trash_tactic(seat, tactic);
             }
         },
     }
@@ -1686,7 +1704,8 @@ crate::decisions! {
     /// free on your own Buy turn, and choose a resource you have not chosen this turn.
     /// Until your Buy turn ends, the bank takes {exchange_rate} of it for one of a
     /// different resource, also between your Operations actions and off turn. The card
-    /// stays in play until cleanup. A second copy needs a different resource.
+    /// stays in play until cleanup. A second copy needs a different resource, and a
+    /// resource your upgraded Colony trades cannot be chosen.
     PlayExchange {
         section: "exchange-orders",
         chapter: Chapter::Market,
@@ -1703,7 +1722,8 @@ crate::decisions! {
                 };
                 if g.rules.design(design).exchange() {
                     for resource in Resource::ALL {
-                        if !player.exchange.contains(&resource) {
+                        let improved = player.exchange.contains(&resource);
+                        if !improved && !g.colony_trades(seat, resource) {
                             let card = held.id.clone();
                             deals.push(Choice::Exchange { card, resource });
                         }

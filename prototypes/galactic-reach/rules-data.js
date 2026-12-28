@@ -49,9 +49,9 @@ globalThis.heirsRules = {
     hex_yield: 1,
     // How much of its hex's resource a Harvester produces each round, in all: in place of the hex's own yield, not on top of it.
     harvester_yield: 2,
-    // How much more of its hex's resource an upgraded Colony or Harvester produces each round.
+    // How much more of its hex's resource an upgraded Harvester produces each round.
     upgrade_production: 1,
-    // How much less a unit costs at an upgraded Shipyard: a Settler in Life, an Explorer in Data and a Fleet in Matter.
+    // How much less a unit costs at an upgraded Shipyard: a Settler in Life, an Explorer in Data and a Fleet in Energy.
     upgrade_ship_discount: 1,
     // Each resource's limit when the game begins: the most of it a faction may hold until it raises that limit.
     starting_limit: 4,
@@ -115,7 +115,7 @@ globalThis.heirsRules = {
     trash_price: 3,
     // Of one resource, what the bank takes for one of another.
     bank_rate: 4,
-    // Of a resource an exchange card has improved, what the bank takes for one of another.
+    // Of a resource an exchange card or an upgraded Colony has improved, what the bank takes for one of another.
     exchange_rate: 2,
     // What a level I starter converts to: Energy for a Move, Matter for a Construct.
     conversion_yield: 1,

@@ -479,6 +479,9 @@ pub enum Targets {
     /// The order's card played on one hex of the board next to a world hex the player
     /// owns, as one resource ([`Play::pick`] is its name).
     Spaces,
+    /// The order's card played on one hex of a world or moon; on a Colony the player
+    /// owns, with the resource it trades ([`Play::pick`] is its name).
+    Buildings,
 }
 
 /// One rule: an order a player gives by playing a card. Declared with [`orders!`];

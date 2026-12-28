@@ -603,6 +603,17 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 hand: ids("buyStartHandIds"),
                 in_play: ids("buyStartInPlayIds"),
                 discard: ids("buyStartDiscardIds"),
+                // This crate forgets a card it noted once the card is trashed.
+                military: js["military"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|card| {
+                        let id = card["id"].as_str().unwrap_or_default();
+                        ids("buyStartMilitaryIds").iter().any(|noted| noted == id)
+                    })
+                    .map(|card| tactic(card["key"].as_str().unwrap()))
+                    .collect(),
             },
             trash: vec![],
             deck: match listed {
@@ -622,6 +633,12 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 .into_iter()
                 .flatten()
                 .map(|key| tactic(key.as_str().unwrap()))
+                .collect(),
+            trashed_tactics: js["trashedBattleCards"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|id| battle_card(id.as_str().unwrap()).expect("a basic tactic"))
                 .collect(),
             combat_victories: js["combatVictories"].as_u64().unwrap_or(0) as u32,
             card_prestige: js["cardPrestige"].as_u64().unwrap_or(0) as u32,
@@ -648,15 +665,11 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
         });
     }
     for (coord, js) in view["planets"].as_object().unwrap() {
-        let resource = JS_RESOURCES
-            .iter()
-            .find(|(key, _)| js["type"] == *key)
-            .map(|(_, r)| *r);
         game.sites.insert(
             coord.parse().unwrap(),
             Site {
                 cluster: js["cluster"].as_u64().unwrap() as usize,
-                resource,
+                resource: resource(&js["type"]),
                 owner: seat_of(&js["owner"]),
                 colony: js["hasColony"] == json!(true),
                 building: match js["upgrade"].as_str() {
@@ -668,6 +681,7 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 original_founder: seat_of(&js["originalFounder"]),
                 relic: js["special"] == "relic" && js["relicClaimed"] != json!(true),
                 improved: js["improved"] == json!(true),
+                trade: resource(&js["tradeResource"]),
             },
         );
     }
@@ -755,6 +769,13 @@ fn tactic(key: &str) -> TacticKind {
         .iter()
         .find(|&&t| js_key(t) == key)
         .unwrap_or_else(|| panic!("unknown tactic {key}"))
+}
+
+/// The tactic a battle card's id names: `battle-defensiveScreen-1` is a basic one, and
+/// `railBattery-12` a military card.
+fn battle_card(id: &str) -> Option<TacticKind> {
+    let key = id.strip_prefix("battle-").unwrap_or(id).split('-').next()?;
+    TacticKind::ALL.iter().copied().find(|&t| js_key(t) == key)
 }
 
 fn js_key(tactic: TacticKind) -> String {
@@ -927,10 +948,13 @@ fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
             card: card()?,
             pay: paid("resource")?,
         }),
-        "decommission" => Some(Choice::Trash {
-            card: card()?,
-            pay: paid("resource")?,
-        }),
+        "decommission" => {
+            let (card, pay) = (card()?, paid("resource")?);
+            Some(match battle_card(&card) {
+                Some(tactic) => Choice::TrashTactic { tactic, pay },
+                None => Choice::Trash { card, pay },
+            })
+        }
         "special" => {
             let id = card()?;
             let held = game.players[seat].hand.iter().find(|h| h.id == id)?;
@@ -1037,7 +1061,7 @@ fn decision(choice: &Choice) -> DecisionKind {
         Choice::BuyModule => DecisionKind::BuyModule,
         Choice::BuyStarter(_) => DecisionKind::BuyStarter,
         Choice::Upgrade { .. } => DecisionKind::Upgrade,
-        Choice::Trash { .. } => DecisionKind::Trash,
+        Choice::Trash { .. } | Choice::TrashTactic { .. } => DecisionKind::Trash,
         Choice::Exchange { .. } => DecisionKind::PlayExchange,
         Choice::Expand { .. } => DecisionKind::PlayModule,
         Choice::Offer(_) => DecisionKind::Offer,
@@ -1296,7 +1320,8 @@ fn command(order: OrderKind) -> &'static str {
 
 /// An order as (card, hex, what). For a Move, the hex is where the group ends,
 /// and `what` names the hex it leaves and its Settlers, Explorers and Fleets; for an
-/// Excavate, the relic it takes; for a Terraform, the new hex's resource.
+/// Excavate, the relic it takes; for a Terraform, the new hex's resource; for a Colony's
+/// upgrade, the resource it trades.
 type Listed = (String, String, String);
 
 fn moving(from: &str, settler: u64, explorer: u64, fleet: u64) -> String {
@@ -1320,7 +1345,11 @@ fn js_order(action: &Value) -> Option<Listed> {
         }
         "probe" => (coord()?, "probe".into()),
         "excavate" => (coord()?, format!("excavate {}", action["relic"].as_str()?)),
-        "improve" => (coord()?, "improve".into()),
+        // A Colony's upgrade names the resource it trades.
+        "improve" => match resource(&action["resource"]) {
+            Some(trade) => (coord()?, format!("improve {}", trade.name())),
+            None => (coord()?, "improve".into()),
+        },
         "terraform" => {
             let made = resource(&action["resource"])?;
             (coord()?, format!("terraform {}", made.name()))
@@ -1364,6 +1393,9 @@ fn project(game: &Game) -> Value {
             let mut battle_discard: Vec<String> =
                 p.battle_discard.iter().map(|t| format!("{t:?}")).collect();
             battle_discard.sort();
+            let trashed = p.trashed_tactics.iter();
+            let mut trashed: Vec<String> = trashed.map(|t| format!("{t:?}")).collect();
+            trashed.sort();
             let storage: Vec<Value> = p
                 .storage
                 .iter()
@@ -1379,6 +1411,7 @@ fn project(game: &Game) -> Value {
                 "discard": discard,
                 "military": military,
                 "battleDiscard": battle_discard,
+                "trashedTactics": trashed,
                 "storage": storage,
                 "exchange": exchange,
                 "colonyPrestige": game.colony_prestige(seat),
@@ -1399,7 +1432,7 @@ fn project(game: &Game) -> Value {
             };
             (
                 hex.to_string(),
-                json!({"owner": s.owner, "colony": s.colony, "building": building, "conquest": s.conquest, "founder": s.original_founder, "relic": s.relic, "improved": s.improved}),
+                json!({"owner": s.owner, "colony": s.colony, "building": building, "conquest": s.conquest, "founder": s.original_founder, "relic": s.relic, "improved": s.improved, "trade": s.trade.map(Resource::name)}),
             )
         })
         .collect();
@@ -2139,16 +2172,16 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
     assert_eq!(agreed.game_ends, 1, "the game did not end: {agreed:?}");
 }
 
-// Seeds 21 and 38 take more than 2,000 decisions under the current rules.
+// Seeds 5 and 10 take more than 2,000 decisions under the current rules.
 const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
 
-/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 18
-/// plays Hourglass, and seed 38 plays Echoes. The focused tests below exercise
+/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 4
+/// plays Echoes and Hourglass. The focused tests below exercise
 /// Compass and the Reservoir's complete draft in both engines.
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
     let mut relics: BTreeMap<String, usize> = BTreeMap::new();
-    for seed in [2, 3, 5, 11, 18, 21, 34, 38] {
+    for seed in [2, 3, 4, 5, 11, 18, 21, 34] {
         let agreed = compare(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
@@ -4844,6 +4877,7 @@ fn upgrades_and_trashing_agree_in_both_engines() {
         .as_array_mut()
         .unwrap()
         .push(json!({"key": "move", "id": "move-903", "starter": true, "upgraded": false}));
+    player["military"] = json!([js_card("railBattery", "railBattery-905")]);
     stock(state, 10, 15);
     let mut both = Both::new(&snapshot);
     both.step("Pass & buy", command_named("pass"));
@@ -4871,6 +4905,19 @@ fn upgrades_and_trashing_agree_in_both_engines() {
     both.step(
         "a Move in play trashed",
         dealing("decommission", "move-903", "resource", json!("biomass")),
+    );
+    both.step(
+        "a basic tactic trashed from the battle deck",
+        dealing(
+            "decommission",
+            "battle-flankingManeuver-2",
+            "resource",
+            json!("matter"),
+        ),
+    );
+    both.step(
+        "a military card trashed from the battle deck",
+        dealing("decommission", "railBattery-905", "resource", json!("data")),
     );
     let player = &both.ours.players[seat];
     assert!(
@@ -5184,7 +5231,8 @@ fn upgrade_and_terraform_agree_in_both_engines() {
         "legal orders differ (left: this crate, right: app.js)"
     );
     for (card, hex, what) in [
-        ("upgradeMatter-900", home, "improve"),
+        ("upgradeMatter-900", home, "improve Energy"),
+        ("upgradeMatter-900", home, "improve Life"),
         ("upgradeMatter-900", farm, "improve"),
         ("upgradeMatter-900", plain_yard, "improve"),
         ("terraformData-900", beside, "terraform Energy"),

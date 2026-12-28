@@ -473,7 +473,7 @@
         text: () => 'Buy a Capacity Module for one of each resource. Once you draw and play it, you can split four storage points among your resource limits.',
         show: () => ({ spotlight: [$('[data-capacity-offer]')] }) },
       { id: 'buy-overview-trash', title: 'The Trash pile', rule: 'buy', buy: true, info: true,
-        text: () => 'Pay 3 of the same resource to permanently remove an eligible card from your hand, discard, or In play. The card must have been in one of those piles when Buy began. This can help you draw your stronger cards more often.',
+        text: () => 'Pay 3 of the same resource to permanently remove an eligible card from your hand, discard, or In play. The card must have been in one of those piles when Buy began. You can also trash cards from your battle deck, down to the four a battle draws. This can help you draw your stronger cards more often.',
         show: () => ({ spotlight: [$('[data-trash-pile]') || $('#open-trash')] }) },
       { id: 'first-archives', title: 'Buy Living Archives', rule: 'buy', buy: true,
         prepare: s => {
