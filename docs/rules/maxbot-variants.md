@@ -18,7 +18,7 @@ All five skip bank-exchange cards, which lowered every variant's win rate in the
 
 `scripts/browser-bot-study.cjs --plan`, parallel turns, target 100, four seats, full per-game archives. Every set of four from the six rivals played 200 games on seeds not used for any choice: 3,000 games, 2,000 per rival, no failed or unfinished games. An even share is 25%; ± is a 95% interval.
 
-| Rival | Wins | Prestige | Worlds founded | Rings | Relics | Decisive victories | Card Prestige | Destroyers | Settlers |
+| Rival | Wins | Prestige | Colonies, with home | Rings | Relics | Decisive victories | Card Prestige | Destroyers | Settlers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Terraformer | 30.0% ± 2.0 | 85 | 3.3 | 1.7 | 1.7 | 0.7 | 12 | 8.4 | 2.4 |
 | Industrialist | 29.3% ± 2.0 | 83 | 2.0 | 0.6 | 3.3 | 0.3 | 27 | 2.4 | 0 |
@@ -43,7 +43,7 @@ Earlier bots in the seat of the variant that replaces them, against the same fin
 
 - Skipping bank-exchange cards helped every variant, and fetching relics before raiding helped most of them.
 - Fighting costs wins. An earlier Warlord that fought less than half as often (1.0 decisive victories a game) won 29.1% in the same seat. No single change among 23 made the final one win clearly more.
-- An Industrialist that founds no Colony with a Settler wins at least as often as one that does.
+- The Industrialist without Settlers wins at least as often as with one, but it needs other worlds. In 56% of its games it held only its home world, and it won 9% of those. With a world joined by Terraform and none from Worldseed it won 48%, and with a Colony founded by Worldseed 61%.
 
 ## Option: a stronger MaxBot
 
