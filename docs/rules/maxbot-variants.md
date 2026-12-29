@@ -16,7 +16,7 @@ All five skip bank-exchange cards, which lowered every variant's win rate in the
 
 ## Terraform by rings
 
-[Terraform](../../prototypes/galactic-reach/rulebook.html#terraform-cards) now fills rings in order, so no rival plans a line of hexes to a free world any more. `aiTerraformGoals` lists what adding hexes can score, fewest hexes first: a free world a hex reaches now, then the next two rings of each world. A world has three rings at most, so a world whose third ring is full gives no more goals.
+[Terraform](../../prototypes/galactic-reach/rulebook.html#terraform-cards) fills rings in order, and [worlds never merge](../../prototypes/galactic-reach/rulebook.html#separate-worlds), so no rival plans hexes to a free world. `aiTerraformGoals` lists the next two rings of each world, fewest hexes first. A world whose third ring is full, or whose next ring [holds another world's hex](../../prototypes/galactic-reach/rulebook.html#blocked-rings), gives no more goals.
 
 Four games lost to a player also gave the variants new habits, chosen from about 17,000 tuning games played under the earlier rule:
 
@@ -26,7 +26,7 @@ Four games lost to a player also gave the variants new habits, chosen from about
 - `trashSpent`: trashes cards that did all their work when bought
 - `shipUpgrades`: upgrades Move only with a ship to move
 
-With the ring rule, every set of four from the six rivals played 60 games on fresh seeds: 900 games, 600 per rival, none unfinished. Under the earlier rule Terraformer won 45% with these habits and longer bridges. The values have not been tuned further for the ring rule. These games had Matter Creation at 3 Matter; it now costs 5.
+With the ring rule, when Terraform still joined free worlds to a Colony, every set of four from the six rivals played 60 games on fresh seeds: 900 games, 600 per rival, none unfinished. Under the earlier rule Terraformer won 45% with these habits and longer bridges. The values have not been tuned further for the ring rule. These games had Matter Creation at 3 Matter; it now costs 5.
 
 | Rival | Wins | Prestige | Worlds, with home | Rings | Relics | Decisive victories | Card Prestige |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

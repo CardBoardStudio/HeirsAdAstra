@@ -1071,7 +1071,7 @@ test('The score card shows Prestige by source and the military deck is a pile of
   // Prestige by source only, no counts.
   const game=boot(storage),shared=game.dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
-  for(const tooltip of ['Prestige from worlds · 3 per world in your Colonies, 3 more for each world Terraform joins to them, 5 per full ring and 1 per upgraded Colony','Prestige from relics · 2 per relic you excavate','Prestige from battles · 2 per decisive victory','Prestige from cards · amount shown on each card']){
+  for(const tooltip of ['Prestige from worlds · 3 per Colony, 5 per full ring and 1 per upgraded Colony','Prestige from relics · 2 per relic you excavate','Prestige from battles · 2 per decisive victory','Prestige from cards · amount shown on each card']){
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
     assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
