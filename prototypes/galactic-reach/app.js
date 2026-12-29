@@ -293,8 +293,8 @@ function createGalacticReach(options = {}) {
     torpedoSpread: { code: 'M05', name: 'Torpedo Spread', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { energy: 2, data: 1 }, attack: 6, shield: 0, text: 'Deal 6 hits per Destroyer.' },
     hardlightBulwark: { code: 'M06', name: 'Hardlight Bulwark', kind: 'Military', military: true, accent: 'var(--military)', row: 'medium', cost: { matter: 4, energy: 1 }, attack: 3, shield: 5, text: 'Per Destroyer: block 5, deal 3.' },
     phaseLance: { code: 'M07', name: 'Phase Lance', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { energy: 5, data: 2 }, attack: 4, shield: 0, pierce: true, first: true, text: 'Strikes first. Deal 4 hits per Destroyer that ignore shields.' },
-    novaBarrage: { code: 'M08', name: 'Nova Barrage', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 3, energy: 5 }, attack: 6, shield: 0, first: true, text: 'Strikes first. Deal 6 hits per Destroyer.' },
-    aegisLattice: { code: 'M09', name: 'Aegis Lattice', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 5, energy: 3 }, attack: 6, shield: 6, text: 'Per Destroyer: block 6, deal 6.' },
+    novaBarrage: { code: 'M08', name: 'Nova Barrage', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { biomass: 5, data: 3 }, attack: 6, shield: 0, first: true, text: 'Strikes first. Deal 6 hits per Destroyer.' },
+    aegisLattice: { code: 'M09', name: 'Aegis Lattice', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { biomass: 3, data: 5 }, attack: 6, shield: 6, text: 'Per Destroyer: block 6, deal 6.' },
     victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 1, energy: 2, data: 6 }, attack: 5, shield: 0, victoryPrestige: 10, text: 'Deal 5 hits per Destroyer. Gain 10 more Prestige for a decisive victory.' }
   };
   const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge', 'railBattery'];
@@ -3183,6 +3183,7 @@ function createGalacticReach(options = {}) {
     if(action.ability==='crown') {
       const at=b[`${other}Pieces`].findIndex(piece=>piece.type==='fleet'&&piece.damage<piece.hull);
       b[`${side}Pieces`].push(b[`${other}Pieces`].splice(at,1)[0]);
+      b.crown=side;
       syncCombatPieces(b[`${other}Id`],b.coord,b[`${other}Pieces`]);syncCombatPieces(seat,b.coord,b[`${side}Pieces`]);
     } else if(action.ability==='eclipse') {b.taking=side;b.seen[side]=true;} // #eclipse: the cards are shown, then one is taken.
     else if(action.ability==='warsong') {b.used[side].splice(b.used[side].indexOf(action.tactic),1);b.hands[side][action.tactic]=(b.hands[side][action.tactic]||0)+1;}
@@ -4125,7 +4126,7 @@ function createGalacticReach(options = {}) {
     const battle=state.pendingCombat;
     if (!battle) return null;
     const own=combatSide(seat);
-    return clone({coord:battle.coord,origin:battle.origin,stage:battle.stage,taking:battle.taking||null,volley:battle.volley+1,actor:combatActor(),side:own,
+    return clone({coord:battle.coord,origin:battle.origin,stage:battle.stage,taking:battle.taking||null,crown:battle.crown||null,volley:battle.volley+1,actor:combatActor(),side:own,
       attackerId:battle.attackerId,defenderId:battle.defenderId,tag:battle.options.tag || null,
       sides:Object.fromEntries(['attacker','defender'].map(side=>[side,{
         playerId:battle[`${side}Id`],pieces:battle[`${side}Pieces`],used:battle.used[side],pile:battle.pile[side],taken:battle.taken[side],
@@ -4482,10 +4483,15 @@ function createGalacticReach(options = {}) {
   function inBattle(playerId) {
     return [state.pendingCombat,...Object.values(state.parallelTurns?.contexts||{}).map(context=>context.pendingCombat)].some(b=>b&&[b.attackerId,b.defenderId].includes(playerId));
   }
-  // Rules #military-deck: purchases join the battle deck at the start of the next round.
+  // Rules #military-deck: purchases join the battle deck at the start of the next round, or at once
+  // while fewer than a battle's draw would be left without them (trashing counts them, #trash-battle-cards).
+  function battleMilitary(playerId) {
+    const military=state.players[playerId].military||[],ready=military.filter(militaryCardAvailable);
+    const short=Math.max(0,BATTLE_DRAW-battleStarters(playerId).length-ready.length);
+    return [...ready,...military.filter(card=>!militaryCardAvailable(card)).slice(0,short)];
+  }
   function battleDeck(playerId) {
-    return [...battleStarters(playerId).map(card=>card.key),
-      ...(state.players[playerId].military||[]).filter(militaryCardAvailable).map(card=>card.key)];
+    return [...battleStarters(playerId),...battleMilitary(playerId)].map(card=>card.key);
   }
   function countCards(keys) {
     const counts={};
@@ -6132,11 +6138,17 @@ function createGalacticReach(options = {}) {
   function trashEligible(player, card, pile) {
     return (player[BUY_START_IDS[pile]] || []).includes(card.id);
   }
-  // Battle cards can go too, starting ones included, while more than a battle's draw is left in the
-  // deck. One bought during this Buy waits, and so does a deck whose cards are drawn for a battle.
-  function trashableBattleCards(player) {
-    if (battleDeck(player.id).length <= BATTLE_DRAW || inBattle(player.id)) return [];
+  // Battle cards can go too, starting ones included, while the faction owns more than a battle's draw.
+  // One bought this round counts toward that but cannot go yet, and a deck in a battle waits.
+  function battleTrashBlock(player) {
+    if (battleStarters(player.id).length + player.military.length <= BATTLE_DRAW) return 'Four card minimum';
+    return inBattle(player.id) ? 'In a battle' : '';
+  }
+  function battleTrashPile(player) {
     return [...battleStarters(player.id), ...player.military.filter(card => militaryCardAvailable(card) && (player.buyStartMilitaryIds || []).includes(card.id))];
+  }
+  function trashableBattleCards(player) {
+    return battleTrashBlock(player) ? [] : battleTrashPile(player);
   }
   function trashEligibleCards(player) {
     return [...TRASH_PILES.flatMap(pile => player[pile].filter(card => trashEligible(player, card, pile))), ...trashableBattleCards(player)];
@@ -7953,13 +7965,16 @@ function createGalacticReach(options = {}) {
     const trashOptions = RESOURCES.map(resource =>
       `<option value="${resource}" ${resource===trashResource?'selected':''}>${RESOURCE_NAMES[resource]}</option>`
     ).join('');
-    const trashButtons = eligible.map(card => {
-      const pile = player.inPlay.includes(card) ? 'in play' : player.hand.includes(card) ? 'in hand' : player.discard.includes(card) ? 'in discard' : 'in battle deck';
-      return `<button type="button" class="trash-card-choice" data-trash="${card.id}" ${canPayTrash(trashResource) ? '' : 'disabled'}>
+    const trashButton = (card, note, blocked) => `<button type="button" class="trash-card-choice${blocked ? ' blocked' : ''}" data-trash="${card.id}" ${!blocked && canPayTrash(trashResource) ? '' : 'disabled'}>
         <span class="sr-only">Trash </span>${cardFace(ALL_CARDS[card.key]||MILITARY_CARDS[card.key],card,{price:null})}
-        <small>${pile}${card.starter ? ' · starter' : ''}</small>
+        <small>${note}</small>
       </button>`;
-    }).join('');
+    const trashRow = (id, title, note, cards) => `<section class="trash-row" aria-labelledby="trash-${id}"><div class="trash-row-heading"><h3 id="trash-${id}">${title}</h3>${note ? `<span>${note}</span>` : ''}</div>${cards.length ? `<div class="trash-card-grid">${cards.join('')}</div>` : '<p class="muted">No eligible cards</p>'}</section>`;
+    // Battle cards that must stay are shown grayed out, with the reason beside the row's name.
+    const battleBlock = battleTrashBlock(player), battlePieces = battleTrashPile(player), battleIds = battlePieces.map(card => card.id);
+    const actionButtons = eligible.filter(card => !battleIds.includes(card.id)).map(card =>
+      trashButton(card, `${player.inPlay.includes(card) ? 'in play' : player.hand.includes(card) ? 'in hand' : 'in discard'}${card.starter ? ' · starter' : ''}`, false));
+    const battleButtons = battlePieces.map(card => trashButton(card, card.starter ? 'starter' : '', battleBlock));
     $('#open-trash').hidden=!humanBuy;
     $('#open-trash').textContent=`Trash a card${eligible.length?` (${eligible.length} eligible)`:''}`;
     // After a trash, the window stays only while you could trash another card.
@@ -7972,7 +7987,7 @@ function createGalacticReach(options = {}) {
         <label class="tiles-select">Pay 3 <select id="trash-resource">${trashOptions}</select></label>
         <div id="trash-resource-tiles"></div>
       </div>
-      ${trashButtons ? `<div class="trash-card-grid">${trashButtons}</div>` : '<p class="muted">No eligible cards in hand, discard or in play</p>'}${battleDeck(ME).length<=BATTLE_DRAW?`<p class="muted">Your battle deck is down to ${BATTLE_DRAW} cards, so none of them can go.</p>`:''}` : '';
+${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'Military deck', battleBlock, battleButtons)}` : '';
     $('#trash-resource')?.addEventListener('change',renderMarket);
     if (humanBuy) renderResourceTiles('trash-resource', 'Pay 3 of', resource => needMore(resource,3));
     $$('[data-trash]').forEach(button=>button.addEventListener('click',()=>{trashedCard=button.dataset.trash;if(decommission(ME,trashedCard,$('#trash-resource').value)){render();saveGame();}}));
@@ -8180,7 +8195,7 @@ function createGalacticReach(options = {}) {
     const player = state.players[viewSeat];
     const side = battleSideOf(viewSeat), left = side ? state.pendingCombat.hands?.[side] : null;
     const counts = countCards(battleDeck(viewSeat)), played = countCards(player.battleDiscard || []);
-    const waiting = (player.military || []).filter(card=>!militaryCardAvailable(card));
+    const joined = battleMilitary(viewSeat), waiting = (player.military || []).filter(card=>!joined.includes(card));
     const waitingCounts = countCards(waiting.map(card=>card.key));
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0), toDraw = battlePile(viewSeat).length;
     const unused = left ? Object.values(left).reduce((sum, count) => sum + count, 0) : total;
@@ -8740,7 +8755,7 @@ function createGalacticReach(options = {}) {
   }
 
   // Presentation only (#combat-table), drawn from combatView.
-  let combatTableUi = { key: null, tactic: null, inspect: null, escape: 0, possible: false };
+  let combatTableUi = { key: null, tactic: null, copy: 0, inspect: null, escape: 0, possible: false };
   // Your cards and any you can see are what the side holds; a hidden hand is every card it could have
   // drawn (rules #military-deck), so nothing here narrows down what a rival is holding.
   function combatTableInventory(force) {
@@ -8758,26 +8773,39 @@ function createGalacticReach(options = {}) {
     }).join('') || '<p class="muted">No units remain.</p>'}</div>`;
   }
 
+  // What Crown of the Usurper and Eclipse Regalia took, in view for the whole battle.
+  function combatTakenLines(view) {
+    const enemy = view.side === 'attacker' ? 'defender' : 'attacker', rival = state.players[view.sides[enemy].playerId].name;
+    const line = (side, mine, theirs, relic) => side === view.side ? `You took ${theirs} with ${RELIC_CARDS[relic].name}` : `${rival} took ${mine} with ${RELIC_CARDS[relic].name}`;
+    return [...(view.crown ? [line(view.crown, 'one of your Destroyers', `one of ${rival}’s Destroyers`, 'crownOfTheUsurper')] : []),
+      ...[enemy, view.side].flatMap(side => Object.entries(view.sides[side].taken).filter(([, count]) => count > 0)
+        .map(([key]) => line(side, `your ${MILITARY_CARDS[key].name}`, `${rival}’s ${MILITARY_CARDS[key].name}`, 'eclipseRegalia')))];
+  }
+
+  // Cards you can see lie side by side, one tile for each copy.
+  function combatTableTiles(force) {
+    return combatTableInventory(force).flatMap(card => Array.from({ length: card.count }, (_, copy) => ({ key: card.key, copy, left: copy < card.left ? 1 : 0 })));
+  }
+
   function combatTableCards(force, own, actions) {
     const open = !!force.available, inventory = combatTableInventory(force);
     const face = (card, count) => {
-      const definition = MILITARY_CARDS[card.key], selected = own && (force.committed ? force.choice : combatTableUi.tactic) === card.key;
+      const definition = MILITARY_CARDS[card.key], selected = own && !!card.left && (force.committed ? force.choice : combatTableUi.tactic) === card.key && combatTableUi.copy === card.copy;
       const legal = own && actions.some(action => action.type === 'combat_tactic' && action.tactic === card.key);
       const stats = [definition.shield ? `Block ${definition.shield}` : '', definition.attack ? `${definition.attack} hit${definition.attack === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
       const extra = [definition.first ? 'Strikes first' : '', definition.pierce ? 'Ignores shields' : '', definition.only ? `Only against ${MILITARY_CARDS[definition.only].name}` : '', definition.victoryPrestige ? `Decisive win: +${definition.victoryPrestige} Prestige` : ''].filter(Boolean).join(' · ');
       const label = `${definition.name}: ${count}. ${definition.text}`;
-      return `<button type="button" class="combat-tactic${!card.left ? ' spent' : ''}${selected ? ' selected' : ''}" style="--tactic-accent:${definition.shield ? 'var(--cyan)' : 'var(--red)'}" ${own ? `data-combat-tactic="${card.key}" aria-pressed="${selected}" ${legal ? '' : 'disabled'}` : `data-combat-inspect="${card.key}"`} aria-label="${esc(label)}"><strong>${esc(definition.name)}</strong><span class="combat-tactic-stats">${esc(stats)}${extra ? ` · ${esc(extra)}` : ''}</span><span class="combat-tactic-count">${count}${selected ? ' · Selected' : ''}</span></button>`;
+      return `<button type="button" class="combat-tactic${!card.left ? ' spent' : ''}${selected ? ' selected' : ''}" style="--tactic-accent:${definition.shield ? 'var(--cyan)' : 'var(--red)'}" ${own ? `data-combat-tactic="${card.key}" data-combat-copy="${card.copy}" aria-pressed="${selected}" ${legal && card.left ? '' : 'disabled'}` : `data-combat-inspect="${card.key}" data-combat-copy="${card.copy || 0}"`} aria-label="${esc(label)}"><strong>${esc(definition.name)}</strong><span class="combat-tactic-stats">${esc(stats)}${extra ? ` · ${esc(extra)}` : ''}</span><span class="combat-tactic-count">${selected ? 'Selected' : count === 'In hand' ? '' : count}</span></button>`;
     };
     const heading = (title, note) => `<div class="combat-hand-heading"><h3>${title}</h3><span>${note}</span></div>`;
-    if (open) return `<div class="combat-hand">${heading(own ? 'Your cards' : 'Enemy cards', `${force.remaining} in hand`)}<div class="combat-card-row">${inventory.map(card =>
-      face(card, card.left ? `${card.left} in hand${card.used ? ` · ${card.used} played` : ''}` : 'Played')).join('')}</div></div>`;
+    if (open) return `<div class="combat-hand">${heading(own ? 'Your cards' : 'Enemy cards', `${force.remaining} in hand`)}<div class="combat-card-row">${combatTableTiles(force).map(card => face(card, card.left ? 'In hand' : 'Played')).join('')}</div></div>`;
     // A hidden hand is face-down cards, each turned over once it is played. What they may be is one
     // press away, in the same place, so the window never grows past the screen.
     const possible = combatTableUi.possible;
     const toggle = `<button type="button" class="button combat-possible-toggle" data-combat-possible="toggle" aria-pressed="${possible}">${possible ? 'Back to their hand' : 'What might they have?'}</button>`;
     const cards = possible
       ? inventory.map(card => face(card, card.left ? `Up to ${Math.min(card.left, force.remaining)} in hand${card.used ? ` · ${card.used} played` : ''}` : 'Played')).join('')
-      : force.used.map(key => face({ key, left: 0 }, 'Played')).join('') + '<span class="combat-tactic combat-card-back" aria-hidden="true"></span>'.repeat(force.remaining);
+      : force.used.map(key => face({ key, left: 0 }, 'Played')).join('') + `<span class="combat-tactic combat-card-back" aria-hidden="true"><i></i>${boardIcon('fleet', 1, false)}<i></i></span>`.repeat(force.remaining);
     return `<div class="combat-hand">${heading(possible ? 'Cards the enemy could have drawn' : 'Enemy cards', `${force.remaining} face down ${toggle}`)}<div class="combat-card-row">${cards}</div></div>`;
   }
   // A card's whole effect for the Destroyers a side has now.
@@ -8802,18 +8830,19 @@ function createGalacticReach(options = {}) {
     if(b.stage==='aftermath'){combatTableUi.key=null;combatTableUi.possible=false;if(dialog.open)dialog.close();return;}
     const view=combatView(ME),actor=combatActor(),actions=combatActions(ME),mine=view.sides[view.side],enemy=view.sides[view.side==='attacker'?'defender':'attacker'];
     const key = [state.round, b.coord, b.origin, b.attackerId, b.defenderId, b.volley, b.stage].join(':');
-    if (combatTableUi.key !== key) combatTableUi = { key, tactic: null, inspect: null, escape: 0, possible: combatTableUi.possible };
+    if (combatTableUi.key !== key) combatTableUi = { key, tactic: null, copy: 0, inspect: null, escape: 0, possible: combatTableUi.possible };
     if (combatTableUi.tactic && !actions.some(action => action.type==='combat_tactic' && action.tactic===combatTableUi.tactic)) combatTableUi.tactic=null;
     dialog.classList.add('card-table-battle');
     dialog.classList.toggle('combat-many-ships',Math.max(mine.pieces.length,enemy.pieces.length)>8);
-    dialog.classList.toggle('combat-dense', Math.max(combatTableInventory(mine).length, enemy.available||combatTableUi.possible ? combatTableInventory(enemy).length : 0)>6);
+    dialog.classList.toggle('combat-dense', Math.max(combatTableTiles(mine).length, enemy.available ? combatTableTiles(enemy).length : combatTableUi.possible ? combatTableInventory(enemy).length : 0)>6);
     $('#combat-volley').hidden=false;
     $('#combat-volley').textContent=view.stage==='opening'?'Opening relics':view.stage==='aftermath'?'After battle':view.stage==='escape'?'Before combat':`Volley ${view.volley} of 3`;
     $('#combat-title').textContent=state.planets[b.coord]?`Battle at ${nameForCoord(b.coord)}`:'Battle in empty space';
     $('#combat-status').textContent=['opening','aftermath'].includes(view.stage)?view.taking&&actor===ME?'Take one of the enemy’s cards for this battle.':actor===ME?'Choose a relic or continue.':'Waiting for the other faction’s relic decision.':view.stage==='escape' ? actor===ME?'Escape with Archaeologists or stay and fight.':'Waiting for the enemy’s escape decision.' : mine.committed?'Your card is committed. Waiting for the enemy.':'Choose a card, then commit.';
     const enemySide=view.side==='attacker'?'defender':'attacker';
     const commitment=force=>['opening','aftermath'].includes(view.stage)?'Relic decisions':view.stage==='escape'?(force.escapeDone?'Ready':'Escape decision pending'):(force.committed?'Committed · face down':'Not committed');
-    $('#combat-forces').innerHTML=combatTableSide(view,enemySide,false,actions)+`<div class="combat-table-divider"><span>Enemy: ${commitment(enemy)}</span><span>${view.stage==='escape'?'Prepare for combat':'Reveal together'}</span><span>You: ${commitment(mine)}</span></div>`+combatTableSide(view,view.side,true,actions);
+    const taken=combatTakenLines(view);
+    $('#combat-forces').innerHTML=(taken.length?`<div class="combat-taken">${taken.map(line=>`<p>${esc(line)}</p>`).join('')}</div>`:'')+combatTableSide(view,enemySide,false,actions)+`<div class="combat-table-divider"><span>Enemy: ${commitment(enemy)}</span><span>${view.stage==='escape'?'Prepare for combat':'Reveal together'}</span><span>You: ${commitment(mine)}</span></div>`+combatTableSide(view,view.side,true,actions);
     const inspected=MILITARY_CARDS[combatTableUi.inspect || combatTableUi.tactic];
     $('#combat-help').textContent=inspected?cardForFleet(combatTableUi.inspect || combatTableUi.tactic,(combatTableUi.inspect?enemy:mine).pieces):view.taking?'It returns to the enemy after the battle.':view.stage==='opening'?'Battle relics are played before the first volley.':view.stage==='tactic'?'':'1 Energy per Archaeologist.';
     const listed=actions.filter(a=>a.type==='combat_relic'&&a.source);
@@ -8838,9 +8867,9 @@ function createGalacticReach(options = {}) {
     if(view.stage==='tactic')$('#combat-options').insertAdjacentHTML('afterbegin',actions.map((a,i)=>a.type==='combat_relic'?`<button class="button combat-relic-action" type="button" data-combat-action="${i}">${esc(relicActionLabel(a))}</button>`:'').join(''));
     const historyOpen=$('#combat-history').querySelector('details')?.open;
     $('#combat-history').innerHTML=view.summary.length?`<details ${historyOpen?'open':''}><summary>Previous volleys (${view.volleys.length})</summary>${view.summary.map(line=>`<p>${esc(line)}</p>`).join('')}</details>`:'';
-    $$('[data-combat-tactic]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.tactic=button.dataset.combatTactic;combatTableUi.inspect=null;renderCombat();$(`[data-combat-tactic="${combatTableUi.tactic}"]`)?.focus();}));
+    $$('[data-combat-tactic]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.tactic=button.dataset.combatTactic;combatTableUi.copy=Number(button.dataset.combatCopy)||0;combatTableUi.inspect=null;renderCombat();$(`[data-combat-tactic="${combatTableUi.tactic}"][data-combat-copy="${combatTableUi.copy}"]`)?.focus();}));
     $$('[data-combat-possible]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.possible=!combatTableUi.possible;combatTableUi.inspect=null;renderCombat();$('[data-combat-possible]')?.focus();}));
-    $$('[data-combat-inspect]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.inspect=button.dataset.combatInspect;renderCombat();$(`[data-combat-inspect="${combatTableUi.inspect}"]`)?.focus();}));
+    $$('[data-combat-inspect]').forEach(button=>button.addEventListener('click',()=>{combatTableUi.inspect=button.dataset.combatInspect;const copy=button.dataset.combatCopy;renderCombat();$(`[data-combat-inspect="${combatTableUi.inspect}"][data-combat-copy="${copy}"]`)?.focus();}));
     $$('[data-combat-action]').forEach(button=>button.addEventListener('click',()=>{
       const action=actions[Number(button.dataset.combatAction)];
       if(action && tutorialAllows(ME, 'tactic')) {button.disabled=true;applyCombatAction(ME,action);}

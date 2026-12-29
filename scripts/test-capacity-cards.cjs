@@ -119,7 +119,7 @@ for (const stored of [0, 1, 8]) {
   assert.equal(p.cardPrestige, 15); assert.equal(g.e.calculatePrestige(0), 25, 'Colony 10 + Dyson Lattice 15');
   assert.equal(p.resources.energy, 19, 'Trade Syndicate and Procurement Hub each took 1 off each resource of the next purchase');
   assert.equal(p.buyDiscountEach, 0, 'The discounts are used up'); assert.equal(p.buyHubDiscounts, 0);
-  assert.deepEqual(JSON.parse(JSON.stringify(g.e.purchaseCost(p, 'novaBarrage'))), { matter: 3, energy: 5 }, 'The next purchase is at full price');
+  assert.deepEqual(JSON.parse(JSON.stringify(g.e.purchaseCost(p, 'novaBarrage'))), { biomass: 5, data: 3 }, 'The next purchase is at full price');
   act(g, 0, 'buy', a => a.key === 'novaBarrage');
   assert(p.military.some(c => c.id === 'nova')); assert(!p.discard.some(c => c.id === 'nova'), 'Military cards never enter discard');
   assert.equal(s.market.length, 3, 'Each bought slot refills in place from its own tier deck (rules #market)');

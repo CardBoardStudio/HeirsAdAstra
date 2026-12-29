@@ -620,6 +620,19 @@ test('battle table shows public purchased tactics and usage without leaking the 
   assert.match(second.dom.element('combat-options').innerHTML,/Choose one of your cards/,'Human defender may choose after a committed opponent');
 });
 
+test('the battle window shows each copy as its own tile, and names what a relic took',()=>{
+  const storage=combatStorage(0,'tactic'),state=JSON.parse(storage.getItem(SAVE_KEY)),b=state.pendingCombat;
+  b.hands.attacker={defensiveScreen:2,victoryDoctrine:1};b.drawn.attacker={defensiveScreen:2,victoryDoctrine:1,novaBarrage:1};
+  b.taken={attacker:{novaBarrage:-1},defender:{novaBarrage:1}};b.crown='attacker';writeSave(storage,state);
+  const game=boot(storage),rival=state.players[1].name,html=()=>game.dom.element('combat-forces').innerHTML;
+  assert(html().includes(`${rival} took your Nova Barrage with Eclipse Regalia`));
+  assert(html().includes(`You took one of ${rival}’s Destroyers with Crown of the Usurper`));
+  assert.equal((html().match(/data-combat-tactic="defensiveScreen"/g)||[]).length,2);assert.doesNotMatch(html(),/2 in hand/);
+  game.dom.lastQuery('[data-combat-tactic]').filter(button=>button.dataset.combatTactic==='defensiveScreen')[1].click();
+  assert.equal((html().match(/aria-pressed="true"/g)||[]).length,1,'only the chosen copy is selected');
+  assert.match(html(),/data-combat-copy="1" aria-pressed="true"/);
+});
+
 test('The battle table shows every ship individually without changing combat',()=>{
   const storage=combatStorage(1,'committed'),state=JSON.parse(storage.getItem(SAVE_KEY)),piece=state.pendingCombat.attackerPieces[0];
   state.pendingCombat.attackerPieces=Array.from({length:5},(_,i)=>({...piece,damage:i===0?2:0}));state.fleets['9,-10'][1].fleet=5;writeSave(storage,state);
@@ -2057,7 +2070,11 @@ test('Buy upgrades and trashes starters in hand, discard and in play (28.33 #buy
   let game=boot(storage);
   const html=game.dom.element('decommission-area').innerHTML;
   assert.deepEqual([...html.matchAll(/data-trash="([^"]*)"/g)].map(m=>m[1]).filter(id=>!id.startsWith('battle-')).sort(),['up-discard','up-hand','up-play']);
-  assert.equal((html.match(/data-trash="battle-/g)||[]).length,6,'the starting battle cards can go too');assert(html.includes('<small>in battle deck · starter</small>'));
+  assert.equal((html.match(/data-trash="battle-/g)||[]).length,6,'the starting battle cards can go too');assert(html.indexOf('Action deck')<html.indexOf('up-discard')&&html.indexOf('up-discard')<html.indexOf('Military deck')&&html.indexOf('Military deck')<html.indexOf('data-trash="battle-'),'the action deck row lies above the military deck row');
+  assert.doesNotMatch(html,/Four card minimum/);
+  {const down=JSON.parse(JSON.stringify(state)),at=createStorage();down.players[0].trashedBattleCards=['battle-concentratedFire-1','battle-flankingManeuver-1'];writeSave(at,down);
+    const low=boot(at).dom.element('decommission-area').innerHTML;
+    assert.match(low,/Military deck<\/h3><span>Four card minimum/);assert.equal((low.match(/class="trash-card-choice blocked" data-trash="battle-[^"]*" disabled/g)||[]).length,4,'the last four stay in view, grayed out');}
   assert.equal((html.match(/class="cf-sheet"/g)||[]).length,9,'the Trash dialog shows a whole face for each eligible card');
   assert.match(html,/data-trash="up-discard"[^>]*>[\s\S]*?<span class="cf-name">Construct<\/span>/,'the discarded Construct shows its printed name');
   for(const pile of ['in hand','in discard','in play']) assert(html.includes(`<small>${pile} · starter</small>`),`the Trash dialog labels cards ${pile}`);

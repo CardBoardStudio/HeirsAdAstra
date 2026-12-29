@@ -256,6 +256,14 @@ function combatState(stage, military = false) {
   if (stage === 'damaged') { engine.applyCombatAction(0, { type: 'combat_tactic', tactic: 'concentratedFire' }); engine.applyCombatAction(1, { type: 'combat_tactic', tactic: 'defensiveScreen' }); }
   return state;
 }
+// Eclipse Regalia gave you a fifth card and Crown of the Usurper took a Destroyer: both lines and every tile show.
+function combatTakenState() {
+  const state = combatState('tactic', true), battle = state.pendingCombat;
+  dealBattle(state, 'attacker', ['railBattery', 'deflectorGrid', 'deflectorGrid', 'victoryDoctrine', 'novaBarrage']);
+  dealBattle(state, 'defender', ['railBattery', 'hardlightBulwark', 'phaseLance']);
+  battle.taken = { attacker: { novaBarrage: 1 }, defender: { novaBarrage: -1 } }; battle.seen.attacker = true; battle.crown = 'defender';
+  return state;
+}
 function combatEscapeState() {
   const state = combatState('escape');
   state.pendingCombat.stage = 'escape'; state.pendingCombat.escapeDone = {attacker:false,defender:true};
@@ -387,6 +395,7 @@ const CASES = [
   { name: 'buy, pointed-at upgrade', save: buyState(chunks[0]), hover: '#upgrade-market > [data-upgrade-offer="move"][data-upgrade-level="2"]' },
   { name: 'buy, wrapped affordability tooltip', save: buyState(['clearingHouse'], { matter: 4, energy: 0, biomass: 4, data: 0 }), hover: '#market-row button:has([data-art=clearingHouse])', expect: 'wrappedCardTooltip', guidanceOff: true, sizes: ['1280x720'] },
   { name: 'buy, raised Trash pile', save: buyState(chunks[0]), hover: '[data-trash-pile]', expect: 'raisedTrash', guidanceOff: true, sizes: ['1280x720'] },
+  { name: 'buy, trash dialog at the four card minimum', save: (() => { const state = buyState(chunks[0]); state.players[0].military = []; state.players[0].trashedBattleCards = ['battle-concentratedFire-1', 'battle-flankingManeuver-1']; return state; })(), click: ['#market-tab', '#open-trash'], expect: 'trashCards', devices: true },
   { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'], expect: 'trashCards', devices: true },
   { name: 'buy, raised market card (bottom row)', save: buyState(chunks[2], { matter: 8, energy: 8, biomass: 8, data: 8 }), focus: '#market-row .game-card:not(:disabled)', focusLast: true },
   // Trade pulls out from the left edge; open, it may lie over the map's edge, like an opened comms card.
@@ -414,6 +423,7 @@ const CASES = [
   { name: 'battle: tactic choice', save: combatState('tactic'), devices: true },
   { name: 'battle: selected tactic', save: combatState('tactic'), click: ['[data-combat-tactic="concentratedFire"]'], devices: true },
   { name: 'battle: damaged ships', save: combatState('damaged'), devices: true },
+  { name: 'battle: relics took a card and a Destroyer', save: combatTakenState(), devices: true },
   { name: 'battle: full public military decks', save: combatState('tactic', true), devices: true },
   { name: 'saved table bar', save: operationsState(['move', 'construct', 'move', 'construct', 'move']), table: true },
   { name: 'shared table, hand', shared: sharedView(operationsState(['move', 'construct', 'probe', 'construct', 'move'])), devices: true },

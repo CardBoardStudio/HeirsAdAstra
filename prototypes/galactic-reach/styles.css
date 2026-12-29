@@ -1383,8 +1383,16 @@ summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px 
   display: grid; gap: 6px; min-width: 0; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: var(--muted); font: inherit; cursor: pointer;
 }
-.trash-card-choice small { font-size: 12px; }
+.trash-card-choice small { min-height: 1.2em; font-size: 12px; }
+.trash-row { margin-top: 16px; }
+.trash-row + .trash-row { padding-top: 14px; border-top: 1px solid var(--line-bright); }
+.trash-row-heading { display: flex; align-items: baseline; gap: 12px; }
+.trash-row-heading h3 { margin: 0; font-size: 15px; }
+.trash-row-heading span { color: var(--gold); font-size: 13px; }
+.trash-row .trash-card-grid { margin-top: 10px; }
+.trash-row > .muted { margin: 8px 0 0; }
 .trash-card-choice:disabled { cursor: default; opacity: .72; }
+.trash-card-choice.blocked:disabled { opacity: .5; filter: grayscale(1); }
 .trash-card-choice:not(:disabled):is(:hover, :focus-visible) .card-face {
   outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px;
 }
@@ -3312,7 +3320,11 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
 .combat-tactic-stats { font-size: 11px; line-height: 1.2; }
 .combat-tactic-count { margin-top: auto; color: #48544b; font-size: 10.5px; line-height: 1.2; }
 .combat-tactic.spent { border-top-color: #87928b; background: #c2c9b9; box-shadow: none; color: #36473d; }
-.combat-card-back { border-top-width: 1px; border-color: #d9bd8080; background: repeating-linear-gradient(45deg, #1c2d45, #1c2d45 4px, #203650 4px, #203650 8px); }
+.combat-tactic.combat-card-back { flex-direction: row; align-items: center; justify-content: center; gap: 10px; border: 1px solid color-mix(in srgb, var(--military) 60%, #fff); background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--military) 82%, #fff0), color-mix(in srgb, var(--military) 48%, #150a12) 95%); box-shadow: inset 0 0 0 3px #3a1427, inset 0 0 0 4px #d9a3bb88, 0 2px 0 #4b1a31, 0 4px 7px #0003; cursor: default; }
+.combat-card-back .board-icon { width: 32px; height: 32px; color: #f3d9e4; filter: none; }
+.combat-card-back i { width: 26px; height: 1px; background: #d9a3bb99; }
+.combat-taken { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 28px; color: var(--gold); font-size: 13px; font-weight: 650; line-height: 1.3; text-align: center; }
+.combat-taken p { margin: 0; }
 .combat-hand-heading .combat-possible-toggle { min-height: 0; margin-left: 8px; padding: 3px 9px; font-size: 11px; }
 .combat-tactic.selected { outline: 2px solid var(--cyan); outline-offset: 1px; background: #e3f8ed; box-shadow: 0 3px 0 #61a48d, 0 5px 12px #0005; }
 .combat-tactic.selected .combat-tactic-count { color: #1d5141; font-weight: 750; }
@@ -3368,6 +3380,8 @@ span.cost-clusters { --cost-symbol: 1em; display: inline-flex; flex-wrap: wrap; 
 /* At enlarged browser zoom, keep the enemy band above yours and put each
    band's ships beside its large tactic hand instead of adding another row. */
 @media (max-height: 650px) and (min-width: 600px) and (min-height: 600px) {
+  /* No row to spare: the lines sit beside the title. */
+  .combat-taken { position: absolute; top: 14px; left: 300px; right: 130px; display: grid; }
   .card-table-battle.combat-dense .combat-side { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: center; gap: 12px; }
   .card-table-battle.combat-dense .combat-hand { grid-column: 2; grid-row: 1; }
   .card-table-battle.combat-dense .combat-fleet { grid-column: 1; grid-row: 1; grid-template-columns: 1fr; gap: 8px; }
