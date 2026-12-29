@@ -26,7 +26,7 @@ Four games lost to a player also gave the variants new habits, chosen from about
 - `trashSpent`: trashes cards that did all their work when bought
 - `shipUpgrades`: upgrades Move only with a ship to move
 
-With the ring rule, every set of four from the six rivals played 60 games on fresh seeds: 900 games, 600 per rival, none unfinished. Under the earlier rule Terraformer won 45% with these habits and longer bridges. The values have not been tuned further for the ring rule.
+With the ring rule, every set of four from the six rivals played 60 games on fresh seeds: 900 games, 600 per rival, none unfinished. Under the earlier rule Terraformer won 45% with these habits and longer bridges. The values have not been tuned further for the ring rule. These games had Matter Creation at 3 Matter; it now costs 5.
 
 | Rival | Wins | Prestige | Worlds, with home | Rings | Relics | Decisive victories | Card Prestige |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

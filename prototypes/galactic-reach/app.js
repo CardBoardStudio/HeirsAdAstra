@@ -286,7 +286,7 @@ function createGalacticReach(options = {}) {
     terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
     terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
     terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    matterCreation: { code:'N41', name:'Matter Creation', kind:'Expansion', accent:'var(--biomass)', row: 'expensive', cost:{ matter: 3, energy: 2, biomass: 2, data: 1 }, order:'terraform', hexes: 2, text:'Twice: fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    matterCreation: { code:'N41', name:'Matter Creation', kind:'Expansion', accent:'var(--biomass)', row: 'expensive', cost:{ matter: 5, energy: 2, biomass: 2, data: 1 }, order:'terraform', hexes: 2, text:'Twice: fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
   };
 
   // Military-deck market cards (codes M01-M10). Buying one adds it to your battle deck, never your
@@ -4485,18 +4485,22 @@ function createGalacticReach(options = {}) {
     const trashed=position.players[playerId]?.trashedBattleCards||[];
     return Object.entries(BASIC_BATTLE_DECK).flatMap(([key,count])=>Array.from({length:count},(_,i)=>({key,id:`battle-${key}-${i+1}`,starter:true}))).filter(card=>!trashed.includes(card.id));
   }
-  function inBattle(playerId) {
-    return [state.pendingCombat,...Object.values(state.parallelTurns?.contexts||{}).map(context=>context.pendingCombat)].some(b=>b&&[b.attackerId,b.defenderId].includes(playerId));
-  }
-  // Rules #military-deck: purchases join the battle deck at the start of the next round, or at once
-  // while fewer than a battle's draw would be left without them (trashing counts them, #trash-battle-cards).
-  function battleMilitary(playerId) {
-    const military=state.players[playerId].military||[],ready=military.filter(militaryCardAvailable);
-    const short=Math.max(0,BATTLE_DRAW-battleStarters(playerId).length-ready.length);
-    return [...ready,...military.filter(card=>!militaryCardAvailable(card)).slice(0,short)];
+  // Rules #military-deck: cards bought or trashed change the battle deck when the next round begins.
+  // Until then a trashed one, kept in leavingBattleCards, can still be drawn.
+  function leavingBattleCards(playerId) {
+    return (state.players[playerId].leavingBattleCards||[]).filter(card=>card.round===state.round);
   }
   function battleDeck(playerId) {
-    return [...battleStarters(playerId),...battleMilitary(playerId)].map(card=>card.key);
+    return [...battleStarters(playerId),...(state.players[playerId].military||[]).filter(militaryCardAvailable),...leavingBattleCards(playerId)].map(card=>card.key);
+  }
+  // As a round begins, the trashed cards are gone. A copy still to be drawn goes first, so the
+  // played pile never holds more copies than the deck.
+  function settleBattleDecks() {
+    for(const player of state.players) {
+      delete player.leavingBattleCards;
+      const left=countCards(battleDeck(player.id));
+      if(player.battleDiscard)player.battleDiscard=player.battleDiscard.filter(key=>left[key]>0?(left[key]--,true):false);
+    }
   }
   function countCards(keys) {
     const counts={};
@@ -6145,10 +6149,9 @@ function createGalacticReach(options = {}) {
     return (player[BUY_START_IDS[pile]] || []).includes(card.id);
   }
   // Battle cards can go too, starting ones included, while the faction owns more than a battle's draw.
-  // One bought this round counts toward that but cannot go yet, and a deck in a battle waits.
+  // One bought this round counts toward that but cannot go yet; one trashed no longer does.
   function battleTrashBlock(player) {
-    if (battleStarters(player.id).length + player.military.length <= BATTLE_DRAW) return 'Four card minimum';
-    return inBattle(player.id) ? 'In a battle' : '';
+    return battleStarters(player.id).length + player.military.length <= BATTLE_DRAW ? 'Four card minimum' : '';
   }
   function battleTrashPile(player) {
     return [...battleStarters(player.id), ...player.military.filter(card => militaryCardAvailable(card) && (player.buyStartMilitaryIds || []).includes(card.id))];
@@ -6159,12 +6162,10 @@ function createGalacticReach(options = {}) {
   function trashEligibleCards(player) {
     return [...TRASH_PILES.flatMap(pile => player[pile].filter(card => trashEligible(player, card, pile))), ...trashableBattleCards(player)];
   }
-  // A copy still to be drawn goes first, so the played pile never holds more copies than the deck.
   function trashBattleCard(player, card) {
     if (player.military.includes(card)) player.military.splice(player.military.indexOf(card), 1);
     else (player.trashedBattleCards ||= []).push(card.id);
-    const left = countCards(battleDeck(player.id))[card.key] || 0, played = player.battleDiscard || [];
-    if (played.filter(key => key === card.key).length > left) played.splice(played.lastIndexOf(card.key), 1);
+    player.leavingBattleCards = [...leavingBattleCards(player.id), { key: card.key, round: state.round }];
   }
   function decommission(playerId, cardId, resource) {
     if (TUTORIAL && playerId === ME) return false;
@@ -6318,6 +6319,7 @@ function createGalacticReach(options = {}) {
     state.players.forEach(player => drawCards(player, 5, 'round'));
     logEvent('Every faction drew its next five cards.');
     state.round += 1;
+    settleBattleDecks();
     state.firstPlayer = (state.firstPlayer + 1) % 4;
     logEvent(`Round ${state.round-1} ended. The first-player marker rotated.`);
     beginRound();
@@ -8246,8 +8248,8 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const player = state.players[viewSeat];
     const side = battleSideOf(viewSeat), left = side ? state.pendingCombat.hands?.[side] : null;
     const counts = countCards(battleDeck(viewSeat)), played = countCards(player.battleDiscard || []);
-    const joined = battleMilitary(viewSeat), waiting = (player.military || []).filter(card=>!joined.includes(card));
-    const waitingCounts = countCards(waiting.map(card=>card.key));
+    const waiting = (player.military || []).filter(card=>!militaryCardAvailable(card)), leaving = leavingBattleCards(viewSeat);
+    const waitingCounts = countCards(waiting.map(card=>card.key)), leavingCounts = countCards(leaving.map(card=>card.key));
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0), toDraw = battlePile(viewSeat).length;
     const unused = left ? Object.values(left).reduce((sum, count) => sum + count, 0) : total;
     $('#military-count').textContent = unused;
@@ -8256,12 +8258,12 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const who = replayMode ? `${player.name}’s` : 'Your';
     button.setAttribute('aria-label', `${who} military deck: ${total} cards${left ? `, ${unused} in hand in this battle` : ''}. Inspect`);
     $('#military-dialog-count').textContent = total + waiting.length;
-    $('#military-dialog-help').textContent = `Draw ${BATTLE_DRAW} each battle, play up to ${BATTLE_VOLLEYS}. ${toDraw} of ${total} left to draw.${waiting.length ? ` ${waiting.length} available next round.` : ''}`;
+    $('#military-dialog-help').textContent = `Draw ${BATTLE_DRAW} each battle, play up to ${BATTLE_VOLLEYS}. ${toDraw} of ${total} left to draw.${waiting.length ? ` ${waiting.length} available next round.` : ''}${leaving.length ? ` ${leaving.length} trashed, gone next round.` : ''}`;
     $('#military-row').innerHTML = Object.entries(counts).map(([key, count]) => {
       const used = Math.min(count, played[key] || 0), held = left?.[key] || 0;
       const basic = BASIC_TACTICS[key];
       const face = basic ? `<article class="game-card face-card">${cardFace(basic, {}, { price: null })}</article>` : cardMarkup({ key }, 'military');
-      const note = [held ? `${held} in hand` : '', used ? `${used} played` : ''].filter(Boolean).join(' · ');
+      const note = [held ? `${held} in hand` : '', used ? `${used} played` : '', leavingCounts[key] ? `${leavingCounts[key]} gone next round` : ''].filter(Boolean).join(' · ');
       return `<div class="deck-card-group${used === count ? ' spent' : ''}"><strong class="deck-card-count">${count}×</strong>${face}${note ? `<small class="military-used">${note}</small>` : ''}</div>`;
     }).join('') + Object.entries(waitingCounts).map(([key,count]) =>
       `<div class="deck-card-group spent"><strong class="deck-card-count">${count}×</strong>${cardMarkup({key}, 'military')}<small class="military-used">Available next round</small></div>`
