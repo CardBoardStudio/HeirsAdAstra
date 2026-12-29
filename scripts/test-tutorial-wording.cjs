@@ -45,11 +45,11 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
 // The opening introduces Prestige, the gameplay loop, and the round-end win condition.
 {
   const { step } = open({ stepId: 'briefing' });
-  const [welcome, scoring, winning] = step.text({ victoryTarget: 30 }).split('\n\n');
+  const [welcome, scoring, winning] = step.text({ victoryTarget: 100 }).split('\n\n');
   assert.match(welcome, /^Your goal is to earn \*\*Prestige \(victory points\)\*\*.*Catan.*Dune: Imperium.*explore the solar system/);
   assert.match(scoring, /founding Colonies.*excavating relics \(we’ll explain what those are later\).*decisive battles.*cards that award Prestige/);
   assert.match(scoring, /Prestige tracker in the upper left\.$/);
-  assert.match(winning, /30 Prestige.*At the end of a round, if anyone has reached 30, the highest score wins/);
+  assert.match(winning, /100 Prestige.*At the end of a round, if anyone has reached 100, the highest score wins/);
   assert.match(step.text({ victoryTarget: 40 }), /reached 40, the highest score wins/);
   assert.doesNotMatch(open({ stepId: 'rival-colonies' }).step.text(), /\bleft\b|\bright\b/);
   const cards = open({ stepId: 'opening-cards' }).step;
@@ -86,12 +86,12 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
 // The battle lesson explains the Destroyer qualification and the paid escape.
 {
   const { step } = open({ stepId: 'enemy-fleet' });
-  assert.match(step.text(), /1 Prestige.*contains a Destroyer/);
+  assert.match(step.text(), /5 Prestige.*contains a Destroyer/);
   assert.match(step.text(), /Defeating a lone Settler or Archaeologist earns no Prestige/);
   assert.match(step.text(), /Archaeologist can pay 1 Energy to escape/);
   const report = open({ stepId: 'report' }).step;
-  assert.match(report.text({ lastCombat: { prestigeWinner: 0 } }), /destroyed the enemy Destroyer and gained 1 Prestige/);
-  assert.doesNotMatch(report.text({ lastCombat: { prestigeWinner: null } }), /gained 1 Prestige/);
+  assert.match(report.text({ lastCombat: { prestigeWinner: 0 } }), /destroyed the enemy Destroyer and gained 5 Prestige/);
+  assert.doesNotMatch(report.text({ lastCombat: { prestigeWinner: null } }), /gained 5 Prestige/);
 }
 // Each market label must be highlighted individually since its parent is zero-height.
 {
@@ -126,7 +126,7 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   tutorial.tip(port(state), null);
   assert.match(step.text(state, port(state)), /^Drag Colonize onto your Settler/);
   open_ = true;
-  assert.match(step.text(state, port(state)), /3 Life.*3 Prestige.*uses up the Settler.*trashes Colonize/);
+  assert.match(step.text(state, port(state)), /3 Life.*10 Prestige.*uses up the Settler.*trashes Colonize/);
 }
 // An order aimed with its corner button: the note says what is left (choose the ringed hex), not the
 // drag it began with.

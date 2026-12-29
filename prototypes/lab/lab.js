@@ -209,7 +209,7 @@ function tablesView() {
 }
 // Play alone: the settings a solo game already has, then the game starts.
 // Every game seats four factions (rules #setup), so three computer rivals play.
-const VICTORY_TARGETS = [20, 30, 40, 50, 60]; // rules #victory-target; the server checks the choice.
+const DEFAULT_TARGET = 100, VICTORY_TARGETS = [70, 100, 130, 170, 200]; // rules #victory-target; the server checks the choice.
 const SOLO_RIVALS = [['Ember Directorate','militaryFocused'],['Violet Assembly','economy'],['Helios Compact','expansion']];
 const SOLO_PROFILES = [['militaryFocused','Military Focused'],['military','Military'],['economy','Economy'],['expansion','Expansion'],['maxbot','MaxBot']];
 function soloRivalSettings() {
@@ -222,7 +222,7 @@ function portalSetting(id, on) {
 function aloneView() {
   const intro = head("PLAY ALONE", "You against three computer rivals.", "Every game has four factions. Ember Directorate, Violet Assembly and Helios Compact play the other three.");
   if (!profile) return intro + `<section class="panel alone-panel"><p>Without an account, your game is saved in this browser.</p><a class="primary" href="/galactic-reach/?new=1">Choose the settings and start →</a><p class="form-note"><a class="text-link" href="#account">Sign in</a> to keep games in your account instead.</p></section>`;
-  return intro + `<section class="panel alone-panel"><form id="alone-form"><label for="alone-target">Prestige target</label><select id="alone-target" name="victory_target">${VICTORY_TARGETS.map(n => `<option value="${n}" ${n === 30 ? "selected" : ""}>${n} Prestige${n === 30 ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${soloRivalSettings()}${portalSetting("alone-portal", false)}<button class="primary">Start the game →</button><p class="form-note">Saved to your account, so you can continue from any browser.</p></form></section><p><a class="text-link" href="#library">← Back</a></p>`;
+  return intro + `<section class="panel alone-panel"><form id="alone-form"><label for="alone-target">Prestige target</label><select id="alone-target" name="victory_target">${VICTORY_TARGETS.map(n => `<option value="${n}" ${n === DEFAULT_TARGET ? "selected" : ""}>${n} Prestige${n === DEFAULT_TARGET ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${soloRivalSettings()}${portalSetting("alone-portal", false)}<button class="primary">Start the game →</button><p class="form-note">Saved to your account, so you can continue from any browser.</p></form></section><p><a class="text-link" href="#library">← Back</a></p>`;
 }
 // Read the current rules from the server's engine, never a hard-coded label.
 function rulesHint() {
@@ -246,7 +246,7 @@ function lobbyView() {
       + (lobby.ai_rivals ? `<p class="form-note">A friend who joins replaces the last bot.</p>` : "") : "";
   // 31.36 #victory-target: the host chooses the Prestige target before Start.
   const target = lobby.victory_targets && lobby.host && !started
-    ? `<form id="lobby-settings" class="lobby-settings"><label for="lobby-target">Prestige target</label><select id="lobby-target" name="victory_target">${lobby.victory_targets.map(n => `<option value="${n}" ${n === lobby.victory_target ? "selected" : ""}>${n} Prestige${n === 30 ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${bots}${portalSetting("lobby-portal", lobby.corner_portal)}</form>`
+    ? `<form id="lobby-settings" class="lobby-settings"><label for="lobby-target">Prestige target</label><select id="lobby-target" name="victory_target">${lobby.victory_targets.map(n => `<option value="${n}" ${n === lobby.victory_target ? "selected" : ""}>${n} Prestige${n === DEFAULT_TARGET ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${bots}${portalSetting("lobby-portal", lobby.corner_portal)}</form>`
     : lobby.victory_target ? `<p class="form-note">Race to ${lobby.victory_target} Prestige${lobby.corner_portal ? ", with the corner portal" : ""}.</p>` : "";
   const invite = lobby.host && !started ? `<div class="lobby-invite"><label for="lobby-invite-link">Invite link</label><div class="lobby-invite-row"><input id="lobby-invite-link" readonly value="${esc(lobby.invite_url)}"><button class="secondary" id="copy-lobby-invite" type="button">Copy link</button></div><p class="form-note">Anyone with this link can take a seat after signing in. Share it privately.</p></div>` : "";
   // Played with others, Start waits for a second person (rules #shared-tables): say so,

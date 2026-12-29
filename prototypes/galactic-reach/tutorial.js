@@ -558,11 +558,11 @@
         ensure: s => { ensureResources(s, { biomass: s.COLONY_LIFE_COST }); return `Supplied: ${s.COLONY_LIFE_COST} Life for founding a Colony.`; },
         needsEnsure: (state, port) => myOps(state) && me(state).resources.biomass < port.colonyCost,
         start: state => ({ colonies: coloniesOf(state) }),
-        text: (state, port) => !handHas(state, 'colonize') ? `Draw your Colonize card before founding a Colony. ${drawNextRound(state)}` : scanButton(/Found Colony/)() ? `Choose Found Colony for ${port.colonyCost} Life. You gain 3 Prestige. Founding uses up the Settler and trashes Colonize.` : `Drag Colonize onto your Settler and choose Found Colony for ${port.colonyCost} Life. Founding uses up the Settler and trashes Colonize.`,
+        text: (state, port) => !handHas(state, 'colonize') ? `Draw your Colonize card before founding a Colony. ${drawNextRound(state)}` : scanButton(/Found Colony/)() ? `Choose Found Colony for ${port.colonyCost} Life. You gain 10 Prestige. Founding uses up the Settler and trashes Colonize.` : `Drag Colonize onto your Settler and choose Found Colony for ${port.colonyCost} Life. Founding uses up the Settler and trashes Colonize.`,
         show: state => ({ ghost: scanOpen() ? null : { from: hand('colonize')(state), to: hexAt(targetWorld(state)?.center) }, callouts: [{ el: scanButton(/Found Colony/)() || hexAt(targetWorld(state)?.center), label: scanOpen() ? 'This one' : 'Your Settler' }] }),
         anchor: state => scanButton(/Found Colony/)() || hand('colonize')(state) || passForDraw(state), done: (state, base) => coloniesOf(state) > base.colonies },
       { id: 'colony-founded', title: 'Your new Colony', rule: 'colonies', info: true, buy: true,
-        text: () => 'Now that you’ve founded a Colony, you gained three more Prestige. You can now build on this planet as well.',
+        text: () => 'Now that you’ve founded a Colony, you gained 10 more Prestige. You can now build on this planet as well.',
         show: state => ({ spotlight: [$('#prestige-track'), ...planetHexes(state, Object.keys(state.planets).find(coord => coord !== colony(state) && state.planets[coord].owner === 0 && state.planets[coord].hasColony))] }) },
     ] },
     { id: 'movement', title: 'Archaeologists', steps: [
@@ -612,7 +612,7 @@
       { id: 'choose-relic', title: 'Choose a relic card', rule: 'alien-relics',
         // Cancelled Excavate (or never chose a card): go back and play it again.
         fallback: state => me(state).relicsExcavated === 0 && state.actionMode !== 'excavate',
-        text: () => 'Point at a relic to read it. Click one to put it in your discard pile and gain 2 Prestige. Finishing uses up your Archaeologist and trashes Probe / Excavate.',
+        text: () => 'Point at a relic to read it. Click one to put it in your discard pile and gain 7 Prestige. Finishing uses up your Archaeologist and trashes Probe / Excavate.',
         show: () => ({ callouts: [{ el: $('[data-excavate-relic]:not([aria-disabled="true"])'), label: 'Click one' }] }),
         anchor: () => $('[data-excavate-relic]:not([aria-disabled="true"])') || $('#relic-row'), done: state => me(state).relicsExcavated > 0 },
     ] },
@@ -664,7 +664,7 @@
         text: () => 'Open the Market to see which card you’re saving Data for.',
         anchor: marketHandle, done: state => Boolean(codex(state)) },
       { id: 'codex-price', title: 'Save for Ascendancy Codex', rule: 'storage-allocation', info: true,
-        text: () => 'Ascendancy Codex is in the Breakthroughs row. Each time you play it, gain 1 permanent Prestige and draw a card. It costs 2 Energy, 4 Life and 8 Data. Raise your Data limit to 8 now so you can store enough Data to buy it later.',
+        text: () => 'Ascendancy Codex is in the Breakthroughs row. Each time you play it, gain 3 permanent Prestige and draw a card. It costs 2 Energy, 4 Life and 8 Data. Raise your Data limit to 8 now so you can store enough Data to buy it later.',
         show: state => ({ spotlight: [codex(state), matRow('data'), $('.market-tier-labels > span:first-child')] }),
         marks: state => [codex(state)] },
       { id: 'play-module', title: 'Raise your limits', rule: 'storage-allocation', orderCorner: '[data-order-card]', wait: state => !myOps(state),
@@ -689,7 +689,7 @@
         anchor: state => myBuy(state) ? marketCard(CODEX)(state) : passForDraw(state),
         done: ownsCodex },
       { id: 'codex-finish-buy', title: 'Finish Buy', rule: 'buy', buy: true,
-        text: () => 'Ascendancy Codex is in your discard pile. When you draw it in a future turn, play it to gain 1 Prestige and draw a card. Choose Finish Buy.',
+        text: () => 'Ascendancy Codex is in your discard pile. When you draw it in a future turn, play it to gain 3 Prestige and draw a card. Choose Finish Buy.',
         anchor: () => globalThis.galacticReachGuide.turnButton(),
         done: state => !myBuy(state) },
     ] },
@@ -704,7 +704,7 @@
           const at = open.find(c => distance(c, from) === 2) || open[0];
           if (at) s.ensureFleet(at, 1).fleet = 1;
         },
-        text: () => 'Your two Destroyers will attack the marked enemy Destroyer together. You gain 1 Prestige for destroying every unit in an enemy group that contains a Destroyer, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before the first volley.',
+        text: () => 'Your two Destroyers will attack the marked enemy Destroyer together. You gain 5 Prestige for destroying every unit in an enemy group that contains a Destroyer, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before the first volley.',
         show: state => ({ spotlight: [hexAt(unitsAt(state, 'fleet', 1)[0]), hexAt(unitsAt(state, 'fleet')[0])] }),
         marks: state => [hexAt(unitsAt(state, 'fleet', 1)[0])] },
       { id: 'attack', title: 'Attack the enemy Destroyer', rule: 'combat', movement: true,
@@ -729,7 +729,7 @@
       { id: 'report', title: state => state.lastCombat?.prestigeWinner === 0 ? 'You won the battle' : 'Battle result', rule: 'combat', dialog: '#message-dialog',
         start: state => ({ wins: me(state).combatVictories || 0 }),
         text: state => state.lastCombat?.prestigeWinner === 0
-          ? 'You destroyed the enemy Destroyer and gained 1 Prestige. Choose Continue.'
+          ? 'You destroyed the enemy Destroyer and gained 5 Prestige. Choose Continue.'
           : 'Read the battle report to see how the fight ended. Choose Continue.',
         anchor: () => $('#message-dialog #message-continue'),
         done: state => !state.pendingCombatReport && !modalOpen('#message-dialog') },

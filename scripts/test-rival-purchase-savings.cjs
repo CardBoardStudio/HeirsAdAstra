@@ -29,7 +29,7 @@ test('Partial Dyson payment survives routine builds, upgrades and storage, then 
   g.e.runAiBuy();assert(g.p.resources.matter>=2&&g.p.resources.energy>=4&&g.p.resources.data>=2);
   assert(!g.p.discard.some(c=>c.id==='dyson'),'Forecast production cannot buy early');
   g.s.phase='buy';g.s.activePlayer=1;g.p.resources={matter:4,energy:8,biomass:0,data:2};g.e.runAiBuy();
-  assert.equal(g.p.cardPrestige,5);assert(g.p.discard.some(c=>c.id==='dyson'));
+  assert.equal(g.p.cardPrestige,15);assert(g.p.discard.some(c=>c.id==='dyson'));
   assert.deepEqual(plain(g.p.resources),{matter:0,energy:0,biomass:0,data:0});
 });
 test('Savings expire with the offer, insufficient income, missing capacity, empty stock or closing horizon',()=>{
@@ -39,12 +39,12 @@ test('Savings expire with the offer, insufficient income, missing capacity, empt
     if(kind==='income')for(const [at,tile] of Object.entries(g.s.planets))if(at!==g.yard&&tile.upgrade==='harvester')Object.assign(tile,{owner:null,upgrade:null});
     if(kind==='capacity'){g.p.resourceLimits.energy=4;g.s.capacitySupply=0;}
     if(kind==='stock')g.p.resources={matter:0,energy:0,biomass:0,data:0};
-    if(kind==='horizon')g.s.players[0].cardPrestige=27;
+    if(kind==='horizon')g.s.players[0].cardPrestige=90;
     assert.equal(g.e.aiBuyInvestment(1),null,kind);
   }
 });
 test('A delayed draw needs more time than an immediate purchase reward',()=>{
-  const g=game();g.s.players[0].cardPrestige=23;
+  const g=game();g.s.players[0].cardPrestige=77;
   g.s.market=[{id:'nexus',key:'commandNexus'}];g.p.resources={matter:0,energy:2,biomass:0,data:5};g.p.resourceLimits.data=8;
   assert.equal(g.e.aiBuyInvestment(1),null,'No room to draw a new discard-pile purchase before the forecast finish');
 });

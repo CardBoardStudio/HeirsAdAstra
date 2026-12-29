@@ -33,15 +33,15 @@ for (const [key, def] of Object.entries(cards)) {
 for (const tier of ['medium', 'cheap']) assert(Object.entries(catalog.MARKET_CARDS).some(([key, def]) => catalog.marketTier(key) === tier && affordable(def.cost)), `the starting limits buy something from ${tier}`);
 assert.equal(catalog.rulesVersion, 'galactic-reach/49.54');
 
-// Setup: nine face-up cards (three per price tier) from a supply that mixes both decks; target defaults to 30.
+// Setup: nine face-up cards (three per price tier) from a supply that mixes both decks; target defaults to 100.
 {
   const g = game(), { s } = g, decks = Object.values(s.marketDecks).flat();
-  assert.equal(s.market.length, 9); assert.equal(s.victoryTarget, 30);
+  assert.equal(s.market.length, 9); assert.equal(s.victoryTarget, 100);
   delete s.victoryTarget; assert.equal(g.e.victoryTarget(),40,'Legacy targetless saves retain40');
   const supply = [...s.market, ...decks].map(c => c.key);
   for (const key of Object.keys(catalog.MARKET_CARDS)) assert.equal(supply.filter(k => k === key).length, catalog.marketCopies(key), `${key} has its number of copies`);
-  assert.equal(game({ victoryTarget: 40 }).s.victoryTarget, 40, 'Explicit40-point games retain their chosen target'); assert.equal(game({ victoryTarget: 35 }).s.victoryTarget, 30, 'Unlisted targets fall back to 30');
-  assert.equal(game({ newGameSettings: { victoryTarget: 60 } }).s.victoryTarget, 60, 'Table settings choose the target');
+  assert.equal(game({ victoryTarget: 130 }).s.victoryTarget, 130, 'Explicit 130-point games retain their chosen target'); assert.equal(game({ victoryTarget: 35 }).s.victoryTarget, 100, 'Unlisted targets fall back to 100');
+  assert.equal(game({ newGameSettings: { victoryTarget: 200 } }).s.victoryTarget, 200, 'Table settings choose the target');
 }
 // Genesis Charter costs 2 Matter, 5 Life and 1 Data: a Life limit of 4 cannot hold it.
 {
@@ -116,7 +116,7 @@ for (const stored of [0, 1, 8]) {
   assert.deepEqual(JSON.parse(JSON.stringify(g.e.purchaseCost(p, 'dysonLattice'))), { matter: 3, energy: 7, data: 1 });
   act(g, 0, 'buy_effect', a => a.card === 'syn'); assert.deepEqual(JSON.parse(JSON.stringify(g.e.purchaseCost(p, 'dysonLattice'))), { matter: 2, energy: 6, data: 0 });
   act(g, 0, 'buy', a => a.key === 'dysonLattice');
-  assert.equal(p.cardPrestige, 5); assert.equal(g.e.calculatePrestige(0), 8, 'Colony 3 + Dyson Lattice 5 (34.39)');
+  assert.equal(p.cardPrestige, 15); assert.equal(g.e.calculatePrestige(0), 25, 'Colony 10 + Dyson Lattice 15');
   assert.equal(p.resources.energy, 19, 'Trade Syndicate and Procurement Hub each took 1 off each resource of the next purchase');
   assert.equal(p.buyDiscountEach, 0, 'The discounts are used up'); assert.equal(p.buyHubDiscounts, 0);
   assert.deepEqual(JSON.parse(JSON.stringify(g.e.purchaseCost(p, 'novaBarrage'))), { matter: 3, energy: 5 }, 'The next purchase is at full price');
@@ -134,7 +134,7 @@ for (const stored of [0, 1, 8]) {
   assert.deepEqual(JSON.parse(JSON.stringify(p.resourceLimits)), { matter: 6, energy: 6, biomass: 6, data: 6 }, 'Cargo Expansion raises every limit');
   assert.equal(p.storagePurchases || 0, 0, 'Card capacity does not raise the next paid price');
   s.activePlayer = 0; p.hand = [{ key: 'ascendancyCodex', id: 'codex' }]; p.deck = [{ key: 'move', id: 'drawn' }];
-  act(g, 0, 'special', a => a.card === 'codex'); assert.equal(p.cardPrestige, 1); assert(p.hand.some(c => c.id === 'drawn'));
+  act(g, 0, 'special', a => a.card === 'codex'); assert.equal(p.cardPrestige, 3); assert(p.hand.some(c => c.id === 'drawn'));
   s.activePlayer = 0; p.hand = [{ key: 'commandNexus', id: 'nexus' }]; p.deck = [1, 2, 3, 4, 5].map(n => ({ key: 'move', id: `d${n}` }));
   act(g, 0, 'special', a => a.card === 'nexus'); assert.equal(p.hand.length, 4);
   assert(p.inPlay.some(c => c.id === 'nexus'), 'Used orders stay in play until cleanup');
@@ -189,7 +189,7 @@ for (const stored of [0, 1, 8]) {
   assert(!bot.hand.some(c => c.id === module.id) && !bot.inPlay.some(c => c.id === module.id), 'The played module leaves hand');
   assert(bot.storage.some(c => c.id === module.id), 'The rival stores the played module');
 }
-// A full game of four browser rivals reaches the 40-point target with the new cards.
+// A full game of four browser rivals reaches the 130-point target with the new cards.
 {
   const c = vm.createContext({ console: { log() {}, warn() {}, error() {} } });
   const guard = "if (state.pendingCombat || state.phase !== 'operations' || state.activePlayer === ME || state.winner !== null) return;";
@@ -200,11 +200,11 @@ for (const stored of [0, 1, 8]) {
     if(state.phase==='operations')runAiOperation();else if(state.phase==='buy')runAiBuy(); }, prestige:id=>calculatePrestige(id)};
 }`);
   vm.runInContext(src, c);
-  const sim = c.createGalacticReach({ headless: true, victoryTarget: 40, random: rng(20261114) });
+  const sim = c.createGalacticReach({ headless: true, victoryTarget: 130, random: rng(20261114) });
   let steps = 0; while (sim.state().winner === null && steps++ < 20000) sim.step();
   const st = sim.state();
-  assert.notEqual(st.winner, null, 'Rivals finish a 40-point game');
-  assert(sim.prestige(st.winner) >= st.victoryTarget); assert(st.round > 10, 'A 40-point game takes many rounds');
+  assert.notEqual(st.winner, null, 'Rivals finish a 130-point game');
+  assert(sim.prestige(st.winner) >= st.victoryTarget); assert(st.round > 10, 'A 130-point game takes many rounds');
   assert(st.players.some(p => p.cardsPurchased >= 3), 'Rivals buy market cards'); assert(st.players.some(p => (p.storagePurchases || 0) >= 1), 'Rivals still buy Capacity Modules; relic capacity can replace that investment for others'); assert(st.players.some(p => (p.storageUpgrades || 0) >= 1), 'Rivals still play purchased Capacity Modules');
 }
-console.log('Capacity Cards: stable ids, nine-card tiered market, military deck purchases, Buy cards and Wonders, one-step orders, printed Construct discounts, Capacity Module purchase and play, rival capacity targeting and a full 40-point rival game passed.');
+console.log('Capacity Cards: stable ids, nine-card tiered market, military deck purchases, Buy cards and Wonders, one-step orders, printed Construct discounts, Capacity Module purchase and play, rival capacity targeting and a full 130-point rival game passed.');

@@ -72,7 +72,7 @@ function start(seed, options) { const g = table({ seed, ...options }); for (cons
   act(g, seat, { type: 'improve', card: cards[0].id, coord: center, resource: 'data' });
   assert.deepEqual(RES.map(r => g.e.bankTradeRate(seat, r)), [4, 4, 4, 2]);
   assert.deepEqual(plain(g.e.exchangeResources(seat)), ['matter', 'energy', 'biomass'], 'an exchange card has nothing to add to Data');
-  assert.equal(score(g, seat), before + 1);
+  assert.equal(score(g, seat), before + 3);
   assert(p.inPlay.some(c => c.id === cards[0].id));
   assert.equal(g.e.operationsUsed(seat), 1);
   act(g, seat, { type: 'improve', card: cards[1].id, coord: farm });
@@ -119,7 +119,7 @@ function start(seed, options) { const g = table({ seed, ...options }); for (cons
   g.s.activePlayer = rival; give(g, rival, 'colonize'); rich(g.s.players[rival]);
   assert.deepEqual(g.a.legalActions(rival, true).filter(a => a.type === 'colonize').map(a => a.coord), [world.center]);
   assert(g.e.colonizePlanet(rival, world.center, {}));
-  assert.equal(score(g, seat), mine - 4); assert.equal(score(g, rival), theirs + 3);
+  assert.equal(score(g, seat), mine - 13); assert.equal(score(g, rival), theirs + 10);
   assert.deepEqual([seat, rival].map(who => g.e.bankTradeRate(who, 'data')), [4, 4]);
   assert(!g.s.planets[world.center].improved && !g.s.planets[world.center].tradeResource && g.e.canImprove(rival, world.center));
   assert(g.s.planets[farm].improved, 'a Harvester there keeps its upgrade');
@@ -185,7 +185,7 @@ function start(seed, options) { const g = table({ seed, ...options }); for (cons
   g.s.clusters[site.cluster].scannedBy.push(seat); g.s.fleets[at] = { [seat]: { settler: 0, explorer: 1, fleet: 0 } };
   const before = score(g, seat);
   act(g, seat, { type: 'excavate', card: give(g, seat, 'probe').id, coord: at });
-  assert.equal(score(g, seat), before + 2); assert.deepEqual(plain(p.resources), Object.fromEntries(RES.map(r => [r, 0])));
+  assert.equal(score(g, seat), before + 7); assert.deepEqual(plain(p.resources), Object.fromEntries(RES.map(r => [r, 0])));
 }
 
 // Every space offered is on the board, at its edge and beside a portal too.
@@ -211,7 +211,7 @@ function start(seed, options) { const g = table({ seed, ...options }); for (cons
   assert(filled >= 2);
 }
 
-// Reaching a free world joins it to the colony, whoever's ships are around it: 3 Prestige, no Colony
+// Reaching a free world joins it to the colony, whoever's ships are around it: 10 Prestige, no Colony
 // building, and an ordinary hex at its center.
 for (const from0 of ['home', 'settled']) {
   const { g, seat, p } = start(5), { world, space, from } = reachable(g), rival = (seat + 1) % 4;
@@ -222,7 +222,7 @@ for (const from0 of ['home', 'settled']) {
   act(g, seat, { type: 'terraform', card: give(g, seat, 'terraformMatter').id, coord: space, resource: 'biomass' });
   const center = g.s.planets[world.center];
   assert.equal(world.joined, root.id); assert(center.owner === null && !center.hasColony);
-  assert.equal(score(g, seat), before + 3); assert.equal(g.e.worldsHeld(seat), from0 === 'home' ? 2 : 3);
+  assert.equal(score(g, seat), before + 10); assert.equal(g.e.worldsHeld(seat), from0 === 'home' ? 2 : 3);
   assert.deepEqual(plain(p.resources), stock, 'it costs nothing more');
   assert.equal(g.s.pendingCombat, null); assert.deepEqual(plain(g.s.fleets[world.center]), { [rival]: { settler: 1, explorer: 0, fleet: 1 } });
   // A rival's Settler there can found nothing, nor capture the world alone.
@@ -238,7 +238,7 @@ for (const from0 of ['home', 'settled']) {
   g.s.fleets[root.center] = { [rival]: { settler: 1, explorer: 0, fleet: 1 } };
   const [mine, theirs] = [score(g, seat), score(g, rival)], captured = g.e.colonizePlanet(rival, root.center, {});
   assert.equal(captured, from0 === 'settled');
-  assert.deepEqual([score(g, seat), score(g, rival)], captured ? [mine - 6, theirs + 6] : [mine, theirs]);
+  assert.deepEqual([score(g, seat), score(g, rival)], captured ? [mine - 20, theirs + 20] : [mine, theirs]);
   if (!captured) continue;
   // Buildings stay their owner's until the new holder replaces them, as on any captured world.
   assert.equal(g.s.planets[space].owner, seat);
@@ -320,7 +320,7 @@ for (const added of [true, false]) {
   // Each played from the position it saw when the set opened.
   act(g, 1, { type: 'terraform', card: cards[1].id, coord: ends[1].space, resource: 'data' });
   assert(!can(g, 0, { type: 'terraform', card: cards[0].id, coord: ends[0].space }));
-  assert.deepEqual(seats.map(i => score(g, i)), [before[0], before[1] + 3]);
+  assert.deepEqual(seats.map(i => score(g, i)), [before[0], before[1] + 10]);
   assert.equal(g.e.colonyOwner(world.id), 1); assert(!g.s.planets[ends[0].space]);
   // The world is open to its new holder at once.
   act(g, 1, { type: 'build', card: give(g, 1, 'construct').id, coord: world.center, kind: 'harvester' });
@@ -371,7 +371,7 @@ function check(g, hexes) {
   s.players.forEach((p, seat) => {
     const held = Object.values(s.planets).filter(x => x.owner === seat && x.hasColony), worlds = held.length + s.clusters.filter(c => c.kind === 'world' && held.some(x => x.cluster === c.joined)).length;
     assert.equal(e.worldsHeld(seat), worlds);
-    assert.equal(e.calculatePrestige(seat), worlds * 3 + held.filter(x => x.improved).length + e.fullRings(seat) * 4 + (p.relicsExcavated || 0) * 2 + (p.combatVictories || 0) + (p.cardPrestige || 0));
+    assert.equal(e.calculatePrestige(seat), worlds * 10 + held.filter(x => x.improved).length * 3 + e.fullRings(seat) * 12 + (p.relicsExcavated || 0) * 7 + (p.combatVictories || 0) * 5 + (p.cardPrestige || 0));
     for (const r of RES) assert(p.resources[r] >= 0 && p.resources[r] <= p.resourceLimits[r], `${seat} ${r}`);
     for (const c of [...p.hand, ...p.deck, ...p.discard, ...p.inPlay]) { assert(!ids.has(c.id), `card ${c.id} twice`); ids.add(c.id); }
   });

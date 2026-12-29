@@ -200,6 +200,6 @@ console.log('Tutorial steps: Sector Scan stays open when selected, existing ship
 
   state.fleets[exit] = state.fleets[entry];
   delete state.fleets[entry];
-  const scorePort = { ...page.port(state), prestigeBreakdown: () => ({ total: 3 }), victoryTarget: () => 30 };
+  const scorePort = { ...page.port(state), prestigeBreakdown: () => ({ total: 10 }), victoryTarget: () => 100 };
   assert.equal(page.tutorial.tip(scorePort, null).id, 'final-track');
 }
