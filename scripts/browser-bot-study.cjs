@@ -12,7 +12,7 @@ function play(task,sources,directory){
  // Every bought card with its round, and each seat's Prestige at the start of each round.
  const bought=[[],[],[],[]],worldsLost=[0,0,0,0],held=[1,1,1,1],seen=new Set(),race=[];
  try{
-  const {e,a}=factory(sources.app,sources.adapter)({browserPolicy:true,random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32),victoryTarget:task.target,simulationArchive:recorder,...(task.maxbotPolicy?{maxbotPolicy:task.maxbotPolicy}:{}),...(task.parallelTurns?{parallelTurns:true}:{}),...(task.seatPolicies?{seatPolicies:task.seatPolicies}:{}),studyMetrics:metrics});
+  const {e,a}=factory(sources.app,sources.adapter)({browserPolicy:true,rivalsLookAhead:true,random:()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32),victoryTarget:task.target,simulationArchive:recorder,...(task.maxbotPolicy?{maxbotPolicy:task.maxbotPolicy}:{}),...(task.parallelTurns?{parallelTurns:true}:{}),...(task.seatPolicies?{seatPolicies:task.seatPolicies}:{}),studyMetrics:metrics});
   e.state.players.forEach((p,id)=>p.strategy=task.profiles[id]);
   while(e.state.winner===null&&e.state.round<=task.maxRound&&steps<task.maxSteps){
    const actor=a.activeSeat(),before=JSON.stringify(a.snapshotState());
