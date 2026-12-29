@@ -70,20 +70,20 @@ for (const key of ['colonize', 'colonyPods']) {
   assert(!move || move.source !== center || move.units?.fleet === 0, 'The escort stays on the capturable center');
 }
 
-// #victory: a qualifying decisive combat victory is worth 1 Prestige.
+// #victory: a qualifying decisive combat victory is worth 5 Prestige.
 {
   const g = game(), { s, e } = g;
-  assert.equal(e.COMBAT_VICTORY_PRESTIGE, 1);
+  assert.equal(e.COMBAT_VICTORY_PRESTIGE, 5);
   s.players[0].combatVictories = 3; assert.equal(plain(e.state.players[0]).combatVictories, 3);
-  assert.equal(e.calculatePrestige(0), 3 + 3, 'Home Colony 3 + three qualifying decisive wins at 1');
+  assert.equal(e.calculatePrestige(0), 10 + 15, 'Home Colony 10 + three qualifying decisive wins at 5');
   const view = g.adapter().observe(0);
-  assert.equal(view.combatVictoryPrestige, 1); assert.equal(view.captureNeedsFleet, true);
+  assert.equal(view.combatVictoryPrestige, 5); assert.equal(view.captureNeedsFleet, true);
 }
 
 // #cards: printed values of the trimmed Wonders and reworked cheap cards.
 {
   const { e } = game(), C = e.ALL_CARDS;
-  assert.equal(C.dysonLattice.gainPrestige, 5); assert.match(C.dysonLattice.text, /Gain 5 Prestige/);
+  assert.equal(C.dysonLattice.gainPrestige, 15); assert.match(C.dysonLattice.text, /Gain 15 Prestige/);
   assert(!C.senateSeat);
   assert(!C.boardingMarines);
   assert(!C.miningCharter && !C.bioReactor);
@@ -94,10 +94,10 @@ for (const key of ['colonize', 'colonyPods']) {
   const g = game(), { s, p } = g; s.phase = 'buy'; s.activePlayer = 0; p.passed = true; big(p);
   s.market = [{ key: 'monumentOfAccord', id: 'senate' }, { key: 'dysonLattice', id: 'dyson' }, { key: 'railBattery', id: 'marines' }];
   const view = g.adapter().observe(0);
-  assert.deepEqual(plain(view.marketPrestige), [3, 5, 0]);
+  assert.deepEqual(plain(view.marketPrestige), [10, 15, 0]);
   assert.deepEqual(plain(view.tacticStats.railBattery), { attack: 5, shield: 0, pierce: false, first: false, only: null });
   assert.deepEqual(plain(view.tacticStats.phaseLance), { attack: 4, shield: 0, pierce: true, first: true, only: null });
-  act(g, 0, 'buy', a => a.key === 'monumentOfAccord'); assert.equal(p.cardPrestige, 3);
+  act(g, 0, 'buy', a => a.key === 'monumentOfAccord'); assert.equal(p.cardPrestige, 10);
 }
 // Prefab Yards: one discounted build, then you may build once more at full price.
 {

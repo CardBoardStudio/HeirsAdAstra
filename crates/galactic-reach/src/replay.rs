@@ -45,7 +45,10 @@ impl Trace {
             .unwrap()
             .saturating_sub(standings[1]["prestige"].as_u64().unwrap());
         let battles = self.current["battles"].as_u64().unwrap_or(0);
-        let score = self.lead_changes as u64 * 40 + battles * 5 + 20u64.saturating_sub(gap) * 2;
+        // The gap counts as in a game to 30, whatever target this one was played to.
+        let target = self.current["victoryTarget"].as_u64().unwrap_or(30).max(1);
+        let closeness = 20u64.saturating_sub(gap * 30 / target);
+        let score = self.lead_changes as u64 * 40 + battles * 5 + closeness * 2;
         let summary = json!({"interest":score,"lead_changes":self.lead_changes,"battles":battles,"prestige_gap":gap,"rounds":self.current["round"],"decisions":self.frames.len(),"standings":standings.iter().map(|p|json!({"seat":p["seat"],"rank":p["rank"],"prestige":p["prestige"],"colonies":p["colonies"],"resources":p["resourceTotal"]})).collect::<Vec<_>>()});
         json!({"format":1,"summary":summary,"initial":self.initial,"frames":self.frames})
     }

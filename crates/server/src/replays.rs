@@ -96,7 +96,7 @@ pub async fn list(State(app): State<App>, headers: HeaderMap) -> ApiResult<Json<
             .then(a["id"].as_str().cmp(&b["id"].as_str()))
     });
     Ok(Json(
-        json!({"matches":rows,"ranking":"40 per lead change + 5 per battle + 2 × max(0, 20 − final Prestige gap)","series_limit":100}),
+        json!({"matches":rows,"ranking":"40 per lead change + 5 per battle + 2 × max(0, 20 − final Prestige gap in a game to 30)","series_limit":100}),
     ))
 }
 fn cached(app: &App, owner: &str, id: &str) -> ApiResult<Option<Value>> {

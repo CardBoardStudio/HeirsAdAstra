@@ -173,7 +173,7 @@
       : people < 2 ? 'Send the link. When someone joins, you can start.' : 'Start when everyone is here.';
     const target = $('target');
     if (document.activeElement !== target) {
-      target.replaceChildren(...room.victory_targets.map(n => { const o = document.createElement('option'); o.value = n; o.textContent = `${n} Prestige${n === 30 ? ' (default)' : ''}`; return o; }));
+      target.replaceChildren(...room.victory_targets.map(n => { const o = document.createElement('option'); o.value = n; o.textContent = `${n} Prestige${n === 100 ? ' (default)' : ''}`; return o; }));
       target.value = room.victory_target;
     }
     target.disabled = !waiting;

@@ -12,9 +12,9 @@ use galactic_reach::BrowserProfile;
 use rusqlite::{Connection, OptionalExtension, params};
 
 const SEATS: u32 = 4;
-/// Prestige targets a host may choose for a new table (rules #victory). New games default to 30.
-pub const VICTORY_TARGETS: [u32; 5] = [20, 30, 40, 50, 60];
-pub const DEFAULT_VICTORY_TARGET: u32 = 30;
+/// Prestige targets a host may choose for a new table (rules #victory). New games default to 100.
+pub const VICTORY_TARGETS: [u32; 5] = [70, 100, 130, 170, 200];
+pub const DEFAULT_VICTORY_TARGET: u32 = 100;
 /// Difficulty choices, named after the existing Heirs Ad Astra AI policies.
 pub const DIFFICULTIES: [(&str, &str, &str); 2] = [
     (
@@ -93,6 +93,13 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
     if !has_bots {
         db.execute_batch("ALTER TABLE gr_lobbies ADD COLUMN bot_profiles TEXT;")?;
     }
+    // Rooms still waiting when Prestige was scaled up move to the matching new target.
+    // Started tables keep the target and the engine they were dealt with.
+    db.execute_batch(
+        "UPDATE gr_lobbies SET victory_target=CASE victory_target
+        WHEN 20 THEN 70 WHEN 30 THEN 100 WHEN 40 THEN 130 WHEN 50 THEN 170 ELSE 200 END
+        WHERE status='waiting' AND victory_target IN (20,30,40,50,60);",
+    )?;
     Ok(())
 }
 
@@ -534,6 +541,32 @@ pub async fn start(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_waiting_room_from_before_the_new_prestige_scale_moves_to_the_matching_target() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
+        super::migrate(&db).unwrap();
+        for (id, status, target) in [
+            ("a", "waiting", 40),
+            ("b", "started", 40),
+            ("c", "waiting", 170),
+        ] {
+            db.execute(
+                "INSERT INTO gr_lobbies(table_id,invite,created,status,victory_target) VALUES(?,?,0,?,?)",
+                rusqlite::params![id, id, status, target],
+            )
+            .unwrap();
+        }
+        super::migrate(&db).unwrap();
+        let targets: Vec<u32> = db
+            .prepare("SELECT victory_target FROM gr_lobbies ORDER BY table_id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(targets, [130, 40, 170]);
+    }
     #[test]
     fn rulebook_masthead_names_the_current_rules() {
         let book = include_str!("../../../prototypes/galactic-reach/rulebook.html");

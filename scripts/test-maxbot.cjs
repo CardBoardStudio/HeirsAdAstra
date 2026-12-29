@@ -4,7 +4,7 @@ function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('ad
 {
  const {e,a,s}=game(),p=s.players[2];assert.equal(p.name,'MaxBot');assert.equal(p.strategy,'maxbot');assert.equal(s.players.filter(p=>p.strategy==='maxbot').length,1);
  const restored=game().c.createGalacticReach({headless:true,resume:a.snapshotState()}).snapshotState().state;assert.equal(restored.players[2].name,'MaxBot');assert.equal(restored.players[2].strategy,'maxbot');
- assert(!e.maxBotLate(2));s.round=10;assert(e.maxBotLate(2));assert(!e.maxBotLate(1));s.round=1;s.players[1].cardPrestige=20;assert(e.maxBotLate(2));
+ assert(!e.maxBotLate(2));s.round=10;assert(e.maxBotLate(2));assert(!e.maxBotLate(1));s.round=1;s.players[1].cardPrestige=60;assert(e.maxBotLate(2));
 }
 {
  const {e,s}=game(),p=s.players[2];s.activePlayer=2;s.phase='operations';s.fleets={};s.players.forEach(p=>{p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});
