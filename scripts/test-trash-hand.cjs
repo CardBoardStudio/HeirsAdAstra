@@ -10,7 +10,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 
 function game(seed = 1729) {
   const source = read('app.js')
-    .replace('      clone, deckContents,', '      gainMilitaryCard, runAiOperation, runAiBuy, startBuyPhase, clone, deckContents,')
+    .replace('      clone, deckContents,', '      gainMilitaryCard, settleBattleDecks, runAiOperation, runAiBuy, startBuyPhase, clone, deckContents,')
     // Let every seat play as a rival, as the balance simulations do.
     .replace("if (state.pendingCombat || state.phase !== 'operations' || state.activePlayer === ME || state.winner !== null) return;",
       "if (state.pendingCombat || state.phase !== 'operations' || state.winner !== null) return;");
@@ -107,18 +107,19 @@ const trashable = g => new Set([...offered(g)].filter(id => !id.startsWith('batt
   const trash = card => g.adapter().applyAction(0, { type: 'decommission', card, resource: 'matter' });
   trash('battle-concentratedFire-2');
   assert.equal(p.resources.matter, 27);
-  assert.deepEqual(plain(e.battleDeck(0)).sort(), ['concentratedFire', 'defensiveScreen', 'defensiveScreen', 'flankingManeuver', 'flankingManeuver', 'railBattery']);
-  assert.deepEqual(plain(p.battleDiscard), ['concentratedFire', 'railBattery'], 'the played pile never holds more copies than the deck');
+  assert.equal(e.battleDeck(0).length, 7, 'a trashed card can still be drawn this round');
+  assert.equal(offered(g).has('battle-concentratedFire-2'), false, 'and cannot be trashed twice');
+  assert.equal(e.decommission(0, 'battle-concentratedFire-2', 'matter'), false);
+  assert.deepEqual(plain(g.adapter().publicState().players[0].leavingBattleCards), [{ key: 'concentratedFire', round: s.round }]);
   assert.deepEqual(plain(g.adapter().publicState().players[0].trashedBattleCards), ['battle-concentratedFire-2']);
   trash('rail');
   assert.equal(p.military.length, 0);
-  assert.deepEqual(plain(p.battleDiscard), ['concentratedFire']);
   trash('battle-flankingManeuver-1');
-  assert.equal(e.battleDeck(0).length, 4);
+  assert.equal(e.battleDeck(0).length, 7);
   assert.equal(offered(g).size, 0, 'four battle cards must stay');
   assert.equal(e.decommission(0, 'battle-defensiveScreen-1', 'matter'), false);
   // One bought this round counts toward the four at once, so another may go, but not the new card itself.
-  // It joins the deck early, so a battle this round still draws four.
+  // Until the next round the deck keeps the cards it had, so a battle always draws four.
   s.parallelTurns = {}; // As at a real table: purchases wait for the next round.
   e.gainMilitaryCard(p, { key: 'phaseLance', id: 'bought' });
   assert.equal(p.military[0].availableRound, s.round + 1);
@@ -127,9 +128,14 @@ const trashable = g => new Set([...offered(g)].filter(id => !id.startsWith('batt
   assert.equal(offered(g).size, 4);assert(!offered(g).has('bought'));
   assert.equal(e.decommission(0, 'bought', 'matter'), false);
   trash('battle-defensiveScreen-1');
-  assert.deepEqual(plain(e.battleDeck(0)).sort(), ['concentratedFire', 'defensiveScreen', 'flankingManeuver', 'phaseLance']);
+  assert.deepEqual([e.battleDeck(0).length, e.battleDeck(0).includes('phaseLance')], [7, false]);
   assert.equal(offered(g).size, 0, 'back down to four');
-  s.round += 1;assert.equal(e.battleDeck(0).length, 4);s.round -= 1;
+  s.round += 1;
+  e.settleBattleDecks();
+  assert.deepEqual(plain(e.battleDeck(0)).sort(), ['concentratedFire', 'defensiveScreen', 'flankingManeuver', 'phaseLance']);
+  assert.deepEqual(plain(p.battleDiscard), ['concentratedFire'], 'the played pile never holds more copies than the deck');
+  assert.equal(p.leavingBattleCards, undefined);
+  s.round -= 1;
   p.military.length = 0;
   // A save from before this rule still has all six.
   delete p.trashedBattleCards;

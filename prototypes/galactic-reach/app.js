@@ -283,10 +283,10 @@ function createGalacticReach(options = {}) {
     upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:UPGRADE_CARD_TEXT, bullets:UPGRADE_BULLETS },
     upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT, bullets:UPGRADE_BULLETS },
     upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT, bullets:UPGRADE_BULLETS },
-    terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    matterCreation: { code:'N41', name:'Matter Creation', kind:'Expansion', accent:'var(--biomass)', row: 'expensive', cost:{ matter: 3, energy: 2, biomass: 2, data: 1 }, order:'terraform', hexes: 2, text:'Twice: fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    matterCreation: { code:'N41', name:'Matter Creation', kind:'Expansion', accent:'var(--biomass)', row: 'expensive', cost:{ matter: 5, energy: 2, biomass: 2, data: 1 }, order:'terraform', hexes: 2, text:'Twice: fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
   };
 
   // Military-deck market cards (codes M01-M10). Buying one adds it to your battle deck, never your
@@ -1954,24 +1954,25 @@ function createGalacticReach(options = {}) {
   function planetsBeside(coord) {
     return adjacentKeys(coord).map(key=>state.planets[key]).filter(planet=>planet && planet.type!=='moon');
   }
-  // Rules #terraform-cards: the colony a new hex at `coord` extends, or null if none can be added.
-  // It must touch exactly one held colony, yours, at two or more hexes without a rival's building.
-  const TERRAFORM_TOUCHES=2;
-  function terraformSupports(playerId, coord, id) {
-    return planetsBeside(coord).filter(planet=>colonyId(planet.cluster)===id && (planet.owner===null || planet.owner===playerId)).length;
+  // Rules #terraform-cards: the ring Terraform fills now around a world: the first that is not full.
+  function growingRing(playerId, world) {
+    return ringsAround(world.center).find(ring=>!ring.every(key=>ringFilled(playerId,key))) || [];
   }
-  function terraformCluster(playerId, coord) {
+  function worldsOf(playerId) {
+    return state.clusters.filter(world=>world.kind==='world' && world.center && colonyOwner(world.id)===playerId);
+  }
+  // The colony a new hex at `coord` extends, or null if none can be added. The space must be in the ring
+  // that one of your worlds fills now, and touch no other held colony, not even yours.
+  function terraformCluster(playerId, coord, worlds = worldsOf(playerId)) {
     if (!canFill(playerId,coord)) return null;
-    const held=planetsBeside(coord).filter(planet=>colonyOwner(planet.cluster)!==null);
-    if (!held.length || new Set(held.map(planet=>colonyId(planet.cluster))).size>1 || colonyOwner(held[0].cluster)!==playerId) return null;
-    const id=colonyId(held[0].cluster);
-    return terraformSupports(playerId,coord,id)>=TERRAFORM_TOUCHES ? id : null;
+    const world=worlds.find(world=>growingRing(playerId,world).includes(coord));
+    if (!world) return null;
+    const id=colonyId(world.id);
+    return planetsBeside(coord).every(planet=>colonyOwner(planet.cluster)===null || colonyId(planet.cluster)===id) ? id : null;
   }
   function terraformSites(playerId) {
-    const sites=new Set();
-    for (const [center] of colonyPlanets(playerId)) for (const coord of colonyCoords(state.planets[center].cluster))
-      for (const key of adjacentKeys(coord)) if (terraformCluster(playerId,key)!==null) sites.add(key);
-    return [...sites].sort();
+    const worlds=worldsOf(playerId);
+    return [...new Set(worlds.flatMap(world=>growingRing(playerId,world)))].filter(coord=>terraformCluster(playerId,coord,worlds)!==null).sort();
   }
   // The free worlds a new hex at `coord` would touch.
   function terraformReaches(coord) {
@@ -2022,7 +2023,7 @@ function createGalacticReach(options = {}) {
       revealClusterAt(coord,playerId);
       state.clusters[moon.cluster].joined=id;
       Object.assign(moon,{type:resource,terraformed:true});
-    } else state.planets[coord]={q,r,cluster:id,name:`${cluster.name} Bridge ${number}`,type:resource,special:null,owner:null,originalFounder:null,
+    } else state.planets[coord]={q,r,cluster:id,name:`${cluster.name} Hex ${number}`,type:resource,special:null,owner:null,originalFounder:null,
       hasColony:false,upgrade:null,upgradeLevel:0,relicClaimed:false,conquest:null,terraformed:true};
     logEvent(`${player.name} terraformed ${moon?moon.name:coord} into a new ${RESOURCE_NAMES[resource]} hex.`);
     for (const world of reached) {
@@ -2086,7 +2087,7 @@ function createGalacticReach(options = {}) {
     return Boolean(planet && planet.type!=='moon' && cluster?.center === coord && cluster.joined === undefined);
   }
 
-  // A colony is the world its Colony building stands on, every world bridged to it and the hexes
+  // A colony is the world its Colony building stands on, every world joined to it and the hexes
   // Terraform added. Its id is that first world's.
   function colonyId(clusterId) {
     return state.clusters[clusterId]?.joined ?? clusterId;
@@ -2099,11 +2100,11 @@ function createGalacticReach(options = {}) {
     const id = colonyId(clusterId);
     return Object.keys(state.planets).filter(coord => colonyId(state.planets[coord].cluster) === id);
   }
-  // A world nobody holds: a Settler may found its Colony, or a bridge may reach it.
+  // A world nobody holds: a Settler may found its Colony, or a new hex may reach it.
   function freeWorld(cluster) {
     return cluster?.kind === 'world' && cluster.joined === undefined && state.planets[cluster.center].owner === null && !hasBuilding(state.planets[cluster.center]);
   }
-  // Rules #colonies: a home world's colony, with everything bridged to it, is never captured.
+  // Rules #colonies: a home world's colony, with everything joined to it, is never captured.
   function canBeCaptured(clusterId) {
     return !HOME_CLUSTER_OWNERS.some(([home]) => home === colonyId(clusterId));
   }
@@ -2317,16 +2318,15 @@ function createGalacticReach(options = {}) {
   }
   // Full rings around every world in the player's Colonies. Each space must be a hex of a Colony
   // that player holds, so a moon counts once it is terraformed. `added` tests one more hex.
+  function ringFilled(playerId, key, {planets,clusters} = state) {
+    if (!(key in planets)) return false;
+    const id=planets[key].cluster,center=planets[clusters[clusters[id].joined??id].center];
+    return Boolean(center?.hasColony) && center.owner===playerId;
+  }
   function fullRings(playerId, position = state, added = null) {
-    const {planets,clusters}=position;
-    const holder=id=>{const center=planets[clusters[clusters[id].joined??id].center];return center?.hasColony?center.owner:null;};
-    const filled=key=>{
-      if (key===added) return true;
-      return key in planets && holder(planets[key].cluster)===playerId;
-    };
     let count=0;
-    for (const world of clusters) if (world.kind==='world' && world.center && holder(world.id)===playerId)
-      for (const ring of ringsAround(world.center)) if (ring.every(filled)) count++;
+    for (const world of position.clusters) if (world.kind==='world' && world.center && ringFilled(playerId,world.center,position))
+      for (const ring of ringsAround(world.center)) if (ring.every(key=>key===added || ringFilled(playerId,key,position))) count++;
     return count;
   }
 
@@ -4485,18 +4485,22 @@ function createGalacticReach(options = {}) {
     const trashed=position.players[playerId]?.trashedBattleCards||[];
     return Object.entries(BASIC_BATTLE_DECK).flatMap(([key,count])=>Array.from({length:count},(_,i)=>({key,id:`battle-${key}-${i+1}`,starter:true}))).filter(card=>!trashed.includes(card.id));
   }
-  function inBattle(playerId) {
-    return [state.pendingCombat,...Object.values(state.parallelTurns?.contexts||{}).map(context=>context.pendingCombat)].some(b=>b&&[b.attackerId,b.defenderId].includes(playerId));
-  }
-  // Rules #military-deck: purchases join the battle deck at the start of the next round, or at once
-  // while fewer than a battle's draw would be left without them (trashing counts them, #trash-battle-cards).
-  function battleMilitary(playerId) {
-    const military=state.players[playerId].military||[],ready=military.filter(militaryCardAvailable);
-    const short=Math.max(0,BATTLE_DRAW-battleStarters(playerId).length-ready.length);
-    return [...ready,...military.filter(card=>!militaryCardAvailable(card)).slice(0,short)];
+  // Rules #military-deck: cards bought or trashed change the battle deck when the next round begins.
+  // Until then a trashed one, kept in leavingBattleCards, can still be drawn.
+  function leavingBattleCards(playerId) {
+    return (state.players[playerId].leavingBattleCards||[]).filter(card=>card.round===state.round);
   }
   function battleDeck(playerId) {
-    return [...battleStarters(playerId),...battleMilitary(playerId)].map(card=>card.key);
+    return [...battleStarters(playerId),...(state.players[playerId].military||[]).filter(militaryCardAvailable),...leavingBattleCards(playerId)].map(card=>card.key);
+  }
+  // As a round begins, the trashed cards are gone. A copy still to be drawn goes first, so the
+  // played pile never holds more copies than the deck.
+  function settleBattleDecks() {
+    for(const player of state.players) {
+      delete player.leavingBattleCards;
+      const left=countCards(battleDeck(player.id));
+      if(player.battleDiscard)player.battleDiscard=player.battleDiscard.filter(key=>left[key]>0?(left[key]--,true):false);
+    }
   }
   function countCards(keys) {
     const counts={};
@@ -5239,21 +5243,24 @@ function createGalacticReach(options = {}) {
     // Added to the worth of Moves: a Settler going to a free world, captures, sieges ahead of a Settler, and relic sites. siegeFirst: Destroyers take an enemy
     // Colony's center before there is a Settler, one stays there, and the Settler for it scores siegeSettler.
     settleMove:0,capture:0,siege:0,siegeFirst:false,siegeSettler:62,captureAnyRound:99,relicMove:56,
-    // bridge: longest bridge it builds before the ring around its home world.
-    bridge:2,mapPlays:6,trimBattle:0,
+    mapPlays:6,trimBattle:0,
     // improves: what an Upgrade goes to first. yardWorth: worth of upgrading a Shipyard. favor: extra score for Harvesters on a resource.
     improves:['colony','harvester','starbase'],yardWorth:3,favor:{},
     // raid: changes to how it hunts (FOCUSED_MILITARY_POLICY). fight: the odds it takes on.
     raid:{},fight:null,
     // holdMoves: Move cards it does not convert before its Moves are done, while it has a Settler, an Archaeologist or a late fleet to move.
+    // saveFor: groups it saves for as it does for a card with permanent Prestige.
+    // militaryFleet: Destroyers it has before it buys battle cards. idle: worth of each resource a card uses that its limits would lose.
+    // trashSpent: trashes cards that did all their work when bought. shipUpgrades: upgrades Move only with a ship to move.
+    saveFor:[],militaryFleet:0,idle:0,trashSpent:false,shipUpgrades:false,
     holdMoves:0,affinity:'Settlement',...(options.maxbotPolicy||{})});
   // #maxbot-variants: each variant is MaxBot with other values for the habits its strategy rests on.
   const MAXBOT_VARIANTS = Object.freeze({
-    warlord:{drawSchedule:[2,4,8],lateRound:7,fleetScore:36,fleetFirst:true,raids:-10,saveRounds:2,militaryFirst:true,harvesters:6,settleMove:20,capture:30,siege:6,relicMove:100,trimBattle:2,favor:{matter:6,energy:6},affinity:'Military',cards:{military:8,victoryDoctrine:45,exchange:-10,move:8}},
-    expansionist:{drawSchedule:[2,4,8],upgradeRound:5,settlers:2,lateRound:9,fleets:5,raids:-70,settlerScore:12,settlerExtra:25,harvesters:6,settleMove:90,capture:60,siege:4,captureAnyRound:8,relicMove:130,bridge:3,favor:{biomass:8,energy:6},affinity:'Exploration',cards:{genesisCharter:30,slipstreamCharts:20,foldSpaceGate:6,worldseed:30,exchange:-10,move:8}},
-    terraformer:{opening:['terraform'],explorerScore:28,bridge:4,mapPlays:10,favor:{matter:6},cards:{terraform:40,matterCreation:25,exchange:-10,improve:-8}},
-    archaeologist:{drawSchedule:[2,4,8],explorers:3,explorerScore:66,relicMove:130,affinity:'Exploration',cards:{compass:10,worldseed:10,oracle:10,exchange:-10}},
-    industrialist:{drawSchedule:[2,4,8],closer:45,settlers:0,lateRound:13,fleets:0,raids:null,saveRounds:8,explorerScore:28,harvesters:6,harvesterTarget:7,relicMove:75,favor:{matter:6},cards:{closer:15,ascendancyCodex:25,limits:8,improve:4,terraform:6,exchange:-10,strategyCore:10}}
+    warlord:{drawSchedule:[2,4,8],lateRound:7,fleetScore:36,fleetFirst:true,raids:-10,saveRounds:2,militaryFirst:true,harvesters:6,settleMove:20,capture:30,siege:6,relicMove:100,trimBattle:2,favor:{matter:6,energy:6},militaryFleet:1,affinity:'Military',cards:{military:8,victoryDoctrine:45,exchange:-10,move:8}},
+    expansionist:{drawSchedule:[2,4,8],upgradeRound:5,settlers:2,lateRound:9,fleets:5,raids:-70,settlerScore:12,settlerExtra:25,harvesters:6,settleMove:90,capture:60,siege:4,captureAnyRound:8,relicMove:130,favor:{biomass:8,energy:6},militaryFleet:2,shipUpgrades:true,affinity:'Exploration',cards:{genesisCharter:30,slipstreamCharts:20,foldSpaceGate:6,worldseed:30,exchange:-10,move:8}},
+    terraformer:{settlers:0,opening:['terraform'],explorerScore:28,harvesters:6,mapPlays:10,favor:{matter:6},saveFor:['terraform'],trashSpent:true,cards:{terraform:40,matterCreation:25,exchange:-10,improve:-8}},
+    archaeologist:{drawSchedule:[2,4,8],explorers:3,explorerScore:66,harvesters:6,relicMove:130,militaryFleet:3,affinity:'Exploration',cards:{compass:10,worldseed:10,oracle:10,exchange:-10}},
+    industrialist:{drawSchedule:[2,4,8],closer:45,settlers:0,lateRound:13,fleets:0,raids:null,saveRounds:8,opening:['terraform'],explorerScore:28,harvesters:6,harvesterTarget:7,relicMove:75,favor:{matter:6},saveFor:['terraform','repeats'],militaryFleet:2,idle:5,trashSpent:true,cards:{closer:15,ascendancyCodex:25,limits:8,improve:4,terraform:35,exchange:-10,strategyCore:10}}
   });
   const maxBotPolicies = {};
   // One seat's habits: MaxBot's, then its variant's. A study may override them for a seat (options.seatPolicies).
@@ -5276,7 +5283,9 @@ function createGalacticReach(options = {}) {
     return maxBotPlays(playerId)&&(maxBotCardGroups(key).some(group=>maxBot(playerId).opening.includes(group))||(effect.draw||0)>=2&&maxBotWantsDraw(playerId)||maxBotUpgradesEarly(playerId,key)||maxBot(playerId).repeatPrestige&&maxBotRepeats(key));
   }
   // A card with permanent Prestige is worth more than the reserve for a relic or a ship, and worth saving for over several rounds.
-  function maxBotCloses(playerId, key) { return maxBotPlays(playerId)&&maxBot(playerId).saveRounds>0&&Boolean(ALL_CARDS[key]?.gainPrestige); }
+  function maxBotCloses(playerId, key) {
+    return maxBotPlays(playerId)&&maxBot(playerId).saveRounds>0&&Boolean(ALL_CARDS[key]?.gainPrestige||maxBot(playerId).saveFor.length&&maxBotCardGroups(key).some(group=>maxBot(playerId).saveFor.includes(group)));
+  }
   function maxBotCloserPlan(playerId) {
     const p=state.players[playerId],target=maxBotPlays(playerId)&&maxBot(playerId).saveRounds>0?aiTargetCard(playerId):null;
     if(!target||!maxBotCloses(playerId,target.key)||aiBuyValue(playerId,target.key)<18)return null;
@@ -5292,6 +5301,12 @@ function createGalacticReach(options = {}) {
     const income=aiIncome(playerId),limits=resourceLimits(playerId);
     return RESOURCES.reduce((n,r)=>n+Math.max(0,income[r]+1-limits[r]),0);
   }
+  // What a card's price takes from resources the limits would lose next round.
+  function maxBotIdle(playerId, key) {
+    const p=state.players[playerId],income=aiIncome(playerId),limits=resourceLimits(playerId),cost=purchaseCost(p,key);
+    return RESOURCES.reduce((n,r)=>n+Math.min(cost[r]||0,Math.max(0,p.resources[r]+income[r]-limits[r])),0);
+  }
+  function maxBotSpent(card) { const def=ALL_CARDS[card.key];return Boolean(def?.gainPrestige&&!def.effect&&!def.order); }
   function aiWantsRoom(playerId) {
     return maxBotPlays(playerId)&&maxBot(playerId).room>0&&state.capacitySupply>0
       &&aiInvestmentHorizon()>=2&&!aiUnplayedModules(playerId)&&aiWastedProduction(playerId)>=maxBot(playerId).room;
@@ -5316,41 +5331,21 @@ function createGalacticReach(options = {}) {
     return worth.sort((a,b)=>b-a).slice(from,from+plays).reduce((n,v)=>n+v,0);
   }
   // Terraform: what this card's plays add to the plan below, after the copies already held have done their part.
-  // Part of a home ring counts for less than a full one, and a bridge counts only when it arrives.
+  // Part of a ring counts for less than a full one.
   function maxBotTerraformValue(playerId, key) {
-    const {plays}=maxBotMapPlays(playerId),goals=plays?maxBotTerraformGoals(playerId):[];
+    const {plays}=maxBotMapPlays(playerId),goals=plays?aiTerraformGoals(playerId):[];
     if(!goals.length)return -20;
     const reached=turns=>{
       let value=0;
       for(const goal of goals) {
         const worth=aiPoints(goal.prestige)*9;
-        if(turns<goal.hexes)return value+(goal.home?worth*.6*turns/goal.hexes:0);
+        if(turns<goal.hexes)return value+worth*.6*turns/goal.hexes;
         value+=worth;turns-=goal.hexes;
       }
       return value;
     };
     const held=aiCards(playerId).reduce((n,c)=>n+(ALL_CARDS[c.key].order==='terraform'?terraformHexes(c.key):0),0)*plays;
     return (reached(held+plays*terraformHexes(key))-reached(held))||-20;
-  }
-  // Where MaxBot adds hexes, in order: a ring or free world it nearly has, the ring around its home world,
-  // another ring, then a longer bridge.
-  function maxBotTerraformGoals(playerId, steps = aiBridgeSteps(playerId)) {
-    const sites=[...steps.keys()],near=2,bridges=maxBot(playerId).bridge;
-    if(!sites.length)return [];
-    const length=Math.min(...steps.values()),bridge=length<Infinity&&{hexes:length,prestige:COLONY_PRESTIGE,
-      coord:sites.filter(coord=>steps.get(coord)===length).sort((a,b)=>aiCompareCoords(a,b,playerId))[0]};
-    const ringGoal=(plan,home)=>plan&&{hexes:plan.missing,prestige:RING_PRESTIGE,coord:plan.coord,home};
-    const home=ringGoal(aiRingPlan(playerId,sites,{worlds:[aiHomeCluster(playerId)],limit:12,steps}),true);
-    const others=state.clusters.filter(world=>world!==aiHomeCluster(playerId));
-    const ring=ringGoal(aiRingPlan(playerId,sites,{worlds:others}),false);
-    const rank=goal=>goal.hexes===1&&goal!==bridge?0:goal===bridge&&goal.hexes<=bridges?1:goal===ring&&goal.hexes<=near?2:goal===home?3:goal===ring?4:5;
-    return [bridge,home,ring].filter(Boolean).sort((a,b)=>rank(a)-rank(b));
-  }
-  // With none of those left it still builds beside its home world, so a Terraform in hand is always played.
-  function maxBotTerraformSite(playerId, steps) {
-    const center=aiHomeCluster(playerId).center;
-    return maxBotTerraformGoals(playerId,steps)[0]?.coord
-      ||[...steps.keys()].sort((a,b)=>hexDistance(center,a)-hexDistance(center,b)||aiCompareCoords(a,b,playerId))[0];
   }
   // The groups `cards` can name besides a card's own key.
   function maxBotCardGroups(key) {
@@ -5383,80 +5378,34 @@ function createGalacticReach(options = {}) {
     return controlledPlanets(playerId).filter(([coord])=>canImprove(playerId,coord))
       .sort(([a,x],[b,y])=>rank(y)-rank(x)||aiCompareCoords(a,b,playerId))[0]?.[0]||null;
   }
-  // Terraform: the space with the shortest bridge to a free world, in the resource this faction makes
-  // least of. With no such world left it adds a hex only while it has no empty one to build on.
-  // aiBridgeSteps: the fewest hexes a bridge from each site needs, if it is among the shortest of its
-  // colony and at most AI_BRIDGE_LIMIT long; Infinity otherwise. Every hex must touch two of the colony
-  // when it is added, so a bridge is wider than a line and a plain distance would be too short.
-  const AI_BRIDGE_LIMIT=7;
-  let aiBridgeMemo={};
-  function aiBridgeSteps(playerId) {
-    const sites=terraformSites(playerId),steps=new Map(sites.map(coord=>[coord,Infinity]));
-    if(!sites.length)return steps;
-    // Everything the plan depends on, so a rival's many looks at one position plan it once.
-    const position=JSON.stringify([sites,state.clusters.map(c=>[c.center,colonyId(c.id),colonyOwner(c.id),c.revealedBy,c.scannedBy]),Object.entries(state.planets).map(([coord,p])=>[coord,p.cluster,p.owner])]);
-    if(aiBridgeMemo[playerId]?.position===position)return new Map(aiBridgeMemo[playerId].steps);
-    const shores=[...new Set(state.clusters.filter(freeWorld).flatMap(world=>world.coords).flatMap(adjacentKeys))];
-    let shortest=AI_BRIDGE_LIMIT;
-    for(const id of new Set(sites.map(coord=>terraformCluster(playerId,coord)))) {
-      const usable=key=>canFill(playerId,key)&&planetsBeside(key).every(planet=>colonyOwner(planet.cluster)===null||colonyId(planet.cluster)===id);
-      // Spaces by their distance from a free world, and how many of the colony's hexes each touches now.
-      const away=new Map(),touches=new Map();
-      for(let edge=shores.filter(usable),d=1;edge.length&&d<=AI_BRIDGE_LIMIT;d++) {
-        for(const key of edge){away.set(key,d);touches.set(key,terraformSupports(playerId,key,id));}
-        edge=[...new Set(edge.flatMap(adjacentKeys))].filter(key=>!away.has(key)&&usable(key));
-      }
-      const starts=sites.filter(coord=>away.has(coord)&&terraformCluster(playerId,coord)===id);
-      // Can `left` more hexes finish a bridge once those in `added` are there? `failed` keeps the sets that cannot.
-      const finishes=(added,nearest,left,failed)=>{
-        if(nearest-1>left)return false;
-        const name=[...added].sort().join(' ');
-        if(failed.has(name))return false;
-        const next=new Set(starts.filter(key=>!added.has(key)));
-        for(const at of added)for(const key of adjacentKeys(at))if(!added.has(key)&&away.has(key))next.add(key);
-        const open=[...next].filter(key=>away.get(key)<=left+2&&touches.get(key)+adjacentKeys(key).filter(k=>added.has(k)).length>=TERRAFORM_TOUCHES)
-          .sort((a,b)=>away.get(a)-away.get(b));
-        if(open.some(key=>away.get(key)===1))return true;
-        if(left>1&&open.some(key=>finishes(new Set([...added,key]),Math.min(nearest,away.get(key)),left-1,failed)))return true;
-        failed.add(name);return false;
-      };
-      for(let length=1;length<=shortest;length++) {
-        const failed=new Set(),found=starts.filter(coord=>away.get(coord)===1?length===1:length>1&&finishes(new Set([coord]),away.get(coord),length-1,failed));
-        found.forEach(coord=>steps.set(coord,length));
-        if(found.length){shortest=length;break;}
+  // Terraform: what adding hexes can score, fewest hexes first: a free world a hex reaches now, then for each
+  // world the ring it fills now and the one after it. A ring with a space that can never be filled is left out.
+  function aiTerraformGoals(playerId, sites = terraformSites(playerId)) {
+    if(!sites.length)return [];
+    const first=coords=>coords.sort((a,b)=>aiCompareCoords(a,b,playerId))[0],goals=[];
+    const reach=first(sites.filter(coord=>terraformReaches(coord).length));
+    if(reach)goals.push({hexes:1,prestige:COLONY_PRESTIGE,coord:reach});
+    for(const world of worldsOf(playerId)) {
+      const id=colonyId(world.id),rings=ringsAround(world.center),from=rings.indexOf(growingRing(playerId,world));
+      const fillable=key=>ringFilled(playerId,key)||canFill(playerId,key)&&planetsBeside(key).every(planet=>colonyOwner(planet.cluster)===null||colonyId(planet.cluster)===id);
+      for(const ring of from<0?[]:rings.slice(from,from+2)) {
+        if(!ring.every(fillable))break;
+        const open=ring.filter(key=>!ringFilled(playerId,key));
+        goals.push({hexes:open.length,prestige:RING_PRESTIGE,coord:first(open.filter(key=>sites.includes(key)))});
       }
     }
-    for(const [coord,length] of steps)if(length>shortest)steps.set(coord,Infinity);
-    aiBridgeMemo[playerId]={position,steps:[...steps]};
-    return steps;
+    return goals.sort((a,b)=>a.hexes-b.hexes);
   }
+  // The next space of the best goal, in the resource this faction makes least of. With no goal left MaxBot
+  // still fills a space, so a Terraform in hand is always played; the others do so only without an empty hex to build on.
   function chooseAiTerraform(playerId) {
-    const steps=aiBridgeSteps(playerId);
-    if (!steps.size) return null;
+    const sites=terraformSites(playerId);
+    if (!sites.length) return null;
     const income=aiIncome(playerId),resource=[...RESOURCES].sort((a,b)=>income[a]-income[b])[0];
-    if (maxBotPlays(playerId)) return {coord:maxBotTerraformSite(playerId,steps),resource};
-    const ring=aiRingPlan(playerId,[...steps.keys()]);
-    if (ring && (ring.missing===1 || Math.min(...steps.values())===Infinity)) return {coord:ring.coord,resource};
-    const coord=[...steps.keys()].sort((a,b)=>(steps.get(a)===steps.get(b)?0:steps.get(a)-steps.get(b))||aiCompareCoords(a,b,playerId))[0];
-    if (steps.get(coord)===Infinity && Object.keys(state.planets).some(key=>canClaimStructureHex(playerId,key))) return null;
-    return {coord,resource};
-  }
-  // The unfinished ring that needs the fewest hexes, and a space on it to fill now. A ring with a space
-  // that can never be filled, beside a rival's Colony, is left alone.
-  const AI_RING_LIMIT=7;
-  // Of the spaces to fill now it prefers one that `steps` says also starts a bridge.
-  function aiRingPlan(playerId, sites = terraformSites(playerId), {worlds = state.clusters, limit = AI_RING_LIMIT, steps} = {}) {
-    let best=null;
-    for (const world of worlds) if (world.kind==='world' && world.center && colonyOwner(world.id)===playerId) for (const ring of ringsAround(world.center)) {
-      const open=ring.filter(key=>canFill(playerId,key));
-      if (!open.length || open.length>limit || open.length>=(best?.missing??Infinity)) continue;
-      if (ring.some(key=>!open.includes(key) && colonyOwner(state.planets[key].cluster)!==playerId)) continue;
-      if (open.some(key=>planetsBeside(key).some(planet=>![null,playerId].includes(colonyOwner(planet.cluster))))) continue;
-      const bridges=key=>steps?.get(key)<Infinity?1:0;
-      const coord=open.filter(key=>sites.includes(key)).sort((a,b)=>bridges(b)-bridges(a)||aiCompareCoords(a,b,playerId))[0];
-      if (coord) best={coord,missing:open.length};
-    }
-    return best;
+    const goal=aiTerraformGoals(playerId,sites).find(goal=>goal.coord);
+    if (goal) return {coord:goal.coord,resource};
+    if (!maxBotPlays(playerId) && Object.keys(state.planets).some(key=>canClaimStructureHex(playerId,key))) return null;
+    return {coord:sites.sort((a,b)=>aiCompareCoords(a,b,playerId))[0],resource};
   }
   // Matter Creation's second hex is free, so a bot always takes it.
   function aiSecondTerraform(playerId) {
@@ -5491,13 +5440,11 @@ function createGalacticReach(options = {}) {
     if (def.order==='construct') value+=aiOrderCount(playerId,'construct')<3?15:5;
     if (def.order==='move') value+=countPlacedShips(playerId,'settler')+countPlacedShips(playerId,'explorer')+fleets?aiOrderCount(playerId,'move')<4?12:3:0;
     const uses=Math.min(3,horizon*5/Math.max(5,cards.length));
-    // Each play upgrades one more building, or takes one more step to an unclaimed world.
+    // Each play upgrades one more building, or adds to a ring.
     if(def.order==='improve')value+=Math.min(uses,controlledPlanets(playerId).filter(([coord])=>canImprove(playerId,coord)).length)*acquisition*8;
     if(def.order==='terraform') {
-      const steps=Math.min(Infinity,...aiBridgeSteps(playerId).values()),hexes=uses*terraformHexes(key);
-      value+=steps===Infinity?-10:Math.min(1,hexes/Math.max(1,steps))*acquisition*aiPoints(COLONY_PRESTIGE)*8;
-      const ring=aiRingPlan(playerId);
-      if(ring)value+=Math.min(1,hexes/ring.missing)*acquisition*aiPoints(RING_PRESTIGE)*8;
+      const goal=aiTerraformGoals(playerId)[0],hexes=uses*terraformHexes(key);
+      value+=goal?Math.min(1,hexes/goal.hexes)*acquisition*aiPoints(goal.prestige)*8:-10;
     }
     if(def.order==='move')value+=(def.range||0)*2+(fleets?Math.min(4,def.assault||0)*2:0);
     if(def.order==='construct'&&def.buildDiscount)value+=(def.buildDiscount==='free'?8:6)*uses*acquisition+(def.secondBuild?3:0);
@@ -5513,6 +5460,7 @@ function createGalacticReach(options = {}) {
     if(def.tag==='alienSignals'&&aiRelicsRemain())value+=24;
     if(def.relicAbility){const bonus={echoes:28,warsong:fleets?28:8,compass:countPlacedShips(playerId,'explorer')&&aiRelicsRemain()?28:2,horizon:fleets?24:8,keepers:28,reservoir:12,hourglass:28,crown:fleets?40:12,phoenix:fleets?32:8,worldseed:state.clusters.some(freeWorld)?45:0,silent:fleets?35:8,gravity:24,eclipse:fleets?32:8,oracle:32};value+=(bonus[def.relicAbility]||0)*acquisition;}
     if (def.military) {
+      if (maxBotPlays(playerId)&&fleets<maxBot(playerId).militaryFleet) return -40;
       if (!fleets && !(maxBotPlays(playerId)&&maxBot(playerId).militaryFirst) && !(p.strategy==='militaryFocused'&&aiFocusedMilitaryWorlds(playerId).forward)) return -20;
       const power=c=>(AI_CARD_GAIN[c.key]||AI_CARD_GAIN[Object.keys(MARKET_MILITARY).find(k=>MARKET_MILITARY[k]===c)]||0)/2+aiPoints(c.victoryPrestige||0)*1.5;
       const current=p.military.map(c=>power(ALL_CARDS[c.key])).sort((a,b)=>b-a);
@@ -5544,6 +5492,7 @@ function createGalacticReach(options = {}) {
     const income=aiIncome(playerId),limits=resourceLimits(playerId);
     let value=maxBotPlays(playerId)&&def.order==='improve'?maxBotUpgradeValue(playerId)+maxBotCardBonus(playerId,key)
       :maxBotPlays(playerId)&&def.order==='terraform'?maxBotTerraformValue(playerId,key)+maxBotCardBonus(playerId,key):aiCardUtility(playerId,key);
+    if(maxBotPlays(playerId)&&maxBot(playerId).idle)value+=maxBot(playerId).idle*maxBotIdle(playerId,key);
     if(p.strategy==='militaryFocused') {
       const effect=def.effect||{};
       if(def.gainPrestige||effect.prestige||def.colonyPrestige)return -1;
@@ -6200,10 +6149,9 @@ function createGalacticReach(options = {}) {
     return (player[BUY_START_IDS[pile]] || []).includes(card.id);
   }
   // Battle cards can go too, starting ones included, while the faction owns more than a battle's draw.
-  // One bought this round counts toward that but cannot go yet, and a deck in a battle waits.
+  // One bought this round counts toward that but cannot go yet; one trashed no longer does.
   function battleTrashBlock(player) {
-    if (battleStarters(player.id).length + player.military.length <= BATTLE_DRAW) return 'Four card minimum';
-    return inBattle(player.id) ? 'In a battle' : '';
+    return battleStarters(player.id).length + player.military.length <= BATTLE_DRAW ? 'Four card minimum' : '';
   }
   function battleTrashPile(player) {
     return [...battleStarters(player.id), ...player.military.filter(card => militaryCardAvailable(card) && (player.buyStartMilitaryIds || []).includes(card.id))];
@@ -6214,12 +6162,10 @@ function createGalacticReach(options = {}) {
   function trashEligibleCards(player) {
     return [...TRASH_PILES.flatMap(pile => player[pile].filter(card => trashEligible(player, card, pile))), ...trashableBattleCards(player)];
   }
-  // A copy still to be drawn goes first, so the played pile never holds more copies than the deck.
   function trashBattleCard(player, card) {
     if (player.military.includes(card)) player.military.splice(player.military.indexOf(card), 1);
     else (player.trashedBattleCards ||= []).push(card.id);
-    const left = countCards(battleDeck(player.id))[card.key] || 0, played = player.battleDiscard || [];
-    if (played.filter(key => key === card.key).length > left) played.splice(played.lastIndexOf(card.key), 1);
+    player.leavingBattleCards = [...leavingBattleCards(player.id), { key: card.key, round: state.round }];
   }
   function decommission(playerId, cardId, resource) {
     if (TUTORIAL && playerId === ME) return false;
@@ -6276,7 +6222,7 @@ function createGalacticReach(options = {}) {
     const marketChoices=()=>marketOffers().map((card,index)=>({source:catalogMarketEnabled()?'catalog':'market',index,key:card.key})).map(x=>({...x,score:aiBuyValue(id,x.key),bank:bankPlanForCost(p,purchaseCost(p,x.key),maxBotCloses(id,x.key)?{}:immediate)})).filter(x=>x.score>0&&preservesPayment(x)).sort((a,b)=>b.score-a.score||a.bank.length-b.bank.length);
     const purchase=choice=>choice&&choice.bank.every(t=>bankTrade(id,t.giveType,t.getType))&&buyCard(id,choice.source,choice.source==='catalog'?choice.key:choice.index);
     const horizon=aiPointsLeft();
-    if(aiWantsRoom(id)&&!maxBotCloserPlan(id))buyCapacity(id);
+    for(let n=0;n<2&&aiWantsRoom(id)&&!maxBotCloserPlan(id);n++)if(!buyCapacity(id))break;
     const early=marketChoices()[0];
     const established=aiCards(id).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2);
     const openingMoveNeeded=()=>p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(id).forward
@@ -6286,7 +6232,7 @@ function createGalacticReach(options = {}) {
     if((established||aiPrestigeEngine(id,aiTargetCard(id)?.key)||maxBotPlays(id)&&maxBot(id).repeatPrestige&&maxBotRepeats(aiTargetCard(id)?.key))&&!openingMoveNeeded())aiCapacityForTarget(id);
     for(let n=0;yard&&n<4&&horizon>3&&!(maxBotPlays(id)&&state.round<maxBot(id).upgradeRound);n++) {
       const savings=aiBuyInvestment(id),keep=savings?.saving?savings.cost:immediate;
-      const candidates=[...p.hand,...p.discard,...p.inPlay].filter(c=>c.starter&&starterLevel(c)<3);
+      const candidates=[...p.hand,...p.discard,...p.inPlay].filter(c=>c.starter&&starterLevel(c)<3&&!(c.key==='move'&&maxBotPlays(id)&&maxBot(id).shipUpgrades&&!Object.keys(SHIP_STATS).some(type=>countPlacedShips(id,type))));
       const rank=c=>maxBotPlays(id)&&maxBot(id).moveFirst?(c.key==='move'?50:20)+(starterLevel(c)===2?10:0):openingMoveNeeded()&&c.key==='move'&&starterLevel(c)===1&&aiCards(id).some(c=>c.key==='construct'&&c.upgraded)?60:starterLevel(c)===2?40:c.key==='construct'&&!aiCards(id).some(c=>c.key==='construct'&&c.upgraded)?45:c.key==='construct'?25:20;
       const upgrade=candidates.sort((a,b)=>rank(b)-rank(a)||a.id.localeCompare(b.id)).find(c=>RESOURCES.some(r=>p.resources[r]>=upgradePrice(c)+(keep[r]||0)));
       if(!upgrade)break;
@@ -6299,7 +6245,7 @@ function createGalacticReach(options = {}) {
     for (let n=0;n<2;n++) {
       const cards=aiCards(id),moves=aiOrderCount(id,'move'),constructs=aiOrderCount(id,'construct'),colonize=aiOrderCount(id,'colonize'),excavateCount=aiOrderCount(id,'excavate');
       // #buy: trash candidates are cards in discard, in play or in hand when Buy began.
-      const removable=trashEligibleCards(p).find(c=>BASIC_CARDS[c.key]&&!c.upgraded&&(c.key==='construct'?constructs>2:c.key==='move'?moves>6:c.key==='colonize'?colonize>Math.max(2,countPlacedShips(id,'settler')+1):c.key==='excavate'?!aiRelicsRemain()||excavateCount>Math.max(1,countPlacedShips(id,'explorer')+1):c.key==='probe'?!aiRelicsRemain()||aiOrderCount(id,'probe')>Math.max(1,countPlacedShips(id,'explorer')+1):false));
+      const removable=maxBotPlays(id)&&maxBot(id).trashSpent&&trashEligibleCards(p).find(maxBotSpent)||trashEligibleCards(p).find(c=>BASIC_CARDS[c.key]&&!c.upgraded&&(c.key==='construct'?constructs>2:c.key==='move'?moves>6:c.key==='colonize'?colonize>Math.max(2,countPlacedShips(id,'settler')+1):c.key==='excavate'?!aiRelicsRemain()||excavateCount>Math.max(1,countPlacedShips(id,'explorer')+1):c.key==='probe'?!aiRelicsRemain()||aiOrderCount(id,'probe')>Math.max(1,countPlacedShips(id,'explorer')+1):false));
       const give=surplus().find(r=>p.resources[r]>=reserve[r]+3);
       if (!removable||!give||cards.length<=8) break;
       if (!decommission(id,removable.id,give)) break;
@@ -6373,6 +6319,7 @@ function createGalacticReach(options = {}) {
     state.players.forEach(player => drawCards(player, 5, 'round'));
     logEvent('Every faction drew its next five cards.');
     state.round += 1;
+    settleBattleDecks();
     state.firstPlayer = (state.firstPlayer + 1) % 4;
     logEvent(`Round ${state.round-1} ended. The first-player marker rotated.`);
     beginRound();
@@ -6778,7 +6725,7 @@ function createGalacticReach(options = {}) {
     return parts.join('');
   }
 
-  // Territory belongs to whoever holds the Colony of a world and everything bridged to
+  // Territory belongs to whoever holds the Colony of a world and everything joined to
   // it, or the building on a moon. Neutral planets have no territory.
   function territoryOwner(cluster) {
     return !cluster ? null : cluster.kind === 'world' || cluster.joined !== undefined ? colonyOwner(cluster.id) : state.planets[cluster.center]?.owner ?? null;
@@ -6800,6 +6747,34 @@ function createGalacticReach(options = {}) {
       const next = state.planets[coordKey(q+dq,r+dr)];
       return !next || colonyId(next.cluster) !== id;
     });
+  }
+
+  // Rules #terraform-cards: a dashed line around each of your worlds and the ring it fills now, while you
+  // choose where to add a hex. It is one drawing over the whole map, in the units of HEX_EDGES.
+  function ringOutline(world, ring) {
+    const rings=ringsAround(world.center),area=new Set([...world.coords,...rings.slice(0,rings.indexOf(ring)+1).flat()]);
+    const next=new Map(),at=point=>point.map(Math.round).join(' ');
+    for (const key of area) {
+      const [q,r]=parseCoord(key),x=(q+r/2+BOARD_RADIUS)*100,y=(r+BOARD_RADIUS)*86.6;
+      HEX_EDGES.forEach(([x1,y1,x2,y2],i)=>{
+        if (!area.has(coordKey(q+DIRECTIONS[i][0],r+DIRECTIONS[i][1]))) next.set(at([x+x1,y+y1]),at([x+x2,y+y2]));
+      });
+    }
+    const start=next.keys().next().value,points=[start];
+    for (let point=next.get(start); point && point!==start && points.length<=next.size; point=next.get(point)) points.push(point);
+    return `M${points.join('L')}Z`;
+  }
+  function renderRingOutlines(board) {
+    let svg=board.querySelector?.('.ring-outlines');
+    if (!svg) {
+      board.insertAdjacentHTML?.('beforeend',`<svg class="ring-outlines" viewBox="0 0 ${(BOARD_RADIUS*2+1)*100} ${BOARD_RADIUS*173.2+115.47}" aria-hidden="true" focusable="false"></svg>`);
+      svg=board.querySelector?.('.ring-outlines');
+    }
+    if (!svg) return; // a test page without a full DOM
+    const sites=!replayMode && state.actionMode==='terraform' ? terraformSites(ME) : [];
+    const outlines=!sites.length ? [] : worldsOf(ME).map(world=>[world,growingRing(ME,world)])
+      .filter(([,ring])=>ring.some(key=>sites.includes(key))).map(([world,ring])=>ringOutline(world,ring));
+    svg.innerHTML=['ring-casing','ring-line'].map(name=>outlines.map(d=>`<path class="${name}" d="${d}"></path>`).join('')).join('');
   }
 
   function buildingLabel(planet) {
@@ -7134,6 +7109,7 @@ function createGalacticReach(options = {}) {
       }
       board.dataset.built='1';
     }
+    renderRingOutlines(board);
     $$('.hex').forEach(hex => {
       const key = hex.dataset.coord;
       const planet = state.planets[key];
@@ -8272,8 +8248,8 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const player = state.players[viewSeat];
     const side = battleSideOf(viewSeat), left = side ? state.pendingCombat.hands?.[side] : null;
     const counts = countCards(battleDeck(viewSeat)), played = countCards(player.battleDiscard || []);
-    const joined = battleMilitary(viewSeat), waiting = (player.military || []).filter(card=>!joined.includes(card));
-    const waitingCounts = countCards(waiting.map(card=>card.key));
+    const waiting = (player.military || []).filter(card=>!militaryCardAvailable(card)), leaving = leavingBattleCards(viewSeat);
+    const waitingCounts = countCards(waiting.map(card=>card.key)), leavingCounts = countCards(leaving.map(card=>card.key));
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0), toDraw = battlePile(viewSeat).length;
     const unused = left ? Object.values(left).reduce((sum, count) => sum + count, 0) : total;
     $('#military-count').textContent = unused;
@@ -8282,12 +8258,12 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const who = replayMode ? `${player.name}’s` : 'Your';
     button.setAttribute('aria-label', `${who} military deck: ${total} cards${left ? `, ${unused} in hand in this battle` : ''}. Inspect`);
     $('#military-dialog-count').textContent = total + waiting.length;
-    $('#military-dialog-help').textContent = `Draw ${BATTLE_DRAW} each battle, play up to ${BATTLE_VOLLEYS}. ${toDraw} of ${total} left to draw.${waiting.length ? ` ${waiting.length} available next round.` : ''}`;
+    $('#military-dialog-help').textContent = `Draw ${BATTLE_DRAW} each battle, play up to ${BATTLE_VOLLEYS}. ${toDraw} of ${total} left to draw.${waiting.length ? ` ${waiting.length} available next round.` : ''}${leaving.length ? ` ${leaving.length} trashed, gone next round.` : ''}`;
     $('#military-row').innerHTML = Object.entries(counts).map(([key, count]) => {
       const used = Math.min(count, played[key] || 0), held = left?.[key] || 0;
       const basic = BASIC_TACTICS[key];
       const face = basic ? `<article class="game-card face-card">${cardFace(basic, {}, { price: null })}</article>` : cardMarkup({ key }, 'military');
-      const note = [held ? `${held} in hand` : '', used ? `${used} played` : ''].filter(Boolean).join(' · ');
+      const note = [held ? `${held} in hand` : '', used ? `${used} played` : '', leavingCounts[key] ? `${leavingCounts[key]} gone next round` : ''].filter(Boolean).join(' · ');
       return `<div class="deck-card-group${used === count ? ' spent' : ''}"><strong class="deck-card-count">${count}×</strong>${face}${note ? `<small class="military-used">${note}</small>` : ''}</div>`;
     }).join('') + Object.entries(waitingCounts).map(([key,count]) =>
       `<div class="deck-card-group spent"><strong class="deck-card-count">${count}×</strong>${cardMarkup({key}, 'military')}<small class="military-used">Available next round</small></div>`
@@ -10717,7 +10693,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       clusterKnown, clusterRevealed, clusterScanned, relicKnown, relicCoordInCluster, calculatePrestige, colonyPlanets,
       totalResources, playerCapacity, resourceLimits, resourceExcess, totalResourceExcess, storageAllocations, validStorageAllocation, capacityPoints, capacityAllocations, validCapacityAllocation, MAX_RESOURCE_LIMIT, aiLeaderPressure, overflowPlayer, discardOverflow,
       canConsortiumGain, canConsortiumExchange, consortiumGain, consortiumExchange, finishConsortium,
-      canOrderDraw, useOrderDraw, canConstructDraw, useConstructDraw, performConstructOrder, canSecondConstruct, finishConstruct, movementRange, constructionCost, constructAt, applyColonizeOrder, canColonyBuild, finishColonyBuild, improveBuilding, terraform, canSecondTerraform, finishTerraform, terraformSites, aiBridgeSteps,
+      canOrderDraw, useOrderDraw, canConstructDraw, useConstructDraw, performConstructOrder, canSecondConstruct, finishConstruct, movementRange, constructionCost, constructAt, applyColonizeOrder, canColonyBuild, finishColonyBuild, improveBuilding, terraform, canSecondTerraform, finishTerraform, growingRing, aiTerraformGoals, terraformSites,
       canBuyCapacity, buyCapacity, STARTER_PRICES, canBuyStarter, canManageResources, convertCard, drawStarterBonus, starterLevel, upgradePrice, discardResources, canBankTrade, bankTrade,
       canOfferTrade, offerTrade, tradeResponseAllowed, tradeBlockReason, respondTrade, cancelTrade,
       purchaseCost, buildDiscountOptions, avoidsHostile, applyBuildBonus, victoryTarget, battleDeck, battlePile, drawBattleCards, volleyHits, aiBattleEstimate, solveBattle, battleLine, AI_FIGHT, BATTLE_DRAW, BATTLE_VOLLEYS, MARKET_CARDS, marketCopies, HARVESTER_YIELD,

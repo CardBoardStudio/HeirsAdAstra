@@ -8,13 +8,36 @@ Every computer rival is [MaxBot](../../prototypes/galactic-reach/rulebook.html#m
 | --- | --- |
 | Warlord | Destroyers before other builds, raids from round 7, values battle cards and Victory Doctrine, captures |
 | Expansionist | Two Settlers at a time, Settlers first in the Move order after relics, captures from round 8, Genesis Charter |
-| Terraformer | Terraform and Matter Creation first, longer bridges to free worlds, then rings |
+| Terraformer | No Settlers, Terraform and Matter Creation first, saving up for them when needed |
 | Archaeologist | Up to three Archaeologists, relics ahead of everything else |
-| Industrialist | No Settlers, hardly any Destroyers, saves up for Prestige cards such as Ascendancy Codex |
+| Industrialist | No Settlers, hardly any Destroyers, saves up for Terraform and Prestige cards such as Ascendancy Codex |
 
 All five skip bank-exchange cards, which lowered every variant's win rate in the study.
 
-## Evidence
+## Terraform by rings
+
+[Terraform](../../prototypes/galactic-reach/rulebook.html#terraform-cards) now fills rings in order, so no rival plans a line of hexes to a free world any more. `aiTerraformGoals` lists what adding hexes can score, fewest hexes first: a free world a hex reaches now, then the next two rings of each world.
+
+Four games lost to a player also gave the variants new habits, chosen from about 17,000 tuning games played under the earlier rule:
+
+- `saveFor`: groups of cards it saves up for, as it does for a card with permanent Prestige
+- `militaryFleet`: Destroyers it has before it buys battle cards
+- `idle`: extra worth of a card that uses resources its limits would lose
+- `trashSpent`: trashes cards that did all their work when bought
+- `shipUpgrades`: upgrades Move only with a ship to move
+
+With the ring rule, every set of four from the six rivals played 60 games on fresh seeds: 900 games, 600 per rival, none unfinished. Under the earlier rule Terraformer won 45% with these habits and longer bridges. The values have not been tuned further for the ring rule. These games had Matter Creation at 3 Matter; it now costs 5.
+
+| Rival | Wins | Prestige | Worlds, with home | Rings | Relics | Decisive victories | Card Prestige |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Industrialist | 33.0% ± 3.8 | 84 | 2.1 | 1.7 | 2.4 | 0.1 | 22 |
+| Terraformer | 32.2% ± 3.7 | 84 | 2.2 | 2.1 | 2.0 | 1.3 | 14 |
+| Archaeologist | 31.2% ± 3.7 | 86 | 3.0 | 0.1 | 4.7 | 0.7 | 12 |
+| Expansionist | 24.7% ± 3.4 | 84 | 4.5 | 0.0 | 2.4 | 0.5 | 10 |
+| Warlord | 16.2% ± 2.9 | 75 | 2.9 | 0.1 | 2.8 | 2.3 | 8 |
+| MaxBot | 12.8% ± 2.7 | 74 | 3.1 | 0.1 | 2.7 | 0.9 | 12 |
+
+## Evidence before the ring rule
 
 `scripts/browser-bot-study.cjs --plan`, parallel turns, target 100, four seats, full per-game archives. Every set of four from the six rivals played 200 games on seeds not used for any choice: 3,000 games, 2,000 per rival, no failed or unfinished games. An even share is 25%; ± is a 95% interval.
 

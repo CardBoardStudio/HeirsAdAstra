@@ -41,6 +41,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
   p.hand=[card('excavate')];p.resources={matter:0,energy:1,biomass:0,data:3};
   Object.assign(s,{selected:at,actionMode:'excavate',actionCardId:p.hand[0].id,turnStage:'action'});
  }
+ if(kind==='terraform'){p.hand=[card('terraformData')];}
  if(kind==='board'){p.hand=[card('move'),card('construct')];}
  if(kind==='echoes'){p.hand=[card('firstDawnEchoes')];p.inPlay=[{...card('construct'),starter:true,upgraded:true,level:3},card('foldedWarehouse')];}
  if(kind==='keepers'){p.hand=[card('keepersArchive')];p.resources={matter:10,energy:10,biomass:10,data:10};p.resourceLimits={matter:20,energy:20,biomass:20,data:20};s.market=[card('worldEngine')];}
@@ -180,6 +181,17 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
      }
      assert((await saved()).players[0].discard.some(card=>card.id===selected),'The chosen relic goes to discard');
     }
+   }
+   // Terraform draws a dashed line around each of your worlds and its next ring (rulebook #terraform-cards), in line with the map.
+   if(Math.min(width,height)>=600){
+    await load('terraform');
+    const lines=()=>evaluate('document.querySelectorAll(".ring-line").length');
+    assert.equal(await lines(),0);
+    await click('[data-order-card]');await wait('document.querySelectorAll(".ring-line").length===1');
+    assert.equal(await evaluate('document.querySelectorAll(".hex.target").length'),7);
+    const off=await evaluate('(()=>{const box=e=>e.getBoundingClientRect(),line=box(document.querySelector(".ring-line")),hexes=[...document.querySelectorAll(".hex.target")].map(box);return [line.right-Math.max(...hexes.map(r=>r.right)),line.top-Math.min(...hexes.map(r=>r.top))].map(Math.abs)})()');
+    assert(off.every(gap=>gap<4),`The line follows the ring ${width}×${height}: ${off}`);
+    await click('[data-order-card]');await wait('document.querySelectorAll(".ring-line").length===0');
    }
    // The board behind a menu (rulebook #shared-board): opening, closing or resizing the market, the
    // relics, the game menu, Trade, the map key, the comms log or a phone's drawers never moves,

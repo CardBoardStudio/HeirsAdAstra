@@ -483,7 +483,8 @@ function createGalacticAdapter(e) {
         id, name:p.name, color:p.color, resources:p.resources, limits:e.resourceLimits(id),
         prestige:e.calculatePrestige(id), passed:p.passed,
         handCount:p.hand.length, deckCount:p.deck.length,
-        discard:cards(p.discard), inPlay:cards(p.inPlay), military:cards(p.military), trashedBattleCards:[...(p.trashedBattleCards||[])], battleDiscard:[...(p.battleDiscard||[])]
+        discard:cards(p.discard), inPlay:cards(p.inPlay), military:cards(p.military), trashedBattleCards:[...(p.trashedBattleCards||[])], battleDiscard:[...(p.battleDiscard||[])],
+        ...(p.leavingBattleCards?.length?{leavingBattleCards:e.clone(p.leavingBattleCards)}:{})
       })),
       planets:Object.fromEntries(Object.entries(state.planets).filter(([,p]) => known(state.clusters[p.cluster])).map(([coord,p]) => [coord, {
         name:p.name, type:p.type, owner:p.owner, hasColony:p.hasColony,

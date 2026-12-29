@@ -96,7 +96,7 @@ function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('ad
   assert(++hexes<=12);p.operations=0;s.activePlayer=2;p.hand=[{id:`terra${hexes}`,key:'terraformData'}];const site=e.chooseAiTerraform(2);assert(site);assert.equal(far(site.coord),2,'Beside the home world');
   assert(e.terraform(2,site.coord,site.resource,`terra${hexes}`));
  }
- p.hand=[];assert(e.chooseAiTerraform(2),'It keeps building once the ring is full');
+ p.hand=[];assert.equal(far(e.chooseAiTerraform(2).coord),3,'Then the ring after it');
  s.round=16;assert(e.maxBotTerraformValue(2)<0,'Too late to play it');
 }
 console.log('MaxBot: optional name/profile, saved identity, late scoring switch, reusable storage valuation/play, scheduled draw cards, overflow exchange, saving for permanent Prestige, storage before waste, even module splits, early Upgrades, Terraform around home and per-colony Shipyards passed.');
