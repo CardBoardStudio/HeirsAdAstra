@@ -12,9 +12,9 @@ globalThis.heirsRules = {
     // Most of one faction's Fleets that may share a hex. Settlers and Explorers use none of these places.
     fleets_per_hex: 5,
     // Prestige each world in a held Colony scores.
-    colony_prestige: 10,
+    colony_prestige: 3,
     // How much more Prestige an upgraded Colony scores.
-    upgrade_prestige: 3,
+    upgrade_prestige: 1,
     // Prestige each full ring around a world in a held Colony scores.
     ring_prestige: 4,
     // The Prestige target a table plays to unless it chooses another when the game is created.

@@ -195,12 +195,12 @@ for(const tag of [null,'overdrive']){
  const v=(g.s.pendingCombat||g.s.lastCombat).volleys[0].attacker;assert.deepEqual(plain(v),{tactic:'phaseLance',count:1,firing:1,hits:4,shields:4,pierce:true,first:true,damage:4},'Phase Lance ignores the Screen');
 }
 {
- // Victory Doctrine adds 10 Prestige only on a decisive win; surviving tactics grant no resource loot.
+ // Victory Doctrine adds 2 Prestige only on a decisive win; surviving tactics grant no resource loot.
  const g=fixture({a:{fleet:2},d:{fleet:1}});g.s.players[0].resourceLimits={matter:10,energy:10,biomass:10,data:10};
  g.s.players[0].military=[{key:'railBattery',id:'marines'},{key:'victoryDoctrine',id:'doctrine'}];g.start();stays(g);
  volley(g,'victoryDoctrine','defensiveScreen');if(g.s.pendingCombat)volley(g,'railBattery','defensiveScreen');finish(g);
- assert.equal(g.s.lastCombat.prestigeWinner,0);assert.equal(g.s.players[0].combatVictories,1);assert.equal(g.s.players[0].cardPrestige,10);
- assert.equal(g.e.calculatePrestige(0),15,'Qualifying combat 5 + Victory Doctrine 10 (the fixture has no Colony)');
+ assert.equal(g.s.lastCombat.prestigeWinner,0);assert.equal(g.s.players[0].combatVictories,1);assert.equal(g.s.players[0].cardPrestige,2);
+ assert.equal(g.e.calculatePrestige(0),4,'Qualifying combat 2 + Victory Doctrine 2 (the fixture has no Colony)');
 }
 {
  const g=fixture({d:{fleet:2}});g.s.players[0].military=[{key:'victoryDoctrine',id:'doctrine'}];g.s.players[0].resourceLimits={matter:10,energy:10,biomass:10,data:10};
@@ -230,8 +230,8 @@ for(const unit of ['settler','explorer'])for(const yard of [false,true]){
  g.start();stays(g);volley(g,'concentratedFire','victoryDoctrine');finish(g);
  assert.equal(g.s.lastCombat.prestigeWinner,1);
  assert.equal(g.s.players[1].combatVictories,1);
- assert.equal(g.s.players[1].cardPrestige,10);
- assert.equal(g.e.calculatePrestige(1),15,'Defender earns combat 5 plus Doctrine 10');
+ assert.equal(g.s.players[1].cardPrestige,2);
+ assert.equal(g.e.calculatePrestige(1),4,'Defender earns combat 2 plus Doctrine 2');
 }
 // A defending structure remains after all Explorers escape, so battle continues.
 {

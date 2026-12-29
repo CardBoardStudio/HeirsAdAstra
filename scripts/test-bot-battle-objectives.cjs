@@ -20,9 +20,10 @@ test('Military Focused prefers a scoring Fleet battle over a nearer civilian cha
  const g=game('militaryFocused');g.s.fleets={'0,0':{1:{fleet:5}},'1,0':{2:{settler:1}},'6,0':{2:{fleet:1}}};
  const m=g.e.chooseAiMove(1,g.move);assert.equal(m.goal,'6,0');legal(g,m);
 });
-for(const strategy of ['economy','expansion','military'])test(`${strategy} keeps its existing battle preferences`,()=>{
+// #victory: a decisive victory scores 2, which outweighs the shorter trip.
+for(const strategy of ['economy','expansion','military'])test(`${strategy} prefers a scoring Destroyer battle over a nearer civilian chase`,()=>{
  const g=game(strategy);g.s.fleets={'0,0':{1:{fleet:3}},'1,0':{2:{settler:1}},'4,0':{2:{fleet:1}}};
- const m=g.e.chooseAiMove(1,g.move);assert.equal(m.goal,'1,0');legal(g,m);
+ const m=g.e.chooseAiMove(1,g.move);assert.equal(m.goal,'4,0');legal(g,m);
 });
 test('A public scoring reward does not authorize a losing Fleet attack',()=>{
  const g=game('militaryFocused');g.s.fleets={'0,0':{1:{fleet:2}},'1,0':{2:{settler:1}},'4,0':{2:{fleet:5}}};

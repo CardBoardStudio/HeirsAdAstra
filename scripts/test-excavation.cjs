@@ -54,7 +54,7 @@ for (const index of [0,1,2]) {
   assert(!g.s.fleets[g.coord],'The sole Explorer is consumed and the empty fleet record is removed');
   assert.equal(g.s.planets[g.coord].special,null,'Relic disappears from map');
   assert(!g.s.planets[g.coord].upgrade && !g.s.planets[g.coord].hasColony,'No station or ownership created');
-  assert.equal(g.p.relicsExcavated,1);assert.equal(g.e.calculatePrestige(0),17);
+  assert.equal(g.p.relicsExcavated,1);assert.equal(g.e.calculatePrestige(0),5);
   assert.equal(g.s.activePlayer,0,'Excavation leaves one non-movement action');assert.equal(g.s.operationsTurn.used,1);
   assert.equal(g.s.relicRow[index].id,top.id);assert.equal(g.s.relicDeck.length,12);
   row.forEach((card,i)=>{if(i!==index)assert.equal(g.s.relicRow[i].id,card.id);});
@@ -87,7 +87,7 @@ for (const bad of ['missingExplorer','wrongSeat','buy','alreadyClaimed','noRow',
   }
   assert.equal(rewards.size,13);assert.equal(g.s.relicRow.length,0);assert.equal(g.s.relicDeck.length,0);
   assert.equal(Object.values(g.s.planets).filter(p=>p.special==='relic').length,0);
-  assert.equal(g.e.calculatePrestige(0),101,'Relic Prestige persists after its reward leaves the hand');
+  assert.equal(g.e.calculatePrestige(0),29,'Relic Prestige persists after its reward leaves the hand');
 }
 // Moons are movement/combat locations, but never construction, colonies, or production.
 {

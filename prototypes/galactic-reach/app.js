@@ -162,11 +162,11 @@ function createGalacticReach(options = {}) {
   // 32.37: a Harvester hex produces 2 of its resource (31.36 and earlier: 1).
   const HARVESTER_YIELD = 2;
   // Base Prestige from each source (rules #victory).
-  const COLONY_PRESTIGE = 10;
-  // An Upgrade card on a building (rules #upgrade-cards): a Colony scores 3 more and trades one
+  const COLONY_PRESTIGE = 3;
+  // An Upgrade card on a building (rules #upgrade-cards): a Colony scores 1 more and trades one
   // resource of its owner's choice at 2:1 while they hold it, a Harvester makes 1 more, and a
   // Shipyard's ships cost 1 less of the resource named here.
-  const UPGRADE_PRESTIGE = 3;
+  const UPGRADE_PRESTIGE = 1;
   const UPGRADE_PRODUCTION = 1;
   const UPGRADE_SHIP_DISCOUNT = 1;
   const UPGRADED_SHIP_SAVES = { settler: 'biomass', explorer: 'data', fleet: 'energy' };
@@ -176,10 +176,12 @@ function createGalacticReach(options = {}) {
     return { ...cost, [saves]: Math.max(0, (cost[saves] || 0) - by) };
   }
   const costWords = cost => RESOURCES.filter(resource => cost[resource]).map(resource => `${cost[resource]} ${RESOURCE_NAMES[resource]}`).join(' ');
-  // Each full ring of hexes around a world in a Colony (rules #terraform-rings).
-  const RING_PRESTIGE = 12;
-  const EXCAVATED_RELIC_PRESTIGE = 7;
-  const COMBAT_VICTORY_PRESTIGE = 5;
+  // Each full ring of hexes around a world in a Colony, and the most rings one world can have
+  // (rules #terraform-rings).
+  const RING_PRESTIGE = 5;
+  const MAX_RINGS = 3;
+  const EXCAVATED_RELIC_PRESTIGE = 2;
+  const COMBAT_VICTORY_PRESTIGE = 2;
   const RELIC_STORAGE_POINTS = 4;
   // What each piece does, one short fact per line (rules #piece-info). A {name} is one of the
   // rules' numbers or an upgraded Shipyard's price, filled in by legendPieces.
@@ -241,8 +243,8 @@ function createGalacticReach(options = {}) {
   const MARKET_TIER_SLOTS = 3;
   const MARKET_SIZE = MARKET_TIERS.length * MARKET_TIER_SLOTS;
   const STARTING_LIMIT = 4;
-  const DEFAULT_VICTORY_TARGET = 100;
-  const VICTORY_TARGET_CHOICES = [70, 100, 130, 170, 200];
+  const DEFAULT_VICTORY_TARGET = 30;
+  const VICTORY_TARGET_CHOICES = [20, 30, 40, 50, 60];
 
   // Normal-deck market cards (codes N01-N41). Field meanings:
   // row: the market row it is dealt to (MARKET_TIERS);
@@ -260,7 +262,7 @@ function createGalacticReach(options = {}) {
     worldEngine: { code: 'N07', name: 'World Engine', kind: 'Industry', accent: 'var(--matter)', row: 'expensive', cost: { matter: 5, energy: 1, biomass: 1 }, order: 'construct', tag: 'worldEngine', buildDiscount: 'free', orderDraw: 1, text: 'Construct one ship or building for free, then draw one card.' },
     seedArk: { code: 'N08', name: 'Seed Ark', kind: 'Expansion', accent: 'var(--biomass)', cost: {"biomass": 4}, order: 'colonize', tag: 'seedArk', colonyCost: 1, text: 'Colonize with a Settler for 1 Life. The Settler is consumed; Seed Ark stays in your deck.' },
     colonyPods: { code: 'N09', name: 'Colony Pods', kind: 'Expansion', accent: 'var(--biomass)', cost: {"energy": 1, "biomass": 4}, order: 'colonize', tag: 'colonyPods', colonyCost: 1, keepSettler: true, text: 'Colonize for 1 Life without consuming the Settler.' },
-    genesisCharter: { code: 'N10', name: 'Genesis Charter', kind: 'Expansion', accent: 'var(--biomass)', row: 'expensive', cost: { matter: 2, biomass: 5, data: 1 }, order: 'colonize', tag: 'genesisCharter', colonyCost: 0, keepSettler: true, colonyPrestige: 7, text: 'Colonize for free, gain 7 Prestige and keep the Settler.' },
+    genesisCharter: { code: 'N10', name: 'Genesis Charter', kind: 'Expansion', accent: 'var(--biomass)', row: 'expensive', cost: { matter: 2, biomass: 5, data: 1 }, order: 'colonize', tag: 'genesisCharter', colonyCost: 0, keepSettler: true, colonyPrestige: 2, text: 'Colonize for free, gain 2 Prestige and keep the Settler.' },
     strategyCore: { code: 'N16', name: 'Strategy Core', kind: 'Deckcraft', accent: 'var(--data)', row: 'medium', cost: { energy: 1, data: 3 }, order: 'special', tag: 'strategyCore', effect: { draw: 3 }, text: 'Draw three cards.' },
     archivePurge: { code: 'N17', name: 'Archive Purge', kind: 'Deckcraft', accent: 'var(--data)', cost: { biomass: 1, data: 5 }, order: 'special', tag: 'archivePurge', effect: { trashStarters: 2, draw: 1 }, text: 'Choose up to two level I starter cards in your discard pile and trash them permanently, then draw one card.' },
     commandNexus: { code: 'N18', name: 'Command Nexus', kind: 'Deckcraft', accent: 'var(--data)', row: 'expensive', cost: { energy: 2, data: 5 }, order: 'special', tag: 'commandNexus', effect: { draw: 4 }, text: 'Draw four cards.' },
@@ -268,9 +270,9 @@ function createGalacticReach(options = {}) {
     hyperspaceVaults: { code: 'N20', name: 'Hyperspace Vaults', kind: 'Capacity', accent: 'var(--gold)', row: 'expensive', cost: { matter: 2, energy: 1, data: 5 }, order: 'special', tag: 'hyperspaceVaults', effect: { limits: { matter: 2, energy: 2, biomass: 2, data: 2 }, draw: 1 }, text: 'Raise each resource limit by 2. Draw one card.' },
     procurementHub: { code: 'N21', name: 'Procurement Hub', kind: 'Buy', accent: 'var(--gold)', cost: {"biomass": 1, "data": 4}, buyEffect: 'hubDiscount', text: 'Buy turn: your next purchase this Buy costs 1 less of each resource in its cost.' },
     tradeSyndicate: { code: 'N22', name: 'Trade Syndicate', kind: 'Buy', accent: 'var(--gold)', cost: {"energy": 4, "data": 1}, buyEffect: 'discountEach', text: 'Buy turn: your next purchase this Buy costs 1 less of each resource in its cost.' },
-    monumentOfAccord: { code: 'N23', name: 'Monument of Accord', kind: 'Wonder', accent: 'var(--gold)', row: 'expensive', cost: { matter: 6, biomass: 2, data: 2 }, gainPrestige: 10, text: 'Gain 10 Prestige when bought. No other effect.' },
-    dysonLattice: { code: 'N25', name: 'Dyson Lattice', kind: 'Wonder', accent: 'var(--gold)', row: 'expensive', cost: { matter: 4, energy: 8, data: 2 }, gainPrestige: 15, text: 'Gain 15 Prestige when bought. No other effect.' },
-    ascendancyCodex: { code: 'N26', name: 'Ascendancy Codex', kind: 'Prestige', accent: 'var(--gold)', row: 'expensive', cost: { energy: 2, biomass: 4, data: 8 }, order: 'special', tag: 'ascendancyCodex', effect: { prestige: 3, draw: 1 }, text: 'Gain 3 Prestige. Draw one card.' },
+    monumentOfAccord: { code: 'N23', name: 'Monument of Accord', kind: 'Wonder', accent: 'var(--gold)', row: 'expensive', cost: { matter: 6, biomass: 2, data: 2 }, gainPrestige: 3, text: 'Gain 3 Prestige when bought. No other effect.' },
+    dysonLattice: { code: 'N25', name: 'Dyson Lattice', kind: 'Wonder', accent: 'var(--gold)', row: 'expensive', cost: { matter: 4, energy: 8, data: 2 }, gainPrestige: 5, text: 'Gain 5 Prestige when bought. No other effect.' },
+    ascendancyCodex: { code: 'N26', name: 'Ascendancy Codex', kind: 'Prestige', accent: 'var(--gold)', row: 'expensive', cost: { energy: 2, biomass: 4, data: 8 }, order: 'special', tag: 'ascendancyCodex', effect: { prestige: 1, draw: 1 }, text: 'Gain 1 Prestige. Draw one card.' },
     signalRelay: { code:'N27', name:'Signal Relay', kind:'Deckcraft', accent:'var(--data)', row: 'cheap', cost:{"matter": 1, "energy": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
     surveyNetwork: { code:'N28', name:'Survey Network', kind:'Deckcraft', accent:'var(--data)', row: 'cheap', cost:{"energy": 1, "biomass": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
     tacticalBriefing: { code:'N29', name:'Tactical Briefing', kind:'Deckcraft', accent:'var(--data)', row: 'cheap', cost:{"matter": 1, "data": 2}, order:'special', effect:{draw:2}, text:'Draw two cards.' },
@@ -300,7 +302,7 @@ function createGalacticReach(options = {}) {
     phaseLance: { code: 'M07', name: 'Phase Lance', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { energy: 5, data: 2 }, attack: 4, shield: 0, pierce: true, first: true, text: 'Strikes first. Deal 4 hits per Destroyer that ignore shields.' },
     novaBarrage: { code: 'M08', name: 'Nova Barrage', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { biomass: 5, data: 3 }, attack: 6, shield: 0, first: true, text: 'Strikes first. Deal 6 hits per Destroyer.' },
     aegisLattice: { code: 'M09', name: 'Aegis Lattice', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { biomass: 3, data: 5 }, attack: 6, shield: 6, text: 'Per Destroyer: block 6, deal 6.' },
-    victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 1, energy: 2, data: 6 }, attack: 5, shield: 0, victoryPrestige: 10, text: 'Deal 5 hits per Destroyer. Gain 10 more Prestige for a decisive victory.' }
+    victoryDoctrine: { code: 'M10', name: 'Victory Doctrine', kind: 'Military', military: true, accent: 'var(--military)', row: 'expensive', cost: { matter: 1, energy: 2, data: 6 }, attack: 5, shield: 0, victoryPrestige: 2, text: 'Deal 5 hits per Destroyer. Gain 2 more Prestige for a decisive victory.' }
   };
   const RETIRED_MARKET_KEYS = ['strikeVector', 'prefabYards', 'seedArk', 'colonyPods', 'procurementHub', 'tradeSyndicate', 'archivePurge', 'railBattery'];
   const MARKET_CARDS = Object.fromEntries(Object.entries({ ...ADVANCED_CARDS, ...MARKET_MILITARY }).filter(([key]) => !RETIRED_MARKET_KEYS.includes(key)));
@@ -1955,6 +1957,7 @@ function createGalacticReach(options = {}) {
     return adjacentKeys(coord).map(key=>state.planets[key]).filter(planet=>planet && planet.type!=='moon');
   }
   // Rules #terraform-cards: the ring Terraform fills now around a world: the first that is not full.
+  // A world with every ring full has none.
   function growingRing(playerId, world) {
     return ringsAround(world.center).find(ring=>!ring.every(key=>ringFilled(playerId,key))) || [];
   }
@@ -2302,7 +2305,7 @@ function createGalacticReach(options = {}) {
     return {colonies,founded:held.length,joined:worlds-held.length,rings,upgrades,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
   }
 
-  // Rules #terraform-rings: the spaces on the map at each distance from a world's center, from the
+  // Rules #terraform-rings: the spaces on the map in each of the rings a world can have, from the
   // ring just outside the world outward.
   const RING_CACHE = new Map();
   function ringsAround(center) {
@@ -2310,7 +2313,7 @@ function createGalacticReach(options = {}) {
       const rings=[];
       for (let q=-BOARD_RADIUS;q<=BOARD_RADIUS;q++) for (let r=-BOARD_RADIUS;r<=BOARD_RADIUS;r++) {
         const key=coordKey(q,r);
-        if (boardHas(key)) { const d=hexDistance(center,key)-2; if (d>=0) (rings[d]||=[]).push(key); }
+        if (boardHas(key)) { const d=hexDistance(center,key)-2; if (d>=0 && d<MAX_RINGS) (rings[d]||=[]).push(key); }
       }
       RING_CACHE.set(center,rings);
     }
@@ -5379,7 +5382,7 @@ function createGalacticReach(options = {}) {
       .sort(([a,x],[b,y])=>rank(y)-rank(x)||aiCompareCoords(a,b,playerId))[0]?.[0]||null;
   }
   // Terraform: what adding hexes can score, fewest hexes first: a free world a hex reaches now, then for each
-  // world the ring it fills now and the one after it. A ring with a space that can never be filled is left out.
+  // world the ring it fills now and the one after it, up to its last. A ring with a space that can never be filled is left out.
   function aiTerraformGoals(playerId, sites = terraformSites(playerId)) {
     if(!sites.length)return [];
     const first=coords=>coords.sort((a,b)=>aiCompareCoords(a,b,playerId))[0],goals=[];
@@ -10684,7 +10687,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       parallelOrder, runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
       operationAllowed, operationsUsed, movementOperation, canEndOperationsTurn, endOperationsTurn, humanBuyHasChoice, bankPlanForCost,
       advanceTurnClock, turnClockSeat, turnTimeMs, formatTurnTime,
-      clone, deckContents, canPlayExchange, canImprove, exchangeResources, colonyTradeChoices, COLONY_LIFE_COST, RING_PRESTIGE, fullRings, colonyTerms, colonyId, colonyOwner, canBuildStructureAt, worldsHeld, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, nearestProbeRelic,
+      clone, deckContents, canPlayExchange, canImprove, exchangeResources, colonyTradeChoices, COLONY_LIFE_COST, RING_PRESTIGE, MAX_RINGS, fullRings, colonyTerms, colonyId, colonyOwner, canBuildStructureAt, worldsHeld, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, nearestProbeRelic,
       canAfford, canConvertCard, conversionFits, cardResources, resourceGainTotal, remainingResourceCapacity, addResources,
       removeHandCard, passOperations, completeAction, nextBuyPlayer, buyCard, upgradeStarter,
       decommission, trashEligibleCards, excavatedRelicCount, useBuyEffect, resolveHumanSpecial,

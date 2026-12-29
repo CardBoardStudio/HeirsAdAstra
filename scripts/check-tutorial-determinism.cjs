@@ -85,7 +85,7 @@ async function main() {
     await opening();
     await settle();
     const fresh = await position();
-    assert.equal(fresh.victoryTarget, 100);
+    assert.equal(fresh.victoryTarget, 30);
     assert.deepEqual(fresh.players[0].hand.map(card => card.key).sort(), ['construct', 'construct', 'construct', 'move', 'move']);
     assert.deepEqual(fresh.players[0].discard.map(card => card.key), ['move']);
     assert.equal(await evaluate(`(() => {
