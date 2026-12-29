@@ -152,7 +152,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
  assert(!g.e.combatView(0).sides.defender.available,'Hidden until the relic is played');assert.equal(legal(g).filter(a=>a.ability==='eclipse').length,1);
  act(g,'combat_relic',a=>a.ability==='eclipse');assert.equal(g.s.pendingCombat.taking,'attacker');checkpoint(g);assert.deepEqual(plain(legal(g).map(a=>[a.type,a.tactic])),[['combat_take','concentratedFire'],['combat_take','defensiveScreen'],['combat_take','aegisLattice']]);assert.equal(g.fresh().legalActions(1).length,0);
  assert.equal(plain(g.fresh().privateState(0).pendingCombat.hands.defender).aegisLattice,1);assert.deepEqual(Object.keys(plain(g.fresh().privateState(2).pendingCombat.hands.defender)),['hidden']);
- act(g,'combat_take',a=>a.tactic==='aegisLattice');assert.equal(g.s.pendingCombat.hands.attacker.aegisLattice,1);assert.equal(g.s.pendingCombat.hands.defender.aegisLattice,0);assert.equal(g.s.players[1].military.length,1);assert(!g.p.military.length);assert(g.e.battleDeck(1).includes('aegisLattice'));assert.equal(g.e.combatView(0).sides.defender.available.aegisLattice,0);checkpoint(g);
+ act(g,'combat_take',a=>a.tactic==='aegisLattice');assert.equal(g.s.pendingCombat.hands.attacker.aegisLattice,1);assert.equal(g.s.pendingCombat.hands.defender.aegisLattice,0);assert.equal(g.s.players[1].military.length,1);assert(!g.p.military.length);assert(g.e.battleDeck(1).includes('aegisLattice'));assert.equal(g.e.combatView(0).sides.defender.available.aegisLattice,0);assert.equal(plain(g.e.combatView(1).sides.attacker.taken).aegisLattice,1);checkpoint(g);
  g.s.pendingCombat.hands.defender.flankingManeuver=3;act(g,'combat_tactic',a=>a.tactic==='aegisLattice');act(g,'combat_tactic',a=>a.tactic==='flankingManeuver',1);
  assert(!g.s.pendingCombat);assert(g.s.players[1].battleDiscard.includes('aegisLattice'),'A borrowed card goes to its owner’s discard');assert(!g.p.battleDiscard.includes('aegisLattice'));
 }
@@ -160,7 +160,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
 {
  const g=setup('crownOfTheUsurper'),at=g.s.clusters[4].center,near=Object.keys(g.s.planets).find(c=>c!==at&&g.e.travelDistance(c,at)<=6);
  g.s.players[1].hand=[card('horizonSail')];g.s.fleets[at]={0:{fleet:1,explorer:0,settler:0},1:{fleet:1,explorer:0,settler:0}};g.s.fleets[near]={1:{fleet:2,explorer:0,settler:0}};
- g.e.executeMove(0,at,at,{units:{fleet:1,explorer:0,settler:0},moveGroup:'ships'});act(g,'combat_relic',a=>a.ability==='crown');assert.equal(g.e.combatActor(),1);assert.equal(g.s.pendingCombat.stage,'opening');act(g,'combat_relic',a=>a.ability==='horizon'&&a.units.fleet===2,1);assert.equal(g.s.pendingCombat.defenderPieces.length,2);assert.equal(g.s.pendingCombat.stage,'tactic');
+ g.e.executeMove(0,at,at,{units:{fleet:1,explorer:0,settler:0},moveGroup:'ships'});act(g,'combat_relic',a=>a.ability==='crown');assert.equal(g.e.combatView(1).crown,'attacker');assert.equal(g.e.combatActor(),1);assert.equal(g.s.pendingCombat.stage,'opening');act(g,'combat_relic',a=>a.ability==='horizon'&&a.units.fleet===2,1);assert.equal(g.s.pendingCombat.defenderPieces.length,2);assert.equal(g.s.pendingCombat.stage,'tactic');
  const sole=battle({attackCards:['crownOfTheUsurper'],attacker:1,defender:1});act(sole,'combat_relic',a=>a.ability==='crown');assert(!sole.s.pendingCombat);assert.equal(sole.s.lastCombat.volleys.length,0);assert.equal(sole.s.lastCombat.prestigeWinner,null);
 }
 // A Reservoir rival finishes its private allocation instead of stalling its turn.

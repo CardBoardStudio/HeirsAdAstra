@@ -10,7 +10,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 
 function game(seed = 1729) {
   const source = read('app.js')
-    .replace('      clone, deckContents,', '      runAiOperation, runAiBuy, startBuyPhase, clone, deckContents,')
+    .replace('      clone, deckContents,', '      gainMilitaryCard, runAiOperation, runAiBuy, startBuyPhase, clone, deckContents,')
     // Let every seat play as a rival, as the balance simulations do.
     .replace("if (state.pendingCombat || state.phase !== 'operations' || state.activePlayer === ME || state.winner !== null) return;",
       "if (state.pendingCombat || state.phase !== 'operations' || state.winner !== null) return;");
@@ -117,6 +117,20 @@ const trashable = g => new Set([...offered(g)].filter(id => !id.startsWith('batt
   assert.equal(e.battleDeck(0).length, 4);
   assert.equal(offered(g).size, 0, 'four battle cards must stay');
   assert.equal(e.decommission(0, 'battle-defensiveScreen-1', 'matter'), false);
+  // One bought this round counts toward the four at once, so another may go, but not the new card itself.
+  // It joins the deck early, so a battle this round still draws four.
+  s.parallelTurns = {}; // As at a real table: purchases wait for the next round.
+  e.gainMilitaryCard(p, { key: 'phaseLance', id: 'bought' });
+  assert.equal(p.military[0].availableRound, s.round + 1);
+  assert(!e.battleDeck(0).includes('phaseLance'), 'with four others left it waits for the next round');
+  delete s.parallelTurns;
+  assert.equal(offered(g).size, 4);assert(!offered(g).has('bought'));
+  assert.equal(e.decommission(0, 'bought', 'matter'), false);
+  trash('battle-defensiveScreen-1');
+  assert.deepEqual(plain(e.battleDeck(0)).sort(), ['concentratedFire', 'defensiveScreen', 'flankingManeuver', 'phaseLance']);
+  assert.equal(offered(g).size, 0, 'back down to four');
+  s.round += 1;assert.equal(e.battleDeck(0).length, 4);s.round -= 1;
+  p.military.length = 0;
   // A save from before this rule still has all six.
   delete p.trashedBattleCards;
   assert.equal(e.battleDeck(0).length, 6);
