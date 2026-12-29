@@ -126,9 +126,9 @@ function midGameState() {
   me.deck = pile(14); me.discard = [...pile(9), card('construct', { starter: true, upgraded: true })]; me.inPlay = [card('colonize'), card('move', { starter: true })];
   const [a, b] = [state.players[0].name, state.players[1].name];
   state.round = 4;
-  state.log = [`R4 · ${a} moved 2 Fleets to 3,-5.`, `R4 · ${b} built a Shipyard at 1,2.`, `R4 · ${a} converted Move for 1 Energy.`, `R4 · ${b} colonized 4,-2 and gained 10 Prestige.`,
+  state.log = [`R4 · ${a} moved 2 Fleets to 3,-5.`, `R4 · ${b} built a Shipyard at 1,2.`, `R4 · ${a} converted Move for 1 Energy.`, `R4 · ${b} colonized 4,-2 and gained 3 Prestige.`,
     `R4 · ${a} attacked ${b} at 2,2; the battle destroyed 2 Fleets.`, `R4 · Controlled planets produced normally.`, `R3 · ${a} bought Prefab Yards for 5 Matter.`, `R3 · ${b} upgraded Move to level II.`,
-    `R3 · ${a} traded 2 Biomass for 1 Data.`, `R3 · ${b} excavated a relic and gained 7 Prestige.`, `R3 · ${a} trashed a Construct.`, `R3 · ${b} passed.`, `R3 · All factions drew five cards.`, `R2 · Your neighbor this game is ${b}.`];
+    `R3 · ${a} traded 2 Biomass for 1 Data.`, `R3 · ${b} excavated a relic and gained 2 Prestige.`, `R3 · ${a} trashed a Construct.`, `R3 · ${b} passed.`, `R3 · All factions drew five cards.`, `R2 · Your neighbor this game is ${b}.`];
   return state;
 }
 // Pieces on every terrain: harvesters, shipyards and ship stacks of each faction on all four
@@ -156,7 +156,7 @@ function scoreboardState() {
   const state = piecesState();
   const names = ['You', 'Extraordinarily Distant Directorate', 'Violet Assembly of Wandering Suns', 'Heliospheric Compact'];
   state.players.forEach((p, id) => {
-    Object.assign(p, { name: names[id], cardPrestige: [15, 40, 58, 75][id], relicsExcavated: [0, 1, 2, 3][id], combatVictories: [0, 1, 0, 2][id], cardsPurchased: [11, 12, 9, 10][id] });
+    Object.assign(p, { name: names[id], cardPrestige: [5, 12, 17, 22][id], relicsExcavated: [0, 1, 2, 3][id], combatVictories: [0, 1, 0, 2][id], cardsPurchased: [11, 12, 9, 10][id] });
   });
   state.turnClock = { elapsedMs: [65000, 1325000, 0, 3601000], activeSeat: 0, startedAt: Date.now() };
   return state;

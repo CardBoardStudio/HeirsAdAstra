@@ -16,7 +16,7 @@ All five skip bank-exchange cards, which lowered every variant's win rate in the
 
 ## Terraform by rings
 
-[Terraform](../../prototypes/galactic-reach/rulebook.html#terraform-cards) now fills rings in order, so no rival plans a line of hexes to a free world any more. `aiTerraformGoals` lists what adding hexes can score, fewest hexes first: a free world a hex reaches now, then the next two rings of each world.
+[Terraform](../../prototypes/galactic-reach/rulebook.html#terraform-cards) now fills rings in order, so no rival plans a line of hexes to a free world any more. `aiTerraformGoals` lists what adding hexes can score, fewest hexes first: a free world a hex reaches now, then the next two rings of each world. A world has three rings at most, so a world whose third ring is full gives no more goals.
 
 Four games lost to a player also gave the variants new habits, chosen from about 17,000 tuning games played under the earlier rule:
 

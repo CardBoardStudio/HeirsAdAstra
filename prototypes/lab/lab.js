@@ -209,7 +209,7 @@ function tablesView() {
 }
 // Play alone: the settings a solo game already has, then the game starts.
 // Every game seats four factions (rules #setup), so three computer rivals play.
-const DEFAULT_TARGET = 100, VICTORY_TARGETS = [70, 100, 130, 170, 200]; // rules #victory-target; the server checks the choice.
+const DEFAULT_TARGET = 30, VICTORY_TARGETS = [20, 30, 40, 50, 60]; // rules #victory-target; the server checks the choice.
 const SOLO_RIVALS = [['Ember Directorate','warlord'],['Violet Assembly','industrialist'],['Helios Compact','expansionist']];
 const SOLO_PROFILES = [['maxbot','MaxBot'],['warlord','Warlord'],['expansionist','Expansionist'],['terraformer','Terraformer'],['archaeologist','Archaeologist'],['industrialist','Industrialist']];
 function soloRivalSettings() {

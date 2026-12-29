@@ -136,7 +136,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
        await b.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
       }
       await wait("document.querySelector('#piece-popover:popover-open') && document.querySelector('#piece-title').textContent === 'Colony'");
-      assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /10 Prestige/);
+      assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /3 Prestige/);
       if (touch) await pointer('#close-piece-info', true);
       else {
        await b.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:width/2, y:8});
@@ -146,7 +146,7 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
        assert.match(await evaluate("document.querySelector('#piece-text').textContent"), /Defends as one Destroyer, with 3 hull/);
       }
      } else {
-      assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /10 Prestige per world/);
+      assert.match(await evaluate("document.querySelector('#symbol-legend').textContent"), /3 Prestige per world/);
      }
      await load('choose-reward');
      await wait('document.querySelector("[data-excavate-relic]:not([aria-disabled=true])")?.checkVisibility()');

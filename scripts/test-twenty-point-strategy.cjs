@@ -8,12 +8,12 @@ function game(){
  return {e,a,s:e.state,calls:()=>calls,fresh:()=>factory(e)};
 }
 {
- const {e,s}=game(),p=s.players[0];assert.equal(e.calculatePrestige(0),10);
+ const {e,s}=game(),p=s.players[0];assert.equal(e.calculatePrestige(0),3);
  for(const c of s.clusters.slice(4,9))Object.assign(s.planets[c.center],{owner:0,hasColony:true});
- assert.equal(e.calculatePrestige(0),60);p.relicsExcavated=1;assert.equal(e.calculatePrestige(0),67);
- assert.deepEqual(plain(e.prestigeBreakdown(0)),{colonies:60,founded:6,joined:0,rings:0,upgrades:0,expansionBonus:0,relics:7,combat:0,cards:0,total:67});
- Object.assign(s.planets[s.clusters[4].center],{owner:1});assert.equal(e.calculatePrestige(0),57);
- p.combatVictories=3;assert.equal(e.calculatePrestige(0),72,'A qualifying decisive win scores 5');p.cardsPurchased=100;assert.equal(e.calculatePrestige(0),72);p.cardPrestige=6;assert.equal(e.calculatePrestige(0),78,'31.36 card Prestige counts; purchases alone still score nothing');p.cardPrestige=0;
+ assert.equal(e.calculatePrestige(0),18);p.relicsExcavated=1;assert.equal(e.calculatePrestige(0),20);
+ assert.deepEqual(plain(e.prestigeBreakdown(0)),{colonies:18,founded:6,joined:0,rings:0,upgrades:0,expansionBonus:0,relics:2,combat:0,cards:0,total:20});
+ Object.assign(s.planets[s.clusters[4].center],{owner:1});assert.equal(e.calculatePrestige(0),17);
+ p.combatVictories=3;assert.equal(e.calculatePrestige(0),23,'A qualifying decisive win scores 2');p.cardsPurchased=100;assert.equal(e.calculatePrestige(0),23);p.cardPrestige=6;assert.equal(e.calculatePrestige(0),29,'31.36 card Prestige counts; purchases alone still score nothing');p.cardPrestige=0;
 }
 {
  // Rules #capacity-module: a module always costs 1 of each; buying one raises nothing until it is played and stored.

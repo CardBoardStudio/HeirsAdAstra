@@ -1071,16 +1071,16 @@ test('The score card shows Prestige by source and the military deck is a pile of
   // Prestige by source only, no counts.
   const game=boot(storage),shared=game.dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
-  for(const tooltip of ['Prestige from worlds · 10 per world in your Colonies, 10 more for each world Terraform joins to them, 12 per full ring and 3 per upgraded Colony','Prestige from relics · 7 per relic you excavate','Prestige from battles · 5 per decisive victory','Prestige from cards · amount shown on each card']){
+  for(const tooltip of ['Prestige from worlds · 3 per world in your Colonies, 3 more for each world Terraform joins to them, 5 per full ring and 1 per upgraded Colony','Prestige from relics · 2 per relic you excavate','Prestige from battles · 2 per decisive victory','Prestige from cards · amount shown on each card']){
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
     assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
   for(const label of ['Settlers','Archaeologists','Destroyers','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
   const sharedRow=shared.split('role="row"').find(part=>part.includes(`<span class="sr-only">${state.players[1].name}</span>`));
-  for(const [label,value] of [['Prestige from relics',7],['Prestige from battles',10]])
+  for(const [label,value] of [['Prestige from relics',2],['Prestige from battles',4]])
     assert(sharedRow.includes(`: ${value} ${label}"`),`${label} is ${value}`);
   // Rules #scoring: the points from worlds and from cards list what they are made of.
-  assert(sharedRow.includes(': 10 Prestige from worlds. 1 World 10"'),'Prestige from worlds is 10, by source');
+  assert(sharedRow.includes(': 3 Prestige from worlds. 1 World 3"'),'Prestige from worlds is 3, by source');
   assert(sharedRow.includes(': 1 Prestige from cards. Earlier card awards (not recorded) 1"')&&sharedRow.includes('class="card-points-box"'),'Prestige from cards is 1, by named card');
   assert.equal(String(game.dom.element('military-count').textContent),'9');
   assert(game.dom.element('military-row').innerHTML.includes('2×'),'Two copies group');
@@ -1601,7 +1601,7 @@ test('decisive combat awards Prestige once and the saved report preserves it', (
  while(game.saved().pendingCombat){assert(choices++<8);continueCombat(game);}
  assert.equal(game.saved().players[0].combatVictories,1);
  assert.equal(game.saved().lastCombat.prestigeWinner,0);
- assert.match(game.dom.element('message-body').textContent,/gained 5 Prestige/);
+ assert.match(game.dom.element('message-body').textContent,/gained 2 Prestige/);
  assert(game.dialog('message').open);
  const reloaded=boot(storage);assert(reloaded.dialog('message').open);
  assert.equal(reloaded.saved().players[0].combatVictories,1);
@@ -1619,10 +1619,10 @@ test('point buttons show all scoring components and ignore yards and purchases',
  const game=boot(storage),before=storage.snapshot(),randomBefore=game.randomCalls();
  const button=game.dom.lastQuery('[data-score-player]').find(b=>b.dataset.scorePlayer==='0');
  assert(button);button.click();assert(game.dialog('prestige').open);
- assert.match(game.dom.element('prestige-title').textContent,/49 Prestige/,'A qualifying decisive win scores 5');
+ assert.match(game.dom.element('prestige-title').textContent,/15 Prestige/,'A qualifying decisive win scores 2');
  const rows=game.dom.element('prestige-breakdown').innerHTML;
- assert.match(rows,/Worlds, Terraform and Upgrades<\/dt><dd>30<\/dd><\/div><div class="prestige-card-source"><dt>3 Worlds<\/dt><dd>30/);assert(!rows.includes('Expansion bonus'));
- assert.match(rows,/Excavated relics · 7 each<\/dt><dd>14/);assert.match(rows,/Decisive combat victories · 5 each<\/dt><dd>5/);
+ assert.match(rows,/Worlds, Terraform and Upgrades<\/dt><dd>9<\/dd><\/div><div class="prestige-card-source"><dt>3 Worlds<\/dt><dd>9/);assert(!rows.includes('Expansion bonus'));
+ assert.match(rows,/Excavated relics · 2 each<\/dt><dd>4/);assert.match(rows,/Decisive combat victories · 2 each<\/dt><dd>2/);
  assert(!/Shipyard|Purchased/.test(rows));game.click('close-prestige');
  assert.deepEqual(storage.snapshot(),before);assert.equal(game.randomCalls(),randomBefore);
 });
@@ -1647,7 +1647,7 @@ test('export downloads a private read-only report without using RNG or changing 
  assert.equal(report.rulesVersion,`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`);
  assert(report.coverage.complete);assert(report.save.gameHistory.initialState);
  assert.deepEqual(report.save.state,game.saved());assert.equal(report.factions.length,4);
- assert.equal(report.factions[1].botProfile.strategy,game.saved().players[1].strategy);assert.deepEqual(report.factions.slice(1).map(f=>f.botProfile.strategy).sort(),['expansionist','industrialist','warlord']);assert.equal(report.factions[0].points.total,10);
+ assert.equal(report.factions[1].botProfile.strategy,game.saved().players[1].strategy);assert.deepEqual(report.factions.slice(1).map(f=>f.botProfile.strategy).sort(),['expansionist','industrialist','warlord']);assert.equal(report.factions[0].points.total,3);
  assert(report.logText.includes('planet hexes produced'));assert(report.logText.includes('+1 Matter'));
  // Rules #setup: the private opening hand is dealt at setup, so the report's initial position holds it.
  assert.equal(report.save.gameHistory.initialState.players[0].hand.length,5);assert.equal(report.save.gameHistory.initialState.players[0].deck.length,1);
@@ -1681,16 +1681,16 @@ test('history is uncapped, persists resource transactions, and marks unavailable
  assert(fresh.coverage.complete);assert(fresh.coverage.events<20);assert(!fresh.logText.includes('exchanged 4 Matter'));
 });
 
-// 31.36 #victory: the Prestige target is chosen when a game is created; 100 by default.
+// 31.36 #victory: the Prestige target is chosen when a game is created; 30 by default.
 test('New game asks for the Prestige target; Cancel keeps the current game', () => {
  const storage=createStorage(),game=boot(storage),before=game.saved();
- assert.equal(before.victoryTarget,100);assert.equal(game.dom.element('victory-target-text').textContent,'100 Prestige');
+ assert.equal(before.victoryTarget,30);assert.equal(game.dom.element('victory-target-text').textContent,'30 Prestige');
  game.click('new-game-button');assert(game.dialog('new-game').open);
- assert.match(game.dom.element('new-game-target').innerHTML,/value="100"/);assert.match(game.dom.element('new-game-target').innerHTML,/100 Prestige \(default\)/);
+ assert.match(game.dom.element('new-game-target').innerHTML,/value="30"/);assert.match(game.dom.element('new-game-target').innerHTML,/30 Prestige \(default\)/);
  game.dialog('new-game').returnValue='cancel';game.dialog('new-game').close();game.settle();assert.deepEqual(game.saved(),before,'Cancel changes nothing');
- game.click('new-game-button');game.dom.element('new-game-target').value='130';game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
- assert.equal(game.saved().victoryTarget,130);assert.equal(game.saved().round,1);assert.equal(game.dom.element('victory-target-text').textContent,'130 Prestige');
- assert.equal(boot(storage).saved().victoryTarget,130,'The chosen target is saved with the game');
+ game.click('new-game-button');game.dom.element('new-game-target').value='40';game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
+ assert.equal(game.saved().victoryTarget,40);assert.equal(game.saved().round,1);assert.equal(game.dom.element('victory-target-text').textContent,'40 Prestige');
+ assert.equal(boot(storage).saved().victoryTarget,40,'The chosen target is saved with the game');
 });
 
 // Rules #corner-portals: off by default, chosen for the new game and kept with it.
@@ -2312,10 +2312,10 @@ test('paired and ordinary tables automatically pass and finish Buy once per auth
 // the page must notice the winner in the view it receives.
 test('a game that ends in a received view opens the final standings once, after the last battle report',()=>{
  const state=boot(createStorage()).saved();
- Object.assign(state,{phase:'cleanup',activePlayer:null,victoryTarget:100,parallelTurns:{serial:9,status:null}});
+ Object.assign(state,{phase:'cleanup',activePlayer:null,victoryTarget:30,parallelTurns:{serial:9,status:null}});
  const rules=`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`;
  const open=(initial,extra={})=>boot(createStorage(),1729,undefined,{network:{seat:0,rules,initial:{seq:1,state:initial,hints:{}},busy:()=>false,act:()=>true,...extra}});
- const ended=winner=>{const next=JSON.parse(JSON.stringify(state));next.winner=winner;next.players[winner].cardPrestige=130;return next;};
+ const ended=winner=>{const next=JSON.parse(JSON.stringify(state));next.winner=winner;next.players[winner].cardPrestige=40;return next;};
  const game=open(state);
  assert(!game.dialog('game-end').open,'no standings while the game runs');
  const won=ended(0);won.lastCombat={attackerId:0,defenderId:1,coord:'0,0',outcome:'The enemy retreated.',summary:[]};
@@ -2324,18 +2324,18 @@ test('a game that ends in a received view opens the final standings once, after 
  game.click('message-continue');
  assert(game.dialog('game-end').open);
  assert.equal(game.dom.element('game-end-title').textContent,'Victory');
- assert.match(game.dom.element('game-end-summary').textContent,/^You reached 140 Prestige, 130 ahead of /);
+ assert.match(game.dom.element('game-end-summary').textContent,/^You reached 43 Prestige, 40 ahead of /);
  assert.equal(game.dom.element('turn-instruction').textContent,'The game is over.');
  game.click('game-end-board');assert(!game.dialog('game-end').open);
  game.sync({seq:3,state:won,hints:{}});assert(!game.dialog('game-end').open,'a later view does not reopen it');
  assert(!game.dom.element('board-primary').hidden);game.click('board-primary');
  assert(game.dialog('game-end').open,'Standings brings it back');
  // Opening a finished table shows the result; the recorded winner leads and the tie is explained.
- const lost=ended(2);lost.players[0].cardPrestige=130;lost.players[2].resources.matter+=1;
+ const lost=ended(2);lost.players[0].cardPrestige=40;lost.players[2].resources.matter+=1;
  const defeat=open(lost);
  assert(defeat.dialog('game-end').open);
  assert.equal(defeat.dom.element('game-end-title').textContent,'Defeat');
- assert.match(defeat.dom.element('game-end-summary').textContent,/won with 140 Prestige, breaking the tie on stored resources\. You finished second with 140\.$/);
+ assert.match(defeat.dom.element('game-end-summary').textContent,/won with 43 Prestige, breaking the tie on stored resources\. You finished second with 43\.$/);
 });
 
 test('Parallel solo choices stay private and host Undo restores the set across reload',()=>{

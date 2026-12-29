@@ -106,14 +106,14 @@ async function phoneWaitingRoom(chrome) {
     const alone = await player.evaluate("document.querySelector('main').innerText");
     for (const word of ['table', 'lobby', 'seat', 'invite', 'waiting', 'link']) assert(!new RegExp(`\\b${word}`, 'i').test(alone), `Play alone says "${word}"`);
     await sized(player, 'alone', SIZES);
-    await player.evaluate("document.querySelector('#alone-target').value='130';document.querySelector('#alone-form').requestSubmit()");
+    await player.evaluate("document.querySelector('#alone-target').value='40';document.querySelector('#alone-form').requestSubmit()");
     await wait(player, "location.pathname==='/galactic-reach/' && new URLSearchParams(location.search).has('table') && document.querySelector('#table-sync')?.textContent==='Saved to your account'");
     const id = await player.evaluate("new URLSearchParams(location.search).get('table')");
     const table = (await request(player, `/api/tables/${id}`)).data;
     assert.equal(table.lobby, null, 'no waiting room');
     assert.equal(table.shared_url, null, 'no shared table');
-    assert.equal(table.settings.victory_target, 130);
-    assert.equal(table.save.state.victoryTarget, 130, 'the first game races to the chosen target');
+    assert.equal(table.settings.victory_target, 40);
+    assert.equal(table.save.state.victoryTarget, 40, 'the first game races to the chosen target');
     for (const [route, body] of [[`/api/tables/${id}/lobby`], [`/api/tabletop/${id}/phone-invite`, {}], [`/api/tables/${id}/lobby/start`, {}]])
       assert.notEqual((await request(player, route, body)).status, 200, `${route} opens nothing for a game played alone`);
     await sized(player, 'game-alone', [[844,390],[1280,720]]);

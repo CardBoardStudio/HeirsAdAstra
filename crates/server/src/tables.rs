@@ -491,7 +491,7 @@ mod tests {
         // An unlisted target is refused, and a waiting room chooses its target in the room.
         for body in [
             json!({"game":"galactic-reach","name":"Alone","victory_target":35}),
-            json!({"game":"galactic-reach","name":"Alone","victory_target":130,"lobby":true}),
+            json!({"game":"galactic-reach","name":"Alone","victory_target":40,"lobby":true}),
             json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord"]}),
             json!({"game":"galactic-reach","name":"Alone","bot_profiles":["human","industrialist","expansionist"]}),
             json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord","industrialist","expansionist"],"lobby":true}),
@@ -508,7 +508,7 @@ mod tests {
             "POST",
             "/api/tables",
             &me,
-            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":130,"corner_portal":true,"bot_profiles":["warlord","warlord","maxbot"]}),
+            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":40,"corner_portal":true,"bot_profiles":["warlord","warlord","maxbot"]}),
         )
         .await;
         assert_eq!(s, StatusCode::OK, "{t}");
@@ -519,7 +519,7 @@ mod tests {
             .2;
         assert!(table["lobby"].is_null(), "{table}");
         assert!(table["shared_url"].is_null(), "{table}");
-        assert_eq!(table["settings"]["victory_target"], 130);
+        assert_eq!(table["settings"]["victory_target"], 40);
         assert_eq!(table["settings"]["corner_portal"], true);
         assert_eq!(
             table["settings"]["bot_profiles"],
@@ -722,10 +722,10 @@ mod tests {
                 "fewer or Easy rivals and unlisted bots are not offered"
             );
         }
-        // 31.36 #victory: the host picks the Prestige target; 100 by default.
+        // 31.36 #victory: the host picks the Prestige target; 30 by default.
         assert_eq!(
             call(&a, "GET", &lobby, &host, json!({})).await.2["victory_target"],
-            100
+            30
         );
         assert_eq!(
             call(
@@ -745,7 +745,7 @@ mod tests {
             "POST",
             &format!("{lobby}/settings"),
             &host,
-            json!({"ai_rivals":3,"difficulty":"standard","victory_target":100,"corner_portal":true}),
+            json!({"ai_rivals":3,"difficulty":"standard","victory_target":30,"corner_portal":true}),
         )
         .await;
         assert_eq!(
@@ -756,7 +756,7 @@ mod tests {
             .await
             .2;
         assert_eq!(started["table_url"], format!("/galactic-reach/?table={id}"));
-        assert_eq!(started["victory_target"], 100);
+        assert_eq!(started["victory_target"], 30);
         assert_eq!(started["corner_portal"], true);
         assert_eq!(
             bots(&started),
@@ -767,7 +767,7 @@ mod tests {
             call(&a, "GET", &format!("/api/tables/{id}"), &host, json!({}))
                 .await
                 .2["settings"]["victory_target"],
-            100,
+            30,
             "the browser engine receives the chosen target"
         );
         assert_eq!(
