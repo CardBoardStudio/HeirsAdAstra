@@ -41,28 +41,28 @@ async function screenshot(b,name){if(!process.env.SHOTS)return;fs.mkdirSync(proc
       await b.navigate(origin+'/galactic-reach/rulebook.html');
       await b.evaluate(`localStorage.clear();localStorage.setItem('galactic-reach-guide-v1','{"enabled":false}');`);
       await b.navigate(origin+'/galactic-reach/?new=1');await wait(b,'document.querySelector("#new-game-dialog").open');
-      assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#new-game-rival-"+i).value)'),['militaryFocused','economy','expansion']);
+      assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#new-game-rival-"+i).value)'),['warlord','industrialist','expansionist']);
       const fit=await b.evaluate(`(()=>{const d=document.querySelector('#new-game-dialog'),r=d.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,scroll:d.scrollHeight,client:d.clientHeight,wide:d.scrollWidth>d.clientWidth+1};})()`);
       assert(fit.left>=-1&&fit.top>=-1&&fit.right<=width+1&&fit.bottom<=height+1&&!fit.wide,JSON.stringify({width,height,fit}));
       if(Math.min(width,height)>=600)assert(fit.scroll<=fit.client+2,'Desktop/iPad settings fit without scrolling');
-      await b.evaluate(`[1,2,3].forEach(i=>{const s=document.querySelector('#new-game-rival-'+i);s.value='military';s.dispatchEvent(new Event('change'));});document.querySelector('#new-game-rival-1').focus();`);
+      await b.evaluate(`[1,2,3].forEach(i=>{const s=document.querySelector('#new-game-rival-'+i);s.value='terraformer';s.dispatchEvent(new Event('change'));});document.querySelector('#new-game-rival-1').focus();`);
       assert.equal(await b.evaluate('document.activeElement.id'),'new-game-rival-1');
-      assert(!(await b.evaluate('document.querySelector("#new-game-neighbor").textContent')).includes('Military Focused'));
+      assert(!(await b.evaluate('document.querySelector("#new-game-neighbor").textContent')).includes('Warlord'));
       await screenshot(b,`rivals-${width}x${height}`);
       await b.evaluate('document.querySelector("#new-game-start").click()');
-      await wait(b,`!document.querySelector("#new-game-dialog").open && JSON.parse(localStorage.getItem(${JSON.stringify(saveKey)}))?.players.filter(p=>p.strategy==="military").length===3`);
-      assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(saveKey)})).players.filter(p=>p.strategy==="military").length`),3);
+      await wait(b,`!document.querySelector("#new-game-dialog").open && JSON.parse(localStorage.getItem(${JSON.stringify(saveKey)}))?.players.filter(p=>p.strategy==="terraformer").length===3`);
+      assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(saveKey)})).players.filter(p=>p.strategy==="terraformer").length`),3);
       console.log(`ok - guest rivals ${width}x${height}`);
     }
     // The account form submits all three profiles; table.js passes them to the real engine.
     await b.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
     await b.navigate(origin+'/?game=galactic-reach#alone');await wait(b,'document.querySelector("#alone-form")');
-    assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#alone-rival-"+i).value)'),['militaryFocused','economy','expansion']);
-    await b.evaluate(`['maxbot','militaryFocused','maxbot'].forEach((p,i)=>document.querySelector('#alone-rival-'+(i+1)).value=p);document.querySelector('#alone-form').requestSubmit();`);
+    assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#alone-rival-"+i).value)'),['warlord','industrialist','expansionist']);
+    await b.evaluate(`['maxbot','warlord','maxbot'].forEach((p,i)=>document.querySelector('#alone-rival-'+(i+1)).value=p);document.querySelector('#alone-form').requestSubmit();`);
     await wait(b,'document.querySelector("#saved-table-name")?.textContent==="Rival choices" && !document.querySelector(".app-shell").inert');
     await wait(b,'document.querySelector("#table-sync")?.textContent?.includes("Saved")');
-    assert.deepEqual(created.bot_profiles,['maxbot','militaryFocused','maxbot']);
-    assert.deepEqual(saved.state.players.slice(1).map(p=>p.strategy).sort(),['maxbot','maxbot','militaryFocused']);
+    assert.deepEqual(created.bot_profiles,['maxbot','warlord','maxbot']);
+    assert.deepEqual(saved.state.players.slice(1).map(p=>p.strategy).sort(),['maxbot','maxbot','warlord']);
     console.log('ok - account solo form, persisted setup, repeated profiles and real table-engine startup');
     assert.deepEqual(b.errors,[]);
   }finally{b.close();server.closeAllConnections();server.close();}

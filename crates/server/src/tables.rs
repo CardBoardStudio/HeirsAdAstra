@@ -492,9 +492,11 @@ mod tests {
         for body in [
             json!({"game":"galactic-reach","name":"Alone","victory_target":35}),
             json!({"game":"galactic-reach","name":"Alone","victory_target":130,"lobby":true}),
-            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["military"]}),
-            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["human","economy","expansion"]}),
-            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["militaryFocused","economy","expansion"],"lobby":true}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord"]}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["human","industrialist","expansionist"]}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord","industrialist","expansionist"],"lobby":true}),
+            // Retired bots are no longer offered.
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["militaryFocused","economy","expansion"]}),
         ] {
             assert_eq!(
                 call(&a, "POST", "/api/tables", &me, body).await.0,
@@ -506,7 +508,7 @@ mod tests {
             "POST",
             "/api/tables",
             &me,
-            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":130,"corner_portal":true,"bot_profiles":["military","military","maxbot"]}),
+            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":130,"corner_portal":true,"bot_profiles":["warlord","warlord","maxbot"]}),
         )
         .await;
         assert_eq!(s, StatusCode::OK, "{t}");
@@ -521,7 +523,7 @@ mod tests {
         assert_eq!(table["settings"]["corner_portal"], true);
         assert_eq!(
             table["settings"]["bot_profiles"],
-            json!(["military", "military", "maxbot"])
+            json!(["warlord", "warlord", "maxbot"])
         );
         let shared_rows = |a: &App| {
             let db = a.store.0.lock().unwrap();
@@ -697,14 +699,14 @@ mod tests {
                 .map(|seat| seat["bot"].clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(bots(&joined), ["militaryFocused", "economy"]);
-        assert_eq!(bots(&room), ["militaryFocused", "economy", "expansion"]);
-        let chosen = json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["maxbot","maxbot","military"]});
+        assert_eq!(bots(&joined), ["warlord", "industrialist"]);
+        assert_eq!(bots(&room), ["warlord", "industrialist", "expansionist"]);
+        let chosen = json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["maxbot","maxbot","warlord"]});
         let room = call(&a, "POST", &format!("{lobby}/settings"), &host, chosen)
             .await
             .2;
-        assert_eq!(bots(&room), ["maxbot", "maxbot", "military"]);
-        assert_eq!(room["bots"].as_array().unwrap().len(), 5);
+        assert_eq!(bots(&room), ["maxbot", "maxbot", "warlord"]);
+        assert_eq!(room["bots"].as_array().unwrap().len(), 6);
         assert_eq!(room["difficulty"], "standard");
         assert!(room["blocked"].is_null());
         for choice in [
@@ -758,7 +760,7 @@ mod tests {
         assert_eq!(started["corner_portal"], true);
         assert_eq!(
             bots(&started),
-            ["maxbot", "maxbot", "military"],
+            ["maxbot", "maxbot", "warlord"],
             "other settings leave the bots alone"
         );
         assert_eq!(

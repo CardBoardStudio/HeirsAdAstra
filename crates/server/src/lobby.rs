@@ -30,18 +30,19 @@ pub const DIFFICULTIES: [(&str, &str, &str); 2] = [
 ];
 
 /// The bots a person can choose, as Play alone offers them (rules #solo-seating).
-pub const BOTS: [BrowserProfile; 5] = [
-    BrowserProfile::MilitaryFocused,
-    BrowserProfile::Military,
-    BrowserProfile::Economy,
-    BrowserProfile::Expansion,
+pub const BOTS: [BrowserProfile; 6] = [
     BrowserProfile::MaxBot,
+    BrowserProfile::Warlord,
+    BrowserProfile::Expansionist,
+    BrowserProfile::Terraformer,
+    BrowserProfile::Archaeologist,
+    BrowserProfile::Industrialist,
 ];
 /// A new room's bots. The empty seats take them in order, so a friend who joins replaces the last.
 pub const DEFAULT_BOTS: [BrowserProfile; 3] = [
-    BrowserProfile::MilitaryFocused,
-    BrowserProfile::Economy,
-    BrowserProfile::Expansion,
+    BrowserProfile::Warlord,
+    BrowserProfile::Industrialist,
+    BrowserProfile::Expansionist,
 ];
 pub fn bot(name: &str) -> Option<BrowserProfile> {
     BOTS.into_iter().find(|bot| bot.name() == name)
