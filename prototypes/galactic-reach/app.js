@@ -285,10 +285,10 @@ function createGalacticReach(options = {}) {
     upgradeData: { code:'N35', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 1, energy: 1, data: 2 }, order:'improve', text:UPGRADE_CARD_TEXT, bullets:UPGRADE_BULLETS },
     upgradeEnergy: { code:'N36', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ energy: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT, bullets:UPGRADE_BULLETS },
     upgradeMatter: { code:'N37', name:'Upgrade', kind:'Industry', accent:'var(--matter)', row: 'cheap', cost:{ matter: 2, biomass: 1, data: 1 }, order:'improve', text:UPGRADE_CARD_TEXT, bullets:UPGRADE_BULLETS },
-    terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
-    matterCreation: { code:'N41', name:'Matter Creation', kind:'Expansion', accent:'var(--biomass)', row: 'expensive', cost:{ matter: 5, energy: 2, biomass: 2, data: 1 }, order:'terraform', hexes: 2, text:'Twice: fill a space or moon in the next ring around one of your worlds with a hex of any resource. Unclaimed worlds it touches join that Colony.' },
+    terraformEnergy: { code:'N38', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 1, energy: 2, biomass: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource.' },
+    terraformMatter: { code:'N39', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ matter: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource.' },
+    terraformData: { code:'N40', name:'Terraform', kind:'Expansion', accent:'var(--biomass)', row: 'medium', cost:{ energy: 2, biomass: 1, data: 2 }, order:'terraform', text:'Fill a space or moon in the next ring around one of your worlds with a hex of any resource.' },
+    matterCreation: { code:'N41', name:'Matter Creation', kind:'Expansion', accent:'var(--biomass)', row: 'expensive', cost:{ matter: 5, energy: 2, biomass: 2, data: 1 }, order:'terraform', hexes: 2, text:'Twice: fill a space or moon in the next ring around one of your worlds with a hex of any resource.' },
   };
 
   // Military-deck market cards (codes M01-M10). Buying one adds it to your battle deck, never your
@@ -1952,34 +1952,34 @@ function createGalacticReach(options = {}) {
     const planet=state.planets[coord];
     return boardHas(coord) && (!planet || planet.type==='moon' && (planet.owner===null || planet.owner===playerId));
   }
-  // The planet hexes beside a space, without moons.
-  function planetsBeside(coord) {
-    return adjacentKeys(coord).map(key=>state.planets[key]).filter(planet=>planet && planet.type!=='moon');
+  // Rules #terraform-rings: another world's hex in a ring, yours or a rival's, ends that ring and those beyond it.
+  function ringBlocked(world, ring) {
+    return ring.some(key=>{const planet=state.planets[key];return planet && planet.type!=='moon' && colonyId(planet.cluster)!==world.id;});
   }
   // Rules #terraform-cards: the ring Terraform fills now around a world: the first that is not full.
-  // A world with every ring full has none.
-  function growingRing(playerId, world) {
-    return ringsAround(world.center).find(ring=>!ring.every(key=>ringFilled(playerId,key))) || [];
+  // A world with every ring full, or whose next ring is blocked, has none.
+  function growingRing(world) {
+    const ring=ringsAround(world.center).find(ring=>!ring.every(key=>ringFilled(world,key)));
+    return ring && !ringBlocked(world,ring) ? ring : [];
   }
   function worldsOf(playerId) {
     return state.clusters.filter(world=>world.kind==='world' && world.center && colonyOwner(world.id)===playerId);
   }
-  // The colony a new hex at `coord` extends, or null if none can be added. The space must be in the ring
-  // that one of your worlds fills now, and touch no other held colony, not even yours.
+  // The world a new hex at `coord` belongs to, or null if none can be added: the space must be in the ring that one of
+  // your worlds fills now. If it is in two, the world with fewer spaces left in its ring gets it, then the nearer one.
   function terraformCluster(playerId, coord, worlds = worldsOf(playerId)) {
     if (!canFill(playerId,coord)) return null;
-    const world=worlds.find(world=>growingRing(playerId,world).includes(coord));
-    if (!world) return null;
-    const id=colonyId(world.id);
-    return planetsBeside(coord).every(planet=>colonyOwner(planet.cluster)===null || colonyId(planet.cluster)===id) ? id : null;
+    const left=world=>growingRing(world).filter(key=>!ringFilled(world,key)).length;
+    return worlds.filter(world=>growingRing(world).includes(coord)&&!ringFilled(world,coord))
+      .sort((a,b)=>left(a)-left(b)||hexDistance(a.center,coord)-hexDistance(b.center,coord)||a.id-b.id)[0]?.id ?? null;
   }
   function terraformSites(playerId) {
     const worlds=worldsOf(playerId);
-    return [...new Set(worlds.flatMap(world=>growingRing(playerId,world)))].filter(coord=>terraformCluster(playerId,coord,worlds)!==null).sort();
+    return [...new Set(worlds.flatMap(growingRing))].filter(coord=>terraformCluster(playerId,coord,worlds)!==null).sort();
   }
-  // The free worlds a new hex at `coord` would touch.
-  function terraformReaches(coord) {
-    return [...new Set(planetsBeside(coord).map(planet=>planet.cluster))].map(id=>state.clusters[id]).filter(freeWorld);
+  // Your other worlds whose next ring a hex of `id` at `coord` would end.
+  function ringsEnded(playerId, coord, id) {
+    return worldsOf(playerId).filter(world=>world.id!==id && growingRing(world).includes(coord));
   }
   function terraform(playerId, coord, resource, cardId, dryRun = false) {
     if (!RESOURCES.includes(resource) || !mapCard(playerId,cardId,'terraform')) return false;
@@ -2020,7 +2020,7 @@ function createGalacticReach(options = {}) {
     const player=state.players[playerId], moon=state.planets[coord], id=terraformCluster(playerId,coord);
     const cluster=state.clusters[id], [q,r]=parseCoord(coord);
     const number=1+Object.values(state.planets).filter(planet=>planet.terraformed && planet.cluster===id).length;
-    const reached=terraformReaches(coord),ringsBefore=fullRings(playerId);
+    const ringsBefore=fullRings(playerId);
     if (moon) {
       // Everyone sees a hidden moon now. Its relic and your Shipyard there stay where they are.
       revealClusterAt(coord,playerId);
@@ -2029,11 +2029,6 @@ function createGalacticReach(options = {}) {
     } else state.planets[coord]={q,r,cluster:id,name:`${cluster.name} Hex ${number}`,type:resource,special:null,owner:null,originalFounder:null,
       hasColony:false,upgrade:null,upgradeLevel:0,relicClaimed:false,conquest:null,terraformed:true};
     logEvent(`${player.name} terraformed ${moon?moon.name:coord} into a new ${RESOURCE_NAMES[resource]} hex.`);
-    for (const world of reached) {
-      world.joined=id;
-      revealClusterAt(world.center,playerId);
-      logEvent(`${world.name} joined ${player.name}’s colony at ${cluster.name} for ${COLONY_PRESTIGE} Prestige.`);
-    }
     const rings=fullRings(playerId)-ringsBefore;
     if (rings>0) {
       logEvent(`${player.name} completed ${rings===1?'a full ring':`${rings} full rings`} for ${rings*RING_PRESTIGE} Prestige.`);
@@ -2083,15 +2078,13 @@ function createGalacticReach(options = {}) {
     return planet ? state.clusters[planet.cluster] : null;
   }
 
-  // Rules #colonies: where a Colony stands or can be founded. A world that joined another colony
-  // (rules #terraform-cards) has no Colony of its own, so its center is an ordinary hex.
+  // Rules #colonies: where a Colony stands or can be founded. A terraformed moon belongs to the world it was added to.
   function isColonySite(coord) {
     const planet = state.planets[coord], cluster = clusterForCoord(coord);
     return Boolean(planet && planet.type!=='moon' && cluster?.center === coord && cluster.joined === undefined);
   }
 
-  // A colony is the world its Colony building stands on, every world joined to it and the hexes
-  // Terraform added. Its id is that first world's.
+  // A colony is one world and the hexes Terraform added to it, moons included. Its id is that world's.
   function colonyId(clusterId) {
     return state.clusters[clusterId]?.joined ?? clusterId;
   }
@@ -2103,11 +2096,11 @@ function createGalacticReach(options = {}) {
     const id = colonyId(clusterId);
     return Object.keys(state.planets).filter(coord => colonyId(state.planets[coord].cluster) === id);
   }
-  // A world nobody holds: a Settler may found its Colony, or a new hex may reach it.
+  // A world nobody holds: a Settler may found its Colony.
   function freeWorld(cluster) {
-    return cluster?.kind === 'world' && cluster.joined === undefined && state.planets[cluster.center].owner === null && !hasBuilding(state.planets[cluster.center]);
+    return cluster?.kind === 'world' && state.planets[cluster.center].owner === null && !hasBuilding(state.planets[cluster.center]);
   }
-  // Rules #colonies: a home world's colony, with everything joined to it, is never captured.
+  // Rules #colonies: a home world, with the hexes added to it, is never captured.
   function canBeCaptured(clusterId) {
     return !HOME_CLUSTER_OWNERS.some(([home]) => home === colonyId(clusterId));
   }
@@ -2295,14 +2288,14 @@ function createGalacticReach(options = {}) {
   function prestigeBreakdown(playerId, position = state) {
     const held = Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony);
     const rings = fullRings(playerId,position);
-    const worlds = worldsHeld(playerId,position), upgrades = held.filter(planet=>planet.improved).length;
+    const worlds = held.length, upgrades = held.filter(planet=>planet.improved).length;
     const colonies = COLONY_PRESTIGE * worlds + UPGRADE_PRESTIGE * upgrades + RING_PRESTIGE * rings;
     const expansionBonus = 0;
     const relics = EXCAVATED_RELIC_PRESTIGE * (position.players[playerId].relicsExcavated || 0);
     const combat = COMBAT_VICTORY_PRESTIGE * (position.players[playerId].combatVictories || 0);
     const cards = position.players[playerId].cardPrestige || 0;
     // Rules #victory: only qualifying victories are stored in combatVictories.
-    return {colonies,founded:held.length,joined:worlds-held.length,rings,upgrades,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
+    return {colonies,founded:worlds,rings,upgrades,expansionBonus,relics,combat,cards,total:colonies+relics+combat+cards};
   }
 
   // Rules #terraform-rings: the spaces on the map in each of the rings a world can have, from the
@@ -2319,24 +2312,24 @@ function createGalacticReach(options = {}) {
     }
     return RING_CACHE.get(center);
   }
-  // Full rings around every world in the player's Colonies. Each space must be a hex of a Colony
-  // that player holds, so a moon counts once it is terraformed. `added` tests one more hex.
-  function ringFilled(playerId, key, {planets,clusters} = state) {
-    if (!(key in planets)) return false;
-    const id=planets[key].cluster,center=planets[clusters[clusters[id].joined??id].center];
-    return Boolean(center?.hasColony) && center.owner===playerId;
+  // Full rings around the player's worlds. Each space must be a hex Terraform added to that world, so a
+  // moon counts once it is terraformed. `added` tests one more hex.
+  function ringFilled(world, key, {planets,clusters} = state) {
+    const planet=planets[key];
+    return Boolean(planet) && (clusters[planet.cluster].joined??planet.cluster)===world.id;
   }
   function fullRings(playerId, position = state, added = null) {
     let count=0;
-    for (const world of position.clusters) if (world.kind==='world' && world.center && ringFilled(playerId,world.center,position))
-      for (const ring of ringsAround(world.center)) if (ring.every(key=>key===added || ringFilled(playerId,key,position))) count++;
+    for (const world of position.clusters) {
+      const center=world.kind==='world' && position.planets[world.center];
+      if (!center?.hasColony || center.owner!==playerId) continue;
+      for (const ring of ringsAround(world.center)) if (ring.every(key=>key===added?.coord && world.id===added.world || ringFilled(world,key,position))) count++;
+    }
     return count;
   }
 
-  // Rules #victory: a colony counts once for each world in it.
   function worldsHeld(playerId, position = state) {
-    const colonies = Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony).map(planet=>planet.cluster);
-    return colonies.length + position.clusters.filter(cluster=>cluster.kind==='world' && colonies.includes(cluster.joined)).length;
+    return Object.values(position.planets).filter(planet=>planet.owner===playerId && planet.hasColony).length;
   }
 
   function victoryTarget(position = state) {
@@ -5381,20 +5374,17 @@ function createGalacticReach(options = {}) {
     return controlledPlanets(playerId).filter(([coord])=>canImprove(playerId,coord))
       .sort(([a,x],[b,y])=>rank(y)-rank(x)||aiCompareCoords(a,b,playerId))[0]?.[0]||null;
   }
-  // Terraform: what adding hexes can score, fewest hexes first: a free world a hex reaches now, then for each
-  // world the ring it fills now and the one after it, up to its last. A ring with a space that can never be filled is left out.
+  // Terraform: what adding hexes can score, fewest hexes first: for each world the ring it fills now and the
+  // one after it, up to its last. A ring with a space that can never be filled is left out.
   function aiTerraformGoals(playerId, sites = terraformSites(playerId)) {
     if(!sites.length)return [];
     const first=coords=>coords.sort((a,b)=>aiCompareCoords(a,b,playerId))[0],goals=[];
-    const reach=first(sites.filter(coord=>terraformReaches(coord).length));
-    if(reach)goals.push({hexes:1,prestige:COLONY_PRESTIGE,coord:reach});
     for(const world of worldsOf(playerId)) {
-      const id=colonyId(world.id),rings=ringsAround(world.center),from=rings.indexOf(growingRing(playerId,world));
-      const fillable=key=>ringFilled(playerId,key)||canFill(playerId,key)&&planetsBeside(key).every(planet=>colonyOwner(planet.cluster)===null||colonyId(planet.cluster)===id);
+      const rings=ringsAround(world.center),from=rings.indexOf(growingRing(world));
       for(const ring of from<0?[]:rings.slice(from,from+2)) {
-        if(!ring.every(fillable))break;
-        const open=ring.filter(key=>!ringFilled(playerId,key));
-        goals.push({hexes:open.length,prestige:RING_PRESTIGE,coord:first(open.filter(key=>sites.includes(key)))});
+        if(ringBlocked(world,ring)||!ring.every(key=>ringFilled(world,key)||canFill(playerId,key)))break;
+        const open=ring.filter(key=>!ringFilled(world,key));
+        goals.push({hexes:open.length,prestige:RING_PRESTIGE,coord:first(open.filter(key=>sites.includes(key)&&terraformCluster(playerId,key)===world.id))});
       }
     }
     return goals.sort((a,b)=>a.hexes-b.hexes);
@@ -6728,7 +6718,7 @@ function createGalacticReach(options = {}) {
     return parts.join('');
   }
 
-  // Territory belongs to whoever holds the Colony of a world and everything joined to
+  // Territory belongs to whoever holds the Colony of a world and the hexes added to
   // it, or the building on a moon. Neutral planets have no territory.
   function territoryOwner(cluster) {
     return !cluster ? null : cluster.kind === 'world' || cluster.joined !== undefined ? colonyOwner(cluster.id) : state.planets[cluster.center]?.owner ?? null;
@@ -6743,7 +6733,7 @@ function createGalacticReach(options = {}) {
 
   const TERRITORY_SWATCH = `<span class="territory-swatch" aria-hidden="true">${PLAYER_COLORS.map(color=>`<i style="--territory:${color}"></i>`).join('')}</span>`;
 
-  // One outline around a whole colony: its worlds and the hexes between them share it.
+  // One outline around a world and the hexes added to it. Worlds that touch keep their own.
   function territoryEdges(key, cluster) {
     const [q,r] = key.split(',').map(Number), id = colonyId(cluster.id);
     return DIRECTIONS.map(([dq,dr]) => {
@@ -6775,7 +6765,7 @@ function createGalacticReach(options = {}) {
     }
     if (!svg) return; // a test page without a full DOM
     const sites=!replayMode && state.actionMode==='terraform' ? terraformSites(ME) : [];
-    const outlines=!sites.length ? [] : worldsOf(ME).map(world=>[world,growingRing(ME,world)])
+    const outlines=!sites.length ? [] : worldsOf(ME).map(world=>[world,growingRing(world)])
       .filter(([,ring])=>ring.some(key=>sites.includes(key))).map(([world,ring])=>ringOutline(world,ring));
     svg.innerHTML=['ring-casing','ring-line'].map(name=>outlines.map(d=>`<path class="${name}" d="${d}"></path>`).join('')).join('');
   }
@@ -7201,7 +7191,7 @@ function createGalacticReach(options = {}) {
   // The score card shows only where each faction's Prestige comes from (rules #victory), one column
   // per source.
   const SCORE_SOURCE_COLUMNS = [
-    ['colonies', 'Prestige from worlds', () => VOCAB_ICONS.colonize, `${COLONY_PRESTIGE} per world in your Colonies, ${COLONY_PRESTIGE} more for each world Terraform joins to them, ${RING_PRESTIGE} per full ring and ${UPGRADE_PRESTIGE} per upgraded Colony`],
+    ['colonies', 'Prestige from worlds', () => VOCAB_ICONS.colonize, `${COLONY_PRESTIGE} per Colony, ${RING_PRESTIGE} per full ring and ${UPGRADE_PRESTIGE} per upgraded Colony`],
     ['relics', 'Prestige from relics', () => `<span class="standings-glyph" aria-hidden="true">${RELIC_ICON}</span>`, `${EXCAVATED_RELIC_PRESTIGE} per relic you excavate`],
     ['combat', 'Prestige from battles', () => VOCAB_ICONS.hit, `${COMBAT_VICTORY_PRESTIGE} per decisive victory`],
     ['cards', 'Prestige from cards', () => VOCAB_ICONS.draw, 'amount shown on each card'],
@@ -7223,7 +7213,7 @@ function createGalacticReach(options = {}) {
   }
   // What makes up a faction's points from its worlds: the worlds, then Terraform and Upgrades.
   function worldPrestigeRows(points) {
-    return [['World', 'Worlds', points.founded, COLONY_PRESTIGE], ['World joined by Terraform', 'Worlds joined by Terraform', points.joined, COLONY_PRESTIGE],
+    return [['World', 'Worlds', points.founded, COLONY_PRESTIGE],
       ['Full ring from Terraform', 'Full rings from Terraform', points.rings, RING_PRESTIGE], ['Upgraded Colony', 'Upgraded Colonies', points.upgrades, UPGRADE_PRESTIGE]]
       .filter(([,,count])=>count).map(([one,many,count,each])=>[`${count} ${count===1?one:many}`,count*each]);
   }
@@ -7646,7 +7636,7 @@ function createGalacticReach(options = {}) {
     }
   }
 
-  // Rules #terraform-cards: the four resources a new hex can have, and the worlds it would reach.
+  // Rules #terraform-cards: the four resources a new hex can have, and what it does to your rings.
   function terraformChoices(coord) {
     const cardId=state.actionCardId, group=document.createElement('div'), title=document.createElement('strong');
     group.className='terraform-group'; group.setAttribute('role','group'); group.setAttribute('aria-label','Choose the new hex’s resource');
@@ -7659,12 +7649,13 @@ function createGalacticReach(options = {}) {
       button.setAttribute('aria-label',`New ${RESOURCE_NAMES[resource]} hex`);
       group.appendChild(button);
     }
-    for (const world of terraformReaches(coord)) {
+    const id=terraformCluster(ME,coord);
+    for (const world of ringsEnded(ME,coord,id)) {
       const note=document.createElement('p'); note.className='terraform-reach';
-      note.textContent=`Reaches ${world.name}: it joins your Colony for ${COLONY_PRESTIGE} Prestige.`;
+      note.textContent=`Joins ${state.clusters[id].name} and ends the rings around ${world.name}.`;
       group.appendChild(note);
     }
-    const rings=fullRings(ME,state,coord)-fullRings(ME);
+    const rings=fullRings(ME,state,{coord,world:id})-fullRings(ME);
     if (rings>0) {
       const note=document.createElement('p'); note.className='terraform-reach';
       note.textContent=`Completes ${rings===1?'a ring':`${rings} rings`}: +${rings*RING_PRESTIGE} Prestige.`;
