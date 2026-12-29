@@ -102,7 +102,7 @@ assert.equal(replayRoutes['galactic-reach/26.31'],'/galactic-reach/rules/26.31/'
 assert.equal(replayRoutes['galactic-reach/27.32'],'/galactic-reach/rules/27.32/','27.32 replay opens its archived In play browser');
 {
  // 30.35 #computer-rivals: browser rivals also upgrade a starter that is in play during Buy.
- const g=game(),{s,e}=g;const bot=s.players[1];s.phase='buy';s.activePlayer=1;
+ const g=game(),{s,e}=g;const bot=s.players[1];bot.strategy='maxbot';s.round=9;s.phase='buy';s.activePlayer=1;
  Object.assign(bot,{hand:[],deck:[],discard:[],inPlay:[{key:'construct',id:'bot-used',starter:true}],resources:{matter:4,energy:4,biomass:4,data:4},buyStartDiscardIds:[],buyStartInPlayIds:['bot-used'],passed:true});
  const yard=Object.keys(s.planets)[0];Object.assign(s.planets[yard],{owner:1,upgrade:'starbase',occupiedBy:null});
  e.runAiBuy();assert.equal(bot.inPlay.find(c=>c.id==='bot-used')?.upgraded,true,'A rival upgraded its in-play starter');

@@ -7,6 +7,11 @@ pub enum BrowserProfile {
     Market,
     Expansion,
     MaxBot,
+    Warlord,
+    Expansionist,
+    Terraformer,
+    Archaeologist,
+    Industrialist,
 }
 impl BrowserProfile {
     pub fn name(self) -> &'static str {
@@ -17,6 +22,11 @@ impl BrowserProfile {
             Self::Market => "market",
             Self::Expansion => "expansion",
             Self::MaxBot => "maxbot",
+            Self::Warlord => "warlord",
+            Self::Expansionist => "expansionist",
+            Self::Terraformer => "terraformer",
+            Self::Archaeologist => "archaeologist",
+            Self::Industrialist => "industrialist",
         }
     }
     /// The name a person chooses it by.
@@ -28,6 +38,11 @@ impl BrowserProfile {
             Self::Market => "Market",
             Self::Expansion => "Expansion",
             Self::MaxBot => "MaxBot",
+            Self::Warlord => "Warlord",
+            Self::Expansionist => "Expansionist",
+            Self::Terraformer => "Terraformer",
+            Self::Archaeologist => "Archaeologist",
+            Self::Industrialist => "Industrialist",
         }
     }
     pub fn version(self) -> &'static str {
@@ -38,6 +53,11 @@ impl BrowserProfile {
             Self::Market => "gr-browser-market/1",
             Self::Expansion => "gr-browser-expansion/1",
             Self::MaxBot => "gr-browser-maxbot/1",
+            Self::Warlord => "gr-browser-warlord/1",
+            Self::Expansionist => "gr-browser-expansionist/1",
+            Self::Terraformer => "gr-browser-terraformer/1",
+            Self::Archaeologist => "gr-browser-archaeologist/1",
+            Self::Industrialist => "gr-browser-industrialist/1",
         }
     }
     pub fn parse(version: &str) -> Option<Self> {
@@ -48,6 +68,11 @@ impl BrowserProfile {
             Self::Market,
             Self::Expansion,
             Self::MaxBot,
+            Self::Warlord,
+            Self::Expansionist,
+            Self::Terraformer,
+            Self::Archaeologist,
+            Self::Industrialist,
         ]
         .into_iter()
         .find(|p| p.version() == version)
@@ -104,8 +129,16 @@ mod tests {
         );
     }
     #[test]
-    fn focused_military_and_maxbot_are_distinct_browser_profiles() {
-        for profile in [BrowserProfile::MilitaryFocused, BrowserProfile::MaxBot] {
+    fn maxbot_and_its_variants_are_distinct_browser_profiles() {
+        for profile in [
+            BrowserProfile::MilitaryFocused,
+            BrowserProfile::MaxBot,
+            BrowserProfile::Warlord,
+            BrowserProfile::Expansionist,
+            BrowserProfile::Terraformer,
+            BrowserProfile::Archaeologist,
+            BrowserProfile::Industrialist,
+        ] {
             assert_eq!(BrowserProfile::parse(profile.version()), Some(profile));
             assert_ne!(profile.version(), BrowserProfile::Military.version());
             let mut g = GalacticReach::new([7; 32]).unwrap();

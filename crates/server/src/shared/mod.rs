@@ -1354,7 +1354,12 @@ pub fn status(db: &Connection, id: &str) -> ApiResult<Option<String>> {
 #[cfg(test)]
 pub fn seats(humans: &[(String, String)]) -> Vec<Seat> {
     // Historical fixture tables may select an archived engine. They retain native IDs.
-    let bots = &crate::lobby::DEFAULT_BOTS[humans.len().clamp(1, 4) - 1..];
+    const BOTS: [BrowserProfile; 3] = [
+        BrowserProfile::Military,
+        BrowserProfile::Economy,
+        BrowserProfile::Expansion,
+    ];
+    let bots = &BOTS[humans.len().clamp(1, 4) - 1..];
     let mut seats = seats_at(humans, &[0, 1, 2, 3], bots);
     for seat in &mut seats {
         if let Some(policy) = &seat.policy {
@@ -1363,11 +1368,6 @@ pub fn seats(humans: &[(String, String)]) -> Vec<Seat> {
                 .split('/')
                 .next()
                 .unwrap();
-            let profile = if profile == "military-focused" {
-                "military"
-            } else {
-                profile
-            };
             seat.policy = Some(format!("gr-{profile}/29"));
         }
     }
@@ -1418,7 +1418,7 @@ fn seats_at(
                 policy: None,
             },
             None => {
-                let bot = bots.next().unwrap_or(BrowserProfile::MilitaryFocused);
+                let bot = bots.next().unwrap_or(BrowserProfile::MaxBot);
                 let name = if bot == BrowserProfile::MaxBot {
                     bot.title()
                 } else {

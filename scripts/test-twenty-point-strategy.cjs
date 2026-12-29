@@ -58,7 +58,7 @@ function game(){
  assert.equal(e.aiBattleEstimate({fleet:4},{fleet:2}).win,1);assert(e.aiBattleEstimate({fleet:2},{fleet:1}).win>.7);assert.equal(e.aiBattleEstimate({settler:1},{fleet:2}).win,0);
 }
 {
- const {e,s}=game(),p=s.players[1];p.hand=[{id:'build',key:'construct'}];p.resources={matter:2,energy:1,biomass:1,data:1};
+ const {e,s}=game(),p=s.players[1];p.strategy='maxbot';p.hand=[{id:'build',key:'construct'}];p.resources={matter:2,energy:1,biomass:1,data:1};
  const build=e.chooseAiBuild(1);assert.equal(build.kind,'harvester');assert.equal(s.planets[build.coord].type,'data','Opening invests in missing Data production');
 }
 const hashes=JSON.parse(read('scripts/twenty-point-strategy-archive-hashes.json'));
