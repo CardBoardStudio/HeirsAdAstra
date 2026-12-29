@@ -4613,8 +4613,8 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
 /* The ring each of your worlds fills now, while you place a hex (rules #terraform-cards). */
 .ring-outlines { position: absolute; left: 0; top: 50%; width: 100%; height: auto; transform: translateY(-50%); z-index: 4; overflow: visible; pointer-events: none; fill: none; stroke-linejoin: round; }
 .galaxy-board:has(.ring-line) { overflow-clip-margin: 12px; } /* the line runs along the map's edge */
-.ring-casing { stroke: #07101a; stroke-width: 16; }
-.ring-line { stroke: #ffd864; stroke-width: 8; stroke-dasharray: 17 12; }
+.ring-casing { stroke: #07101a; stroke-width: 11; }
+.ring-line { stroke: #ffe09f; stroke-width: 4.8; stroke-dasharray: 11 6.5; } /* the portal ring, a little stronger beside lit hexes */
 
 /* A non-interactive cue needs contrast over both light and dark card art. */
 :root body #hand-row > .face-card > .card-symbols:not(.corner-button) {
