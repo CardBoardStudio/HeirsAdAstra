@@ -5245,18 +5245,18 @@ function createGalacticReach(options = {}) {
     // raid: changes to how it hunts (FOCUSED_MILITARY_POLICY). fight: the odds it takes on.
     raid:{},fight:null,
     // holdMoves: Move cards it does not convert before its Moves are done, while it has a Settler, an Archaeologist or a late fleet to move.
-    // moduleRounds: by each of these rounds it owns one more Capacity Module. saveFor: groups it saves for as it does for a card with permanent Prestige.
+    // saveFor: groups it saves for as it does for a card with permanent Prestige.
     // militaryFleet: Destroyers it has before it buys battle cards. idle: worth of each resource a card uses that its limits would lose.
     // trashSpent: trashes cards that did all their work when bought. shipUpgrades: upgrades Move only with a ship to move.
-    moduleRounds:[],saveFor:[],militaryFleet:0,idle:0,trashSpent:false,shipUpgrades:false,
+    saveFor:[],militaryFleet:0,idle:0,trashSpent:false,shipUpgrades:false,
     holdMoves:0,affinity:'Settlement',...(options.maxbotPolicy||{})});
   // #maxbot-variants: each variant is MaxBot with other values for the habits its strategy rests on.
   const MAXBOT_VARIANTS = Object.freeze({
-    warlord:{drawSchedule:[2,4,8],lateRound:7,fleetScore:36,fleetFirst:true,raids:-10,saveRounds:2,militaryFirst:true,harvesters:6,settleMove:20,capture:30,siege:6,relicMove:100,trimBattle:2,favor:{matter:6,energy:6},affinity:'Military',cards:{military:8,victoryDoctrine:45,exchange:-10,move:8}},
-    expansionist:{drawSchedule:[2,4,8],upgradeRound:5,settlers:2,lateRound:9,fleets:5,raids:-70,settlerScore:12,settlerExtra:25,harvesters:6,settleMove:90,capture:60,siege:4,captureAnyRound:8,relicMove:130,favor:{biomass:8,energy:6},affinity:'Exploration',cards:{genesisCharter:30,slipstreamCharts:20,foldSpaceGate:6,worldseed:30,exchange:-10,move:8}},
-    terraformer:{opening:['terraform'],explorerScore:28,mapPlays:10,favor:{matter:6},cards:{terraform:40,matterCreation:25,exchange:-10,improve:-8}},
-    archaeologist:{drawSchedule:[2,4,8],explorers:3,explorerScore:66,relicMove:130,affinity:'Exploration',cards:{compass:10,worldseed:10,oracle:10,exchange:-10}},
-    industrialist:{drawSchedule:[2,4,8],closer:45,settlers:0,lateRound:13,fleets:0,raids:null,saveRounds:8,explorerScore:28,harvesters:6,harvesterTarget:7,relicMove:75,favor:{matter:6},cards:{closer:15,ascendancyCodex:25,limits:8,improve:4,terraform:6,exchange:-10,strategyCore:10}}
+    warlord:{drawSchedule:[2,4,8],lateRound:7,fleetScore:36,fleetFirst:true,raids:-10,saveRounds:2,militaryFirst:true,harvesters:6,settleMove:20,capture:30,siege:6,relicMove:100,trimBattle:2,favor:{matter:6,energy:6},militaryFleet:1,affinity:'Military',cards:{military:8,victoryDoctrine:45,exchange:-10,move:8}},
+    expansionist:{drawSchedule:[2,4,8],upgradeRound:5,settlers:2,lateRound:9,fleets:5,raids:-70,settlerScore:12,settlerExtra:25,harvesters:6,settleMove:90,capture:60,siege:4,captureAnyRound:8,relicMove:130,favor:{biomass:8,energy:6},militaryFleet:2,shipUpgrades:true,affinity:'Exploration',cards:{genesisCharter:30,slipstreamCharts:20,foldSpaceGate:6,worldseed:30,exchange:-10,move:8}},
+    terraformer:{settlers:0,opening:['terraform'],explorerScore:28,harvesters:6,mapPlays:10,favor:{matter:6},saveFor:['terraform'],trashSpent:true,cards:{terraform:40,matterCreation:25,exchange:-10,improve:-8}},
+    archaeologist:{drawSchedule:[2,4,8],explorers:3,explorerScore:66,harvesters:6,relicMove:130,militaryFleet:3,affinity:'Exploration',cards:{compass:10,worldseed:10,oracle:10,exchange:-10}},
+    industrialist:{drawSchedule:[2,4,8],closer:45,settlers:0,lateRound:13,fleets:0,raids:null,saveRounds:8,opening:['terraform'],explorerScore:28,harvesters:6,harvesterTarget:7,relicMove:75,favor:{matter:6},saveFor:['terraform','repeats'],militaryFleet:2,idle:5,trashSpent:true,cards:{closer:15,ascendancyCodex:25,limits:8,improve:4,terraform:35,exchange:-10,strategyCore:10}}
   });
   const maxBotPolicies = {};
   // One seat's habits: MaxBot's, then its variant's. A study may override them for a seat (options.seatPolicies).
@@ -5297,10 +5297,6 @@ function createGalacticReach(options = {}) {
     const income=aiIncome(playerId),limits=resourceLimits(playerId);
     return RESOURCES.reduce((n,r)=>n+Math.max(0,income[r]+1-limits[r]),0);
   }
-  function maxBotModuleDue(playerId) {
-    return maxBotPlays(playerId)&&state.capacitySupply>0&&aiInvestmentHorizon()>=2&&aiUnplayedModules(playerId)<2
-      &&(state.players[playerId].storagePurchases||0)<maxBot(playerId).moduleRounds.filter(round=>state.round>=round).length;
-  }
   // What a card's price takes from resources the limits would lose next round.
   function maxBotIdle(playerId, key) {
     const p=state.players[playerId],income=aiIncome(playerId),limits=resourceLimits(playerId),cost=purchaseCost(p,key);
@@ -5308,7 +5304,6 @@ function createGalacticReach(options = {}) {
   }
   function maxBotSpent(card) { const def=ALL_CARDS[card.key];return Boolean(def?.gainPrestige&&!def.effect&&!def.order); }
   function aiWantsRoom(playerId) {
-    if(maxBotModuleDue(playerId))return true;
     return maxBotPlays(playerId)&&maxBot(playerId).room>0&&state.capacitySupply>0
       &&aiInvestmentHorizon()>=2&&!aiUnplayedModules(playerId)&&aiWastedProduction(playerId)>=maxBot(playerId).room;
   }
