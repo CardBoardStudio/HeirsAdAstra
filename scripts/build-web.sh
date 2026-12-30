@@ -28,7 +28,7 @@ cp prototypes/galactic-reach/cards.html dist/galactic-reach/cards.html
 rm -rf dist/galactic-reach/card-art && cp -R prototypes/galactic-reach/card-art dist/galactic-reach/card-art
 cp prototypes/galactic-reach/shared.js dist/galactic-reach/shared.js
 cp prototypes/galactic-reach/tabletop-controls.js prototypes/galactic-reach/tabletop-controls.css dist/galactic-reach/
-cp prototypes/galactic-reach/market-drawer.css dist/galactic-reach/
+cp prototypes/galactic-reach/market-drawer.css prototypes/galactic-reach/new-game.css dist/galactic-reach/
 # Phones: the sideways layout and the prompt to turn an upright phone.
 cp prototypes/galactic-reach/phone.css prototypes/galactic-reach/phone.js dist/galactic-reach/
 cp prototypes/galactic-reach/replay.js dist/galactic-reach/replay.js

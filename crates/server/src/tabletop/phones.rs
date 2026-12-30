@@ -656,7 +656,7 @@ pub async fn start_paired(
             waiting(&tx, &id)?;
             check_start(&tx, &id)?;
             let (name,owner,owner_name,target,corner_portal,bots):(String,String,String,u32,bool,Option<String>)=tx.query_row("SELECT t.name,t.owner_id,a.name,l.victory_target,l.corner_portal,l.bot_profiles FROM solo_tables t JOIN accounts a ON a.id=t.owner_id JOIN gr_lobbies l ON l.table_id=t.id WHERE t.id=?",[&id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).map_err(internal)?;
-            let bots = crate::lobby::saved_bots(bots.as_deref());
+            let bots = crate::lobby::waiting_bots(bots.as_deref());
             let mut people = vec![(owner, owner_name)];
             {
                 let mut q=tx.prepare("SELECT a.id,a.name FROM gr_lobby_seats s JOIN accounts a ON a.id=s.user_id WHERE table_id=? ORDER BY joined,s.rowid").map_err(internal)?;

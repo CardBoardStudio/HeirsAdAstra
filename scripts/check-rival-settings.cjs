@@ -6,6 +6,10 @@ const source=fs.readFileSync(path.join(root,'prototypes/galactic-reach/app.js'),
 const format=source.match(/const SAVE_FORMAT_VERSION = (\d+)/)[1],rulesRevision=source.match(/const RULES_REVISION = (\d+)/)[1];
 const saveKey=`galactic-reach-save-v${format}`,rules=`galactic-reach/${format}.${rulesRevision}`;
 let created=null,saved=null,revision=0;
+// Play alone, the game and the waiting room describe each bot in the same words.
+const described=file=>{const text=fs.readFileSync(path.join(root,file),'utf8');return about=>assert(text.includes(about),`${file} describes a bot differently: ${about}`);};
+const labBots=[...fs.readFileSync(path.join(root,'prototypes/lab/lab.js'),'utf8').matchAll(/^  \['\w+','\w+','([^']+)'\],$/gm)].map(match=>match[1]);
+assert.equal(labBots.length,4);for(const file of ['prototypes/galactic-reach/app.js','crates/server/src/lobby.rs'])labBots.forEach(described(file));
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://local'),json=(data,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(data));};
@@ -89,11 +93,13 @@ async function screenshot(b,name){if(!process.env.SHOTS)return;fs.mkdirSync(proc
     await b.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
     await b.navigate(origin+'/?game=galactic-reach#alone');await wait(b,'document.querySelector("#alone-form")');
     assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#alone-rival-"+i).value)'),['warlord','terraformer','expansionist']);
-    await b.evaluate(`['maxbot','warlord','maxbot'].forEach((p,i)=>document.querySelector('#alone-rival-'+(i+1)).value=p);document.querySelector('#alone-form').requestSubmit();`);
+    await b.evaluate(`['archaeologist','warlord','archaeologist'].forEach((p,i)=>{const s=document.querySelector('#alone-rival-'+(i+1));s.value=p;s.dispatchEvent(new Event('change',{bubbles:true}));});document.querySelector('input[name=bot_level_1][value=easy]').click();document.querySelector('input[name=bot_level_2][value=moderate]').click();window.__about=document.querySelector('#alone-about-1').textContent;`);
+    assert.match(await b.evaluate('window.__about'),/Archaeologists/);assert(await b.evaluate(`document.querySelector('#alone-portal').getBoundingClientRect().width<=16`),'A small corner portal box');await screenshot(b,'alone');
+    await b.evaluate(`document.querySelector('#alone-form').requestSubmit();`);
     await wait(b,'document.querySelector("#saved-table-name")?.textContent==="Rival choices" && !document.querySelector(".app-shell").inert');
     await wait(b,'document.querySelector("#table-sync")?.textContent?.includes("Saved")');
-    assert.deepEqual(created.bot_profiles,['maxbot','warlord','maxbot']);
-    assert.deepEqual(saved.state.players.slice(1).map(p=>p.strategy).sort(),['maxbot','maxbot','warlord']);
+    assert.deepEqual(created.bot_profiles,['archaeologist-easy','warlord-moderate','archaeologist']);
+    assert.deepEqual(saved.state.players.slice(1).map(p=>p.strategy).sort(),['archaeologist','archaeologist-easy','warlord-moderate']);
     console.log('ok - account solo form, persisted setup, repeated profiles and real table-engine startup');
     assert.deepEqual(b.errors,[]);
   }finally{b.close();server.closeAllConnections();server.close();}

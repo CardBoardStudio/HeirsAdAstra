@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const {factory}=require('./strategic-bot-study.cjs');
 const {SimulationArchive,resultDirectory,hash}=require('./lib/simulation-archive.cjs');
-const ROOT=path.resolve(__dirname,'..'),PROFILES=['maxbot','warlord','expansionist','terraformer','archaeologist','industrialist','military','militaryFocused','economy','market','expansion'];
+const ROOT=path.resolve(__dirname,'..'),PROFILES=['maxbot','warlord','expansionist','terraformer','archaeologist','industrialist',...['warlord','expansionist','terraformer','archaeologist'].flatMap(p=>[p+'-easy',p+'-moderate']),'military','militaryFocused','economy','market','expansion'];
 const blank=()=>({matter:0,energy:0,biomass:0,data:0});
 function play(task,sources,directory){
  if(task.profiles.length!==4||task.profiles.some(p=>!PROFILES.includes(p)))throw Error('Choose four browser profiles');
@@ -30,7 +30,7 @@ if(require.main===module){
  const args=process.argv.slice(2),arg=(key,fallback)=>{const at=args.indexOf('--'+key);return at<0?fallback:args[at+1];};
  if(args.includes('--native-bin'))throw Error('Rust bots are archived; this runner uses browser policies only');
  const seeds=Number(arg('seeds',1)),start=Number(arg('seed-start',2026111801)),target=Number(arg('target',100)),maxRound=Number(arg('max-round',100)),maxSteps=Number(arg('max-steps',50000)),profiles=arg('profiles','market,military,economy,expansion').split(',');
- if(!Number.isInteger(seeds)||seeds<1||![70,100,130,170,200].includes(target)||!Number.isInteger(maxRound)||maxRound<1||!Number.isInteger(maxSteps)||maxSteps<1||profiles.length!==4||profiles.some(p=>!PROFILES.includes(p)))throw Error('Invalid browser study options');
+ if(!Number.isInteger(seeds)||seeds<1||![20,30,40,50,60,70,100,130,170,200].includes(target)||!Number.isInteger(maxRound)||maxRound<1||!Number.isInteger(maxSteps)||maxSteps<1||profiles.length!==4||profiles.some(p=>!PROFILES.includes(p)))throw Error('Invalid browser study options');
  const sources=Object.fromEntries(['app','adapter','rulebook'].map(k=>[k,fs.readFileSync(path.join(ROOT,'prototypes/galactic-reach',k+(k==='rulebook'?'.html':'.js')),'utf8')]));
  // --maxbot JSON overrides MaxBot's habits (app.js MAXBOT_POLICY) for a study; --parallel plays parallel turns; --shard I/N plays every Nth map.
  const maxbotPolicy=JSON.parse(arg('maxbot','null')),parallelTurns=args.includes('--parallel'),[shard,shards]=arg('shard','0/1').split('/').map(Number);

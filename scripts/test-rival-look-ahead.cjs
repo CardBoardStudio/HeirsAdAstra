@@ -72,6 +72,7 @@ for(let seed=shard;seed<=3;seed+=shards) {
       assert.deepEqual(choice(at,seat,{}),{action:null,standings:[]},'a shared table never looks ahead');
       if(seats[seat]==='maxbot')assert.deepEqual(first,{action:null,standings:[]},'MaxBot never looks ahead');
       else if(first.standings.length) {
+        for(const level of ['easy','moderate']){const easier=plain(at);easier.state.players[seat].strategy+='-'+level;assert.deepEqual(choice(easier,seat),{action:null,standings:[]},level+' never looks ahead');}
         tested++;looked++;if(first.action)changed++;
         assert.ok(first.standings.length<=9,'the usual step and at most eight others');
         assert.deepEqual(choice(at,seat),first,'the same position gives the same choice');

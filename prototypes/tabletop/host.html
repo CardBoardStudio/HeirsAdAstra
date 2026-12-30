@@ -1,6 +1,7 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Playing with others · Heirs Ad Astra</title><link rel="stylesheet" href="board.css"><script defer src="pairing.js"></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Playing with others · Heirs Ad Astra</title><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="/galactic-reach/new-game.css"><script defer src="pairing.js"></script></head>
 <body data-role="host"><main class="pairing waiting"><p class="eyebrow">HEIRS AD ASTRA · PLAYING WITH OTHERS</p><h1 id="title">Your game</h1><p id="status" role="status" aria-live="polite">Opening your game…</p><button id="retry" hidden>Try again</button>
 <div class="waiting-grid">
+<div class="waiting-people">
 <section id="link-box" class="card" aria-labelledby="link-title" hidden><h2 id="link-title">Send the link</h2><p class="note">Send it to the people you want to play with. You let each of them in.</p>
 <div id="link-ready"><div class="link-actions"><button id="share" class="primary" type="button" hidden>Share link</button><button id="copy" type="button">Copy link</button></div>
 <label class="link-text">The link<input id="manual-link" readonly></label>
@@ -8,9 +9,14 @@
 <p class="note">The link works for 24 hours.</p></div>
 <div id="link-sent" hidden><p>The link you sent earlier still works. To show it here, make a new one; the earlier link then stops working.</p><button id="new-link" type="button">Make a new link</button></div>
 </section>
+<section class="card" aria-labelledby="players-title"><h2 id="players-title">Who’s playing</h2><ul id="roster" class="roster"></ul><div id="requests" aria-live="polite"></div></section>
+</div>
 <div class="waiting-side">
-<section class="card" aria-labelledby="players-title"><h2 id="players-title">Who’s playing</h2><ul id="roster" class="roster"></ul><p id="bots-note" class="note" hidden>A friend who joins replaces the last bot.</p><div id="requests" aria-live="polite"></div>
-<label class="target" for="target">Prestige target<select id="target"></select></label><p class="note">The first faction at or above the target when a round ends wins.</p><label class="check" for="portal"><input type="checkbox" id="portal"> Corner portal</label><p class="note">Joins two opposite corners of the map. <a href="/galactic-reach/rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></p></section>
+<section class="card ng" id="game-settings" aria-label="Game settings">
+<section class="ng-sec"><h3 id="target-title">Prestige</h3><div class="ng-row"><select id="target" aria-labelledby="target-title"></select><span class="ng-note">The first faction at or above this when a round ends wins.</span></div></section>
+<section class="ng-sec" id="rivals"><h3>Rivals</h3><div id="bots" class="ng-rivals"></div><p id="bots-note" class="ng-note">A friend who joins replaces the last bot.</p></section>
+<section class="ng-sec"><h3>Portal</h3><div class="ng-row"><label class="ng-portal" for="portal"><span>Joins two opposite corners of the map.</span><input type="checkbox" id="portal" aria-label="Corner portal"></label><a href="/galactic-reach/rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></div></section>
+</section>
 <section class="card" id="device" aria-labelledby="device-title"><h2 id="device-title">How will you use this device?</h2>
 <div class="device-choices" role="radiogroup" aria-labelledby="device-title">
 <label class="device-choice"><input type="radio" name="device" value="hand"><span class="picture" data-picture="hand"></span><strong>My hand</strong><small>Your cards here. The board is on another screen.</small></label>
