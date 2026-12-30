@@ -71,6 +71,8 @@ Each version in the same seat against the new rivals, on the same 240 maps:
 
 Each of these is ± 4 to 6 points.
 
+After those two tests the Archaeologist got two changed values: a first draw each turn is worth more to it, and capturing ships is worth moving for. In its own seat, on the same fresh maps, that won 34.8% against 30.9% before (771 paired games, +4.0 ± 3.6), so the tables above slightly understate it. The best guesses for the other four seats showed no clear gain in 400 to 800 games each and were left out.
+
 ## Evidence before the ring rule
 
 `scripts/browser-bot-study.cjs --plan`, parallel turns, target 100, four seats, full per-game archives. Every set of four from the six rivals played 200 games on seeds not used for any choice: 3,000 games, 2,000 per rival, no failed or unfinished games. An even share is 25%; ± is a 95% interval.
