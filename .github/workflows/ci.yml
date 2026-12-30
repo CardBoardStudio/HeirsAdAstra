@@ -118,6 +118,7 @@ jobs:
       - run: node scripts/test-upgrade-terraform.cjs
       - run: node scripts/test-rival-look-ahead.cjs
       - run: node scripts/test-escorts.cjs
+      - run: node scripts/test-rival-habits.cjs
       - run: node scripts/test-parallel-turns.cjs
       - run: node scripts/test-queued-turns.cjs
       - run: node scripts/test-turn-clocks.cjs

@@ -2776,8 +2776,9 @@ function createGalacticReach(options = {}) {
     return position.operationsTurn?.playerId===playerId?position.operationsTurn.used:0;
   }
   function movementOperation(definition) {
-    return definition?.order==='move'||['compass','horizon','gravity'].includes(definition?.relicAbility);
+    return definition?.order==='move'||movementRelic(definition?.relicAbility);
   }
+  function movementRelic(ability) { return ['compass','horizon','gravity'].includes(ability); }
   function operationAllowed(playerId, movement=false, position=state) {
     const used=operationsUsed(playerId,position),limit=position.operationsTurn?.playerId===playerId?position.operationsTurn.limit:null;
     if(position.parallelTurns) {
@@ -5226,10 +5227,11 @@ function createGalacticReach(options = {}) {
 
   // Public approaches to Colony centers, rather than only enemies near a Shipyard.
   function aiColonyDefense(playerId) {
+    const landing=maxBotPlays(playerId)?maxBot(playerId).landingReach:3;
     return colonyPlanets(playerId).filter(([,planet])=>canBeCaptured(planet.cluster)).map(([coord])=>{
       let attackers=0;
       for (const [at,groups] of Object.entries(state.fleets)) for (const [owner,enemy] of Object.entries(groups)) {
-        if (+owner!==playerId && enemy.fleet && travelDistance(at,coord)<=3) attackers=Math.max(attackers,enemy.fleet);
+        if (+owner!==playerId && enemy.fleet && travelDistance(at,coord)<=(enemy.settler?landing:3)) attackers=Math.max(attackers,enemy.fleet);
       }
       const guards=state.fleets[coord]?.[playerId]?.fleet||0;
       return {coord,attackers,guards,needed:attackers?Math.max(0,attackers+1-guards):0};
@@ -5373,13 +5375,16 @@ function createGalacticReach(options = {}) {
     // lanes: 1 takes an Action turn for an excavation or a relic it can use now, 2 also for any other card left in hand before it goes to Buy.
     lanes:0,defense:85,buyFloor:0,movesKept:6,constructsKept:2,
     saveFor:[],militaryFleet:0,idle:0,trashSpent:false,shipUpgrades:false,
-    look:null,holdMoves:0,affinity:'Settlement',...(options.maxbotPolicy||{})});
+    look:null,holdMoves:0,affinity:'Settlement',
+    // joinFleet: worth of bringing a Settler and Destroyers together for a capture. finish: buys only what can still count in the last rounds. landingReach: how far away a Settler with Destroyers counts as a threat to a Colony.
+    // post: worth of leaving one Destroyer on an open Colony near an enemy Shipyard, from round postFrom.
+    landingReach:3,post:0,postFrom:9,joinFleet:0,finish:false,...(options.maxbotPolicy||{})});
   // #maxbot-variants: each variant is MaxBot with other values for the habits its strategy rests on.
   const MAXBOT_VARIANTS = Object.freeze({
-    warlord:{drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,lateShare:0.85,fleets:5,fleetScore:36,raids:-10,saveRounds:2,room:1,militaryFirst:true,explorers:2,harvesters:8,settleMove:20,capture:90,siege:6,relicMove:100,mapPlays:14,trimBattle:2,favor:{matter:6,data:6},raid:{minRaid:3},lanes:1,militaryFleet:1,look:{from:9,actions:8},affinity:'Military',cards:{military:4,victoryDoctrine:45,exchange:-10,move:8,ascendancyCodex:20}},
-    expansionist:{drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,upgradeRound:5,moveFirst:false,lateRound:11,fleets:5,raids:-70,room:1,settlerScore:12,settlerExtra:25,harvesters:7,settleMove:60,capture:60,siege:4,captureAnyRound:8,relicMove:130,favor:{matter:6,data:6},defense:40,constructsKept:1,militaryFleet:2,trashSpent:true,shipUpgrades:true,look:{from:9,actions:8},affinity:'Exploration',cards:{genesisCharter:50,slipstreamCharts:20,foldSpaceGate:6,worldseed:30,exchange:-10,move:8}},
-    archaeologist:{drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,upgradeRound:5,moveFirst:false,explorers:2,explorerScore:66,harvesters:8,capture:60,relicMove:130,favor:{matter:6,data:6},lanes:2,movesKept:4,constructsKept:1,militaryFleet:3,look:{from:9,actions:8},affinity:'Exploration',cards:{compass:10,worldseed:10,oracle:10,exchange:-10,genesisCharter:20}},
-    terraformer:{drawSchedule:[2,4,8],laterDrawValue:0,upgradeRound:5,moveFirst:false,closer:45,settlers:0,lateRound:13,fleets:0,raids:null,saveRounds:8,opening:['terraform'],explorerScore:28,harvesters:8,harvesterTarget:7,relicMove:75,favor:{matter:6,data:6},lanes:2,buyFloor:8,movesKept:4,saveFor:['terraform','repeats'],militaryFleet:2,idle:5,trashSpent:true,look:{from:9,actions:8},cards:{closer:15,ascendancyCodex:45,limits:8,improve:4,terraform:25,exchange:-10,strategyCore:10,matterCreation:20,worldseed:15}}
+    warlord:{finish:true,landingReach:6,post:60,joinFleet:115,drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,lateShare:0.85,fleets:5,fleetScore:36,raids:-10,saveRounds:2,room:1,militaryFirst:true,explorers:2,harvesters:8,settleMove:20,capture:90,siege:6,relicMove:100,mapPlays:14,trimBattle:2,favor:{matter:6,data:6},raid:{minRaid:3},lanes:1,militaryFleet:1,look:{from:9,actions:8},affinity:'Military',cards:{military:4,victoryDoctrine:45,exchange:-10,move:8,ascendancyCodex:20}},
+    expansionist:{finish:true,landingReach:6,post:60,drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,upgradeRound:5,moveFirst:false,lateRound:11,fleets:5,raids:-70,room:1,settlerScore:12,settlerExtra:25,harvesters:7,settleMove:60,capture:60,siege:4,captureAnyRound:8,relicMove:130,favor:{matter:6,data:6},defense:40,constructsKept:1,militaryFleet:2,trashSpent:true,shipUpgrades:true,look:{from:9,actions:8},affinity:'Exploration',cards:{genesisCharter:50,slipstreamCharts:20,foldSpaceGate:6,worldseed:30,exchange:-10,move:8}},
+    archaeologist:{finish:true,landingReach:6,post:60,drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,upgradeRound:5,moveFirst:false,explorers:2,explorerScore:66,harvesters:8,capture:60,relicMove:130,favor:{matter:6,data:6},lanes:2,movesKept:4,constructsKept:1,militaryFleet:3,look:{from:9,actions:8},affinity:'Exploration',cards:{compass:10,worldseed:10,oracle:10,exchange:-10,genesisCharter:20}},
+    terraformer:{finish:true,landingReach:6,post:60,drawSchedule:[2,4,8],laterDrawValue:0,upgradeRound:5,moveFirst:false,closer:45,settlers:0,lateRound:13,fleets:0,raids:null,saveRounds:8,opening:['terraform'],explorerScore:28,harvesters:8,harvesterTarget:7,relicMove:75,favor:{matter:6,data:6},lanes:2,buyFloor:8,movesKept:4,saveFor:['terraform','repeats'],militaryFleet:2,idle:5,trashSpent:true,look:{from:9,actions:8},cards:{closer:15,ascendancyCodex:45,limits:8,improve:4,terraform:25,exchange:-10,strategyCore:10,matterCreation:20,worldseed:15}}
   });
   const maxBotPolicies = {};
   // One seat's habits: MaxBot's, then its variant's. A study may override them for a seat (options.seatPolicies).
@@ -5936,7 +5941,8 @@ function createGalacticReach(options = {}) {
     if(!operationAllowed(playerId,true))return null;
     const p=state.players[playerId],maxbot=maxBotPlays(playerId),habits=maxbot?maxBot(playerId):MAXBOT_POLICY,military=p.strategy==='military'||maxBotLate(playerId),expansion=maxbot||p.strategy==='expansion',economy=maxbot||['economy','market'].includes(p.strategy);
     const groups=Object.entries(state.fleets).filter(([,g])=>fleetCount(g[playerId]));
-    const targets=[],defense=aiColonyDefense(playerId);
+    const targets=[],defense=aiColonyDefense(playerId),posting=habits.post && state.round>=habits.postFrom;
+    const yards=posting?Object.entries(state.planets).filter(([,q])=>q.owner!==null&&q.owner!==playerId&&q.upgrade==='starbase').map(([at])=>at):[];
     const add=(source,moving,goal,value,moveGroup,cannotAttack,maxRisk=Infinity,immediateOnly=false)=>{
       if (source===goal) return;
       cannotAttack=cannotAttack||avoidsHostile(null,moving);
@@ -5982,6 +5988,9 @@ function createGalacticReach(options = {}) {
         if(aiThreat(playerId,reinforcing,d.coord,source)>.6)continue;
         add(source,reinforcing,d.coord,100,'ships',false);
       }
+      // A Settler and a Destroyer can be built and land in one round, so a stack leaves one Destroyer on each open Colony near an enemy Shipyard.
+      if (posting && f.fleet>1) for (const d of defense) if (!d.guards && !d.needed && d.coord!==source && yards.some(yard=>travelDistance(yard,d.coord)<=8))
+        add(source,{settler:0,explorer:0,fleet:1},d.coord,habits.post,'ships',true);
       if (fleetCount(ships) && danger>.6) {
         // Retreat is a normal Move. Prefer a defended hex or merging with allies.
         for (const destination of reachableFrom(source,playerId,movementRange(ships,card),false,ships)) {
@@ -6000,6 +6009,11 @@ function createGalacticReach(options = {}) {
         if (escort || needsMass && ally.fleet && !ally.settler) add(source,hunters,at,escort?52:military?39:32,'ships',true);
       }
       if (f.settler && !(isColonySite(source) && (state.planets[source].owner===null||canCaptureAt(source,playerId)))) {
+        // A Settler without an escort goes to its Destroyers, which come to meet it, for a capture. Founding on a free world is worth more.
+        if (habits.joinFleet && !f.fleet) for (const [at,other] of groups) if (other[playerId].fleet) {
+          add(source,ships,at,habits.joinFleet,'ships',true);
+          add(at,{settler:0,explorer:0,fleet:other[playerId].fleet},source,habits.joinFleet-6,'ships',true);
+        }
         for (const c of state.clusters.filter(c=>aiColonyTarget(playerId,c))) {
           const planet=state.planets[c.center];
           const capture=planet.owner!==null;
@@ -6076,6 +6090,15 @@ function createGalacticReach(options = {}) {
     return state.relicRow.length>0&&state.players[seat].hand.some(c=>['probe','excavate'].includes(c.key))
       &&Object.entries(state.planets).some(([coord,planet])=>planet.special==='relic'&&state.fleets[coord]?.[seat]?.explorer&&relicKnown(state.clusters[planet.cluster],seat));
   }
+  // Where a bot looks for a relic world, once it knows of none.
+  function aiProbeOrigin(id, card) {
+    return Object.keys(state.fleets).sort((a,b)=>aiCompareCoords(a,b,id)).find(coord=>probeRelic(id,coord,card.id,true)&&!state.clusters.some(c=>relicKnown(c,id)&&relicCoordInCluster(c)));
+  }
+  function aiPlaysSpecial(card) {
+    const def=ALL_CARDS[card.key];
+    return !def.relicAbility&&!def.effect?.bankRate&&def.order==='special'&&Boolean(RELIC_CARDS[card.key]||def.effect);
+  }
+  // The lane a bot picks. Each test matches what runAiOperation then plays, so it never takes a turn it cannot use.
   function parallelBotLane(seat) {
     return withParallelSeat(seat,()=>{
       const player=state.players[seat];
@@ -6087,13 +6110,13 @@ function createGalacticReach(options = {}) {
           ||def.order==='colonize'&&findColonizeTarget(seat)
           ||def.order==='improve'&&chooseAiImprove(seat)
           ||def.order==='terraform'&&chooseAiTerraform(seat)
-          ||def.order==='probe'&&Object.keys(state.fleets).some(coord=>probeRelic(seat,coord,card.id,true));
+          ||card.key==='probe'&&aiProbeOrigin(seat,card);
       });
       const skipped=state.parallelTurns.emptyLanes[seat]||[];
       const lanes=maxBotPlays(seat)?maxBot(seat).lanes:0;
-      if(!skipped.includes('action')&&(usefulAction||build?.funding||lanes&&(aiCanExcavate(seat)||relicOperations(seat).some(a=>relicAiValue(seat,a)>0))))return 'action';
+      if(!skipped.includes('action')&&(usefulAction||build?.funding||lanes&&(aiCanExcavate(seat)||relicOperations(seat).some(a=>!movementRelic(a.ability)&&relicAiValue(seat,a)>0))))return 'action';
       if(!skipped.includes('move')&&(bestAiMove(seat)||player.hand.some(card=>movementOperation(ALL_CARDS[card.key])&&ALL_CARDS[card.key].relicAbility)))return 'move';
-      if(lanes>1&&!skipped.includes('action')&&player.hand.some(card=>canOrderDraw(seat,card.id)||canConstructDraw(seat,card.id)||ALL_CARDS[card.key].order==='special'))return 'action';
+      if(lanes>1&&!skipped.includes('action')&&player.hand.some(card=>player.deck.length+player.discard.length>0&&(canOrderDraw(seat,card.id)||canConstructDraw(seat,card.id))||aiPlaysSpecial(card)))return 'action';
       return 'buy';
     },'action');
   }
@@ -6153,7 +6176,7 @@ function createGalacticReach(options = {}) {
     }
     const probe=p.hand.find(c=>c.key==='probe');
     if (probe) {
-      const origin=Object.keys(state.fleets).sort((a,b)=>aiCompareCoords(a,b,id)).find(coord=>probeRelic(id,coord,probe.id,true)&&!state.clusters.some(c=>relicKnown(c,id)&&relicCoordInCluster(c)));
+      const origin=aiProbeOrigin(id,probe);
       if (origin && probeRelic(id,origin,probe.id)) return;
     }
     if(runAiRelic(id))return;
@@ -6165,7 +6188,7 @@ function createGalacticReach(options = {}) {
     if (build&&aiUseResources(p,construct.id,constructionCost(id,build.coord,build.kind,build.discount))&&performConstructOrder(id,build.coord,build.kind,construct)) {if(state.pendingConstruct)aiSecondConstruct(id);return;}
     if(state.parallelTurns?.waits[id])return;
     if (best&&p.hand.some(c=>c.id===best.card.id)&&moveNow()) return;
-    const special=p.hand.find(c=>!ALL_CARDS[c.key].relicAbility&&!ALL_CARDS[c.key].effect?.bankRate && ALL_CARDS[c.key].order==='special' && (RELIC_CARDS[c.key]||ALL_CARDS[c.key].effect));
+    const special=p.hand.find(aiPlaysSpecial);
     if (special) {
       if (ALL_CARDS[special.key].tag==='surge') {
         // Preserve the recorded AI-specific Surge effect while changing policy.
@@ -6322,11 +6345,23 @@ function createGalacticReach(options = {}) {
     return true;
   }
 
+  // Once a faction has the Prestige to win, the game ends with this round: only a card that scores at once still counts.
+  function aiLastBuy(id) {
+    const p=state.players[id];
+    for(;;) {
+      const choice=marketOffers().map((card,index)=>({index,key:card.key,points:ALL_CARDS[card.key].gainPrestige||0,bank:bankPlanForCost(p,purchaseCost(p,card.key),{})}))
+        .filter(x=>x.points>0&&x.bank).sort((a,b)=>b.points-a.points||a.bank.length-b.bank.length)[0];
+      if(!choice||!choice.bank.every(t=>bankTrade(id,t.giveType,t.getType))||!buyCard(id,catalogMarketEnabled()?'catalog':'market',catalogMarketEnabled()?choice.key:choice.index))break;
+    }
+    nextBuyPlayer();
+  }
   function runAiBuy() {
     if (TUTORIAL) { nextBuyPlayer(); return; }
     const id=state.activePlayer,p=state.players[id];
     if(maxBotPlays(id)&&maxBot(id).holdMoves)aiStockpile(id);
     while (aiTryExchange(id)) {}
+    if(maxBotPlays(id)&&maxBot(id).finish&&aiPointsLeft()<=0){aiLastBuy(id);return;}
+    const closing=maxBotPlays(id)&&maxBot(id).finish&&aiInvestmentHorizon()<=1;
     for(const card of p.hand.filter(card=>canPlayKeepers(id,card))) {
       const purchase=relicOperations(id,card.id).sort((a,b)=>aiBuyValue(id,b.key)-aiBuyValue(id,a.key))[0];
       if(purchase)applyRelicAction(id,purchase);
@@ -6345,10 +6380,10 @@ function createGalacticReach(options = {}) {
       const keep=savings?.saving&&savings.key!==choice.key?savings.cost:maxBotCloses(id,choice.key)?{}:immediate;
       return RESOURCES.every(r=>funds[r]-(cost[r]||0)>=Math.min(keep[r]||0,p.resources[r]));
     };
-    const marketChoices=()=>marketOffers().map((card,index)=>({source:catalogMarketEnabled()?'catalog':'market',index,key:card.key})).map(x=>({...x,score:aiBuyValue(id,x.key),bank:bankPlanForCost(p,purchaseCost(p,x.key),maxBotCloses(id,x.key)?{}:immediate)})).filter(x=>x.score>0&&preservesPayment(x)).sort((a,b)=>b.score-a.score||a.bank.length-b.bank.length);
+    const marketChoices=()=>marketOffers().map((card,index)=>({source:catalogMarketEnabled()?'catalog':'market',index,key:card.key})).filter(x=>!closing||!ALL_CARDS[x.key].military).map(x=>({...x,score:aiBuyValue(id,x.key),bank:bankPlanForCost(p,purchaseCost(p,x.key),maxBotCloses(id,x.key)?{}:immediate)})).filter(x=>x.score>0&&preservesPayment(x)).sort((a,b)=>b.score-a.score||a.bank.length-b.bank.length);
     const purchase=choice=>choice&&choice.bank.every(t=>bankTrade(id,t.giveType,t.getType))&&buyCard(id,choice.source,choice.source==='catalog'?choice.key:choice.index);
     const horizon=aiPointsLeft();
-    for(let n=0;n<2&&aiWantsRoom(id)&&!maxBotCloserPlan(id);n++)if(!buyCapacity(id))break;
+    for(let n=0;n<2&&!closing&&aiWantsRoom(id)&&!maxBotCloserPlan(id);n++)if(!buyCapacity(id))break;
     const early=marketChoices()[0];
     const established=aiCards(id).some(c=>c.starter&&c.key==='construct'&&starterLevel(c)>=2);
     const openingMoveNeeded=()=>p.strategy==='militaryFocused'&&!aiFocusedMilitaryWorlds(id).forward
@@ -6377,7 +6412,7 @@ function createGalacticReach(options = {}) {
       if (!removable||!give||cards.length<=8) break;
       if (!decommission(id,removable.id,give)) break;
     }
-    if(maxBotPlays(id)&&maxBot(id).trimBattle)maxBotTrimBattle(id,reserve,surplus);
+    if(maxBotPlays(id)&&maxBot(id).trimBattle&&!closing)maxBotTrimBattle(id,reserve,surplus);
     if(maxBotPlays(id)&&maxBot(id).bankOverflow)maxBotBankOverflow(id);
     aiManageStorage(id);nextBuyPlayer();
   }
