@@ -1628,7 +1628,7 @@ test('point buttons show all scoring components and ignore yards and purchases',
 });
 
 test('faction names inspect the assigned rival profile and distinguish human seats without changing the save',()=>{
- const labels={maxbot:'MaxBot',warlord:'Warlord',expansionist:'Expansionist',terraformer:'Terraformer',archaeologist:'Archaeologist',economy:'Economy'};
+ const labels={maxbot:'MaxBot',warlord:'Warlord','warlord-easy':'Easy Warlord','terraformer-moderate':'Moderate Terraformer',expansionist:'Expansionist',terraformer:'Terraformer',archaeologist:'Archaeologist',economy:'Economy'};
  for(const [strategy,label] of Object.entries(labels)){
   const storage=createStorage(),state=boot(storage).saved();state.players[1].strategy=strategy;state.players[1].name='Renamed rival';writeSave(storage,state);
   const game=boot(storage),before=storage.snapshot(),rng=game.randomCalls();
@@ -2148,17 +2148,24 @@ test('Shared Buy exchange sends its resource choice without finishing Buy',()=>{
 test('Retained Seed Ark has no unadopted draw alternative',()=>{
  const storage=createStorage(),state=boot(storage).saved();state.players[0].hand=[{id:'retained-seed',key:'seedArk'}];writeSave(storage,state);const game=boot(storage);assert.equal(game.dom.lastQuery('[data-order-draw]').length,0);
 });
-test('MaxBot is optional, previewed by name and retained through reload',()=>{
- const storage=createStorage(),game=boot(storage);assert(!game.saved().players.some(p=>p.strategy==='maxbot'));
+test('A saved game with MaxBot keeps it, and New game no longer offers it',()=>{
+ const storage=createStorage(),state=boot(storage).saved();Object.assign(state.players[2],{strategy:'maxbot',name:'MaxBot'});writeSave(storage,state);
+ const game=boot(storage);assert.equal(game.saved().players[2].strategy,'maxbot');game.click('new-game-button');
+ for(const faction of [1,2,3])assert(!/maxbot/i.test(game.dom.element(`new-game-rival-${faction}`).innerHTML));
+ game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();assert(!game.saved().players.some(p=>p.strategy==='maxbot'));
+});
+test('Each rival has a level: Hard by default, previewed, saved with its strategy and restored',()=>{
+ const storage=createStorage(),game=boot(storage),level=(g,n)=>g.dom.element(`new-game-level-${n}`),fire=(node,event)=>node.listeners.change.forEach(fn=>fn({type:'change',...event}));
  game.click('new-game-button');
- // Whichever rival shares your half of the map, choosing MaxBot for it renames the preview.
- const previews=[1,2,3].filter(n=>{const pick=game.dom.element(`new-game-rival-${n}`),was=pick.value;pick.value='maxbot';pick.listeners.change.forEach(fn=>fn({type:'change'}));const named=game.dom.element('new-game-neighbor').textContent.includes('MaxBot');pick.value=was;return named;});
- assert.equal(previews.length,1);
- game.dialog('new-game').returnValue='cancel';game.dialog('new-game').close();assert(!game.saved().players.some(p=>p.strategy==='maxbot'));
- game.click('new-game-button');game.dom.element('new-game-rival-2').value='maxbot';game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
- const max=game.saved().players.find(p=>p.strategy==='maxbot');assert(max);assert.equal(max.name,'MaxBot');assert.equal(game.saved().players.filter(p=>p.strategy==='maxbot').length,1);
- const reload=boot(storage);assert.equal(reload.saved().players[max.id].name,'MaxBot');reload.click('new-game-button');assert.equal(reload.dom.element('new-game-rival-2').value,'maxbot');
- reload.dom.element('new-game-rival-2').value='terraformer';reload.dialog('new-game').returnValue='start';reload.dialog('new-game').close();reload.settle();assert(!reload.saved().players.some(p=>p.strategy==='maxbot'));
+ for(const n of [1,2,3]){assert.match(level(game,n).innerHTML,/value="easy"><span>Easy.*value="moderate"><span>Moderate.*value="hard" checked><span>Hard/);assert(game.dom.element(`new-game-about-${n}`).textContent.length>40);}
+ const picked=game.dom.element('new-game-rival-1'),before=game.dom.element('new-game-about-1').textContent;picked.value='archaeologist';fire(picked,{target:picked});
+ assert.match(game.dom.element('new-game-about-1').textContent,/Archaeologists/);assert.notEqual(game.dom.element('new-game-about-1').textContent,before);
+ for(const n of [1,2,3])fire(level(game,n),{target:{value:'easy'}});assert.match(game.dom.element('new-game-neighbor').textContent,/\(Easy /);
+ fire(level(game,3),{target:{value:'moderate'}});
+ game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
+ assert.deepEqual(game.saved().players.slice(1).map(p=>p.strategy).sort(),['archaeologist-easy','expansionist-moderate','terraformer-easy']);
+ const again=boot(storage);again.click('new-game-button');
+ assert.deepEqual([1,2,3].map(n=>again.dom.element(`new-game-rival-${n}`).value+':'+level(again,n).dataset.level),['archaeologist:easy','terraformer:easy','expansionist:moderate']);
 });
 test('New game defaults to Warlord and independently selects, previews and restores all rivals',()=>{
  const storage=createStorage(),game=boot(storage);assert(game.saved().players.some(p=>p.strategy==='warlord'));
@@ -2171,7 +2178,7 @@ test('New game defaults to Warlord and independently selects, previews and resto
  game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();assert.equal(game.saved().players.filter(p=>p.strategy==='terraformer').length,3,'Repeated profiles are allowed');
  const reload=boot(storage);assert.equal(reload.saved().players.filter(p=>p.strategy==='terraformer').length,3);reload.click('new-game-button');
  for(const faction of [1,2,3])assert.equal(reload.dom.element(`new-game-rival-${faction}`).value,'terraformer');
- const profiles=['expansionist','warlord','maxbot'];profiles.forEach((profile,i)=>{reload.dom.element(`new-game-rival-${i+1}`).value=profile;});
+ const profiles=['expansionist','warlord','archaeologist'];profiles.forEach((profile,i)=>{reload.dom.element(`new-game-rival-${i+1}`).value=profile;});
  reload.dialog('new-game').returnValue='start';reload.dialog('new-game').close();reload.settle();
  assert.deepEqual(reload.saved().players.slice(1).map(p=>p.strategy).sort(),[...profiles].sort());
  const again=boot(storage);again.click('new-game-button');profiles.forEach((profile,i)=>assert.equal(again.dom.element(`new-game-rival-${i+1}`).value,profile));
@@ -2180,7 +2187,7 @@ test('New game defaults to Warlord and independently selects, previews and resto
 test('A saved game with a retired bot keeps it, and New game offers only current bots',()=>{
  const storage=createStorage(),state=boot(storage).saved();state.players[1].strategy='militaryFocused';writeSave(storage,state);
  const game=boot(storage);assert.equal(game.saved().players[1].strategy,'militaryFocused');game.click('new-game-button');
- for(const faction of [1,2,3]){const select=game.dom.element(`new-game-rival-${faction}`);assert.equal((select.innerHTML.match(/<option/g)||[]).length,5);assert(!select.innerHTML.includes('militaryFocused'));assert.notEqual(select.value,'militaryFocused');}
+ for(const faction of [1,2,3]){const select=game.dom.element(`new-game-rival-${faction}`);assert.equal((select.innerHTML.match(/<option/g)||[]).length,4);assert(!select.innerHTML.includes('militaryFocused'));assert.notEqual(select.value,'militaryFocused');}
  // The Industrialist became the Terraformer: the same bot, so New game keeps it.
  const renamed=boot(storage).saved();renamed.players[1].strategy='industrialist';const faction=renamed.players[1].color;writeSave(storage,renamed);
  const after=boot(storage);assert.equal(after.saved().players[1].strategy,'industrialist');after.click('new-game-button');

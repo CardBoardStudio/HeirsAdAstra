@@ -432,7 +432,7 @@ async fn heavy_galactic_reach_arena_series_rotations_and_ratings() {
         "gr-warlord",
         "gr-terraformer",
         "gr-expansionist",
-        "gr-maxbot",
+        "gr-archaeologist",
     ] {
         let (status, _, result) = call(
             &a,

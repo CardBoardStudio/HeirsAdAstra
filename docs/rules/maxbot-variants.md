@@ -68,6 +68,10 @@ A player won with three late captures, each by a Settler and one to three Destro
 - **Solo games only** (`rivalsLookAhead`). A game takes about 10 seconds of thinking per variant. The page does it in slices of about 25 ms within the 250 ms pause before each rival's step, so nothing waits. Shared tables run the rules in a slower engine and leave it off.
 - Trying 16 or 28 actions helped only the Archaeologist, looking from round 5 or 7 helped nobody clearly, and looking two rounds ahead was worse.
 
+## Levels
+
+A rival's [level](../../prototypes/galactic-reach/rulebook.html#bot-levels) is part of its saved strategy name: `warlord-easy`, `warlord-moderate`, and plain `warlord` for Hard, so older saves keep playing as they did. `BOT_LEVEL_HABITS` in `app.js` holds what an easier level changes, whatever the strategy: Moderate has no `look`, and Easy also wants at most 3 of each resource from Harvesters, buys draw cards from rounds 6 and 12, plays no early Upgrade and does not guard Colonies. Shared tables offer Easy and Moderate, because looking ahead is too slow in their engine. MaxBot itself is no longer offered; saved games, tests and studies still play it.
+
 ## Evidence
 
 Parallel turns, target 30, four seats, full per-game archives, seeds not used for any choice, the code as shipped. An even share is 25%; ± is a 95% interval. About 136,000 tuning games at 30 Prestige came first.

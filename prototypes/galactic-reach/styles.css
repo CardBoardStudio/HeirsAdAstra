@@ -1250,13 +1250,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px 
 .archive-purge-option input { width:20px; height:20px; }
 .archive-purge-option:has(input:disabled) { opacity:.55; }
 #archive-purge-status { color:var(--gold); }
-.new-game-portal-option { margin: 16px 0; }
-.new-game-neighbor { margin:14px 0 0; padding:10px 12px; border:1px solid var(--line-bright); border-radius:7px; background:#162d30; }
-#new-game-rivals:not([hidden]) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px 12px; margin-top:14px; }
-#new-game-rivals label { display:block; margin-bottom:4px; }
-#new-game-rivals select { box-sizing:border-box; width:100%; min-height:44px; padding:8px; border:1px solid var(--line-bright); border-radius:5px; font:inherit; color:var(--text); background:var(--surface); }
-#new-game-rivals > p { grid-column:1/-1; margin:0; }
-@media (max-width:520px) { #new-game-rivals:not([hidden]) { grid-template-columns:1fr; } }
+.new-game-neighbor { margin:12px 0 0; padding:8px 12px; border:1px solid var(--line-bright); border-radius:7px; background:#162d30; }
 
 /* Desktop pieces share the hex interior. A lone piece fills it; only crowded
    hexes divide that space, including buildings and located relic markers. */
@@ -5049,7 +5043,7 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
 
 /* The main button: gold, at the lower left, with room round it. */
 :root body .button-primary { --button-hover: var(--gold-hover); }
-:root body #new-game-dialog .dialog-actions { margin-top: 16px; }
+:root body #new-game-dialog .dialog-actions { margin-top: 2px; }
 :root body .card-choice-footer { justify-content: flex-start; gap: 10px 16px; }
 :root body .card-choice-footer #relic-card-confirm { order: -1; }
 :root body .combat-dialog .combat-options { justify-content: flex-start; }

@@ -9,7 +9,7 @@
   const fragment = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, '', location.pathname + location.search);
   let timer, room, phones, busy = false, polling = false, entering = false, issuing = false;
-  let rosterKey = '', requestsKey = '', qrUrls = new Map();
+  let rosterKey = '', botsKey = '', requestsKey = '', qrUrls = new Map();
   let invite = fragment.get('invite'), pair = fragment.get('pair');
 
   // How this device is used, remembered per game on this device (rules #phone-pairing):
@@ -126,18 +126,35 @@
     if ($('manual-link').value !== link.url) { $('manual-link').value = link.url; qrImage($('qr'), link.qr); $('copy').textContent = 'Copy link'; }
     $('share').hidden = typeof navigator.share !== 'function';
   }
-  // Which bot plays a place nobody has taken (rulebook #shared-tables).
-  function botChoice(bot, index) {
-    const select = document.createElement('select');
-    select.dataset.bot = index; select.setAttribute('aria-label', `Bot ${index + 1}`);
+  // Which bots play the places nobody has taken, and how well (rulebook #shared-tables, #bot-levels).
+  // A name carries its level: warlord-easy.
+  const splitBot = name => { const [, bot, level] = /^(.*?)(?:-(easy|moderate))?$/.exec(name); return [bot, level]; };
+  function botCard(name, index) {
+    const [bot, level] = splitBot(name), card = document.createElement('div');
+    const label = document.createElement('label'), select = document.createElement('select'), about = document.createElement('p'), levels = document.createElement('div');
+    card.className = 'ng-rival'; card.dataset.bot = index;
+    label.textContent = `Bot ${index + 1}`; label.htmlFor = select.id = `bot-${index + 1}`;
     select.append(...room.bots.map(b => new Option(b.name, b.id, false, b.id === bot)));
-    select.onchange = saveSettings;
-    return select;
+    about.className = 'ng-about'; about.textContent = room.bots.find(b => b.id === bot)?.about || '';
+    levels.className = 'ng-level'; levels.setAttribute('role', 'radiogroup'); levels.setAttribute('aria-label', `Bot ${index + 1}: level`);
+    levels.append(...room.levels.map(l => {
+      const choice = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span');
+      input.type = 'radio'; input.name = `bot-level-${index + 1}`; input.value = l.id; input.checked = l.id === level; text.textContent = l.name;
+      choice.append(input, text); return choice;
+    }));
+    card.append(label, select, about, levels); card.onchange = saveSettings;
+    return card;
   }
+  const chosenBot = (saved, index) => {
+    const card = document.querySelector(`#bots [data-bot="${index}"]`);
+    return card ? `${card.querySelector('select').value}-${card.querySelector('input:checked')?.value || splitBot(saved)[1]}` : saved;
+  };
   const saveSettings = event => action(async () => {
-    const bots = room.bot_profiles.map((bot, i) => document.querySelector(`#roster [data-bot="${i}"]`)?.value || bot);
-    room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked, bot_profiles:bots});
+    room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked, bot_profiles:room.bot_profiles.map(chosenBot)});
+    const kept = event.target.id || event.target.name && `${event.target.name}:${event.target.value}`;
     event.target.blur(); await refreshHost();
+    // Drawing the bots again must not lose a keyboard user's place.
+    (document.getElementById(kept) || [...document.querySelectorAll('#bots input')].find(input => `${input.name}:${input.value}` === kept))?.focus();
   });
   const humans = () => room.seats.filter(s => s.kind === 'host' || s.kind === 'friend').length;
   async function refreshHost() {
@@ -180,16 +197,21 @@
     const portal = $('portal');
     if (document.activeElement !== portal) portal.checked = !!room.corner_portal;
     portal.disabled = !waiting;
-    const roster = JSON.stringify([room.status, room.seats]);
-    $('bots-note').hidden = !waiting || !rivals;
-    if (roster !== rosterKey && !document.activeElement?.matches('#roster select')) {
-      rosterKey = roster; let bots = 0;
-      $('roster').replaceChildren(...room.seats.map(s => {
+    $('game-settings').hidden = !waiting; $('rivals').hidden = !rivals;
+    const bots = room.seats.filter(s => s.kind === 'ai'), botState = JSON.stringify(bots);
+    if (waiting && botState !== botsKey && !document.activeElement?.matches('#bots select')) {
+      botsKey = botState; $('bots').replaceChildren(...bots.map((s, i) => botCard(s.bot, i)));
+    }
+    // While people gather, the list names them; the bots have their own section. Then it names everyone.
+    const listed = waiting ? room.seats.filter(s => s.kind !== 'ai') : room.seats, roster = JSON.stringify([room.status, listed]);
+    if (roster !== rosterKey) {
+      rosterKey = roster;
+      $('roster').replaceChildren(...listed.map(s => {
         const li = document.createElement('li'), label = document.createElement('strong'), detail = document.createElement('small');
         li.className = s.kind;
         label.textContent = s.kind === 'host' ? `${s.name} (you)` : s.kind === 'friend' ? s.name : 'Bot';
-        detail.textContent = s.kind === 'host' ? 'Host' : s.kind === 'friend' ? 'Joined' : waiting ? '' : room.bots.find(b => b.id === s.bot)?.name;
-        li.append(label, s.kind === 'ai' && waiting ? botChoice(s.bot, bots++) : detail); return li;
+        detail.textContent = s.kind === 'host' ? 'Host' : s.kind === 'friend' ? 'Joined' : s.name;
+        li.append(label, detail); return li;
       }));
     }
     const requestState = JSON.stringify([room.status, phones.requests]);

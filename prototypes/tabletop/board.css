@@ -35,3 +35,19 @@
 .player time { flex:none; font-variant-numeric:tabular-nums; font-size:1.1em; }
 /* A checkbox beside its words. */
 .pairing .check{display:flex;align-items:center;gap:10px;margin-top:14px}.pairing .check input{flex:none;width:22px;height:22px;min-height:0;margin:0}
+
+/* The host's waiting screen wears the game's navy and gold, like its settings (new-game.css): the link and
+   the people on the left, the game and this device on the right. It fits a 1280x720 window. */
+:root:has([data-role=host]){--page:#0c1526;--page-glow:#13213a;background:var(--page)}
+[data-role=host]{background:radial-gradient(circle at 85% 0,#15243f,#0c1526 60%)}
+[data-role=host] .card{--text:#e6edf8;--muted:#afc1dc;--line:#2c3c56;--focus:#d9bb7c;--field:#1b2a40;--field-edge:#6f8fba;--secondary:#1b2a40;--secondary-edge:#6f8fba;color-scheme:dark;background:#111c2e;border-color:#7598c366;color:var(--text);padding:16px 20px}
+[data-role=host] .waiting{max-width:1200px;padding-top:18px}
+[data-role=host] h1{font:400 32px/1.2 Georgia,'Times New Roman',serif;margin-bottom:6px}
+[data-role=host] .card h2{font:400 20px/1.2 Georgia,'Times New Roman',serif;margin-top:0}
+[data-role=host] .waiting-grid{gap:16px;margin:14px 0}
+.waiting-people{display:grid;gap:16px}
+[data-role=host] .roster{margin:0}[data-role=host] .roster li{padding:9px 0}
+[data-role=host] .link-actions button{min-height:42px;flex:1 1 110px}
+[data-role=host] #qr{width:120px;height:120px}
+[data-role=host] #start:disabled{color:#afc1dc}
+@media(min-width:900px){[data-role=host] .waiting-grid{grid-template-columns:330px minmax(0,1fr)}}

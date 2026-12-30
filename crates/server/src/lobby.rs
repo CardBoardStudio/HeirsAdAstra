@@ -29,35 +29,62 @@ pub const DIFFICULTIES: [(&str, &str, &str); 2] = [
     ),
 ];
 
-/// The bots a person can choose, as Play alone offers them (rules #solo-seating).
-pub const BOTS: [BrowserProfile; 5] = [
-    BrowserProfile::MaxBot,
-    BrowserProfile::Warlord,
-    BrowserProfile::Expansionist,
-    BrowserProfile::Terraformer,
-    BrowserProfile::Archaeologist,
+/// The bots a person can choose, as Play alone offers them (rules #solo-seating), and what each does.
+pub const BOTS: [(BrowserProfile, &str); 4] = [
+    (
+        BrowserProfile::Warlord,
+        "Builds Destroyers first and buys battle cards. Hunts enemy fleets and captures Colonies.",
+    ),
+    (
+        BrowserProfile::Expansionist,
+        "Sends out the most Settlers and captures weakly defended Colonies.",
+    ),
+    (
+        BrowserProfile::Terraformer,
+        "Builds no Settlers and few Destroyers. Fills rings with Terraform and buys Prestige cards.",
+    ),
+    (
+        BrowserProfile::Archaeologist,
+        "Keeps up to 2 Archaeologists at work and picks relics that suit its position.",
+    ),
 ];
+/// How well a bot plays (rules #bot-levels). Hard looks ahead, which takes too long for the one
+/// thread every shared table plays on, so only a game alone offers it.
+pub const LEVELS: [(&str, &str); 2] = [("easy", "Easy"), ("moderate", "Moderate")];
 /// A new room's bots. The empty seats take them in order, so a friend who joins replaces the last.
 pub const DEFAULT_BOTS: [BrowserProfile; 3] = [
-    BrowserProfile::Warlord,
-    BrowserProfile::Terraformer,
-    BrowserProfile::Expansionist,
+    BrowserProfile::WarlordModerate,
+    BrowserProfile::TerraformerModerate,
+    BrowserProfile::ExpansionistModerate,
 ];
+/// A bot a person can choose, by its name with its level: `warlord-easy`, and `warlord` for Hard.
 pub fn bot(name: &str) -> Option<BrowserProfile> {
-    BOTS.into_iter().find(|bot| bot.name() == name)
+    let strategy = LEVELS
+        .iter()
+        .find_map(|(level, _)| name.strip_suffix(level)?.strip_suffix('-'))
+        .unwrap_or(name);
+    BOTS.iter()
+        .any(|(bot, _)| bot.name() == strategy)
+        .then(|| BrowserProfile::named(name))
+        .flatten()
 }
 /// The bots saved with a room; one from before the host could choose has the default three.
-pub fn saved_bots(saved: Option<&str>) -> [BrowserProfile; 3] {
+fn saved_bots(saved: Option<&str>) -> [BrowserProfile; 3] {
     let names = saved.and_then(|text| serde_json::from_str::<[String; 3]>(text).ok());
-    // The Industrialist became the Terraformer; a room saved with it gets that one.
-    let renamed = |name: String| match name.as_str() {
-        "industrialist" => bot("terraformer"),
-        name => bot(name),
-    };
-    match names.map(|names| names.map(renamed)) {
+    match names.map(|names| names.map(|name| BrowserProfile::named(&name))) {
         Some([Some(a), Some(b), Some(c)]) => [a, b, c],
         _ => DEFAULT_BOTS,
     }
+}
+/// The bots a waiting room starts with. One saved with a bot no longer offered gets the default
+/// for that place; the Industrialist became the Terraformer.
+pub fn waiting_bots(saved: Option<&str>) -> [BrowserProfile; 3] {
+    let saved = saved_bots(saved);
+    std::array::from_fn(|i| match saved[i] {
+        BrowserProfile::Industrialist => BrowserProfile::TerraformerModerate,
+        chosen if bot(chosen.name()).is_some() => chosen.without_look_ahead(),
+        _ => DEFAULT_BOTS[i],
+    })
 }
 
 pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
@@ -254,16 +281,22 @@ fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
              WHERE l.table_id=?",
             [id],
             |r| {
+                let status: String = r.get(6)?;
+                let bots: Option<String> = r.get(9)?;
                 Ok(Lobby {
                     name: r.get(0)?,
                     owner: (r.get(1)?, r.get(2)?),
                     invite: r.get(3)?,
                     ai_rivals: r.get(4)?,
                     difficulty: r.get(5)?,
-                    status: r.get(6)?,
                     victory_target: r.get(7)?,
                     corner_portal: r.get(8)?,
-                    bots: saved_bots(r.get::<_, Option<String>>(9)?.as_deref()),
+                    bots: if status == "waiting" {
+                        waiting_bots(bots.as_deref())
+                    } else {
+                        saved_bots(bots.as_deref())
+                    },
+                    status,
                     guests: vec![],
                     shared: false,
                     paired: false,
@@ -304,7 +337,7 @@ fn view(app: &App, id: &str, lobby: &Lobby, me: &str) -> serde_json::Value {
     );
     let open = SEATS - lobby.humans() - lobby.ai_rivals;
     for bot in lobby.seated_bots() {
-        seats.push(json!({"kind":"ai","difficulty":lobby.difficulty,"bot":bot.name()}));
+        seats.push(json!({"kind":"ai","difficulty":lobby.difficulty,"bot":bot.name(),"name":bot.title()}));
     }
     seats.extend((0..open).map(|_| json!({"kind":"open"})));
     json!({
@@ -313,7 +346,8 @@ fn view(app: &App, id: &str, lobby: &Lobby, me: &str) -> serde_json::Value {
         "victory_target":lobby.victory_target,"victory_targets":VICTORY_TARGETS,
         "corner_portal":lobby.corner_portal,
         "bot_profiles":lobby.bots.map(|bot|bot.name()),
-        "bots":BOTS.map(|bot|json!({"id":bot.name(),"name":bot.title()})),
+        "bots":BOTS.map(|(bot,about)|json!({"id":bot.name(),"name":bot.title(),"about":about})),
+        "levels":LEVELS.map(|(id,name)|json!({"id":id,"name":name})),
         "max_ai_rivals":SEATS-lobby.humans(),"min_ai_rivals":u32::from(lobby.humans()==1),
         "difficulties":DIFFICULTIES.iter().map(|(id,name,about)|json!({"id":id,"name":name,"description":about})).collect::<Vec<_>>(),
         "seats":seats,"blocked":lobby.blocked(),"paired":lobby.paired,
@@ -473,7 +507,8 @@ pub async fn settings(
     }
     let bots = match input.bot_profiles.map(|names| names.map(|name| bot(&name))) {
         None => lobby.bots,
-        Some([Some(a), Some(b), Some(c)]) => [a, b, c],
+        // A page opened before the levels sends plain names.
+        Some([Some(a), Some(b), Some(c)]) => [a, b, c].map(BrowserProfile::without_look_ahead),
         Some(_) => return Err(bad("Choose a listed bot for each empty seat.")),
     };
     let bots = serde_json::to_string(&bots.map(|bot| bot.name())).map_err(internal)?;
@@ -571,6 +606,31 @@ mod tests {
             .map(Result::unwrap)
             .collect();
         assert_eq!(targets, [40, 130, 50]);
+    }
+    #[test]
+    fn a_waiting_room_keeps_its_bots_unless_they_are_no_longer_offered() {
+        let bots = |saved| super::waiting_bots(saved).map(|bot| bot.name());
+        let default = [
+            "warlord-moderate",
+            "terraformer-moderate",
+            "expansionist-moderate",
+        ];
+        assert_eq!(bots(None), default);
+        assert_eq!(
+            bots(Some(r#"["maxbot","industrialist","archaeologist-easy"]"#)),
+            [
+                "warlord-moderate",
+                "terraformer-moderate",
+                "archaeologist-easy",
+            ]
+        );
+        assert_eq!(bots(Some(r#"["warlord","unknown","maxbot"]"#)), default);
+        for name in ["warlord", "warlord-moderate", "terraformer-easy"] {
+            assert_eq!(super::bot(name).map(|bot| bot.name()), Some(name));
+        }
+        for name in ["maxbot", "maxbot-easy", "warlord-hard", "economy", ""] {
+            assert!(super::bot(name).is_none(), "{name}");
+        }
     }
     #[test]
     fn rulebook_masthead_names_the_current_rules() {
