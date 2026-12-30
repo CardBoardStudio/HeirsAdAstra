@@ -236,12 +236,12 @@
           </dl>
           <p>Reach <strong id="victory-target-text">30 Prestige</strong>, set when this game was created. Victory is checked at round end.</p>
         </section>
-        <section class="panel log-panel" id="comms-panel" aria-label="Comms">
+        <section class="panel log-panel" id="comms-panel" aria-label="Log">
           <div class="panel-heading">
-            <div><div class="eyebrow">COMMS FEED</div><h2>Game log</h2></div>
+            <div><div class="eyebrow">THIS GAME</div><h2>Log</h2></div>
           </div>
-          <button type="button" class="log-toggle" id="log-toggle" aria-expanded="false" aria-controls="game-log"><span>Comms</span><small>Show all</small></button>
-          <ol id="game-log" tabindex="0" aria-label="Comms feed" class="game-log" aria-live="polite"></ol>
+          <button type="button" class="log-toggle" id="log-toggle" aria-expanded="false" aria-controls="game-log"><span>Log</span><small>Show all</small></button>
+          <ol id="game-log" tabindex="0" aria-label="Log" class="game-log" aria-live="polite"></ol>
         </section>
         </div>
       </aside>
@@ -385,7 +385,7 @@
   <div class="queued-turn" id="queued-turn" role="status" hidden></div>
   <span class="turn-star" aria-hidden="true"></span>
 
-  <nav class="phone-drawers" aria-label="Table drawers"><button type="button" data-drawer="hand" aria-pressed="false">Hand</button><button type="button" data-drawer="supply" data-supply="market" aria-pressed="false">Market</button><button type="button" data-drawer="supply" data-supply="relics" aria-pressed="false">Relics</button><button type="button" data-drawer="mat" aria-pressed="false">Mat</button><button type="button" data-drawer="comms" aria-pressed="false">Comms</button><button type="button" data-drawer="table" aria-pressed="false">Table</button></nav>
+  <nav class="phone-drawers" aria-label="Table drawers"><button type="button" data-drawer="hand" aria-pressed="false">Hand</button><button type="button" data-drawer="supply" data-supply="market" aria-pressed="false">Market</button><button type="button" data-drawer="supply" data-supply="relics" aria-pressed="false">Relics</button><button type="button" data-drawer="mat" aria-pressed="false">Mat</button><button type="button" data-drawer="comms" aria-pressed="false">Log</button><button type="button" data-drawer="table" aria-pressed="false">Table</button></nav>
 
   <dialog id="new-game-dialog" aria-labelledby="new-game-title">
     <form method="dialog" id="new-game-form">
@@ -507,8 +507,8 @@
 
   <!-- Trade (rules #trade): a panel that pulls out from the table's left edge by its handle. It
        stays open beside the map (non-modal) until the handle, Close or Escape tucks it back. -->
-  <aside class="trade-drawer" id="trade-drawer" aria-label="Trade and Comms">
-    <button class="trade-handle comms-handle" id="open-comms" type="button" aria-expanded="false" aria-controls="comms-panel">Comms</button>
+  <aside class="trade-drawer" id="trade-drawer" aria-label="Trade and Log">
+    <button class="trade-handle comms-handle" id="open-comms" type="button" aria-expanded="false" aria-controls="comms-panel">Log</button>
     <button class="trade-handle" id="open-trade" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="trade-dialog">Trade</button>
     <section id="trade-panel" class="trade-panel" aria-labelledby="trade-dialog-title"></section>
   </aside>
