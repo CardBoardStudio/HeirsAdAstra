@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 /// cutover never strands a running shared game. At a cutover, archive the
 /// outgoing engine (rules/vNN-*, with `include_str!` arms in `boot`) and add its
 /// revision here.
-pub const SHARED_RULES: [&str; 20] = [
+pub const SHARED_RULES: [&str; 21] = [
     RULES,
     "galactic-reach/34.39",
     "galactic-reach/35.40",
@@ -33,6 +33,7 @@ pub const SHARED_RULES: [&str; 20] = [
     "galactic-reach/46.51",
     "galactic-reach/47.52",
     "galactic-reach/48.53",
+    "galactic-reach/49.54",
     "galactic-reach/33.38",
     "galactic-reach/32.37",
     "galactic-reach/31.36",
@@ -42,7 +43,7 @@ pub const SHARED_RULES: [&str; 20] = [
 pub fn shared_rules(rules: &str) -> Option<&'static str> {
     SHARED_RULES.iter().find(|r| **r == rules).copied()
 }
-pub const RULES: &str = "galactic-reach/49.54";
+pub const RULES: &str = "galactic-reach/50.55";
 /// How many rules-changing (`compat: breaking`) entries were pending in
 /// `changes/` when this was built (see build.rs). A dev build of `main` names its
 /// rules [`dev_rules`], so each breaking merge starts a new dev revision and a dev
@@ -78,7 +79,7 @@ fn intern(rules: &str) -> &'static str {
     name
 }
 /// Player-facing name of the current rules, as printed on the rulebook masthead.
-pub const EXPERIMENT: &str = "Playtest 2026-12-28";
+pub const EXPERIMENT: &str = "Playtest 2026-12-30";
 mod legacy_v1;
 mod legacy_v10;
 mod legacy_v11;
@@ -162,6 +163,7 @@ impl GalacticReach {
             "galactic-reach/46.51" => "galactic-reach/46.51",
             "galactic-reach/47.52" => "galactic-reach/47.52",
             "galactic-reach/48.53" => "galactic-reach/48.53",
+            "galactic-reach/49.54" => "galactic-reach/49.54",
 
             "galactic-reach/33.38" => "galactic-reach/33.38",
             "galactic-reach/4.9" => "galactic-reach/4.9",
@@ -436,6 +438,7 @@ impl GalacticReach {
                         "galactic-reach/46.51" => include_str!("../rules/v46-adapter.js"),
                         "galactic-reach/47.52" => include_str!("../rules/v47-adapter.js"),
                         "galactic-reach/48.53" => include_str!("../rules/v48-adapter.js"),
+                        "galactic-reach/49.54" => include_str!("../rules/v49-adapter.js"),
                         "galactic-reach/16.21" => include_str!("../rules/v16-adapter.js"),
                         "galactic-reach/15.20" => include_str!("../rules/v15-adapter.js"),
                         "galactic-reach/14.19" => include_str!("../rules/v14-adapter.js"),
@@ -489,6 +492,7 @@ impl GalacticReach {
                         "galactic-reach/46.51" => include_str!("../rules/v46-app.js"),
                         "galactic-reach/47.52" => include_str!("../rules/v47-app.js"),
                         "galactic-reach/48.53" => include_str!("../rules/v48-app.js"),
+                        "galactic-reach/49.54" => include_str!("../rules/v49-app.js"),
                         "galactic-reach/16.21" => include_str!("../rules/v16-app.js"),
                         "galactic-reach/15.20" => include_str!("../rules/v15-app.js"),
                         "galactic-reach/14.19" => include_str!("../rules/v14-app.js"),
