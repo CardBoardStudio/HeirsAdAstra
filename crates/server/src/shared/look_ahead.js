@@ -26,7 +26,8 @@ function start(job) {
     ...job.table, headless: true, browserPolicy: true, rivalsLookAhead: true, resume: JSON.parse(job.snapshot),
     random: () => { throw new Error('Looking ahead used the dice of the table.'); }
   });
-  return game.lookSearch(job.seat, job.profile);
+  // Rules kept from before bots looked ahead have no search: no better action, and no error.
+  return game.lookSearch ? game.lookSearch(job.seat, job.profile) : [].values();
 }
 function think() {
   const job = jobs.shift();

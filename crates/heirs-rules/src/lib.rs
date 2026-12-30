@@ -476,8 +476,8 @@ pub enum Targets {
     /// The order's card played on one hex of a world or moon, taking one card of the
     /// relic row ([`Play::pick`]).
     Relics,
-    /// The order's card played on one hex of the board next to a world hex the player
-    /// owns, as one resource ([`Play::pick`] is its name).
+    /// The order's card played on one space the player may terraform
+    /// ([`Game::terraform_spaces`]), as one resource ([`Play::pick`] is its name).
     Spaces,
     /// The order's card played on one hex of a world or moon; on a Colony the player
     /// owns, with the resource it trades ([`Play::pick`] is its name).
@@ -841,7 +841,7 @@ pub enum Gives {
     /// An exchange card: played, it improves one resource's bank rate.
     Exchange,
     /// A Move order with `range` more movement (`{range}`). With `avoids_hostile`,
-    /// the group may not enter a hostile hex.
+    /// the group may not enter a hostile hex, even with a Fleet.
     Move { range: u32, avoids_hostile: bool },
     /// A Construct order at no cost, then `draw` cards (`{draw}`).
     FreeBuild { draw: u32 },
@@ -864,8 +864,9 @@ pub enum Gives {
     },
     /// An order that upgrades one of the player's buildings.
     Upgrade,
-    /// An order that adds a hex beside one of the player's.
-    Terraform,
+    /// An order that adds a hex around one of the player's worlds, `hexes` times
+    /// (`{hexes}`).
+    Terraform { hexes: u32 },
 }
 
 /// One rule: a market card's design (`MARKET_CARDS`), its price, what buying it
@@ -919,6 +920,7 @@ impl<K> Rule for Design<K> {
             ("range", Gives::Move { range, .. }) => range,
             ("draw", Gives::FreeBuild { draw } | Gives::Effect { draw, .. }) => draw,
             ("limits", Gives::Effect { limits, .. }) => limits,
+            ("hexes", Gives::Terraform { hexes }) => hexes,
             ("life", Gives::Colonize { life, .. }) => life,
             ("gain", Gives::Colonize { prestige, .. } | Gives::Effect { prestige, .. }) => prestige,
             _ => return None,
@@ -970,7 +972,7 @@ impl Ruleset {
         let design = self.design(kind);
         match (design.gives, design.row) {
             _ if kind == DesignKind::StrategyCore => self.numbers.strategy_core_copies,
-            (Gives::Terraform, _) => self.numbers.terraform_copies,
+            (Gives::Terraform { hexes: 1 }, _) => self.numbers.terraform_copies,
             (Gives::Exchange, Row::Cheap) => self.numbers.exchange_copies,
             (Gives::Effect { .. }, Row::Cheap) => self.numbers.draw_copies,
             (_, Row::Cheap) => self.numbers.utility_copies,
@@ -1354,7 +1356,7 @@ macro_rules! tactics {
 /// when bought), `tactic` (a military card's) and `gives` (what playing it gives,
 /// [`Gives::Nothing`] unless it says otherwise). It declares `DesignKind` and
 /// `standard_designs()`; the doc comment may quote `{cost}`, `{prestige}`, and what
-/// it gives: `{range}`, `{draw}`, `{limits}`, `{life}` and `{gain}`.
+/// it gives: `{range}`, `{draw}`, `{limits}`, `{life}`, `{gain}` and `{hexes}`.
 #[macro_export]
 macro_rules! designs {
     ($( $(#[doc = $doc:literal])* $name:ident {

@@ -1633,7 +1633,9 @@ fn a_battle_ends_when_either_side_has_no_pieces_left() {
     let mut game = moving_table();
     game.players[0].resources.energy = 0;
     place(&mut game, SPACE, 1, FLEET);
-    let mut game = attack(&mut game, EXPLORER);
+    // It stands on the hex already, and stays to fight.
+    place(&mut game, SPACE, 0, EXPLORER);
+    make_move(&mut game, "move-1", SPACE, EXPLORER, SPACE);
     // It has no Energy to escape with.
     assert_eq!(game.battle().stage, Stage::Volleys);
     volley(&mut game, Fire, Fire);
@@ -1646,13 +1648,16 @@ fn a_battle_nobody_can_fire_in_ends_without_a_volley() {
         StepKind::Escapes,
         "If neither side has a Fleet or a Shipyard, nothing can be hit, and the battle ends without a volley too",
     );
-    // A Settler against a Settler: the attacker goes back.
+    // A Settler against a Settler, on one hex already: the attacker leaves.
     let mut game = moving_table();
     place(&mut game, SPACE, 1, SETTLER);
-    place(&mut game, NEAR, 0, SETTLER);
-    make_move(&mut game, "move-1", NEAR, SETTLER, SPACE);
-    assert_eq!(outcome(&game), (Outcome::Retreated(NEAR), None));
-    assert_eq!(game.units(NEAR, 0), SETTLER);
+    place(&mut game, SPACE, 0, SETTLER);
+    make_move(&mut game, "move-1", SPACE, SETTLER, SPACE);
+    let (Outcome::Retreated(to), None) = outcome(&game) else {
+        panic!("the attacker retreats");
+    };
+    assert_eq!(distance(SPACE, to), 1);
+    assert_eq!(game.units(to, 0), SETTLER);
     assert_eq!(game.units(SPACE, 1), SETTLER);
 
     // One each beside a Fleet: once the last Fleets are gone, so is the battle.
@@ -2190,7 +2195,7 @@ fn a_full_ring_around_a_world_scores_while_you_hold_the_colony() {
     );
     says(
         OrderKind::Terraform,
-        "Every space of a ring on the board, moons included, must be a hex of a Colony you hold. Spaces off the board do not count.",
+        "Every space of a ring on the board, moons included, must be a hex added to that world. Spaces off the board do not count.",
     );
     assert_eq!(tile("Each full ring"), n.ring_prestige);
     let mut game = table();
@@ -2433,7 +2438,7 @@ fn after_a_crown_a_decisive_victory_needs_an_enemy_fleet_that_remains() {
         "Destroying every enemy unit that remains still earns a decisive victory if one of them is a Fleet.",
     );
     assert!(RULEBOOK.contains(
-        "A Destroyer you take with Crown of the Usurper no longer counts as the enemy’s for a decisive victory."
+        "A Destroyer you take with Crown of the Usurper no longer counts as the enemy’s for a decisive victory"
     ));
     let crown = [(0, Relic::CrownOfTheUsurper, "crown-1")];
     let take = |game: &mut Game| {
@@ -2655,7 +2660,8 @@ fn phoenix_crucible_rebuilds_the_ships_destroyed_on_your_side() {
     game.players[0]
         .hand
         .push(relic_card(Relic::PhoenixCrucible, "phoenix-1"));
-    let mut game = attack(&mut game, units(1, 0, 0));
+    place(&mut game, SPACE, 0, SETTLER);
+    make_move(&mut game, "move-1", SPACE, SETTLER, SPACE);
     game.choose(0, &crown).unwrap();
     volley(&mut game, Fire, Fire);
     assert_eq!(game.battle().stage, Stage::Aftermath);
@@ -2748,9 +2754,9 @@ fn prestige_counts_colonies_relics_decisive_victories_and_cards() {
     own(&mut game, shipyard, 0, false, Some(Building::Shipyard));
     let player = &mut game.players[0];
     player.relics_excavated = 3;
-    player.combat_victories = 4;
+    player.combat_victories = 2;
     player.card_prestige = 5;
-    let permanent = 3 * n.excavation_prestige + 4 * n.victory_prestige + 5;
+    let permanent = 3 * n.excavation_prestige + 2 * n.victory_prestige + 5;
     assert_eq!(game.prestige(0), 2 * n.colony_prestige + permanent);
     assert_eq!(game.prestige(1), 0);
 
@@ -2760,12 +2766,12 @@ fn prestige_counts_colonies_relics_decisive_victories_and_cards() {
     assert_eq!(captured.prestige(0), n.colony_prestige + permanent);
     assert_eq!(captured.prestige(1), n.colony_prestige);
 
-    // Rules #victory's road to the target: five Colonies, three relics, four
+    // Rules #victory's road to the target: five Colonies, three relics, two
     // decisive victories and a Dyson Lattice.
     let dyson = Ruleset::standard()
         .design(DesignKind::DysonLattice)
         .prestige;
-    let road = 5 * n.colony_prestige + 3 * n.excavation_prestige + 4 * n.victory_prestige + dyson;
+    let road = 5 * n.colony_prestige + 3 * n.excavation_prestige + 2 * n.victory_prestige + dyson;
     assert_eq!(road, n.victory_target);
 }
 
@@ -3031,7 +3037,7 @@ fn buying_a_card_pays_its_price_and_refills_its_slot_from_its_row() {
     );
     deal_says(
         DecisionKind::BuyCard,
-        "A bought military card joins your military deck; every other card enters your discard",
+        "A bought military card joins your military deck when the next round begins; every other card enters your discard",
     );
     use DesignKind::*;
     let mut game = buying_table([
@@ -3795,21 +3801,46 @@ fn movement_cards_add_their_printed_range() {
         );
     }
 
-    // A hostile hex: Ion Thrusters may end there, Slipstream Charts may not.
+    // A hostile hex: a Fleet with Ion Thrusters may end there, with Slipstream Charts
+    // it may not.
     place(&mut game, NEAR, 1, FLEET);
-    assert!(can_move(&game, "ionThrusters-1", SPACE, EXPLORER, NEAR));
-    assert!(!can_move(
-        &game,
-        "slipstreamCharts-1",
-        SPACE,
-        EXPLORER,
-        NEAR
-    ));
+    place(&mut game, SPACE, 0, units(0, 1, 1));
+    assert!(can_move(&game, "ionThrusters-1", SPACE, FLEET, NEAR));
+    assert!(!can_move(&game, "slipstreamCharts-1", SPACE, FLEET, NEAR));
     // Staying where it starts is no entry: on a hostile hex it starts a battle, as
     // any zero-movement Move does.
     place(&mut game, SPACE, 1, FLEET);
     make_move(&mut game, "slipstreamCharts-1", SPACE, EXPLORER, SPACE);
     assert!(game.battle.is_some());
+}
+
+#[test]
+fn only_a_group_with_a_fleet_enters_a_hostile_hex() {
+    says(
+        OrderKind::Move,
+        "Only a group with a Fleet may enter a hostile hex: Settlers need one with them, and Explorers cannot go there, though units already there may stay and fight.",
+    );
+    let mut game = moving_table();
+    place(&mut game, SPACE, 1, SETTLER);
+    place(&mut game, NEAR, 0, units(1, 1, 1));
+    for (group, enters) in [
+        (SETTLER, false),
+        (EXPLORER, false),
+        (FLEET, true),
+        (ESCORTED, true),
+    ] {
+        assert_eq!(
+            can_move(&game, "move-1", NEAR, group, SPACE),
+            enters,
+            "{group:?}"
+        );
+    }
+    // Units there already may stay, or leave.
+    place(&mut game, SPACE, 0, units(1, 1, 0));
+    for group in [SETTLER, EXPLORER] {
+        assert!(can_move(&game, "move-1", SPACE, group, SPACE));
+        assert!(can_move(&game, "move-1", SPACE, group, NEAR));
+    }
 }
 
 #[test]
@@ -4402,7 +4433,7 @@ fn starfarers_compass_takes_explorers_to_a_located_relic() {
     );
     deal_says(
         DecisionKind::StarfarersCompass,
-        "a hostile destination starts a battle",
+        "It cannot reach a hostile hex.",
     );
     let mut game = relic_table();
     let from = Hex::new(-8, 8);
@@ -4433,28 +4464,20 @@ fn starfarers_compass_takes_explorers_to_a_located_relic() {
     assert_eq!(game.clusters[1].surveyed_by, [0, 1], "arriving surveys it");
     assert_eq!(game.round.active, 1, "the turn ends after it");
 
-    // Only as the turn's first action; and onto enemy ships, a battle.
+    // Only as the turn's first action, and never onto enemy ships.
     let mut game = relic_table();
     game.locate(0, 1);
     place(&mut game, from, 0, EXPLORER);
-    place(&mut game, MOON, 1, FLEET);
     game.players[0]
         .hand
         .push(relic_card(Relic::StarfarersCompass, "starfarersCompass-1"));
+    let offered = |game: &Game| !deals(game, 0, DecisionKind::StarfarersCompass).is_empty();
+    assert!(offered(&game));
     act(&mut game, 0);
-    assert!(deals(&game, 0, DecisionKind::StarfarersCompass).is_empty());
+    assert!(!offered(&game));
     game.round.actions_taken = 0;
-    deal(
-        &mut game,
-        0,
-        Choice::Compass {
-            card: "starfarersCompass-1".into(),
-            from,
-            to: MOON,
-            units: EXPLORER,
-        },
-    );
-    assert!(game.battle.is_some());
+    place(&mut game, MOON, 1, FLEET);
+    assert!(!offered(&game));
 }
 
 #[test]
@@ -5177,10 +5200,10 @@ fn the_canonical_rulebook_states_the_same_movement() {
         2 * r + 1,
         3 * r * (r + 1) + 1
     ));
-    // The experiment preserves movement itself and adds a separate Move queue.
+    // Parallel turns preserve movement itself, and run Moves after the Action turns.
     says("Play one movement order, then resolve its battle.".into());
-    says("Movers go one at a time in turn order, and so do buyers.".into());
-    says("If your move ends on a world whose Colony belongs to an enemy still taking an Action turn, go to the back of the Move queue.".into());
+    says("No Move runs while anyone is still taking an Action turn".into());
+    says("Then Moves run in turn order. A Move that starts a battle holds up the Moves behind it until the battle ends.".into());
 }
 
 #[test]
@@ -5188,10 +5211,9 @@ fn the_canonical_rulebook_states_the_parallel_round() {
     let n = Ruleset::standard().numbers;
     let says = |text: String| assert!(RULEBOOK.contains(&text), "rulebook.html: {text:?}");
     says("Secretly pick Action, Move or End round &amp; buy. Reveal together.".into());
-    says(
-        "Action players act together. Movers and buyers each use their own turn-order queue."
-            .into(),
-    );
+    says("Everyone who chose Action plays at once. When the last Action turn ends, the Moves run one at a time in turn order.".into());
+    says("Buyers shop one at a time in turn order and need not wait for the other groups.".into());
+    says("It is lined up, and it runs by itself when your turn comes.".into());
     says("Once you choose End round &amp; buy, you leave Operations for that round.".into());
     says("If you choose Action, start at once, even while others are still choosing.".into());
     says("No battle starts before the reveal".into());
@@ -5243,7 +5265,7 @@ fn the_canonical_rulebook_states_the_same_production() {
     says("Anything you gain above a resource’s limit is lost at once.".into());
     // #setup: the starting kit.
     says(format!(
-        "with a limit of {} for each resource.",
+        "with a limit of {} for each resource",
         n.starting_limit
     ));
 }
@@ -5601,8 +5623,12 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
                     ),
                 );
             }
-            Gives::Terraform => {
-                row_says(&key, "Unclaimed worlds it touches join that Colony.".into())
+            Gives::Terraform { hexes } => {
+                let times = ["Fill", "Twice: fill"][hexes as usize - 1];
+                row_says(
+                    &key,
+                    format!("{times} a space or moon in the next ring around one of your worlds"),
+                );
             }
             Gives::Exchange | Gives::Nothing => {}
         }
@@ -5659,7 +5685,7 @@ fn the_canonical_rulebook_states_the_same_cards_and_relics() {
     // This effect differs from the sequential reference engine.
     row_says(
         "keepersArchive",
-        "Buy one market card for 3 fewer resources of your choice.".into(),
+        "buy one market card for 3 fewer resources of your choice.".into(),
     );
     row_says(
         "worldseed",
@@ -5704,11 +5730,11 @@ fn the_canonical_rulebook_states_the_same_victory() {
     assert_eq!(tile("Each relic you excavate"), n.excavation_prestige);
     assert_eq!(tile("Each decisive victory"), n.victory_prestige);
     says(format!(
-        "While you hold it. An <a href=\"#upgrade-cards\">upgraded</a> Colony scores {} more.",
+        "While you hold it. An <a href=\"#upgrade-cards\">upgraded</a> Colony scores {} more",
         n.upgrade_prestige
     ));
     says(
-        "<strong>Each relic you excavate</strong>Permanent, even after you use or trash the card."
+        "<strong>Each relic you excavate</strong>Permanent, even after you use or trash the card"
             .into(),
     );
     let bought = |design| rules.design(design).prestige;
@@ -5724,16 +5750,16 @@ fn the_canonical_rulebook_states_the_same_victory() {
         played(DesignKind::GenesisCharter),
     ));
     says(format!(
-        "Victory Doctrine {} per play in a decisive victory.",
+        "Victory Doctrine {} per play in a decisive victory",
         rules.tactic(TacticKind::VictoryDoctrine).prestige
     ));
     let (c, r, v) = (n.colony_prestige, n.excavation_prestige, n.victory_prestige);
     says(format!(
-        "One way to reach {} Prestige: five Colonies for {}, three relics for {}, four decisive victories for {} and a Dyson Lattice for {}.",
+        "One way to reach {} Prestige: five Colonies for {}, three relics for {}, two decisive victories for {} and a Dyson Lattice for {}.",
         n.victory_target,
         5 * c,
         3 * r,
-        4 * v,
+        2 * v,
         bought(DesignKind::DysonLattice)
     ));
     says(format!(
@@ -5771,12 +5797,12 @@ fn the_canonical_rulebook_states_the_same_battle_relics() {
     says("After a battle: rebuild the ships you lost in it for free, at one of your Shipyards with no enemies. They bring no cards.".into());
     // #relic-timing
     says("Play battle relics from your regular hand; they are optional, and do not replace your battle card.".into());
-    says("Before escapes, the attacker and then the defender may play start-of-battle relics. Only the defender may play Horizon Sail then.".into());
+    says("Before escapes, the attacker and then the defender may play start-of-battle relics. Only the defender may play Horizon Sail then".into());
     says("adds 2 more Prestige, again if War-Song lets you replay it.".into());
-    says("The Silent Hour stops even Phase Lance, Flanking Maneuver and hits that strike first, so all your Destroyers fire.".into());
+    says("The Silent Hour stops even Phase Lance, Flanking Maneuver and hits that strike first, so all your Destroyers fire".into());
     says("After the battle, the attacker and then the defender may play Phoenix Crucible.".into());
     // #relic-targeting and #relic-purchases
-    says("in defense they may join the battle hex.".into());
+    says("in defense they may join the battle hex".into());
 }
 
 // Setup.
@@ -6019,7 +6045,7 @@ fn turns_with_nothing_to_decide_finish_by_themselves() {
     );
     step_says(
         StepKind::AutomaticTurn,
-        "It waits while a battle is fought, a second build is open, a Prismatic Reservoir is drafted or the game has ended, and while a trade offer needs your answer.",
+        "It waits while a battle is fought, a second build or hex is open, a Prismatic Reservoir is drafted or the game has ended, and while a trade offer needs your answer.",
     );
     // An empty hand, no stock: the table passes you to Buy, and the Buy turn ends.
     let mut game = Game::new(Ruleset::standard(), 2);
@@ -6279,14 +6305,14 @@ fn the_canonical_rulebook_states_the_same_setup() {
     let starters = (n.starting_moves + n.starting_constructs) as usize;
     assert_eq!(starters, n.opening_hand as usize + 1, "the one left waits");
     says(format!(
-        "<li><strong>{} starter cards</strong>{} Move and {} Construct, level I. Shuffle and draw {}; the sixth waits in your deck.</li>",
+        "<li><strong>{} starter cards</strong>{} Move and {} Construct, level I. Shuffle and draw {}; the sixth waits in your deck</li>",
         capital(spelled(starters)),
         n.starting_moves,
         n.starting_constructs,
         n.opening_hand
     ));
     says(format!(
-        "<li><strong>{} Life and {} Data</strong>with a limit of {} for each resource.</li>",
+        "<li><strong>{} Life and {} Data</strong>with a limit of {} for each resource</li>",
         n.starting_life, n.starting_data, n.starting_limit
     ));
     says(format!(
@@ -6329,7 +6355,7 @@ fn the_canonical_rulebook_states_the_same_setup() {
 #[test]
 fn the_canonical_rulebook_distinguishes_parallel_and_sequential_buy_completion() {
     let says = |text: &str| assert!(RULEBOOK.contains(text), "rulebook.html: {text:?}");
-    says("Choose again once all three groups finish");
+    says("When all have finished, choose again.");
     says(
         "A Buy turn ends by itself when you have nothing left to buy, upgrade, trash, convert, exchange or play.",
     );
@@ -6481,40 +6507,50 @@ fn battle_cards_are_trashed_down_to_what_a_battle_draws() {
     deal_says(
         DecisionKind::Trash,
         &format!(
-            "while it holds more than the {} a battle draws",
+            "while you keep more than the {} a battle draws",
             n.battle_draw
         ),
+    );
+    deal_says(
+        DecisionKind::Trash,
+        "A trashed battle card leaves your battle deck when the next round begins.",
     );
     let mut game = table();
     game.players[0].military = vec![TorpedoSpread];
     game.start_buy(0);
     game.players[0].resources = Resources::each(n.max_limit);
-    // Bought during this Buy turn: it waits, and does not count.
+    // Bought during this Buy turn: it counts, but waits.
     game.players[0].military.push(PhaseLance);
     let kinds = [ConcentratedFire, DefensiveScreen, FlankingManeuver];
     assert_eq!(
         game.trashable_tactics(0),
         [&kinds[..], &[TorpedoSpread]].concat()
     );
-    game.players[0].battle_discard = vec![FlankingManeuver, FlankingManeuver];
+    let played = vec![FlankingManeuver, DefensiveScreen, FlankingManeuver];
+    game.players[0].battle_discard = played.clone();
     let trash = |tactic| Choice::TrashTactic {
         tactic,
         pay: Resource::Life,
     };
     deal(&mut game, 0, trash(FlankingManeuver));
-    // No more copies count as played than the deck holds.
-    assert_eq!(game.players[0].battle_discard, [FlankingManeuver]);
     deal(&mut game, 0, trash(TorpedoSpread));
     assert_eq!(game.players[0].military, [PhaseLance]);
     assert_eq!(game.trashable_tactics(0), kinds);
     deal(&mut game, 0, trash(FlankingManeuver));
-    assert!(game.players[0].battle_discard.is_empty());
+    deal(&mut game, 0, trash(ConcentratedFire));
     assert_eq!(
         game.players[0].resources.life,
-        n.max_limit - 3 * n.trash_price
+        n.max_limit - 4 * n.trash_price
     );
     assert!(game.trashable_tactics(0).is_empty(), "four are left");
-    assert_eq!(game.battle_deck(0).len(), n.battle_draw as usize + 1);
+    // They leave the deck when the next round begins, and then no more copies count
+    // as played than it holds.
+    let kept = n.battle_draw as usize;
+    assert_eq!(game.battle_deck(0).len(), kept + 4);
+    assert_eq!(game.players[0].battle_discard, played);
+    game.settle_battle_decks();
+    assert_eq!(game.battle_deck(0).len(), kept);
+    assert_eq!(game.players[0].battle_discard, [DefensiveScreen]);
     assert_eq!(game.battle_deck(1).len(), 6, "the others keep theirs");
 }
 
@@ -6528,26 +6564,29 @@ fn terraform_table() -> Game {
     game
 }
 
+/// Terraforms each of these spaces for seat 0.
+fn terraform_all(game: &mut Game, spaces: &[Hex]) {
+    for &hex in spaces {
+        game.terraform(hex, 0, Resource::Life);
+    }
+}
+
 #[test]
-fn terraform_adds_a_hex_like_any_other_beside_a_colony() {
+fn terraform_adds_a_hex_like_any_other_in_a_worlds_next_ring() {
     let n = Ruleset::standard().numbers;
     let order = OrderKind::Terraform;
     says(
         order,
-        "Any hex of the Colony counts, built on or not, except one with another faction's building",
+        "The next ring is the first one around the world that is not full, and any of its spaces will do, in any order.",
     );
-    says(order, "touches at least two hexes of a Colony you hold");
     let mut game = terraform_table();
-    let (east, space, corner) = (Hex::new(1, 0), Hex::new(2, -1), Hex::new(2, 0));
+    let (space, beyond) = (Hex::new(2, -1), Hex::new(3, -1));
 
-    // Only empty space beside two hexes of the Colony, whoever has ships there.
+    // Any space of the first ring, whoever has ships there, and none beyond it.
     place(&mut game, space, 1, FLEET);
-    assert!(!can(&game, order, CENTER) && !can(&game, order, Hex::new(3, 0)));
-    assert!(!can(&game, order, corner), "it touches one hex");
-    let mut blocked = game.clone();
-    own(&mut blocked, east, 1, false, Some(Building::Harvester));
-    assert!(!can(&blocked, order, space), "beside a rival's building");
-    assert!(can(&blocked, order, Hex::new(1, -2)), "beside two others");
+    let rings = game.rings_around(CENTER);
+    assert!(rings[0].iter().all(|&hex| can(&game, order, hex)));
+    assert!(!can(&game, order, CENTER) && !can(&game, order, beyond));
     let choices = game.legal_orders(0);
     let choices = choices
         .iter()
@@ -6559,8 +6598,12 @@ fn terraform_adds_a_hex_like_any_other_beside_a_colony() {
     let added = game.site(space).unwrap();
     assert_eq!((added.cluster, added.owner), (0, None));
     assert!(!can(&game, order, space));
-    assert!(can(&game, order, corner), "a bridge continues");
-    assert!(!can(&game, order, Hex::new(3, -1)), "but not as a line");
+    assert!(!can(&game, order, beyond), "the first ring is not full");
+    let mut full = game.clone();
+    let rest: Vec<Hex> = rings[0].iter().copied().filter(|&h| h != space).collect();
+    terraform_all(&mut full, &rest);
+    assert!(can(&full, order, beyond), "the second ring opens");
+
     play(&mut game, OrderKind::BuildHarvester, space);
     let added = game.site(space).unwrap();
     assert_eq!(added.owner, Some(0));
@@ -6571,62 +6614,152 @@ fn terraform_adds_a_hex_like_any_other_beside_a_colony() {
 }
 
 #[test]
-fn a_world_terraform_reaches_joins_the_colony() {
+fn a_world_grows_by_at_most_three_rings_and_never_merges() {
     let n = Ruleset::standard().numbers;
     let order = OrderKind::Terraform;
-    says(order, "that world joins yours at once");
-    says(order, "The space may not touch any other Colony");
+    says(order, &format!("and so on, {} at most", n.most_rings));
+    says(
+        order,
+        "Worlds never merge: a new hex may touch another world, held or not, and nothing happens.",
+    );
+    let limit = WORDS[n.most_rings as usize];
+    assert!(RULEBOOK.contains(&format!(
+        "A world has <strong>{limit} rings at most</strong>"
+    )));
     let mut game = terraform_table();
-    for (q, r) in [(-2, 1), (-2, 0), (-3, 1), (-3, 0), (-4, 1)] {
-        game.terraform(Hex::new(q, r), 0, Resource::Data);
-    }
-    place(&mut game, FAR, 1, FLEET);
-    let last = Hex::new(-4, 0);
-    // A world somebody holds, even the seat itself, stops the bridge.
-    for holder in [0, 1] {
-        let mut held = game.clone();
-        own(&mut held, FAR, holder, true, None);
-        assert!(!can(&held, order, last), "seat {holder} holds the world");
-    }
-
     let before = game.prestige(0);
-    play(&mut game, order, last);
-    assert_eq!(game.prestige(0), before + n.colony_prestige);
-    assert_eq!((game.colonies(0), game.clusters[2].joined), (2, Some(0)));
-    let far = game.site(FAR).unwrap();
-    assert!(!far.colony && far.owner.is_none());
-    assert_eq!(game.units(FAR, 1), FLEET);
-    assert!(game.battle.is_none());
-    // Its center is a hex to build on, not a place for a Colony.
-    game.units.remove(&(FAR, 1));
-    place(&mut game, FAR, 0, SETTLER);
-    assert!(!can(&game, OrderKind::Colonize, FAR));
-    assert!(can(&game, OrderKind::BuildHarvester, FAR));
-
-    // Capturing the one Colony takes both worlds.
-    let theirs = game.prestige(1);
-    game.capture_colony(CENTER, 1);
-    assert_eq!(game.prestige(0), before - n.colony_prestige);
-    assert_eq!(game.prestige(1), theirs + 2 * n.colony_prestige);
-    assert!(game.may_build_on_world(FAR, 1) && !game.may_build_on_world(FAR, 0));
+    let rings = game.rings_around(CENTER);
+    assert_eq!(rings.len() as u32, n.most_rings);
+    for (i, ring) in rings.iter().enumerate() {
+        assert_eq!(game.full_rings(0) as usize, i);
+        terraform_all(&mut game, ring);
+    }
+    // The last ring touches the world at FAR, which stays nobody's.
+    assert!(FAR.neighbours().iter().any(|hex| rings[2].contains(hex)));
+    assert_eq!(game.clusters[2].joined, None);
+    assert_eq!(game.colony_owner(2), None);
+    assert_eq!(game.colonies(0), 1);
+    assert_eq!(
+        game.prestige(0),
+        before + n.most_rings * n.ring_prestige,
+        "each full ring scores"
+    );
+    assert!(game.terraform_spaces(0).is_empty(), "it grows no further");
 }
 
 #[test]
-fn a_home_world_and_what_grew_from_it_are_never_captured() {
+fn a_space_in_two_rings_goes_to_one_world_and_ends_the_others_ring() {
+    let n = Ruleset::standard().numbers;
+    let order = OrderKind::Terraform;
+    says(
+        order,
+        "the one with fewer spaces left in it gets the hex, then the nearer one",
+    );
+    says(
+        order,
+        "it can no longer be filled, and no ring beyond it opens. Rings already full keep scoring.",
+    );
+    let mut game = terraform_table();
+    own(&mut game, FAR, 0, true, None);
+    let rings = game.rings_around(CENTER);
+    terraform_all(&mut game, &rings[0]);
+    // In the second ring of one world and the first of the other.
+    let shared = Hex::new(-3, 0);
+    let left = |game: &Game, world: usize| {
+        let mut ring = game.growing_ring(world);
+        ring.retain(|&hex| !game.ring_filled(world, hex));
+        ring
+    };
+    let (ours, theirs) = (left(&game, 0), left(&game, 2));
+    assert!(ours.contains(&shared) && theirs.contains(&shared));
+    assert!(ours.len() > theirs.len());
+    assert_eq!(game.terraform_world(shared, 0), Some(2), "fewer left");
+    let apart: Vec<Hex> = ours
+        .iter()
+        .copied()
+        .filter(|h| !theirs.contains(h))
+        .collect();
+    let more = ours.len() - theirs.len();
+    terraform_all(&mut game, &apart[..more]);
+    assert_eq!(left(&game, 0).len(), theirs.len());
+    assert_eq!(game.terraform_world(shared, 0), Some(2), "nearer");
+    let mut fewer = game.clone();
+    terraform_all(&mut fewer, &apart[more..=more]);
+    assert_eq!(fewer.terraform_world(shared, 0), Some(0), "fewer left");
+
+    // The hex ends the other world's ring, though the seat holds both.
+    let before = game.prestige(0);
+    play(&mut game, order, shared);
+    assert_eq!(game.site(shared).unwrap().cluster, 2);
+    assert!(game.growing_ring(0).is_empty());
+    assert!(!can(&game, order, apart[more]));
+    assert_eq!(game.prestige(0), before, "the full ring still scores");
+    assert_eq!(before, 2 * n.colony_prestige + n.ring_prestige);
+}
+
+#[test]
+fn matter_creation_adds_two_hexes_as_one_action() {
+    deal_says(
+        DecisionKind::SecondHex,
+        "if the first fills a ring, the second may start the next",
+    );
+    deal_says(DecisionKind::SecondHex, "Both hexes are one action.");
+    command_says(
+        CommandKind::FinishTerraform,
+        "After Matter Creation's first hex, you may stop instead of adding a second.",
+    );
+    let order = OrderKind::Terraform;
+    let mut game = table();
+    own(&mut game, CENTER, 0, true, None);
+    let rings = game.rings_around(CENTER);
+    let (last, rest) = rings[0].split_last().unwrap();
+    terraform_all(&mut game, rest);
+    let card = Card::Design(DesignKind::MatterCreation);
+    hold(&mut game, 0, card, "matterCreation-1");
+    let ready = game.clone();
+    let kind = DecisionKind::SecondHex;
+    assert!(deals(&game, 0, kind).is_empty());
+    play(&mut game, order, *last);
+    assert_eq!(game.pending_hex, Some((0, "matterCreation-1".to_string())));
+    assert_eq!(game.round.actions_taken, 0);
+    assert!(game.legal_orders(0).is_empty());
+    assert!(!may(&game, 0, CommandKind::EndTurn) && !may(&game, 0, CommandKind::Pass));
+    let choices = deals(&game, 0, kind);
+    assert_eq!(choices.len(), rings[1].len() * Resource::ALL.len());
+    let second = Choice::SecondHex {
+        hex: rings[1][0],
+        resource: Resource::Data,
+    };
+    let mut both = game.clone();
+    deal(&mut both, 0, second);
+    let added = both.site(rings[1][0]).unwrap();
+    assert_eq!((added.cluster, added.resource), (0, Some(Resource::Data)));
+    assert_eq!((&both.pending_hex, both.round.actions_taken), (&None, 1));
+
+    // Or it stops after one.
+    give(&mut game, 0, CommandKind::FinishTerraform);
+    assert_eq!((&game.pending_hex, game.round.actions_taken), (&None, 1));
+
+    // With no space for a second, the card is finished after one.
+    let mut game = ready;
+    let blocker = game.sites[&FAR].clone();
+    game.sites.insert(rings[1][0], blocker);
+    play(&mut game, order, *last);
+    assert_eq!((&game.pending_hex, game.round.actions_taken), (&None, 1));
+}
+
+#[test]
+fn a_home_world_is_never_captured() {
     says(
         OrderKind::Capture,
-        "A faction's home world, and a Colony that grew from one, can never be captured",
+        "A faction's home world can never be captured.",
     );
     let mut game = table();
     own(&mut game, CENTER, 1, true, None);
-    game.clusters[2].joined = Some(0);
     place(&mut game, CENTER, 0, ESCORTED);
-    place(&mut game, FAR, 0, ESCORTED);
     assert!(can(&game, OrderKind::Capture, CENTER));
-    assert!(!can(&game, OrderKind::Capture, FAR), "no part on its own");
     game.clusters[0].home = true;
     assert!(!can(&game, OrderKind::Capture, CENTER));
-    assert!(!can(&game, OrderKind::Capture, FAR));
 }
 
 #[test]
@@ -6642,32 +6775,32 @@ fn a_moon_is_terraformed_like_an_empty_space() {
     );
     let mut game = table();
     own(&mut game, CENTER, 0, true, None);
-    for q in 2..5 {
-        game.terraform(Hex::new(q, -1), 0, Resource::Life);
-        game.terraform(Hex::new(q, 0), 0, Resource::Life);
-    }
-    game.terraform(Hex::new(5, -1), 0, Resource::Life);
-    game.sites.get_mut(&MOON).unwrap().relic = true;
+    // The moon stands in the first ring.
+    let moon = Hex::new(2, 0);
+    let site = game.sites.remove(&MOON).unwrap();
+    game.sites.insert(moon, site);
+    game.clusters[1].center = moon;
+    game.sites.get_mut(&moon).unwrap().relic = true;
     let card = Card::Design(DesignKind::TerraformEnergy);
     hold(&mut game, 0, card, "terraform-1");
-    assert!(can(&game, order, MOON), "seat 0 has surveyed it");
-    own(&mut game, MOON, 1, false, Some(Building::Shipyard));
-    assert!(!can(&game, order, MOON), "a rival's Shipyard");
-    own(&mut game, MOON, 0, false, Some(Building::Shipyard));
+    assert!(can(&game, order, moon), "seat 0 has surveyed it");
+    own(&mut game, moon, 1, false, Some(Building::Shipyard));
+    assert!(!can(&game, order, moon), "a rival's Shipyard");
+    own(&mut game, moon, 0, false, Some(Building::Shipyard));
     let mut yard = game.clone();
-    play(&mut yard, order, MOON);
-    let site = yard.site(MOON).unwrap();
+    play(&mut yard, order, moon);
+    let site = yard.site(moon).unwrap();
     assert_eq!(
         (site.owner, site.building),
         (Some(0), Some(Building::Shipyard))
     );
     // Hidden from seat 0: legal all the same, and everyone sees it afterwards.
-    let site = game.sites.get_mut(&MOON).unwrap();
+    let site = game.sites.get_mut(&moon).unwrap();
     (site.owner, site.building) = (None, None);
     game.clusters[1].surveyed_by.clear();
     let worlds = game.colonies(0);
-    play(&mut game, order, MOON);
-    let site = game.site(MOON).unwrap();
+    play(&mut game, order, moon);
+    let site = game.site(moon).unwrap();
     assert!(!site.is_moon() && site.relic, "its relic stays");
     assert_eq!(game.clusters[1].surveyed_by, [0, 1]);
     assert_eq!(game.clusters[1].joined, Some(0));
@@ -6679,6 +6812,6 @@ fn a_moon_is_terraformed_like_an_empty_space() {
             .any(|h| h.id == "terraform-1")
     );
     assert_eq!(game.round.actions_taken, 1);
-    assert!(game.may_build_on_world(MOON, 0));
-    assert!(!can(&game, order, MOON));
+    assert!(game.may_build_on_world(moon, 0));
+    assert!(!can(&game, order, moon));
 }
