@@ -6866,8 +6866,18 @@ function createGalacticReach(options = {}) {
   const HEX_EDGES = [[100,28.87,100,86.6],[50,0,100,28.87],[0,28.87,50,0],[0,86.6,0,28.87],[50,115.47,0,86.6],[100,86.6,50,115.47]];
   const TERRITORY_SVG = `<svg class="territory-edge" viewBox="0 0 100 115.47" preserveAspectRatio="none" aria-hidden="true" focusable="false">${HEX_EDGES.map(([x1,y1,x2,y2],i)=>`<line class="territory-casing" data-edge="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`).join('')}${HEX_EDGES.map(([x1,y1,x2,y2],i)=>`<line class="territory-line" data-edge="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`).join('')}</svg>`;
 
-  // Two chevrons at the foot of the hex mark an upgraded building (rules #upgrade-cards).
-  const IMPROVED_MARK = '<svg class="improved-mark" viewBox="0 0 100 115.47" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="improved-casing" d="M33 90L50 80L67 90M33 101L50 91L67 101"></path><path d="M34.5 89.2L50 80L65.5 89.2M34.5 100.2L50 91L65.5 100.2"></path></svg>';
+  // A white outline inside the hex marks an upgraded building (rules #upgrade-cards). It follows the
+  // hex's edges and moves in only where the planet's border runs. The first shape is the ring that
+  // shows a selected or available hex around it.
+  const IMPROVED_MARK = '<svg class="improved-mark" viewBox="0 0 100 115.47" preserveAspectRatio="none" aria-hidden="true" focusable="false"><polygon class="improved-state"></polygon><polygon class="improved-casing"></polygon><polygon class="improved-line"></polygon></svg>';
+  const EDGE_NORMALS = [0,-60,-120,180,120,60].map(angle => [Math.cos(angle*Math.PI/180),Math.sin(angle*Math.PI/180)]);
+  function improvedOutline(edges) {
+    const reach = i => 50 - (edges[i] ? 12.4 : 6.6);
+    return EDGE_NORMALS.map(([ax,ay],i) => {
+      const next = (i+1)%6, [bx,by] = EDGE_NORMALS[next], area = ax*by-ay*bx, a = reach(i), b = reach(next);
+      return `${(50+(a*by-b*ay)/area).toFixed(2)},${(57.735+(ax*b-bx*a)/area).toFixed(2)}`;
+    }).join(' ');
+  }
 
   const TERRITORY_SWATCH = `<span class="territory-swatch" aria-hidden="true">${PLAYER_COLORS.map(color=>`<i style="--territory:${color}"></i>`).join('')}</span>`;
 
@@ -7278,10 +7288,13 @@ function createGalacticReach(options = {}) {
       hex.querySelectorAll('.territory-edge line').forEach(line => line.classList.toggle('outer',Boolean(edges[Number(line.dataset.edge)])));
       const builder = known && hasBuilding(planet) && planet.owner !== null ? planet.owner : null;
       buildings.classList.toggle('owned',builder !== null);
-      const improved = Boolean(known && planet?.improved), mark = hex.querySelector('.improved-mark');
+      const improved = Boolean(known && planet?.improved);
       hex.classList.toggle('improved',improved);
-      if (improved && !mark) hex.insertAdjacentHTML('beforeend',IMPROVED_MARK);
-      else if (!improved) mark?.remove();
+      if (improved) {
+        if (!hex.querySelector('.improved-mark')) hex.querySelector('.hex-pieces').insertAdjacentHTML('beforebegin',IMPROVED_MARK);
+        const outline = improvedOutline(edges);
+        hex.querySelectorAll('.improved-mark polygon').forEach(shape => shape.setAttribute('points',outline));
+      } else hex.querySelector('.improved-mark')?.remove();
       buildings.style.setProperty('--building-owner',builder === null ? '' : playerColor(builder));
       fleets.innerHTML = fleetSymbolsAt(key);
       if (planet) {
