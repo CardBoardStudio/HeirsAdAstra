@@ -30,18 +30,17 @@ pub const DIFFICULTIES: [(&str, &str, &str); 2] = [
 ];
 
 /// The bots a person can choose, as Play alone offers them (rules #solo-seating).
-pub const BOTS: [BrowserProfile; 6] = [
+pub const BOTS: [BrowserProfile; 5] = [
     BrowserProfile::MaxBot,
     BrowserProfile::Warlord,
     BrowserProfile::Expansionist,
     BrowserProfile::Terraformer,
     BrowserProfile::Archaeologist,
-    BrowserProfile::Industrialist,
 ];
 /// A new room's bots. The empty seats take them in order, so a friend who joins replaces the last.
 pub const DEFAULT_BOTS: [BrowserProfile; 3] = [
     BrowserProfile::Warlord,
-    BrowserProfile::Industrialist,
+    BrowserProfile::Terraformer,
     BrowserProfile::Expansionist,
 ];
 pub fn bot(name: &str) -> Option<BrowserProfile> {
@@ -50,7 +49,12 @@ pub fn bot(name: &str) -> Option<BrowserProfile> {
 /// The bots saved with a room; one from before the host could choose has the default three.
 pub fn saved_bots(saved: Option<&str>) -> [BrowserProfile; 3] {
     let names = saved.and_then(|text| serde_json::from_str::<[String; 3]>(text).ok());
-    match names.map(|names| names.map(|name| bot(&name))) {
+    // The Industrialist became the Terraformer; a room saved with it gets that one.
+    let renamed = |name: String| match name.as_str() {
+        "industrialist" => bot("terraformer"),
+        name => bot(name),
+    };
+    match names.map(|names| names.map(renamed)) {
         Some([Some(a), Some(b), Some(c)]) => [a, b, c],
         _ => DEFAULT_BOTS,
     }

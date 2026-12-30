@@ -210,8 +210,8 @@ function tablesView() {
 // Play alone: the settings a solo game already has, then the game starts.
 // Every game seats four factions (rules #setup), so three computer rivals play.
 const DEFAULT_TARGET = 30, VICTORY_TARGETS = [20, 30, 40, 50, 60]; // rules #victory-target; the server checks the choice.
-const SOLO_RIVALS = [['Ember Directorate','warlord'],['Violet Assembly','industrialist'],['Helios Compact','expansionist']];
-const SOLO_PROFILES = [['maxbot','MaxBot'],['warlord','Warlord'],['expansionist','Expansionist'],['terraformer','Terraformer'],['archaeologist','Archaeologist'],['industrialist','Industrialist']];
+const SOLO_RIVALS = [['Ember Directorate','warlord'],['Violet Assembly','terraformer'],['Helios Compact','expansionist']];
+const SOLO_PROFILES = [['maxbot','MaxBot'],['warlord','Warlord'],['expansionist','Expansionist'],['terraformer','Terraformer'],['archaeologist','Archaeologist']];
 function soloRivalSettings() {
   return SOLO_RIVALS.map(([name,profile],i)=>`<label for="alone-rival-${i+1}">${name}</label><select id="alone-rival-${i+1}" name="bot_profile_${i+1}">${SOLO_PROFILES.map(([value,label])=>`<option value="${value}"${value===profile?' selected':''}>${label}</option>`).join('')}</select>`).join('') + '<p class="form-note">Choose each rival’s strategy. Repeated strategies are allowed.</p>';
 }

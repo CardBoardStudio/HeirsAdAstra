@@ -104,9 +104,8 @@ pub async fn catalog() -> Json<serde_json::Value> {
         ,{"game":"galactic-reach","id":"gr-maxbot","version":"gr-browser-maxbot/1","name":"MaxBot","description":"Builds Harvesters and draw cards first, then turns to raids and quick Prestige."}
         ,{"game":"galactic-reach","id":"gr-warlord","version":"gr-browser-warlord/1","name":"Warlord","description":"Builds Destroyers early and hunts enemy Fleets."}
         ,{"game":"galactic-reach","id":"gr-expansionist","version":"gr-browser-expansionist/1","name":"Expansionist","description":"Settles and captures as many worlds as it can."}
-        ,{"game":"galactic-reach","id":"gr-terraformer","version":"gr-browser-terraformer/1","name":"Terraformer","description":"Fills the rings around its worlds with Terraform."}
+        ,{"game":"galactic-reach","id":"gr-terraformer","version":"gr-browser-terraformer/1","name":"Terraformer","description":"Grows its economy, fills rings with Terraform and buys Prestige cards."}
         ,{"game":"galactic-reach","id":"gr-archaeologist","version":"gr-browser-archaeologist/1","name":"Archaeologist","description":"Sends out Archaeologists early and collects relics."}
-        ,{"game":"galactic-reach","id":"gr-industrialist","version":"gr-browser-industrialist/1","name":"Industrialist","description":"Builds the biggest economy, then buys Prestige cards."}
     ],"pool":GameKind::Voidwright.pool()}))
 }
 #[derive(Serialize)]
@@ -180,7 +179,6 @@ pub async fn create_bot(
             "gr-expansionist" => BrowserProfile::Expansionist,
             "gr-terraformer" => BrowserProfile::Terraformer,
             "gr-archaeologist" => BrowserProfile::Archaeologist,
-            "gr-industrialist" => BrowserProfile::Industrialist,
             _ => return Err(bad("Choose a current browser rival policy.")),
         }
         .version()
@@ -493,7 +491,7 @@ pub fn calibrate(
     let game = GameKind::GalacticReach;
     let policies: Vec<String> = [
         "gr-browser-warlord/1",
-        "gr-browser-industrialist/1",
+        "gr-browser-terraformer/1",
         "gr-browser-expansionist/1",
         "gr-browser-maxbot/1",
     ]
@@ -553,7 +551,7 @@ pub fn calibrate(
         }
         for ((id, policy), name) in bots.iter().zip(&policies).zip([
             "Warlord baseline",
-            "Industrialist baseline",
+            "Terraformer baseline",
             "Expansionist baseline",
             "MaxBot baseline",
         ]) {

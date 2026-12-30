@@ -493,8 +493,8 @@ mod tests {
             json!({"game":"galactic-reach","name":"Alone","victory_target":35}),
             json!({"game":"galactic-reach","name":"Alone","victory_target":40,"lobby":true}),
             json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord"]}),
-            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["human","industrialist","expansionist"]}),
-            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord","industrialist","expansionist"],"lobby":true}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["human","terraformer","expansionist"]}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord","terraformer","expansionist"],"lobby":true}),
             // Retired bots are no longer offered.
             json!({"game":"galactic-reach","name":"Alone","bot_profiles":["militaryFocused","economy","expansion"]}),
         ] {
@@ -699,8 +699,8 @@ mod tests {
                 .map(|seat| seat["bot"].clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(bots(&joined), ["warlord", "industrialist"]);
-        assert_eq!(bots(&room), ["warlord", "industrialist", "expansionist"]);
+        assert_eq!(bots(&joined), ["warlord", "terraformer"]);
+        assert_eq!(bots(&room), ["warlord", "terraformer", "expansionist"]);
         let chosen = json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["maxbot","maxbot","warlord"]});
         let room = call(&a, "POST", &format!("{lobby}/settings"), &host, chosen)
             .await

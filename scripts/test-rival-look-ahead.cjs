@@ -13,7 +13,7 @@ function table(options={},random=dice(1)) {
   const game=createGalacticReach({headless:true,parallelTurns:true,browserPolicy:true,random,...options});
   return {game,engine};
 }
-const roles=['warlord','expansionist','archaeologist','terraformer','industrialist','maxbot'];
+const roles=['warlord','expansionist','archaeologist','terraformer','maxbot'];
 function choice(snapshot,seat,options={rivalsLookAhead:true}) {
   const {game}=table({resume:plain(snapshot),...options},()=>{throw new Error('Looking ahead used the dice of the table.');});
   game.legalActions(seat); // listing a seat's actions already writes its empty choices as null

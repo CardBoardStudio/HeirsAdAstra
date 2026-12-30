@@ -198,7 +198,7 @@
         <p>Colonize and Probe / Excavate cards come later, with units. Battles use their own military deck of six cards (<a href="#combat">Combat</a>).</p>
         <h3 id="solo-seating">Your seat and your neighbor</h3>
         <p>In a solo game the four factions are dealt to the four homes at random and you take the first turn. Homes pair up by halves of the map: left with upper, right with lower. <strong>New game</strong> names the rival sharing your half.</p>
-        <p>Your three <a href="#computer-rivals">computer rivals</a> default to Ember Directorate (Warlord), Violet Assembly (Industrialist) and Helios Compact (Expansionist). You may choose any profile for each.</p>
+        <p>Your three <a href="#computer-rivals">computer rivals</a> default to Ember Directorate (Warlord), Violet Assembly (Terraformer) and Helios Compact (Expansionist). You may choose any profile for each.</p>
       </section>
 
       <section id="round">
@@ -487,7 +487,7 @@
         <h3>What stops you</h3>
         <div class="book-table rb-fit" tabindex="0" role="region" aria-label="Hostile hexes">
           <table><thead><tr><th>The hex holds</th><th>Moving in</th></tr></thead><tbody>
-            <tr><th>Enemy ships or an enemy Shipyard</th><td><span class="rb-no">Hostile.</span> Stop and fight (<a href="#combat">Combat</a>). You can never move through it.</td></tr>
+            <tr><th>Enemy ships or an enemy Shipyard</th><td><span class="rb-no">Hostile.</span> Stop and fight (<a href="#combat">Combat</a>). You can never move through it. <strong id="escorts">Only a group with a Destroyer may enter</strong>, so Settlers need one with them and Archaeologists cannot go there.</td></tr>
             <tr><th>Only enemy ownership: an undefended Colony, Harvester or resource hex</th><td><span class="rb-yes">Not hostile.</span> Cross it or stop there as normal, with no battle.</td></tr>
           </tbody></table>
         </div>
@@ -781,8 +781,8 @@
         <p id="relic-targeting"><strong>Moving with relics.</strong> Distances ignore anything in between. Choose how many ships of each type to move.</p>
         <ul>
         <li>Horizon Sail brings Destroyers and Settlers together, or Archaeologists on their own. In Operations your ships must be on a world or moon hex with no enemies to receive them; in defense they may join the battle hex</li>
-        <li>Gravity Scepter may move any mix of ship types. Other buildings and other factions’ ships block the destination</li>
-        <li>Starfarer’s Compass starts a battle if the relic’s hex is hostile</li>
+        <li>Gravity Scepter may move any mix of ship types, also onto your own ships or Shipyard. Other buildings and other factions’ ships block the destination</li>
+        <li>Starfarer’s Compass cannot reach a <a href="#escorts">hostile</a> hex</li>
         </ul>
         <p id="relic-capacity">Prismatic Reservoir keeps your total capacity the same. Your stored modules do not change.</p>
         <p class="rb-eg">With limits of 4 Matter, 4 Energy, 4 Life and 8 Data, choose +3 Matter and −3 Data to finish at 7/4/4/5. That is legal only if you hold no more than 5 Data.</p>
@@ -868,9 +868,8 @@
       <li id="maxbot"><strong>MaxBot</strong> builds Harvesters and draw cards first, then buys Prestige cards. It buys Upgrade early, as soon as it has a Shipyard, and plays every Terraform it draws, mostly to fill the ring around its home world. From about round 10 it raids with Destroyers</li>
       <li id="military-focused-rival"><strong>Warlord</strong> builds Destroyers first, buys battle cards and hunts enemy Fleets for decisive victories</li>
       <li id="expansionist-rival"><strong>Expansionist</strong> sends out the most Settlers and captures weakly defended Colonies</li>
-      <li id="terraformer-rival"><strong>Terraformer</strong> builds no Settlers, buys Terraform and Matter Creation first and fills the rings around its worlds</li>
       <li id="archaeologist-rival"><strong>Archaeologist</strong> keeps up to 2 Archaeologists at work and picks relics that suit its position</li>
-      <li id="rival-prestige-engine"><strong>Industrialist</strong> builds no Settlers and few Destroyers, grows its economy, fills rings with Terraform and buys Prestige cards such as Dyson Lattice</li>
+      <li id="terraformer-rival"><strong id="rival-prestige-engine">Terraformer</strong> builds no Settlers and few Destroyers, grows its economy, fills rings with Terraform and buys Prestige cards such as Dyson Lattice</li>
       </ul>
       <p id="rival-planning">In general, rivals:</p>
       <ul>

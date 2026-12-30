@@ -41,7 +41,7 @@ async function screenshot(b,name){if(!process.env.SHOTS)return;fs.mkdirSync(proc
       await b.navigate(origin+'/galactic-reach/rulebook.html');
       await b.evaluate(`localStorage.clear();localStorage.setItem('galactic-reach-guide-v1','{"enabled":false}');`);
       await b.navigate(origin+'/galactic-reach/?new=1');await wait(b,'document.querySelector("#new-game-dialog").open');
-      assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#new-game-rival-"+i).value)'),['warlord','industrialist','expansionist']);
+      assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#new-game-rival-"+i).value)'),['warlord','terraformer','expansionist']);
       const fit=await b.evaluate(`(()=>{const d=document.querySelector('#new-game-dialog'),r=d.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,scroll:d.scrollHeight,client:d.clientHeight,wide:d.scrollWidth>d.clientWidth+1};})()`);
       assert(fit.left>=-1&&fit.top>=-1&&fit.right<=width+1&&fit.bottom<=height+1&&!fit.wide,JSON.stringify({width,height,fit}));
       if(Math.min(width,height)>=600)assert(fit.scroll<=fit.client+2,'Desktop/iPad settings fit without scrolling');
@@ -54,10 +54,34 @@ async function screenshot(b,name){if(!process.env.SHOTS)return;fs.mkdirSync(proc
       assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(saveKey)})).players.filter(p=>p.strategy==="terraformer").length`),3);
       console.log(`ok - guest rivals ${width}x${height}`);
     }
+    // A rival's step draws the table again, but never between a press and its release.
+    await b.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+    await b.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await b.navigate(origin+'/galactic-reach/?new=1');await wait(b,'document.querySelector("#new-game-dialog").open');
+    await b.evaluate('document.querySelector("#new-game-start").click()');
+    const tile='[...document.querySelectorAll("[data-parallel-choice]:not(:disabled)")].find(x=>/Action/.test(x.textContent))';
+    await wait(b,tile);await b.evaluate(tile+'.click()');
+    await wait(b,'!document.querySelector("#parallel-turn-dialog").open&&document.querySelector("#hand-row button")');
+    const mouse=(type,p)=>b.send('Input.dispatchMouseEvent',{type,x:p.x,y:p.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+    const spot={x:640,y:8},draws=()=>b.evaluate('window.__draws');
+    await b.evaluate(`(()=>{window.__draws=0;new MutationObserver(list=>{if(list.some(m=>[...m.addedNodes].some(n=>n.nodeType===1)))window.__draws++;}).observe(document.querySelector('.app-shell'),{childList:true,subtree:true});document.addEventListener('click',e=>{window.__clicks=(window.__clicks||0)+1;},true);})()`);
+    await mouse('mousePressed',spot);await new Promise(r=>setTimeout(r,20));
+    const before=await draws();await new Promise(r=>setTimeout(r,800));
+    assert.equal(await draws(),before,'No step is drawn while you press');
+    await mouse('mouseReleased',spot);await wait(b,`window.__draws>${before}`);
+    assert.equal(await b.evaluate('window.__clicks'),1,'The press is a click');
+    // The same for a finger, whose click comes a moment after its release.
+    await b.send('Emulation.setTouchEmulationEnabled',{enabled:true});
+    const held=await draws();
+    await b.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[spot]});await new Promise(r=>setTimeout(r,20));
+    const touched=await draws();await new Promise(r=>setTimeout(r,350));
+    assert.equal(await draws(),touched,'No step is drawn under a finger');
+    await b.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await wait(b,`window.__draws>${held}&&window.__clicks===2`);
+    console.log('ok - a rival’s step waits while you press');
     // The account form submits all three profiles; table.js passes them to the real engine.
     await b.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
     await b.navigate(origin+'/?game=galactic-reach#alone');await wait(b,'document.querySelector("#alone-form")');
-    assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#alone-rival-"+i).value)'),['warlord','industrialist','expansionist']);
+    assert.deepEqual(await b.evaluate('[1,2,3].map(i=>document.querySelector("#alone-rival-"+i).value)'),['warlord','terraformer','expansionist']);
     await b.evaluate(`['maxbot','warlord','maxbot'].forEach((p,i)=>document.querySelector('#alone-rival-'+(i+1)).value=p);document.querySelector('#alone-form').requestSubmit();`);
     await wait(b,'document.querySelector("#saved-table-name")?.textContent==="Rival choices" && !document.querySelector(".app-shell").inert');
     await wait(b,'document.querySelector("#table-sync")?.textContent?.includes("Saved")');

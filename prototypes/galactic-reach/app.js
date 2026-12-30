@@ -70,11 +70,13 @@ function createGalacticReach(options = {}) {
   const PLAYER_COLORS = ['#55d9f4', '#ff9f6e', '#a58cff', '#f2cf66'];
   const PLAYER_NAMES = ['You', 'Ember Directorate', 'Violet Assembly', 'Helios Compact'];
   // The bots a player can choose: MaxBot and its variants (rules #computer-rivals).
-  const STRATEGY_NAMES = { maxbot: 'MaxBot', warlord: 'Warlord', expansionist: 'Expansionist', terraformer: 'Terraformer', archaeologist: 'Archaeologist', industrialist: 'Industrialist' };
+  const STRATEGY_NAMES = { maxbot: 'MaxBot', warlord: 'Warlord', expansionist: 'Expansionist', terraformer: 'Terraformer', archaeologist: 'Archaeologist' };
   // No longer offered. Reports, tests and studies still play them.
-  const RETIRED_STRATEGY_NAMES = { military: 'Military', militaryFocused: 'Military Focused', economy: 'Economy', expansion: 'Expansion' };
+  const RETIRED_STRATEGY_NAMES = { military: 'Military', militaryFocused: 'Military Focused', economy: 'Economy', expansion: 'Expansion', industrialist: 'Terraformer' };
+  // The Industrialist became the Terraformer. A game saved with one keeps its key and plays the same.
+  const currentStrategy = strategy => strategy === 'industrialist' ? 'terraformer' : strategy;
   const strategyName = strategy => STRATEGY_NAMES[strategy] || RETIRED_STRATEGY_NAMES[strategy];
-  const DEFAULT_BOT_PROFILES = ['warlord', 'industrialist', 'expansionist'];
+  const DEFAULT_BOT_PROFILES = ['warlord', 'terraformer', 'expansionist'];
   function validBotProfiles(profiles) {
     return Array.isArray(profiles) && profiles.length===3 && profiles.every(profile=>typeof profile==='string'&&!!strategyName(profile));
   }
@@ -1722,9 +1724,10 @@ function createGalacticReach(options = {}) {
     return fleetMove(fleet) + (cardOrOptions.upgraded ? 1 : 0) + (tag === 'alienPhase' ? 3 : tag === 'alienAssault' ? 2 : CARD_BY_TAG[tag]?.range || 0);
   }
 
-  // Move cards that cannot enter hostile hexes (Slipstream Charts).
-  function avoidsHostile(tag) {
-    return Boolean(CARD_BY_TAG[tag]?.pathfinder);
+  // Rules #movement: which moves cannot enter hostile hexes. Slipstream Charts never can, and
+  // neither can a group without a Destroyer.
+  function avoidsHostile(tag, moving = null) {
+    return Boolean(CARD_BY_TAG[tag]?.pathfinder || moving && !moving.fleet);
   }
 
   // What a card says at its level: a Move adds to its text, a Construct replaces it.
@@ -2182,7 +2185,7 @@ function createGalacticReach(options = {}) {
   }
   function reachableFrom(source,player,range,cannotAttack=false,movingFleet=null) {
     const moving=movingFleet || fleetGroup(getFleet(source,player),'ships');
-    return [...movementRoutes(source,player,range,cannotAttack).keys()].filter(at=>canJoinFleet(at,player,moving,source));
+    return [...movementRoutes(source,player,range,cannotAttack||avoidsHostile(null,moving)).keys()].filter(at=>canJoinFleet(at,player,moving,source));
   }
   // Public travel distance for planning only. Probe keeps ordinary hex distance.
   let travelMetricLinks=null,travelMetricCache=new Map();
@@ -3049,7 +3052,7 @@ function createGalacticReach(options = {}) {
           if(isColonySite(coord)&&planet.owner===null&&!hasBuilding(planet)&&!Object.values(state.fleets[coord]||{}).some(fleetCount))add({destination:coord});
         }
       } else if(ability==='compass'||ability==='horizon') {
-        const destinations=ability==='compass'?remainingRelicSites().filter(site=>relicKnown(site.cluster,seat)).map(site=>site.coord)
+        const destinations=ability==='compass'?remainingRelicSites().filter(site=>relicKnown(site.cluster,seat)&&!hostileAt(site.coord,seat)).map(site=>site.coord)
           :coords.filter(at=>!hostileAt(at,seat)&&(fleetCount(getFleet(at,seat))||state.planets[at].owner===seat&&(state.planets[at].hasColony||state.planets[at].upgrade==='starbase')));
         for(const [source,group] of Object.entries(state.fleets))for(const units of relicGroups(group[seat])) {
           if(ability==='compass'&&!units.explorer)continue;
@@ -3865,7 +3868,7 @@ function createGalacticReach(options = {}) {
     // Rules #movement: selecting one of your hexes chooses it as the source, with every
     // combat ship ticked (or the Archaeologist team when no combat ship is there).
     if (!fleetCount(getFleet(key,ME))) {
-      toast(state.moveSource ? 'That destination is outside the chosen units’ range.' : 'Select a hex with your ships.');
+      toast(state.moveSource ? hostileAt(key,ME) && avoidsHostile(null,state.actionOptions.units||{fleet:1}) ? 'Only a group with a Destroyer can enter this hex.' : 'That destination is outside the chosen units’ range.' : 'Select a hex with your ships.');
       return false;
     }
     prepareHumanMove(key);
@@ -4554,7 +4557,7 @@ function createGalacticReach(options = {}) {
     const moving=moveSelection(getFleet(source,playerId),options);
     if (!moving) return false;
     if (!tutorialAllows(playerId, 'move', { source, coord: destination, card, units: moving })) return false;
-    const route=movementRoutes(source,playerId,movementRange(moving,card),avoidsHostile(options.tag)).get(destination);
+    const route=movementRoutes(source,playerId,movementRange(moving,card),avoidsHostile(options.tag,moving)).get(destination);
     if(!route)return false;
     if(state.parallelTurns&&parallelWaitForOrder(playerId,{
       type:'move',card:card.id,key:card.key,source,destination,units:moving,
@@ -4935,7 +4938,7 @@ function createGalacticReach(options = {}) {
         for(const card of cards){
           const range=movementRange(ships,card);
           if(travelDistance(source,world.center)>range)continue;
-          const path=aiPath(source,world.center,playerId,ships,avoidsHostile(ALL_CARDS[card.key].tag),range,routes);
+          const path=aiPath(source,world.center,playerId,ships,avoidsHostile(ALL_CARDS[card.key].tag,ships),range,routes);
           if(path&&pathMovementCost(source,path)<=range)return cost;
         }
       }
@@ -5264,17 +5267,16 @@ function createGalacticReach(options = {}) {
   const MAXBOT_VARIANTS = Object.freeze({
     warlord:{drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,lateShare:0.85,fleets:5,fleetScore:36,raids:-10,saveRounds:2,room:1,militaryFirst:true,explorers:2,harvesters:8,settleMove:20,capture:90,siege:6,relicMove:100,mapPlays:14,trimBattle:2,favor:{matter:6,data:6},raid:{minRaid:3},lanes:1,militaryFleet:1,look:{from:9,actions:8},affinity:'Military',cards:{military:4,victoryDoctrine:45,exchange:-10,move:8,ascendancyCodex:20}},
     expansionist:{drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,upgradeRound:5,moveFirst:false,lateRound:11,fleets:5,raids:-70,room:1,settlerScore:12,settlerExtra:25,harvesters:7,settleMove:60,capture:60,siege:4,captureAnyRound:8,relicMove:130,favor:{matter:6,data:6},defense:40,constructsKept:1,militaryFleet:2,trashSpent:true,shipUpgrades:true,look:{from:9,actions:8},affinity:'Exploration',cards:{genesisCharter:50,slipstreamCharts:20,foldSpaceGate:6,worldseed:30,exchange:-10,move:8}},
-    terraformer:{drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,upgradeRound:5,moveFirst:false,settlers:0,fleets:3,opening:['terraform'],explorerScore:28,harvesters:8,mapPlays:10,favor:{matter:6,data:6},lanes:2,buyFloor:8,constructsKept:1,saveFor:['terraform'],trashSpent:true,look:{from:9,actions:8},cards:{terraform:60,matterCreation:35,exchange:-10,improve:-8}},
     archaeologist:{drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,upgradeRound:5,moveFirst:false,explorers:2,explorerScore:66,harvesters:8,capture:60,relicMove:130,favor:{matter:6,data:6},lanes:2,movesKept:4,constructsKept:1,militaryFleet:3,look:{from:9,actions:8},affinity:'Exploration',cards:{compass:10,worldseed:10,oracle:10,exchange:-10,genesisCharter:20}},
-    industrialist:{drawSchedule:[2,4,8],laterDrawValue:0,upgradeRound:5,moveFirst:false,closer:45,settlers:0,lateRound:13,fleets:0,raids:null,saveRounds:8,opening:['terraform'],explorerScore:28,harvesters:8,harvesterTarget:7,relicMove:75,favor:{matter:6,data:6},lanes:2,buyFloor:8,movesKept:4,saveFor:['terraform','repeats'],militaryFleet:2,idle:5,trashSpent:true,look:{from:9,actions:8},cards:{closer:15,ascendancyCodex:45,limits:8,improve:4,terraform:25,exchange:-10,strategyCore:10,matterCreation:20,worldseed:15}}
+    terraformer:{drawSchedule:[2,4,8],laterDrawValue:0,upgradeRound:5,moveFirst:false,closer:45,settlers:0,lateRound:13,fleets:0,raids:null,saveRounds:8,opening:['terraform'],explorerScore:28,harvesters:8,harvesterTarget:7,relicMove:75,favor:{matter:6,data:6},lanes:2,buyFloor:8,movesKept:4,saveFor:['terraform','repeats'],militaryFleet:2,idle:5,trashSpent:true,look:{from:9,actions:8},cards:{closer:15,ascendancyCodex:45,limits:8,improve:4,terraform:25,exchange:-10,strategyCore:10,matterCreation:20,worldseed:15}}
   });
   const maxBotPolicies = {};
   // One seat's habits: MaxBot's, then its variant's. A study may override them for a seat (options.seatPolicies).
   function maxBot(playerId) {
-    const strategy=state.players[playerId].strategy,seat=options.seatPolicies?.[playerId],name=seat?`${strategy}:${playerId}`:strategy;
+    const strategy=currentStrategy(state.players[playerId].strategy),seat=options.seatPolicies?.[playerId],name=seat?`${strategy}:${playerId}`:strategy;
     return maxBotPolicies[name]||=[MAXBOT_VARIANTS[strategy],seat].reduce((all,more)=>({...all,...(more||{}),cards:{...all.cards,...(more?.cards||{})}}),MAXBOT_POLICY);
   }
-  function maxBotPlays(playerId) { const strategy=state.players[playerId].strategy;return strategy==='maxbot'||Object.hasOwn(MAXBOT_VARIANTS,strategy); }
+  function maxBotPlays(playerId) { const strategy=currentStrategy(state.players[playerId].strategy);return strategy==='maxbot'||Object.hasOwn(MAXBOT_VARIANTS,strategy); }
   function maxBotDraws(playerId) { return aiCards(playerId).filter(c=>(ALL_CARDS[c.key].effect?.draw||0)>=2).length; }
   // One draw card once Data is being produced, a second and a third later on (first round for each in drawSchedule).
   function maxBotDrawsDue(playerId) { return maxBot(playerId).drawSchedule.filter(round=>state.round>=round).length-maxBotDraws(playerId); }
@@ -5826,6 +5828,7 @@ function createGalacticReach(options = {}) {
     const targets=[],defense=aiColonyDefense(playerId);
     const add=(source,moving,goal,value,moveGroup,cannotAttack,maxRisk=Infinity,immediateOnly=false)=>{
       if (source===goal) return;
+      cannotAttack=cannotAttack||avoidsHostile(null,moving);
       // A leader owning and occupying the same hex is one target, not two bonuses.
       value+=moveGroup==='ships'?(p.strategy==='militaryFocused'?FOCUSED_MILITARY_POLICY.leaderPressure:1)*Math.max(aiLeaderPressure(playerId,state.planets[goal]?.owner),0,...Object.keys(state.fleets[goal]||{}).map(owner=>aiLeaderPressure(playerId,+owner))):0;
       const range=movementRange(moving,card),path=aiPath(source,goal,playerId,moving,cannotAttack,range,routeCache);
@@ -5895,7 +5898,7 @@ function createGalacticReach(options = {}) {
           if (groups.some(([at,other])=>at!==source&&other[playerId].settler&&travelDistance(at,c.center)<travelDistance(source,c.center))) continue;
           const plan=add(source,ships,c.center,42+(expansion?5:0)+(capture?(military?8:2)+habits.capture:habits.settleMove),'ships',avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag));
           if(plan){
-            const path=aiPath(source,c.center,playerId,ships,avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag),movementRange(ships,card),routeCache);
+            const path=aiPath(source,c.center,playerId,ships,avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag,ships),movementRange(ships,card),routeCache);
             const turns=Math.ceil(pathMovementCost(source,path)/movementRange(ships,card));
             plan.colonyCapture=capture;
             if(capture)plan.score-=4*Math.max(0,turns-1);
@@ -7185,9 +7188,8 @@ function createGalacticReach(options = {}) {
     expansion: 'Favours Settlers, new Colonies and captures, supported by the movement and resources needed to reach them.',
     warlord: 'Builds Destroyers before anything else, buys battle cards and hunts enemy Fleets for decisive victories.',
     expansionist: 'Sends out more Settlers than any other bot, and captures weakly defended Colonies.',
-    terraformer: 'Buys and plays Terraform and Matter Creation first, and fills the rings around its Colonies.',
     archaeologist: 'Keeps several Archaeologists at work from early on, and picks the relics that suit its position.',
-    industrialist: 'Builds no Settlers and few Destroyers. Puts everything into its economy, then buys cards that score Prestige.',
+    terraformer: 'Builds no Settlers and few Destroyers. Grows its economy, fills rings with Terraform, then buys cards that score Prestige.',
     maxbot: 'Opens with Harvesters and an early draw card, wastes little, sends one Settler at a time, and turns to raids and quick Prestige as the game nears its target.'
   };
   function showPrestigeBreakdown(playerId) {
@@ -7197,7 +7199,7 @@ function createGalacticReach(options = {}) {
     const human=player.controller==='human'||(!player.controller&&player.strategy==='human');
     $('#faction-profile-description').hidden=human;
     $('#faction-profile-name').textContent=human?'Human player':`${strategyName(player.strategy)||player.strategy||'Unknown profile'} bot`;
-    $('#faction-profile-description').textContent=human?'':STRATEGY_DESCRIPTIONS[player.strategy]||'This table records no description for this computer profile.';
+    $('#faction-profile-description').textContent=human?'':STRATEGY_DESCRIPTIONS[currentStrategy(player.strategy)]||'This table records no description for this computer profile.';
     $('#prestige-stats').textContent = `${state.activePlayer===playerId && state.winner===null ? 'Acting' : player.passed ? 'Passed' : 'Ready'} · ${worlds} ${worlds===1?'world':'worlds'} · ${player.cardsPurchased||0} cards bought · ${strongestFleet(playerId)} fleet power`;
     $('#prestige-breakdown').innerHTML = [
       ['Worlds, Terraform and Upgrades',points.colonies],
@@ -10325,7 +10327,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       DEFAULT_LINEUP.forEach(faction=>{
         const select=$(`#new-game-rival-${faction}`);
         const current=state.players.find(p=>p.id!==ME&&p.color===PLAYER_COLORS[faction])?.strategy;
-        const profile=[current,configuredBotProfiles()[faction-1],DEFAULT_BOT_PROFILES[faction-1]].find(strategy=>Object.hasOwn(STRATEGY_NAMES,strategy));
+        const profile=[current,configuredBotProfiles()[faction-1],DEFAULT_BOT_PROFILES[faction-1]].map(currentStrategy).find(strategy=>Object.hasOwn(STRATEGY_NAMES,strategy));
         select.innerHTML=Object.entries(STRATEGY_NAMES).map(([value,label])=>`<option value="${value}"${value===profile?' selected':''}>${label}</option>`).join('');
         select.value=profile;
       });
@@ -10615,9 +10617,24 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     downloadGameReport = () => network.report?.();
   }
 
+  // Drawing the table again replaces its buttons, and a button replaced between
+  // press and release never gets its click. So while you press, another player's step waits, a second
+  // at most. A touch's click comes a moment after its release.
+  let pressing = false, heldView = null, pressTimer = 0;
+  function holdViewsWhilePressed() {
+    const release = () => { clearTimeout(pressTimer); pressing = false; if (heldView) adoptServerView(heldView); };
+    const releaseIn = ms => { clearTimeout(pressTimer); pressTimer = setTimeout(release, ms); };
+    document.addEventListener('pointerdown', event => { if (event.isPrimary !== false) { pressing = true; releaseIn(1000); } }, true);
+    document.addEventListener('pointerup', event => { if (event.pointerType === 'mouse') pressing = false; releaseIn(event.pointerType === 'mouse' ? 0 : 60); }, true);
+    document.addEventListener('pointercancel', () => releaseIn(0), true);
+    document.addEventListener('click', () => { pressing = false; releaseIn(0); }, true);
+  }
+
   // Replaces the local position with the server's private view for this seat,
   // keeping only interface choices (selected hex, a half-chosen order) that still apply.
   function adoptServerView(view) {
+    if (pressing) { heldView = view; return; }
+    heldView = null;
     const previous = state, next = view.state;
     clockReceivedAt=options.clockNow?.()??Date.now();
     serverHints = view.hints || {};
@@ -10936,6 +10953,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     if (network.rules !== RULES_ID)
       throw new Error(`This shared table plays rules ${network.rules}, which this page cannot show.`);
     installNetworkClient();
+    holdViewsWhilePressed();
     wireUi();
     globalThis.setInterval?.(tickTurnClocks,1000);
     $('#new-game-button').hidden = !network.local;
