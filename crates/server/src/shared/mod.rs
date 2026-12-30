@@ -11,6 +11,7 @@ pub mod channel;
 mod clock;
 pub mod dev;
 pub mod log;
+mod look_ahead;
 
 use crate::*;
 use authority::HiddenInfoAuthority;
@@ -23,6 +24,7 @@ use galactic_reach::Strategy;
 use galactic_reach::{BrowserProfile, GalacticReach, SHARED_STEP};
 use game_core::{GameAdapter, PlayerAgent};
 use log::{Event, NewEvent, Seat, Table, TableLog};
+use look_ahead::{LookAhead, Looked, Position};
 use rusqlite::Connection;
 use serde_json::Value;
 use std::{
@@ -964,8 +966,49 @@ impl Tables {
         self.save_snapshot(id);
         Ok(json!({"seq": head, "undone": window.actions, "stop": window.stop}))
     }
-    /// Plays one decision for an AI seat. Returns whether an AI seat acts next.
+    /// What a Hard bot that is to move thinks about before its step (rulebook
+    /// #rivals-look-ahead), or `None` when nobody at the table looks ahead now.
+    fn position(&mut self, id: &str) -> Result<Option<Position>, Refusal> {
+        let channel = self.channel.clone();
+        let live = self.live(id)?;
+        let Some(seat) = live.engine.active_seat() else {
+            return Ok(None);
+        };
+        let Some(profile) = live.table.seats[seat]
+            .policy
+            .as_deref()
+            .and_then(BrowserProfile::parse)
+            .filter(|bot| bot.without_look_ahead() != *bot)
+        else {
+            return Ok(None);
+        };
+        let Some(engine) = channel.engine(&live.table.rules) else {
+            return Ok(None);
+        };
+        Ok(Some(Position {
+            seq: live.head,
+            seat,
+            profile: profile.name(),
+            rules: live.table.rules.clone(),
+            engine,
+            snapshot: live.engine.snapshot().map_err(broken)?,
+            table: json!({
+                "parallelTurns": live.table.parallel_turns,
+                "names": live.table.seats.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+                "controllers": live.table.seats.iter().map(|s| if s.human() { "human" } else { "ai" }).collect::<Vec<_>>(),
+                "victoryTarget": live.table.victory_target,
+                "cornerPortal": live.table.corner_portal,
+            }),
+        }))
+    }
+    /// [`Self::play_ai`] without looking ahead.
+    #[cfg(test)]
     fn step_ai(&mut self, id: &str) -> Result<bool, Refusal> {
+        self.play_ai(id, None)
+    }
+    /// Plays one decision for an AI seat: what it found by looking ahead, if that still
+    /// fits the position, or else its usual step. Returns whether an AI seat acts next.
+    fn play_ai(&mut self, id: &str, looked: Option<Looked>) -> Result<bool, Refusal> {
         #[cfg(test)]
         let fixture = self.seed;
         let live = self.live(id)?;
@@ -1005,8 +1048,13 @@ impl Tables {
             .get(agent.select_action(&observation, &legal))
             .cloned()
             .ok_or_else(|| broken("The AI chose an illegal action."))?;
+        let better = looked
+            .filter(|l| l.seq == live.head && l.seat == seat)
+            .and_then(|l| live.engine.looked_ahead(seat, &l.action));
         let before = live.engine.undo_mark().map_err(broken)?;
-        let applied = live.engine.apply_action(seat, action.clone());
+        let applied = live
+            .engine
+            .apply_action(seat, better.clone().unwrap_or_else(|| action.clone()));
         if let Err(e) = applied {
             self.live.remove(id);
             return Err(broken(e));
@@ -1017,7 +1065,8 @@ impl Tables {
             kind: "action",
             seat: Some(seat),
             public: json!({"action": action, "policy": policy, "turn": before["turn"], "revealed": revealed(&before, &after, shuffled)}),
-            private: None,
+            // It may be a secret choice of turn, so only the server's log names it.
+            private: better.map(|action| json!({"action": action})),
         };
         self.commit(id, vec![event])?;
         let live = self.live(id)?;
@@ -1069,6 +1118,7 @@ pub struct Service {
     /// old process keeps serving a frozen copy of every table.)
     closing: tokio::sync::watch::Sender<bool>,
     ai_running: Mutex<HashSet<String>>,
+    look_ahead: LookAhead,
     board_focus: Mutex<HashMap<String, (std::time::Instant, u64, Value)>>,
     /// The rules this server deals and the engines it keeps (channel.rs).
     pub channel: Arc<Channel>,
@@ -1138,6 +1188,8 @@ impl Service {
             ping_ms: (PING_EVERY.as_millis() as u64).into(),
             closing: tokio::sync::watch::channel(false).0,
             ai_running: Mutex::new(HashSet::new()),
+            // Tests that need the helper switch it on.
+            look_ahead: LookAhead::new(!cfg!(test)),
             board_focus: Mutex::new(HashMap::new()),
             channel,
             #[cfg(test)]
@@ -1289,6 +1341,31 @@ impl Service {
         let (id, account) = (id.to_string(), account.to_string());
         self.call(move |t| t.report(&id, &account)).await
     }
+    /// What the Hard bot to move finds by looking ahead, in the helper process, so other
+    /// tables play on meanwhile. A choice made meanwhile at this table starts it over, for
+    /// up to [`look_ahead::PATIENCE`]. `None`: it takes its usual step, as Moderate does.
+    async fn look_ahead(&self, id: &str) -> Option<Looked> {
+        if !self.look_ahead.on {
+            return None;
+        }
+        let until = std::time::Instant::now() + look_ahead::PATIENCE;
+        loop {
+            let key = id.to_string();
+            let position = self.call(move |t| t.position(&key)).await.ok()??;
+            let (key, seq, seat) = (id.to_string(), position.seq, position.seat);
+            let action = self.look_ahead.choose(position).await;
+            let current = self
+                .call(move |t| Ok(t.live(&key)?.head == seq))
+                .await
+                .ok()?;
+            if current {
+                return action.map(|action| Looked { seq, seat, action });
+            }
+            if std::time::Instant::now() >= until {
+                return None;
+            }
+        }
+    }
     /// Starts the table's AI loop if an AI seat is to move and none is running.
     pub fn kick(self: &Arc<Self>, id: &str) {
         if !self
@@ -1309,9 +1386,10 @@ impl Service {
                 .unwrap_or(false);
             let mut failed = false;
             while more {
-                tokio::time::sleep(service.ai_pace).await;
+                let pause = tokio::time::sleep(service.ai_pace);
+                let (looked, ()) = tokio::join!(service.look_ahead(&id), pause);
                 let key = id.clone();
-                match service.call(move |t| t.step_ai(&key)).await {
+                match service.call(move |t| t.play_ai(&key, looked)).await {
                     Ok(next) => {
                         let key = id.clone();
                         let _ = service.call(move |t| Ok(t.ai_errors.remove(&key))).await;

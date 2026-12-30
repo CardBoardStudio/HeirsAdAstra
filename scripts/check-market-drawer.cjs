@@ -85,12 +85,8 @@ async function main() {
   const fitsWindow = async () => {
     const problems = await evaluate(`(() => {
       const out = [];
-      // The Market and Relics buttons share a row with the Guidance switch (rulebook #shared-board):
-      // never on it, at least 4px apart. The table has no Map key or Zoom map.
+      // Guidance is switched in the game menu. The table has no Map key or Zoom map.
       const box = s => { const e = document.querySelector(s); return e?.checkVisibility() ? e.getBoundingClientRect() : null; };
-      for (const a of ['#market-handle', '#relics-handle'].map(box).filter(Boolean)) for (const [name, c] of [['Guidance switch', box('#guide-switch')]]) {
-        if (c && Math.max(c.left - a.right, a.left - c.right, c.top - a.bottom, a.top - c.bottom) < 4) out.push('the market handle crowds the ' + name);
-      }
       if (box('#open-map-key') || box('#map-zoom')) out.push('The table shows Map key or Zoom map');
       if (document.documentElement.scrollWidth > innerWidth + 1 || document.documentElement.scrollHeight > innerHeight + 1) out.push('page scrolls');
       for (const e of document.querySelectorAll('.market-handles button, #market-row .game-card, #upgrade-market .game-card')) {

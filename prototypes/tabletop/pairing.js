@@ -127,8 +127,8 @@
     $('share').hidden = typeof navigator.share !== 'function';
   }
   // Which bots play the places nobody has taken, and how well (rulebook #shared-tables, #bot-levels).
-  // A name carries its level: warlord-easy.
-  const splitBot = name => { const [, bot, level] = /^(.*?)(?:-(easy|moderate))?$/.exec(name); return [bot, level]; };
+  // A name carries its level: warlord-easy, and plain warlord for Hard.
+  const splitBot = name => { const [, bot, level = 'hard'] = /^(.*?)(?:-(easy|moderate))?$/.exec(name); return [bot, level]; };
   function botCard(name, index) {
     const [bot, level] = splitBot(name), card = document.createElement('div');
     const label = document.createElement('label'), select = document.createElement('select'), about = document.createElement('p'), levels = document.createElement('div');
@@ -147,7 +147,9 @@
   }
   const chosenBot = (saved, index) => {
     const card = document.querySelector(`#bots [data-bot="${index}"]`);
-    return card ? `${card.querySelector('select').value}-${card.querySelector('input:checked')?.value || splitBot(saved)[1]}` : saved;
+    if (!card) return saved;
+    const bot = card.querySelector('select').value, level = card.querySelector('input:checked')?.value || splitBot(saved)[1];
+    return level === 'hard' ? bot : `${bot}-${level}`;
   };
   const saveSettings = event => action(async () => {
     room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked, bot_profiles:room.bot_profiles.map(chosenBot)});

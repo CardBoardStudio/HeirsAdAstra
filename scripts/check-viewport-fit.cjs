@@ -786,12 +786,12 @@ const MEASURE = `(() => {
       const region = document.querySelector('.board-map-region')?.getBoundingClientRect();
       if (sideways && !inDrawer && region && overlaps(region)) problems.push('the resource card lies over the map’s region');
       if (!phone && matchMedia('(orientation: landscape)').matches) {
-        const controls = ['#guide-switch', '#relics-handle', '#market-handle'].map(s => document.querySelector(s));
-        if (controls.some(e => !shown(e))) problems.push('Guidance, Relics and Market should show at the upper right');
+        const controls = ['#relics-handle', '#market-handle'].map(s => document.querySelector(s));
+        if (controls.some(e => !shown(e))) problems.push('Relics and Market should show at the upper right');
         else {
-          const [guide, relics, market] = controls.map(e => e.getBoundingClientRect());
-          if (!(guide.top < relics.top && Math.abs(relics.top - market.top) <= 1 && relics.right < market.left && market.top < innerHeight / 4 && market.left > innerWidth / 2))
-            problems.push('Guidance should sit above Relics and Market in the upper-right corner');
+          const [relics, market] = controls.map(e => e.getBoundingClientRect());
+          if (!(Math.abs(relics.top - market.top) <= 1 && relics.right < market.left && market.top < innerHeight / 4 && market.left > innerWidth / 2))
+            problems.push('Relics and Market should share a row in the upper-right corner');
         }
       }
     }
@@ -1301,13 +1301,11 @@ async function runCase(browser, origin, testCase, viewport) {
     if(!dialog.contains(document.activeElement)) return ['keyboard focus did not enter the turn picker'];
     {
       const box = selector => document.querySelector(selector).getBoundingClientRect();
-      const tracker = box('#resource-grid'), relics = box('#relics-handle'), market = box('#market-handle'), guide = box('#guide-switch');
+      const tracker = box('#resource-grid'), relics = box('#relics-handle'), market = box('#market-handle');
       if (Math.abs(relics.left - tracker.left) > 1 || Math.abs(market.right - tracker.right) > 1 ||
           Math.abs((market.left - relics.right) - (tracker.top - market.bottom)) > 1)
         return ['the Market and Relics buttons do not match the tracker width and spacing: ' +
           JSON.stringify({tracker: tracker.toJSON(), relics: relics.toJSON(), market: market.toJSON()})];
-      if (Math.abs(innerWidth - guide.right - 4) > 1 || Math.abs(guide.top - 4) > 1)
-        return ['Guidance is not inset four pixels from the top-right corner: ' + JSON.stringify(guide)];
     }
     if(buttons.some(button=>{
       const rect=button.getBoundingClientRect();

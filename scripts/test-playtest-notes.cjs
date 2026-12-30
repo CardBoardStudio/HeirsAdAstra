@@ -31,7 +31,7 @@ console.log('Playtest notes: persistent draft format, selected notes, context an
 const engine = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../prototypes/galactic-reach/index.html'), 'utf8');
 const expectedRules = engine.match(/const SAVE_FORMAT_VERSION = (\d+);/)[1] + '.' + engine.match(/const RULES_REVISION = (\d+);/)[1];
-assert(html.includes('data-rules="' + expectedRules + '"'), 'Annotation context must report the actual rules version');
+assert(!html.includes('playtest-notes'), 'Only archived rules pages still load the notes');
 
 // Report an issue (report-issue.js, rulebook #report-issue): what the report says about the page.
 {

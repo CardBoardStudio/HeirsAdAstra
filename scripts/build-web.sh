@@ -17,8 +17,6 @@ cp prototypes/galactic-reach/card-feel.js prototypes/galactic-reach/card-feel.cs
 cp prototypes/galactic-reach/guide.js prototypes/galactic-reach/guide.css prototypes/galactic-reach/tutorial.js dist/galactic-reach/
 cp prototypes/galactic-reach/rulebook.html prototypes/galactic-reach/rulebook.css dist/galactic-reach/
 cp prototypes/galactic-reach/app.js prototypes/galactic-reach/adapter.js prototypes/galactic-reach/icons.js prototypes/galactic-reach/rules-data.js dist/galactic-reach/
-cp prototypes/galactic-reach/playtest-notes.js prototypes/galactic-reach/playtest-notes.css dist/galactic-reach/
-cp prototypes/galactic-reach/change-queue.js prototypes/galactic-reach/change-queue.css dist/galactic-reach/
 # Report an issue, and the screenshot library it loads when a player opens it (vendor/README.md).
 cp prototypes/galactic-reach/report-issue.js prototypes/galactic-reach/report-issue.css dist/galactic-reach/
 rm -rf dist/galactic-reach/vendor && cp -R prototypes/galactic-reach/vendor dist/galactic-reach/vendor

@@ -100,11 +100,11 @@ async function sized(browser, label, sizes) {
     assert.equal(await host.evaluate("document.querySelector('#bots select').options.length"), 4, 'the same four as Play alone');
     await host.evaluate("(()=>{const s=document.querySelector('#bots select');s.value='archaeologist';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
     await wait(host, "!document.querySelector('main[aria-busy]') && document.querySelector('#bots select').value==='archaeologist' && /Archaeologists/.test(document.querySelector('#bots .ng-about').textContent)");
-    assert.deepEqual(await host.evaluate("[...document.querySelectorAll('#bots .ng-rival')][0].querySelector('.ng-level').innerText.split(/\\s+/)"), ['Easy', 'Moderate'], 'Hard needs looking ahead, which a shared table leaves off');
+    assert.deepEqual(await host.evaluate("[...document.querySelectorAll('#bots .ng-rival')][0].querySelector('.ng-level').innerText.split(/\\s+/)"), ['Easy', 'Moderate', 'Hard'], 'the same levels as Play alone');
     await host.evaluate("document.querySelector('#bots input[value=easy]').click()");
     await wait(host, "!document.querySelector('main[aria-busy]') && document.querySelector('#bots input[value=easy]').checked");
     await host.evaluate("(()=>{const p=document.querySelector('#portal');p.checked=true;p.dispatchEvent(new Event('change'));})()");
-    await wait(guest, "/Bots: Easy Archaeologist, Moderate Terraformer · Corner portal/.test(document.querySelector('#room')?.textContent)");
+    await wait(guest, "/Bots: Easy Archaeologist, Terraformer · Corner portal/.test(document.querySelector('#room')?.textContent)");
     await click(host, '#start');
     await wait(host, "location.pathname.includes('/client/') && document.querySelector('.app-shell') && !document.querySelector('.app-shell').inert");
     await wait(board, "document.querySelectorAll('.hex').length===331");

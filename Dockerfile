@@ -30,13 +30,15 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cp target/release/server /src/drawing-board
 
 FROM debian:bookworm-slim AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home app \
     && mkdir -p /app/data && chown app:app /app/data
 WORKDIR /app
 COPY --from=build /src/drawing-board /usr/local/bin/drawing-board
 COPY --from=build /src/dist ./dist
+# Hard bots at shared tables look ahead in Node (crates/server/src/shared/look_ahead.rs).
+COPY --from=seat /usr/local/bin/node /usr/local/bin/node
 COPY --from=seat /out ./dist/galactic-reach/zk
 USER app
 ENV PORT=3000 DATABASE_PATH=/app/data/drawing-board.sqlite RUST_LOG=info

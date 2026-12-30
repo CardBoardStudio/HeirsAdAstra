@@ -217,6 +217,10 @@
    {
     "id": "moderate",
     "name": "Moderate"
+   },
+   {
+    "id": "hard",
+    "name": "Hard"
    }
   ]
  }

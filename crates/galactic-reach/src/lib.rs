@@ -66,6 +66,115 @@ pub struct Sources<'a> {
 pub const APP_SOURCE: &str = ENGINE;
 /// The current headless adapter (`prototypes/galactic-reach/adapter.js`).
 pub const ADAPTER_SOURCE: &str = ADAPTER;
+/// The engine compiled into this server for `rules`; any unknown name gets the oldest.
+pub fn builtin_sources(rules: &str) -> Sources<'static> {
+    Sources {
+        app: app_source(rules),
+        adapter: adapter_source(rules),
+    }
+}
+fn adapter_source(rules: &str) -> &'static str {
+    match rules {
+        RULES => ADAPTER,
+        "galactic-reach/17.22" => include_str!("../rules/v17-adapter.js"),
+        "galactic-reach/18.23" => include_str!("../rules/v18-adapter.js"),
+        "galactic-reach/19.24" => include_str!("../rules/v19-adapter.js"),
+        "galactic-reach/20.25" => include_str!("../rules/v20-adapter.js"),
+        "galactic-reach/21.26" => include_str!("../rules/v21-adapter.js"),
+        "galactic-reach/22.27" => include_str!("../rules/v22-adapter.js"),
+        "galactic-reach/23.28" => include_str!("../rules/v23-adapter.js"),
+        "galactic-reach/24.29" => include_str!("../rules/v24-adapter.js"),
+        "galactic-reach/25.30" => include_str!("../rules/v25-adapter.js"),
+        "galactic-reach/26.31" => include_str!("../rules/v26-adapter.js"),
+        "galactic-reach/27.32" => include_str!("../rules/v27-adapter.js"),
+        "galactic-reach/28.33" => include_str!("../rules/v28-adapter.js"),
+        "galactic-reach/29.34" => include_str!("../rules/v29-adapter.js"),
+        "galactic-reach/30.35" => include_str!("../rules/v30-adapter.js"),
+        "galactic-reach/31.36" => include_str!("../rules/v31-adapter.js"),
+        "galactic-reach/32.37" => include_str!("../rules/v32-adapter.js"),
+        "galactic-reach/33.38" => include_str!("../rules/v33-adapter.js"),
+        "galactic-reach/34.39" => include_str!("../rules/v34-adapter.js"),
+        "galactic-reach/35.40" => include_str!("../rules/v35-adapter.js"),
+        "galactic-reach/36.41" => include_str!("../rules/v36-adapter.js"),
+        "galactic-reach/37.42" => include_str!("../rules/v37-adapter.js"),
+        "galactic-reach/38.43" => include_str!("../rules/v38-adapter.js"),
+        "galactic-reach/39.44" => include_str!("../rules/v39-adapter.js"),
+        "galactic-reach/40.45" => include_str!("../rules/v40-adapter.js"),
+        "galactic-reach/41.46" => include_str!("../rules/v41-adapter.js"),
+        "galactic-reach/42.47" => include_str!("../rules/v42-adapter.js"),
+        "galactic-reach/43.48" => include_str!("../rules/v43-adapter.js"),
+        "galactic-reach/44.49" => include_str!("../rules/v44-adapter.js"),
+        "galactic-reach/45.50" => include_str!("../rules/v45-adapter.js"),
+        "galactic-reach/46.51" => include_str!("../rules/v46-adapter.js"),
+        "galactic-reach/47.52" => include_str!("../rules/v47-adapter.js"),
+        "galactic-reach/48.53" => include_str!("../rules/v48-adapter.js"),
+        "galactic-reach/49.54" => include_str!("../rules/v49-adapter.js"),
+        "galactic-reach/16.21" => include_str!("../rules/v16-adapter.js"),
+        "galactic-reach/15.20" => include_str!("../rules/v15-adapter.js"),
+        "galactic-reach/14.19" => include_str!("../rules/v14-adapter.js"),
+        "galactic-reach/13.18" => include_str!("../rules/v13-adapter.js"),
+        "galactic-reach/12.17" => include_str!("../rules/v12-adapter.js"),
+        "galactic-reach/11.16" => include_str!("../rules/v11-adapter.js"),
+        "galactic-reach/10.15" => include_str!("../rules/v10-adapter.js"),
+        "galactic-reach/9.14" => include_str!("../rules/v9-adapter.js"),
+        "galactic-reach/8.13" => include_str!("../rules/v8-adapter.js"),
+        "galactic-reach/7.12" => include_str!("../rules/v7-adapter.js"),
+        "galactic-reach/6.11" => include_str!("../rules/v6-adapter.js"),
+        "galactic-reach/5.10" => include_str!("../rules/v5-adapter.js"),
+        _ => include_str!("../rules/v4-adapter.js"),
+    }
+}
+fn app_source(rules: &str) -> &'static str {
+    match rules {
+        RULES => ENGINE,
+        "galactic-reach/17.22" => include_str!("../rules/v17-app.js"),
+        "galactic-reach/18.23" => include_str!("../rules/v18-app.js"),
+        "galactic-reach/19.24" => include_str!("../rules/v19-app.js"),
+        "galactic-reach/20.25" => include_str!("../rules/v20-app.js"),
+        "galactic-reach/21.26" => include_str!("../rules/v21-app.js"),
+        "galactic-reach/22.27" => include_str!("../rules/v22-app.js"),
+        "galactic-reach/23.28" => include_str!("../rules/v23-app.js"),
+        "galactic-reach/24.29" => include_str!("../rules/v24-app.js"),
+        "galactic-reach/25.30" => include_str!("../rules/v25-app.js"),
+        "galactic-reach/26.31" => include_str!("../rules/v26-app.js"),
+        "galactic-reach/27.32" => include_str!("../rules/v27-app.js"),
+        "galactic-reach/28.33" => include_str!("../rules/v28-app.js"),
+        "galactic-reach/29.34" => include_str!("../rules/v29-app.js"),
+        "galactic-reach/30.35" => include_str!("../rules/v30-app.js"),
+        "galactic-reach/31.36" => include_str!("../rules/v31-app.js"),
+        "galactic-reach/32.37" => include_str!("../rules/v32-app.js"),
+        "galactic-reach/33.38" => include_str!("../rules/v33-app.js"),
+        "galactic-reach/34.39" => include_str!("../rules/v34-app.js"),
+        "galactic-reach/35.40" => include_str!("../rules/v35-app.js"),
+        "galactic-reach/36.41" => include_str!("../rules/v36-app.js"),
+        "galactic-reach/37.42" => include_str!("../rules/v37-app.js"),
+        "galactic-reach/38.43" => include_str!("../rules/v38-app.js"),
+        "galactic-reach/39.44" => include_str!("../rules/v39-app.js"),
+        "galactic-reach/40.45" => include_str!("../rules/v40-app.js"),
+        "galactic-reach/41.46" => include_str!("../rules/v41-app.js"),
+        "galactic-reach/42.47" => include_str!("../rules/v42-app.js"),
+        "galactic-reach/43.48" => include_str!("../rules/v43-app.js"),
+        "galactic-reach/44.49" => include_str!("../rules/v44-app.js"),
+        "galactic-reach/45.50" => include_str!("../rules/v45-app.js"),
+        "galactic-reach/46.51" => include_str!("../rules/v46-app.js"),
+        "galactic-reach/47.52" => include_str!("../rules/v47-app.js"),
+        "galactic-reach/48.53" => include_str!("../rules/v48-app.js"),
+        "galactic-reach/49.54" => include_str!("../rules/v49-app.js"),
+        "galactic-reach/16.21" => include_str!("../rules/v16-app.js"),
+        "galactic-reach/15.20" => include_str!("../rules/v15-app.js"),
+        "galactic-reach/14.19" => include_str!("../rules/v14-app.js"),
+        "galactic-reach/13.18" => include_str!("../rules/v13-app.js"),
+        "galactic-reach/12.17" => include_str!("../rules/v12-app.js"),
+        "galactic-reach/11.16" => include_str!("../rules/v11-app.js"),
+        "galactic-reach/10.15" => include_str!("../rules/v10-app.js"),
+        "galactic-reach/9.14" => include_str!("../rules/v9-app.js"),
+        "galactic-reach/8.13" => include_str!("../rules/v8-app.js"),
+        "galactic-reach/7.12" => include_str!("../rules/v7-app.js"),
+        "galactic-reach/6.11" => include_str!("../rules/v6-app.js"),
+        "galactic-reach/5.10" => include_str!("../rules/v5-app.js"),
+        _ => include_str!("../rules/v4-app.js"),
+    }
+}
 /// A `'static` copy of `rules`, made once per distinct name (a dev server meets a
 /// handful of dev revisions).
 fn intern(rules: &str) -> &'static str {
@@ -392,6 +501,7 @@ impl GalacticReach {
         globals: impl FnOnce(&rquickjs::Ctx) -> rquickjs::Result<()>,
         start: &str,
     ) -> Result<Self, String> {
+        let sources = sources.unwrap_or_else(|| builtin_sources(rules));
         let runtime = Runtime::new().map_err(|e| e.to_string())?;
         runtime.set_memory_limit(64 * 1024 * 1024);
         runtime.set_max_stack_size(1024 * 1024);
@@ -402,112 +512,10 @@ impl GalacticReach {
         context
             .with(|ctx| {
                 globals(&ctx)?;
-                ctx.eval::<(), _>(match (sources, rules) {
-                    (Some(s), _) => s.adapter,
-                    (None, rules) => match rules {
-                        RULES => ADAPTER,
-                        "galactic-reach/17.22" => include_str!("../rules/v17-adapter.js"),
-                        "galactic-reach/18.23" => include_str!("../rules/v18-adapter.js"),
-                        "galactic-reach/19.24" => include_str!("../rules/v19-adapter.js"),
-                        "galactic-reach/20.25" => include_str!("../rules/v20-adapter.js"),
-                        "galactic-reach/21.26" => include_str!("../rules/v21-adapter.js"),
-                        "galactic-reach/22.27" => include_str!("../rules/v22-adapter.js"),
-                        "galactic-reach/23.28" => include_str!("../rules/v23-adapter.js"),
-                        "galactic-reach/24.29" => include_str!("../rules/v24-adapter.js"),
-                        "galactic-reach/25.30" => include_str!("../rules/v25-adapter.js"),
-                        "galactic-reach/26.31" => include_str!("../rules/v26-adapter.js"),
-                        "galactic-reach/27.32" => include_str!("../rules/v27-adapter.js"),
-                        "galactic-reach/28.33" => include_str!("../rules/v28-adapter.js"),
-                        "galactic-reach/29.34" => include_str!("../rules/v29-adapter.js"),
-                        "galactic-reach/30.35" => include_str!("../rules/v30-adapter.js"),
-                        "galactic-reach/31.36" => include_str!("../rules/v31-adapter.js"),
-                        "galactic-reach/32.37" => include_str!("../rules/v32-adapter.js"),
-                        "galactic-reach/33.38" => include_str!("../rules/v33-adapter.js"),
-                        "galactic-reach/34.39" => include_str!("../rules/v34-adapter.js"),
-                        "galactic-reach/35.40" => include_str!("../rules/v35-adapter.js"),
-                        "galactic-reach/36.41" => include_str!("../rules/v36-adapter.js"),
-                        "galactic-reach/37.42" => include_str!("../rules/v37-adapter.js"),
-                        "galactic-reach/38.43" => include_str!("../rules/v38-adapter.js"),
-                        "galactic-reach/39.44" => include_str!("../rules/v39-adapter.js"),
-                        "galactic-reach/40.45" => include_str!("../rules/v40-adapter.js"),
-                        "galactic-reach/41.46" => include_str!("../rules/v41-adapter.js"),
-                        "galactic-reach/42.47" => include_str!("../rules/v42-adapter.js"),
-                        "galactic-reach/43.48" => include_str!("../rules/v43-adapter.js"),
-                        "galactic-reach/44.49" => include_str!("../rules/v44-adapter.js"),
-                        "galactic-reach/45.50" => include_str!("../rules/v45-adapter.js"),
-                        "galactic-reach/46.51" => include_str!("../rules/v46-adapter.js"),
-                        "galactic-reach/47.52" => include_str!("../rules/v47-adapter.js"),
-                        "galactic-reach/48.53" => include_str!("../rules/v48-adapter.js"),
-                        "galactic-reach/49.54" => include_str!("../rules/v49-adapter.js"),
-                        "galactic-reach/16.21" => include_str!("../rules/v16-adapter.js"),
-                        "galactic-reach/15.20" => include_str!("../rules/v15-adapter.js"),
-                        "galactic-reach/14.19" => include_str!("../rules/v14-adapter.js"),
-                        "galactic-reach/13.18" => include_str!("../rules/v13-adapter.js"),
-                        "galactic-reach/12.17" => include_str!("../rules/v12-adapter.js"),
-                        "galactic-reach/11.16" => include_str!("../rules/v11-adapter.js"),
-                        "galactic-reach/10.15" => include_str!("../rules/v10-adapter.js"),
-                        "galactic-reach/9.14" => include_str!("../rules/v9-adapter.js"),
-                        "galactic-reach/8.13" => include_str!("../rules/v8-adapter.js"),
-                        "galactic-reach/7.12" => include_str!("../rules/v7-adapter.js"),
-                        "galactic-reach/6.11" => include_str!("../rules/v6-adapter.js"),
-                        "galactic-reach/5.10" => include_str!("../rules/v5-adapter.js"),
-                        _ => include_str!("../rules/v4-adapter.js"),
-                    },
-                })?;
+                ctx.eval::<(), _>(sources.adapter)?;
                 ctx.eval::<(), _>(include_str!("../rules/replay-view.js"))?;
                 ctx.eval::<(), _>(include_str!("replay-worlds.js"))?;
-                ctx.eval::<(), _>(match (sources, rules) {
-                    (Some(s), _) => s.app,
-                    (None, rules) => match rules {
-                        RULES => ENGINE,
-                        "galactic-reach/17.22" => include_str!("../rules/v17-app.js"),
-                        "galactic-reach/18.23" => include_str!("../rules/v18-app.js"),
-                        "galactic-reach/19.24" => include_str!("../rules/v19-app.js"),
-                        "galactic-reach/20.25" => include_str!("../rules/v20-app.js"),
-                        "galactic-reach/21.26" => include_str!("../rules/v21-app.js"),
-                        "galactic-reach/22.27" => include_str!("../rules/v22-app.js"),
-                        "galactic-reach/23.28" => include_str!("../rules/v23-app.js"),
-                        "galactic-reach/24.29" => include_str!("../rules/v24-app.js"),
-                        "galactic-reach/25.30" => include_str!("../rules/v25-app.js"),
-                        "galactic-reach/26.31" => include_str!("../rules/v26-app.js"),
-                        "galactic-reach/27.32" => include_str!("../rules/v27-app.js"),
-                        "galactic-reach/28.33" => include_str!("../rules/v28-app.js"),
-                        "galactic-reach/29.34" => include_str!("../rules/v29-app.js"),
-                        "galactic-reach/30.35" => include_str!("../rules/v30-app.js"),
-                        "galactic-reach/31.36" => include_str!("../rules/v31-app.js"),
-                        "galactic-reach/32.37" => include_str!("../rules/v32-app.js"),
-                        "galactic-reach/33.38" => include_str!("../rules/v33-app.js"),
-                        "galactic-reach/34.39" => include_str!("../rules/v34-app.js"),
-                        "galactic-reach/35.40" => include_str!("../rules/v35-app.js"),
-                        "galactic-reach/36.41" => include_str!("../rules/v36-app.js"),
-                        "galactic-reach/37.42" => include_str!("../rules/v37-app.js"),
-                        "galactic-reach/38.43" => include_str!("../rules/v38-app.js"),
-                        "galactic-reach/39.44" => include_str!("../rules/v39-app.js"),
-                        "galactic-reach/40.45" => include_str!("../rules/v40-app.js"),
-                        "galactic-reach/41.46" => include_str!("../rules/v41-app.js"),
-                        "galactic-reach/42.47" => include_str!("../rules/v42-app.js"),
-                        "galactic-reach/43.48" => include_str!("../rules/v43-app.js"),
-                        "galactic-reach/44.49" => include_str!("../rules/v44-app.js"),
-                        "galactic-reach/45.50" => include_str!("../rules/v45-app.js"),
-                        "galactic-reach/46.51" => include_str!("../rules/v46-app.js"),
-                        "galactic-reach/47.52" => include_str!("../rules/v47-app.js"),
-                        "galactic-reach/48.53" => include_str!("../rules/v48-app.js"),
-                        "galactic-reach/49.54" => include_str!("../rules/v49-app.js"),
-                        "galactic-reach/16.21" => include_str!("../rules/v16-app.js"),
-                        "galactic-reach/15.20" => include_str!("../rules/v15-app.js"),
-                        "galactic-reach/14.19" => include_str!("../rules/v14-app.js"),
-                        "galactic-reach/13.18" => include_str!("../rules/v13-app.js"),
-                        "galactic-reach/12.17" => include_str!("../rules/v12-app.js"),
-                        "galactic-reach/11.16" => include_str!("../rules/v11-app.js"),
-                        "galactic-reach/10.15" => include_str!("../rules/v10-app.js"),
-                        "galactic-reach/9.14" => include_str!("../rules/v9-app.js"),
-                        "galactic-reach/8.13" => include_str!("../rules/v8-app.js"),
-                        "galactic-reach/7.12" => include_str!("../rules/v7-app.js"),
-                        "galactic-reach/6.11" => include_str!("../rules/v6-app.js"),
-                        "galactic-reach/5.10" => include_str!("../rules/v5-app.js"),
-                        _ => include_str!("../rules/v4-app.js"),
-                    },
-                })?;
+                ctx.eval::<(), _>(sources.app)?;
                 ctx.eval::<(), _>(start)
             })
             .map_err(|e| {
@@ -539,6 +547,13 @@ impl GalacticReach {
         }
         self.browser_profiles = profiles;
         Ok(())
+    }
+    /// The browser-policy command that makes `seat` take `looked`, an action found by looking
+    /// ahead outside this engine, instead of its usual step. `None` unless it is legal now.
+    pub fn looked_ahead(&self, seat: usize, looked: &Value) -> Option<Value> {
+        let profile = self.browser_profiles.get(seat).copied().flatten()?;
+        (self.snapshot.active == Some(seat) && self.snapshot.legal.contains(looked))
+            .then(|| json!({"type":"browser_policy", "profile":profile.name(), "looked":looked}))
     }
     pub fn start_trace(&mut self) -> Result<(), String> {
         self.trace = Some(Trace::new(self.replay_view()?));
@@ -607,12 +622,25 @@ impl GameAdapter for GalacticReach {
         if Instant::now() >= deadline {
             return Err(SIMULATION_TIMEOUT.into());
         }
-        if !self.legal_actions(seat).contains(&action) {
+        let looked = action.get("looked");
+        let legal = match looked {
+            Some(looked) => self.looked_ahead(seat, looked).as_ref() == Some(&action),
+            None => self.legal_actions(seat).contains(&action),
+        };
+        if !legal {
             return Err("Illegal action.".into());
         }
         let script = if action["type"] == "browser_policy" {
             let profile = self.browser_profiles[seat].ok_or("No browser policy registered.")?;
-            format!("game.browserStep({seat}, {});", json!(profile.name()))
+            match looked {
+                Some(looked) => {
+                    format!(
+                        "game.browserStep({seat}, {}, {looked});",
+                        json!(profile.name())
+                    )
+                }
+                None => format!("game.browserStep({seat}, {});", json!(profile.name())),
+            }
         } else {
             format!("game.applyAction({seat}, {});", action)
         };

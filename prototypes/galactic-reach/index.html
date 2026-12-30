@@ -135,8 +135,6 @@
   </script>
   <link rel="stylesheet" href="styles.css?v=fewer-clicks">
   <link rel="stylesheet" href="card-feel.css?v=3">
-  <link rel="stylesheet" href="playtest-notes.css?v=1">
-  <link rel="stylesheet" href="change-queue.css?v=1">
   <!-- Report an issue: from the server this page came from, so a table kept on an older
        revision files its reports the same way (report-issue.js). -->
   <link rel="stylesheet" href="/galactic-reach/report-issue.css?v=1">
@@ -166,13 +164,13 @@
         <a class="button button-ghost" href="/" style="text-decoration:none">Home</a>
         <button class="button button-ghost" id="undo-turn-button" type="button" disabled title="Available after you complete a turn">Undo turn</button>
         <button class="button button-ghost" id="rules-button" type="button">Rules</button>
-        <button class="button button-ghost" id="statistics-toggle" type="button" aria-pressed="true">Statistics table: on</button>
-        <button class="button button-ghost" id="symbol-legend-toggle" type="button" aria-pressed="true">Symbol legend: on</button>
+        <button class="button button-ghost" id="guide-toggle" type="button" aria-pressed="true">Guidance: on</button>
         <!-- Not shown: tables on an engine kept since the last release still look for this button. Remove it after the next cut. -->
         <button id="open-relic-catalog" type="button" hidden>Alien relics</button>
         <a class="button button-ghost" id="card-gallery-link" data-card-gallery href="cards.html" target="_blank" rel="noopener" style="text-decoration:none">Card gallery</a>
         <button class="button button-ghost" id="new-game-button" type="button">New game</button>
-        <a class="button button-ghost" id="learn-to-play" href="?tutorial=1" style="text-decoration:none">Max's tutorial</a>
+        <!-- Shown only inside Max's tutorial, where it restarts it (tutorial.js); the home page opens the tutorial. -->
+        <a class="button button-ghost" id="learn-to-play" href="?tutorial=1" style="text-decoration:none">Restart tutorial</a>
       </div>
       <p class="site-footer" id="site-footer"><span id="site-footer-version">Heirs Ad Astra</span> · Card art: public-domain works from the National Gallery of Art, Washington (open access, CC0). Use does not imply endorsement by the Gallery. <a href="cards.html#card-art-credits" target="_blank" rel="noopener">Credits</a></p>
       <script>document.querySelector('#site-footer-version').textContent = `Heirs Ad Astra ${document.querySelector('.rules-badge').textContent.trim()}`;</script>
@@ -266,7 +264,7 @@
             <div class="map-legend-corner" id="map-legend-corner" role="group" aria-label="Buildings and units"></div>
           </div>
         </div>
-        <div class="map-tools"><span class="map-pan-hint">Scroll or swipe to explore the board</span><button class="button button-ghost guide-switch" type="button" id="guide-switch" data-guide-switch aria-pressed="true" aria-label="Guidance"><svg class="guide-switch-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="guide-switch-bubble" d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6a1.5 1.5 0 0 1-1.5 1.5H8.2L5 14v-2.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5z"/><path class="guide-switch-lines" d="M4.5 5.5h7M4.5 8.2h4.5"/><path class="guide-switch-slash" d="M1.8 1.8l12.4 12.4"/></svg><span class="guide-switch-text" aria-hidden="true">Guidance <span class="guide-switch-state"><span class="guide-switch-on">on</span><span class="guide-switch-off">off</span></span></span></button><label id="development-tools" hidden><input type="checkbox" id="reveal-entire-map"> Reveal entire map <small>Development</small></label><button class="button button-ghost" type="button" id="open-map-key" aria-label="Map key: resources, units and costs" title="Resources, units and costs">Map key</button><button class="button button-ghost" type="button" id="map-zoom" aria-pressed="false">Zoom map</button></div>
+        <div class="map-tools"><span class="map-pan-hint">Scroll or swipe to explore the board</span><label id="development-tools" hidden><input type="checkbox" id="reveal-entire-map"> Reveal entire map <small>Development</small></label><button class="button button-ghost" type="button" id="open-map-key" aria-label="Map key: resources, units and costs" title="Resources, units and costs">Map key</button><button class="button button-ghost" type="button" id="map-zoom" aria-pressed="false">Zoom map</button></div>
       </div>
 
 
@@ -345,7 +343,7 @@
           <div class="hand-panel" id="hand-panel" role="region" aria-labelledby="hand-title">
             <div class="section-intro">
               <div><div class="eyebrow">YOUR NEXT MOVE</div><h2 id="hand-title">Your hand</h2><p id="hand-help">Convert cards during Operations or Buy, including off turn. Play orders on your Operations turn.</p><p class="turn-notice" id="turn-notice" role="status" hidden></p></div>
-              <div class="hand-tools"><button class="button guide-switch guide-switch-phone" type="button" id="guide-switch-phone" data-guide-switch aria-pressed="true" aria-label="Guidance"><svg class="guide-switch-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path class="guide-switch-bubble" d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v6a1.5 1.5 0 0 1-1.5 1.5H8.2L5 14v-2.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5z"/><path class="guide-switch-lines" d="M4.5 5.5h7M4.5 8.2h4.5"/><path class="guide-switch-slash" d="M1.8 1.8l12.4 12.4"/></svg><span class="guide-switch-text" aria-hidden="true">Guidance <span class="guide-switch-state"><span class="guide-switch-on">on</span><span class="guide-switch-off">off</span></span></span></button><button class="button" id="end-turn-button" type="button" hidden>End turn</button><button class="button button-ghost" id="pass-rest-button" type="button" hidden>End round &amp; buy</button><button class="button button-danger" id="pass-button" type="button" hidden>End round &amp; buy</button><button class="button button-primary" id="hand-finish-buy-button" type="button" hidden>Finish Buy</button><a class="table-jump" href="#table-board">Board ↑</a><button class="button" id="convert-all-button" type="button" aria-label="Convert all level I starters" title="Convert all level I starters, left to right">Convert all</button><button class="button" id="finish-construct" hidden>Finish after one</button><button class="button" id="skip-colony-build" hidden>Finish without constructing</button><button class="button board-primary" id="board-primary" type="button" hidden>End round &amp; buy</button>
+              <div class="hand-tools"><button class="button" id="end-turn-button" type="button" hidden>End turn</button><button class="button button-ghost" id="pass-rest-button" type="button" hidden>End round &amp; buy</button><button class="button button-danger" id="pass-button" type="button" hidden>End round &amp; buy</button><button class="button button-primary" id="hand-finish-buy-button" type="button" hidden>Finish Buy</button><a class="table-jump" href="#table-board">Board ↑</a><button class="button" id="convert-all-button" type="button" aria-label="Convert all level I starters" title="Convert all level I starters, left to right">Convert all</button><button class="button" id="finish-construct" hidden>Finish after one</button><button class="button" id="skip-colony-build" hidden>Finish without constructing</button><button class="button board-primary" id="board-primary" type="button" hidden>End round &amp; buy</button>
                 <button class="button" id="tutorial-end-turn" type="button" disabled hidden>End turn</button>
               </div>
             </div>
@@ -700,8 +698,6 @@
        directory (crates/server/src/tabletop/phones.rs), so it must go whole. Try again reloads the
        page, as the loading screen's does: a module that failed to download stays failed in this page. -->
   <script>(() => { const zk = '/galactic-reach/zk/', status = document.getElementById('chain-status'); const load = () => { document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: zk + 'seat.css' })); import(zk + 'seat.js').catch(error => { console.error(error); const retry = Object.assign(document.createElement('button'), { type: 'button', className: 'button button-ghost', textContent: 'Try again' }); retry.addEventListener('click', () => location.reload()); status.replaceChildren('The Testnet seat did not download. Check the connection, then try again. ', retry); }); }; if (['nido_address', 'nido_connect', 'delegation'].some(key => new URLSearchParams(location.search).has(key))) return load(); try { const open = indexedDB.open('galactic-reach-testnet-seat', 1); open.onupgradeneeded = () => open.transaction.abort(); open.onerror = event => event.preventDefault(); open.onsuccess = () => { const db = open.result; try { const get = db.transaction('kv').objectStore('kv').get('seat'); get.onsuccess = () => { db.close(); if (get.result) load(); }; get.onerror = () => db.close(); } catch { db.close(); } }; } catch { /* no IndexedDB, so no seat */ } })();</script>
-  <script src="playtest-notes.js?v=2" data-game="Heirs Ad Astra" data-rules="50.55"></script>
-  <script src="change-queue.js?v=1"></script>
   <script src="/galactic-reach/report-issue.js?v=1"></script>
 </body>
 </html>
