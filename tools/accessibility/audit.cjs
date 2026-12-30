@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
-const queueFixture = require('./queue-fixture.cjs');
 const root = path.resolve(__dirname, '../..');
 const source = path.join(root, 'prototypes/galactic-reach');
 const port = Number(process.env.A11Y_PORT || 8885);
@@ -12,7 +11,7 @@ const output = path.resolve(process.env.A11Y_OUTPUT || path.join(__dirname, 'rep
 const axe = require.resolve('axe-core/axe.min.js');
 fs.mkdirSync(output, {recursive:true});
 const escape = text => String(text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const hashes = () => Object.fromEntries(['app.js','index.html','styles.css','rulebook.html','rulebook.css','playtest-notes.js','playtest-notes.css','change-queue.js','change-queue.css'].map(file => [file,crypto.createHash('sha256').update(fs.readFileSync(path.join(source,file))).digest('hex')]));
+const hashes = () => Object.fromEntries(['app.js','index.html','styles.css','rulebook.html','rulebook.css'].map(file => [file,crypto.createHash('sha256').update(fs.readFileSync(path.join(source,file))).digest('hex')]));
 
 function fixture(kind) {
   let engine, seed=1729;
@@ -83,7 +82,6 @@ const send=(res,status,body,type='text/plain')=>{res.writeHead(status,{'Content-
 http.createServer(async (req,res)=>{
   try {
     const url=new URL(req.url,'http://127.0.0.1');
-    if(await queueFixture.handle(req,res,url))return;
     if(req.method==='POST'&&url.pathname==='/__audit/result') {
       let body='';for await(const part of req){body+=part;if(body.length>12_000_000)throw Error('Report too large');}
       const report=JSON.parse(body);report.sourceHashes=hashes();
@@ -101,7 +99,6 @@ http.createServer(async (req,res)=>{
     if(path.extname(filename)==='.html') {
       let html=content.toString();
       if(path.basename(filename)==='index.html') {
-        if(url.searchParams.get('fixture')==='queue')queueFixture.reset(url.searchParams.get('queue'));else queueFixture.reset('guest');
         const state=fixture(url.searchParams.get('fixture')||'fresh');
         const saved=JSON.stringify(JSON.stringify(state)).replace(/</g,'\\u003c');
         html=html.replace('  <script src="table.js',`<script>localStorage.removeItem('galactic-reach-turn-history-v${state.version}');localStorage.removeItem('galactic-reach-history-v${state.version}');localStorage.setItem('galactic-reach-save-v${state.version}',${saved});</script>\n  <script src="table.js`);

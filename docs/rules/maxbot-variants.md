@@ -65,12 +65,14 @@ A player won with three late captures, each by a Settler and one to three Destro
 
 - **Fair.** The copies hold nothing the seat may not know. Other hands, every deck, choices not yet shown, unfound relics and hidden moons are dealt again at random, from a sorted list, so their real order cannot matter. `scripts/test-rival-look-ahead.cjs` changes all of these and requires the same copy, the same scores and the same choice.
 - **Repeatable.** It never uses the dice of the table, so the same position gives the same step.
-- **Solo games only** (`rivalsLookAhead`). A game takes about 10 seconds of thinking per variant. The page does it in slices of about 25 ms within the 250 ms pause before each rival's step, so nothing waits. Shared tables run the rules in a slower engine and leave it off.
+- **In the browser or the server's helper** (`rivalsLookAhead`). A game takes about 10 seconds of thinking per variant. The page does it in slices of about 25 ms within the 250 ms pause before each rival's step, so nothing waits. The engine shared tables run on is far slower, so there a [helper process](../shared-tables.md#looking-ahead) looks ahead instead.
 - Trying 16 or 28 actions helped only the Archaeologist, looking from round 5 or 7 helped nobody clearly, and looking two rounds ahead was worse.
 
 ## Levels
 
-A rival's [level](../../prototypes/galactic-reach/rulebook.html#bot-levels) is part of its saved strategy name: `warlord-easy`, `warlord-moderate`, and plain `warlord` for Hard, so older saves keep playing as they did. `BOT_LEVEL_HABITS` in `app.js` holds what an easier level changes, whatever the strategy: Moderate has no `look` and buys draw cards from rounds 6 and 12, and Easy also wants at most 3 of each resource from Harvesters, plays no early Upgrade and does not guard Colonies. Shared tables offer Easy and Moderate, because looking ahead is too slow in their engine. MaxBot itself is no longer offered; saved games, tests and studies still play it.
+A rival's [level](../../prototypes/galactic-reach/rulebook.html#bot-levels) is part of its saved strategy name: `warlord-easy`, `warlord-moderate`, and plain `warlord` for Hard, so older saves keep playing as they did. `BOT_LEVEL_HABITS` in `app.js` holds what an easier level changes, whatever the strategy: Moderate has no `look` and buys draw cards from rounds 6 and 12, and Easy also wants at most 3 of each resource from Harvesters, plays no early Upgrade and does not guard Colonies. MaxBot itself is no longer offered; saved games, tests and studies still play it.
+
+One seat against three Moderate rivals, 600 games a level on the same maps, 30 Prestige: Easy won 14.3% ± 2.8, Moderate 28.2% ± 3.6 and Hard 44.0% ± 4.0. Moderate as it played in PR 385, with draw cards from rounds 2, 4 and 8, won 32.8% ± 3.8.
 
 ## Evidence
 

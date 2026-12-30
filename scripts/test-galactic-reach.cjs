@@ -17,7 +17,7 @@ function engine() {
   return {port,adapter};
 }
 const {port,adapter}=engine();
-assert.equal(adapter.rulesVersion,'galactic-reach/49.54');
+assert.equal(adapter.rulesVersion,'galactic-reach/50.55');
 const before=JSON.stringify(port.state);
 adapter.legalActions(0);adapter.observe(0);
 assert.equal(JSON.stringify(port.state),before,'Observation and legality must not mutate state');
@@ -108,7 +108,6 @@ require('./test-strategic-bot-study.cjs');
 require('./test-bot-search-cache.cjs');
 
 require('./test-corner-portals.cjs');
-require('./test-change-queue.cjs');
 
 require('./test-construct-iii-draw.cjs');
 require('./test-seed-ark-choice.cjs');

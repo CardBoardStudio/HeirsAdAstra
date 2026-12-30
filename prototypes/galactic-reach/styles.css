@@ -1531,7 +1531,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px 
   body.menu-open .brand-block .eyebrow { font-size: 9.5px; }
   body.menu-open .rules-badge { margin: 0; }
   body.menu-open .header-actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-  body.menu-open .header-actions .button, body.menu-open .header-actions .playtest-notes-button { justify-content: flex-start; min-height: 32px; padding: 4px 10px; font-size: 13.5px; text-align: left; white-space: nowrap; }
+  body.menu-open .header-actions .button { justify-content: flex-start; min-height: 32px; padding: 4px 10px; font-size: 13.5px; text-align: left; white-space: nowrap; }
   body.menu-open .playtest-changes { position: fixed; left: 30px; bottom: calc(var(--front-h) + 26px); z-index: 41; display: block; margin: 0; padding: 0; border: 0; font-size: 12px; }
   .playtest-changes summary { padding: 4px; white-space: nowrap; }
   .playtest-changes .new-feature { margin: 0; font-size: 10px; letter-spacing: .03em; }
@@ -3859,9 +3859,7 @@ body .combat-many-ships #combat-help { margin:4px 0; }
 :root body #hand-row > .game-card.name-tucked:not(.has-symbols):not(:hover):not(:focus-within) > .card-art:not(.has-picture) .card-emblem { position: static; width: 34px; height: 34px; }
 :root body #hand-row > .game-card.name-tucked:not(.has-symbols):not(:hover):not(:focus-within) > .card-art:not(.has-picture) .card-emblem .board-glyph { width: 20px; height: 20px; }
 
-/* Playtest refinements: stable controls, five-count guides and optional references. */
-body.hide-statistics .standings-stats { display:none !important; }
-body.hide-symbol-legend #map-legend-corner#map-legend-corner { display:none !important; }
+/* Playtest refinements: stable controls, five-count guides. */
 .combat-unit { justify-content:center; }
 .combat-unit :is(.board-icon,figcaption,.combat-hull) { justify-self:center; }
 .combat-fleet { grid-template-columns:minmax(0,1fr); }
@@ -4354,7 +4352,6 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
     height: var(--tools-row); min-height: 0; box-sizing: border-box;
     margin: 6px calc(var(--turn-sun-size) / var(--table-zoom, 1)) 0 0 !important;
   }
-  :root:root body .map-tools #guide-switch { position: static; min-height: var(--tools-row); padding: 2px 6px; gap: 4px; }
 }
 
 /* ==== A hand card's corner buttons say what they do (rulebook #card-corners): "Use order" under
@@ -4940,12 +4937,6 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
     padding-inline: 4px;
   }
   :root.market-drawer:root body.parallel-play #market-gallery { position: absolute; }
-  :root:root body.parallel-play .map-tools #guide-switch {
-    position: fixed;
-    inset: 4px 4px auto auto;
-    zoom: calc(1 / var(--table-zoom, 1));
-    z-index: 33;
-  }
   :root.market-drawer:root body.parallel-play .market-handles :is(.market-handle, .market-size) {
     writing-mode: horizontal-tb;
     min-height: 44px;
@@ -5011,7 +5002,7 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
   --text: #e6edf8; --muted: #afc1dc;
   --button: #1b2a40; --button-edge: #6f8fba; --button-hover: #263b56;
 }
-:root body dialog:not(.turn-picker, .combat-mats, #game-end-dialog, .ptn-panel) {
+:root body dialog:not(.turn-picker, .combat-mats, #game-end-dialog) {
   background: #111c2e; border-color: #7598c366; color: #e6edf8;
   box-shadow: 0 30px 90px #0009;
 }
@@ -5026,8 +5017,8 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
 :root body :is(dialog:not(#game-end-dialog, .battle-report), .trade-panel) h2 { font: 400 22px/1.2 Georgia, 'Times New Roman', serif; letter-spacing: 0; }
 :root body :is(dialog:not(.battle-report), .trade-panel) .eyebrow { color: var(--gold); font-size: 10px; letter-spacing: .17em; text-transform: uppercase; }
 :root body .choice-heading h2 { margin-top: 0; }
-:root body dialog:not(.turn-picker, .combat-dialog, .battle-report, #game-end-dialog, .ptn-panel) :is(.dialog-heading p, .panel-heading p, .rules-grid p, .muted),
-:root body dialog:not(.turn-picker, .combat-dialog, .battle-report, #game-end-dialog, .ptn-panel) > p,
+:root body dialog:not(.turn-picker, .combat-dialog, .battle-report, #game-end-dialog) :is(.dialog-heading p, .panel-heading p, .rules-grid p, .muted),
+:root body dialog:not(.turn-picker, .combat-dialog, .battle-report, #game-end-dialog) > p,
 :root body dialog:not(.battle-report) > form > p,
 :root body dialog #relic-card-help,
 :root body .card-choice-footer { font-size: 14px; line-height: 1.45; }
@@ -5104,13 +5095,6 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
 }
 :root body .gr-bubble .resource-chip { border-color: color-mix(in srgb, var(--chip-color) 55%, #2c3c56); background: #17243a; }
 :root body .piece-popover .piece-symbol { background: #1b2a3e; }
-
-/* Playtest notes. */
-:root body #playtest-notes-root { --ptn-bg: #111c2e; --ptn-line: #2c3c56; --ptn-ink: #e6edf8; --ptn-accent: var(--gold); }
-:root body .ptn-panel button, :root body .ptn-link { border-color: #6f8fba; }
-:root body .ptn-panel .ptn-primary { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
-:root body .ptn-panel .ptn-muted, :root body .ptn-panel .ptn-target { font-size: 14px; }
-:root body .ptn-pick-banner { border-color: var(--gold); background: #111c2e; }
 
 /* Report an issue, and the Keepers’ Archive bar over the market. */
 :root body .report-issue-actions { justify-content: flex-start; }

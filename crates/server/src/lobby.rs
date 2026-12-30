@@ -48,14 +48,15 @@ pub const BOTS: [(BrowserProfile, &str); 4] = [
         "Keeps up to 2 Archaeologists at work and picks relics that suit its position.",
     ),
 ];
-/// How well a bot plays (rules #bot-levels). Hard looks ahead, which takes too long for the one
-/// thread every shared table plays on, so only a game alone offers it.
-pub const LEVELS: [(&str, &str); 2] = [("easy", "Easy"), ("moderate", "Moderate")];
+/// How well a bot plays (rules #bot-levels). Hard is a bot's plain name; it looks ahead in the
+/// server's helper process (shared/look_ahead.rs).
+pub const LEVELS: [(&str, &str); 3] =
+    [("easy", "Easy"), ("moderate", "Moderate"), ("hard", "Hard")];
 /// A new room's bots. The empty seats take them in order, so a friend who joins replaces the last.
 pub const DEFAULT_BOTS: [BrowserProfile; 3] = [
-    BrowserProfile::WarlordModerate,
-    BrowserProfile::TerraformerModerate,
-    BrowserProfile::ExpansionistModerate,
+    BrowserProfile::Warlord,
+    BrowserProfile::Terraformer,
+    BrowserProfile::Expansionist,
 ];
 /// A bot a person can choose, by its name with its level: `warlord-easy`, and `warlord` for Hard.
 pub fn bot(name: &str) -> Option<BrowserProfile> {
@@ -81,8 +82,8 @@ fn saved_bots(saved: Option<&str>) -> [BrowserProfile; 3] {
 pub fn waiting_bots(saved: Option<&str>) -> [BrowserProfile; 3] {
     let saved = saved_bots(saved);
     std::array::from_fn(|i| match saved[i] {
-        BrowserProfile::Industrialist => BrowserProfile::TerraformerModerate,
-        chosen if bot(chosen.name()).is_some() => chosen.without_look_ahead(),
+        BrowserProfile::Industrialist => BrowserProfile::Terraformer,
+        chosen if bot(chosen.name()).is_some() => chosen,
         _ => DEFAULT_BOTS[i],
     })
 }
@@ -509,8 +510,7 @@ pub async fn settings(
     }
     let bots = match input.bot_profiles.map(|names| names.map(|name| bot(&name))) {
         None => lobby.bots,
-        // A page opened before the levels sends plain names.
-        Some([Some(a), Some(b), Some(c)]) => [a, b, c].map(BrowserProfile::without_look_ahead),
+        Some([Some(a), Some(b), Some(c)]) => [a, b, c],
         Some(_) => return Err(bad("Choose a listed bot for each empty seat.")),
     };
     let bots = serde_json::to_string(&bots.map(|bot| bot.name())).map_err(internal)?;
@@ -612,19 +612,11 @@ mod tests {
     #[test]
     fn a_waiting_room_keeps_its_bots_unless_they_are_no_longer_offered() {
         let bots = |saved| super::waiting_bots(saved).map(|bot| bot.name());
-        let default = [
-            "warlord-moderate",
-            "terraformer-moderate",
-            "expansionist-moderate",
-        ];
+        let default = ["warlord", "terraformer", "expansionist"];
         assert_eq!(bots(None), default);
         assert_eq!(
             bots(Some(r#"["maxbot","industrialist","archaeologist-easy"]"#)),
-            [
-                "warlord-moderate",
-                "terraformer-moderate",
-                "archaeologist-easy",
-            ]
+            ["warlord", "terraformer", "archaeologist-easy"]
         );
         assert_eq!(bots(Some(r#"["warlord","unknown","maxbot"]"#)), default);
         for name in ["warlord", "warlord-moderate", "terraformer-easy"] {

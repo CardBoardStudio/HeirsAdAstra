@@ -4,7 +4,6 @@ mod admin;
 mod arena;
 mod assets;
 mod card_feedback;
-mod change_queue;
 mod config;
 mod invites;
 mod issue_reports;
@@ -544,7 +543,6 @@ fn router(app: App) -> Router {
 /// The API and pages, with the built site in `dist` behind every other path.
 fn serve(app: App, dist: &str) -> Router {
     Router::new()
-        .merge(change_queue::routes(Arc::new(change_queue::Config::from_env())))
         .route(
             "/api/health",
             get(|State(app): State<App>| async move {

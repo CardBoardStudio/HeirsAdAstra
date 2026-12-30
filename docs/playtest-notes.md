@@ -1,5 +1,7 @@
 # Playtest notes
 
+The game no longer offers this tool; players use **Report an issue** in the game menu. The files stay because archived rules pages (10.15 to 48.53) still load them.
+
 Open **Playtest notes** in the game header. Write a general observation, or choose **Pick a map hex or UI element** and click its target. Picking intercepts that click before the game acts. Escape cancels picking. Each note records the rules version, round, phase, active faction, time, target label, and map coordinate when applicable.
 
 Drafts save as you type. **Save note** adds an entry; **Edit**, **Remove**, and **Undo remove** manage entries. Numbered pins follow targets through board rerenders and scrolling. **Show target** scrolls to the original control when it is still present.

@@ -82,10 +82,6 @@
     right: max(calc(var(--safe-r) + 6px), var(--turn-sun-size)) !important;
   }
   :root .map-tools .button { min-height: 44px; padding: 2px 10px; font-size: 12.5px; }
-  :root #guide-switch { display: inline-flex !important; position: static !important; align-items: center; justify-content: center; min-width: 44px; padding: 2px 10px; }
-  :root #guide-switch .guide-switch-text { display: none; }
-  :root #guide-switch .guide-switch-icon { width: 18px; height: 18px; }
-  :root #hand-panel .hand-tools .guide-switch-phone { display: none !important; }
 
   /* ---- The map: everything between the rail, the right edge (or the note) and your hand. ---- */
   :root .board-map-region {

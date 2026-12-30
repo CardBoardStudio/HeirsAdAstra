@@ -2435,6 +2435,65 @@ async fn new_browser_rivals_are_logged_and_refold_exactly() {
     service.refolded("browser-policy", 0).await;
 }
 
+#[tokio::test]
+async fn a_hard_bots_better_action_stays_secret_and_refolds_exactly() {
+    let store = store_with(&["a"]);
+    let log = Arc::new(SqliteTableLog(store));
+    let service = Service::start(
+        log.clone(),
+        Arc::new(TrustedAuthority),
+        Duration::from_secs(3600),
+    );
+    let mut t = table("look-ahead", &[("a", "Ada")]);
+    t.parallel_turns = true;
+    t.seats = seats_at(
+        &[("a".into(), "Ada".into())],
+        &[0, 1, 2, 3],
+        &crate::lobby::DEFAULT_BOTS,
+    );
+    service.open(t).await.unwrap();
+    service
+        .call(|tables| {
+            let head = tables.live("look-ahead")?.head;
+            let position = tables.position("look-ahead")?.unwrap();
+            assert_eq!((position.seq, position.profile), (head, "warlord"));
+            let looked = |seq| Looked {
+                seq,
+                seat: position.seat,
+                action: json!({"type": "choose_turn", "lane": "buy"}),
+            };
+            // One found for an earlier position is not played.
+            tables.play_ai("look-ahead", Some(looked(head + 1)))?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    service
+        .call(|tables| {
+            let position = tables.position("look-ahead")?.unwrap();
+            let action = json!({"type": "choose_turn", "lane": "buy"});
+            let looked = Looked {
+                seq: position.seq,
+                seat: position.seat,
+                action,
+            };
+            tables.play_ai("look-ahead", Some(looked))?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let events = log.read("look-ahead").unwrap();
+    let steps: Vec<&Event> = events.iter().filter(|e| e.kind == "action").collect();
+    assert_eq!(steps.len(), 2);
+    assert!(steps[0].private.is_none());
+    assert_eq!(
+        steps[1].private.as_ref().unwrap()["action"]["looked"],
+        json!({"type": "choose_turn", "lane": "buy"})
+    );
+    assert!(steps[1].public["action"].get("looked").is_none());
+    service.refolded("look-ahead", 0).await;
+}
+
 // Frozen legacy drivers for archived-table and human-command compatibility fixtures.
 fn historical_fixture(strategy: Strategy, seed: [u8; 32]) -> Box<dyn PlayerAgent<GalacticReach>> {
     galactic_reach::historical_agent(strategy.version(), seed).unwrap()

@@ -17,7 +17,7 @@
 .market-handles[hidden], .market-sheet, .market-tier-labels { display: none; }
 
 @media (min-width: 600px) and (min-height: 600px) and (orientation: landscape) {
-  /* Keep the supply toggles below Guidance at the upper right. */
+  /* The supply toggles stand at the upper right. */
   :root.market-drawer .market-handles {
     grid-column: 2; grid-row: 1 / 9; align-self: start; justify-self: end; z-index: 32; box-sizing: border-box; height: var(--tools-row, 30px);
     display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; margin: var(--handles-top, 52px) calc(var(--turn-sun-size) / var(--table-zoom, 1)) 0 0;
