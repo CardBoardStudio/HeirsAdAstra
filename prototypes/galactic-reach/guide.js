@@ -915,7 +915,7 @@
   // you had once it is over); a part it only mentions opens a drawer too, unless the note is about
   // the map, which a drawer would cover. A part left in a closed drawer is shown by that drawer's
   // handle instead, lit and labelled with where it is.
-  const DRAWERS = [['.resource-panel', 'mat', 'Mat'], ['#prestige-track', 'table', 'Table'], ['.board-shared', 'comms', 'Comms'], ['#relics-panel', 'supply', 'Relics', 'relics'], ['#market-panel', 'supply', 'Market', 'market']];
+  const DRAWERS = [['.resource-panel', 'mat', 'Mat'], ['#prestige-track', 'table', 'Table'], ['.board-shared', 'comms', 'Log'], ['#relics-panel', 'supply', 'Relics', 'relics'], ['#market-panel', 'supply', 'Market', 'market']];
   const sideways = () => matchMedia('(max-height: 599px) and (orientation: landscape)').matches;
   // The resource card lies along the top edge (phone.css), in no drawer, unless the
   // phone is too narrow for it (.card-in-drawer) and it stays in the Mat drawer.

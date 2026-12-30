@@ -497,6 +497,7 @@ mod tests {
             json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord","terraformer","expansionist"],"lobby":true}),
             // Retired bots are no longer offered.
             json!({"game":"galactic-reach","name":"Alone","bot_profiles":["militaryFocused","economy","expansion"]}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["maxbot","warlord","warlord"]}),
         ] {
             assert_eq!(
                 call(&a, "POST", "/api/tables", &me, body).await.0,
@@ -508,7 +509,7 @@ mod tests {
             "POST",
             "/api/tables",
             &me,
-            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":40,"corner_portal":true,"bot_profiles":["warlord","warlord","maxbot"]}),
+            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":40,"corner_portal":true,"bot_profiles":["warlord","warlord-easy","archaeologist-moderate"]}),
         )
         .await;
         assert_eq!(s, StatusCode::OK, "{t}");
@@ -523,7 +524,7 @@ mod tests {
         assert_eq!(table["settings"]["corner_portal"], true);
         assert_eq!(
             table["settings"]["bot_profiles"],
-            json!(["warlord", "warlord", "maxbot"])
+            json!(["warlord", "warlord-easy", "archaeologist-moderate"])
         );
         let shared_rows = |a: &App| {
             let db = a.store.0.lock().unwrap();
@@ -699,20 +700,32 @@ mod tests {
                 .map(|seat| seat["bot"].clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(bots(&joined), ["warlord", "terraformer"]);
-        assert_eq!(bots(&room), ["warlord", "terraformer", "expansionist"]);
-        let chosen = json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["maxbot","maxbot","warlord"]});
+        assert_eq!(bots(&joined), ["warlord-moderate", "terraformer-moderate"]);
+        assert_eq!(
+            bots(&room),
+            [
+                "warlord-moderate",
+                "terraformer-moderate",
+                "expansionist-moderate"
+            ]
+        );
+        let chosen = json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["warlord-easy","warlord-easy","archaeologist"]});
         let room = call(&a, "POST", &format!("{lobby}/settings"), &host, chosen)
             .await
             .2;
-        assert_eq!(bots(&room), ["maxbot", "maxbot", "warlord"]);
-        assert_eq!(room["bots"].as_array().unwrap().len(), 5);
+        // Hard is not offered at a shared table, so a plain name plays Moderate.
+        assert_eq!(
+            bots(&room),
+            ["warlord-easy", "warlord-easy", "archaeologist-moderate"]
+        );
+        assert_eq!(room["bots"].as_array().unwrap().len(), 4);
+        assert_eq!(room["levels"].as_array().unwrap().len(), 2);
         assert_eq!(room["difficulty"], "standard");
         assert!(room["blocked"].is_null());
         for choice in [
             json!({"ai_rivals":2,"difficulty":"standard"}),
             json!({"ai_rivals":3,"difficulty":"easy"}),
-            json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["market","maxbot","maxbot"]}),
+            json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["maxbot","warlord-easy","warlord-easy"]}),
         ] {
             assert_eq!(
                 call(&a, "POST", &format!("{lobby}/settings"), &host, choice)
@@ -760,7 +773,7 @@ mod tests {
         assert_eq!(started["corner_portal"], true);
         assert_eq!(
             bots(&started),
-            ["maxbot", "maxbot", "warlord"],
+            ["warlord-easy", "warlord-easy", "archaeologist-moderate"],
             "other settings leave the bots alone"
         );
         assert_eq!(

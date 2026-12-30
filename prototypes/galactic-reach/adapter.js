@@ -574,7 +574,8 @@ function createGalacticAdapter(e) {
   const lookKey=card=>typeof card==='string'?card:`${card.key} ${card.id}`;
   const lookDeal=(cards,dice)=>lookShuffle(cards.sort((a,b)=>lookKey(a)<lookKey(b)?-1:lookKey(a)>lookKey(b)?1:0),dice);
   function lookTable(snapshot,seat,dice) {
-    const copy=e.clone(snapshot),state=copy.state,turns=state.parallelTurns;
+    // The comms feed plays no part, and copying a whole game of it would slow every play-out.
+    const copy=e.clone({...snapshot,state:{...snapshot.state,log:[]}}),state=copy.state,turns=state.parallelTurns;
     for(const id of Object.keys(turns?.plans||{}))if(Number(id)!==seat)delete turns.plans[id];
     if(turns&&state.phase==='operations'&&state.players.some((player,id)=>!player.passed&&!turns.choices[id]))for(const id of Object.keys(turns.choices))if(Number(id)!==seat)delete turns.choices[id];
     state.players.forEach((player,id)=>{
@@ -661,8 +662,9 @@ function createGalacticAdapter(e) {
   // Server-only entry point: a registered AI seat uses the unmodified browser policy.
   // Invalidate cached native commands before and after direct browser mutations.
   // `looked` is what lookSearch returned, if the caller already ran it.
+  const BOT_PROFILES=/^(military|militaryFocused|economy|market|expansion|maxbot|industrialist|(warlord|expansionist|terraformer|archaeologist)(-easy|-moderate)?)$/;
   function browserStep(seat, profile, looked) {
-    if (activeSeat() !== seat || !['military','militaryFocused','economy','market','expansion','maxbot','warlord','expansionist','terraformer','archaeologist','industrialist'].includes(profile)) throw new Error('Invalid browser policy seat or profile');
+    if (activeSeat() !== seat || !BOT_PROFILES.test(profile)) throw new Error('Invalid browser policy seat or profile');
     cached = null;
     s().players[seat].strategy = profile;
     if(looked===undefined){const search=lookSearch(seat,profile);let step=search.next();while(!step.done)step=search.next();looked=step.value;}

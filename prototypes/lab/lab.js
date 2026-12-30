@@ -211,18 +211,30 @@ function tablesView() {
 // Every game seats four factions (rules #setup), so three computer rivals play.
 const DEFAULT_TARGET = 30, VICTORY_TARGETS = [20, 30, 40, 50, 60]; // rules #victory-target; the server checks the choice.
 const SOLO_RIVALS = [['Ember Directorate','warlord'],['Violet Assembly','terraformer'],['Helios Compact','expansionist']];
-const SOLO_PROFILES = [['maxbot','MaxBot'],['warlord','Warlord'],['expansionist','Expansionist'],['terraformer','Terraformer'],['archaeologist','Archaeologist']];
+// The bots and their levels (rules #computer-rivals, #bot-levels). Hard is a bot's plain name: warlord, warlord-easy.
+const BOTS = [
+  ['warlord','Warlord','Builds Destroyers first and buys battle cards. Hunts enemy fleets and captures Colonies.'],
+  ['expansionist','Expansionist','Sends out the most Settlers and captures weakly defended Colonies.'],
+  ['terraformer','Terraformer','Builds no Settlers and few Destroyers. Fills rings with Terraform and buys Prestige cards.'],
+  ['archaeologist','Archaeologist','Keeps up to 2 Archaeologists at work and picks relics that suit its position.'],
+];
+const BOT_LEVELS = [['easy','Easy'],['moderate','Moderate'],['hard','Hard']];
+const leveledBot = (bot, level) => level === 'hard' ? bot : `${bot}-${level}`;
+const splitBot = name => { const [, bot, level = 'hard'] = /^(.*?)(?:-(easy|moderate))?$/.exec(name); return [bot, level]; };
 function soloRivalSettings() {
-  return SOLO_RIVALS.map(([name,profile],i)=>`<label for="alone-rival-${i+1}">${name}</label><select id="alone-rival-${i+1}" name="bot_profile_${i+1}">${SOLO_PROFILES.map(([value,label])=>`<option value="${value}"${value===profile?' selected':''}>${label}</option>`).join('')}</select>`).join('') + '<p class="form-note">Choose each rival’s strategy. Repeated strategies are allowed.</p>';
+  return `<div class="ng-rivals">${SOLO_RIVALS.map(([name,profile],i)=>`<div class="ng-rival"><label for="alone-rival-${i+1}">${name}</label><select id="alone-rival-${i+1}" name="bot_profile_${i+1}" data-about="alone-about-${i+1}">${BOTS.map(([value,label])=>`<option value="${value}"${value===profile?' selected':''}>${label}</option>`).join('')}</select><p class="ng-about" id="alone-about-${i+1}">${BOTS.find(([value])=>value===profile)[2]}</p><div class="ng-level" role="radiogroup" aria-label="${name}: level">${BOT_LEVELS.map(([value,label])=>`<label><input type="radio" name="bot_level_${i+1}" value="${value}"${value==='hard'?' checked':''}><span>${label}</span></label>`).join('')}</div></div>`).join('')}</div>`;
 }
 // The corner portal is off unless the game's creator turns it on (rules #corner-portals).
 function portalSetting(id, on) {
-  return `<label class="check-setting"><input type="checkbox" id="${id}" name="corner_portal"${on ? " checked" : ""}> Corner portal</label><p class="form-note">Joins two opposite corners of the map. <a class="text-link" href="/galactic-reach/rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></p>`;
+  return `<section class="ng-sec"><h3>Portal</h3><div class="ng-row"><label class="ng-portal"><span>Joins two opposite corners of the map.</span><input type="checkbox" id="${id}" name="corner_portal" aria-label="Corner portal"${on ? " checked" : ""}></label><a href="/galactic-reach/rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></div></section>`;
+}
+function targetSetting(id, targets, chosen) {
+  return `<section class="ng-sec"><h3 id="${id}-title">Prestige</h3><div class="ng-row"><select id="${id}" name="victory_target" aria-labelledby="${id}-title">${targets.map(n => `<option value="${n}" ${n === chosen ? "selected" : ""}>${n} Prestige${n === DEFAULT_TARGET ? " (default)" : ""}</option>`).join("")}</select><span class="ng-note">The first faction at or above this when a round ends wins.</span></div></section>`;
 }
 function aloneView() {
   const intro = head("PLAY ALONE", "You against three computer rivals.", "Every game has four factions. Ember Directorate, Violet Assembly and Helios Compact play the other three.");
   if (!profile) return intro + `<section class="panel alone-panel"><p>Without an account, your game is saved in this browser.</p><a class="primary" href="/galactic-reach/?new=1">Choose the settings and start →</a><p class="form-note"><a class="text-link" href="#account">Sign in</a> to keep games in your account instead.</p></section>`;
-  return intro + `<section class="panel alone-panel"><form id="alone-form"><label for="alone-target">Prestige target</label><select id="alone-target" name="victory_target">${VICTORY_TARGETS.map(n => `<option value="${n}" ${n === DEFAULT_TARGET ? "selected" : ""}>${n} Prestige${n === DEFAULT_TARGET ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${soloRivalSettings()}${portalSetting("alone-portal", false)}<button class="primary">Start the game →</button><p class="form-note">Saved to your account, so you can continue from any browser.</p></form></section><p><a class="text-link" href="#library">← Back</a></p>`;
+  return intro + `<section class="panel alone-panel"><form id="alone-form"><div class="ng">${targetSetting("alone-target", VICTORY_TARGETS, DEFAULT_TARGET)}<section class="ng-sec"><h3>Rivals</h3>${soloRivalSettings()}</section>${portalSetting("alone-portal", false)}</div><button class="primary">Start the game →</button><p class="form-note">Saved to your account, so you can continue from any browser.</p></form></section><p><a class="text-link" href="#library">← Back</a></p>`;
 }
 // Read the current rules from the server's engine, never a hard-coded label.
 function rulesHint() {
@@ -233,7 +245,7 @@ function rulesHint() {
 }
 const seatLabel = seat => seat.kind === "host" ? `${esc(seat.name)}${seat.you ? " (you)" : ""}<small>Host</small>`
   : seat.kind === "friend" ? `${esc(seat.name)}${seat.you ? " (you)" : ""}<small>Friend · signed in</small>`
-  : seat.kind === "ai" ? `Bot<small>${esc(lobby.bots?.find(b => b.id === seat.bot)?.name || "")}</small>`
+  : seat.kind === "ai" ? `Bot<small>${esc(seat.name || "")}</small>`
   : `Open seat<small>Waiting for a friend</small>`;
 function lobbyView() {
   const route = lobbyRoute();
@@ -241,12 +253,15 @@ function lobbyView() {
   if (!lobby) return head("HEIRS AD ASTRA · WAITING ROOM", "This waiting room isn’t available.", esc(lobbyError || "Check the link with the host.")) + `<a class="text-link" href="#tables">← Your tables</a>`;
   const started = lobby.status !== "waiting";
   // Bots fill every seat nobody takes; the host chooses which (rules #shared-tables).
-  const bots = lobby.host && !started && lobby.bots
-    ? lobby.seats.filter(seat => seat.kind === "ai").map((seat, i) => `<label for="lobby-bot-${i + 1}">Bot ${i + 1}</label><select id="lobby-bot-${i + 1}" data-bot="${i}">${lobby.bots.map(b => `<option value="${b.id}"${b.id === seat.bot ? " selected" : ""}>${esc(b.name)}</option>`).join("")}</select>`).join("")
-      + (lobby.ai_rivals ? `<p class="form-note">A friend who joins replaces the last bot.</p>` : "") : "";
+  const seated = lobby.seats.filter(seat => seat.kind === "ai");
+  const bots = lobby.host && !started && lobby.bots && seated.length
+    ? `<section class="ng-sec"><h3>Rivals</h3><div class="ng-rivals">${seated.map((seat, i) => {
+        const [bot, level] = splitBot(seat.bot), shown = lobby.bots.find(b => b.id === bot);
+        return `<div class="ng-rival"><label for="lobby-bot-${i + 1}">Bot ${i + 1}</label><select id="lobby-bot-${i + 1}">${lobby.bots.map(b => `<option value="${b.id}"${b.id === bot ? " selected" : ""}>${esc(b.name)}</option>`).join("")}</select><p class="ng-about">${esc(shown?.about || "")}</p><div class="ng-level" role="radiogroup" aria-label="Bot ${i + 1}: level">${lobby.levels.map(l => `<label><input type="radio" name="lobby-level-${i + 1}" value="${l.id}"${l.id === level ? " checked" : ""}><span>${esc(l.name)}</span></label>`).join("")}</div></div>`;
+      }).join("")}</div><p class="ng-note">A friend who joins replaces the last bot.</p></section>` : "";
   // 31.36 #victory-target: the host chooses the Prestige target before Start.
   const target = lobby.victory_targets && lobby.host && !started
-    ? `<form id="lobby-settings" class="lobby-settings"><label for="lobby-target">Prestige target</label><select id="lobby-target" name="victory_target">${lobby.victory_targets.map(n => `<option value="${n}" ${n === lobby.victory_target ? "selected" : ""}>${n} Prestige${n === DEFAULT_TARGET ? " (default)" : ""}</option>`).join("")}</select><p class="form-note">The first faction at or above the target when a round ends wins.</p>${bots}${portalSetting("lobby-portal", lobby.corner_portal)}</form>`
+    ? `<form id="lobby-settings" class="lobby-settings ng">${targetSetting("lobby-target", lobby.victory_targets, lobby.victory_target)}${bots}${portalSetting("lobby-portal", lobby.corner_portal)}</form>`
     : lobby.victory_target ? `<p class="form-note">Race to ${lobby.victory_target} Prestige${lobby.corner_portal ? ", with the corner portal" : ""}.</p>` : "";
   const invite = lobby.host && !started ? `<div class="lobby-invite"><label for="lobby-invite-link">Invite link</label><div class="lobby-invite-row"><input id="lobby-invite-link" readonly value="${esc(lobby.invite_url)}"><button class="secondary" id="copy-lobby-invite" type="button">Copy link</button></div><p class="form-note">Anyone with this link can take a seat after signing in. Share it privately.</p></div>` : "";
   // Played with others, Start waits for a second person (rules #shared-tables): say so,
@@ -260,7 +275,7 @@ function lobbyView() {
     : lobby.member ? `<p class="form-note" role="status">You have a seat. Waiting for the host to start.${lobby.blocked ? ` ${esc(lobby.blocked)}` : ""}</p><button class="secondary" id="lobby-leave">Leave this table</button>`
     : `<button class="primary" id="lobby-join">Take a seat →</button>`;
   return head("HEIRS AD ASTRA · WAITING ROOM", esc(lobby.name), started ? "This table has started." : "Seats fill as friends join. The host starts the game.", `Rules ${esc(lobby.rules_version.split("/").pop())}`) +
-    `<div class="split"><section class="panel"><h2>Seats</h2><ol class="lobby-seats">${lobby.seats.map(seat => `<li class="lobby-seat ${seat.kind}">${seatLabel(seat)}</li>`).join("")}</ol></section><section class="panel"><h2>${lobby.host ? "Host controls" : "Table"}</h2>${invite}${target}${start}${phonePairing}</section></div><p><a class="text-link" href="#tables">← Your tables</a></p>`;
+    `<div class="split"><section class="panel"><h2>Seats</h2><ol class="lobby-seats">${lobby.seats.map(seat => `<li class="lobby-seat ${seat.kind}">${seatLabel(seat)}</li>`).join("")}</ol>${invite}</section><section class="panel">${lobby.host && !started ? "" : `<h2>${lobby.host ? "Host controls" : "Table"}</h2>`}${target}${start}${phonePairing}</section></div><p><a class="text-link" href="#tables">← Your tables</a></p>`;
 }
 function roster() {
   if (!arena.bots.length)
@@ -504,8 +519,11 @@ function bind() {
   // Alone: a game of its own, never a waiting room or an invitation.
   onForm("#alone-form", async body => {
     const when = new Date().toLocaleString(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
-    const table = await api("/api/tables", {game:arenaGame, name:`Alone · ${when}`, victory_target:Number(body.victory_target), corner_portal:!!body.corner_portal, bot_profiles:SOLO_RIVALS.map((_,i)=>body[`bot_profile_${i+1}`])});
+    const table = await api("/api/tables", {game:arenaGame, name:`Alone · ${when}`, victory_target:Number(body.victory_target), corner_portal:!!body.corner_portal, bot_profiles:SOLO_RIVALS.map((_,i)=>leveledBot(body[`bot_profile_${i+1}`],body[`bot_level_${i+1}`]))});
     location.assign(table.url);
+  });
+  $("#alone-form")?.addEventListener("change", ({target}) => {
+    if (target.dataset.about) document.getElementById(target.dataset.about).textContent = BOTS.find(([value]) => value === target.value)[2];
   });
   // With others: the game and its waiting screen, where the link is sent.
   onClick("#play-with-others", async () => {
@@ -518,7 +536,7 @@ function bind() {
   // The table's settings save on their own and redraw only the room (rules #victory-target, #corner-portals).
   $("#lobby-settings")?.addEventListener("change", async () => {
     const body = {ai_rivals:lobby.ai_rivals, difficulty:lobby.difficulty, victory_target:Number($("#lobby-target").value), corner_portal:$("#lobby-portal").checked,
-      bot_profiles:lobby.bot_profiles.map((bot, i) => $(`#lobby-bot-${i + 1}`)?.value || bot)};
+      bot_profiles:lobby.bot_profiles.map((bot, i) => $(`#lobby-bot-${i + 1}`) ? leveledBot($(`#lobby-bot-${i + 1}`).value, $(`input[name=lobby-level-${i + 1}]:checked`)?.value || splitBot(bot)[1]) : bot)};
     try { lobby = await api(room("/settings"), body); notice(""); }
     catch (e) { notice(e.message, true); await loadLobby(); }
     finally { render(); }

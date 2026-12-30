@@ -101,7 +101,7 @@
       <figure class="rb-fig">
         <svg class="rb-svg rb-overview" viewBox="0 0 480 300" role="img" aria-labelledby="overview-title overview-desc">
           <title id="overview-title">The table at a glance</title>
-          <desc id="overview-desc">The map fills the middle of the table. Down the left side run the standings with the Prestige track, the round number, the comms feed and the map key. Along the bottom run your Deck, In play and Military piles, your hand, your resource card of four dials with Convert all above it, and Discard with the turn’s button above it. The Market tab is on the right edge and the Trade tab on the left edge.</desc>
+          <desc id="overview-desc">The map fills the middle of the table. Down the left side run the standings with the Prestige track, the round number, the log and the map key. Along the bottom run your Deck, In play and Military piles, your hand, your resource card of four dials with Convert all above it, and Discard with the turn’s button above it. The Market tab is on the right edge and the Trade tab on the left edge.</desc>
           <rect class="ov-felt" x="1" y="1" width="478" height="298" rx="14"/>
           <rect class="ov-panel" x="16" y="14" width="96" height="42" rx="5"/><rect class="ov-panel" x="16" y="62" width="96" height="11" rx="4"/><rect class="ov-panel" x="16" y="79" width="96" height="50" rx="5"/><rect class="ov-panel" x="16" y="138" width="96" height="80" rx="5"/>
           <path class="ov-lines" d="M24 24h64M24 32h72M24 40h58M24 48h68M24 91h70M24 101h56M24 111h74M24 121h60M24 150h44M24 160h72M24 170h66M24 180h72M24 190h58M24 200h66M24 208h48"/>
@@ -130,7 +130,7 @@
         </svg>
         <ol class="rb-legend">
           <li>The map.</li>
-          <li>Standings and Prestige track, the round, the comms feed.</li>
+          <li>Standings and Prestige track, the round, the log. Open <strong>Log</strong> to scroll back through every event to the start of the game.</li>
           <li>Your hand.</li>
           <li>Your mat: each resource’s stock, production and limit.</li>
           <li>Deck, In play and Military piles.</li>
@@ -198,7 +198,7 @@
         <p>Colonize and Probe / Excavate cards come later, with units. Battles use their own military deck of six cards (<a href="#combat">Combat</a>).</p>
         <h3 id="solo-seating">Your seat and your neighbor</h3>
         <p>In a solo game the four factions are dealt to the four homes at random and you take the first turn. Homes pair up by halves of the map: left with upper, right with lower. <strong>New game</strong> names the rival sharing your half.</p>
-        <p>Your three <a href="#computer-rivals">computer rivals</a> default to Ember Directorate (Warlord), Violet Assembly (Terraformer) and Helios Compact (Expansionist). You may choose any profile for each.</p>
+        <p>Your three <a href="#computer-rivals">computer rivals</a> default to Ember Directorate (Warlord), Violet Assembly (Terraformer) and Helios Compact (Expansionist). You may choose any strategy for each, and its <a href="#bot-levels">level</a>: Easy, Moderate or Hard.</p>
       </section>
 
       <section id="round">
@@ -843,7 +843,7 @@
       <section id="shared-tables" class="rb-appendix">
         <h2>B / Playing with friends</h2>
         <p class="rb-key">Two to four people share a table, and computer rivals fill the other seats, so every game has four factions and the usual rules.</p>
-        <p>The host chooses <strong>Play with others</strong>, sends the link and presses <strong>Start</strong>. Bots take the empty seats: the host picks each one from the <a href="#solo-seating">strategies in a solo game</a>, everyone sees the choice, and a friend who joins replaces the last bot. The host also chooses the Prestige target and whether there is a <a href="#corner-portals">corner portal</a>. <strong>Start</strong> waits for at least one other person: rivals fill seats but never count as one, so a host with nobody to wait for chooses <strong>Play alone</strong> instead. <strong>Seats are dealt at random at the start</strong>, so friends do not always share a half of the map (<a href="#solo-seating">homes come in pairs</a>), and the order people joined in is not the seating. A table keeps the rules it was dealt with.</p>
+        <p>The host chooses <strong>Play with others</strong>, sends the link and presses <strong>Start</strong>. Bots take the empty seats: the host picks each one from the <a href="#solo-seating">strategies in a solo game</a>, at the Easy or Moderate <a href="#bot-levels">level</a>, everyone sees the choice, and a friend who joins replaces the last bot. The host also chooses the Prestige target and whether there is a <a href="#corner-portals">corner portal</a>. <strong>Start</strong> waits for at least one other person: rivals fill seats but never count as one, so a host with nobody to wait for chooses <strong>Play alone</strong> instead. <strong>Seats are dealt at random at the start</strong>, so friends do not always share a half of the map (<a href="#solo-seating">homes come in pairs</a>), and the order people joined in is not the seating. A table keeps the rules it was dealt with.</p>
         <figure class="rb-fig">
           <ol class="rb-order" aria-label="Round 1: Bo, Rival A, Ada, Rival B"><li>Round 1: Bo</li><li>Rival A</li><li>Ada</li><li>Rival B</li></ol>
           <ol class="rb-order" aria-label="Round 2: Rival A, Ada, Rival B, Bo" style="margin-top:8px"><li>Round 2: Rival A</li><li>Ada</li><li>Rival B</li><li>Bo</li></ol>
@@ -878,24 +878,29 @@
       <section id="clarifications" class="rb-appendix">
       <h2>C / Computer rivals</h2>
       <p class="rb-key">Rivals follow your rules, prices and limits, and know only what you could know in their seat.</p>
-      <p id="computer-rivals">Each rival plays one profile. Select a faction’s name in the standings to see which. The others are variants of MaxBot: they open the same way, then each follows its own strategy. All of them favor attacks on whoever has the most Prestige.</p>
+      <p id="computer-rivals">Each rival plays one strategy at one <a href="#bot-levels">level</a>. Select a faction’s name in the standings to see both. <span id="maxbot">They all open alike: Harvesters and draw cards first, an early Upgrade once they have a Shipyard, and raids with Destroyers from about round 10.</span> Then each follows its own strategy. All of them favor attacks on whoever has the most Prestige.</p>
       <ul>
-      <li id="maxbot"><strong>MaxBot</strong> builds Harvesters and draw cards first, then buys Prestige cards. It buys Upgrade early, as soon as it has a Shipyard, and plays every Terraform it draws, mostly to fill the ring around its home world. From about round 10 it raids with Destroyers</li>
       <li id="military-focused-rival"><strong>Warlord</strong> builds Destroyers first, buys battle cards and hunts enemy Fleets for decisive victories. A lone Settler joins its Destroyers to capture a Colony</li>
       <li id="expansionist-rival"><strong>Expansionist</strong> sends out the most Settlers and captures weakly defended Colonies</li>
       <li id="archaeologist-rival"><strong>Archaeologist</strong> keeps up to 2 Archaeologists at work and picks relics that suit its position</li>
       <li id="terraformer-rival"><strong id="rival-prestige-engine">Terraformer</strong> builds no Settlers and few Destroyers, grows its economy, fills rings with Terraform and buys Prestige cards such as Dyson Lattice</li>
       </ul>
+      <p id="bot-levels"><strong>Levels.</strong> You choose one for each rival:</p>
+      <ul>
+      <li><strong>Hard</strong>, the default, <a href="#rivals-look-ahead">looks ahead</a> before each step. Only a game on your own offers it</li>
+      <li><strong>Moderate</strong> plays the same strategy without looking ahead</li>
+      <li><strong>Easy</strong> also builds a weaker economy, with fewer Harvesters and later draw cards, and posts no Destroyers to guard its Colonies</li>
+      </ul>
       <p id="rival-planning">In general, rivals:</p>
       <ul>
       <li>take Colonies and relics before building, <span id="rival-worldseed">and use Worldseed on the free world nearest their own</span></li>
       <li>attack only when they expect to win</li>
-      <li id="rival-turns">take an Action turn only with something to play. Once a faction has the Prestige to win, all but MaxBot buy only cards that score at once</li>
-      <li id="rival-guards">all but MaxBot: from round 9, leave a Destroyer on a Colony within 8 hexes of an enemy Shipyard, and send more when a Settler with Destroyers comes within 6</li>
+      <li id="rival-turns">take an Action turn only with something to play. Once a faction has the Prestige to win, they buy only cards that score at once</li>
+      <li id="rival-guards">unless they are Easy: from round 9, leave a Destroyer on a Colony within 8 hexes of an enemy Shipyard, and send more when a Settler with Destroyers comes within 6</li>
       <li id="rival-card-timing">save for a card they want, and trade only to pay for something definite</li>
       <li id="rival-cards">buy what they expect to use, and play Upgrade on Colonies first</li>
       </ul>
-      <p id="rivals-look-ahead"><strong>Looking ahead.</strong> In a game on your own, from round 9, every rival except MaxBot tries out up to 8 other actions before each step. It plays the round to its end with each and keeps the one that leaves it furthest ahead. It guesses what it cannot see: your cards, the decks, and relics and moons it has not found. Rivals at shared tables do not look ahead.</p>
+      <p id="rivals-look-ahead"><strong>Looking ahead.</strong> In a game on your own, from round 9, every Hard rival tries out up to 8 other actions before each step. It plays the round to its end with each and keeps the one that leaves it furthest ahead. It guesses what it cannot see: your cards, the decks, and relics and moons it has not found. Rivals at shared tables do not look ahead.</p>
       <p><strong>AI arena.</strong> An exact tie shares the rank, and only completed games earn ratings.</p>
       <p id="simulation-catalog-market" class="book-note"><strong>Card-ranking simulations</strong> may offer every remaining market design instead of the nine face-up cards.</p>
       </section>

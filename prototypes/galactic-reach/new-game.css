@@ -1,0 +1,34 @@
+/* The settings of a new game, in three sections: Prestige, Rivals and Portal. Play alone (lab), Start a
+   new game (index.html) and the host's page for a game with friends (tabletop/host.html) share them. */
+.ng { --ng-text: #e6edf8; --ng-muted: #afc1dc; --ng-line: #2c3c56; --ng-field: #1b2a40; --ng-edge: #6f8fba; --ng-gold: #d9bb7c; color: var(--ng-text); }
+.ng .ng-sec { margin: 0; padding-block: 14px 16px; border-top: 1px solid var(--ng-line); }
+.ng .ng-sec[hidden] { display: none; }
+.ng .ng-sec:first-child { padding-top: 0; border-top: 0; }
+.ng:is(.card, .lobby-settings) > .ng-sec:last-child { padding-bottom: 0; }
+#new-game-dialog .ng { margin-top: 12px; }
+#new-game-dialog .ng .ng-sec:first-child { padding-top: 14px; border-top: 1px solid var(--ng-line); }
+.ng .ng-sec h3 { margin: 0 0 8px; font: 400 18px/1.2 Georgia, 'Times New Roman', serif; letter-spacing: 0; text-transform: none; color: var(--ng-text); }
+.ng .ng-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; }
+.ng .ng-sec select { box-sizing: border-box; width: 100%; min-height: 40px; margin: 0; padding: 6px 10px; border: 1px solid var(--ng-edge); border-radius: 6px; background-color: var(--ng-field); color: var(--ng-text); font: inherit; font-size: 14px; }
+.ng .ng-row select { flex: none; width: 220px; min-width: 0; }
+.ng .ng-note { margin: 0; font-size: 14px; color: var(--ng-muted); }
+.ng .ng-row a { all: unset; cursor: pointer; font-size: 14px; color: var(--ng-gold); text-decoration: underline; text-underline-offset: 3px; }
+.ng .ng-row a:focus-visible { outline: 2px solid var(--ng-gold); outline-offset: 3px; }
+.ng .ng-rivals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ng .ng-rivals[hidden] { display: none; }
+.ng .ng-rivals + .ng-note { margin-top: 12px; }
+.ng .ng-rival { display: grid; grid-template-rows: auto auto 1fr auto; }
+.ng .ng-rival > label { display: block; margin: 0 0 5px; font-size: 14px; color: var(--ng-text); }
+.ng .ng-about { margin: 8px 0 10px; font-size: 13px; line-height: 1.4; color: var(--ng-muted); }
+.ng .ng-level { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: auto; border: 1px solid var(--ng-edge); border-radius: 6px; overflow: hidden; }
+.ng :is(.ng-about, .ng-level):empty { display: none; }
+.ng .ng-level label { position: relative; display: block; margin: 0; font-size: 13px; color: var(--ng-text); cursor: pointer; }
+.ng .ng-level label + label { border-left: 1px solid var(--ng-edge); }
+.ng .ng-level input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ng .ng-level span { display: grid; place-items: center; min-height: 36px; padding: 0 4px; background: var(--ng-field); }
+.ng .ng-level input:checked + span { background: var(--ng-gold); color: #1c2417; font-weight: 700; }
+.ng .ng-level input:focus-visible + span { box-shadow: inset 0 0 0 2px var(--ng-field), inset 0 0 0 4px var(--ng-gold); }
+.ng .ng-level input:disabled + span { cursor: default; }
+.ng .ng-portal { display: inline-flex; align-items: center; gap: 10px; margin: 0; font-size: 14px; color: var(--ng-text); cursor: pointer; }
+.ng .ng-portal input { flex: none; width: 14px; height: 14px; min-width: 0; min-height: 0; margin: 0; padding: 0; accent-color: var(--ng-gold); }
+@media (max-width: 600px) { .ng .ng-rivals { grid-template-columns: minmax(0, 1fr); } }

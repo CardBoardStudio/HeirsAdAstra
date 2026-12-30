@@ -69,13 +69,22 @@ function createGalacticReach(options = {}) {
   const CORNER_RESOURCE_ICONS = { matter: icon('matter', { small: 'auto' }), energy: icon('energy', { small: 'auto' }), biomass: icon('life', { small: 'auto' }), data: icon('data', { small: 'auto' }) };
   const PLAYER_COLORS = ['#55d9f4', '#ff9f6e', '#a58cff', '#f2cf66'];
   const PLAYER_NAMES = ['You', 'Ember Directorate', 'Violet Assembly', 'Helios Compact'];
-  // The bots a player can choose: MaxBot and its variants (rules #computer-rivals).
-  const STRATEGY_NAMES = { maxbot: 'MaxBot', warlord: 'Warlord', expansionist: 'Expansionist', terraformer: 'Terraformer', archaeologist: 'Archaeologist' };
+  // The bots a player can choose (rules #computer-rivals).
+  const STRATEGY_NAMES = { warlord: 'Warlord', expansionist: 'Expansionist', terraformer: 'Terraformer', archaeologist: 'Archaeologist' };
   // No longer offered. Reports, tests and studies still play them.
-  const RETIRED_STRATEGY_NAMES = { military: 'Military', militaryFocused: 'Military Focused', economy: 'Economy', expansion: 'Expansion', industrialist: 'Terraformer' };
+  const RETIRED_STRATEGY_NAMES = { maxbot: 'MaxBot', military: 'Military', militaryFocused: 'Military Focused', economy: 'Economy', expansion: 'Expansion', industrialist: 'Terraformer' };
   // The Industrialist became the Terraformer. A game saved with one keeps its key and plays the same.
-  const currentStrategy = strategy => strategy === 'industrialist' ? 'terraformer' : strategy;
-  const strategyName = strategy => STRATEGY_NAMES[strategy] || RETIRED_STRATEGY_NAMES[strategy];
+  // How well a bot plays (rules #bot-levels) follows its name: warlord-easy, warlord-moderate, and plain warlord for Hard.
+  const BOT_LEVELS = { easy: 'Easy', moderate: 'Moderate', hard: 'Hard' };
+  const splitStrategy = strategy => { const [,name,level]=/^(.*?)(?:-(easy|moderate))?$/.exec(String(strategy)); return {name:name==='industrialist'?'terraformer':name,level:level||'hard'}; };
+  const currentStrategy = strategy => splitStrategy(strategy).name;
+  const leveledStrategy = (name, level) => level==='hard' ? name : `${name}-${level}`;
+  // Only the bots a player can choose have levels; the rest play one way.
+  function strategyName(strategy) {
+    const {name,level}=splitStrategy(strategy);
+    if(!Object.hasOwn(STRATEGY_NAMES,name))return RETIRED_STRATEGY_NAMES[strategy];
+    return level==='hard'?STRATEGY_NAMES[name]:`${BOT_LEVELS[level]} ${STRATEGY_NAMES[name]}`;
+  }
   const DEFAULT_BOT_PROFILES = ['warlord', 'terraformer', 'expansionist'];
   function validBotProfiles(profiles) {
     return Array.isArray(profiles) && profiles.length===3 && profiles.every(profile=>typeof profile==='string'&&!!strategyName(profile));
@@ -1458,7 +1467,6 @@ function createGalacticReach(options = {}) {
 
   function logEvent(text) {
     state.log.unshift(`R${state.round} · ${text}`);
-    state.log = state.log.slice(0, 80);
     appendHistory(text);
   }
 
@@ -5386,11 +5394,16 @@ function createGalacticReach(options = {}) {
     archaeologist:{finish:true,landingReach:6,post:60,drawSchedule:[2,4,8],firstDrawValue:40,laterDrawValue:0,upgradeRound:5,moveFirst:false,explorers:2,explorerScore:66,harvesters:8,capture:60,relicMove:130,favor:{matter:6,data:6},lanes:2,movesKept:4,constructsKept:1,militaryFleet:3,look:{from:9,actions:8},affinity:'Exploration',cards:{compass:10,worldseed:10,oracle:10,exchange:-10,genesisCharter:20}},
     terraformer:{finish:true,landingReach:6,post:60,drawSchedule:[2,4,8],laterDrawValue:0,upgradeRound:5,moveFirst:false,closer:45,settlers:0,lateRound:13,fleets:0,raids:null,saveRounds:8,opening:['terraform'],explorerScore:28,harvesters:8,harvesterTarget:7,relicMove:75,favor:{matter:6,data:6},lanes:2,buyFloor:8,movesKept:4,saveFor:['terraform','repeats'],militaryFleet:2,idle:5,trashSpent:true,look:{from:9,actions:8},cards:{closer:15,ascendancyCodex:45,limits:8,improve:4,terraform:25,exchange:-10,strategyCore:10,matterCreation:20,worldseed:15}}
   });
+  // #bot-levels: what an easier bot does differently, whatever its strategy.
+  const BOT_LEVEL_HABITS = Object.freeze({
+    moderate:{look:null},
+    easy:{look:null,harvesters:0,harvesterTarget:3,drawSchedule:[6,12],firstDrawValue:0,upgradeRound:9,landingReach:0,defense:0,post:0}
+  });
   const maxBotPolicies = {};
   // One seat's habits: MaxBot's, then its variant's. A study may override them for a seat (options.seatPolicies).
   function maxBot(playerId) {
-    const strategy=currentStrategy(state.players[playerId].strategy),seat=options.seatPolicies?.[playerId],name=seat?`${strategy}:${playerId}`:strategy;
-    return maxBotPolicies[name]||=[MAXBOT_VARIANTS[strategy],seat].reduce((all,more)=>({...all,...(more||{}),cards:{...all.cards,...(more?.cards||{})}}),MAXBOT_POLICY);
+    const {name:strategy,level}=splitStrategy(state.players[playerId].strategy),seat=options.seatPolicies?.[playerId],name=`${strategy}:${level}${seat?`:${playerId}`:''}`;
+    return maxBotPolicies[name]||=[MAXBOT_VARIANTS[strategy],BOT_LEVEL_HABITS[level],seat].reduce((all,more)=>({...all,...(more||{}),cards:{...all.cards,...(more?.cards||{})}}),MAXBOT_POLICY);
   }
   function maxBotPlays(playerId) { const strategy=currentStrategy(state.players[playerId].strategy);return strategy==='maxbot'||Object.hasOwn(MAXBOT_VARIANTS,strategy); }
   function maxBotDraws(playerId) { return aiCards(playerId).filter(c=>(ALL_CARDS[c.key].effect?.draw||0)>=2).length; }
@@ -7353,10 +7366,10 @@ function createGalacticReach(options = {}) {
     military: 'Constructs and gathers Destroyers, defends its Colonies, and seeks favourable battles and captures while still pursuing other scoring opportunities.',
     economy: 'Favours production, capacity and useful market cards while taking Colony, relic and other scoring opportunities.',
     expansion: 'Favours Settlers, new Colonies and captures, supported by the movement and resources needed to reach them.',
-    warlord: 'Builds Destroyers before anything else, buys battle cards and hunts enemy Fleets for decisive victories.',
-    expansionist: 'Sends out more Settlers than any other bot, and captures weakly defended Colonies.',
-    archaeologist: 'Keeps several Archaeologists at work from early on, and picks the relics that suit its position.',
-    terraformer: 'Builds no Settlers and few Destroyers. Grows its economy, fills rings with Terraform, then buys cards that score Prestige.',
+    warlord: 'Builds Destroyers first and buys battle cards. Hunts enemy fleets and captures Colonies.',
+    expansionist: 'Sends out the most Settlers and captures weakly defended Colonies.',
+    archaeologist: 'Keeps up to 2 Archaeologists at work and picks relics that suit its position.',
+    terraformer: 'Builds no Settlers and few Destroyers. Fills rings with Terraform and buys Prestige cards.',
     maxbot: 'Opens with Harvesters and an early draw card, wastes little, sends one Settler at a time, and turns to raids and quick Prestige as the game nears its target.'
   };
   function showPrestigeBreakdown(playerId) {
@@ -7906,10 +7919,18 @@ function createGalacticReach(options = {}) {
   }
   // On the table the log is a small card of the latest LOG_RECENT entries until it is opened.
   const LOG_RECENT = 3;
+  // Opened, it goes back to the start of the game, and new entries leave what you are reading in place.
+  let drawnLog = null;
   function renderLog() {
+    const list = $('#game-log');
+    const open = !!$('.log-panel')?.classList?.contains('open') || (typeof document !== 'undefined' && document.body?.dataset?.drawer === 'comms');
+    const entries = open ? state.log : state.log.slice(0,18), drawn = `${open}\n${entries.join('\n')}`;
+    if (drawn === drawnLog) return;
+    const reading = open && drawnLog?.startsWith('true') && list.scrollTop > 0 ? list.scrollHeight - list.scrollTop : null;
+    drawnLog = drawn;
     const parts = [];
     let lastRound = null;
-    state.log.slice(0,18).forEach((item,index) => {
+    entries.forEach((item,index) => {
       const match = /^R(\d+) · ([\s\S]*)$/.exec(item), round = match ? match[1] : null, text = match ? match[2] : item;
       // A wide table shows two more entries (log-more) on the comms card.
       const recent = index < LOG_RECENT ? ' log-recent' : index < LOG_RECENT + 2 ? ' log-recent log-more' : '';
@@ -7919,7 +7940,9 @@ function createGalacticReach(options = {}) {
       const who = player ? `<span class="log-who" style="--player:${player.color}">${esc(player.name.split(/\s+/).filter(Boolean).map(word => word[0]).join('').slice(0,3).toUpperCase())}</span>` : '<span class="log-who log-table">✦</span>';
       parts.push(`<li class="log-entry log-kind-${kind}${index===0?' log-latest':''}${recent}"><span class="sr-only">${esc(item)}</span><span class="log-line" aria-hidden="true">${who}<span class="log-icon">${logIcon(kind)}</span><span class="log-text">${logVisual(player ? text.slice(player.name.length).trimStart() : text)}</span></span></li>`);
     });
-    $('#game-log').innerHTML = parts.join('');
+    list.innerHTML = parts.join('');
+    if (reading !== null) list.scrollTop = list.scrollHeight - reading;
+    else if (!open) list.scrollTop = 0;
   }
 
   // Printed emblems reuse the board's unit vocabulary. They are decorative;
@@ -9539,6 +9562,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     if (typeof document === 'undefined' || !document.body?.dataset) return;
     document.body.dataset.drawer = name || '';
     if (name === 'supply' && supply) switchTab(supply);
+    if (name === 'comms') renderLog();
     pressDrawers();
   }
   function setupLogCard() {
@@ -9550,6 +9574,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       handle?.setAttribute('aria-expanded', String(open));
       toggle.setAttribute('aria-expanded', String(open));
       toggle.querySelector('small').textContent = open ? 'Show less' : 'Show all';
+      renderLog();
     };
     toggle.addEventListener('click', event => { event.stopPropagation(); show(!panel.classList.contains('open')); });
     handle?.addEventListener('click', event => { event.stopPropagation(); show(!panel.classList.contains('open')); });
@@ -10542,22 +10567,28 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       DEFAULT_LINEUP.forEach(faction=>{
         const select=$(`#new-game-rival-${faction}`);
         const current=state.players.find(p=>p.id!==ME&&p.color===PLAYER_COLORS[faction])?.strategy;
-        const profile=[current,configuredBotProfiles()[faction-1],DEFAULT_BOT_PROFILES[faction-1]].map(currentStrategy).find(strategy=>Object.hasOwn(STRATEGY_NAMES,strategy));
+        const {name:profile,level}=[current,configuredBotProfiles()[faction-1],DEFAULT_BOT_PROFILES[faction-1]].map(splitStrategy).find(({name})=>Object.hasOwn(STRATEGY_NAMES,name));
         select.innerHTML=Object.entries(STRATEGY_NAMES).map(([value,label])=>`<option value="${value}"${value===profile?' selected':''}>${label}</option>`).join('');
         select.value=profile;
+        $(`#new-game-about-${faction}`).textContent=STRATEGY_DESCRIPTIONS[profile];
+        const levels=$(`#new-game-level-${faction}`);
+        levels.dataset.level=level;
+        levels.innerHTML=Object.entries(BOT_LEVELS).map(([value,label])=>`<label><input type="radio" name="new-game-level-${faction}" value="${value}"${value===level?' checked':''}><span>${label}</span></label>`).join('');
       });
-      $('#new-game-maxbot').checked=state.players.some(p=>p.strategy==='maxbot');
-      $('#new-game-military-profile').value=state.players.some(p=>p.strategy==='militaryFocused')?'militaryFocused':'military';
       const {neighbor}=lineupText(newGameLineup,newGameHomeOrder,selectedRivalProfiles());
       $('#new-game-neighbor').innerHTML=`<strong>Your neighbor: ${esc(neighbor)}.</strong>`;
       $('#new-game-dialog').showModal();
     });
-    const selectedRivalProfiles=()=>DEFAULT_LINEUP.map(faction=>$(`#new-game-rival-${faction}`).value);
+    const selectedRivalProfiles=()=>DEFAULT_LINEUP.map(faction=>leveledStrategy($(`#new-game-rival-${faction}`).value,$(`#new-game-level-${faction}`).dataset.level));
     const previewRivals=()=>{
       const {neighbor}=lineupText(newGameLineup,newGameHomeOrder,selectedRivalProfiles());
       $('#new-game-neighbor').textContent=`Your neighbor: ${neighbor}.`;
     };
-    DEFAULT_LINEUP.forEach(faction=>$(`#new-game-rival-${faction}`).addEventListener('change',previewRivals));
+    DEFAULT_LINEUP.forEach(faction=>{
+      const select=$(`#new-game-rival-${faction}`),levels=$(`#new-game-level-${faction}`);
+      select.addEventListener('change',()=>{$(`#new-game-about-${faction}`).textContent=STRATEGY_DESCRIPTIONS[select.value]||'';previewRivals();});
+      levels.addEventListener('change',event=>{levels.dataset.level=event.target.value;previewRivals();});
+    });
     $('#new-game-dialog').addEventListener('close',()=>{
       if ($('#new-game-dialog').returnValue!=='start') return;
       const botProfiles=selectedRivalProfiles();
@@ -10997,6 +11028,9 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     if(from===to)return null;
     const nested=value=>value!==null&&typeof value==='object';
     if(!nested(from)||!nested(to)||Array.isArray(from)!==Array.isArray(to))return [to];
+    // The comms feed keeps the whole game, newest first: an earlier feed is the end of a later one.
+    const drop=Array.isArray(to)?from.length-to.length:0;
+    if(drop>0&&to.length&&to.every((value,index)=>typeof value==='string'&&value===from[index+drop]))return {drop};
     const keys=Object.keys(to), changed={};
     for(const key of keys) {
       const change=Object.hasOwn(from,key)?snapshotDiff(from[key],to[key]):[to[key]];
@@ -11009,6 +11043,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
   function snapshotPatch(from, diff) {
     if(!diff)return from;
     if(Array.isArray(diff))return diff[0];
+    if(diff.drop)return from.slice(diff.drop);
     const child=key=>Object.hasOwn(diff.changed,key)?snapshotPatch(from[key],diff.changed[key]):from[key];
     if(Array.isArray(from))return Array.from({length:diff.order??from.length},(_,index)=>child(String(index)));
     return Object.fromEntries((diff.order??Object.keys(from)).map(key=>[key,child(key)]));

@@ -399,7 +399,7 @@ const CASES = [
   { name: 'buy, trash dialog', save: buyState(chunks[0]), click: ['#market-tab', '#open-trash'], expect: 'trashCards', devices: true },
   { name: 'buy, raised market card (bottom row)', save: buyState(chunks[2], { matter: 8, energy: 8, biomass: 8, data: 8 }), focus: '#market-row .game-card:not(:disabled)', focusLast: true },
   // Trade pulls out from the left edge; open, it may lie over the map's edge, like an opened comms card.
-  { name: 'open trade offer leaves Comms accessible', save: openTradeState(), click: ['#open-comms'], expect: 'tradeComms', devices: 'tablet' },
+  { name: 'open trade offer leaves the Log accessible', save: openTradeState(), click: ['#open-comms'], expect: 'tradeComms', devices: 'tablet' },
   ...['no-preference', 'reduce'].map(motion => ({ name: 'turn sun, ' + motion, save: operationsState(['move']), motion, expect: 'turnSun', sizes: ['1280x720'] })),
   { name: 'turn sun, waiting for another player', save: (() => {
     const state = operationsState(['move']);
@@ -1471,7 +1471,7 @@ async function runCase(browser, origin, testCase, viewport) {
   if (testCase.expect === 'tradeComms') problems.push(...await browser.evaluate(`(() => {
     const trade = document.querySelector('#open-trade'), comms = document.querySelector('#open-comms');
     return trade.textContent.includes('1 open') && comms.getBoundingClientRect().top > trade.getBoundingClientRect().bottom &&
-      comms.getAttribute('aria-expanded') === 'true' ? [] : ['the open Trade offer covers Comms'];
+      comms.getAttribute('aria-expanded') === 'true' ? [] : ['the open Trade offer covers the Log'];
   })()`));
   if (testCase.expect === 'steadySun' && !await browser.evaluate(`!document.body.classList.contains('my-turn') &&
     document.querySelector('.turn-star').checkVisibility({opacityProperty:true, visibilityProperty:true}) &&

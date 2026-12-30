@@ -101,7 +101,6 @@ pub async fn catalog() -> Json<serde_json::Value> {
         {"game":"voidwright","id":"explorer","version":"explorer/1","name":"Explorer","description":"Experiments with random purchases and sometimes passes."},
         {"game":"voidwright","id":"merchant","version":"merchant/1","name":"Merchant","description":"Builds a resource economy, then buys scoring colonies."},
         {"game":"voidwright","id":"kepler","version":"kepler/1","name":"Kepler","description":"Balances resource growth with a small action engine."}
-        ,{"game":"galactic-reach","id":"gr-maxbot","version":"gr-browser-maxbot/1","name":"MaxBot","description":"Builds Harvesters and draw cards first, then turns to raids and quick Prestige."}
         ,{"game":"galactic-reach","id":"gr-warlord","version":"gr-browser-warlord/1","name":"Warlord","description":"Builds Destroyers early and hunts enemy Fleets."}
         ,{"game":"galactic-reach","id":"gr-expansionist","version":"gr-browser-expansionist/1","name":"Expansionist","description":"Settles and captures as many worlds as it can."}
         ,{"game":"galactic-reach","id":"gr-terraformer","version":"gr-browser-terraformer/1","name":"Terraformer","description":"Grows its economy, fills rings with Terraform and buys Prestige cards."}
@@ -174,7 +173,6 @@ pub async fn create_bot(
     let version = if input.game == GameKind::GalacticReach {
         use galactic_reach::BrowserProfile;
         match input.strategy.as_str() {
-            "gr-maxbot" => BrowserProfile::MaxBot,
             "gr-warlord" => BrowserProfile::Warlord,
             "gr-expansionist" => BrowserProfile::Expansionist,
             "gr-terraformer" => BrowserProfile::Terraformer,
@@ -493,7 +491,7 @@ pub fn calibrate(
         "gr-browser-warlord/1",
         "gr-browser-terraformer/1",
         "gr-browser-expansionist/1",
-        "gr-browser-maxbot/1",
+        "gr-browser-archaeologist/1",
     ]
     .into_iter()
     .map(String::from)
@@ -553,7 +551,7 @@ pub fn calibrate(
             "Warlord baseline",
             "Terraformer baseline",
             "Expansionist baseline",
-            "MaxBot baseline",
+            "Archaeologist baseline",
         ]) {
             tx.execute("INSERT OR IGNORE INTO accounts(id,name,kind,owner_id,policy,created) VALUES(?,?,'ai',?,?,?)",params![id,name,owner,policy,now()]).map_err(internal)?;
             tx.execute(
