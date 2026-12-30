@@ -719,7 +719,7 @@
         text: () => 'A Destroyer has 3 hull, and does nothing in battle without a card. Each card counts once for each of your Destroyers. Concentrated Fire deals 3 hits per Destroyer, so your two deal 6. If the enemy plays Defensive Screen, its one Destroyer blocks 4, and 2 get through. Both sides deal damage at the same time.',
         marks: () => $$('#combat-dialog .combat-power, #combat-dialog .combat-unit figcaption') },
       { id: 'combat-deck', title: 'Your military deck', rule: 'military-deck', dialog: '#combat-dialog', info: true,
-        text: () => 'Your military deck starts with two each of Concentrated Fire, Defensive Screen and Flanking Maneuver. You draw four cards for each battle, and the enemy cannot see them. A battle lasts up to three volleys, with one card a volley. Flanking Maneuver deals 6 hits per Destroyer, but only if the enemy plays Defensive Screen. Military cards you buy join this deck.',
+        text: () => 'Your military deck starts with two each of Concentrated Fire, Defensive Screen and Flanking Maneuver. You draw four cards for each battle, and the enemy cannot see them. A battle lasts up to three volleys, with one card a volley. Flanking Maneuver deals 6 hits per Destroyer, but only if the enemy plays Defensive Screen. Military cards you buy join this deck when the next round begins.',
         marks: () => $$('#combat-dialog .combat-own .combat-hand') },
       { id: 'tactics', title: 'Choose cards', rule: 'combat-tactics', dialog: '#combat-dialog',
         text: () => battleControl().text,

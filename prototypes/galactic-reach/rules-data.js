@@ -16,7 +16,9 @@ globalThis.heirsRules = {
     // How much more Prestige an upgraded Colony scores.
     upgrade_prestige: 1,
     // Prestige each full ring around a world in a held Colony scores.
-    ring_prestige: 4,
+    ring_prestige: 5,
+    // Most rings of hexes one world can have.
+    most_rings: 3,
     // The Prestige target a table plays to unless it chooses another when the game is created.
     victory_target: 30,
     // The lowest Prestige target a table may choose.
@@ -98,7 +100,7 @@ globalThis.heirsRules = {
     // Energy each Explorer pays to escape a battle.
     escape_cost: 1,
     // Permanent Prestige a decisive victory scores.
-    victory_prestige: 1,
+    victory_prestige: 2,
     // Face-up cards in each market row.
     market_slots: 3,
     // Capacity Modules in the supply the table shares.
