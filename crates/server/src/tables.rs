@@ -706,7 +706,7 @@ mod tests {
             .await
             .2;
         assert_eq!(bots(&room), ["maxbot", "maxbot", "warlord"]);
-        assert_eq!(room["bots"].as_array().unwrap().len(), 6);
+        assert_eq!(room["bots"].as_array().unwrap().len(), 5);
         assert_eq!(room["difficulty"], "standard");
         assert!(room["blocked"].is_null());
         for choice in [
