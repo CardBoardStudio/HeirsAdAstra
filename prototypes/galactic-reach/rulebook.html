@@ -90,7 +90,7 @@
         <h2>Your first minute</h2>
         <ol>
           <li><strong>Look at your hand.</strong> Each card is a choice: convert it into a resource, or use its order.</li>
-          <li><strong>Choose your turn secretly.</strong> Pick Action, Move, or End round &amp; buy. Action turns start at once; reveal the rest together and play in parallel.</li>
+          <li><strong>Choose your turn secretly.</strong> Pick Action, Move, or End round &amp; buy. Action turns come first, then Moves, then Buys, and you can line up a Move or Buy while you wait.</li>
           <li><strong>Choose again after each set of turns.</strong> If you chose Buy, finish shopping and sit out the remaining sets this round.</li>
           <li><strong>Build toward Prestige.</strong> Colonies, excavated relics, decisive battles and some market cards score it. Victory is checked when the round ends.</li>
         </ol>
@@ -208,7 +208,7 @@
           <ol class="rb-steps loop">
             <li><strong>Produce</strong>Everyone collects resources (<a href="#resources">production</a>).</li>
             <li><strong>Choose</strong>Secretly pick Action, Move or End round &amp; buy. Reveal together. If you pick Action, start <a href="#parallel-early-action">right away</a>.</li>
-            <li><strong>Play in parallel</strong>Action players act together. Movers and buyers each use their own turn-order queue. Choose again once all three groups finish (<a href="#parallel-turns-experiment">parallel turn timing</a>).</li>
+            <li><strong>Play in parallel</strong>Action players act together. Moves then run in turn order, and so do Buys. <a href="#parallel-queue">Line yours up</a> while you wait. Choose again once everyone finishes (<a href="#parallel-turns-experiment">parallel turn timing</a>).</li>
             <li id="politics"><strong>Cleanup &amp; draw</strong>After the last Buy and all battles and relic choices, hands and cards in play go to discard. Check <a href="#victory">victory</a>; if no one has won, everyone draws 5 and the first player moves one seat on.</li>
           </ol>
           <p class="rb-band" id="free-economy"><strong>Free at any time in Operations or Buy, even on another faction’s turn:</strong> convert level I starters (<a href="#orders">Your cards</a>) and trade 4:1 with the bank (<a href="#trade">Trade</a>). They pause for your secret choice, your battles and your mandatory choices.</p>
@@ -246,16 +246,31 @@
 
       <section id="parallel-turns-experiment">
       <h2>Parallel turns</h2>
-      <p>Each set, everyone still in Operations secretly chooses a kind of turn. Reveal the choices together and play them in parallel. Movers go one at a time in turn order, and so do buyers. When all have finished, choose again. You may inspect the table before you choose, but a choice is final.</p>
+      <p>Each set, everyone still in Operations secretly chooses a kind of turn. Reveal the choices together. Everyone who chose Action plays at once. When the last Action turn ends, the Moves run one at a time in turn order. Buyers shop one at a time in turn order and need not wait for the other groups. When all have finished, choose again. You may inspect the table before you choose, but a choice is final.</p>
       <h3 id="parallel-early-action">Starting an Action turn early</h3>
       <p>If you choose Action, start at once, even while others are still choosing. They can see anything you build, found or excavate, so wait for the reveal to keep a plan hidden. Computer rivals always wait. No battle starts before the reveal: a build that would start one is held until then.</p>
-      <h3 id="parallel-move">Landing on an enemy world</h3>
-      <p>If your move ends on a world whose Colony belongs to an enemy still taking an Action turn, go to the back of the Move queue. When that owner finishes, move on your next turn in the queue. This applies to a stationary Move too, but not to passing through, retreating or escaping.</p>
+      <h3 id="parallel-queue">Lining up a Move or Buy</h3>
+      <p>You never have to sit and wait. As soon as you have chosen Move or Buy, pick what you want to do. It is lined up, and it runs by itself when your turn comes.</p>
+      <ul>
+      <li>Only you see it, until it runs</li>
+      <li>Take it back or change it at any time before then</li>
+      <li>Nothing is spent until it runs. What you have lined up is set aside, so you cannot spend it twice</li>
+      <li>Computer rivals do not line anything up. They choose when their turn comes</li>
+      </ul>
+      <h3 id="parallel-move">When Moves run</h3>
+      <p>No Move runs while anyone is still taking an Action turn, so an Archaeologist can excavate, or a Shipyard can build Destroyers, before an attacker arrives. Then Moves run in turn order. A Move that starts a battle holds up the Moves behind it until the battle ends.</p>
+      <h3 id="parallel-buy">When Buys run</h3>
+      <p>The first buyer in turn order shops right away. The others line up market cards, Capacity Modules and Keepers’ Archive purchases, which go through in turn order. After the reveal, a waiting buyer may do anything that touches only their own things at once: upgrade starters, trash cards, take a Move I or Construct I, use cards and trade.</p>
+      <p>Finish your Buy with cards lined up and it ends by itself once they are bought.</p>
+      <h3 id="parallel-changed">If something changed</h3>
+      <p><strong>A Move</strong> comes back to you if anything on its path or at its target has changed: units, buildings, Colonies, Terraform, or a relic that has been excavated. The same goes for the ships <a href="#relic-targeting">Gravity Scepter</a> pulls. Confirm it or pick another. It costs nothing, and your card is still in your hand.</p>
+      <p><strong>A purchase</strong> is skipped, at no cost, if its card is gone or you can no longer pay for it. The rest go through, and your Buy turn stays open so you can pick something else.</p>
+      <div class="book-note"><strong>Example.</strong> Ada’s Archaeologist sits on a relic and Ada chose Action. Bo lines up a Move to attack it. Ada excavates and the Archaeologist is gone, so Bo’s Move comes back and Bo goes somewhere else. Had Ada done something else, the battle would start as usual.</div>
       <h3 id="parallel-building">Building after a capture</h3>
       <p>Whoever held a Colony at the start of the set keeps its building rights for the whole set. A captor’s begin in the next set, though ownership changes at once. On a world nobody held, whoever founds it may build there immediately.</p>
       <h3 id="parallel-combat">Battles during other turns</h3>
-      <p>A battle pauses only the players in it. If a new battle would involve someone already fighting, its move or build is held until that battle ends.</p>
-      <p>A held order costs nothing. If it is no longer legal when it is rechecked, choose again.</p>
+      <p>A battle pauses only the players in it. If a new battle would involve someone already fighting, its build is held until that battle ends.</p>
+      <p>A held build costs nothing. If it is no longer legal when it is rechecked, choose again.</p>
       <h3 id="parallel-relics">Choosing excavation rewards</h3>
       <p>If several players excavate in one set, each picks from the same three relics. Settle the picks in turn order after the last Action turn. If your pick is gone, refill the row to three and choose again. You cannot excavate if the row and deck have too few relics left for every pending excavation.</p>
       <h3 id="parallel-close">Finishing or undoing a set</h3>
@@ -635,7 +650,7 @@
 
       <section id="buy">
         <h2>11 / Your Buy turn</h2>
-        <p class="rb-key">When your place in the Buy queue arrives, shop for cards and capacity, upgrade starters or trash cards you no longer want.</p>
+        <p class="rb-key">When your place in the Buy queue arrives, or while you <a href="#parallel-buy">line up purchases</a>, shop for cards and capacity, upgrade starters or trash cards you no longer want.</p>
         <figure class="rb-fig">
           <div class="rb-market" role="img" aria-label="The supply on your Buy turn: a row of three face-up relics, then the Breakthroughs, Enhancements and Utilities rows of three market cards each, then the Upgrades: Move I and Construct I, then Move II, Construct II and the Capacity Module pile, then Move III, Construct III and the Trash pile.">
             <b>Relics</b><span class="relic">Folded Warehouse</span><span class="relic">Worldseed</span><span class="relic">The Silent Hour</span>
@@ -794,7 +809,7 @@
       <p class="rb-key">Nothing here changes a rule. Point at anything on the table to see what it is.</p>
       <p><strong>Max's tutorial</strong> is a practice game that teaches the rules step by step. It is on the home page and in the game menu, and its save is separate from your regular game.</p>
       <p id="guidance"><strong>Guidance</strong>, a switch on the table, suggests a next step each turn and explains each rule the first time it matters.</p>
-      <p id="turn-timers"><strong>Clocks</strong> add up the time each faction spends choosing. There is no time limit.</p>
+      <p id="turn-timers"><strong>Clocks</strong> add up the time each faction spends choosing. Yours stops while your Move or Buy is <a href="#parallel-queue">lined up</a>. There is no time limit.</p>
       <h3 id="shared-board">Finding things</h3>
       <ul>
       <li>When your turn begins, the sun in the top-right corner grows and shrinks until your first click or tap</li>

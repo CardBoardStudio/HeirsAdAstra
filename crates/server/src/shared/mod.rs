@@ -574,6 +574,29 @@ fn rival(policy: &str) -> Option<Strategy> {
     })
 }
 
+/// Someone watching a seat never sees its secret choice of turn, nor what it has
+/// lined up (rulebook #parallel-queue).
+fn hide_lined_up(state: &mut Value, seat: usize) {
+    let secret = state["parallelTurns"]["revealed"] == false;
+    let turns = &mut state["parallelTurns"];
+    let planning = turns["planning"] == true;
+    if secret {
+        turns["choices"] = json!({});
+    }
+    if turns.get("plan").is_none() {
+        return;
+    }
+    turns["plan"] = Value::Null;
+    turns["planning"] = json!(false);
+    turns["held"] = json!(false);
+    if secret && planning {
+        turns["status"] = Value::Null;
+        state["phase"] = json!("choose");
+        state["operationsTurn"] = Value::Null;
+        state["activePlayer"] = json!((seat + 1) % 4);
+    }
+}
+
 /// Finds the one legal action a seat command names. A command lists some of the
 /// action's fields (for example `{type:'resource',card}` without the computed gain).
 fn resolve(legal: &[Value], intent: &Value) -> Result<Value, String> {
@@ -759,8 +782,8 @@ impl Tables {
         let active = live.engine.active_seat();
         let mut state = authority.private_view(&live.engine, seat).map_err(broken)?;
         state["turnClock"] = live.turn_clock.view(now_ms());
-        if watching.is_some() && state["parallelTurns"]["revealed"] == false {
-            state["parallelTurns"]["choices"] = json!({});
+        if watching.is_some() && state.get("parallelTurns").is_some() {
+            hide_lined_up(&mut state, seat);
         }
         let hints = if watching.is_some() && state.get("parallelTurns").is_some() {
             json!({})
@@ -850,10 +873,16 @@ impl Tables {
                     break;
                 }
             };
-            let secret_choice = action["type"] == "choose_turn";
+            // A lined-up Move or purchase stays secret until it runs (rulebook #parallel-queue).
+            let secret_choice = action["type"] == "choose_turn" || action["plan"] == true;
             let private = secret_choice.then(|| json!({"action": &action}));
             let action = if secret_choice {
-                json!({"type": "choose_turn"})
+                let kind = if action["plan"] == true {
+                    "plan"
+                } else {
+                    "choose_turn"
+                };
+                json!({"type": kind})
             } else {
                 action
             };

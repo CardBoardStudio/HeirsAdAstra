@@ -65,10 +65,29 @@ function createGalacticAdapter(e) {
     if(!Number.isInteger(seat)||seat<0||seat>=s().players.length)return [];
     const status=parallelStatus(seat);
     if(status==='choose')return ['action','move','buy'].map(lane=>({type:'choose_turn',lane}));
+    if(e.parallelPlanLane(seat))return planActions(seat);
     if(!s().parallelTurns.revealed&&status!=='action')return [];
     if(status==='relic')return s().relicRow.map(card=>({type:'pick_relic',relic:card.id}));
     if(!status)return e.withParallelSeat(seat,()=>turnActions(seat), 'free');
     return e.withParallelSeat(seat,()=>parallelTurnActions(seat,status,allowFutureMovement));
+  }
+  // Rules #parallel-queue: what a mover or buyer may do while its turn has not come. `plan:true`
+  // marks a choice that is only lined up, so a shared table keeps it private.
+  function planActions(seat) {
+    const turns=s().parallelTurns,plan=turns.plans?.[seat]||{},lane=e.parallelPlanLane(seat),held=e.parallelPlanHeld(seat),buys=plan.buys||[];
+    let actions=e.withParallelPlan(seat,()=>held
+      ?e.withParallelSeat(seat,()=>turnActions(seat),'free')
+      :e.withParallelSeat(seat,()=>parallelTurnActions(seat,lane),'plan'));
+    if(held&&!turns.revealed)actions=[];
+    const listed=new Set(buys.map(item=>item.card).filter(Boolean));
+    actions=actions.filter(action=>{
+      if(action.type==='buy'&&action.source==='market'&&listed.has(s().market[action.index].id)||action.type==='relic'&&listed.has(action.purchase))return false;
+      // Before the reveal nothing on the table may move, or it would show the choice.
+      return turns.revealed||e.parallelPlans(seat,action);
+    }).map(action=>e.parallelPlans(seat,action)?{...action,plan:true}:action);
+    if(held)actions.push({type:'unplan',plan:true});
+    else buys.forEach((_,item)=>actions.push({type:'unplan',item,plan:true}));
+    return actions;
   }
   function parallelTurnActions(seat,status,allowFutureMovement=false) {
     let actions=turnActions(seat,allowFutureMovement);
@@ -303,7 +322,13 @@ function createGalacticAdapter(e) {
     drainingParallelOrders=true;
     try {
       for(let queued=e.nextParallelOrder();queued;queued=e.nextParallelOrder()) {
-        if(isLegal(queued.seat,queued.action))applyAction(queued.seat,queued.action);
+        const {seat,action,purchase}=queued;
+        if(['end_turn','finish_buy'].includes(action.type)&&!parallelStatus(seat)) {
+          // Ending a turn early takes nothing from the players ahead.
+          e.withParallelSeat(seat,()=>applyTurnAction(seat,action),'plan');
+          e.advanceParallelTurns();
+        } else if(isLegal(seat,action))applyAction(seat,action);
+        else if(purchase||parallelStatus(seat)==='move')e.refuseParallelPlan(seat,action,purchase);
       }
     } finally {drainingParallelOrders=false;}
   }
@@ -315,6 +340,9 @@ function createGalacticAdapter(e) {
     if(s().parallelTurns) {
       if(action.type==='choose_turn')e.chooseParallelTurn(seat,action.lane);
       else if(action.type==='pick_relic')s().parallelTurns.rewards[0].pick=action.relic;
+      else if(action.type==='unplan')e.unplanParallel(seat,action.item);
+      else if(action.plan)e.planParallel(seat,action);
+      else if(e.parallelPlanLane(seat))e.withParallelSeat(seat,()=>applyTurnAction(seat,action),'plan');
       else e.withParallelSeat(seat,()=>{if(!e.parallelWaitForOrder(seat,action))applyTurnAction(seat,action);},parallelStatus(seat)||'free');
       advanceParallel();
       return;
@@ -394,11 +422,12 @@ function createGalacticAdapter(e) {
   }
   function privateState(seat) {
     if(!s().parallelTurns)return privatePosition(seat);
+    const lane=e.parallelPlanLane(seat),planning=!!lane&&!e.parallelPlanHeld(seat),mode=planning?'plan':parallelStatus(seat);
     return e.withParallelSeat(seat,()=>{
       const state=privatePosition(seat);
       if(!state)return null;
-      const turns=s().parallelTurns;
-      const status=parallelStatus(seat);
+      const turns=s().parallelTurns,plan=turns.plans?.[seat];
+      const status=planning?lane:parallelStatus(seat);
       const running=parallelProgress();
       state.parallelTurns={
         serial:turns.serial, number:turns.number||1, revealed:!!turns.revealed, status,
@@ -411,13 +440,16 @@ function createGalacticAdapter(e) {
         unawardedRelics:turns.rewards.length,
         relicPicks:turns.rewards.filter(reward=>reward.seat===seat).map(reward=>reward.pick),
         revealWait:!!turns.waits[seat]?.reveal,
-        ownerWait:turns.waits[seat]?.owner
+        // Rules #parallel-queue: this seat's own lined-up choice; a table never shows it to anyone else.
+        planning, held:!!lane&&!planning, waitingFor:e.parallelWaitingFor(seat),
+        plan:plan?e.clone({move:plan.move?.action,buys:plan.buys,end:plan.end,missed:plan.missed,changed:plan.changed}):null
       };
+      if(planning)state.operationsTurn??={playerId:seat,used:0,limit:null,serial:turns.serial};
       if(status==='choose'||status==='relic'||status==='combat')state.activePlayer=seat;
       if(state.activePlayer===null)state.activePlayer=(seat+1)%s().players.length;
       if(status==='choose'||status==='relic')state.phase=status;
       return state;
-    });
+    },mode);
   }
   function privatePosition(seat) {
     if (!Number.isInteger(seat) || seat < 0 || seat >= 4) return null;
@@ -509,7 +541,7 @@ function createGalacticAdapter(e) {
       // `unchosen` lists the seats still to choose in the open set: their Undo reaches
       // past it. Older engines omit it and keep their original, shorter Undo window.
       ...(state.parallelTurns?{parallel:true,unchosen:state.parallelTurns.revealed?[]
-        :state.players.map(p=>p.id).filter(id=>state.parallelTurns.choices[id]===undefined),clockSeats:parallelProgress()}:{}),
+        :state.players.map(p=>p.id).filter(id=>state.parallelTurns.choices[id]===undefined),clockSeats:parallelProgress().filter(id=>!state.parallelTurns.revealed||!e.parallelPlanLane(id)||!e.parallelPlanHeld(id))}:{}),
       reveal: {
         decks: state.players.map(p => p.deck.length), market: Object.values(state.marketDecks).reduce((n, deck) => n + deck.length, 0), relics: state.relicDeck.length,
         surveys: state.clusters.map(c => c.revealedBy.length), located: state.clusters.map(c => [...c.scannedBy].sort().join('.')),
@@ -525,8 +557,9 @@ function createGalacticAdapter(e) {
   }
   // Legal choices a seat's browser cannot check from its private view alone.
   function hints(seat) {
-    const actions=legalActions(seat);
-    return { auto:automaticTurnAction(seat), idle:idleTurn(seat), marketAvailable:actions.some(a=>['buy','upgrade','decommission','buy_effect'].includes(a.type)||a.type==='relic'&&a.ability==='keepers'), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
+    const actions=legalActions(seat),changed=s().parallelTurns?.plans?.[seat]?.changed;
+    const again=changed&&actions.find(({plan,...action})=>JSON.stringify(stable(action))===JSON.stringify(stable(changed)));
+    return { ...(again?{again}:{}), auto:automaticTurnAction(seat), idle:idleTurn(seat), marketAvailable:actions.some(a=>['buy','upgrade','decommission','buy_effect'].includes(a.type)||a.type==='relic'&&a.ability==='keepers'), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
   }
   // Looking ahead (rulebook.html#rivals-look-ahead). From round `look.from` a variant plays the rest of the round out on a
   // private copy of the table, once with its usual step and once with each of a few others, and takes the one that leaves it
@@ -542,6 +575,7 @@ function createGalacticAdapter(e) {
   const lookDeal=(cards,dice)=>lookShuffle(cards.sort((a,b)=>lookKey(a)<lookKey(b)?-1:lookKey(a)>lookKey(b)?1:0),dice);
   function lookTable(snapshot,seat,dice) {
     const copy=e.clone(snapshot),state=copy.state,turns=state.parallelTurns;
+    for(const id of Object.keys(turns?.plans||{}))if(Number(id)!==seat)delete turns.plans[id];
     if(turns&&state.phase==='operations'&&state.players.some((player,id)=>!player.passed&&!turns.choices[id]))for(const id of Object.keys(turns.choices))if(Number(id)!==seat)delete turns.choices[id];
     state.players.forEach((player,id)=>{
       if(player.controller)player.controller='ai';
