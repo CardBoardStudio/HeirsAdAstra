@@ -5396,7 +5396,7 @@ function createGalacticReach(options = {}) {
   });
   // #bot-levels: what an easier bot does differently, whatever its strategy.
   const BOT_LEVEL_HABITS = Object.freeze({
-    moderate:{look:null},
+    moderate:{look:null,drawSchedule:[6,12],firstDrawValue:0},
     easy:{look:null,harvesters:0,harvesterTarget:3,drawSchedule:[6,12],firstDrawValue:0,upgradeRound:9,landingReach:0,defense:0,post:0}
   });
   const maxBotPolicies = {};
