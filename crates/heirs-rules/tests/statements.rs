@@ -6623,7 +6623,9 @@ fn a_world_grows_by_at_most_three_rings_and_never_merges() {
         "Worlds never merge: a new hex may touch another world, held or not, and nothing happens.",
     );
     let limit = WORDS[n.most_rings as usize];
-    assert!(RULEBOOK.contains(&format!("A world has <strong>{limit} rings at most</strong>")));
+    assert!(RULEBOOK.contains(&format!(
+        "A world has <strong>{limit} rings at most</strong>"
+    )));
     let mut game = terraform_table();
     let before = game.prestige(0);
     let rings = game.rings_around(CENTER);

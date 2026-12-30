@@ -5221,7 +5221,7 @@ fn neutral_worlds(state: &Value) -> Vec<usize> {
 }
 
 /// A dealt table edited so that the seat also holds a neutral world.
-fn holding(state: &Value, seat: usize, world: usize) -> Value {
+fn giving_world(state: &Value, seat: usize, world: usize) -> Value {
     let mut state = state.clone();
     let center = state["clusters"][world]["center"].as_str().unwrap();
     let center = center.to_string();
@@ -5317,7 +5317,7 @@ fn upgrade_and_terraform_agree_in_both_engines() {
         worlds.flat_map(|other| {
             let state = &state;
             (0..3).filter_map(move |full| {
-                let mut state = holding(state, seat, other);
+                let mut state = giving_world(state, seat, other);
                 fill_rings(&mut state, other, full)?;
                 Some((state, other))
             })
@@ -5361,7 +5361,7 @@ fn upgrade_and_terraform_agree_in_both_engines() {
     for held in [false, true] {
         let mut ended = state.clone();
         if held {
-            ended = holding(&ended, seat, other);
+            ended = giving_world(&ended, seat, other);
         }
         terraform_at(&mut ended, beside, other);
         assert!(live(&ended).growing_ring(world).is_empty());
@@ -5386,7 +5386,7 @@ fn matter_creation_agrees_in_both_engines() {
     let (table, last, next) = neutral_worlds(state)
         .into_iter()
         .find_map(|world| {
-            let mut table = holding(state, seat, world);
+            let mut table = giving_world(state, seat, world);
             let before = live(&table);
             fill_rings(&mut table, world, 1)?;
             let after = live(&table);
@@ -5405,9 +5405,7 @@ fn matter_creation_agrees_in_both_engines() {
     planets.remove(&last.to_string()).unwrap();
 
     let adding = |what: &'static str, hex: Hex, made: &'static str| {
-        move |a: &Value| {
-            kind(a) == what && a["coord"] == hex.to_string() && a["resource"] == made
-        }
+        move |a: &Value| kind(a) == what && a["coord"] == hex.to_string() && a["resource"] == made
     };
     let mut both = Both::new(&snapshot);
     let full = |both: &Both| both.ours.full_rings(seat);
