@@ -54,30 +54,37 @@ async function screenshot(b,name){if(!process.env.SHOTS)return;fs.mkdirSync(proc
       assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(saveKey)})).players.filter(p=>p.strategy==="terraformer").length`),3);
       console.log(`ok - guest rivals ${width}x${height}`);
     }
-    // A rival's step draws the table again, but never between a press and its release.
+    // A rival's step draws the table again, but never between a press and its release. A finger's click
+    // comes a moment after the release. A game whose rivals had no step left for the press starts over,
+    // and so does one where a slow computer stretched the press to the second after which steps go on.
     await b.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+    const spot={x:640,y:8},pause=ms=>new Promise(r=>setTimeout(r,ms)),draws=()=>b.evaluate('window.__draws');
+    const mouse=type=>b.send('Input.dispatchMouseEvent',{type,...spot,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+    const finger=(type,touchPoints)=>b.send('Input.dispatchTouchEvent',{type,touchPoints});
+    const presses={
+      mouse:{hold:500,down:()=>mouse('mousePressed'),up:()=>mouse('mouseReleased')},
+      finger:{hold:350,down:()=>finger('touchStart',[spot]),up:()=>finger('touchEnd',[])}
+    };
+    for(const [name,press] of Object.entries(presses)){
+      await b.send('Emulation.setTouchEmulationEnabled',{enabled:name==='finger'});
+      let drawn=false;
+      for(let game=0;game<5&&!drawn;game++){
+        await b.navigate(origin+'/galactic-reach/?new=1');await wait(b,'document.querySelector("#new-game-dialog").open');
+        await b.evaluate('document.querySelector("#new-game-start").click()');
+        await wait(b,`(()=>{const tile=[...document.querySelectorAll('[data-parallel-choice]:not(:disabled)')].find(x=>/Action/.test(x.textContent));if(tile){window.__chose=true;tile.click();}return window.__chose&&!document.querySelector('#parallel-turn-dialog').open;})()`);
+        await b.evaluate(`(()=>{window.__draws=window.__clicks=0;new MutationObserver(list=>{if(list.some(m=>[...m.addedNodes].some(n=>n.nodeType===1)))window.__draws++;}).observe(document.querySelector('.app-shell'),{childList:true,subtree:true});document.addEventListener('click',()=>window.__clicks++,true);})()`);
+        const started=Date.now();await press.down();await pause(20);
+        const before=await draws();await pause(press.hold);
+        const during=await draws(),stretched=Date.now()-started>900;await press.up();
+        if(stretched)continue;
+        assert.equal(during,before,`No step is drawn during a press (${name})`);
+        await wait(b,'window.__clicks===1');
+        for(let n=0;n<40&&!drawn;n++){drawn=await draws()>before;if(!drawn)await pause(25);}
+      }
+      assert(drawn,`The waiting step is drawn after the release (${name})`);
+      console.log(`ok - a rival’s step waits during a press (${name})`);
+    }
     await b.send('Emulation.setTouchEmulationEnabled',{enabled:false});
-    await b.navigate(origin+'/galactic-reach/?new=1');await wait(b,'document.querySelector("#new-game-dialog").open');
-    await b.evaluate('document.querySelector("#new-game-start").click()');
-    const tile='[...document.querySelectorAll("[data-parallel-choice]:not(:disabled)")].find(x=>/Action/.test(x.textContent))';
-    await wait(b,tile);await b.evaluate(tile+'.click()');
-    await wait(b,'!document.querySelector("#parallel-turn-dialog").open&&document.querySelector("#hand-row button")');
-    const mouse=(type,p)=>b.send('Input.dispatchMouseEvent',{type,x:p.x,y:p.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
-    const spot={x:640,y:8},draws=()=>b.evaluate('window.__draws');
-    await b.evaluate(`(()=>{window.__draws=0;new MutationObserver(list=>{if(list.some(m=>[...m.addedNodes].some(n=>n.nodeType===1)))window.__draws++;}).observe(document.querySelector('.app-shell'),{childList:true,subtree:true});document.addEventListener('click',e=>{window.__clicks=(window.__clicks||0)+1;},true);})()`);
-    await mouse('mousePressed',spot);await new Promise(r=>setTimeout(r,20));
-    const before=await draws();await new Promise(r=>setTimeout(r,800));
-    assert.equal(await draws(),before,'No step is drawn while you press');
-    await mouse('mouseReleased',spot);await wait(b,`window.__draws>${before}`);
-    assert.equal(await b.evaluate('window.__clicks'),1,'The press is a click');
-    // The same for a finger, whose click comes a moment after its release.
-    await b.send('Emulation.setTouchEmulationEnabled',{enabled:true});
-    const held=await draws();
-    await b.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[spot]});await new Promise(r=>setTimeout(r,20));
-    const touched=await draws();await new Promise(r=>setTimeout(r,350));
-    assert.equal(await draws(),touched,'No step is drawn under a finger');
-    await b.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await wait(b,`window.__draws>${held}&&window.__clicks===2`);
-    console.log('ok - a rival’s step waits while you press');
     // The account form submits all three profiles; table.js passes them to the real engine.
     await b.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
     await b.navigate(origin+'/?game=galactic-reach#alone');await wait(b,'document.querySelector("#alone-form")');
