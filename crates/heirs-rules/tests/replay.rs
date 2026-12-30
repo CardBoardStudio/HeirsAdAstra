@@ -640,6 +640,14 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
                 .flatten()
                 .map(|id| battle_card(id.as_str().unwrap()).expect("a basic tactic"))
                 .collect(),
+            // The JavaScript engine notes the round each was trashed in.
+            leaving_tactics: js["leavingBattleCards"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|card| card["round"] == view["round"])
+                .map(|card| tactic(card["key"].as_str().unwrap()))
+                .collect(),
             combat_victories: js["combatVictories"].as_u64().unwrap_or(0) as u32,
             card_prestige: js["cardPrestige"].as_u64().unwrap_or(0) as u32,
             relics_excavated: js["relicsExcavated"].as_u64().unwrap_or(0) as u32,
@@ -736,6 +744,9 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
     let build = &view["pendingConstruct"];
     game.pending_build = seat_of(&build["playerId"])
         .map(|seat| (seat, build["cardId"].as_str().unwrap().to_string()));
+    let terraform = &view["pendingTerraform"];
+    game.pending_hex = seat_of(&terraform["playerId"])
+        .map(|seat| (seat, terraform["cardId"].as_str().unwrap().to_string()));
     // Only a live table shows a Reservoir draft; a recording's is this crate's own.
     let draft = &view["pendingRelic"];
     game.draft = seat_of(&draft["playerId"]).map(|seat| Draft {
@@ -977,6 +988,10 @@ fn js_choice(action: &Value, game: &Game, seat: usize) -> Option<Choice> {
             order: building_order(action["kind"].as_str()?)?,
             hex: hex("coord")?,
         }),
+        "second_terraform" => Some(Choice::SecondHex {
+            hex: hex("coord")?,
+            resource: paid("resource")?,
+        }),
         "relic" => {
             let card = card()?;
             match action["ability"].as_str()? {
@@ -1070,6 +1085,7 @@ fn decision(choice: &Choice) -> DecisionKind {
         Choice::Withdraw(_) => DecisionKind::Withdraw,
         Choice::Play { .. } => DecisionKind::PlayCard,
         Choice::SecondBuild { .. } => DecisionKind::SecondBuild,
+        Choice::SecondHex { .. } => DecisionKind::SecondHex,
         Choice::Echoes { .. } => DecisionKind::EchoesOfTheFirstDawn,
         Choice::Compass { .. } => DecisionKind::StarfarersCompass,
         Choice::Horizon { .. } => DecisionKind::HorizonSail,
@@ -1396,6 +1412,9 @@ fn project(game: &Game) -> Value {
             let trashed = p.trashed_tactics.iter();
             let mut trashed: Vec<String> = trashed.map(|t| format!("{t:?}")).collect();
             trashed.sort();
+            let leaving = p.leaving_tactics.iter();
+            let mut leaving: Vec<String> = leaving.map(|t| format!("{t:?}")).collect();
+            leaving.sort();
             let storage: Vec<Value> = p
                 .storage
                 .iter()
@@ -1412,6 +1431,7 @@ fn project(game: &Game) -> Value {
                 "military": military,
                 "battleDiscard": battle_discard,
                 "trashedTactics": trashed,
+                "leavingTactics": leaving,
                 "storage": storage,
                 "exchange": exchange,
                 "colonyPrestige": game.colony_prestige(seat),
@@ -1451,11 +1471,11 @@ fn project(game: &Game) -> Value {
     let joined: Vec<Option<usize>> = game.clusters.iter().map(|c| c.joined).collect();
     let relic_row: Vec<&str> = game.relics.row.iter().map(|h| h.id.as_str()).collect();
     let relics = json!({"row": relic_row, "deck": game.relics.deck.len()});
-    json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed, "located": located, "joined": joined, "relics": relics, "secondBuild": game.pending_build, "market": market_view(&game.market), "offers": offers_view(&game.offers)})
+    json!({"players": players, "sites": sites, "units": units, "surveyed": surveyed, "located": located, "joined": joined, "relics": relics, "secondBuild": game.pending_build, "secondHex": game.pending_hex, "market": market_view(&game.market), "offers": offers_view(&game.offers)})
 }
 
 /// A turn command as (command, card): `pass`, `end_turn`, `finish_buy`,
-/// `finish_construct`, or a card played on its own with no choice, which names its
+/// `finish_construct`, `finish_terraform`, or a card played on its own with no choice, which names its
 /// card: Hourglass of Two Suns (`relic`), Construct III's draw (`construct_draw`),
 /// Folded Warehouse and Omniscient Chorus (`special`).
 type Called = (String, String);
@@ -1475,6 +1495,7 @@ fn js_command(action: &Value, hand: &[HeldCard]) -> Option<Called> {
         "end_turn" => CommandKind::EndTurn,
         "finish_buy" => CommandKind::FinishBuy,
         "finish_construct" => CommandKind::FinishBuild,
+        "finish_terraform" => CommandKind::FinishTerraform,
         "relic" if action["ability"] == "hourglass" => return with_card(CommandKind::Hourglass),
         "construct_draw" => return with_card(CommandKind::ConstructDraw),
         "special" => match held()? {
@@ -1509,12 +1530,11 @@ fn give(game: &mut Game, seat: usize, called: &Called) {
 }
 
 /// Whether a turn is open: the JavaScript engine lists Pass on an Operations turn,
-/// Finish Buy on a Buy turn, and finishing a Construct between its two builds;
-/// none while a battle is fought or a Prismatic Reservoir drafted.
+/// Finish Buy on a Buy turn, and finishing a Construct between its two builds or a
+/// Matter Creation between its two hexes; none while a battle is fought or a Prismatic Reservoir drafted.
 fn turn_open(legal: &[Value]) -> bool {
-    legal
-        .iter()
-        .any(|a| ["pass", "finish_buy", "finish_construct"].contains(&kind(a)))
+    let open = ["pass", "finish_buy", "finish_construct", "finish_terraform"];
+    legal.iter().any(|a| open.contains(&kind(a)))
 }
 
 /// Whether a Prismatic Reservoir is being drafted: the JavaScript engine lists only
@@ -1640,7 +1660,7 @@ fn turn_of(game: &Game) -> Value {
 /// faction's pass, Hourglass of Two Suns round, trade offer this round and the
 /// cards it held when its Buy turn began, what completes the order that started the
 /// battle being fought and how that battle ended, the market and the relic row with their hidden decks, the
-/// second build left open, and a Prismatic Reservoir draft.
+/// second build or hex left open, and a Prismatic Reservoir draft.
 #[derive(Clone, Debug)]
 struct Carried {
     round: Round,
@@ -1650,6 +1670,7 @@ struct Carried {
     market: Market,
     relics: Relics,
     pending_build: Option<(usize, String)>,
+    pending_hex: Option<(usize, String)>,
     draft: Option<Draft>,
 }
 
@@ -1670,6 +1691,7 @@ impl Carried {
             market: game.market.clone(),
             relics: game.relics.clone(),
             pending_build: game.pending_build.clone(),
+            pending_hex: game.pending_hex.clone(),
             draft: game.draft.clone(),
         }
     }
@@ -1690,6 +1712,7 @@ impl Carried {
         game.market = self.market.clone();
         game.relics = self.relics.clone();
         game.pending_build = self.pending_build.clone();
+        game.pending_hex = self.pending_hex.clone();
         game.draft = self.draft.clone();
     }
 }
@@ -2985,9 +3008,11 @@ fn moves_through_the_corner_portal_agree_in_both_engines() {
         (order("move-900", "8,-9", "-9,7", explorer), false),
         // Move II adds a step after the crossing.
         (order("move-901", "8,-9", "-9,7", explorer), true),
-        // A Settler crosses only with Move II, and stops on the hostile exit.
-        (order("move-900", "10,-7", "-7,10", (1, 0, 0)), false),
-        (order("move-901", "10,-7", "-7,10", (1, 0, 0)), true),
+        // A Settler crosses only with Move II, and enters the hostile exit only
+        // with a Fleet.
+        (order("move-900", "10,-7", "-7,10", (1, 0, 1)), false),
+        (order("move-901", "10,-7", "-7,10", (1, 0, 1)), true),
+        (order("move-901", "10,-7", "-7,10", (1, 0, 0)), false),
         // Fleets with Move II could take a step past the exit, but it is hostile.
         // The hex beside it is still reached through the next entrance, (-8,10).
         (order("move-901", "10,-7", "-7,10", (0, 0, 3)), true),
@@ -4230,11 +4255,12 @@ fn phoenix_crucible_counts_the_ships_destroyed_on_its_side_in_both_engines() {
         let enemy = (seat + 1) % 4;
         let keeper = if attacker_holds_it { seat } else { enemy };
         let state = &mut snapshot["state"];
-        let (hex, from) = open_space(state);
-        let attackers = if attacker_holds_it {
-            (1, 0, 0)
+        let (hex, near) = open_space(state);
+        // A Settler alone cannot enter the hex, so it is there already and stays.
+        let (from, attackers) = if attacker_holds_it {
+            (hex, (1, 0, 0))
         } else {
-            (0, 0, 2)
+            (near, (0, 0, 2))
         };
         put(state, from, seat, attackers);
         put(state, hex, enemy, (0, 0, 2));
@@ -5160,37 +5186,85 @@ fn discarding_resources_agrees_in_both_engines() {
     both.step("Finish Buy", command_named("finish_buy"));
 }
 
-/// Rules #upgrade-cards and #terraform-cards, which recorded games play rarely: every
-/// building, the discount at an upgraded Shipyard, a new hex, reaching a world nobody
-/// holds, and a hidden moon. Checked on the JavaScript engine itself, resumed from a
-/// dealt table with that position set up, against this crate.
+/// Makes every space of a world's first `count` rings a hex Terraform added to it. None
+/// if another world is in one of them.
+fn fill_rings(state: &mut Value, world: usize, count: usize) -> Option<()> {
+    let game = live(state);
+    let rings = game.rings_around(game.clusters[world].center);
+    for &hex in rings.iter().take(count).flatten() {
+        match game.site(hex) {
+            Some(site) if site.is_moon() => {
+                let planet = &mut state["planets"][hex.to_string()];
+                planet["type"] = json!("matter");
+                planet["terraformed"] = json!(true);
+                state["clusters"][site.cluster]["joined"] = json!(world);
+            }
+            Some(site) if game.colony_of(site.cluster) == world => {}
+            Some(_) => return None,
+            None => terraform_at(state, hex, world),
+        }
+    }
+    Some(())
+}
+
+/// Makes a space a hex Terraform added to a world.
+fn terraform_at(state: &mut Value, hex: Hex, world: usize) {
+    state["planets"][hex.to_string()] = json!({"q": hex.q, "r": hex.r, "cluster": world, "name": "Added", "type": "matter", "special": null, "owner": null, "originalFounder": null, "hasColony": false, "upgrade": null, "upgradeLevel": 0, "relicClaimed": false, "conquest": null, "terraformed": true});
+}
+
+/// The worlds of a dealt table nobody holds.
+fn neutral_worlds(state: &Value) -> Vec<usize> {
+    let game = live(state);
+    (0..game.clusters.len())
+        .filter(|&id| !game.clusters[id].moon && game.colony_owner(id).is_none())
+        .collect()
+}
+
+/// A dealt table edited so that the seat also holds a neutral world.
+fn holding(state: &Value, seat: usize, world: usize) -> Value {
+    let mut state = state.clone();
+    let center = state["clusters"][world]["center"].as_str().unwrap();
+    let center = center.to_string();
+    let site = &mut state["planets"][center];
+    site["owner"] = json!(seat);
+    site["originalFounder"] = json!(seat);
+    site["hasColony"] = json!(true);
+    site["conquest"] = json!(false);
+    state
+}
+
+/// Checks that both engines list the same orders on this table, and gives each of
+/// `plays` in both.
+fn same_orders(state: Value, seat: usize, snapshot: &Value, plays: &[(&str, Hex, &str)]) {
+    let mut snapshot = snapshot.clone();
+    snapshot["state"] = state;
+    let legal = resume(&snapshot).legal_actions(seat);
+    let game = live(&snapshot["state"]);
+    let js: BTreeSet<Listed> = legal.iter().filter_map(js_order).collect();
+    let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
+    assert_eq!(
+        rust, js,
+        "legal orders differ (left: this crate, right: app.js)"
+    );
+    for (card, hex, what) in plays {
+        let listed = (card.to_string(), hex.to_string(), what.to_string());
+        play_both(&snapshot, seat, &listed);
+    }
+}
+
+/// Rules #upgrade-cards, #terraform-cards and #terraform-rings, which recorded games
+/// play rarely: every building, the discount at an upgraded Shipyard, a new hex in the
+/// first ring, one in a later ring that is a hidden moon, a space in the rings of two
+/// worlds, and a ring another world ends. Checked on the JavaScript engine itself,
+/// resumed from dealt tables with those positions set up, against this crate.
 #[test]
 fn upgrade_and_terraform_agree_in_both_engines() {
-    let radius = Ruleset::standard().numbers.board_radius;
     let (mut snapshot, seat) = dealt();
     let state = &mut snapshot["state"];
     stock(state, 8, 8);
     let (home, around) = home_world(state, seat);
-    let world = state["planets"][home.to_string()]["cluster"].clone();
-    let empty = |state: &Value, hex: Hex| {
-        hex.on_board(radius) && state["planets"][hex.to_string()].is_null()
-    };
-    let space_by =
-        |state: &Value, hex: Hex| hex.neighbours().into_iter().find(|&h| empty(state, h));
-    let bridge = |state: &mut Value, hex: Hex| {
-        state["planets"][hex.to_string()] = json!({"q": hex.q, "r": hex.r, "cluster": world, "name": "Bridge", "type": "matter", "special": null, "owner": null, "originalFounder": null, "hasColony": false, "upgrade": null, "upgradeLevel": 0, "relicClaimed": false, "conquest": null, "terraformed": true});
-    };
-    // A space that touches two hexes of the home world, and one of those hexes.
-    let (farm, beside) = around
-        .iter()
-        .flat_map(|&hex| hex.neighbours().into_iter().map(move |h| (hex, h)))
-        .find(|&(_, h)| {
-            let touched = h.neighbours().into_iter().filter(|n| around.contains(n));
-            empty(state, h) && touched.count() >= 2
-        })
-        .expect("a home world has space around it");
-    let mut others = around.iter().filter(|&&hex| hex != farm);
-    let (yard, plain_yard) = (*others.next().unwrap(), *others.next().unwrap());
+    let world = live(state).site(home).unwrap().cluster;
+    let (farm, yard, plain_yard) = (around[0], around[1], around[2]);
     for (hex, upgrade, improved) in [
         (farm, "harvester", false),
         (yard, "starbase", true),
@@ -5204,87 +5278,152 @@ fn upgrade_and_terraform_agree_in_both_engines() {
             site["improved"] = json!(true);
         }
     }
-    // A bridge one hex short of a world nobody holds, with an enemy Fleet at its
-    // center, and another beside a hidden moon. Each ends in two hexes.
-    let pair = |hexes: Vec<Hex>| <[Hex; 2]>::try_from(hexes.get(..2)?).ok();
-    let clusters = state["clusters"].as_array().unwrap().clone();
-    let (reach, from, target) = clusters
-        .iter()
-        .filter(|c| c["kind"] == "world")
-        .filter(|c| state["planets"][c["center"].as_str().unwrap()]["owner"].is_null())
-        .find_map(|c| {
-            let coords = c["coords"].as_array().unwrap().iter();
-            let mut hexes = coords.map(|h| h.as_str().unwrap().parse::<Hex>().unwrap());
-            hexes.find_map(|hex| {
-                let reach = space_by(state, hex)?;
-                let from = reach.neighbours().into_iter().filter(|&h| {
-                    empty(state, h)
-                        && h.neighbours()
-                            .iter()
-                            .all(|n| state["planets"][n.to_string()].is_null())
-                });
-                let from = pair(from.collect())?;
-                let center = c["center"].as_str().unwrap().parse::<Hex>().unwrap();
-                Some((reach, from, center))
-            })
-        })
-        .expect("a neutral world a bridge can reach");
-    for hex in from {
-        bridge(state, hex);
-    }
-    let alone = |hex: Hex| hex.neighbours().into_iter().all(|h| empty(state, h));
-    let (moon, shores) = clusters
-        .iter()
-        .filter(|c| c["kind"] == "moon")
-        .map(|c| c["center"].as_str().unwrap().parse::<Hex>().unwrap())
-        .filter(|&moon| alone(moon))
-        .find_map(|moon| {
-            let clear = |h: &Hex| {
-                h.neighbours()
-                    .into_iter()
-                    .all(|n| n == moon || empty(state, n))
-            };
-            let shores = moon.neighbours().into_iter().filter(clear);
-            Some((moon, pair(shores.collect())?))
-        })
-        .expect("a moon with space around it");
-    for hex in shores {
-        bridge(state, hex);
-    }
-    put(state, target, (seat + 1) % 4, (0, 0, 1));
     let hand = state["players"][seat]["hand"].as_array_mut().unwrap();
     hand.push(js_card("upgradeMatter", "upgradeMatter-900"));
     hand.push(js_card("terraformData", "terraformData-900"));
     hand.push(
         json!({"key": "construct", "id": "construct-900", "starter": true, "upgraded": false}),
     );
+    let state = snapshot["state"].clone();
+    let rings = live(&state).rings_around(home);
 
-    let resumed = resume(&snapshot);
-    let legal = resumed.legal_actions(seat);
-    let game = live(&snapshot["state"]);
-    let js: BTreeSet<Listed> = legal.iter().filter_map(js_order).collect();
-    let rust: BTreeSet<Listed> = game.legal_orders(seat).iter().map(rust_order).collect();
-    assert_eq!(
-        rust, js,
-        "legal orders differ (left: this crate, right: app.js)"
+    // The first ring is open, one of its spaces already a hex to build on.
+    let mut first = state.clone();
+    let mut spaces = rings[0].iter().filter(|&&h| live(&state).site(h).is_none());
+    let (added, beside) = (*spaces.next().unwrap(), *spaces.next().unwrap());
+    terraform_at(&mut first, added, world);
+    assert_eq!(live(&first).terraform_world(beside, seat), Some(world));
+    assert_eq!(live(&first).terraform_world(rings[1][0], seat), None);
+    same_orders(
+        first,
+        seat,
+        &snapshot,
+        &[
+            ("upgradeMatter-900", home, "improve Energy"),
+            ("upgradeMatter-900", home, "improve Life"),
+            ("upgradeMatter-900", farm, "improve"),
+            ("upgradeMatter-900", plain_yard, "improve"),
+            ("terraformData-900", beside, "terraform Energy"),
+            ("construct-900", yard, "settler"),
+            ("construct-900", yard, "explorer"),
+            ("construct-900", yard, "fleet"),
+            ("construct-900", added, "harvester"),
+        ],
     );
-    for (card, hex, what) in [
-        ("upgradeMatter-900", home, "improve Energy"),
-        ("upgradeMatter-900", home, "improve Life"),
-        ("upgradeMatter-900", farm, "improve"),
-        ("upgradeMatter-900", plain_yard, "improve"),
-        ("terraformData-900", beside, "terraform Energy"),
-        ("terraformData-900", reach, "terraform Life"),
-        ("terraformData-900", moon, "terraform Data"),
-        ("construct-900", yard, "settler"),
-        ("construct-900", yard, "explorer"),
-        ("construct-900", yard, "fleet"),
-        ("construct-900", from[0], "harvester"),
-    ] {
-        play_both(
-            &snapshot,
-            seat,
-            &(card.into(), hex.to_string(), what.into()),
-        );
+
+    // Any world the seat could hold, with none to two rings full.
+    let tables = || {
+        let worlds = neutral_worlds(&state).into_iter();
+        worlds.flat_map(|other| {
+            let state = &state;
+            (0..3).filter_map(move |full| {
+                let mut state = holding(state, seat, other);
+                fill_rings(&mut state, other, full)?;
+                Some((state, other))
+            })
+        })
+    };
+
+    // A hidden moon in the ring one of them fills.
+    let (table, moon) = tables()
+        .find_map(|(state, other)| {
+            let game = live(&state);
+            let ring = game.growing_ring(other);
+            let hidden = |hex: &Hex| {
+                game.site(*hex).is_some_and(|site| {
+                    site.is_moon() && game.clusters[site.cluster].surveyed_by.is_empty()
+                })
+            };
+            let moon = ring.into_iter().find(hidden)?;
+            Some((state, moon))
+        })
+        .expect("a hidden moon in a world's ring");
+    let play = ("terraformData-900", moon, "terraform Data");
+    same_orders(table, seat, &snapshot, &[play]);
+
+    // A space in the rings of two worlds.
+    let (table, shared) = tables()
+        .flat_map(|(state, other)| (0..3).map(move |full| (state.clone(), other, full)))
+        .find_map(|(mut state, other, full)| {
+            fill_rings(&mut state, world, full)?;
+            let game = live(&state);
+            let ring = game.growing_ring(other);
+            let mut both = game.growing_ring(world).into_iter();
+            let shared = both.find(|h| ring.contains(h) && game.site(*h).is_none())?;
+            Some((state, shared))
+        })
+        .expect("two worlds with a space in both their rings");
+    let play = ("terraformData-900", shared, "terraform Life");
+    same_orders(table, seat, &snapshot, &[play]);
+
+    // A hex of another world, the seat's own too, ends the ring.
+    let other = neutral_worlds(&state)[0];
+    for held in [false, true] {
+        let mut ended = state.clone();
+        if held {
+            ended = holding(&ended, seat, other);
+        }
+        terraform_at(&mut ended, beside, other);
+        assert!(live(&ended).growing_ring(world).is_empty());
+        same_orders(ended, seat, &snapshot, &[]);
     }
+}
+
+/// Rules #matter-creation, which recorded games play rarely: its first hex fills a
+/// ring, a conversion comes between, and its second starts the next ring; or it stops
+/// after one. Checked on the JavaScript engine itself, resumed from a dealt table with
+/// a ring one space short, against this crate.
+#[test]
+fn matter_creation_agrees_in_both_engines() {
+    let (mut snapshot, seat) = dealt_with(&[
+        ("matterCreation", "matterCreation-900"),
+        ("matterCreation", "matterCreation-901"),
+        ("construct", "construct-902"),
+    ]);
+    let state = &mut snapshot["state"];
+    stock(state, 4, 15);
+    // A world with its first ring full and its second open.
+    let (table, last, next) = neutral_worlds(state)
+        .into_iter()
+        .find_map(|world| {
+            let mut table = holding(state, seat, world);
+            let before = live(&table);
+            fill_rings(&mut table, world, 1)?;
+            let after = live(&table);
+            let empty = |game: &Game, ring: Vec<Hex>| {
+                let mut spaces = ring.into_iter();
+                spaces.find(|&hex| game.site(hex).is_none())
+            };
+            let last = empty(&before, before.growing_ring(world))?;
+            let next = empty(&after, after.growing_ring(world))?;
+            Some((table, last, next))
+        })
+        .expect("a world whose second ring is open");
+    *state = table;
+    // Its first ring is one space short.
+    let planets = state["planets"].as_object_mut().unwrap();
+    planets.remove(&last.to_string()).unwrap();
+
+    let adding = |what: &'static str, hex: Hex, made: &'static str| {
+        move |a: &Value| {
+            kind(a) == what && a["coord"] == hex.to_string() && a["resource"] == made
+        }
+    };
+    let mut both = Both::new(&snapshot);
+    let full = |both: &Both| both.ours.full_rings(seat);
+    assert_eq!(full(&both), 0);
+    both.step("the first hex", adding("terraform", last, "energy"));
+    assert_eq!(full(&both), 1);
+    let card = Some((seat, "matterCreation-900".to_string()));
+    let other = Some((seat, "matterCreation-901".to_string()));
+    assert!(both.ours.pending_hex == card || both.ours.pending_hex == other);
+    both.step("a conversion between hexes", |a| {
+        kind(a) == "resource" && a["card"] == "construct-902"
+    });
+    both.step("the second", adding("second_terraform", next, "data"));
+    assert_eq!(both.ours.round.actions_taken, 1, "both are one action");
+    both.step("another card's first", |a| kind(a) == "terraform");
+    both.step("stopping after one", command_named("finish_terraform"));
+    assert_eq!(both.ours.round.actions_taken, 2);
+    assert_eq!(both.ours.pending_hex, None);
 }
