@@ -34,7 +34,30 @@ Tuning for 30 Prestige and separate worlds added five more:
 - `buyFloor`: the least worth of a card it buys with what is left
 - `movesKept`, `constructsKept`: how many plain Moves and Constructs it keeps when it trashes
 
+Two games against a player on December 30 added four:
+
+- `landingReach`: how far away a Settler with Destroyers counts as a threat to a Colony (6 hexes, 3 before)
+- `post`: worth of leaving one Destroyer on an open Colony within 8 hexes of an enemy Shipyard, from round 9
+- `finish`: near the end, buys nothing that cannot score any more
+- `joinFleet`: worth of bringing a lone Settler and the Destroyers together for a capture (Warlord only)
+
 The most useful single change was the same for almost every variant: valuing cards that give Data.
+
+## Guarding Colonies
+
+A player won with three late captures, each by a Settler and one to three Destroyers, two of them built and landed in the same round. The bot that lost the Colonies had at least 8 Destroyers and no guard on any of the three, because it only looked 3 hexes around a Colony. Paired games on the same maps, one seat changed at a time, ± is a 95% interval:
+
+| Change | Games | Wins | Effect |
+| --- | ---: | ---: | --- |
+| Guarding (`landingReach` 6, `post` 60), Moves after Actions | 159 | +3.1 ± 4.8 points | Worlds lost 0.52 to 0.34 a game (-0.18 ± 0.11) |
+| The same before Moves waited for Actions | 218 | -1.8 ± 3.8 | Worlds lost 0.48 to 0.44 (-0.04 ± 0.07) |
+| `finish`, all four variants | 1,499 | -0.5 ± 0.9 | About half as many battle cards |
+| `joinFleet` 115, Warlord | 427 | +1.2 ± 4.4 | 0.17 ± 0.09 more captures a game |
+
+- The last two rows are mostly or only from games before Moves waited for Actions.
+- Rivals seldom land late themselves, so these games understate what guarding does against a player.
+- Not used: keeping Settlers out of reach of stronger fleets from 5 or 7 hexes away. It cost 3 to 10 points in every seat it was tried in, in two versions.
+- A bot also takes an Action turn only with something to play. About a quarter of them used to end without an action; `scripts/test-rival-habits.cjs` finds 1 in 150.
 
 ## Looking ahead
 
