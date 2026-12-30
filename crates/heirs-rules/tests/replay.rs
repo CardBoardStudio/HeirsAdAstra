@@ -2201,28 +2201,29 @@ fn a_recorded_game_agrees_with_the_javascript_engine_on_every_turn() {
 // Seeds 5 and 10 take more than 2,000 decisions under the current rules.
 const HEAVY_MATCH_DECISION_LIMIT: usize = 3_000;
 
-/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Seed 4
-/// plays Echoes and Hourglass. The focused tests below exercise
+/// More recorded games (the heavy tier: docs/release.md#heavy-tests). Between them they
+/// play Matter Creation both ways, with a second hex and without. Games this short
+/// rarely excavate Echoes or Hourglass; the focused tests below play those two,
 /// Compass and the Reservoir's complete draft in both engines.
 #[test]
 fn heavy_recorded_games_agree_with_the_javascript_engine() {
-    let mut relics: BTreeMap<String, usize> = BTreeMap::new();
+    let mut played: BTreeMap<String, usize> = BTreeMap::new();
     for seed in [2, 3, 4, 5, 11, 18, 21, 34] {
         let agreed = compare(seed, HEAVY_MATCH_DECISION_LIMIT);
         println!("seed {seed}: {agreed:?}");
         assert!(agreed.legal_sets > 0, "seed {seed}");
         assert_eq!(agreed.game_ends, 1, "seed {seed}: the game did not end");
         for (kind, n) in agreed.deals.into_iter().chain(agreed.commands) {
-            *relics.entry(kind).or_default() += n;
+            *played.entry(kind).or_default() += n;
         }
     }
-    for relic in [
-        format!("{:?}", DecisionKind::EchoesOfTheFirstDawn),
-        format!("{:?}", CommandKind::Hourglass),
+    for kind in [
+        format!("{:?}", DecisionKind::SecondHex),
+        format!("{:?}", CommandKind::FinishTerraform),
     ] {
         assert!(
-            relics.get(&relic).is_some_and(|n| *n > 0),
-            "no {relic} was compared"
+            played.get(&kind).is_some_and(|n| *n > 0),
+            "no {kind} was compared"
         );
     }
 }
@@ -2535,10 +2536,10 @@ fn whole_match(seed: u8, decisions: usize) -> Match {
 
 /// Rules #setup, #cleanup-draw and #automatic-turns, and every rule a match
 /// reaches: a whole match, dealt in both engines from one seed and played to its
-/// end on each engine's own state, here seed 18, a match with battles.
+/// end on each engine's own state, here seed 19, a match with a battle.
 #[test]
 fn a_whole_match_from_its_deal_agrees_with_the_javascript_engine() {
-    let agreed = whole_match(18, 2000);
+    let agreed = whole_match(19, 2000);
     println!("{agreed:?}");
     assert!(agreed.decisions > 0);
     assert!(agreed.reshuffles > 0, "no deck was reshuffled: {agreed:?}");
