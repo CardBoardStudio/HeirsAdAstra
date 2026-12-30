@@ -4600,12 +4600,23 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
 #context-actions .commission-unit > span:first-of-type { margin-right: auto; font-weight: 800; }
 #context-actions .commission-unit > .board-glyph { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 
-/* ==== Upgrade and Terraform (rules #upgrade-cards, #terraform-cards): two chevrons under an
-   upgraded building, which moves up to make room, and the four resources a new hex can have. ==== */
-.hex .improved-mark { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; fill: none; stroke: #fff7df; stroke-width: 5; pointer-events: none; }
-.hex .improved-mark .improved-casing { stroke: #07101a; stroke-width: 10; }
-.hex.improved .hex-pieces { inset: 14% 10% 34%; }
-.hex.improved[data-markers="1"] .hex-pieces { inset: 12% 13% 28%; }
+/* ==== Upgrade and Terraform (rules #upgrade-cards, #terraform-cards): a white outline inside the
+   border of an upgraded hex, and the four resources a new hex can have. ==== */
+.hex .improved-mark { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; fill: none; pointer-events: none; }
+.improved-mark .improved-casing { stroke: #07101a; stroke-width: 9; }
+.improved-mark .improved-line { stroke: #fff; stroke-width: 5; }
+.improved-mark .improved-state { display: none; stroke: var(--hex-state); stroke-width: 11; }
+.hex.improved .hex-pieces { inset: 21% 16%; }
+.hex.improved[data-markers="1"] .hex-pieces { inset: 18% 15%; }
+.hex.improved:is([data-markers="3"],[data-markers="4"]) .hex-pieces { inset: 25% 17%; }
+/* The line around a selected or available hex. On an upgraded hex it is a full ring, and the white
+   outline moves in to make room for it. */
+.hex.selected { --hex-state: #f4e6bc; }
+.hex.source { --hex-state: var(--cyan); }
+.hex:is(.target, .queued-target, .cf-drop-target) { --hex-state: #f0cd79; }
+.hex:is(.selected, .source, .target, .queued-target)::before { inset: 3px; }
+.hex:is(.selected, .source, .target, .queued-target, .cf-drop-target) .improved-state { display: inline; }
+.hex:is(.selected, .source, .target, .queued-target, .cf-drop-target) .improved-mark :is(.improved-casing, .improved-line) { transform: scale(.88); transform-origin: 50px 57.735px; }
 #context-actions .terraform-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #context-actions .terraform-group > :is(.commission-title, .terraform-reach) { grid-column: 1 / -1; }
 #context-actions .terraform-resource { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; }
