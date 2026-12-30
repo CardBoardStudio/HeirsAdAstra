@@ -1467,7 +1467,6 @@ function createGalacticReach(options = {}) {
 
   function logEvent(text) {
     state.log.unshift(`R${state.round} · ${text}`);
-    state.log = state.log.slice(0, 80);
     appendHistory(text);
   }
 
@@ -7920,10 +7919,18 @@ function createGalacticReach(options = {}) {
   }
   // On the table the log is a small card of the latest LOG_RECENT entries until it is opened.
   const LOG_RECENT = 3;
+  // Opened, it goes back to the start of the game, and new entries leave what you are reading in place.
+  let drawnLog = null;
   function renderLog() {
+    const list = $('#game-log');
+    const open = !!$('.log-panel')?.classList?.contains('open') || (typeof document !== 'undefined' && document.body?.dataset?.drawer === 'comms');
+    const entries = open ? state.log : state.log.slice(0,18), drawn = `${open}\n${entries.join('\n')}`;
+    if (drawn === drawnLog) return;
+    const reading = open && drawnLog?.startsWith('true') && list.scrollTop > 0 ? list.scrollHeight - list.scrollTop : null;
+    drawnLog = drawn;
     const parts = [];
     let lastRound = null;
-    state.log.slice(0,18).forEach((item,index) => {
+    entries.forEach((item,index) => {
       const match = /^R(\d+) · ([\s\S]*)$/.exec(item), round = match ? match[1] : null, text = match ? match[2] : item;
       // A wide table shows two more entries (log-more) on the comms card.
       const recent = index < LOG_RECENT ? ' log-recent' : index < LOG_RECENT + 2 ? ' log-recent log-more' : '';
@@ -7933,7 +7940,9 @@ function createGalacticReach(options = {}) {
       const who = player ? `<span class="log-who" style="--player:${player.color}">${esc(player.name.split(/\s+/).filter(Boolean).map(word => word[0]).join('').slice(0,3).toUpperCase())}</span>` : '<span class="log-who log-table">✦</span>';
       parts.push(`<li class="log-entry log-kind-${kind}${index===0?' log-latest':''}${recent}"><span class="sr-only">${esc(item)}</span><span class="log-line" aria-hidden="true">${who}<span class="log-icon">${logIcon(kind)}</span><span class="log-text">${logVisual(player ? text.slice(player.name.length).trimStart() : text)}</span></span></li>`);
     });
-    $('#game-log').innerHTML = parts.join('');
+    list.innerHTML = parts.join('');
+    if (reading !== null) list.scrollTop = list.scrollHeight - reading;
+    else if (!open) list.scrollTop = 0;
   }
 
   // Printed emblems reuse the board's unit vocabulary. They are decorative;
@@ -9553,6 +9562,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     if (typeof document === 'undefined' || !document.body?.dataset) return;
     document.body.dataset.drawer = name || '';
     if (name === 'supply' && supply) switchTab(supply);
+    if (name === 'comms') renderLog();
     pressDrawers();
   }
   function setupLogCard() {
@@ -9564,6 +9574,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       handle?.setAttribute('aria-expanded', String(open));
       toggle.setAttribute('aria-expanded', String(open));
       toggle.querySelector('small').textContent = open ? 'Show less' : 'Show all';
+      renderLog();
     };
     toggle.addEventListener('click', event => { event.stopPropagation(); show(!panel.classList.contains('open')); });
     handle?.addEventListener('click', event => { event.stopPropagation(); show(!panel.classList.contains('open')); });
@@ -11017,6 +11028,9 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     if(from===to)return null;
     const nested=value=>value!==null&&typeof value==='object';
     if(!nested(from)||!nested(to)||Array.isArray(from)!==Array.isArray(to))return [to];
+    // The comms feed keeps the whole game, newest first: an earlier feed is the end of a later one.
+    const drop=Array.isArray(to)?from.length-to.length:0;
+    if(drop>0&&to.length&&to.every((value,index)=>typeof value==='string'&&value===from[index+drop]))return {drop};
     const keys=Object.keys(to), changed={};
     for(const key of keys) {
       const change=Object.hasOwn(from,key)?snapshotDiff(from[key],to[key]):[to[key]];
@@ -11029,6 +11043,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
   function snapshotPatch(from, diff) {
     if(!diff)return from;
     if(Array.isArray(diff))return diff[0];
+    if(diff.drop)return from.slice(diff.drop);
     const child=key=>Object.hasOwn(diff.changed,key)?snapshotPatch(from[key],diff.changed[key]):from[key];
     if(Array.isArray(from))return Array.from({length:diff.order??from.length},(_,index)=>child(String(index)));
     return Object.fromEntries((diff.order??Object.keys(from)).map(key=>[key,child(key)]));

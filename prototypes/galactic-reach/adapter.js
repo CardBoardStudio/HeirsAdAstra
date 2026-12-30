@@ -574,7 +574,8 @@ function createGalacticAdapter(e) {
   const lookKey=card=>typeof card==='string'?card:`${card.key} ${card.id}`;
   const lookDeal=(cards,dice)=>lookShuffle(cards.sort((a,b)=>lookKey(a)<lookKey(b)?-1:lookKey(a)>lookKey(b)?1:0),dice);
   function lookTable(snapshot,seat,dice) {
-    const copy=e.clone(snapshot),state=copy.state,turns=state.parallelTurns;
+    // The comms feed plays no part, and copying a whole game of it would slow every play-out.
+    const copy=e.clone({...snapshot,state:{...snapshot.state,log:[]}}),state=copy.state,turns=state.parallelTurns;
     for(const id of Object.keys(turns?.plans||{}))if(Number(id)!==seat)delete turns.plans[id];
     if(turns&&state.phase==='operations'&&state.players.some((player,id)=>!player.passed&&!turns.choices[id]))for(const id of Object.keys(turns.choices))if(Number(id)!==seat)delete turns.choices[id];
     state.players.forEach((player,id)=>{

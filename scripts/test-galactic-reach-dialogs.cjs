@@ -1670,7 +1670,7 @@ test('history is uncapped, persists resource transactions, and marks unavailable
  assert.deepEqual(game.saved(),before,'Selecting bank buttons spends no resources or cards');assert.equal(game.randomCalls(),calls);
  for(let n=0;n<95;n++)fire(game.dom.element('bank-trade-form'),'submit',{cancelable:true});
  game.click('export-game-report');const report=game.downloads.at(-1);
- assert(!report.coverage.complete);assert.equal(report.save.state.log.length,80);
+ assert(!report.coverage.complete);assert(report.save.state.log.length>95,'The comms feed keeps every entry');
  assert(report.coverage.events>95);assert.equal(report.save.gameHistory.events.filter(e=>e.text.includes('exchanged 4 Matter')).length,95);
  const transaction=report.save.gameHistory.events.find(e=>e.text.includes('exchanged 4 Matter'));
  assert.equal(transaction.actor,0);assert(transaction.changes.some(c=>c.path.join('.')==='players.0.resources.matter'&&c.after-c.before===-4));
@@ -1769,7 +1769,7 @@ test('a complete browser game exports setup through victory and retains its hist
  assert(report.coverage.complete);assert(report.factions[report.winner].points.total>=10);
  assert(report.save.gameHistory.events.some(e=>e.text.includes('won with')));
  assert(report.save.gameHistory.events.some(e=>e.text.includes('converted')&&e.actor>0));
- assert(report.coverage.events>80);assert.equal(report.save.state.log.length,80);
+ assert(report.coverage.events>80);assert(report.save.state.log.length>80);assert.match(report.save.state.log.at(-1),/^R1 · /,'The comms feed goes back to the start');
  assert(JSON.stringify(report.save).length<8*1024*1024,'A completed report fits the account save bound');
  const reload=boot(storage);reload.click('export-game-report');assert.deepEqual(reload.downloads[0].save.gameHistory,report.save.gameHistory);
 });

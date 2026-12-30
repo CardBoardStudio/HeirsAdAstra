@@ -4637,9 +4637,11 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
   :root body.comms-tab-ready .log-panel:not(.open) { display: none !important; }
   :root body.comms-tab-ready .log-panel.open {
     position: fixed !important; inset: 84px auto auto 30px !important; margin: 0 !important;
-    width: min(340px, calc(100vw - 48px)); height: min(390px, 65dvh);
+    width: min(340px, calc(100vw - 48px)); height: min(390px, 65dvh) !important;
     max-height: none !important; z-index: 59 !important;
   }
+  /* The first entry of the game clears the fade at the foot of the feed. */
+  :root body.comms-tab-ready .log-panel.open .game-log { padding-bottom: 22px; }
   :root body.comms-tab-ready #map-legend-corner { margin-left: 10px !important; }
 }
 
