@@ -254,6 +254,7 @@ fn shown(view: &Value) -> Value {
         "operationsTurn": view["operationsTurn"],
         "firstPlayer": view["firstPlayer"],
         "passed": players.iter().map(|p| p["passed"].clone()).collect::<Vec<_>>(),
+        "pendingTerraform": view["pendingTerraform"],
         "market": view["market"],
         "capacitySupply": view["capacitySupply"],
         "piles": piles,
@@ -527,6 +528,7 @@ fn turn_record(state: &Value) -> Value {
         "operationsTurn": state["operationsTurn"],
         "firstPlayer": state["firstPlayer"],
         "passed": players.iter().map(|p| p["passed"].clone()).collect::<Vec<_>>(),
+        "pendingTerraform": state["pendingTerraform"],
         "chainedActions": state["chainedActions"],
         "hourglassRound": players.iter().map(|p| p["hourglassRound"].clone()).collect::<Vec<_>>(),
     })
@@ -744,7 +746,8 @@ fn to_game(view: &Value, turn: &Value, cards: Option<&Value>) -> Game {
     let build = &view["pendingConstruct"];
     game.pending_build = seat_of(&build["playerId"])
         .map(|seat| (seat, build["cardId"].as_str().unwrap().to_string()));
-    let terraform = &view["pendingTerraform"];
+    // A replay view leaves the second hex out.
+    let terraform = &turn["pendingTerraform"];
     game.pending_hex = seat_of(&terraform["playerId"])
         .map(|seat| (seat, terraform["cardId"].as_str().unwrap().to_string()));
     // Only a live table shows a Reservoir draft; a recording's is this crate's own.
