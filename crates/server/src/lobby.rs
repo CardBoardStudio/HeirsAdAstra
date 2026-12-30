@@ -337,7 +337,9 @@ fn view(app: &App, id: &str, lobby: &Lobby, me: &str) -> serde_json::Value {
     );
     let open = SEATS - lobby.humans() - lobby.ai_rivals;
     for bot in lobby.seated_bots() {
-        seats.push(json!({"kind":"ai","difficulty":lobby.difficulty,"bot":bot.name(),"name":bot.title()}));
+        seats.push(
+            json!({"kind":"ai","difficulty":lobby.difficulty,"bot":bot.name(),"name":bot.title()}),
+        );
     }
     seats.extend((0..open).map(|_| json!({"kind":"open"})));
     json!({
