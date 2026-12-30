@@ -1,6 +1,6 @@
 //! Heirs Ad Astra waiting room. A host's table gets a private invite link, seats
-//! fill as signed-in friends join, and the host chooses the number of AI rivals
-//! and their difficulty before Start.
+//! fill as signed-in friends join, and the host chooses the bots for the seats
+//! nobody takes before Start.
 //!
 //! The current rules seat four factions with standard rivals. Start opens a solo
 //! browser table for one person, or a shared table (the `shared` table service)
@@ -8,6 +8,7 @@
 //! Start explains what is still missing.
 use crate::*;
 use axum::extract::Query;
+use galactic_reach::BrowserProfile;
 use rusqlite::{Connection, OptionalExtension, params};
 
 const SEATS: u32 = 4;
@@ -27,6 +28,64 @@ pub const DIFFICULTIES: [(&str, &str, &str); 2] = [
         "Wanderer: seeded random legal play, from the AI arena.",
     ),
 ];
+
+/// The bots a person can choose, as Play alone offers them (rules #solo-seating), and what each does.
+pub const BOTS: [(BrowserProfile, &str); 4] = [
+    (
+        BrowserProfile::Warlord,
+        "Builds Destroyers first and buys battle cards. Hunts enemy fleets and captures Colonies.",
+    ),
+    (
+        BrowserProfile::Expansionist,
+        "Sends out the most Settlers and captures weakly defended Colonies.",
+    ),
+    (
+        BrowserProfile::Terraformer,
+        "Builds no Settlers and few Destroyers. Fills rings with Terraform and buys Prestige cards.",
+    ),
+    (
+        BrowserProfile::Archaeologist,
+        "Keeps up to 2 Archaeologists at work and picks relics that suit its position.",
+    ),
+];
+/// How well a bot plays (rules #bot-levels). Hard looks ahead, which takes too long for the one
+/// thread every shared table plays on, so only a game alone offers it.
+pub const LEVELS: [(&str, &str); 2] = [("easy", "Easy"), ("moderate", "Moderate")];
+/// A new room's bots. The empty seats take them in order, so a friend who joins replaces the last.
+pub const DEFAULT_BOTS: [BrowserProfile; 3] = [
+    BrowserProfile::WarlordModerate,
+    BrowserProfile::TerraformerModerate,
+    BrowserProfile::ExpansionistModerate,
+];
+/// A bot a person can choose, by its name with its level: `warlord-easy`, and `warlord` for Hard.
+pub fn bot(name: &str) -> Option<BrowserProfile> {
+    let strategy = LEVELS
+        .iter()
+        .find_map(|(level, _)| name.strip_suffix(level)?.strip_suffix('-'))
+        .unwrap_or(name);
+    BOTS.iter()
+        .any(|(bot, _)| bot.name() == strategy)
+        .then(|| BrowserProfile::named(name))
+        .flatten()
+}
+/// The bots saved with a room; one from before the host could choose has the default three.
+fn saved_bots(saved: Option<&str>) -> [BrowserProfile; 3] {
+    let names = saved.and_then(|text| serde_json::from_str::<[String; 3]>(text).ok());
+    match names.map(|names| names.map(|name| BrowserProfile::named(&name))) {
+        Some([Some(a), Some(b), Some(c)]) => [a, b, c],
+        _ => DEFAULT_BOTS,
+    }
+}
+/// The bots a waiting room starts with. One saved with a bot no longer offered gets the default
+/// for that place; the Industrialist became the Terraformer.
+pub fn waiting_bots(saved: Option<&str>) -> [BrowserProfile; 3] {
+    let saved = saved_bots(saved);
+    std::array::from_fn(|i| match saved[i] {
+        BrowserProfile::Industrialist => BrowserProfile::TerraformerModerate,
+        chosen if bot(chosen.name()).is_some() => chosen.without_look_ahead(),
+        _ => DEFAULT_BOTS[i],
+    })
+}
 
 pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
     db.execute_batch(
@@ -59,6 +118,20 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
             "ALTER TABLE gr_lobbies ADD COLUMN corner_portal INTEGER NOT NULL DEFAULT 0;",
         )?;
     }
+    let has_bots = db
+        .prepare("PRAGMA table_info(gr_lobbies)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .any(|c| c.as_deref() == Ok("bot_profiles"));
+    if !has_bots {
+        db.execute_batch("ALTER TABLE gr_lobbies ADD COLUMN bot_profiles TEXT;")?;
+    }
+    // Rooms still waiting while games went to 100 Prestige move to the matching new target.
+    // Started tables keep the target and the engine they were dealt with.
+    db.execute_batch(
+        "UPDATE gr_lobbies SET victory_target=CASE victory_target
+        WHEN 70 THEN 20 WHEN 100 THEN 30 WHEN 130 THEN 40 WHEN 170 THEN 50 ELSE 60 END
+        WHERE status='waiting' AND victory_target IN (70,100,130,170,200);",
+    )?;
     Ok(())
 }
 
@@ -166,6 +239,8 @@ struct Lobby {
     difficulty: String,
     victory_target: u32,
     corner_portal: bool,
+    /// The host's bots, in the order the empty seats take them.
+    bots: [BrowserProfile; 3],
     status: String,
     guests: Vec<(String, String)>,
     /// Started as a shared table (friends seated), not a solo browser table.
@@ -176,6 +251,10 @@ struct Lobby {
 impl Lobby {
     fn humans(&self) -> u32 {
         1 + self.guests.len() as u32
+    }
+    /// The bots now at the table: one for each seat nobody has taken.
+    fn seated_bots(&self) -> &[BrowserProfile] {
+        &self.bots[..self.ai_rivals as usize]
     }
     fn member(&self, id: &str) -> bool {
         self.owner.0 == id || self.guests.iter().any(|g| g.0 == id)
@@ -197,20 +276,27 @@ impl Lobby {
 fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
     let found = db
         .query_row(
-            "SELECT t.name,t.owner_id,a.name,l.invite,l.ai_rivals,l.difficulty,l.status,l.victory_target,l.corner_portal
+            "SELECT t.name,t.owner_id,a.name,l.invite,l.ai_rivals,l.difficulty,l.status,l.victory_target,l.corner_portal,l.bot_profiles
              FROM gr_lobbies l JOIN solo_tables t ON t.id=l.table_id JOIN accounts a ON a.id=t.owner_id
              WHERE l.table_id=?",
             [id],
             |r| {
+                let status: String = r.get(6)?;
+                let bots: Option<String> = r.get(9)?;
                 Ok(Lobby {
                     name: r.get(0)?,
                     owner: (r.get(1)?, r.get(2)?),
                     invite: r.get(3)?,
                     ai_rivals: r.get(4)?,
                     difficulty: r.get(5)?,
-                    status: r.get(6)?,
                     victory_target: r.get(7)?,
                     corner_portal: r.get(8)?,
+                    bots: if status == "waiting" {
+                        waiting_bots(bots.as_deref())
+                    } else {
+                        saved_bots(bots.as_deref())
+                    },
+                    status,
                     guests: vec![],
                     shared: false,
                     paired: false,
@@ -233,8 +319,8 @@ fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
         .map_err(internal)?;
     lobby.shared = crate::shared::status(db, id)?.is_some();
     lobby.paired = crate::tabletop::enabled(db, id)?;
-    // Rivals are not a host choice (captain, 2026-11-14): Standard AI rivals fill
-    // every seat a person has not taken. Fewer or Easy rivals return once built.
+    // Bots fill every seat a person has not taken, and the host chooses which.
+    // Fewer or Easy rivals return once built.
     lobby.ai_rivals = SEATS - lobby.humans();
     lobby.difficulty = "standard".into();
     Ok(lobby)
@@ -250,13 +336,20 @@ fn view(app: &App, id: &str, lobby: &Lobby, me: &str) -> serde_json::Value {
             .map(|(gid, name)| json!({"kind":"friend","name":name,"you":gid==me})),
     );
     let open = SEATS - lobby.humans() - lobby.ai_rivals;
-    seats.extend((0..lobby.ai_rivals).map(|_| json!({"kind":"ai","difficulty":lobby.difficulty})));
+    for bot in lobby.seated_bots() {
+        seats.push(
+            json!({"kind":"ai","difficulty":lobby.difficulty,"bot":bot.name(),"name":bot.title()}),
+        );
+    }
     seats.extend((0..open).map(|_| json!({"kind":"open"})));
     json!({
         "id":id,"name":lobby.name,"status":lobby.status,"host":host,"member":lobby.member(me),
         "rules_version":galactic_reach::RULES,"ai_rivals":lobby.ai_rivals,"difficulty":lobby.difficulty,
         "victory_target":lobby.victory_target,"victory_targets":VICTORY_TARGETS,
         "corner_portal":lobby.corner_portal,
+        "bot_profiles":lobby.bots.map(|bot|bot.name()),
+        "bots":BOTS.map(|(bot,about)|json!({"id":bot.name(),"name":bot.title(),"about":about})),
+        "levels":LEVELS.map(|(id,name)|json!({"id":id,"name":name})),
         "max_ai_rivals":SEATS-lobby.humans(),"min_ai_rivals":u32::from(lobby.humans()==1),
         "difficulties":DIFFICULTIES.iter().map(|(id,name,about)|json!({"id":id,"name":name,"description":about})).collect::<Vec<_>>(),
         "seats":seats,"blocked":lobby.blocked(),"paired":lobby.paired,
@@ -264,6 +357,15 @@ fn view(app: &App, id: &str, lobby: &Lobby, me: &str) -> serde_json::Value {
         "shared": lobby.shared,
         "table_url":(lobby.status=="started").then(|| if lobby.shared { crate::shared::url(id) } else { format!("/galactic-reach/?table={id}") }),
     })
+}
+
+/// What a friend who waits sees of the host's choices.
+pub fn choices(db: &Connection, id: &str) -> ApiResult<serde_json::Value> {
+    let lobby = load(db, id)?;
+    let bots: Vec<_> = lobby.seated_bots().iter().map(|bot| bot.title()).collect();
+    Ok(json!({
+        "bots":bots,"victory_target":lobby.victory_target,"corner_portal":lobby.corner_portal,
+    }))
 }
 
 #[derive(Deserialize, Default)]
@@ -364,6 +466,9 @@ pub struct Settings {
     victory_target: u32,
     #[serde(default)]
     corner_portal: bool,
+    /// Every bot the room keeps, also those a friend has replaced; left out, they stay.
+    #[serde(default)]
+    bot_profiles: Option<[String; 3]>,
 }
 fn default_victory_target() -> u32 {
     DEFAULT_VICTORY_TARGET
@@ -394,17 +499,24 @@ pub async fn settings(
     let lobby = host_lobby(&db, &id, &u.id)?;
     if input.ai_rivals != lobby.ai_rivals || input.difficulty != lobby.difficulty {
         return Err(bad(
-            "Rivals are fixed for now: Standard AI rivals fill every seat not taken by a player.",
+            "The table changed. Bots fill every seat not taken by a player.",
         ));
     }
-    // The host's table choices: the Prestige target (rules #victory-target) and the
-    // corner portal (rules #corner-portals).
+    // The host's table choices: the Prestige target (rules #victory-target), the
+    // corner portal (rules #corner-portals) and the bots (rules #shared-tables).
     if !VICTORY_TARGETS.contains(&input.victory_target) {
         return Err(bad("Choose a listed Prestige target."));
     }
+    let bots = match input.bot_profiles.map(|names| names.map(|name| bot(&name))) {
+        None => lobby.bots,
+        // A page opened before the levels sends plain names.
+        Some([Some(a), Some(b), Some(c)]) => [a, b, c].map(BrowserProfile::without_look_ahead),
+        Some(_) => return Err(bad("Choose a listed bot for each empty seat.")),
+    };
+    let bots = serde_json::to_string(&bots.map(|bot| bot.name())).map_err(internal)?;
     db.execute(
-        "UPDATE gr_lobbies SET victory_target=?,corner_portal=? WHERE table_id=?",
-        params![input.victory_target, input.corner_portal, id],
+        "UPDATE gr_lobbies SET victory_target=?,corner_portal=?,bot_profiles=? WHERE table_id=?",
+        params![input.victory_target, input.corner_portal, bots, id],
     )
     .map_err(internal)?;
     Ok(Json(view(&app, &id, &load(&db, &id)?, &u.id)))
@@ -431,15 +543,16 @@ pub async fn start(
         return Err(ApiError(StatusCode::CONFLICT, reason.into()));
     }
     if !lobby.guests.is_empty() {
-        // People take random seats (rulebook #shared-tables); AI rivals fill the rest.
+        // People take random seats (rulebook #shared-tables); the host's bots fill the rest.
         let people: Vec<(String, String)> = std::iter::once(lobby.owner.clone())
             .chain(lobby.guests.iter().cloned())
             .collect();
-        let seats = crate::shared::random_seats(&people, &mut rand::thread_rng());
+        let seats = crate::shared::random_seats(&people, &lobby.bots, &mut rand::thread_rng());
         #[cfg(test)]
         let seats = match app.shared.seed {
             Some(seed) => crate::shared::random_seats(
                 &people,
+                &lobby.bots,
                 &mut <rand::rngs::StdRng as rand::SeedableRng>::from_seed(seed),
             ),
             None => seats,
@@ -470,6 +583,57 @@ pub async fn start(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_waiting_room_from_the_100_prestige_scale_moves_to_the_matching_target() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
+        super::migrate(&db).unwrap();
+        for (id, status, target) in [
+            ("a", "waiting", 130),
+            ("b", "started", 130),
+            ("c", "waiting", 50),
+        ] {
+            db.execute(
+                "INSERT INTO gr_lobbies(table_id,invite,created,status,victory_target) VALUES(?,?,0,?,?)",
+                rusqlite::params![id, id, status, target],
+            )
+            .unwrap();
+        }
+        super::migrate(&db).unwrap();
+        let targets: Vec<u32> = db
+            .prepare("SELECT victory_target FROM gr_lobbies ORDER BY table_id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(targets, [40, 130, 50]);
+    }
+    #[test]
+    fn a_waiting_room_keeps_its_bots_unless_they_are_no_longer_offered() {
+        let bots = |saved| super::waiting_bots(saved).map(|bot| bot.name());
+        let default = [
+            "warlord-moderate",
+            "terraformer-moderate",
+            "expansionist-moderate",
+        ];
+        assert_eq!(bots(None), default);
+        assert_eq!(
+            bots(Some(r#"["maxbot","industrialist","archaeologist-easy"]"#)),
+            [
+                "warlord-moderate",
+                "terraformer-moderate",
+                "archaeologist-easy",
+            ]
+        );
+        assert_eq!(bots(Some(r#"["warlord","unknown","maxbot"]"#)), default);
+        for name in ["warlord", "warlord-moderate", "terraformer-easy"] {
+            assert_eq!(super::bot(name).map(|bot| bot.name()), Some(name));
+        }
+        for name in ["maxbot", "maxbot-easy", "warlord-hard", "economy", ""] {
+            assert!(super::bot(name).is_none(), "{name}");
+        }
+    }
     #[test]
     fn rulebook_masthead_names_the_current_rules() {
         let book = include_str!("../../../prototypes/galactic-reach/rulebook.html");

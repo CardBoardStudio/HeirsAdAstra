@@ -11,9 +11,9 @@ function game(){
  const {e,s}=game(),p=s.players[0];assert.equal(e.calculatePrestige(0),3);
  for(const c of s.clusters.slice(4,9))Object.assign(s.planets[c.center],{owner:0,hasColony:true});
  assert.equal(e.calculatePrestige(0),18);p.relicsExcavated=1;assert.equal(e.calculatePrestige(0),20);
- assert.deepEqual(plain(e.prestigeBreakdown(0)),{colonies:18,founded:6,joined:0,rings:0,upgrades:0,expansionBonus:0,relics:2,combat:0,cards:0,total:20});
+ assert.deepEqual(plain(e.prestigeBreakdown(0)),{colonies:18,founded:6,rings:0,upgrades:0,expansionBonus:0,relics:2,combat:0,cards:0,total:20});
  Object.assign(s.planets[s.clusters[4].center],{owner:1});assert.equal(e.calculatePrestige(0),17);
- p.combatVictories=3;assert.equal(e.calculatePrestige(0),20,'A qualifying decisive win scores 1');p.cardsPurchased=100;assert.equal(e.calculatePrestige(0),20);p.cardPrestige=6;assert.equal(e.calculatePrestige(0),26,'31.36 card Prestige counts; purchases alone still score nothing');p.cardPrestige=0;
+ p.combatVictories=3;assert.equal(e.calculatePrestige(0),23,'A qualifying decisive win scores 2');p.cardsPurchased=100;assert.equal(e.calculatePrestige(0),23);p.cardPrestige=6;assert.equal(e.calculatePrestige(0),29,'31.36 card Prestige counts; purchases alone still score nothing');p.cardPrestige=0;
 }
 {
  // Rules #capacity-module: a module always costs 1 of each; buying one raises nothing until it is played and stored.
@@ -58,7 +58,7 @@ function game(){
  assert.equal(e.aiBattleEstimate({fleet:4},{fleet:2}).win,1);assert(e.aiBattleEstimate({fleet:2},{fleet:1}).win>.7);assert.equal(e.aiBattleEstimate({settler:1},{fleet:2}).win,0);
 }
 {
- const {e,s}=game(),p=s.players[1];p.hand=[{id:'build',key:'construct'}];p.resources={matter:2,energy:1,biomass:1,data:1};
+ const {e,s}=game(),p=s.players[1];p.strategy='maxbot';p.hand=[{id:'build',key:'construct'}];p.resources={matter:2,energy:1,biomass:1,data:1};
  const build=e.chooseAiBuild(1);assert.equal(build.kind,'harvester');assert.equal(s.planets[build.coord].type,'data','Opening invests in missing Data production');
 }
 const hashes=JSON.parse(read('scripts/twenty-point-strategy-archive-hashes.json'));

@@ -200,7 +200,7 @@ for(const tag of [null,'overdrive']){
  g.s.players[0].military=[{key:'railBattery',id:'marines'},{key:'victoryDoctrine',id:'doctrine'}];g.start();stays(g);
  volley(g,'victoryDoctrine','defensiveScreen');if(g.s.pendingCombat)volley(g,'railBattery','defensiveScreen');finish(g);
  assert.equal(g.s.lastCombat.prestigeWinner,0);assert.equal(g.s.players[0].combatVictories,1);assert.equal(g.s.players[0].cardPrestige,2);
- assert.equal(g.e.calculatePrestige(0),3,'Qualifying combat 1 + Victory Doctrine 2 (the fixture has no Colony)');
+ assert.equal(g.e.calculatePrestige(0),4,'Qualifying combat 2 + Victory Doctrine 2 (the fixture has no Colony)');
 }
 {
  const g=fixture({d:{fleet:2}});g.s.players[0].military=[{key:'victoryDoctrine',id:'doctrine'}];g.s.players[0].resourceLimits={matter:10,energy:10,biomass:10,data:10};
@@ -231,7 +231,7 @@ for(const unit of ['settler','explorer'])for(const yard of [false,true]){
  assert.equal(g.s.lastCombat.prestigeWinner,1);
  assert.equal(g.s.players[1].combatVictories,1);
  assert.equal(g.s.players[1].cardPrestige,2);
- assert.equal(g.e.calculatePrestige(1),3,'Defender earns combat 1 plus Doctrine 2');
+ assert.equal(g.e.calculatePrestige(1),4,'Defender earns combat 2 plus Doctrine 2');
 }
 // A defending structure remains after all Explorers escape, so battle continues.
 {

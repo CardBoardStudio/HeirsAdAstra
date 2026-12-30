@@ -9,7 +9,7 @@
   const fragment = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, '', location.pathname + location.search);
   let timer, room, phones, busy = false, polling = false, entering = false, issuing = false;
-  let rosterKey = '', requestsKey = '', qrUrls = new Map();
+  let rosterKey = '', botsKey = '', requestsKey = '', qrUrls = new Map();
   let invite = fragment.get('invite'), pair = fragment.get('pair');
 
   // How this device is used, remembered per game on this device (rules #phone-pairing):
@@ -126,6 +126,36 @@
     if ($('manual-link').value !== link.url) { $('manual-link').value = link.url; qrImage($('qr'), link.qr); $('copy').textContent = 'Copy link'; }
     $('share').hidden = typeof navigator.share !== 'function';
   }
+  // Which bots play the places nobody has taken, and how well (rulebook #shared-tables, #bot-levels).
+  // A name carries its level: warlord-easy.
+  const splitBot = name => { const [, bot, level] = /^(.*?)(?:-(easy|moderate))?$/.exec(name); return [bot, level]; };
+  function botCard(name, index) {
+    const [bot, level] = splitBot(name), card = document.createElement('div');
+    const label = document.createElement('label'), select = document.createElement('select'), about = document.createElement('p'), levels = document.createElement('div');
+    card.className = 'ng-rival'; card.dataset.bot = index;
+    label.textContent = `Bot ${index + 1}`; label.htmlFor = select.id = `bot-${index + 1}`;
+    select.append(...room.bots.map(b => new Option(b.name, b.id, false, b.id === bot)));
+    about.className = 'ng-about'; about.textContent = room.bots.find(b => b.id === bot)?.about || '';
+    levels.className = 'ng-level'; levels.setAttribute('role', 'radiogroup'); levels.setAttribute('aria-label', `Bot ${index + 1}: level`);
+    levels.append(...room.levels.map(l => {
+      const choice = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span');
+      input.type = 'radio'; input.name = `bot-level-${index + 1}`; input.value = l.id; input.checked = l.id === level; text.textContent = l.name;
+      choice.append(input, text); return choice;
+    }));
+    card.append(label, select, about, levels); card.onchange = saveSettings;
+    return card;
+  }
+  const chosenBot = (saved, index) => {
+    const card = document.querySelector(`#bots [data-bot="${index}"]`);
+    return card ? `${card.querySelector('select').value}-${card.querySelector('input:checked')?.value || splitBot(saved)[1]}` : saved;
+  };
+  const saveSettings = event => action(async () => {
+    room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked, bot_profiles:room.bot_profiles.map(chosenBot)});
+    const kept = event.target.id || event.target.name && `${event.target.name}:${event.target.value}`;
+    event.target.blur(); await refreshHost();
+    // Drawing the bots again must not lose a keyboard user's place.
+    (document.getElementById(kept) || [...document.querySelectorAll('#bots input')].find(input => `${input.name}:${input.value}` === kept))?.focus();
+  });
   const humans = () => room.seats.filter(s => s.kind === 'host' || s.kind === 'friend').length;
   async function refreshHost() {
     [room, phones] = await Promise.all([api(`/api/tables/${id}/lobby`), scoped('requests')]);
@@ -151,7 +181,7 @@
     $('start').disabled = !waiting || people < 2 || !ready;
     const rivals = 4 - people;
     $('start').textContent = people < 2 ? 'Waiting for someone to join' : !choice ? 'Choose how you’ll use this device'
-      : !ready ? 'Connect your phone to start' : `Start · ${people} people${rivals ? ` + ${rivals} computer rival${rivals === 1 ? '' : 's'}` : ''}`;
+      : !ready ? 'Connect your phone to start' : `Start · ${people} people${rivals ? ` + ${rivals} bot${rivals === 1 ? '' : 's'}` : ''}`;
     $('continue').hidden = waiting || !choice;
     $('continue').textContent = choice === 'board' ? 'Open the board' : choice === 'hand' ? 'Open my hand' : 'Open my game';
     $('status').textContent = started ? (choice ? 'The game has started.' : 'The game has started. Choose how you’ll use this device to open it.')
@@ -167,14 +197,20 @@
     const portal = $('portal');
     if (document.activeElement !== portal) portal.checked = !!room.corner_portal;
     portal.disabled = !waiting;
-    const roster = JSON.stringify([room.status, room.seats]);
+    $('game-settings').hidden = !waiting; $('rivals').hidden = !rivals;
+    const bots = room.seats.filter(s => s.kind === 'ai'), botState = JSON.stringify(bots);
+    if (waiting && botState !== botsKey && !document.activeElement?.matches('#bots select')) {
+      botsKey = botState; $('bots').replaceChildren(...bots.map((s, i) => botCard(s.bot, i)));
+    }
+    // While people gather, the list names them; the bots have their own section. Then it names everyone.
+    const listed = waiting ? room.seats.filter(s => s.kind !== 'ai') : room.seats, roster = JSON.stringify([room.status, listed]);
     if (roster !== rosterKey) {
       rosterKey = roster;
-      $('roster').replaceChildren(...room.seats.map(s => {
+      $('roster').replaceChildren(...listed.map(s => {
         const li = document.createElement('li'), label = document.createElement('strong'), detail = document.createElement('small');
         li.className = s.kind;
-        label.textContent = s.kind === 'host' ? `${s.name} (you)` : s.kind === 'friend' ? s.name : 'Computer rival';
-        detail.textContent = s.kind === 'host' ? 'Host' : s.kind === 'friend' ? 'Joined' : waiting ? 'Plays this place unless someone joins' : 'Plays this place';
+        label.textContent = s.kind === 'host' ? `${s.name} (you)` : s.kind === 'friend' ? s.name : 'Bot';
+        detail.textContent = s.kind === 'host' ? 'Host' : s.kind === 'friend' ? 'Joined' : s.name;
         li.append(label, detail); return li;
       }));
     }
@@ -234,7 +270,7 @@
     $('next').textContent = 'This screen updates by itself. Keep it open.';
     if (view.status === 'pending') { joining(false); $('status').textContent = 'Waiting for the host to let you in. They will check your name and code.'; }
     else if (view.status === 'closed') { $('join').hidden = true; $('status').textContent = 'This game started before you joined.'; $('next').textContent = 'Ask the host to include you in the next game.'; }
-    else if (view.status === 'waiting') { joining(false); $('status').textContent = 'You’re in. The game opens here when the host starts it.'; $('next').textContent = 'On a phone, turn it sideways to play.'; }
+    else if (view.status === 'waiting') { joining(false); $('status').textContent = 'You’re in. The game opens here when the host starts it.'; $('next').textContent = 'On a phone, turn it sideways to play.'; if (view.room) $('room').textContent = [`Race to ${view.room.victory_target} Prestige`, view.room.bots.length && `Bots: ${view.room.bots.join(', ')}`, view.room.corner_portal && 'Corner portal'].filter(Boolean).join(' · '); }
     else if (view.client_path && !entering) {
       $('join').hidden = true;
       if (!choice) choose('game');
@@ -285,10 +321,6 @@
     $('new-link').onclick = $('refresh-invite').onclick = () => action(async () => {
       if (storedInvite() && !confirm('Make a new link? The link you sent stops working.')) return;
       await newInvite(); await refreshHost();
-    });
-    const saveSettings = event => action(async () => {
-      room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked});
-      event.target.blur(); await refreshHost();
     });
     $('target').onchange = $('portal').onchange = saveSettings;
     $('start').onclick = () => action(async () => {

@@ -102,7 +102,7 @@ assert.equal(replayRoutes['galactic-reach/26.31'],'/galactic-reach/rules/26.31/'
 assert.equal(replayRoutes['galactic-reach/27.32'],'/galactic-reach/rules/27.32/','27.32 replay opens its archived In play browser');
 {
  // 30.35 #computer-rivals: browser rivals also upgrade a starter that is in play during Buy.
- const g=game(),{s,e}=g;const bot=s.players[1];s.phase='buy';s.activePlayer=1;
+ const g=game(),{s,e}=g;const bot=s.players[1];bot.strategy='maxbot';s.round=9;s.phase='buy';s.activePlayer=1;
  Object.assign(bot,{hand:[],deck:[],discard:[],inPlay:[{key:'construct',id:'bot-used',starter:true}],resources:{matter:4,energy:4,biomass:4,data:4},buyStartDiscardIds:[],buyStartInPlayIds:['bot-used'],passed:true});
  const yard=Object.keys(s.planets)[0];Object.assign(s.planets[yard],{owner:1,upgrade:'starbase',occupiedBy:null});
  e.runAiBuy();assert.equal(bot.inPlay.find(c=>c.id==='bot-used')?.upgraded,true,'A rival upgraded its in-play starter');
@@ -138,7 +138,7 @@ for(const [file,hash] of Object.entries(JSON.parse(read('scripts/capacity-cards-
  p.hand=[];action(g,'pass');assert(g.adapter().legalActions(0).some(a=>a.type==='buy'&&a.source==='basic'),'30.35 tables still sell basic cards');
 }
 {
- const g=game(),{s}=g;assert.equal(g.adapter().rulesVersion,'galactic-reach/49.54');assert.equal(s.market.length,9,'The tiered market shows three cards in each of three price rows');assert.equal(s.victoryTarget,30);
+ const g=game(),{s}=g;assert.equal(g.adapter().rulesVersion,'galactic-reach/50.55');assert.equal(s.market.length,9,'The tiered market shows three cards in each of three price rows');assert.equal(s.victoryTarget,30);
 }
 
 // 33.38 preserves the exact published 32.37 whole-group engine and client assets.

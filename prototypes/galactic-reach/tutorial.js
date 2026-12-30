@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const params = new URLSearchParams(globalThis.location?.search || '');
-  const RULES = 'galactic-reach/49.54';
+  const RULES = 'galactic-reach/50.55';
   const CHECKPOINT = 'galactic-reach-tutorial-checkpoint-';
   const PROGRESS = 'galactic-reach-tutorial-progress-v1';
   if (params.get('tutorial') !== '1') {
@@ -704,7 +704,7 @@
           const at = open.find(c => distance(c, from) === 2) || open[0];
           if (at) s.ensureFleet(at, 1).fleet = 1;
         },
-        text: () => 'Your two Destroyers will attack the marked enemy Destroyer together. You gain 1 Prestige for destroying every unit in an enemy group that contains a Destroyer, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before the first volley.',
+        text: () => 'Your two Destroyers will attack the marked enemy Destroyer together. You gain 2 Prestige for destroying every unit in an enemy group that contains a Destroyer, without an escape or retreat. Defeating a lone Settler or Archaeologist earns no Prestige. An Archaeologist can pay 1 Energy to escape to a safe adjacent hex before the first volley.',
         show: state => ({ spotlight: [hexAt(unitsAt(state, 'fleet', 1)[0]), hexAt(unitsAt(state, 'fleet')[0])] }),
         marks: state => [hexAt(unitsAt(state, 'fleet', 1)[0])] },
       { id: 'attack', title: 'Attack the enemy Destroyer', rule: 'combat', movement: true,
@@ -719,7 +719,7 @@
         text: () => 'A Destroyer has 3 hull, and does nothing in battle without a card. Each card counts once for each of your Destroyers. Concentrated Fire deals 3 hits per Destroyer, so your two deal 6. If the enemy plays Defensive Screen, its one Destroyer blocks 4, and 2 get through. Both sides deal damage at the same time.',
         marks: () => $$('#combat-dialog .combat-power, #combat-dialog .combat-unit figcaption') },
       { id: 'combat-deck', title: 'Your military deck', rule: 'military-deck', dialog: '#combat-dialog', info: true,
-        text: () => 'Your military deck starts with two each of Concentrated Fire, Defensive Screen and Flanking Maneuver. You draw four cards for each battle, and the enemy cannot see them. A battle lasts up to three volleys, with one card a volley. Flanking Maneuver deals 6 hits per Destroyer, but only if the enemy plays Defensive Screen. Military cards you buy join this deck.',
+        text: () => 'Your military deck starts with two each of Concentrated Fire, Defensive Screen and Flanking Maneuver. You draw four cards for each battle, and the enemy cannot see them. A battle lasts up to three volleys, with one card a volley. Flanking Maneuver deals 6 hits per Destroyer, but only if the enemy plays Defensive Screen. Military cards you buy join this deck when the next round begins.',
         marks: () => $$('#combat-dialog .combat-own .combat-hand') },
       { id: 'tactics', title: 'Choose cards', rule: 'combat-tactics', dialog: '#combat-dialog',
         text: () => battleControl().text,
@@ -729,7 +729,7 @@
       { id: 'report', title: state => state.lastCombat?.prestigeWinner === 0 ? 'You won the battle' : 'Battle result', rule: 'combat', dialog: '#message-dialog',
         start: state => ({ wins: me(state).combatVictories || 0 }),
         text: state => state.lastCombat?.prestigeWinner === 0
-          ? 'You destroyed the enemy Destroyer and gained 1 Prestige. Choose Continue.'
+          ? 'You destroyed the enemy Destroyer and gained 2 Prestige. Choose Continue.'
           : 'Read the battle report to see how the fight ended. Choose Continue.',
         anchor: () => $('#message-dialog #message-continue'),
         done: state => !state.pendingCombatReport && !modalOpen('#message-dialog') },

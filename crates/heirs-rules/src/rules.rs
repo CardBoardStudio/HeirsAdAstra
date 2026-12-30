@@ -52,7 +52,9 @@ crate::numbers! {
     /// How much more Prestige an upgraded Colony scores.
     upgrade_prestige = 1;
     /// Prestige each full ring around a world in a held Colony scores.
-    ring_prestige = 4;
+    ring_prestige = 5;
+    /// Most rings of hexes one world can have.
+    most_rings = 3;
     /// The Prestige target a table plays to unless it chooses another when the game
     /// is created.
     victory_target = 30;
@@ -144,7 +146,7 @@ crate::numbers! {
     /// Energy each Explorer pays to escape a battle.
     escape_cost = 1;
     /// Permanent Prestige a decisive victory scores.
-    victory_prestige = 1;
+    victory_prestige = 2;
     /// Face-up cards in each market row.
     market_slots = 3;
     /// Capacity Modules in the supply the table shares.
@@ -341,7 +343,8 @@ crate::steps! {
     /// Check victory; if no one has won, everyone draws {hand_size}, and the first
     /// player moves one seat on for the next round. Whenever you must draw from an
     /// empty deck, shuffle your discard pile into a new deck. No hand is drawn after
-    /// the game ends.
+    /// the game ends. Battle cards trashed this round leave their battle decks as the
+    /// next one begins.
     CleanupDraw {
         section: "cleanup-draw",
         effect: |g| {
@@ -357,15 +360,16 @@ crate::steps! {
                 g.draw(seat, g.n().hand_size);
             }
             g.round.number += 1;
+            g.settle_battle_decks();
             g.round.first_player = g.seat_after(g.round.first_player);
             g.run(StepKind::Round);
         },
     }
 
     /// Automatic turns. The table finishes a turn that has nothing to decide, for the
-    /// faction whose turn it is. It waits while a battle is fought, a second build is
-    /// open, a Prismatic Reservoir is drafted or the game has ended, and while a trade
-    /// offer needs your answer.
+    /// faction whose turn it is. It waits while a battle is fought, a second build or
+    /// hex is open, a Prismatic Reservoir is drafted or the game has ended, and while a
+    /// trade offer needs your answer.
     /// On an Operations turn the table also waits when a bank exchange could pay for
     /// an order or relic you could then play. Posting or withdrawing a trade offer,
     /// discarding, and a bank exchange that pays for none of them never hold the
@@ -696,7 +700,7 @@ crate::commands! {
     EndTurn {
         section: "operations-actions",
         condition: |g, seat| {
-            g.taking_turn(seat) && !g.first_action() && g.pending_build.is_none()
+            g.taking_turn(seat) && !g.first_action() && !g.action_open()
         },
         effect: |g, _| g.end_turn(),
     }
@@ -709,7 +713,7 @@ crate::commands! {
     /// one that would overflow stays in your hand.
     Pass {
         section: "round",
-        condition: |g, seat| g.taking_turn(seat) && g.pending_build.is_none(),
+        condition: |g, seat| g.taking_turn(seat) && !g.action_open(),
         effect: |g, seat| {
             if g.convert_on_buy_pass {
                 let starters: Vec<_> = g.players[seat]
@@ -773,6 +777,18 @@ crate::commands! {
         condition: |g, seat| g.between_builds(seat),
         effect: |g, _| {
             g.pending_build = None;
+            g.complete(Then::CountAction);
+        },
+    }
+
+    /// Finish terraforming. After Matter Creation's first hex, you may stop instead of
+    /// adding a second. The card counts as one action.
+    FinishTerraform {
+        section: "matter-creation",
+        chapter: Chapter::Cards,
+        condition: |g, seat| g.between_hexes(seat),
+        effect: |g, _| {
+            g.pending_hex = None;
             g.complete(Then::CountAction);
         },
     }
@@ -854,13 +870,12 @@ crate::orders! {
     /// enemy ships or enemy Shipyard there, where you have a Settler and at least one
     /// Fleet, and pay {cost}. The Settler is used up and the Fleet stays. Only the
     /// center changes owner, and it gains a conquest marker: every other building keeps
-    /// its owner. The whole Colony is now yours, with every world and hex Terraform
+    /// its owner. The whole Colony is now yours, with every hex and full ring Terraform
     /// added to it, and no part of it can be captured alone. It scores you
-    /// {colony_prestige} Prestige for each of its worlds. An upgraded Colony loses its
-    /// upgrade. A faction's home world, and a Colony that grew from one, can never be
-    /// captured. A Settler alone cannot capture, and neither can a card that colonizes
-    /// on its own terms: Genesis Charter needs the Fleet too. {card} is trashed after
-    /// success.
+    /// {colony_prestige} Prestige. An upgraded Colony loses its upgrade. A faction's
+    /// home world can never be captured. A Settler alone cannot capture, and neither can
+    /// a card that colonizes on its own terms: Genesis Charter needs the Fleet too.
+    /// {card} is trashed after success.
     Capture {
         section: "colonies",
         card: Card::Colonize,
@@ -1005,7 +1020,9 @@ crate::orders! {
     ///
     /// A hex with enemy ships or an enemy Shipyard is hostile. The group may end its
     /// move there, which starts a battle, but never moves through it. A group that
-    /// starts its move on a hostile hex may leave it. A group may cross or stop on a
+    /// starts its move on a hostile hex may leave it. Only a group with a Fleet may enter
+    /// a hostile hex: Settlers need one with them, and Explorers cannot go there, though
+    /// units already there may stay and fight. A group may cross or stop on a
     /// hex another faction only owns, and pass through your own ships, but at most
     /// {fleets_per_hex} of your Fleets may share the hex where it stops.
     ///
@@ -1024,7 +1041,9 @@ crate::orders! {
             group.is_some_and(|group| {
                 g.first_action()
                     && g.fleets_after(seat, group, hex) <= g.n().fleets_per_hex
-                    && !(g.avoids_hostile(card) && hex != group.from && g.hostile(hex, seat))
+                    && !(g.avoids_hostile(card, group.units)
+                        && hex != group.from
+                        && g.hostile(hex, seat))
             })
         },
         effect: |g, seat, &Play { hex, group, ref card, .. }| {
@@ -1126,43 +1145,43 @@ crate::orders! {
         },
     }
 
-    /// Terraform. Play {card} on an empty space of the board or a moon that touches at
-    /// least two hexes of a Colony you hold, whoever has ships there, and choose a
-    /// resource: it becomes a hex of that resource in the same Colony, like any other.
-    /// Any hex of the Colony counts, built on or not, except one with another
-    /// faction's building. The space may not touch any other Colony, not even another
-    /// of yours. A moon counts only once it is terraformed, and nothing crosses the
-    /// corner portal.
+    /// Terraform. Play {card} on an empty space of the board or a moon in the next ring
+    /// around any world in your Colonies, whoever has ships there, and choose a
+    /// resource: it becomes a hex of that resource in that world's Colony, like any
+    /// other. The next ring is the first one around the world that is not full, and any
+    /// of its spaces will do, in any order. If a space is in the next ring of two of
+    /// your worlds, the one with fewer spaces left in it gets the hex, then the nearer
+    /// one. Nothing crosses the corner portal.
     ///
     /// Close a full ring of hexes around a world in your Colony and it scores
     /// {ring_prestige} Prestige while you hold that Colony. The first ring is every
     /// space directly around the hexes of the world, the second every space around the
-    /// first, and so on; each full ring scores, and each world in the Colony has rings
-    /// of its own. Every space of a ring on the board, moons included, must be a hex
-    /// of a Colony you hold. Spaces off the board do not count.
+    /// first, and so on, {most_rings} at most; each full ring scores, and each world has
+    /// rings of its own. Every space of a ring on the board, moons included, must be a
+    /// hex added to that world. Spaces off the board do not count.
+    ///
+    /// Worlds never merge: a new hex may touch another world, held or not, and nothing
+    /// happens. But another world's hex in a ring, a rival's or your own, ends that ring:
+    /// it can no longer be filled, and no ring beyond it opens. Rings already full keep
+    /// scoring.
     ///
     /// A terraformed moon keeps its relic, if it has one, for whoever excavates it,
     /// and your Shipyard there stays. You may not terraform a moon with another
     /// faction's Shipyard. A hidden moon in the space you fill is terraformed too, and
     /// surveyed for everyone.
     ///
-    /// If the new hex touches a world in nobody's Colony, that world joins yours at
-    /// once, with no Settler and at no cost, whoever has ships there. It gets no
-    /// Colony of its own: its center is a hex to build on, and it scores
-    /// {colony_prestige} Prestige while you hold the Colony it joined. {card} stays in
-    /// play until cleanup.
+    /// {card} stays in play until cleanup.
     Terraform {
         section: "terraform-cards",
         card: Card::Design(DesignKind::TerraformEnergy),
         cost: Cost::FREE,
         targets: Targets::Spaces,
-        condition: |g, seat, &Play { hex, .. }| {
-            g.may_fill(hex, seat) && g.extends(hex, seat).is_some()
-        },
-        effect: |g, seat, &Play { hex, ref pick, .. }| {
+        condition: |g, seat, &Play { hex, .. }| g.terraform_world(hex, seat).is_some(),
+        effect: |g, seat, &Play { hex, ref card, ref pick, .. }| {
             let named = pick.as_deref().expect("a Terraform names a resource");
             let resource = Resource::ALL.into_iter().find(|r| r.name() == named);
             g.terraform(hex, seat, resource.expect("a resource's name"));
+            g.terraformed(seat, card);
         },
     }
 }
@@ -1506,9 +1525,9 @@ crate::decisions! {
     /// can afford, paying each price separately; there is no purchase limit. A
     /// bought card's slot refills at once from the same row's deck, so you may buy
     /// the new card too. When a row's deck is empty, its slot stays empty: no card
-    /// moves in from another row. A bought military card joins your military deck;
-    /// every other card enters your discard. A Wonder gives its Prestige the moment
-    /// you buy it.
+    /// moves in from another row. A bought military card joins your military deck when
+    /// the next round begins; every other card enters your discard. A Wonder gives its
+    /// Prestige the moment you buy it.
     BuyCard {
         section: "market",
         chapter: Chapter::Market,
@@ -1670,10 +1689,11 @@ crate::decisions! {
     /// remove a card from the game, as often as you can pay. It must have been in
     /// your hand, discard or in play when your Buy turn began, and still be there:
     /// not a card you gained, drew or discarded during this Buy turn, or put into
-    /// play during it. You may trash the cards of your battle deck too, the basic
-    /// tactics included, while it holds more than the {battle_draw} a battle draws; a
-    /// military card bought during this Buy turn has to wait. Your Storage pile is
-    /// never trashed.
+    /// play during it. You may trash your battle cards too, the basic tactics included,
+    /// while you keep more than the {battle_draw} a battle draws. A military card bought
+    /// during this Buy turn counts toward them, but cannot be trashed yet. A trashed
+    /// battle card leaves your battle deck when the next round begins. Your Storage pile
+    /// is never trashed.
     Trash {
         section: "buy",
         chapter: Chapter::Market,
@@ -1927,6 +1947,25 @@ crate::decisions! {
         },
     }
 
+    /// Terraform again. After Matter Creation's first hex, you may add one more, by the
+    /// same rules: if the first fills a ring, the second may start the next. Its
+    /// resource may differ. Until you add it or finish, you may convert, trade with the
+    /// bank, discard, accept or reject an offer, or withdraw your own, but take no other
+    /// action, end your turn or pass. With no space left for a second hex, the card is
+    /// finished after one. Both hexes are one action.
+    SecondHex {
+        section: "matter-creation",
+        chapter: Chapter::Cards,
+        options: |g, seat| g.second_hexes(seat),
+        effect: |g, seat, choice| {
+            if let &Choice::SecondHex { hex, resource } = choice {
+                g.pending_hex = None;
+                g.terraform(hex, seat, resource);
+                g.complete(Then::CountAction);
+            }
+        },
+    }
+
     /// Echoes of the First Dawn. As an Operations action, play it to return up to
     /// {echoes_returns} other cards from your In play pile to your hand, or none.
     /// Upgraded starters and relics may return, never Echoes itself, a card in your
@@ -1968,8 +2007,8 @@ crate::decisions! {
     /// Starfarer's Compass. As your turn's only action, play it to move any number of
     /// your Explorers from one hex directly to a remaining relic site you have
     /// located, however far: routes and distance do not matter. Arriving surveys a
-    /// world or moon as usual and never excavates, and a hostile destination starts
-    /// a battle. Your turn ends after it and any battle it starts.
+    /// world or moon as usual and never excavates. It cannot reach a hostile hex. Your
+    /// turn ends after it.
     StarfarersCompass {
         section: "relic-targeting",
         chapter: Chapter::Cards,
@@ -1980,7 +2019,7 @@ crate::decisions! {
             let sites: Vec<Hex> = g
                 .remaining_relics()
                 .into_iter()
-                .filter(|&(cluster, _)| g.located(cluster, seat))
+                .filter(|&(cluster, hex)| g.located(cluster, seat) && !g.hostile(hex, seat))
                 .map(|(_, hex)| hex)
                 .collect();
             let compass = Card::Relic(Relic::StarfarersCompass);
@@ -2632,34 +2671,44 @@ crate::designs! {
         gives: Gives::Upgrade,
     }
 
-    /// Terraform, an expansion card. Add a hex of any resource beside two hexes of
-    /// a Colony you own.
+    /// Terraform, an expansion card. Add a hex of any resource in the next ring around
+    /// one of your worlds.
     TerraformEnergy {
         name: "Terraform",
         section: "cards",
         row: Row::Moderate,
         cost: Cost::FREE.matter(1).energy(2).life(2),
-        gives: Gives::Terraform,
+        gives: Gives::Terraform { hexes: 1 },
     }
 
-    /// Terraform, an expansion card. Add a hex of any resource beside two hexes of
-    /// a Colony you own.
+    /// Terraform, an expansion card. Add a hex of any resource in the next ring around
+    /// one of your worlds.
     TerraformMatter {
         name: "Terraform",
         section: "cards",
         row: Row::Moderate,
         cost: Cost::FREE.matter(2).life(1).data(2),
-        gives: Gives::Terraform,
+        gives: Gives::Terraform { hexes: 1 },
     }
 
-    /// Terraform, an expansion card. Add a hex of any resource beside two hexes of
-    /// a Colony you own.
+    /// Terraform, an expansion card. Add a hex of any resource in the next ring around
+    /// one of your worlds.
     TerraformData {
         name: "Terraform",
         section: "cards",
         row: Row::Moderate,
         cost: Cost::FREE.energy(2).life(1).data(2),
-        gives: Gives::Terraform,
+        gives: Gives::Terraform { hexes: 1 },
+    }
+
+    /// Matter Creation, an expansion card. Add a hex of any resource in the next ring
+    /// around one of your worlds, {hexes} times.
+    MatterCreation {
+        name: "Matter Creation",
+        section: "cards",
+        row: Row::Expensive,
+        cost: Cost::FREE.matter(5).energy(2).life(2).data(1),
+        gives: Gives::Terraform { hexes: 2 },
     }
 
     /// Deflector Grid, a military card.
@@ -2712,7 +2761,7 @@ crate::designs! {
         name: "Nova Barrage",
         section: "cards",
         row: Row::Expensive,
-        cost: Cost::FREE.matter(3).energy(5),
+        cost: Cost::FREE.life(5).data(3),
         tactic: TacticKind::NovaBarrage,
     }
 
@@ -2721,7 +2770,7 @@ crate::designs! {
         name: "Aegis Lattice",
         section: "cards",
         row: Row::Expensive,
-        cost: Cost::FREE.matter(5).energy(3),
+        cost: Cost::FREE.life(3).data(5),
         tactic: TacticKind::AegisLattice,
     }
 

@@ -182,12 +182,7 @@ pub async fn create(
     if let Some(profiles) = &input.bot_profiles
         && (input.lobby
             || profiles.len() != 3
-            || profiles.iter().any(|profile| {
-                !matches!(
-                    profile.as_str(),
-                    "militaryFocused" | "military" | "economy" | "expansion" | "maxbot"
-                )
-            }))
+            || profiles.iter().any(|name| lobby::bot(name).is_none()))
     {
         return Err(bad(
             "Choose a listed profile for each of the three solo rivals.",
@@ -331,7 +326,8 @@ fn validate(save: &serde_json::Value) -> ApiResult<()> {
         || (s["version"] == 46 && s["rulesRevision"] == 51)
         || (s["version"] == 47 && s["rulesRevision"] == 52)
         || (s["version"] == 48 && s["rulesRevision"] == 53)
-        || (s["version"] == 49 && s["rulesRevision"] == 54))
+        || (s["version"] == 49 && s["rulesRevision"] == 54)
+        || (s["version"] == 50 && s["rulesRevision"] == 55))
         || (s["version"].as_u64().unwrap_or(0) >= 12 && s["phase"] == "directive")
         || (s["version"].as_u64().is_some_and(|v| v >= 9) && s["phase"] == "policy")
         || s["players"].as_array().is_none_or(|p| p.len() != 4)
@@ -436,7 +432,7 @@ mod tests {
     #[test]
     fn solo_parallel_saves_accept_the_secret_choice_phase() {
         let mut save = json!({"state":{
-            "version":49,"rulesRevision":54,"players":[{},{},{},{}],
+            "version":50,"rulesRevision":55,"players":[{},{},{},{}],
             "planets":{},"fleets":{},"clusters":[],"round":3,
             "activePlayer":null,"phase":"choose","winner":null
         }});
@@ -497,9 +493,12 @@ mod tests {
         for body in [
             json!({"game":"galactic-reach","name":"Alone","victory_target":35}),
             json!({"game":"galactic-reach","name":"Alone","victory_target":40,"lobby":true}),
-            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["military"]}),
-            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["human","economy","expansion"]}),
-            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["militaryFocused","economy","expansion"],"lobby":true}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord"]}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["human","terraformer","expansionist"]}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["warlord","terraformer","expansionist"],"lobby":true}),
+            // Retired bots are no longer offered.
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["militaryFocused","economy","expansion"]}),
+            json!({"game":"galactic-reach","name":"Alone","bot_profiles":["maxbot","warlord","warlord"]}),
         ] {
             assert_eq!(
                 call(&a, "POST", "/api/tables", &me, body).await.0,
@@ -511,7 +510,7 @@ mod tests {
             "POST",
             "/api/tables",
             &me,
-            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":40,"corner_portal":true,"bot_profiles":["military","military","maxbot"]}),
+            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":40,"corner_portal":true,"bot_profiles":["warlord","warlord-easy","archaeologist-moderate"]}),
         )
         .await;
         assert_eq!(s, StatusCode::OK, "{t}");
@@ -526,7 +525,7 @@ mod tests {
         assert_eq!(table["settings"]["corner_portal"], true);
         assert_eq!(
             table["settings"]["bot_profiles"],
-            json!(["military", "military", "maxbot"])
+            json!(["warlord", "warlord-easy", "archaeologist-moderate"])
         );
         let shared_rows = |a: &App| {
             let db = a.store.0.lock().unwrap();
@@ -692,18 +691,49 @@ mod tests {
             room["ai_rivals"], 3,
             "the friend's seat returns to an AI rival"
         );
+        // The host chooses the bots; a room starts with the three Play alone offers first.
+        let bots = |room: &serde_json::Value| {
+            room["seats"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|seat| seat["kind"] == "ai")
+                .map(|seat| seat["bot"].clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(bots(&joined), ["warlord-moderate", "terraformer-moderate"]);
+        assert_eq!(
+            bots(&room),
+            [
+                "warlord-moderate",
+                "terraformer-moderate",
+                "expansionist-moderate"
+            ]
+        );
+        let chosen = json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["warlord-easy","warlord-easy","archaeologist"]});
+        let room = call(&a, "POST", &format!("{lobby}/settings"), &host, chosen)
+            .await
+            .2;
+        // Hard is not offered at a shared table, so a plain name plays Moderate.
+        assert_eq!(
+            bots(&room),
+            ["warlord-easy", "warlord-easy", "archaeologist-moderate"]
+        );
+        assert_eq!(room["bots"].as_array().unwrap().len(), 4);
+        assert_eq!(room["levels"].as_array().unwrap().len(), 2);
         assert_eq!(room["difficulty"], "standard");
         assert!(room["blocked"].is_null());
         for choice in [
             json!({"ai_rivals":2,"difficulty":"standard"}),
             json!({"ai_rivals":3,"difficulty":"easy"}),
+            json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["maxbot","warlord-easy","warlord-easy"]}),
         ] {
             assert_eq!(
                 call(&a, "POST", &format!("{lobby}/settings"), &host, choice)
                     .await
                     .0,
                 StatusCode::BAD_REQUEST,
-                "fewer or Easy rivals are not offered"
+                "fewer or Easy rivals and unlisted bots are not offered"
             );
         }
         // 31.36 #victory: the host picks the Prestige target; 30 by default.
@@ -742,6 +772,11 @@ mod tests {
         assert_eq!(started["table_url"], format!("/galactic-reach/?table={id}"));
         assert_eq!(started["victory_target"], 30);
         assert_eq!(started["corner_portal"], true);
+        assert_eq!(
+            bots(&started),
+            ["warlord-easy", "warlord-easy", "archaeologist-moderate"],
+            "other settings leave the bots alone"
+        );
         assert_eq!(
             call(&a, "GET", &format!("/api/tables/{id}"), &host, json!({}))
                 .await
@@ -796,7 +831,7 @@ mod tests {
             galactic_reach::RULES
         );
         // A realistic size above the normal 16 KiB request limit is accepted here only.
-        let save = json!({"state":{"version":49,"rulesRevision":54,"players":[{},{},{},{}],"planets":{},"fleets":{},"clusters":[],"round":3,"activePlayer":0,"phase":"operations","winner":null,"log":"x".repeat(40000)},"turnHistory":{"pending":null,"undo":null},"gameHistory":{"format":1,"complete":true,"events":[{"text":"x".repeat(1100000)}]}});
+        let save = json!({"state":{"version":50,"rulesRevision":55,"players":[{},{},{},{}],"planets":{},"fleets":{},"clusters":[],"round":3,"activePlayer":0,"phase":"operations","winner":null,"log":"x".repeat(40000)},"turnHistory":{"pending":null,"undo":null},"gameHistory":{"format":1,"complete":true,"events":[{"text":"x".repeat(1100000)}]}});
         let body = json!({"revision":0,"save":save});
         let mut wrong = body.clone();
         wrong["save"]["state"]["version"] = json!(5);

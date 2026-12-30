@@ -128,6 +128,33 @@
  },
  "lobby": {
   "ai_rivals": 1,
+  "bot_profiles": [
+   "warlord-moderate",
+   "terraformer-easy",
+   "expansionist-moderate"
+  ],
+  "bots": [
+   {
+    "id": "warlord",
+    "name": "Warlord",
+    "about": "Builds Destroyers first and buys battle cards. Hunts enemy fleets and captures Colonies."
+   },
+   {
+    "id": "expansionist",
+    "name": "Expansionist",
+    "about": "Sends out the most Settlers and captures weakly defended Colonies."
+   },
+   {
+    "id": "terraformer",
+    "name": "Terraformer",
+    "about": "Builds no Settlers and few Destroyers. Fills rings with Terraform and buys Prestige cards."
+   },
+   {
+    "id": "archaeologist",
+    "name": "Archaeologist",
+    "about": "Keeps up to 2 Archaeologists at work and picks relics that suit its position."
+   }
+  ],
   "blocked": null,
   "difficulties": [
    {
@@ -163,7 +190,9 @@
    },
    {
     "kind": "ai",
-    "difficulty": "standard"
+    "difficulty": "standard",
+    "bot": "warlord-moderate",
+    "name": "Moderate Warlord"
    },
    {
     "kind": "open"
@@ -179,6 +208,16 @@
    40,
    50,
    60
+  ],
+  "levels": [
+   {
+    "id": "easy",
+    "name": "Easy"
+   },
+   {
+    "id": "moderate",
+    "name": "Moderate"
+   }
   ]
  }
 }

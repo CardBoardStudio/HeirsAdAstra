@@ -73,7 +73,8 @@ pub struct Cluster {
     /// Whether a faction began here (`HOME_CLUSTER_OWNERS`): its Colony is never
     /// captured.
     pub home: bool,
-    /// The world whose Colony this world or moon joined, once Terraform reached it.
+    /// The world this moon belongs to, once Terraform filled its space. A world never
+    /// joins another.
     pub joined: Option<usize>,
     /// Seats that have surveyed it. A moon is unknown to the others.
     pub surveyed_by: Vec<Seat>,
@@ -212,6 +213,9 @@ pub struct Player {
     pub battle_discard: Vec<TacticKind>,
     /// The basic tactics it has trashed from its battle deck (`trashedBattleCards`).
     pub trashed_tactics: Vec<TacticKind>,
+    /// The cards of its battle deck it has trashed this round (`leavingBattleCards`):
+    /// they stay in that deck until the next round begins.
+    pub leaving_tactics: Vec<TacticKind>,
     /// Decisive victories it has won (`combatVictories`).
     pub combat_victories: u32,
     /// Permanent Prestige printed on its cards (`cardPrestige`): Victory Doctrine's,
@@ -484,6 +488,9 @@ pub enum Choice {
     /// Construct II's or III's second build: this Construct order on this hex
     /// (`second_build`).
     SecondBuild { order: OrderKind, hex: Hex },
+    /// Matter Creation's second hex: this space, as this resource
+    /// (`second_terraform`).
+    SecondHex { hex: Hex, resource: Resource },
     /// Echoes of the First Dawn, returning these cards from in play, in this order
     /// (`relic`, `echoes`).
     Echoes { card: String, returned: Vec<String> },
@@ -820,6 +827,9 @@ pub struct Game {
     /// The second build Construct II or III leaves open after its first
     /// (`pendingConstruct`): whose it is, and the card that built.
     pub pending_build: Option<(Seat, String)>,
+    /// The second hex Matter Creation leaves open after its first
+    /// (`pendingTerraform`): whose it is, and the card that made it.
+    pub pending_hex: Option<(Seat, String)>,
     /// A Prismatic Reservoir being drafted (`pendingRelic`). Play waits for it.
     pub draft: Option<Draft>,
     /// The table's Prestige target (`victoryTarget`), chosen when the game is
@@ -879,6 +889,7 @@ impl Game {
             offers: vec![],
             relics: Relics::default(),
             pending_build: None,
+            pending_hex: None,
             draft: None,
             target,
             winner: None,
@@ -912,8 +923,7 @@ impl Game {
             .sum()
     }
 
-    /// `isColonySite`: the center hex of a world (never a moon) that has not joined
-    /// another world's colony.
+    /// `isColonySite`: the center hex of a world, never a moon, terraformed or not.
     pub fn is_world_center(&self, hex: Hex) -> bool {
         self.site(hex).is_some_and(|s| {
             let cluster = &self.clusters[s.cluster];
@@ -921,8 +931,8 @@ impl Game {
         })
     }
 
-    /// `colonyId`: the world whose Colony a cluster belongs to, itself unless it joined
-    /// another.
+    /// `colonyId`: the world whose Colony a cluster belongs to, itself unless it is a
+    /// moon Terraform added to one.
     pub fn colony_of(&self, cluster: usize) -> usize {
         self.clusters[cluster].joined.unwrap_or(cluster)
     }
@@ -931,16 +941,6 @@ impl Game {
     pub fn colony_owner(&self, cluster: usize) -> Option<Seat> {
         let center = self.clusters[self.colony_of(cluster)].center;
         self.site(center).filter(|s| s.colony)?.owner
-    }
-
-    /// `freeWorld`: a world nobody holds, which Terraform may reach.
-    pub fn is_free_world(&self, cluster: usize) -> bool {
-        let world = &self.clusters[cluster];
-        !world.moon
-            && world.joined.is_none()
-            && self
-                .site(world.center)
-                .is_some_and(|s| s.owner.is_none() && !s.has_building())
     }
 
     /// `hostileAt`: another faction's ships, or another faction's Shipyard, on the hex.
@@ -1193,9 +1193,16 @@ impl Game {
         side.drawn = drawn;
     }
 
-    /// `battleDeck`: every card of a faction's battle deck, the basic tactics' copies
-    /// it has not trashed and then its military cards.
+    /// `battleDeck`: every card of a faction's battle deck: those it keeps, then those
+    /// it trashed this round, which leave when the next round begins.
     pub fn battle_deck(&self, seat: Seat) -> Vec<TacticKind> {
+        let mut deck = self.kept_tactics(seat);
+        deck.extend(&self.players[seat].leaving_tactics);
+        deck
+    }
+
+    /// The basic tactics' copies a faction has not trashed, and then its military cards.
+    pub fn kept_tactics(&self, seat: Seat) -> Vec<TacticKind> {
         let player = &self.players[seat];
         let basic = self.rules.tactics.iter();
         basic
@@ -1588,11 +1595,23 @@ impl Game {
     /// turn's limit (`operationAllowed`), with no second build open.
     pub fn may_act(&self, seat: Seat) -> bool {
         self.taking_turn(seat)
-            && self.pending_build.is_none()
+            && !self.action_open()
             && self
                 .round
                 .limit
                 .is_none_or(|limit| self.round.actions_taken < limit)
+    }
+
+    /// Whether an action waits for its second half: Construct II's or III's second
+    /// build, or Matter Creation's second hex.
+    pub fn action_open(&self) -> bool {
+        self.pending_build.is_some() || self.pending_hex.is_some()
+    }
+
+    /// Whether the seat's Matter Creation has its second hex open, and nothing stops
+    /// play (`canSecondTerraform`).
+    pub fn between_hexes(&self, seat: Seat) -> bool {
+        self.taking_turn(seat) && self.pending_hex.as_ref().is_some_and(|(s, _)| *s == seat)
     }
 
     /// Whether the seat's Construct II or III has its second build open, and nothing
@@ -1804,27 +1823,38 @@ impl Game {
             .is_none_or(|s| s.is_moon() && s.owner.is_none_or(|o| o == seat))
     }
 
-    /// `terraformCluster`: the colony a new hex would extend. It must touch exactly one
-    /// held colony, the seat's, at two or more hexes without a rival's building.
-    pub fn extends(&self, hex: Hex, seat: Seat) -> Option<usize> {
-        let neighbours = hex.neighbours();
-        let held = neighbours
-            .iter()
-            .filter_map(|n| self.site(*n))
-            .filter(|s| !s.is_moon() && self.colony_owner(s.cluster).is_some());
-        let colony = self.colony_of(held.clone().next()?.cluster);
-        let alone = held.clone().all(|s| self.colony_of(s.cluster) == colony);
-        let open = held.filter(|s| s.owner.is_none_or(|o| o == seat)).count() >= 2;
-        (alone && open && self.holds_colony_on(colony, seat)).then_some(colony)
+    /// `terraformCluster`: the world a new hex would belong to, if the seat may add one
+    /// there: the space is in the ring one of its worlds fills now. In two, the world
+    /// with fewer spaces left in its ring gets it, then the nearer one, then the
+    /// earliest.
+    pub fn terraform_world(&self, hex: Hex, seat: Seat) -> Option<usize> {
+        if !self.may_fill(hex, seat) {
+            return None;
+        }
+        let claims = self.worlds_of(seat).into_iter().filter_map(|world| {
+            let mut left = self.growing_ring(world);
+            left.retain(|&space| !self.ring_filled(world, space));
+            let away = self.clusters[world].center.distance(hex);
+            left.contains(&hex).then_some((left.len(), away, world))
+        });
+        claims.min().map(|(_, _, world)| world)
     }
 
-    /// `terraform`: a new hex of the colony it extends, which nobody owns until they
-    /// build there. A moon joins that colony as such a hex, and so does each free world
-    /// the new hex touches.
+    /// `terraformSites`: every space the seat may add a hex on.
+    pub fn terraform_spaces(&self, seat: Seat) -> BTreeSet<Hex> {
+        let rings = self.worlds_of(seat).into_iter();
+        rings
+            .flat_map(|world| self.growing_ring(world))
+            .filter(|&hex| self.terraform_world(hex, seat).is_some())
+            .collect()
+    }
+
+    /// `addTerraformHex`: a new hex of the world it is in a ring of, which nobody owns
+    /// until they build there. A moon joins that world as such a hex.
     pub fn terraform(&mut self, hex: Hex, seat: Seat, resource: Resource) {
         let cluster = self
-            .extends(hex, seat)
-            .expect("a new hex extends a colony the seat holds");
+            .terraform_world(hex, seat)
+            .expect("a new hex is in the ring a world fills now");
         if let Some(moon) = self.sites.get_mut(&hex) {
             // Its relic and the seat's Shipyard there stay; everyone sees it now.
             moon.resource = Some(resource);
@@ -1846,15 +1876,30 @@ impl Game {
             };
             self.sites.insert(hex, site);
         }
-        for neighbour in hex.neighbours() {
-            let Some(world) = self.site(neighbour).map(|s| s.cluster) else {
-                continue;
-            };
-            if self.is_free_world(world) {
-                self.clusters[world].joined = Some(cluster);
-                self.survey(self.clusters[world].center, seat);
-            }
+    }
+
+    /// After a Terraform order's hex (`terraform`): a card that adds two leaves its
+    /// second open, if there is a space for it.
+    pub fn terraformed(&mut self, seat: Seat, id: &str) {
+        let card = self
+            .card_of(seat, id)
+            .expect("the card that added a hex is in play");
+        let more = matches!(self.design_gives(card), Gives::Terraform { hexes } if hexes > 1);
+        if more && !self.terraform_spaces(seat).is_empty() {
+            self.pending_hex = Some((seat, id.to_string()));
         }
+    }
+
+    /// Every second hex open to the seat (`second_terraform`), by the rules the first
+    /// one followed.
+    pub fn second_hexes(&self, seat: Seat) -> Vec<Choice> {
+        if !self.between_hexes(seat) {
+            return vec![];
+        }
+        let spaces = self.terraform_spaces(seat).into_iter();
+        spaces
+            .flat_map(|hex| Resource::ALL.map(|resource| Choice::SecondHex { hex, resource }))
+            .collect()
     }
 
     /// `buildShip`: the unit joins the seat's group on the hex. On a hostile hex it
@@ -1950,16 +1995,8 @@ impl Game {
                 plays
             }
             Targets::Spaces => {
-                let held = self
-                    .sites
-                    .iter()
-                    .filter(|(_, s)| !s.is_moon() && self.holds_colony_on(s.cluster, seat));
-                let spaces: BTreeSet<Hex> = held
-                    .flat_map(|(hex, _)| hex.neighbours())
-                    .filter(|hex| hex.on_board(self.n().board_radius))
-                    .collect();
                 let mut plays = vec![];
-                for hex in spaces {
+                for hex in self.terraform_spaces(seat) {
                     for resource in Resource::ALL {
                         plays.push(Play {
                             pick: Some(resource.name().into()),
@@ -2065,7 +2102,7 @@ impl Game {
 
     /// Gives an order: the card goes from hand to in play, its price is paid, then
     /// the order's effect happens. Unless the effect ended the turn, as a Move does,
-    /// or left a second build open, the order counts as one of the turn's actions
+    /// or left a second build or hex open, the order counts as one of the turn's actions
     /// (`completeAction`): a turn takes any number of them, and a bonus turn ends at
     /// its limit. An order that started a battle completes once the battle is over.
     /// Refuses anything [`Game::legal_orders`] does not list.
@@ -2082,7 +2119,7 @@ impl Game {
         pay(&mut player.resources, &price);
         let turn = self.turns_begun;
         (order.effect)(self, seat, play);
-        if self.turns_begun == turn && self.pending_build.is_none() {
+        if self.turns_begun == turn && !self.action_open() {
             self.complete(Then::CountAction);
         }
         Ok(())
@@ -2096,8 +2133,9 @@ impl Game {
         };
         let gives = self.rules.design(design).gives;
         // An order written for an Upgrade or a Terraform takes any of its designs.
-        if matches!(gives, Gives::Upgrade | Gives::Terraform) {
-            return self.design_gives(card) == gives;
+        if matches!(gives, Gives::Upgrade | Gives::Terraform { .. }) {
+            let written = self.design_gives(card);
+            return std::mem::discriminant(&written) == std::mem::discriminant(&gives);
         }
         matches!(
             (gives, card),
@@ -2348,14 +2386,13 @@ impl Game {
     }
 
     /// `trashableBattleCards`: the kinds of battle card the seat may trash on its Buy
-    /// turn, while its battle deck holds more than a battle draws: its basic tactics
-    /// and the military cards it had when the Buy turn began.
+    /// turn, while it keeps more of them than a battle draws: its basic tactics and the
+    /// military cards it had when the Buy turn began. One bought since counts, but has
+    /// to wait; one trashed since does not count.
     pub fn trashable_tactics(&self, seat: Seat) -> Vec<TacticKind> {
         let player = &self.players[seat];
-        let deck = self.battle_deck(seat);
-        // A card bought during this Buy turn is not in the deck yet.
-        let bought = player.military.len() - player.buy_start.military.len();
-        if deck.len() - bought <= self.n().battle_draw as usize {
+        let deck = self.kept_tactics(seat);
+        if deck.len() <= self.n().battle_draw as usize {
             return vec![];
         }
         let basic = self.rules.tactics.iter().filter(|t| t.copies > 0);
@@ -2371,8 +2408,8 @@ impl Game {
         kinds
     }
 
-    /// `trashBattleCard`: the card leaves the battle deck for good. A copy still to be
-    /// drawn goes first, so no more copies count as played than the deck holds.
+    /// `trashBattleCard`: the card is trashed, and leaves the battle deck when the next
+    /// round begins ([`Game::settle_battle_decks`]).
     pub fn trash_tactic(&mut self, seat: Seat, tactic: TacticKind) {
         let player = &mut self.players[seat];
         let noted = &mut player.buy_start.military;
@@ -2383,12 +2420,20 @@ impl Game {
         } else {
             player.trashed_tactics.push(tactic);
         }
-        let copies = |cards: &[TacticKind]| cards.iter().filter(|&&t| t == tactic).count();
-        let left = copies(&self.battle_deck(seat));
-        let played = &mut self.players[seat].battle_discard;
-        if copies(played) > left {
-            let last = played.iter().rposition(|&t| t == tactic);
-            played.remove(last.expect("a played copy"));
+        player.leaving_tactics.push(tactic);
+    }
+
+    /// `settleBattleDecks`: as a round begins, the cards trashed in the last one leave
+    /// their battle decks. A copy still to be drawn goes first, so no more copies count
+    /// as played than the deck holds.
+    pub fn settle_battle_decks(&mut self) {
+        for seat in self.seats() {
+            self.players[seat].leaving_tactics.clear();
+            let mut left = self.battle_deck(seat);
+            self.players[seat].battle_discard.retain(|card| {
+                let held = left.iter().position(|kept| kept == card);
+                held.map(|at| left.swap_remove(at)).is_some()
+            });
         }
     }
 
@@ -2583,15 +2628,17 @@ impl Game {
         }
     }
 
-    /// Whether a Move with this card may not enter a hostile hex (`avoidsHostile`).
-    pub fn avoids_hostile(&self, card: Card) -> bool {
-        matches!(
-            self.design_gives(card),
-            Gives::Move {
-                avoids_hostile: true,
-                ..
-            }
-        )
+    /// Whether a Move of these units with this card may not enter a hostile hex
+    /// (`avoidsHostile`): the card says so, or no Fleet goes with them.
+    pub fn avoids_hostile(&self, card: Card, units: Units) -> bool {
+        units.fleet == 0
+            || matches!(
+                self.design_gives(card),
+                Gives::Move {
+                    avoids_hostile: true,
+                    ..
+                }
+            )
     }
 
     /// The cards a level III starter draws when its order is played
@@ -3183,17 +3230,18 @@ impl Game {
 
 /// Scoring and victory.
 impl Game {
-    /// `ringsAround`: the board's hexes at each distance from a world's center, from
-    /// the ring just outside the world outward.
+    /// `ringsAround`: the board's hexes in each ring a world can have, from the one
+    /// just outside the world outward.
     pub fn rings_around(&self, center: Hex) -> Vec<Vec<Hex>> {
         let radius = self.n().board_radius;
-        let reach = radius as i32;
+        let farthest = self.n().most_rings + 1;
+        let reach = farthest as i32;
         let mut rings: BTreeMap<u32, Vec<Hex>> = BTreeMap::new();
         for q in -reach..=reach {
             for r in -reach..=reach {
-                let hex = Hex::new(q, r);
+                let hex = Hex::new(center.q + q, center.r + r);
                 let distance = center.distance(hex);
-                if hex.on_board(radius) && distance > 1 {
+                if hex.on_board(radius) && distance > 1 && distance <= farthest {
                     rings.entry(distance).or_default().push(hex);
                 }
             }
@@ -3201,18 +3249,43 @@ impl Game {
         rings.into_values().collect()
     }
 
-    /// `fullRings`: the full rings round every world in the seat's Colonies. Each hex
-    /// must be in a Colony the seat holds, so a moon counts once it is terraformed.
-    pub fn full_rings(&self, seat: Seat) -> u32 {
-        let filled = |hex: &Hex| {
+    /// `ringFilled`: whether the hex is one Terraform added to this world, so a moon
+    /// counts once it is terraformed.
+    pub fn ring_filled(&self, world: usize, hex: Hex) -> bool {
+        self.site(hex)
+            .is_some_and(|site| self.colony_of(site.cluster) == world)
+    }
+
+    /// `growingRing`: the spaces of the ring Terraform fills now around a world, the
+    /// first that is not full. None once every ring is full, or while another world's
+    /// hex is in that ring.
+    pub fn growing_ring(&self, world: usize) -> Vec<Hex> {
+        let rings = self.rings_around(self.clusters[world].center);
+        let open = |ring: &Vec<Hex>| !ring.iter().all(|&hex| self.ring_filled(world, hex));
+        let blocks = |hex: &Hex| {
             self.site(*hex)
-                .is_some_and(|site| self.holds_colony_on(site.cluster, seat))
+                .is_some_and(|site| !site.is_moon() && self.colony_of(site.cluster) != world)
         };
+        rings
+            .into_iter()
+            .find(open)
+            .filter(|ring| !ring.iter().any(blocks))
+            .unwrap_or_default()
+    }
+
+    /// `worldsOf`: the worlds whose Colonies the seat holds.
+    pub fn worlds_of(&self, seat: Seat) -> Vec<usize> {
+        (0..self.clusters.len())
+            .filter(|&id| !self.clusters[id].moon && self.colony_owner(id) == Some(seat))
+            .collect()
+    }
+
+    /// `fullRings`: the full rings around the seat's worlds.
+    pub fn full_rings(&self, seat: Seat) -> u32 {
         let mut full = 0;
-        for (id, cluster) in self.clusters.iter().enumerate() {
-            if !cluster.moon && self.holds_colony_on(id, seat) {
-                let rings = self.rings_around(cluster.center);
-                full += rings.iter().filter(|ring| ring.iter().all(filled)).count() as u32;
+        for world in self.worlds_of(seat) {
+            for ring in self.rings_around(self.clusters[world].center) {
+                full += u32::from(ring.iter().all(|&hex| self.ring_filled(world, hex)));
             }
         }
         full
@@ -3228,12 +3301,9 @@ impl Game {
             + self.players[seat].card_prestige
     }
 
-    /// The worlds in the seat's Colonies (`worldsHeld`): each Colony's own, and every
-    /// world that joined it.
+    /// How many worlds the seat's Colonies hold (`worldsHeld`), one each.
     pub fn colonies(&self, seat: Seat) -> u32 {
-        (0..self.clusters.len())
-            .filter(|&c| !self.clusters[c].moon && self.holds_colony_on(c, seat))
-            .count() as u32
+        self.worlds_of(seat).len() as u32
     }
 
     /// What ranks the seat at the end of a round (`finishRound`, `standings` in
@@ -3285,7 +3355,7 @@ impl Game {
         if self.to_act() != Some(seat)
             || self.battle.is_some()
             || self.draft.is_some()
-            || self.pending_build.is_some()
+            || self.action_open()
         {
             return None;
         }

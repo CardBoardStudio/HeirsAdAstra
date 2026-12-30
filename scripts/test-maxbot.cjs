@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'../prototypes/galactic-reach',f),'utf8');
-function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('adapter.js')+read('app.js').replace('      clone, deckContents,','      maxBotLate, maxBotWarehouse, maxBotDrawsDue, maxBotWantsDraw, maxBotOpeningCard, maxBotBankOverflow, aiBuyInvestment, aiWastedProduction, aiWantsRoom, runAiBuy, aiModuleAllocation, aiImmediateProtection, aiTargetCard, purchaseCost, aiIncome, resourceLimits, runAiOperation, chooseAiBuild, aiCardUtility, clone, deckContents,'),c);const real=c.createGalacticAdapter;c.createGalacticAdapter=p=>{e=p;return real(p);};const a=c.createGalacticReach({headless:true,maxbot:true,random:()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32)});return {c,e,a,s:e.state};}
+function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('adapter.js')+read('app.js').replace('      clone, deckContents,','      chooseAiTerraform, maxBotUpgradeValue, maxBotTerraformValue, maxBotLate, maxBotWarehouse, maxBotDrawsDue, maxBotWantsDraw, maxBotOpeningCard, maxBotBankOverflow, aiBuyInvestment, aiWastedProduction, aiWantsRoom, runAiBuy, aiModuleAllocation, aiImmediateProtection, aiTargetCard, purchaseCost, aiIncome, resourceLimits, runAiOperation, chooseAiBuild, aiCardUtility, clone, deckContents,'),c);const real=c.createGalacticAdapter;c.createGalacticAdapter=p=>{e=p;return real(p);};const a=c.createGalacticReach({headless:true,maxbot:true,random:()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32)});return {c,e,a,s:e.state};}
 {
  const {e,a,s}=game(),p=s.players[2];assert.equal(p.name,'MaxBot');assert.equal(p.strategy,'maxbot');assert.equal(s.players.filter(p=>p.strategy==='maxbot').length,1);
  const restored=game().c.createGalacticReach({headless:true,resume:a.snapshotState()}).snapshotState().state;assert.equal(restored.players[2].name,'MaxBot');assert.equal(restored.players[2].strategy,'maxbot');
@@ -74,4 +74,29 @@ function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('ad
   p.resourceLimits.data=16;a=e.aiModuleAllocation(2);assert.equal(a.data,0,`${strategy} adds no room where there is plenty`);assert(Math.max(...e.RESOURCES.map(r=>a[r]))<=2);
  }
 }
-console.log('MaxBot: optional name/profile, saved identity, late scoring switch, reusable storage valuation/play, scheduled draw cards, overflow exchange, saving for permanent Prestige, storage before waste, even module splits and per-colony Shipyards passed.');
+{
+ // #maxbot: with a Shipyard, Upgrade is bought before the starter upgrades; other profiles keep their order.
+ const {e,s}=game(),p=s.players[2];s.phase='operations';s.activePlayer=2;s.round=5;s.fleets={};s.players.forEach(p=>{p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});
+ for(const tier of Object.keys(s.marketDecks))s.marketDecks[tier]=[];s.market=[{id:'up',key:'upgradeData'}];
+ p.resourceLimits={matter:8,energy:8,biomass:8,data:8};p.resources={matter:8,energy:8,biomass:8,data:8};
+ assert(!e.maxBotOpeningCard(2,'upgradeData'),'No Shipyard yet');
+ s.clusters[2].coords.forEach((c,i)=>Object.assign(s.planets[c],{owner:2,upgrade:i===1?'starbase':s.planets[c].hasColony?null:'harvester'}));
+ assert(e.maxBotOpeningCard(2,'upgradeData'));assert(!e.maxBotOpeningCard(1,'upgradeData'));
+ assert.equal(e.aiBuyInvestment(2).key,'upgradeData');
+ const first=e.maxBotUpgradeValue(2);p.discard=[{id:'held',key:'upgradeMatter'}];assert(e.maxBotUpgradeValue(2)<first,'A second copy gets what the first leaves');
+ s.round=16;assert(e.maxBotUpgradeValue(2)<0,'Too late to play it');
+}
+{
+ // #maxbot: a Terraform in hand is always played, and builds the ring around the home world until it is full.
+ const {e,s}=game(),p=s.players[2];s.phase='operations';s.activePlayer=2;s.round=5;s.fleets={};s.players.forEach(p=>{p.hand=[];p.deck=[];p.discard=[];p.inPlay=[];});
+ const home=s.clusters[2],center=home.center.split(',').map(Number),far=key=>{const [q,r]=key.split(',').map(Number),x=q-center[0],y=r-center[1];return Math.max(Math.abs(x),Math.abs(y),Math.abs(x+y));};
+ const early=e.maxBotTerraformValue(2);assert(early>0,'Building around home is worth a card early');
+ let hexes=0;const rings=e.fullRings(2);
+ while(e.fullRings(2)===rings) {
+  assert(++hexes<=12);p.operations=0;s.activePlayer=2;p.hand=[{id:`terra${hexes}`,key:'terraformData'}];const site=e.chooseAiTerraform(2);assert(site);assert.equal(far(site.coord),2,'Beside the home world');
+  assert(e.terraform(2,site.coord,site.resource,`terra${hexes}`));
+ }
+ p.hand=[];assert.equal(far(e.chooseAiTerraform(2).coord),3,'Then the ring after it');
+ s.round=16;assert(e.maxBotTerraformValue(2)<0,'Too late to play it');
+}
+console.log('MaxBot: optional name/profile, saved identity, late scoring switch, reusable storage valuation/play, scheduled draw cards, overflow exchange, saving for permanent Prestige, storage before waste, even module splits, early Upgrades, Terraform around home and per-colony Shipyards passed.');

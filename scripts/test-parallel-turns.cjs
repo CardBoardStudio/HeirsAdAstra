@@ -51,19 +51,24 @@ function finishBattle(game, attacker, defender) {
   assert.deepEqual(game.privateState(0).parallelTurns.choices,{});
   assert.equal(game.privateState(1).parallelTurns.choices[1],'buy');
   assert(!JSON.stringify(game.publicState()).includes('choose_turn'));
-  assert(!game.legalActions(1).length);
+  assert(game.legalActions(1).every(a=>a.plan),'before the reveal a buyer can only line up');
   assert.throws(()=>game.applyAction(1,{type:'choose_turn',lane:'move'}),/Illegal/);
   play(game,3,'choose_turn',a=>a.lane==='buy');
   play(game,2,'choose_turn',a=>a.lane==='move');
   play(game,0,'choose_turn',a=>a.lane==='action');
   assert.equal(game.privateState(0).parallelTurns.status,'action');
+  // Seat 2's Move waits for the Action turn and seat 3 for the first buyer; both may line up a choice.
   assert.equal(game.privateState(2).parallelTurns.status,'move');
+  assert.equal(game.privateState(2).parallelTurns.planning,true);
+  assert.deepEqual(game.privateState(2).parallelTurns.waitingFor,[0]);
   assert.equal(game.privateState(1).parallelTurns.status,'buy');
-  assert.equal(game.privateState(3).parallelTurns.status,null);
+  assert.equal(game.privateState(1).parallelTurns.planning,false);
+  assert.equal(game.privateState(3).parallelTurns.planning,true);
+  assert.deepEqual(game.privateState(3).parallelTurns.waitingFor,[1]);
   assert(!game.legalActions(0).some(a=>a.type==='pass'||a.type==='move'));
   assert(!game.legalActions(2).some(a=>a.type==='build'));
   play(game,1,'finish_buy');
-  assert.equal(game.privateState(3).parallelTurns.status,'buy');
+  assert.equal(game.privateState(3).parallelTurns.planning,false);
   play(game,2,'end_turn');
   play(game,0,'end_turn');
   play(game,3,'finish_buy');
@@ -86,7 +91,8 @@ function finishBattle(game, attacker, defender) {
   state.fleets[source]={0:{fleet:1}};
   choose(game,['move','move','action','action']);
   play(game,0,'move',a=>a.source===source&&a.destination===destination);
-  assert.equal(game.privateState(0).parallelTurns.ownerWait,2);
+  assert.deepEqual(game.privateState(0).parallelTurns.waitingFor,[2,3]);
+  assert.equal(game.privateState(0).parallelTurns.held,true);
   assert.equal(game.privateState(1).parallelTurns.status,'move');
   assert.equal(state.fleets[source][0].fleet,1);
   play(game,1,'end_turn');
@@ -94,6 +100,8 @@ function finishBattle(game, attacker, defender) {
   play(restored.game,2,'end_turn');
   assert.equal(restored.game.privateState(0).parallelTurns.status,null);
   assert.equal(restored.game.privateState(3).parallelTurns.status,'action');
+  assert.equal(restored.state.fleets[source][0].fleet,1,'one Action turn is still open');
+  play(restored.game,3,'end_turn');
   assert.equal(restored.state.fleets[destination][0].fleet,1);
 }
 
@@ -102,17 +110,20 @@ function finishBattle(game, attacker, defender) {
   const home0=state.clusters.find(c=>state.planets[c.center].owner===0);
   const home2=state.clusters.find(c=>state.planets[c.center].owner===2);
   const at=home0.coords.find(key=>key!==home0.center);
-  const moveBattle=home2.coords.find(key=>key!==home2.center);
-  state.players[0].resources={matter:4,energy:4,biomass:4,data:4};
+  const other=home2.coords.find(key=>key!==home2.center);
+  for(const seat of [0,2]) {
+    state.players[seat].resources={matter:4,energy:4,biomass:4,data:4};
+    state.players[seat].hand=[{key:'construct',id:`battle-${seat}`,starter:true}];
+  }
   state.fleets[at]={1:{fleet:1}};
-  state.fleets[moveBattle]={2:{fleet:1},3:{fleet:1}};
-  choose(game,['action','buy','move','action']);
+  state.fleets[other]={3:{fleet:1}};
+  choose(game,['action','buy','action','action']);
   play(game,0,'build',a=>a.coord===at&&a.kind==='starbase');
-  play(game,2,'move',a=>a.source===moveBattle&&a.destination===moveBattle);
+  play(game,2,'build',a=>a.coord===other&&a.kind==='starbase');
   assert.equal(readyForBattle(game,0).coord,at);
-  assert.equal(readyForBattle(game,2).coord,moveBattle);
+  assert.equal(readyForBattle(game,2).coord,other);
   const restored=fixture(game.snapshotState());
-  finishBattle(restored.game,2,3);
+  finishBattle(restored.game,3,2);
   assert.equal(readyForBattle(restored.game,0).coord,at);
   finishBattle(restored.game,1,0);
   assert.equal(restored.game.privateState(1).parallelTurns.status,'buy');
@@ -125,18 +136,20 @@ function finishBattle(game, attacker, defender) {
   const first=home0.coords.find(at=>at!==home0.center);
   const second=home2.coords.find(at=>at!==home2.center);
   state.players[0].resources={matter:4,energy:4,biomass:4,data:4};
+  state.players[2].resources={matter:4,energy:4,biomass:4,data:4};
+  state.players[2].hand=[{key:'construct',id:'held-build',starter:true}];
   state.fleets[first]={1:{fleet:1}};
-  state.fleets[second]={1:{fleet:1},2:{fleet:1}};
-  choose(game,['action','buy','move','action']);
+  state.fleets[second]={1:{fleet:1}};
+  choose(game,['action','buy','action','action']);
   play(game,0,'build',a=>a.coord===first&&a.kind==='starbase');
   const handSize=state.players[2].hand.length;
-  play(game,2,'move',a=>a.source===second&&a.destination===second);
+  play(game,2,'build',a=>a.coord===second&&a.kind==='starbase');
   assert.equal(game.privateState(2).parallelTurns.status,null);
   assert.equal(state.players[2].hand.length,handSize);
   finishBattle(game,1,0);
   assert.equal(readyForBattle(game,2).coord,second);
   assert.equal(state.players[2].hand.length,handSize-1);
-  finishBattle(game,2,1);
+  finishBattle(game,1,2);
 }
 
 {
@@ -356,8 +369,7 @@ for(const key of ['colonize','worldseed']) {
   // Movers and buyers wait for the reveal.
   play(game,2,'choose_turn',a=>a.lane==='move');
   play(game,3,'choose_turn',a=>a.lane==='buy');
-  assert.deepEqual(game.legalActions(2),[]);
-  assert.deepEqual(game.legalActions(3),[]);
+  for(const seat of [2,3])assert(game.legalActions(seat).every(a=>a.plan),'only lined-up choices before the reveal');
   // A build that would start a battle is held, unpaid, until everyone has chosen.
   const before=JSON.stringify([state.players[0].resources,state.players[0].hand]);
   play(game,0,'build',a=>a.coord===contested&&a.kind==='starbase');

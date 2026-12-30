@@ -1,6 +1,6 @@
 # Heirs Ad Astra rules maintenance
 
-The [canonical rulebook](../../prototypes/galactic-reach/rulebook.html) is the player-facing specification for **Heirs Ad Astra 49.54 / Playtest 2026-12-28**. It is semantic HTML so the exact reviewed source can ship unchanged, without a Markdown renderer or a second generated copy. Edit that file directly. Voidwright is outside this rulebook's scope.
+The [canonical rulebook](../../prototypes/galactic-reach/rulebook.html) is the player-facing specification for **Heirs Ad Astra 50.55 / Playtest 2026-12-30**. It is semantic HTML so the exact reviewed source can ship unchanged, without a Markdown renderer or a second generated copy. Edit that file directly. Voidwright is outside this rulebook's scope.
 
 ## Read, change, verify
 
@@ -28,6 +28,7 @@ The pending entries `gr-focus-f1.md` and `gr-heirs-ad-astra-rename-n1.md` receiv
 | `#resources`, `#trade`, `#buy` | `offerTrade`, `respondTrade`, `buyCard`, `upgradeStarter`, `decommission`/`trashEligibleCards`, `buyCapacity` and the Capacity Module effect in `resolveCardEffect` | `test-galactic-reach.cjs`, `test-long-reach.cjs`, `test-trash-hand.cjs` |
 | `#market`, `#market-tiers` | `MARKET_TIERS`, `marketTier`, `fillMarket`, `buyCard`, `renderMarket` in `app.js`; `marketDecks` in `privateState`/`undoMark` (`adapter.js`); see [tiered market](tiered-market.md) | `test-tiered-market.cjs`, `test-unlimited-buys.cjs`, `test-shared-tables.cjs` |
 | `#politics`, `#victory` | `cleanupRound`, `calculatePrestige`, `finishRound` | `test-long-reach.cjs`, `test-pass-and-buy.cjs`, `test-resource-actions.cjs`, `test-galactic-reach-dialogs.cjs` |
+| `#parallel-turns-experiment`, `#parallel-queue`, `#parallel-changed` | `parallelSeatStatus`, `planParallel`, `nextParallelPlan`, `renderQueuedTurn` in `app.js`; `planActions` in `adapter.js`; `hide_lined_up` in `crates/server/src/shared/mod.rs` | `test-parallel-turns.cjs`, `test-queued-turns.cjs`, `cargo test -p server shared` |
 | `#shared-tables` | networked mode in `app.js` (`installNetworkClient`, `adoptServerView`), `privateState` in `adapter.js`, `crates/server/src/shared/`; see [shared tables](../shared-tables.md) | `cargo test -p server shared` |
 | `#cards`, `#clarifications` | card definitions, `resolveHumanSpecial`, `useBuyEffect`, `resolveCombat`; legal actions in `adapter.js` | relevant mechanic regression, added when resolving each discrepancy |
 

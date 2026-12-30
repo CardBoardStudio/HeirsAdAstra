@@ -6,8 +6,45 @@ pub enum BrowserProfile {
     Economy,
     Market,
     Expansion,
+    MaxBot,
+    Warlord,
+    Expansionist,
+    Terraformer,
+    Archaeologist,
+    Industrialist,
+    // The four current bots play Hard under their plain names (rules #bot-levels).
+    WarlordEasy,
+    WarlordModerate,
+    ExpansionistEasy,
+    ExpansionistModerate,
+    TerraformerEasy,
+    TerraformerModerate,
+    ArchaeologistEasy,
+    ArchaeologistModerate,
 }
 impl BrowserProfile {
+    /// Every profile, for reading back a saved name or version.
+    pub const ALL: [Self; 19] = [
+        Self::Military,
+        Self::MilitaryFocused,
+        Self::Economy,
+        Self::Market,
+        Self::Expansion,
+        Self::MaxBot,
+        Self::Warlord,
+        Self::Expansionist,
+        Self::Terraformer,
+        Self::Archaeologist,
+        Self::Industrialist,
+        Self::WarlordEasy,
+        Self::WarlordModerate,
+        Self::ExpansionistEasy,
+        Self::ExpansionistModerate,
+        Self::TerraformerEasy,
+        Self::TerraformerModerate,
+        Self::ArchaeologistEasy,
+        Self::ArchaeologistModerate,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             Self::Military => "military",
@@ -15,6 +52,44 @@ impl BrowserProfile {
             Self::Economy => "economy",
             Self::Market => "market",
             Self::Expansion => "expansion",
+            Self::MaxBot => "maxbot",
+            Self::Warlord => "warlord",
+            Self::Expansionist => "expansionist",
+            Self::Terraformer => "terraformer",
+            Self::Archaeologist => "archaeologist",
+            Self::Industrialist => "industrialist",
+            Self::WarlordEasy => "warlord-easy",
+            Self::WarlordModerate => "warlord-moderate",
+            Self::ExpansionistEasy => "expansionist-easy",
+            Self::ExpansionistModerate => "expansionist-moderate",
+            Self::TerraformerEasy => "terraformer-easy",
+            Self::TerraformerModerate => "terraformer-moderate",
+            Self::ArchaeologistEasy => "archaeologist-easy",
+            Self::ArchaeologistModerate => "archaeologist-moderate",
+        }
+    }
+    /// The name a person chooses it by.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Military => "Military",
+            Self::MilitaryFocused => "Military Focused",
+            Self::Economy => "Economy",
+            Self::Market => "Market",
+            Self::Expansion => "Expansion",
+            Self::MaxBot => "MaxBot",
+            Self::Warlord => "Warlord",
+            Self::Expansionist => "Expansionist",
+            Self::Terraformer => "Terraformer",
+            Self::Archaeologist => "Archaeologist",
+            Self::Industrialist => "Terraformer",
+            Self::WarlordEasy => "Easy Warlord",
+            Self::WarlordModerate => "Moderate Warlord",
+            Self::ExpansionistEasy => "Easy Expansionist",
+            Self::ExpansionistModerate => "Moderate Expansionist",
+            Self::TerraformerEasy => "Easy Terraformer",
+            Self::TerraformerModerate => "Moderate Terraformer",
+            Self::ArchaeologistEasy => "Easy Archaeologist",
+            Self::ArchaeologistModerate => "Moderate Archaeologist",
         }
     }
     pub fn version(self) -> &'static str {
@@ -24,18 +99,37 @@ impl BrowserProfile {
             Self::Economy => "gr-browser-economy/1",
             Self::Market => "gr-browser-market/1",
             Self::Expansion => "gr-browser-expansion/1",
+            Self::MaxBot => "gr-browser-maxbot/1",
+            Self::Warlord => "gr-browser-warlord/1",
+            Self::Expansionist => "gr-browser-expansionist/1",
+            Self::Terraformer => "gr-browser-terraformer/1",
+            Self::Archaeologist => "gr-browser-archaeologist/1",
+            Self::Industrialist => "gr-browser-industrialist/1",
+            Self::WarlordEasy => "gr-browser-warlord-easy/1",
+            Self::WarlordModerate => "gr-browser-warlord-moderate/1",
+            Self::ExpansionistEasy => "gr-browser-expansionist-easy/1",
+            Self::ExpansionistModerate => "gr-browser-expansionist-moderate/1",
+            Self::TerraformerEasy => "gr-browser-terraformer-easy/1",
+            Self::TerraformerModerate => "gr-browser-terraformer-moderate/1",
+            Self::ArchaeologistEasy => "gr-browser-archaeologist-easy/1",
+            Self::ArchaeologistModerate => "gr-browser-archaeologist-moderate/1",
         }
     }
     pub fn parse(version: &str) -> Option<Self> {
-        [
-            Self::Military,
-            Self::MilitaryFocused,
-            Self::Economy,
-            Self::Market,
-            Self::Expansion,
-        ]
-        .into_iter()
-        .find(|p| p.version() == version)
+        Self::ALL.into_iter().find(|p| p.version() == version)
+    }
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.name() == name)
+    }
+    /// The same bot without looking ahead, which is all that sets Hard apart from Moderate.
+    pub fn without_look_ahead(self) -> Self {
+        match self {
+            Self::Warlord => Self::WarlordModerate,
+            Self::Expansionist => Self::ExpansionistModerate,
+            Self::Terraformer => Self::TerraformerModerate,
+            Self::Archaeologist => Self::ArchaeologistModerate,
+            other => other,
+        }
     }
 }
 /// A transport handle, not another decision policy. The engine executes browser JS.
@@ -89,15 +183,41 @@ mod tests {
         );
     }
     #[test]
-    fn focused_military_is_a_distinct_browser_profile() {
-        let profile = BrowserProfile::MilitaryFocused;
-        assert_eq!(BrowserProfile::parse(profile.version()), Some(profile));
-        assert_ne!(profile.version(), BrowserProfile::Military.version());
-        let mut g = GalacticReach::new([7; 32]).unwrap();
-        g.set_browser_profiles([Some(profile), None, None, None])
-            .unwrap();
-        let action = json!({"type":"browser_policy","profile":profile.name()});
-        assert_eq!(g.legal_actions(0), vec![action.clone()]);
-        g.apply_action(0, action).unwrap();
+    fn maxbot_and_its_variants_are_distinct_browser_profiles() {
+        for profile in [
+            BrowserProfile::MilitaryFocused,
+            BrowserProfile::MaxBot,
+            BrowserProfile::Warlord,
+            BrowserProfile::Expansionist,
+            BrowserProfile::Terraformer,
+            BrowserProfile::Archaeologist,
+            BrowserProfile::Industrialist,
+            BrowserProfile::WarlordEasy,
+            BrowserProfile::ArchaeologistModerate,
+        ] {
+            assert_eq!(BrowserProfile::parse(profile.version()), Some(profile));
+            assert_ne!(profile.version(), BrowserProfile::Military.version());
+            let mut g = GalacticReach::new([7; 32]).unwrap();
+            g.set_browser_profiles([Some(profile), None, None, None])
+                .unwrap();
+            let action = json!({"type":"browser_policy","profile":profile.name()});
+            assert_eq!(g.legal_actions(0), vec![action.clone()]);
+            g.apply_action(0, action).unwrap();
+        }
+    }
+    #[test]
+    fn every_profile_reads_back_from_its_own_name_and_version() {
+        for profile in BrowserProfile::ALL {
+            assert_eq!(BrowserProfile::parse(profile.version()), Some(profile));
+            assert_eq!(BrowserProfile::named(profile.name()), Some(profile));
+        }
+        assert_eq!(
+            BrowserProfile::Warlord.without_look_ahead(),
+            BrowserProfile::WarlordModerate
+        );
+        assert_eq!(
+            BrowserProfile::WarlordEasy.without_look_ahead(),
+            BrowserProfile::WarlordEasy
+        );
     }
 }

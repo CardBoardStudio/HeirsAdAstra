@@ -116,7 +116,11 @@ jobs:
       - run: node scripts/test-streamlined-operations.cjs
       - run: node scripts/test-two-action-turns.cjs
       - run: node scripts/test-upgrade-terraform.cjs
+      - run: node scripts/test-rival-look-ahead.cjs
+      - run: node scripts/test-escorts.cjs
+      - run: node scripts/test-rival-habits.cjs
       - run: node scripts/test-parallel-turns.cjs
+      - run: node scripts/test-queued-turns.cjs
       - run: node scripts/test-turn-clocks.cjs
       - run: node scripts/test-resource-capacities.cjs
       - run: node scripts/test-capacity.cjs
@@ -249,10 +253,38 @@ jobs:
     name: Preview container smoke
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    # Builds the deployment image and plays through it, but only when a file that can break it
+    # changed, on anything bound for stable, and on manual runs (release/next). Otherwise the job
+    # still runs and passes, so a check that requires it by name is met. See docs/release.md.
+    env:
+      CONTAINER_FILES: >-
+        crates Cargo.toml Cargo.lock .cargo zk deploy Dockerfile .dockerignore render.yaml
+        scripts/build-web.sh scripts/smoke.py scripts/lib/deployment_http.py .github/workflows/ci.yml
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Did a server or setup file change?
+        id: files
+        env:
+          EVENT: ${{ github.event_name }}
+          TARGET: ${{ github.base_ref || github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          run=true
+          if [ "$EVENT" != workflow_dispatch ] && [ "$TARGET" != stable ]; then
+            # A pull request is checked out merged into its base, so its first parent is the base.
+            base=HEAD^1
+            if [ "$EVENT" = push ]; then base=$BEFORE; git fetch --quiet --depth=1 origin "$BEFORE" || base=; fi
+            # Unquoted on purpose: one path per word. Anything git cannot compare runs the job.
+            if [ -n "$base" ] && git diff --quiet "$base" HEAD -- $CONTAINER_FILES; then run=false; fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Whole-site run needed: $run"
       - uses: docker/setup-buildx-action@v3
+        if: steps.files.outputs.run == 'true'
       - uses: docker/build-push-action@v6
+        if: steps.files.outputs.run == 'true'
         with:
           context: .
           load: true
@@ -260,6 +292,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Run preview-mode container
+        if: steps.files.outputs.run == 'true'
         run: |
           docker run --detach --name drawing-board-smoke \
             --publish 127.0.0.1:3100:3000 \
@@ -269,12 +302,13 @@ jobs:
             --env PREVIEW_ACCESS_CODE=ci-only-access-code-not-a-secret \
             drawing-board:test
       - name: Play a two-player match through HTTP
+        if: steps.files.outputs.run == 'true'
         env:
           SMOKE_PREVIEW_CODE: ci-only-access-code-not-a-secret
         run: python3 scripts/smoke.py
       - name: Container diagnostics
-        if: failure()
+        if: failure() && steps.files.outputs.run == 'true'
         run: docker logs drawing-board-smoke
       - name: Stop smoke container
-        if: always()
+        if: always() && steps.files.outputs.run == 'true'
         run: docker rm --force drawing-board-smoke || true

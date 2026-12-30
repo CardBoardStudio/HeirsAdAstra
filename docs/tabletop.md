@@ -22,6 +22,8 @@ The home page offers two choices, and the same words are used throughout.
   `sessionStorage`, and the host-only requests response says whether a link is still
   valid (`invite_live`, never the token), so a reload or a second tab never rotates a
   link already sent; **Make a new link** does, after a confirmation.
+- On the waiting screen the host picks a bot for each empty seat, the Prestige target
+  and the corner portal. A friend who has been let in sees all three choices.
 - Resuming sits beneath the two choices: the latest unfinished account game and an
   unfinished game saved in this browser.
 - A waiting table played with others (it has a tabletop room) always sends its host

@@ -20,6 +20,13 @@ impl Service {
         .await
         .unwrap()
     }
+    /// Any seat's legal actions, for sets played in parallel.
+    async fn legal(self: &Arc<Self>, id: &str, seat: usize) -> Vec<Value> {
+        let id = id.to_string();
+        self.call(move |t| Ok(t.live(&id)?.engine.legal_actions(seat)))
+            .await
+            .unwrap()
+    }
     /// The engine's own private view after forgetting it and folding the log
     /// again: once from the newest snapshot and once from the whole log.
     async fn refolded(self: &Arc<Self>, id: &str, seat: usize) -> Value {
@@ -231,6 +238,74 @@ async fn parallel_undo_repeats_from_a_move_back_through_production() {
             .await
             .is_err()
     );
+}
+
+// #parallel-queue: a lined-up Move is its owner's secret, even from someone
+// watching that seat, and it runs once the last Action turn is over.
+#[tokio::test]
+async fn a_lined_up_move_stays_secret_until_it_runs() {
+    let (service, log) = parallel_table(galactic_reach::RULES, false).await;
+    let buy = json!({"type":"choose_turn","lane":"buy"});
+    let action = json!({"type":"choose_turn","lane":"action"});
+    for account in ["a", "b", "c", "d"] {
+        parallel_act(&service, account, buy.clone()).await;
+    }
+    for account in ["a", "b", "c", "d"] {
+        parallel_act(&service, account, json!({"type":"finish_buy"})).await;
+    }
+    for (account, lane) in [("a", &action), ("b", &action), ("c", &buy), ("d", &buy)] {
+        parallel_act(&service, account, lane.clone()).await;
+    }
+    for kind in ["starbase", "settler"] {
+        let build = service
+            .legal("parallel", 0)
+            .await
+            .into_iter()
+            .find(|a| a["type"] == "build" && a["kind"] == kind)
+            .unwrap();
+        parallel_act(&service, "a", build).await;
+    }
+    for account in ["c", "d"] {
+        parallel_act(&service, account, json!({"type":"finish_buy"})).await;
+    }
+    for account in ["a", "b"] {
+        parallel_act(&service, account, json!({"type":"end_turn"})).await;
+    }
+    let before = service.refolded("parallel", 0).await;
+    parallel_act(&service, "a", json!({"type":"choose_turn","lane":"move"})).await;
+    let movement = service
+        .legal("parallel", 0)
+        .await
+        .into_iter()
+        .find(|a| a["type"] == "move" && a["destination"] != a["source"])
+        .unwrap();
+    assert_eq!(movement["plan"], true);
+    parallel_act(&service, "a", movement.clone()).await;
+
+    let own = service.view("parallel", "a").await.unwrap();
+    assert_eq!(own["state"]["parallelTurns"]["held"], true);
+    assert_eq!(
+        own["state"]["parallelTurns"]["plan"]["move"]["destination"],
+        movement["destination"]
+    );
+    let watched = service.view_as("parallel", "b", Some(0)).await.unwrap();
+    for view in [&watched, &service.view("parallel", "b").await.unwrap()] {
+        assert!(view["state"]["parallelTurns"]["plan"].is_null());
+        assert_eq!(view["state"]["parallelTurns"]["held"], false);
+        assert_eq!(view["state"]["fleets"], before["fleets"]);
+    }
+    assert_eq!(watched["state"]["phase"], "choose");
+    let events = log.read("parallel").unwrap();
+    let planned = events.iter().rfind(|e| e.kind == "action").unwrap();
+    assert_eq!(planned.public["action"], json!({"type":"plan"}));
+    assert_eq!(planned.private.as_ref().unwrap()["action"], movement);
+
+    parallel_act(&service, "b", action).await;
+    let waiting = service.refolded("parallel", 0).await;
+    assert_eq!(waiting["fleets"], before["fleets"]);
+    parallel_act(&service, "b", json!({"type":"end_turn"})).await;
+    let moved = service.refolded("parallel", 0).await;
+    assert_ne!(moved["fleets"], before["fleets"]);
 }
 
 async fn parallel_after_bot_choice() -> (Arc<Service>, Value) {
@@ -525,14 +600,15 @@ async fn private_views_never_hold_another_seats_hand_or_deck_order() {
             .flat_map(|deck| deck.as_array().unwrap())
             .all(|c| c == &json!({"hidden":true}))
     );
-    assert_eq!(
+    let supply = |state: &Value| {
+        let decks = state["marketDecks"].as_object().unwrap();
         decks
             .values()
             .map(|deck| deck.as_array().unwrap().len())
             .sum::<usize>()
-            + bo["state"]["market"].as_array().unwrap().len(),
-        104
-    );
+            + state["market"].as_array().unwrap().len()
+    };
+    assert_eq!(supply(&bo["state"]), supply(&full));
     // A seat's own deck is listed without its order.
     let deck: Vec<&str> = bo["state"]["players"][1]["deck"]
         .as_array()
@@ -727,6 +803,7 @@ async fn heavy_two_accounts_play_a_shared_game_to_the_end_over_http() {
                 "build",
                 "buy",
                 "finish_construct",
+                "finish_terraform",
                 "finish_colony_build",
                 "end_turn",
                 "finish_buy",
@@ -1490,6 +1567,11 @@ async fn undo_is_refused_when_no_rebuildable_position_exists() {
 #[test]
 fn start_deals_people_to_random_seats_and_rivals_fill_the_rest() {
     use rand::SeedableRng;
+    let bots = [
+        BrowserProfile::Economy,
+        BrowserProfile::MaxBot,
+        BrowserProfile::Expansion,
+    ];
     let people = [
         ("a".to_string(), "Ada".to_string()),
         ("b".to_string(), "Bo".to_string()),
@@ -1502,7 +1584,8 @@ fn start_deals_people_to_random_seats_and_rivals_fill_the_rest() {
     ];
     let (mut split, mut host_seats) = (0, std::collections::BTreeSet::new());
     for seed in 0..64 {
-        let dealt = random_seats(&people, &mut rand::rngs::StdRng::seed_from_u64(seed));
+        let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+        let dealt = random_seats(&people, &bots, &mut rng);
         assert_eq!(
             dealt.iter().map(|s| s.seat).collect::<Vec<_>>(),
             [0, 1, 2, 3]
@@ -1518,24 +1601,16 @@ fn start_deals_people_to_random_seats_and_rivals_fill_the_rest() {
         assert_ne!(ada, bo);
         assert_eq!(dealt[ada].name, "Ada");
         assert_eq!(dealt[bo].name, "Bo");
-        for seat in dealt.iter().filter(|s| s.account.is_none()) {
-            assert_eq!(
-                seat.name, rivals[seat.seat],
-                "rivals keep their seat's faction"
-            );
-            assert!(
-                seat.policy
-                    .as_deref()
-                    .and_then(BrowserProfile::parse)
-                    .is_some()
-            );
-            if seat.seat < 2 {
-                assert_eq!(
-                    seat.policy.as_deref(),
-                    Some(BrowserProfile::MilitaryFocused.version())
-                );
-            }
-        }
+        // The first bots the host chose take the two seats left; the third was replaced.
+        let left: Vec<_> = dealt.iter().filter(|s| s.account.is_none()).collect();
+        assert_eq!(left.len(), 2);
+        assert_eq!(left[0].policy.as_deref(), Some(bots[0].version()));
+        assert_eq!(left[1].policy.as_deref(), Some(bots[1].version()));
+        assert_eq!(
+            left[0].name, rivals[left[0].seat],
+            "rivals keep their seat's faction"
+        );
+        assert_eq!(left[1].name, "MaxBot");
         host_seats.insert(ada);
         split += usize::from(ada / 2 != bo / 2);
     }
@@ -2311,7 +2386,11 @@ async fn new_browser_rivals_are_logged_and_refold_exactly() {
     let log = Arc::new(SqliteTableLog(store));
     let service = Service::start(log.clone(), Arc::new(TrustedAuthority), Duration::ZERO);
     let mut t = table("browser-policy", &[("a", "Ada")]);
-    t.seats = seats_at(&[("a".into(), "Ada".into())], &[0, 1, 2, 3]);
+    t.seats = seats_at(
+        &[("a".into(), "Ada".into())],
+        &[0, 1, 2, 3],
+        &crate::lobby::DEFAULT_BOTS,
+    );
     service.open(t).await.unwrap();
     let seq = service.view("browser-policy", "a").await.unwrap()["seq"]
         .as_u64()

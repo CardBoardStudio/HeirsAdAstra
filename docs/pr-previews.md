@@ -30,7 +30,7 @@ When changing the access code, update already-running previews too or recreate t
 
 ## CI and local packaging
 
-GitHub checks format/lint/tests, builds the Rust frontend, then builds the deployment image and runs an HTTP smoke test. The smoke test covers protected preview login, both player sessions, joining, starting, purchasing, changing turns, private views, and logout. A generated Wasm bundle is available as a 7-day Actions artifact.
+GitHub checks format/lint/tests and builds the Rust frontend. When a server or setup file changed, it also builds the deployment image and runs an HTTP smoke test ([when it runs](release.md#whole-site-trial-run)). The smoke test covers protected preview login, both player sessions, joining, starting, purchasing, changing turns, private views, and logout. A generated Wasm bundle is available as a 7-day Actions artifact.
 
 ```sh
 docker build -t drawing-board:test .

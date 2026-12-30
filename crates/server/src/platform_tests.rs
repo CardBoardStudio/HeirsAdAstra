@@ -428,7 +428,12 @@ async fn heavy_galactic_reach_arena_series_rotations_and_ratings() {
     let (owner, _) = register_account(&a, "Four factions").await;
     let (other, _) = register_account(&a, "Other lab").await;
     let mut bots = vec![];
-    for strategy in ["gr-military", "gr-economy", "gr-expansion", "gr-market"] {
+    for strategy in [
+        "gr-warlord",
+        "gr-terraformer",
+        "gr-expansionist",
+        "gr-archaeologist",
+    ] {
         let (status, _, result) = call(
             &a,
             "POST",

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#060911">
-  <meta name="description" content="Learn Heirs Ad Astra: explore worlds, build your faction, and race to the table’s Prestige target. The canonical rules for the Playtest 2026-12-28 49.54.">
-  <meta name="rules-version" content="galactic-reach/49.54">
-  <title>Heirs Ad Astra · Rulebook · 49.54</title>
+  <meta name="description" content="Learn Heirs Ad Astra: explore worlds, build your faction, and race to the table’s Prestige target. The canonical rules for the Playtest 2026-12-30 50.55.">
+  <meta name="rules-version" content="galactic-reach/50.55">
+  <title>Heirs Ad Astra · Rulebook · 50.55</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="card-face.css">
   <link rel="stylesheet" href="rulebook.css">
@@ -60,7 +60,7 @@
   <a class="skip-link" href="#start">Skip to rules</a>
   <header class="book-header">
     <a href="./" class="button button-ghost">← Heirs Ad Astra</a>
-    <span class="eyebrow">CANONICAL RULES · PLAYTEST 2026-12-28 · 49.54</span>
+    <span class="eyebrow">CANONICAL RULES · PLAYTEST 2026-12-30 · 50.55</span>
   </header>
   <div class="book-layout">
     <nav class="book-nav" aria-label="Rulebook sections">
@@ -83,14 +83,14 @@
       <a href="#clarifications">C · Computer rivals</a>
     </nav>
     <main id="start" tabindex="-1">
-      <div class="eyebrow">HEIRS AD ASTRA · 49.54</div>
+      <div class="eyebrow">HEIRS AD ASTRA · 50.55</div>
       <h1>The Rules</h1>
       <p class="book-lead">Explore new worlds, turn a small deck into an engine, and race to the table’s <strong>Prestige target</strong>: 30 unless your table chose 20, 40, 50 or 60. Expand, research, build or bargain: you’ll need more than one route to the top.</p>
       <div class="book-brief">
         <h2>Your first minute</h2>
         <ol>
           <li><strong>Look at your hand.</strong> Each card is a choice: convert it into a resource, or use its order.</li>
-          <li><strong>Choose your turn secretly.</strong> Pick Action, Move, or End round &amp; buy. Action turns start at once; reveal the rest together and play in parallel.</li>
+          <li><strong>Choose your turn secretly.</strong> Pick Action, Move, or End round &amp; buy. Action turns come first, then Moves, then Buys, and you can line up a Move or Buy while you wait.</li>
           <li><strong>Choose again after each set of turns.</strong> If you chose Buy, finish shopping and sit out the remaining sets this round.</li>
           <li><strong>Build toward Prestige.</strong> Colonies, excavated relics, decisive battles and some market cards score it. Victory is checked when the round ends.</li>
         </ol>
@@ -101,7 +101,7 @@
       <figure class="rb-fig">
         <svg class="rb-svg rb-overview" viewBox="0 0 480 300" role="img" aria-labelledby="overview-title overview-desc">
           <title id="overview-title">The table at a glance</title>
-          <desc id="overview-desc">The map fills the middle of the table. Down the left side run the standings with the Prestige track, the round number, the comms feed and the map key. Along the bottom run your Deck, In play and Military piles, your hand, your resource card of four dials with Convert all above it, and Discard with the turn’s button above it. The Market tab is on the right edge and the Trade tab on the left edge.</desc>
+          <desc id="overview-desc">The map fills the middle of the table. Down the left side run the standings with the Prestige track, the round number, the log and the map key. Along the bottom run your Deck, In play and Military piles, your hand, your resource card of four dials with Convert all above it, and Discard with the turn’s button above it. The Market tab is on the right edge and the Trade tab on the left edge.</desc>
           <rect class="ov-felt" x="1" y="1" width="478" height="298" rx="14"/>
           <rect class="ov-panel" x="16" y="14" width="96" height="42" rx="5"/><rect class="ov-panel" x="16" y="62" width="96" height="11" rx="4"/><rect class="ov-panel" x="16" y="79" width="96" height="50" rx="5"/><rect class="ov-panel" x="16" y="138" width="96" height="80" rx="5"/>
           <path class="ov-lines" d="M24 24h64M24 32h72M24 40h58M24 48h68M24 91h70M24 101h56M24 111h74M24 121h60M24 150h44M24 160h72M24 170h66M24 180h72M24 190h58M24 200h66M24 208h48"/>
@@ -130,7 +130,7 @@
         </svg>
         <ol class="rb-legend">
           <li>The map.</li>
-          <li>Standings and Prestige track, the round, the comms feed.</li>
+          <li>Standings and Prestige track, the round, the log. Open <strong>Log</strong> to scroll back through every event to the start of the game.</li>
           <li>Your hand.</li>
           <li>Your mat: each resource’s stock, production and limit.</li>
           <li>Deck, In play and Military piles.</li>
@@ -147,15 +147,15 @@
         <h2>01 / How to win</h2>
         <p class="rb-key">Score Prestige (<span class="rb-star"><svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span>). When a round ends with anyone at or past the table’s target, the highest score wins.</p>
         <ul class="rb-tiles" aria-label="Where Prestige comes from">
-          <li><span class="rb-stars">3<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Each world in your Colonies</strong>While you hold it. An <a href="#upgrade-cards">upgraded</a> Colony scores 1 more.</li>
-          <li><span class="rb-stars">4<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Each full ring</strong>Of hexes around a world in your Colony, while you hold it (<a href="#terraform-rings">Rings</a>).</li>
-          <li><span class="rb-stars">2<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Each relic you excavate</strong>Permanent, even after you use or trash the card.</li>
-          <li><span class="rb-stars">1<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Each decisive victory</strong>Permanent (<a href="#decisive-victory">Combat</a>).</li>
-          <li><span class="rb-stars"><svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Printed on cards</strong>Permanent: Monument of Accord 3 and Dyson Lattice 5 when bought; Ascendancy Codex 1 per use; Genesis Charter 2 per use; Victory Doctrine 2 per play in a decisive victory.</li>
+          <li><span class="rb-stars">3<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Each world in your Colonies</strong>While you hold it. An <a href="#upgrade-cards">upgraded</a> Colony scores 1 more</li>
+          <li><span class="rb-stars">5<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Each full ring</strong>Of hexes around a world in your Colony, at most three per world, while you hold it (<a href="#terraform-rings">Rings</a>)</li>
+          <li><span class="rb-stars">2<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Each relic you excavate</strong>Permanent, even after you use or trash the card</li>
+          <li><span class="rb-stars">2<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Each decisive victory</strong>Permanent (<a href="#decisive-victory">Combat</a>)</li>
+          <li><span class="rb-stars"><svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></span><strong>Printed on cards</strong>Permanent: Monument of Accord 3 and Dyson Lattice 5 when bought; Ascendancy Codex 1 per use; Genesis Charter 2 per use; Victory Doctrine 2 per play in a decisive victory</li>
         </ul>
         <figure class="rb-fig">
-          <div class="rb-bar" role="img" aria-label="One way to reach 30 Prestige: five Colonies for 15, three relics for 6, four decisive victories for 4 and a Dyson Lattice for 5.">
-            <span style="flex:15;background:var(--human)">5 Colonies · 15</span><span style="flex:6;background:var(--data)">3 relics · 6</span><span style="flex:4;background:var(--energy)">4 wins · 4</span><span style="flex:5;background:var(--gold)">Dyson · 5</span>
+          <div class="rb-bar" role="img" aria-label="One way to reach 30 Prestige: five Colonies for 15, three relics for 6, two decisive victories for 4 and a Dyson Lattice for 5.">
+            <span style="flex:15;background:var(--human)">5 Colonies · 15</span><span style="flex:6;background:var(--data)">3 relics · 6</span><span style="flex:4;background:var(--energy)">2 wins · 4</span><span style="flex:5;background:var(--gold)">Dyson · 5</span>
           </div>
           <div class="rb-scale" aria-hidden="true"><span>0</span><span>10</span><span>20</span><span>30<svg class="rb-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prestige-small"></use></svg></span></div>
           <figcaption><strong>One road to 30.</strong> Lose a one-world Colony afterward and you drop to 27: only Colony Prestige moves with its Colony.</figcaption>
@@ -188,9 +188,9 @@
               <div class="rb-card small" style="--accent:var(--matter)"><span class="rb-tl"><svg viewBox="0 0 24 24"><use href="#icon-build-small"></use></svg></span><span class="rb-name">Construct</span><span class="rb-tr"><span class="rb-chip matter" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#icon-matter-small"></use></svg></span></span><span class="rb-text"><strong>× 3</strong></span></div>
             </div>
             <ul class="rb-exits">
-              <li><strong>A Colony</strong>at your home world’s center, producing 1 Matter a round.</li>
-              <li><strong>Six starter cards</strong>3 Move and 3 Construct, level I. Shuffle and draw 5; the sixth waits in your deck.</li>
-              <li><strong>2 Life and 2 Data</strong>with a limit of 4 for each resource.</li>
+              <li><strong>A Colony</strong>at your home world’s center, producing 1 Matter a round</li>
+              <li><strong>Six starter cards</strong>3 Move and 3 Construct, level I. Shuffle and draw 5; the sixth waits in your deck</li>
+              <li><strong>2 Life and 2 Data</strong>with a limit of 4 for each resource</li>
             </ul>
           </div>
           <figcaption>Your starting kit. The first production adds your Colony’s Matter: you open with 1 Matter, 2 Life and 2 Data.</figcaption>
@@ -198,7 +198,7 @@
         <p>Colonize and Probe / Excavate cards come later, with units. Battles use their own military deck of six cards (<a href="#combat">Combat</a>).</p>
         <h3 id="solo-seating">Your seat and your neighbor</h3>
         <p>In a solo game the four factions are dealt to the four homes at random and you take the first turn. Homes pair up by halves of the map: left with upper, right with lower. <strong>New game</strong> names the rival sharing your half.</p>
-        <p>Your three <a href="#computer-rivals">computer rivals</a> default to Ember Directorate (Military Focused), Violet Assembly (Economy) and Helios Compact (Expansion). You may choose any profile for each.</p>
+        <p>Your three <a href="#computer-rivals">computer rivals</a> default to Ember Directorate (Warlord), Violet Assembly (Terraformer) and Helios Compact (Expansionist). You may choose any strategy for each, and its <a href="#bot-levels">level</a>: Easy, Moderate or Hard.</p>
       </section>
 
       <section id="round">
@@ -208,7 +208,7 @@
           <ol class="rb-steps loop">
             <li><strong>Produce</strong>Everyone collects resources (<a href="#resources">production</a>).</li>
             <li><strong>Choose</strong>Secretly pick Action, Move or End round &amp; buy. Reveal together. If you pick Action, start <a href="#parallel-early-action">right away</a>.</li>
-            <li><strong>Play in parallel</strong>Action players act together. Movers and buyers each use their own turn-order queue. Choose again once all three groups finish (<a href="#parallel-turns-experiment">parallel turn timing</a>).</li>
+            <li><strong>Play in parallel</strong>Action players act together. Moves then run in turn order, and so do Buys. <a href="#parallel-queue">Line yours up</a> while you wait. Choose again once everyone finishes (<a href="#parallel-turns-experiment">parallel turn timing</a>).</li>
             <li id="politics"><strong>Cleanup &amp; draw</strong>After the last Buy and all battles and relic choices, hands and cards in play go to discard. Check <a href="#victory">victory</a>; if no one has won, everyone draws 5 and the first player moves one seat on.</li>
           </ol>
           <p class="rb-band" id="free-economy"><strong>Free at any time in Operations or Buy, even on another faction’s turn:</strong> convert level I starters (<a href="#orders">Your cards</a>) and trade 4:1 with the bank (<a href="#trade">Trade</a>). They pause for your secret choice, your battles and your mandatory choices.</p>
@@ -216,9 +216,9 @@
         </figure>
         <h3 id="operations-actions">Action, Move or Buy</h3>
         <ul>
-        <li><strong>Action.</strong> Play any number of non-movement orders, and post a trade offer if you like. Choose <strong>End turn</strong> when you are finished.</li>
-        <li><strong>Move.</strong> Play one movement order, then resolve its battle. Starfarer’s Compass, Gravity Scepter and Horizon Sail in Operations count as movement. <strong>End turn</strong> without moving keeps your cards.</li>
-        <li><strong>End round &amp; buy.</strong> Shop (<a href="#buy">Your Buy turn</a>), then sit out the remaining sets this round. It is the only choice that needs no card.</li>
+        <li><strong>Action.</strong> Play any number of non-movement orders, and post a trade offer if you like. Choose <strong>End turn</strong> when you are finished</li>
+        <li><strong>Move.</strong> Play one movement order, then resolve its battle. Starfarer’s Compass, Gravity Scepter and Horizon Sail in Operations count as movement. <strong>End turn</strong> without moving keeps your cards</li>
+        <li><strong>End round &amp; buy.</strong> Shop (<a href="#buy">Your Buy turn</a>), then sit out the remaining sets this round. It is the only choice that needs no card</li>
         </ul>
         <p>Finish a card’s battle, second build or bonus draw before playing another card.</p>
         <h3 id="gaining-cards">Where your cards go</h3>
@@ -227,10 +227,10 @@
             <span class="rb-pile down"><i></i>Deck</span><span class="rb-go">draw</span><span class="rb-pile"><i></i>Hand</span><span class="rb-go">use or convert</span><span class="rb-pile"><i></i>In play</span><span class="rb-go">cleanup</span><span class="rb-pile"><i></i>Discard</span><span class="rb-go back">shuffle when the deck runs out</span>
           </div>
           <ul class="rb-exits">
-            <li><strong>New cards → Discard</strong>Purchases, unit cards and relic rewards: draw them before use. (Oracle of the Unmade puts a normal card into your hand.)</li>
-            <li><strong>Military cards → military deck</strong>Never your hand, deck or discard (<a href="#military-deck">Combat</a>).</li>
-            <li><strong>Capacity Module → Storage</strong>Once played, for good (<a href="#storage-pile">Resources</a>).</li>
-            <li><strong>Trash</strong>A successful Colonize or Excavate, Cargo Expansion after use, and cards you pay to trash.</li>
+            <li><strong>New cards → Discard</strong>Purchases, unit cards and relic rewards: draw them before use. (Oracle of the Unmade puts a normal card into your hand)</li>
+            <li><strong>Military cards → military deck</strong>Never your hand, deck or discard (<a href="#military-deck">Combat</a>)</li>
+            <li><strong>Capacity Module → Storage</strong>Once played, for good (<a href="#storage-pile">Resources</a>)</li>
+            <li><strong>Trash</strong>A successful Colonize or Excavate, Cargo Expansion after use, and cards you pay to trash</li>
           </ul>
           <figcaption>Only the discard pile reshuffles.</figcaption>
         </figure>
@@ -246,16 +246,31 @@
 
       <section id="parallel-turns-experiment">
       <h2>Parallel turns</h2>
-      <p>Each set, everyone still in Operations secretly chooses a kind of turn. Reveal the choices together and play them in parallel. Movers go one at a time in turn order, and so do buyers. When all have finished, choose again. You may inspect the table before you choose, but a choice is final.</p>
+      <p>Each set, everyone still in Operations secretly chooses a kind of turn. Reveal the choices together. Everyone who chose Action plays at once. When the last Action turn ends, the Moves run one at a time in turn order. Buyers shop one at a time in turn order and need not wait for the other groups. When all have finished, choose again. You may inspect the table before you choose, but a choice is final.</p>
       <h3 id="parallel-early-action">Starting an Action turn early</h3>
       <p>If you choose Action, start at once, even while others are still choosing. They can see anything you build, found or excavate, so wait for the reveal to keep a plan hidden. Computer rivals always wait. No battle starts before the reveal: a build that would start one is held until then.</p>
-      <h3 id="parallel-move">Landing on an enemy world</h3>
-      <p>If your move ends on a world whose Colony belongs to an enemy still taking an Action turn, go to the back of the Move queue. When that owner finishes, move on your next turn in the queue. This applies to a stationary Move too, but not to passing through, retreating or escaping.</p>
+      <h3 id="parallel-queue">Lining up a Move or Buy</h3>
+      <p>You never have to sit and wait. As soon as you have chosen Move or Buy, pick what you want to do. It is lined up, and it runs by itself when your turn comes.</p>
+      <ul>
+      <li>Only you see it, until it runs</li>
+      <li>Take it back or change it at any time before then</li>
+      <li>Nothing is spent until it runs. What you have lined up is set aside, so you cannot spend it twice</li>
+      <li>Computer rivals do not line anything up. They choose when their turn comes</li>
+      </ul>
+      <h3 id="parallel-move">When Moves run</h3>
+      <p>No Move runs while anyone is still taking an Action turn, so an Archaeologist can excavate, or a Shipyard can build Destroyers, before an attacker arrives. Then Moves run in turn order. A Move that starts a battle holds up the Moves behind it until the battle ends.</p>
+      <h3 id="parallel-buy">When Buys run</h3>
+      <p>The first buyer in turn order shops right away. The others line up market cards, Capacity Modules and Keepers’ Archive purchases, which go through in turn order. After the reveal, a waiting buyer may do anything that touches only their own things at once: upgrade starters, trash cards, take a Move I or Construct I, use cards and trade.</p>
+      <p>Finish your Buy with cards lined up and it ends by itself once they are bought.</p>
+      <h3 id="parallel-changed">If something changed</h3>
+      <p><strong>A Move</strong> comes back to you if anything on its path or at its target has changed: units, buildings, Colonies, Terraform, or a relic that has been excavated. The same goes for the ships <a href="#relic-targeting">Gravity Scepter</a> pulls. Confirm it or pick another. It costs nothing, and your card is still in your hand.</p>
+      <p><strong>A purchase</strong> is skipped, at no cost, if its card is gone or you can no longer pay for it. The rest go through, and your Buy turn stays open so you can pick something else.</p>
+      <div class="book-note"><strong>Example.</strong> Ada’s Archaeologist sits on a relic and Ada chose Action. Bo lines up a Move to attack it. Ada excavates and the Archaeologist is gone, so Bo’s Move comes back and Bo goes somewhere else. Had Ada done something else, the battle would start as usual.</div>
       <h3 id="parallel-building">Building after a capture</h3>
-      <p>Whoever held a Colony at the start of the set keeps its building rights for the whole set. A captor’s begin in the next set, though ownership changes at once. On a world nobody held, whoever founds or joins it may build there immediately.</p>
+      <p>Whoever held a Colony at the start of the set keeps its building rights for the whole set. A captor’s begin in the next set, though ownership changes at once. On a world nobody held, whoever founds it may build there immediately.</p>
       <h3 id="parallel-combat">Battles during other turns</h3>
-      <p>A battle pauses only the players in it. If a new battle would involve someone already fighting, its move or build is held until that battle ends.</p>
-      <p>A held order costs nothing. If it is no longer legal when it is rechecked, choose again.</p>
+      <p>A battle pauses only the players in it. If a new battle would involve someone already fighting, its build is held until that battle ends.</p>
+      <p>A held build costs nothing. If it is no longer legal when it is rechecked, choose again.</p>
       <h3 id="parallel-relics">Choosing excavation rewards</h3>
       <p>If several players excavate in one set, each picks from the same three relics. Settle the picks in turn order after the last Action turn. If your pick is gone, refill the row to three and choose again. You cannot excavate if the row and deck have too few relics left for every pending excavation.</p>
       <h3 id="parallel-close">Finishing or undoing a set</h3>
@@ -327,10 +342,10 @@
           <p class="rb-mat-key" aria-hidden="true"><span><i class="now"></i>Held</span><span><i class="gain"></i>Next round</span><span><i class="room"></i>Room up to your limit</span><span><svg class="rb-overflow-key" viewBox="0 0 24 24"><polygon class="dial-beyond" points="12,2 21,7 21,17 12,22 3,17 3,7"/><path class="dial-overflow-cross" d="M8 8L16 16M16 8L8 16"/></svg>Overflow</span></p>
 <svg class="rb-svg rb-mat" viewBox="0 0 548 112" role="img" aria-labelledby="mat-title mat-desc"><title id="mat-title">Your resource card</title><desc id="mat-desc">Four clock faces, one per resource, each led by its symbol in the centre and its name running vertically on the left. A thin circle guides a ring of small hexes. Count clockwise from 1 at twelve o’clock to 16 just before it. Matter: hexes 1 and 2 filled, hex 3 outlined and hex 4, its limit, faint. Energy: no hex filled, hexes 1 to 5 faint up to its limit. Life: hexes 1 to 3 filled, hex 4, its limit, outlined, and hex 5 crossed out with an X: production that will not arrive. Data: hexes 1 to 7 filled up to its limit. Past each limit there are no other hexes.</desc><g class="rb-dial matter" transform="translate(16 0)"><defs><mask id="rb-dial-guide-matter"><rect x="8" y="8" width="96" height="96" fill="#fff"/><path d="M56.00,1.28 61.82,4.64 61.82,11.36 56.00,14.72 50.18,11.36 50.18,4.64ZM74.37,4.93 80.19,8.29 80.19,15.01 74.37,18.37 68.55,15.01 68.55,8.29ZM89.94,15.34 95.76,18.70 95.76,25.42 89.94,28.78 84.12,25.42 84.12,18.70ZM100.35,30.91 106.17,34.27 106.17,40.99 100.35,44.35 94.53,40.99 94.53,34.27Z" fill="#000"/></mask></defs><g mask="url(#rb-dial-guide-matter)"><circle class="dial-track" cx="56" cy="56" r="48"/><path class="dial-crosshair" d="M8 56H104M56 8V104"/></g><polygon class="dial-now" points="56.00,1.28 61.82,4.64 61.82,11.36 56.00,14.72 50.18,11.36 50.18,4.64"/><polygon class="dial-now" points="74.37,4.93 80.19,8.29 80.19,15.01 74.37,18.37 68.55,15.01 68.55,8.29"/><polygon class="dial-gain" points="89.94,15.34 95.76,18.70 95.76,25.42 89.94,28.78 84.12,25.42 84.12,18.70"/><polygon class="dial-room" points="100.35,30.91 106.17,34.27 106.17,40.99 100.35,44.35 94.53,40.99 94.53,34.27"/><text class="dial-name" x="-8" y="56" transform="rotate(-90 -8 56)">Matter</text><use href="#icon-matter" class="mat-glyph matter" x="32" y="32" width="48" height="48"/></g><g class="rb-dial energy" transform="translate(32 0)"><defs><mask id="rb-dial-guide-energy"><rect x="132" y="8" width="96" height="96" fill="#fff"/><path d="M180.00,1.28 185.82,4.64 185.82,11.36 180.00,14.72 174.18,11.36 174.18,4.64ZM198.37,4.93 204.19,8.29 204.19,15.01 198.37,18.37 192.55,15.01 192.55,8.29ZM213.94,15.34 219.76,18.70 219.76,25.42 213.94,28.78 208.12,25.42 208.12,18.70ZM224.35,30.91 230.17,34.27 230.17,40.99 224.35,44.35 218.53,40.99 218.53,34.27ZM228.00,49.28 233.82,52.64 233.82,59.36 228.00,62.72 222.18,59.36 222.18,52.64Z" fill="#000"/></mask></defs><g mask="url(#rb-dial-guide-energy)"><circle class="dial-track" cx="180" cy="56" r="48"/><path class="dial-crosshair" d="M132 56H228M180 8V104"/></g><polygon class="dial-room" points="180.00,1.28 185.82,4.64 185.82,11.36 180.00,14.72 174.18,11.36 174.18,4.64"/><polygon class="dial-room" points="198.37,4.93 204.19,8.29 204.19,15.01 198.37,18.37 192.55,15.01 192.55,8.29"/><polygon class="dial-room" points="213.94,15.34 219.76,18.70 219.76,25.42 213.94,28.78 208.12,25.42 208.12,18.70"/><polygon class="dial-room" points="224.35,30.91 230.17,34.27 230.17,40.99 224.35,44.35 218.53,40.99 218.53,34.27"/><polygon class="dial-room" points="228.00,49.28 233.82,52.64 233.82,59.36 228.00,62.72 222.18,59.36 222.18,52.64"/><text class="dial-name" x="116" y="56" transform="rotate(-90 116 56)">Energy</text><use href="#icon-energy" class="mat-glyph energy" x="156" y="32" width="48" height="48"/></g><g class="rb-dial biomass" transform="translate(48 0)"><defs><mask id="rb-dial-guide-biomass"><rect x="256" y="8" width="96" height="96" fill="#fff"/><path d="M304.00,1.28 309.82,4.64 309.82,11.36 304.00,14.72 298.18,11.36 298.18,4.64ZM322.37,4.93 328.19,8.29 328.19,15.01 322.37,18.37 316.55,15.01 316.55,8.29ZM337.94,15.34 343.76,18.70 343.76,25.42 337.94,28.78 332.12,25.42 332.12,18.70ZM348.35,30.91 354.17,34.27 354.17,40.99 348.35,44.35 342.53,40.99 342.53,34.27Z" fill="#000"/></mask></defs><g mask="url(#rb-dial-guide-biomass)"><circle class="dial-track" cx="304" cy="56" r="48"/><path class="dial-crosshair" d="M256 56H352M304 8V104"/></g><polygon class="dial-now" points="304.00,1.28 309.82,4.64 309.82,11.36 304.00,14.72 298.18,11.36 298.18,4.64"/><polygon class="dial-now" points="322.37,4.93 328.19,8.29 328.19,15.01 322.37,18.37 316.55,15.01 316.55,8.29"/><polygon class="dial-now" points="337.94,15.34 343.76,18.70 343.76,25.42 337.94,28.78 332.12,25.42 332.12,18.70"/><polygon class="dial-gain" points="348.35,30.91 354.17,34.27 354.17,40.99 348.35,44.35 342.53,40.99 342.53,34.27"/><polygon class="dial-beyond" points="352.00,49.28 357.82,52.64 357.82,59.36 352.00,62.72 346.18,59.36 346.18,52.64"/><path class="dial-overflow-cross" d="M349 53L355 59M355 53L349 59"/><text class="dial-name" x="240" y="56" transform="rotate(-90 240 56)">Life</text><use href="#icon-life" class="mat-glyph biomass" x="280" y="32" width="48" height="48"/></g><g class="rb-dial data" transform="translate(64 0)"><defs><mask id="rb-dial-guide-data"><rect x="380" y="8" width="96" height="96" fill="#fff"/><path d="M428.00,1.28 433.82,4.64 433.82,11.36 428.00,14.72 422.18,11.36 422.18,4.64ZM446.37,4.93 452.19,8.29 452.19,15.01 446.37,18.37 440.55,15.01 440.55,8.29ZM461.94,15.34 467.76,18.70 467.76,25.42 461.94,28.78 456.12,25.42 456.12,18.70ZM472.35,30.91 478.17,34.27 478.17,40.99 472.35,44.35 466.53,40.99 466.53,34.27ZM476.00,49.28 481.82,52.64 481.82,59.36 476.00,62.72 470.18,59.36 470.18,52.64ZM472.35,67.65 478.17,71.01 478.17,77.73 472.35,81.09 466.53,77.73 466.53,71.01ZM461.94,83.22 467.76,86.58 467.76,93.30 461.94,96.66 456.12,93.30 456.12,86.58Z" fill="#000"/></mask></defs><g mask="url(#rb-dial-guide-data)"><circle class="dial-track" cx="428" cy="56" r="48"/><path class="dial-crosshair" d="M380 56H476M428 8V104"/></g><polygon class="dial-now" points="428.00,1.28 433.82,4.64 433.82,11.36 428.00,14.72 422.18,11.36 422.18,4.64"/><polygon class="dial-now" points="446.37,4.93 452.19,8.29 452.19,15.01 446.37,18.37 440.55,15.01 440.55,8.29"/><polygon class="dial-now" points="461.94,15.34 467.76,18.70 467.76,25.42 461.94,28.78 456.12,25.42 456.12,18.70"/><polygon class="dial-now" points="472.35,30.91 478.17,34.27 478.17,40.99 472.35,44.35 466.53,40.99 466.53,34.27"/><polygon class="dial-now" points="476.00,49.28 481.82,52.64 481.82,59.36 476.00,62.72 470.18,59.36 470.18,52.64"/><polygon class="dial-now" points="472.35,67.65 478.17,71.01 478.17,77.73 472.35,81.09 466.53,77.73 466.53,71.01"/><polygon class="dial-now" points="461.94,83.22 467.76,86.58 467.76,93.30 461.94,96.66 456.12,93.30 456.12,86.58"/><text class="dial-name" x="364" y="56" transform="rotate(-90 364 56)">Data</text><use href="#icon-data" class="mat-glyph data" x="404" y="32" width="48" height="48"/></g></svg>
           <ul class="rb-readout">
-            <li><strong>Matter:</strong> 2 held, +1 a round, limit 4.</li>
-            <li><strong>Energy:</strong> none held or produced, limit 5: no hex is filled.</li>
-            <li><strong>Life:</strong> 3 held, +2 a round, limit 4: the outline stops at the limit, with no room after it. Unless you spend some, the next Produce loses 1.</li>
-            <li><strong>Data:</strong> 7, at its limit: no room is left, so unless you spend some, its next 2 are lost.</li>
+            <li><strong>Matter:</strong> 2 held, +1 a round, limit 4</li>
+            <li><strong>Energy:</strong> none held or produced, limit 5: no hex is filled</li>
+            <li><strong>Life:</strong> 3 held, +2 a round, limit 4: the outline stops at the limit, with no room after it. Unless you spend some, the next Produce loses 1</li>
+            <li><strong>Data:</strong> 7, at its limit: no room is left, so unless you spend some, its next 2 are lost</li>
           </ul>
           <figcaption>Your resource card: one ring per resource, counting clockwise from 1 at twelve o’clock to 16. An X marks each unit of production you will lose.</figcaption>
         </figure>
@@ -420,7 +435,7 @@
           </ol>
           <figcaption>A world you captured from Ember Directorate.</figcaption>
         </figure>
-        <p><strong>In a Colony you hold</strong>, you may build on any empty hex nobody owns, on any of its worlds and on any hex <a href="#terraform-cards">Terraform</a> added to it. Building on a hex makes it yours. Enemy ships there do not prevent it.</p>
+        <p><strong>In a Colony you hold</strong>, you may build on any empty hex nobody owns, also on any hex <a href="#terraform-cards">Terraform</a> added to it. Building on a hex makes it yours. Enemy ships there do not prevent it.</p>
         <p><strong>On an empty hex you already own</strong>, you may build too, even in a Colony you do not hold.</p>
         <p><strong>After capturing a Colony</strong>, you may replace an enemy Harvester in it with your own Harvester or a Shipyard, at the normal cost. Nothing else is ever replaced.</p>
         <p><strong>Moons.</strong> You may build a Shipyard on a surveyed moon where you have a ship and no enemy ships are, with no Colony needed. Nothing else can be built on a moon until someone <a href="#terraform-moon">terraforms</a> it.</p>
@@ -432,16 +447,16 @@
             <tr><th>Where</th><td>The center of a world in nobody’s Colony</td><td>An enemy Colony that did not start on a home world, with no enemy ships or Shipyard on its hex</td></tr>
             <tr><th>Your units there</th><td>A Settler</td><td>A Settler and at least one Destroyer</td></tr>
             <tr><th>Play</th><td>Colonize, and pay <span class="legend-cost-symbols" role="img" aria-label="3 Life"><span class="legend-cost-group" title="3 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span></span></td><td>Colonize, and pay <span class="legend-cost-symbols" role="img" aria-label="1 Life"><span class="legend-cost-group" title="1 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span></span></td></tr>
-            <tr><th>Then</th><td>The Settler is used up</td><td>The Settler is used up and the Destroyer stays. You take the Colony with every world, added hex and full ring joined to it, but not its upgrade. Other buildings keep their owners</td></tr>
+            <tr><th>Then</th><td>The Settler is used up</td><td>The Settler is used up and the Destroyer stays. You take the Colony with every hex and full ring added to it, but not its upgrade. Other buildings keep their owners</td></tr>
             <tr><th>The card</th><td colspan="2">Trashed.</td></tr>
           </tbody></table>
         </div>
-        <p id="home-worlds"><strong>Home worlds are safe.</strong> Nobody can capture the world a faction began on, or a Colony that grew from it.</p>
+        <p id="home-worlds"><strong>Home worlds are safe.</strong> Nobody can capture the world a faction began on.</p>
         <h3 id="upgrade-cards">Upgrade cards</h3>
-        <p>Play an <strong>Upgrade</strong> on any building you own. Each building can be upgraded once.</p>
+        <p>Play an <strong>Upgrade</strong> on any building you own. Each building can be upgraded once. A white outline inside the hex shows that its building is upgraded.</p>
         <div class="book-table rb-fit" tabindex="0" role="region" aria-label="What an Upgrade does">
           <table><thead><tr><th>Building</th><th>Upgraded</th></tr></thead><tbody>
-            <tr><th>Colony</th><td>Scores 1<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg> more, however many worlds it holds, and lets you trade one resource of your choice with the bank at <strong>2:1</strong>.</td></tr>
+            <tr><th>Colony</th><td>Scores 1<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg> more, and lets you trade one resource of your choice with the bank at <strong>2:1</strong>.</td></tr>
             <tr><th>Harvester</th><td>Produces 3 instead of 2.</td></tr>
             <tr><th>Shipyard</th><td>Ships cost less there: a Settler <span class="legend-cost-symbols" role="img" aria-label="1 Matter, 1 Life"><span class="legend-cost-group" title="1 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="1 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span></span>, an Archaeologist <span class="legend-cost-symbols" role="img" aria-label="1 Energy, 1 Data"><span class="legend-cost-group" title="1 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="1 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span>, a Destroyer <span class="legend-cost-symbols" role="img" aria-label="2 Matter, 1 Energy"><span class="legend-cost-group" title="2 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="1 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span></span>.</td></tr>
           </tbody></table>
@@ -449,24 +464,25 @@
         <p>A captured Colony <strong>loses its upgrade</strong>, and its new owner can upgrade it again.</p>
         <p id="colony-trade">The 2:1 rate lasts as long as you hold the Colony. Each further Colony you upgrade must choose a different resource, while one is left.</p>
         <h3 id="terraform-cards">Terraform cards</h3>
-        <p>Play a <strong>Terraform</strong> on an empty space or a <a href="#terraform-moon">moon</a> that touches <strong>at least two hexes</strong> of a Colony you hold. It becomes a planet hex of the resource you choose, and part of that Colony.</p>
+        <p>Worlds grow <strong>ring by ring</strong>. Play a <strong>Terraform</strong> on an empty space or a <a href="#terraform-moon">moon</a> in the <strong>next ring</strong> around any world in your Colonies: the first of its <a href="#terraform-rings">rings</a> that is not full. The space becomes a planet hex of the resource you choose, and part of that world. A dashed yellow line on the map shows how far each world can grow now.</p>
         <ul>
-          <li><strong>Any two of the Colony’s hexes count</strong>, built on or not, except one with a rival’s building. Hexes you added count too.</li>
-          <li><strong>It is a hex like any other.</strong> It makes nothing until someone builds on it.</li>
-          <li><strong>Colonies never touch.</strong> You cannot fill a space that touches another Colony, not even your own.</li>
-          <li><strong>Ships do not matter.</strong> They stay there, and nobody fights.</li>
+          <li><strong>Any space of that ring will do</strong>, in any order. The ring after it opens once this one is full. Once a world’s third ring is full, that world grows no further</li>
+          <li><strong>It is a hex like any other.</strong> It makes nothing until someone builds on it</li>
+          <li><strong>A hex belongs to one world.</strong> If a space is in the next ring of two of your worlds, the one with fewer spaces left gets it, then the nearer one</li>
+          <li><strong>Ships do not matter.</strong> They stay there, and nobody fights</li>
         </ul>
-        <p id="terraform-reach"><strong>Reaching a world.</strong> When a new hex touches a world in nobody’s Colony, that world joins yours at once, for free. Its center becomes a hex you can build on, and Colonize no longer works there.</p>
-        <p id="mega-colonies"><strong>One Colony, many worlds.</strong> However far it grows, a Colony has one Colony building, where it began. <a href="#colonies">Capturing</a> that building takes everything.</p>
+        <p id="matter-creation"><strong>Matter Creation</strong> does this twice in one Action. Choose the first hex, then a second by the same rules: if the first fills a ring, the second may start the next. Its resource may differ. Choose <strong>Stop</strong> to add only one.</p>
+        <p id="separate-worlds"><span id="terraform-reach"></span><span id="mega-colonies"></span><strong>Worlds never merge.</strong> New hexes may touch another world, free or held, and nothing happens: it stays a separate world. A free world still needs a <a href="#colonies">Settler</a>.</p>
         <h3 id="terraform-rings">Rings</h3>
-        <p>Close a <strong>full ring</strong> of hexes around a world in your Colony and score <strong>4<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></strong>. The first ring is every space directly around the seven hexes of the planet, the second every space around the first ring, and so on. Each world has rings of its own.</p>
+        <p>Close a <strong>full ring</strong> of hexes around a world in your Colony and score <strong>5<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg></strong>. The first ring is every space directly around the seven hexes of the planet, the second every space around the first ring, and the third every space around the second. A world has <strong>three rings at most</strong>, and each world has rings of its own.</p>
         <ul class="rb-ex">
-          <li><strong>Spaces off the map do not count.</strong> In the middle of the map the first ring is 12 hexes; around a home world it is only 7.</li>
-          <li><strong>Any hex of a Colony you hold counts</strong>, terraformed or not.</li>
-          <li><strong>Moons need filling too</strong>, hidden or not.</li>
+          <li><strong>Spaces off the map do not count.</strong> In the middle of the map the first ring is 12 hexes; around a home world it is only 7</li>
+          <li id="blocked-rings"><strong>Another world’s hex ends a ring.</strong> If a rival, or another world of yours, fills any space of a ring, that ring can no longer be finished, and no ring beyond it opens. Rings already full keep scoring</li>
+          <li><strong>Moons need filling too</strong>, hidden or not</li>
         </ul>
         <p id="terraform-moon"><strong>Moons.</strong> A terraformed moon stops being a moon. A relic there stays, and so does your own Shipyard, whose hex starts producing. You cannot terraform a moon with a rival’s Shipyard. A hidden moon looks like an empty space: filling it terraforms the moon and shows everyone it was there.</p>
-        <p class="rb-eg">A free world is three empty spaces from yours. A line of three hexes will not do, as the second would touch only the first. Add hexes side by side, each touching two you already have: the fifth reaches the world, and you score 6 for the two.</p>
+        <p class="rb-eg">Your home world has 7 spaces in its first ring and 9 in its second. Fill the first 7 and you score 5, and the second ring opens. Fill those 9 and you score 5 more.</p>
+        <p class="rb-eg">You and a rival hold neighboring worlds, each with its first ring full. Some spaces are in both second rings. The rival fills one of them first, so your second ring ends there and that world grows no further.</p>
       </section>
 
       <section id="movement">
@@ -486,13 +502,13 @@
         <h3>What stops you</h3>
         <div class="book-table rb-fit" tabindex="0" role="region" aria-label="Hostile hexes">
           <table><thead><tr><th>The hex holds</th><th>Moving in</th></tr></thead><tbody>
-            <tr><th>Enemy ships or an enemy Shipyard</th><td><span class="rb-no">Hostile.</span> Stop and fight (<a href="#combat">Combat</a>). You can never move through it.</td></tr>
+            <tr><th>Enemy ships or an enemy Shipyard</th><td><span class="rb-no">Hostile.</span> Stop and fight (<a href="#combat">Combat</a>). You can never move through it. <strong id="escorts">Only a group with a Destroyer may enter</strong>, so Settlers need one with them and Archaeologists cannot go there.</td></tr>
             <tr><th>Only enemy ownership: an undefended Colony, Harvester or resource hex</th><td><span class="rb-yes">Not hostile.</span> Cross it or stop there as normal, with no battle.</td></tr>
           </tbody></table>
         </div>
         <p>A group that starts on a hostile hex may leave it. You may also spend a Move without moving: on a hostile hex that starts another battle.</p>
         <h3 id="corner-portals">Option: the corner portal</h3>
-        <p>Off unless you turn it on for a new game; at a shared table, the host chooses. The two corner worlds then sit one hex in from the rim, and a public portal joins those two corners.</p>
+        <p>Off unless you turn it on for a new game; at a shared table, the host chooses. The two corner worlds then sit one hex in from the rim, and a public portal joins those two corners. Worlds that sit only five hexes apart there already have each other’s hexes in their third rings, so they can fill two at most.</p>
         <figure class="rb-fig">
 <svg class="rb-svg rb-portal" viewBox="0 0 420 228" role="img" aria-labelledby="portal-title portal-desc"><title id="portal-title">The corner portal</title><desc id="portal-desc">The lower-left and upper-right corners each have nine dashed entrance hexes, numbered 1 to 9 along the rim. Each entrance leads to the entrance with the same number at the other corner. An Archaeologist one step from entrance 3 at the lower left walks onto it and crosses to entrance 3 at the upper right: 1 step plus 2 to cross, its full 3 movement.</desc><defs><polygon id="rb-ph" points="9,-5.2 9,5.2 0,10.3 -9,5.2 -9,-5.2 0,-10.3"/></defs><use href="#rb-ph" class="portal" x="25.9" y="124"/><text x="25.9" y="127.4" text-anchor="middle" font-size="9">1</text><use href="#rb-ph" class="portal" x="35.4" y="140.5"/><text x="35.4" y="143.9" text-anchor="middle" font-size="9">2</text><use href="#rb-ph" class="portal" x="44.9" y="157"/><text x="44.9" y="160.4" text-anchor="middle" font-size="9">3</text><use href="#rb-ph" class="portal" x="54.5" y="173.5"/><text x="54.5" y="176.9" text-anchor="middle" font-size="9">4</text><use href="#rb-ph" class="portal" x="64" y="190"/><text x="64" y="193.4" text-anchor="middle" font-size="9">5</text><use href="#rb-ph" class="empty" x="44.9" y="124"/><use href="#rb-ph" class="empty" x="54.5" y="140.5"/><use href="#rb-ph" class="empty" x="64" y="157"/><use href="#rb-ph" class="empty" x="73.5" y="173.5"/><use href="#rb-ph" class="portal" x="83.1" y="190"/><text x="83.1" y="193.4" text-anchor="middle" font-size="9">6</text><use href="#rb-ph" class="empty" x="64" y="124"/><use href="#rb-ph" class="empty" x="73.5" y="140.5"/><use href="#rb-ph" class="empty" x="83.1" y="157"/><use href="#rb-ph" class="empty" x="92.6" y="173.5"/><use href="#rb-ph" class="portal" x="102.1" y="190"/><text x="102.1" y="193.4" text-anchor="middle" font-size="9">7</text><use href="#rb-ph" class="empty" x="83.1" y="124"/><use href="#rb-ph" class="empty" x="92.6" y="140.5"/><use href="#rb-ph" class="empty" x="102.1" y="157"/><use href="#rb-ph" class="empty" x="111.6" y="173.5"/><use href="#rb-ph" class="portal" x="121.2" y="190"/><text x="121.2" y="193.4" text-anchor="middle" font-size="9">8</text><use href="#rb-ph" class="empty" x="102.1" y="124"/><use href="#rb-ph" class="empty" x="111.6" y="140.5"/><use href="#rb-ph" class="empty" x="121.2" y="157"/><use href="#rb-ph" class="empty" x="130.7" y="173.5"/><use href="#rb-ph" class="portal" x="140.2" y="190"/><text x="140.2" y="193.4" text-anchor="middle" font-size="9">9</text><use href="#rb-ph" class="portal" x="275.8" y="34"/><text x="275.8" y="37.4" text-anchor="middle" font-size="9">1</text><use href="#rb-ph" class="empty" x="285.3" y="50.5"/><use href="#rb-ph" class="empty" x="294.8" y="67"/><use href="#rb-ph" class="empty" x="304.4" y="83.5"/><use href="#rb-ph" class="empty" x="313.9" y="100"/><use href="#rb-ph" class="portal" x="294.8" y="34"/><text x="294.8" y="37.4" text-anchor="middle" font-size="9">2</text><use href="#rb-ph" class="empty" x="304.4" y="50.5"/><use href="#rb-ph" class="empty" x="313.9" y="67"/><use href="#rb-ph" class="empty" x="323.4" y="83.5"/><use href="#rb-ph" class="empty" x="332.9" y="100"/><use href="#rb-ph" class="portal" x="313.9" y="34"/><text x="313.9" y="37.4" text-anchor="middle" font-size="9">3</text><use href="#rb-ph" class="empty" x="323.4" y="50.5"/><use href="#rb-ph" class="empty" x="332.9" y="67"/><use href="#rb-ph" class="empty" x="342.5" y="83.5"/><use href="#rb-ph" class="empty" x="352" y="100"/><use href="#rb-ph" class="portal" x="332.9" y="34"/><text x="332.9" y="37.4" text-anchor="middle" font-size="9">4</text><use href="#rb-ph" class="empty" x="342.5" y="50.5"/><use href="#rb-ph" class="empty" x="352" y="67"/><use href="#rb-ph" class="empty" x="361.5" y="83.5"/><use href="#rb-ph" class="empty" x="371.1" y="100"/><use href="#rb-ph" class="portal" x="352" y="34"/><text x="352" y="37.4" text-anchor="middle" font-size="9">5</text><use href="#rb-ph" class="portal" x="361.5" y="50.5"/><text x="361.5" y="53.9" text-anchor="middle" font-size="9">6</text><use href="#rb-ph" class="portal" x="371.1" y="67"/><text x="371.1" y="70.4" text-anchor="middle" font-size="9">7</text><use href="#rb-ph" class="portal" x="380.6" y="83.5"/><text x="380.6" y="86.9" text-anchor="middle" font-size="9">8</text><use href="#rb-ph" class="portal" x="390.1" y="100"/><text x="390.1" y="103.4" text-anchor="middle" font-size="9">9</text><path class="portal-link" d="M48.9,145 C120,40 230,30 307.9,44"/><path class="path" d="M64,157 L50.9,157"/><path class="arrowhead" d="M306.9,39 l8,-1 l-4,7z"/><use href="#icon-explorer-small" class="unit you" x="57" y="150" width="14" height="14"/><text class="muted" x="76" y="161" font-size="9.5">1 step to entrance 3</text><text class="muted" x="196" y="64" text-anchor="middle" font-size="9.5">cross to the other 3: 2 movement</text><text x="74" y="220" text-anchor="middle" font-size="10">Lower-left corner</text><text x="342" y="14" text-anchor="middle" font-size="10">Upper-right corner</text></svg>
           <figcaption>Each corner’s nine entrances, numbered in pairs. An Archaeologist one step from entrance 3 walks on and crosses: 1 + 2 = 3, its full move.</figcaption>
@@ -500,7 +516,7 @@
         <p>Each corner has <strong>nine entrances</strong>: the corner hex and four rim hexes along each side. Each entrance leads to the matching hex straight across at the other corner, in the same order.</p>
         <p><strong>Crossing costs 2 movement</strong>. You may move before and after it in the same order if the group has movement left.</p>
         <ul class="rb-ex">
-          <li>Only moving uses the portal: retreats, escapes, Probe, relic targeting and Terraform ignore it.</li>
+          <li>Only moving uses the portal: retreats, escapes, Probe, relic targeting and Terraform ignore it</li>
         </ul>
       </section>
 
@@ -516,9 +532,9 @@
         </figure>
         <h3>What you can see</h3>
         <ul>
-          <li><strong>Worlds and units are always public.</strong></li>
-          <li><strong>Surveys.</strong> A unit that ends on a hidden moon reveals its terrain to everyone. Reaching a world or moon never locates its relic, and a unit seen in empty space never reveals a hidden moon.</li>
-          <li><strong>Relic signals are private.</strong> Only you see a relic you locate. On a hidden moon you see its hex, not the terrain.</li>
+          <li><strong>Worlds and units are always public</strong></li>
+          <li><strong>Surveys.</strong> A unit that ends on a hidden moon reveals its terrain to everyone. Reaching a world or moon never locates its relic, and a unit seen in empty space never reveals a hidden moon</li>
+          <li><strong>Relic signals are private.</strong> Only you see a relic you locate. On a hidden moon you see its hex, not the terrain</li>
         </ul>
         <h3 id="probe">Probe</h3>
         <p>Choose one of your Archaeologists anywhere on the map. You privately locate the <strong>nearest relic you have not located</strong>, by ordinary hex distance, with ties broken in a fixed order. You cannot Probe once you have located every relic left.</p>
@@ -566,13 +582,13 @@
         <p><strong>Four cards a battle.</strong> Each side shuffles its deck and draws <strong>four</strong> cards in secret. Cards you play go to your battle discard; the rest go back into the deck. When fewer than four are left to draw, shuffle the discard back in first.</p>
         <p class="rb-eg">Your first battle lasts two volleys: you play two of your six cards, and four are left. Your next battle draws exactly those four. If you play one of them, three are left, so the battle after that starts from all six again.</p>
         <p><strong>What rivals know.</strong> Everyone sees which military cards you own, but not which four you drew.</p>
-        <p>Military cards never enter your hand, regular deck or discard. One you buy joins the military deck when the next round begins. You may <a href="#trash-battle-cards">trash</a> one on your Buy turn.</p>
+        <p>Military cards never enter your hand, regular deck or discard. One you buy joins the military deck when the next round begins. One you <a href="#trash-battle-cards">trash</a> on your Buy turn leaves it then, so a battle before that can still draw it.</p>
         <h3 id="combat-tactics">Commit and reveal</h3>
         <p>Each volley, both sides commit one of their drawn cards in secret, then reveal and resolve them together. Each card is used once in a battle, unless War-Song recovers it.</p>
         <h3 id="volley">Damage</h3>
         <p><strong>Damage</strong> = your card’s hits × your Destroyers − your rival’s blocked hits × their Destroyers, never below 0. A defending Shipyard counts as one of its owner’s Destroyers. Both sides deal damage <strong>at the same time</strong>, using the pieces alive at the start of the volley. Damage stays on pieces between volleys; survivors repair fully after the battle.</p>
         <ul class="rb-ex">
-          <li><strong>Strikes first</strong> (Phase Lance, Nova Barrage): its hits land before your rival’s, and Destroyers it sinks do not fire in that volley. Your rival’s block still counts in full. If both cards strike first, they land together.</li>
+          <li><strong>Strikes first</strong> (Phase Lance, Nova Barrage): its hits land before your rival’s, and Destroyers it sinks do not fire in that volley. Your rival’s block still counts in full. If both cards strike first, they land together</li>
         </ul>
         <p class="rb-eg">Your two Destroyers play Nova Barrage against three with Concentrated Fire: 6 × 2 = 12 hits, enough for all three, and since they sink first they deal nothing back. Against Defensive Screen they would block 4 × 3 = 12, and each would still deal 1.</p>
         <figure class="rb-fig">
@@ -592,14 +608,14 @@
             <li><strong>Volley 3.</strong> You commit <span class="rb-tactic">Concentrated Fire</span>; Ember commits <span class="rb-tactic">Flanking Maneuver</span>. The first hit sinks Ember’s Destroyer, the second its Settler.
               <span class="rb-math">You deal 3 × 1 = 3</span><span class="rb-math">Ember deals 0</span>
               <span class="rb-side"><b>You</b><span class="rb-piece gone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-fleet-small"></use></svg><span class="rb-hull" aria-hidden="true"><i class="hit"></i><i class="hit"></i><i class="hit"></i></span>Destroyer destroyed</span><span class="rb-piece"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-fleet-small"></use></svg><span class="rb-hull" aria-hidden="true"><i></i><i></i><i class="hit"></i></span>Destroyer 2/3</span></span><span class="rb-side"><b>Ember</b><span class="rb-piece rival gone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-fleet-small"></use></svg><span class="rb-hull" aria-hidden="true"><i class="hit"></i><i class="hit"></i><i class="hit"></i></span>Destroyer destroyed</span><span class="rb-piece rival gone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-settler-small"></use></svg><span class="rb-hull" aria-hidden="true"><i class="hit"></i></span>Settler destroyed</span></span></li>
-            <li class="rb-span"><strong>Decisive victory.</strong> Your Destroyer survives and every opposing unit is destroyed: +1<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg>. It repairs fully after the battle.</li>
+            <li class="rb-span"><strong>Decisive victory.</strong> Your Destroyer survives and every opposing unit is destroyed: +2<svg class="rb-glyph" viewBox="0 0 24 24" role="img" aria-label="Prestige"><use href="#icon-prestige-small"></use></svg>. It repairs fully after the battle.</li>
           </ol>
           <figcaption>A worked battle: your two Destroyers attack Ember Directorate’s Destroyer and Settler.</figcaption>
         </figure>
         <h3>Ending a battle</h3>
         <p>A battle ends after three volleys, or sooner if a side has no pieces left or nobody has a Destroyer or defending Shipyard to deal a hit. If defenders survive, the attackers must <strong>retreat</strong> together to an adjacent hex free of enemies with room for their Destroyers: their starting hex if possible, otherwise the first such hex going anticlockwise from the one to the right. <strong>If there is none, they are destroyed.</strong></p>
         <h3 id="decisive-victory">Decisive victory</h3>
-        <p>Gain <strong>1 permanent Prestige</strong> when your side survives and destroys <strong>every opposing unit that took part</strong>, including at least one Destroyer. Either side can earn it.</p>
+        <p>Gain <strong>2 permanent Prestige</strong> when your side survives and destroys <strong>every opposing unit that took part</strong>, including at least one Destroyer. Either side can earn it.</p>
         <div class="book-table rb-fit" tabindex="0" role="region" aria-label="When a battle is a decisive victory">
           <table><thead><tr><th>The battle ends with…</th><th>Decisive?</th></tr></thead><tbody>
             <tr><th>Opposing survivors destroyed because they could not retreat</th><td><span class="rb-yes">Yes</span></td></tr>
@@ -634,7 +650,7 @@
 
       <section id="buy">
         <h2>11 / Your Buy turn</h2>
-        <p class="rb-key">When your place in the Buy queue arrives, shop for cards and capacity, upgrade starters or trash cards you no longer want.</p>
+        <p class="rb-key">When your place in the Buy queue arrives, or while you <a href="#parallel-buy">line up purchases</a>, shop for cards and capacity, upgrade starters or trash cards you no longer want.</p>
         <figure class="rb-fig">
           <div class="rb-market" role="img" aria-label="The supply on your Buy turn: a row of three face-up relics, then the Breakthroughs, Enhancements and Utilities rows of three market cards each, then the Upgrades: Move I and Construct I, then Move II, Construct II and the Capacity Module pile, then Move III, Construct III and the Trash pile.">
             <b>Relics</b><span class="relic">Folded Warehouse</span><span class="relic">Worldseed</span><span class="relic">The Silent Hour</span>
@@ -654,10 +670,10 @@
         <p id="buy-starters"><strong>Move I and Construct I are always for sale</strong>, in any number: a Move I costs <span class="legend-cost-symbols" role="img" aria-label="2 Energy"><span class="legend-cost-group" title="2 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span></span> and a Construct I <span class="legend-cost-symbols" role="img" aria-label="2 Matter"><span class="legend-cost-group" title="2 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span></span>. Discounts do not change their price.</p>
         <p class="rb-ui">On a card you cannot buy yet, a padlock marks a resource above your limit and a red outline one you hold too little of.</p>
         <h3 id="market-tiers">Three market rows</h3>
-        <p>The market is three decks, each with its own row of <strong>three face-up cards</strong>: 34 designs, 104 cards in all. There are two copies of each design unless the table says otherwise.</p>
+        <p>The market is three decks, each with its own row of <strong>three face-up cards</strong>: 35 designs, 106 cards in all. There are two copies of each design unless the table says otherwise.</p>
         <div class="book-table" tabindex="0" role="region" aria-label="Market rows by total price">
           <table><thead><tr><th>Row</th><th>Total price</th><th>Designs (cards)</th></tr></thead><tbody>
-            <tr><th>Breakthroughs</th><td>7 to 14</td><td>11 (22): World Engine, Genesis Charter, Command Nexus, Hyperspace Vaults, Monument of Accord, Dyson Lattice, Ascendancy Codex, Phase Lance, Nova Barrage, Aegis Lattice, Victory Doctrine</td></tr>
+            <tr><th>Breakthroughs</th><td>7 to 14</td><td>12 (24): World Engine, Genesis Charter, Matter Creation, Command Nexus, Hyperspace Vaults, Monument of Accord, Dyson Lattice, Ascendancy Codex, Phase Lance, Nova Barrage, Aegis Lattice, Victory Doctrine</td></tr>
             <tr><th>Enhancements</th><td>3 to 6</td><td>12 (36): Ion Thrusters, Slipstream Charts, Fold-Space Gate, Strategy Core (eight cards), Cargo Expansion, Terraform (three prices, four cards each), Deflector Grid, Flak Screen, Torpedo Spread, Hardlight Bulwark</td></tr>
             <tr><th>Utilities</th><td>2 to 4</td><td>11 (46): the draw-two cards Signal Relay, Survey Network, Tactical Briefing, Logistics Briefing and Living Archives (five cards each), the exchange cards Exchange Protocol, Barter Network and Clearing House (three each), and Upgrade (three prices, four cards each)</td></tr>
           </tbody></table>
@@ -677,7 +693,8 @@
           </tbody></table>
         </div>
         <p><strong>Trashing</strong> removes a card from the game. You may trash any card that was in your hand, discard or in play when your Buy turn began and is still there. You keep any Prestige it gave you.</p>
-        <p id="trash-battle-cards"><strong>Battle cards too.</strong> You may trash any card in your <a href="#military-deck">military deck</a>, as long as <strong>four</strong> are left. One you bought this round has to wait.</p>
+        <p id="trash-battle-cards"><strong>Battle cards too.</strong> You may trash any card in your <a href="#military-deck">military deck</a>, as long as <strong>four</strong> are left. One you bought this round counts toward the four, but cannot be trashed until next round. The trashed card leaves your deck when the next round begins.</p>
+        <p class="rb-eg">You are down to four military cards and buy Phase Lance. You now have five, so you may trash one of the first four in the same Buy turn. If a rival attacks you later this round, you still draw the first four, also the one you trashed.</p>
       </section>
 
       <section id="cards">
@@ -687,7 +704,7 @@
         <p id="card-gallery">The <a href="cards.html">card gallery</a> shows every current card and relic. <strong>Show feedback</strong> there lets you vote on a card or leave a note.</p>
         <p id="card-art" class="book-note"><strong>Card art is decoration</strong>: public-domain works from the National Gallery of Art, Washington. The <a href="cards.html#card-art-credits">card art credits</a> name every work and its artist.</p>
         <details open>
-          <summary>Normal-deck market cards (20 designs)</summary>
+          <summary>Normal-deck market cards (27 designs)</summary>
           <div class="book-table" tabindex="0" role="region" aria-label="Normal-deck market cards">
             <table><thead><tr><th>Id</th><th>Card</th><th>Kind</th><th>Purchase cost</th><th>Needs limit</th><th>Effect</th></tr></thead><tbody>
               <tr data-card="ionThrusters"><td>N01</td><th>Ion Thrusters</th><td>Movement</td><td><span class="legend-cost-symbols" role="img" aria-label="4 Energy"><span class="legend-cost-group" title="4 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><b class="corner-count">4</b></span></span></td><td>Starting limits</td><td>Move one group with +2 range.</td></tr>
@@ -713,14 +730,15 @@
 <tr data-card="upgradeData"><td>N35</td><th>Upgrade</th><td>Industry</td><td><span class="legend-cost-symbols" role="img" aria-label="1 Matter, 1 Energy, 2 Data"><span class="legend-cost-group" title="1 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="1 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="2 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Upgrade one building, once. Colony: +1 Prestige and 2:1 trades on one resource. Harvester: makes 3. Shipyard: Settler 1 Matter 1 Life, Archaeologist 1 Energy 1 Data, Destroyer 2 Matter 1 Energy. See <a href="#upgrade-cards">Upgrade cards</a>.</td></tr>
 <tr data-card="upgradeEnergy"><td>N36</td><th>Upgrade</th><td>Industry</td><td><span class="legend-cost-symbols" role="img" aria-label="2 Energy, 1 Life, 1 Data"><span class="legend-cost-group" title="2 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="1 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span><span class="legend-cost-group" title="1 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Upgrade one building, once. Colony: +1 Prestige and 2:1 trades on one resource. Harvester: makes 3. Shipyard: Settler 1 Matter 1 Life, Archaeologist 1 Energy 1 Data, Destroyer 2 Matter 1 Energy. See <a href="#upgrade-cards">Upgrade cards</a>.</td></tr>
 <tr data-card="upgradeMatter"><td>N37</td><th>Upgrade</th><td>Industry</td><td><span class="legend-cost-symbols" role="img" aria-label="2 Matter, 1 Life, 1 Data"><span class="legend-cost-group" title="2 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="1 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span><span class="legend-cost-group" title="1 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Upgrade one building, once. Colony: +1 Prestige and 2:1 trades on one resource. Harvester: makes 3. Shipyard: Settler 1 Matter 1 Life, Archaeologist 1 Energy 1 Data, Destroyer 2 Matter 1 Energy. See <a href="#upgrade-cards">Upgrade cards</a>.</td></tr>
-<tr data-card="terraformEnergy"><td>N38</td><th>Terraform</th><td>Expansion</td><td><span class="legend-cost-symbols" role="img" aria-label="1 Matter, 2 Energy, 2 Life"><span class="legend-cost-group" title="1 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="2 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="2 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony. See <a href="#terraform-cards">Terraform cards</a>.</td></tr>
-<tr data-card="terraformMatter"><td>N39</td><th>Terraform</th><td>Expansion</td><td><span class="legend-cost-symbols" role="img" aria-label="2 Matter, 1 Life, 2 Data"><span class="legend-cost-group" title="2 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="1 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span><span class="legend-cost-group" title="2 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony. See <a href="#terraform-cards">Terraform cards</a>.</td></tr>
-<tr data-card="terraformData"><td>N40</td><th>Terraform</th><td>Expansion</td><td><span class="legend-cost-symbols" role="img" aria-label="2 Energy, 1 Life, 2 Data"><span class="legend-cost-group" title="2 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="1 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span><span class="legend-cost-group" title="2 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Fill a space or moon next to two of your Colony’s hexes with a hex of any resource. Unclaimed worlds it touches join that Colony. See <a href="#terraform-cards">Terraform cards</a>.</td></tr>
+<tr data-card="terraformEnergy"><td>N38</td><th>Terraform</th><td>Expansion</td><td><span class="legend-cost-symbols" role="img" aria-label="1 Matter, 2 Energy, 2 Life"><span class="legend-cost-group" title="1 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="2 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="2 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Fill a space or moon in the next ring around one of your worlds with a hex of any resource. See <a href="#terraform-cards">Terraform cards</a>.</td></tr>
+<tr data-card="terraformMatter"><td>N39</td><th>Terraform</th><td>Expansion</td><td><span class="legend-cost-symbols" role="img" aria-label="2 Matter, 1 Life, 2 Data"><span class="legend-cost-group" title="2 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="1 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span><span class="legend-cost-group" title="2 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Fill a space or moon in the next ring around one of your worlds with a hex of any resource. See <a href="#terraform-cards">Terraform cards</a>.</td></tr>
+<tr data-card="terraformData"><td>N40</td><th>Terraform</th><td>Expansion</td><td><span class="legend-cost-symbols" role="img" aria-label="2 Energy, 1 Life, 2 Data"><span class="legend-cost-group" title="2 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="1 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span><span class="legend-cost-group" title="2 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Fill a space or moon in the next ring around one of your worlds with a hex of any resource. See <a href="#terraform-cards">Terraform cards</a>.</td></tr>
+<tr data-card="matterCreation"><td>N41</td><th>Matter Creation</th><td>Expansion</td><td><span class="legend-cost-symbols" role="img" aria-label="5 Matter, 2 Energy, 2 Life, 1 Data"><span class="legend-cost-group" title="5 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><b class="corner-count">5</b></span><span class="legend-cost-group" title="2 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="2 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span><span class="legend-cost-group" title="1 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Matter 5</td><td>Twice: fill a space or moon in the next ring around one of your worlds with a hex of any resource. See <a href="#matter-creation">Matter Creation</a>.</td></tr>
 </tbody></table>
           </div>
           <ul>
-            <li>A Wonder has no order: trash it on a Buy turn to clear it from your deck.</li>
-            <li id="seed-ark-choice">With Genesis Charter you still need the Settler there, and a capture still needs your Destroyer.</li>
+            <li>A Wonder has no order: trash it on a Buy turn to clear it from your deck</li>
+            <li id="seed-ark-choice">With Genesis Charter you still need the Settler there, and a capture still needs your Destroyer</li>
           </ul>
         </details>
         <details open>
@@ -740,8 +758,8 @@
               <tr data-card="torpedoSpread"><td>M05</td><th>Torpedo Spread</th><td><span class="legend-cost-symbols" role="img" aria-label="2 Energy, 1 Data"><span class="legend-cost-group" title="2 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="1 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Deal 6 hits per Destroyer.</td></tr>
               <tr data-card="hardlightBulwark"><td>M06</td><th>Hardlight Bulwark</th><td><span class="legend-cost-symbols" role="img" aria-label="4 Matter, 1 Energy"><span class="legend-cost-group" title="4 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><b class="corner-count">4</b></span><span class="legend-cost-group" title="1 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span></span></td><td>Starting limits</td><td>Per Destroyer: block 5, deal 3.</td></tr>
               <tr data-card="phaseLance"><td>M07</td><th>Phase Lance</th><td><span class="legend-cost-symbols" role="img" aria-label="5 Energy, 2 Data"><span class="legend-cost-group" title="5 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><b class="corner-count">5</b></span><span class="legend-cost-group" title="2 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Energy 5</td><td>Strikes first. Deal 4 hits per Destroyer that ignore shields.</td></tr>
-              <tr data-card="novaBarrage"><td>M08</td><th>Nova Barrage</th><td><span class="legend-cost-symbols" role="img" aria-label="3 Matter, 5 Energy"><span class="legend-cost-group" title="3 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="5 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><b class="corner-count">5</b></span></span></td><td>Energy 5</td><td>Strikes first. Deal 6 hits per Destroyer.</td></tr>
-              <tr data-card="aegisLattice"><td>M09</td><th>Aegis Lattice</th><td><span class="legend-cost-symbols" role="img" aria-label="5 Matter, 3 Energy"><span class="legend-cost-group" title="5 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span><b class="corner-count">5</b></span><span class="legend-cost-group" title="3 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span></span></td><td>Matter 5</td><td>Per Destroyer: block 6, deal 6.</td></tr>
+              <tr data-card="novaBarrage"><td>M08</td><th>Nova Barrage</th><td><span class="legend-cost-symbols" role="img" aria-label="5 Life, 3 Data"><span class="legend-cost-group" title="5 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span><b class="corner-count">5</b></span><span class="legend-cost-group" title="3 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span></span></span></td><td>Life 5</td><td>Strikes first. Deal 6 hits per Destroyer.</td></tr>
+              <tr data-card="aegisLattice"><td>M09</td><th>Aegis Lattice</th><td><span class="legend-cost-symbols" role="img" aria-label="3 Life, 5 Data"><span class="legend-cost-group" title="3 Life"><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span><span class="resource-symbol biomass " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-life-small"></use></svg></span></span><span class="legend-cost-group" title="5 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><b class="corner-count">5</b></span></span></td><td>Data 5</td><td>Per Destroyer: block 6, deal 6.</td></tr>
               <tr data-card="victoryDoctrine"><td>M10</td><th>Victory Doctrine</th><td><span class="legend-cost-symbols" role="img" aria-label="1 Matter, 2 Energy, 6 Data"><span class="legend-cost-group" title="1 Matter"><span class="resource-symbol matter " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-matter-small"></use></svg></span></span><span class="legend-cost-group" title="2 Energy"><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span><span class="resource-symbol energy " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-energy-small"></use></svg></span></span><span class="legend-cost-group" title="6 Data"><span class="resource-symbol data " aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#icon-data-small"></use></svg></span><b class="corner-count">6</b></span></span></td><td>Data 6</td><td>Deal 5 hits per Destroyer. Gain 2 more Prestige for a decisive victory.</td></tr>
             </tbody></table>
           </div>
@@ -768,18 +786,18 @@
         <div id="relic-timing">
         <p><strong>Timing.</strong> Play battle relics from your regular hand; they are optional, and do not replace your battle card.</p>
         <ul>
-        <li>Before escapes, the attacker and then the defender may play start-of-battle relics. Only the defender may play Horizon Sail then.</li>
-        <li>A Destroyer you take with Crown of the Usurper no longer counts as the enemy’s for a decisive victory.</li>
-        <li>The Silent Hour stops even Phase Lance, Flanking Maneuver and hits that strike first, so all your Destroyers fire.</li>
-        <li>With Eclipse Regalia you must take a card, and only you see the four. If you play it, it goes to its owner’s battle discard; if not, back to their deck.</li>
-        <li>After the battle, the attacker and then the defender may play Phoenix Crucible. A Destroyer you took with Crown of the Usurper counts as yours, and one taken from you does not. Unit limits still apply.</li>
+        <li>Before escapes, the attacker and then the defender may play start-of-battle relics. Only the defender may play Horizon Sail then</li>
+        <li>A Destroyer you take with Crown of the Usurper no longer counts as the enemy’s for a decisive victory</li>
+        <li>The Silent Hour stops even Phase Lance, Flanking Maneuver and hits that strike first, so all your Destroyers fire</li>
+        <li>With Eclipse Regalia you must take a card, and only you see the four. If you play it, it goes to its owner’s battle discard; if not, back to their deck</li>
+        <li>After the battle, the attacker and then the defender may play Phoenix Crucible. A Destroyer you took with Crown of the Usurper counts as yours, and one taken from you does not. Unit limits still apply</li>
         </ul>
         </div>
         <p id="relic-targeting"><strong>Moving with relics.</strong> Distances ignore anything in between. Choose how many ships of each type to move.</p>
         <ul>
-        <li>Horizon Sail brings Destroyers and Settlers together, or Archaeologists on their own. In Operations your ships must be on a world or moon hex with no enemies to receive them; in defense they may join the battle hex.</li>
-        <li>Gravity Scepter may move any mix of ship types. Other buildings and other factions’ ships block the destination.</li>
-        <li>Starfarer’s Compass starts a battle if the relic’s hex is hostile.</li>
+        <li>Horizon Sail brings Destroyers and Settlers together, or Archaeologists on their own. In Operations your ships must be on a world or moon hex with no enemies to receive them; in defense they may join the battle hex</li>
+        <li>Gravity Scepter may move any mix of ship types, also onto your own ships or Shipyard. Other buildings and other factions’ ships block the destination</li>
+        <li>Starfarer’s Compass cannot reach a <a href="#escorts">hostile</a> hex</li>
         </ul>
         <p id="relic-capacity">Prismatic Reservoir keeps your total capacity the same. Your stored modules do not change.</p>
         <p class="rb-eg">With limits of 4 Matter, 4 Energy, 4 Life and 8 Data, choose +3 Matter and −3 Data to finish at 7/4/4/5. That is legal only if you hold no more than 5 Data.</p>
@@ -791,32 +809,32 @@
       <p class="rb-key">Nothing here changes a rule. Point at anything on the table to see what it is.</p>
       <p><strong>Max's tutorial</strong> is a practice game that teaches the rules step by step. It is on the home page and in the game menu, and its save is separate from your regular game.</p>
       <p id="guidance"><strong>Guidance</strong>, a switch on the table, suggests a next step each turn and explains each rule the first time it matters.</p>
-      <p id="turn-timers"><strong>Clocks</strong> add up the time each faction spends choosing. There is no time limit.</p>
+      <p id="turn-timers"><strong>Clocks</strong> add up the time each faction spends choosing. Yours stops while your Move or Buy is <a href="#parallel-queue">lined up</a>. There is no time limit.</p>
       <h3 id="shared-board">Finding things</h3>
       <ul>
-      <li>When your turn begins, the sun in the top-right corner grows and shrinks until your first click or tap.</li>
-      <li>Select a faction’s Prestige for its breakdown.</li>
-      <li id="card-banks">The <strong>Market</strong> and <strong>Relics</strong> tabs open and close at any time without moving the map.</li>
-      <li id="background-preference">The game menu holds these rules, the card gallery, Undo, and switches for the <strong>Statistics table</strong> and <strong>Symbol legend</strong>.</li>
-      <li id="game-windows"><strong>Cancel</strong> backs out of a choice and changes nothing. <strong>Close</strong> leaves a window you have finished with.</li>
-      <li>Play a phone held sideways. The standings, market, relics and your mat are drawers at its edges.</li>
+      <li>When your turn begins, the sun in the top-right corner grows and shrinks until your first click or tap</li>
+      <li>Select a faction’s Prestige for its breakdown</li>
+      <li id="card-banks">The <strong>Market</strong> and <strong>Relics</strong> tabs open and close at any time without moving the map</li>
+      <li id="background-preference">The game menu holds these rules, the card gallery, Undo, and switches for the <strong>Statistics table</strong> and <strong>Symbol legend</strong></li>
+      <li id="game-windows"><strong>Cancel</strong> backs out of a choice and changes nothing. <strong>Close</strong> leaves a window you have finished with</li>
+      <li>Play a phone held sideways. The standings, market, relics and your mat are drawers at its edges</li>
       </ul>
       <h3 id="player-mat">Playing a card</h3>
       <p>Raise a card by pointing at it or tapping it. Its upper-right corner plays its order and its upper-left corner converts it. You can also drag it onto a lit hex, or onto your resources to convert it. Cards you can use now are outlined in gold. Select a pile to look through it.</p>
       <h3 id="reading-the-map">Reading the map</h3>
       <p>Select a hex to open its <strong>Sector Scan</strong>: what is there, and the orders you could start there. Looking costs nothing.</p>
       <div class="book-legend" role="group" aria-label="Map symbols"><span><svg class="rb-glyph relic-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-excavate-small"></use></svg> Located relic</span><span><b class="relic-mark" aria-hidden="true">●</b> Gray moon · no production</span></div>
-      <p id="piece-info">Point at a unit or building, or select it in the Sector Scan, for its owner, price and effect. <span id="ship-counts">A number under a ship is how many there are.</span></p>
-      <p id="combat-table"><strong>The battle window.</strong> Select a card, then <strong>Commit</strong>. Your enemy’s cards lie face down and turn over as they are played. <strong>What might they have?</strong> lists every card their deck could have dealt them.</p>
+      <p id="piece-info">Point at a unit or building, or select it in the Sector Scan, for its owner, price and effect. <span id="resource-numbers">Point at the symbol in a resource clock, or tap it, for what you have, your limit and your production.</span> <span id="ship-counts">A number under a ship is how many there are.</span></p>
+      <p id="combat-table"><strong>The battle window.</strong> Select a card, then <strong>Commit</strong>. Your enemy’s cards lie face down and turn over as they are played. <strong>What might they have?</strong> lists every card their deck could have dealt them. Each card in your hand has its own tile. A line at the top names what Eclipse Regalia or Crown of the Usurper took, for the whole battle.</p>
       <p id="card-choice-display"><strong>Choosing from a deck.</strong> Oracle of the Unmade shows only designs with a copy left in a deck.</p>
       <h3 id="keyboard-controls">Keyboard</h3>
       <p><kbd>Tab</kbd> reaches every control and <kbd>Enter</kbd> or <kbd>Space</kbd> uses it; the first link skips to the player controls. Arrow keys, <kbd>Home</kbd> and <kbd>End</kbd> switch the player-control tabs, and <kbd>Escape</kbd> closes windows.</p>
       <h3 id="game-report">Game reports</h3>
       <p><strong>Export game report</strong>, beside the game log, downloads the whole game as a JSON file: its position, settings and history.</p>
       <ul class="rb-ex">
-      <li>A save without its full history gives a <strong>partial</strong> report.</li>
-      <li>A solo report includes your private cards and hidden map information.</li>
-      <li>At a <a href="#shared-tables">shared table</a>, the report opens only when the game ends, because it records every hidden shuffle.</li>
+      <li>A save without its full history gives a <strong>partial</strong> report</li>
+      <li>A solo report includes your private cards and hidden map information</li>
+      <li>At a <a href="#shared-tables">shared table</a>, the report opens only when the game ends, because it records every hidden shuffle</li>
       </ul>
       <h3 id="report-issue">Report an issue</h3>
       <p>Choose <strong>Report an issue</strong> in the game menu and say what happened and what you expected. The report goes to the server’s administrators only, with a picture of your table and the game’s position. Sending needs you signed in. At a shared table it holds only what your screen shows.</p>
@@ -825,7 +843,7 @@
       <section id="shared-tables" class="rb-appendix">
         <h2>B / Playing with friends</h2>
         <p class="rb-key">Two to four people share a table, and computer rivals fill the other seats, so every game has four factions and the usual rules.</p>
-        <p>The host chooses <strong>Play with others</strong>, sends the link and presses <strong>Start</strong>; Standard computer rivals take the empty seats. <strong>Start</strong> waits for at least one other person: rivals fill seats but never count as one, so a host with nobody to wait for chooses <strong>Play alone</strong> instead. <strong>Seats are dealt at random at the start</strong>, so friends do not always share a half of the map (<a href="#solo-seating">homes come in pairs</a>), and the order people joined in is not the seating. A table keeps the rules it was dealt with and races to the host’s <a href="#victory-target">Prestige target</a>.</p>
+        <p>The host chooses <strong>Play with others</strong>, sends the link and presses <strong>Start</strong>. Bots take the empty seats: the host picks each one from the <a href="#solo-seating">strategies in a solo game</a>, at the Easy or Moderate <a href="#bot-levels">level</a>, everyone sees the choice, and a friend who joins replaces the last bot. The host also chooses the Prestige target and whether there is a <a href="#corner-portals">corner portal</a>. <strong>Start</strong> waits for at least one other person: rivals fill seats but never count as one, so a host with nobody to wait for chooses <strong>Play alone</strong> instead. <strong>Seats are dealt at random at the start</strong>, so friends do not always share a half of the map (<a href="#solo-seating">homes come in pairs</a>), and the order people joined in is not the seating. A table keeps the rules it was dealt with.</p>
         <figure class="rb-fig">
           <ol class="rb-order" aria-label="Round 1: Bo, Rival A, Ada, Rival B"><li>Round 1: Bo</li><li>Rival A</li><li>Ada</li><li>Rival B</li></ol>
           <ol class="rb-order" aria-label="Round 2: Rival A, Ada, Rival B, Bo" style="margin-top:8px"><li>Round 2: Rival A</li><li>Ada</li><li>Rival B</li><li>Bo</li></ol>
@@ -851,7 +869,7 @@
             <tr><th scope="row">Undo</th><td>Only the host can use <strong>Undo turn</strong> (<a href="#parallel-close">undoing a set</a>).</td></tr>
             <tr><th scope="row">Game report</th><td>Every seat may export it once the game ends (<a href="#game-report">game reports</a>).</td></tr>
             <tr><th scope="row">Updates</th><td>A table keeps the rules it was dealt with when the game moves on. If it cannot continue on an updated server, it says so: start a new table.</td></tr>
-            <tr><th scope="row">Dev site</th><td>The dev site plays the newest merged changes before release; its badge reads, for example, “dev · 49.54+dev.2”. A table there keeps its rules, and the same Undo, when a rules change arrives, while layout and wording improvements reach every table. A release that keeps the same dev rules also keeps the same browser save. Dev and stable games use separate saves. A game saved to your account reopens on its own dev rules, or says plainly that it cannot, leaving your save unchanged.</td></tr>
+            <tr><th scope="row">Dev site</th><td>The dev site plays the newest merged changes before release; its badge reads, for example, “dev · 50.55+dev.2”. A table there keeps its rules, and the same Undo, when a rules change arrives, while layout and wording improvements reach every table. A release that keeps the same dev rules also keeps the same browser save. Dev and stable games use separate saves. A game saved to your account reopens on its own dev rules, or says plainly that it cannot, leaving your save unchanged.</td></tr>
           </tbody>
         </table>
         </div>
@@ -860,25 +878,33 @@
       <section id="clarifications" class="rb-appendix">
       <h2>C / Computer rivals</h2>
       <p class="rb-key">Rivals follow your rules, prices and limits, and know only what you could know in their seat.</p>
-      <p id="computer-rivals">Each rival plays one profile. Select a faction’s name in the standings to see which. All of them favor attacks on whoever has the most Prestige.</p>
+      <p id="computer-rivals">Each rival plays one strategy at one <a href="#bot-levels">level</a>. Select a faction’s name in the standings to see both. <span id="maxbot">They all open alike: Harvesters and draw cards first, an early Upgrade once they have a Shipyard, and raids with Destroyers from about round 10.</span> Then each follows its own strategy. All of them favor attacks on whoever has the most Prestige.</p>
       <ul>
-      <li id="military-focused-rival"><strong>Military Focused</strong> settles one second world, then fills both with Harvesters and a Shipyard and sends groups of Destroyers after enemy Destroyers.</li>
-      <li><strong>Military</strong> fights too, but also expands and excavates.</li>
-      <li id="rival-prestige-engine"><strong>Economy</strong> builds production and buys cards that score each time they are used, such as Ascendancy Codex.</li>
-      <li><strong>Expansion</strong> founds and captures as many Colonies as it can.</li>
-      <li id="maxbot"><strong>MaxBot</strong> builds Harvesters and draw cards first, then buys Prestige cards. From about round 10 it raids with Destroyers.</li>
+      <li id="military-focused-rival"><strong>Warlord</strong> builds Destroyers first, buys battle cards and hunts enemy Fleets for decisive victories. A lone Settler joins its Destroyers to capture a Colony</li>
+      <li id="expansionist-rival"><strong>Expansionist</strong> sends out the most Settlers and captures weakly defended Colonies</li>
+      <li id="archaeologist-rival"><strong>Archaeologist</strong> keeps up to 2 Archaeologists at work and picks relics that suit its position</li>
+      <li id="terraformer-rival"><strong id="rival-prestige-engine">Terraformer</strong> builds no Settlers and few Destroyers, grows its economy, fills rings with Terraform and buys Prestige cards such as Dyson Lattice</li>
+      </ul>
+      <p id="bot-levels"><strong>Levels.</strong> You choose one for each rival:</p>
+      <ul>
+      <li><strong>Hard</strong>, the default, <a href="#rivals-look-ahead">looks ahead</a> before each step. Only a game on your own offers it</li>
+      <li><strong>Moderate</strong> plays the same strategy without looking ahead</li>
+      <li><strong>Easy</strong> also builds a weaker economy, with fewer Harvesters and later draw cards, and posts no Destroyers to guard its Colonies</li>
       </ul>
       <p id="rival-planning">In general, rivals:</p>
       <ul>
-      <li>take Colonies and relics before building, <span id="rival-worldseed">and use Worldseed on the free world nearest their own</span>;</li>
-      <li>attack only when they expect to win;</li>
-      <li id="rival-card-timing">save for a card they want, and trade only to pay for something definite;</li>
-      <li id="rival-cards">buy what they expect to use, and play Upgrade on Colonies first.</li>
+      <li>take Colonies and relics before building, <span id="rival-worldseed">and use Worldseed on the free world nearest their own</span></li>
+      <li>attack only when they expect to win</li>
+      <li id="rival-turns">take an Action turn only with something to play. Once a faction has the Prestige to win, they buy only cards that score at once</li>
+      <li id="rival-guards">unless they are Easy: from round 9, leave a Destroyer on a Colony within 8 hexes of an enemy Shipyard, and send more when a Settler with Destroyers comes within 6</li>
+      <li id="rival-card-timing">save for a card they want, and trade only to pay for something definite</li>
+      <li id="rival-cards">buy what they expect to use, and play Upgrade on Colonies first</li>
       </ul>
+      <p id="rivals-look-ahead"><strong>Looking ahead.</strong> In a game on your own, from round 9, every Hard rival tries out up to 8 other actions before each step. It plays the round to its end with each and keeps the one that leaves it furthest ahead. It guesses what it cannot see: your cards, the decks, and relics and moons it has not found. Rivals at shared tables do not look ahead.</p>
       <p><strong>AI arena.</strong> An exact tie shares the rank, and only completed games earn ratings.</p>
       <p id="simulation-catalog-market" class="book-note"><strong>Card-ranking simulations</strong> may offer every remaining market design instead of the nine face-up cards.</p>
       </section>
-      <footer class="book-footer"><p>Ready for your first expedition? <a href="./">Return to Heirs Ad Astra →</a></p><p>Rules 49.54 · The game and this rulebook travel together in every deployment.</p><p class="art-notice">Card art: public-domain works from the National Gallery of Art, Washington (open access, CC0). Use does not imply endorsement by the Gallery. <a href="cards.html#card-art-credits">Credits</a>.</p></footer>
+      <footer class="book-footer"><p>Ready for your first expedition? <a href="./">Return to Heirs Ad Astra →</a></p><p>Rules 50.55 · The game and this rulebook travel together in every deployment.</p><p class="art-notice">Card art: public-domain works from the National Gallery of Art, Washington (open access, CC0). Use does not imply endorsement by the Gallery. <a href="cards.html#card-art-credits">Credits</a>.</p></footer>
     </main>
   </div>
 </body>

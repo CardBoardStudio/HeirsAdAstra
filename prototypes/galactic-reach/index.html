@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101d22">
-  <title>Heirs Ad Astra · 49.54 · Playtest 2026-12-28</title>
+  <title>Heirs Ad Astra · 50.55 · Playtest 2026-12-30</title>
   <meta name="description" content="Play Heirs Ad Astra against three computer-controlled rival factions.">
   <script type="importmap">{"imports":{
     "@aztec/bb.js":"/galactic-reach/zk/vendor/bb.js/index.js",
@@ -140,6 +140,7 @@
   <!-- Report an issue: from the server this page came from, so a table kept on an older
        revision files its reports the same way (report-issue.js). -->
   <link rel="stylesheet" href="/galactic-reach/report-issue.css?v=1">
+  <link rel="stylesheet" href="/galactic-reach/new-game.css?v=1">
   <link rel="stylesheet" href="guide.css?v=8">
   <link rel="stylesheet" href="tabletop-controls.css">
   <link rel="stylesheet" href="market-drawer.css?v=4">
@@ -159,7 +160,7 @@
         <div class="brand-seal" aria-hidden="true">✦</div>
         <div><div class="eyebrow">A GAME OF EXPLORATION &amp; EMPIRE</div>
         <h1>Heirs Ad Astra</h1></div>
-        <small class="rules-badge">49.54 · playtest</small>
+        <small class="rules-badge">50.55 · playtest</small>
       </div>
       <div class="header-actions">
         <a class="button button-ghost" href="/" style="text-decoration:none">Home</a>
@@ -178,12 +179,25 @@
     </header>
     <button class="table-menu-button" id="table-menu-button" type="button" aria-expanded="false" aria-controls="table-menu" aria-label="Game menu"><span aria-hidden="true"></span></button>
     <details class="playtest-changes" id="playtest-changes">
-      <summary><span class="new-feature">New in this playtest</span> <span class="summary-text"><!-- release:summary -->49.54 Playtest 2026-12-28: Shorter text, an optional corner portal and new card counts<!-- /release:summary --></span> <span class="summary-hint">View changes</span></summary>
+      <summary><span class="new-feature">New in this playtest</span> <span class="summary-text"><!-- release:summary -->50.55 Playtest 2026-12-30: Rivals guard their Colonies and waste fewer turns<!-- /release:summary --></span> <span class="summary-hint">View changes</span></summary>
       <ul><!-- release:items -->
-        <li><strong>Shorter text, an optional corner portal and new card counts:</strong> The <a href="rulebook.html#corner-portals">corner portal</a> is now an option for a new game, off by default, and without it the two corner worlds touch the rim. The <a href="rulebook.html#market-tiers">market</a> drops Rail Battery and holds eight Strategy Core, three of each 2:1 card and five of each draw-two card. The prestige box keeps each player on one line, the final standings show what points are made of, and cards, tooltips and the <a href="rulebook.html#start">rulebook</a> say the same in far fewer words.</li>
+        <li><strong>Rivals guard their Colonies and waste fewer turns:</strong> Rivals <a href="rulebook.html#rival-guards">leave a Destroyer on Colonies you could land on</a> and react to a landing from 6 hexes away. They <a href="rulebook.html#rival-turns">take an Action turn only with something to play</a>, and near the end they no longer buy cards that cannot score. New games only.</li>
+        <li><strong>Rivals think ahead:</strong> The five variants of MaxBot are tuned for 30 Prestige and separate worlds. In a game on your own they also <a href="rulebook.html#rivals-look-ahead">look ahead</a> from round 9: before each step they try other actions to the end of the round, and guess what they cannot see. <a href="rulebook.html#maxbot">MaxBot</a> plays as before. New games only.</li>
+        <li><strong>Matter Creation, and choose the bots when you play with others:</strong> New Breakthrough: <a href="rulebook.html#matter-creation">Matter Creation</a> terraforms two hexes. Playing with others, the host <a href="rulebook.html#shared-tables">picks each bot</a>. Upgrade cards list what each building gains, with prices as colored dots. Point at the symbol in a <a href="rulebook.html#resource-numbers">resource clock</a> to read how much you have, your limit and your production. With <a href="rulebook.html#construct-two-builds">Construct II and III</a> the ship choices stay in place between builds. New games only for the card and bots.</li>
+        <li><strong>Clearer battles, and trash a military card after buying one:</strong> The battle window gives every card in your hand its own tile and names what Eclipse Regalia or Crown of the Usurper took. Enemy cards have a new back. A military card you buy now <a href="rulebook.html#trash-battle-cards">counts toward the four you must keep</a> at once, so you can trash another in the same Buy turn. The Trash window has a row for each deck. Aegis Lattice now costs 5 Data and 3 Life, and Nova Barrage 3 Data and 5 Life.</li>
+        <li><strong>Settlers and Archaeologists need an escort:</strong> Only a group with a Destroyer may enter a hex with enemy ships or an enemy Shipyard, so <a href="rulebook.html#escorts">Settlers need one with them and Archaeologists cannot go there</a>. The old Terraformer is gone, and the Industrialist, which played much like it, is now the <a href="rulebook.html#terraformer-rival">Terraformer</a>. Clicks also register the first time while other players take their turns. New games only.</li>
+        <li><strong>MaxBot uses Upgrade and Terraform:</strong> MaxBot now buys Upgrade early and uses Terraform to build around its home world. New games only. <a href="rulebook.html#maxbot">MaxBot</a>.</li>
+        <li><strong>New computer rivals:</strong> Every computer rival is now MaxBot or a variant of it. <a href="rulebook.html#maxbot">MaxBot</a> stays as it was. The variants open the same way, then follow their own strategy: <a href="rulebook.html#military-focused-rival">Warlord</a> hunts enemy Fleets, <a href="rulebook.html#expansionist-rival">Expansionist</a> settles and captures worlds, <a href="rulebook.html#terraformer-rival">Terraformer</a> fills rings, <a href="rulebook.html#archaeologist-rival">Archaeologist</a> collects relics and <a href="rulebook.html#rival-prestige-engine">Industrialist</a> builds the biggest economy. They replace Military, Military Focused, Economy and Expansion. New games only: a game under way keeps its rivals.</li>
+        <li><strong>Easy, Moderate and Hard rivals:</strong> Choose a level for each rival when you start a game, and read what each strategy does. Hard is how rivals played until now; with friends you can choose Easy or Moderate. MaxBot is no longer offered; saved games keep it. Comms is now called Log, and scrolls back to the start of the game. <a href="rulebook.html#bot-levels">Computer rivals</a>.</li>
+        <li><strong>Play to 100 Prestige, and battles pay more:</strong> Games now go to <a href="rulebook.html#victory">100 Prestige</a>, or 70, 130, 170 or 200. A world scores 10, a <a href="rulebook.html#terraform-rings">full ring</a> 12, an upgraded Colony 3 more and an excavated relic 7. A <a href="rulebook.html#decisive-victory">decisive victory</a> scores 5 and Victory Doctrine adds 10, half again as much as before for the longer race. Dyson Lattice gives 15, Monument of Accord 10, Genesis Charter 7 and Ascendancy Codex 3. New games only.</li>
+        <li><strong>Back to 30 Prestige, and three rings per world:</strong> Games go to <a href="rulebook.html#victory">30 Prestige</a> again (or 20, 40, 50 or 60), not 100. A world scores 3, a <a href="rulebook.html#terraform-rings">full ring</a> 5, an upgraded Colony 1 more and an excavated relic 2. A <a href="rulebook.html#decisive-victory">decisive victory</a> scores 2 and Victory Doctrine adds 2. Dyson Lattice gives 5, Monument of Accord 3, Genesis Charter 2 and Ascendancy Codex 1. Each world now has <a href="rulebook.html#terraform-rings">three rings at most</a>: once its third is full, Terraform and Matter Creation add no more around it. New games only.</li>
+        <li><strong>Line up your Move or Buy while you wait:</strong> Action turns now come first, then Moves, then Buys, as they would around a real table. Pick your Move or your cards right away and <a href="rulebook.html#parallel-queue">they run by themselves when your turn comes</a>. Nobody else sees them. An attack waits until every Action turn is over, so an Archaeologist can finish excavating first. If <a href="rulebook.html#parallel-changed">something changed on your way</a>, confirm the Move or pick another, and a card that is gone costs nothing. New games only.</li>
+        <li><strong>Worlds never merge, and rivals can end your rings:</strong> Terraform no longer joins worlds: they <a href="rulebook.html#separate-worlds">stay separate</a> even when their hexes touch, and every world needs its own Colony. A hex belongs to one world. If a hex of another world is in a ring, that ring and those beyond it <a href="rulebook.html#blocked-rings">can no longer be filled</a>.</li>
+        <li><strong>Terraform fills rings, and military cards wait a round:</strong> <a href="rulebook.html#terraform-cards">Terraform and Matter Creation</a> now grow a world ring by ring. A new hex goes anywhere in the first ring that is not full, and the next ring opens once it is. While you play one, a dashed yellow line shows how far each of your worlds can grow. The <a href="rulebook.html#terraformer-rival">computer rivals</a> play to the new rule, and the variants plan their purchases better. MaxBot only follows the new rule. Matter Creation costs 5 Matter, up from 3. <a href="rulebook.html#military-deck">Military cards</a> you buy or trash change your battle deck when the next round begins.</li>
+        <li><strong>A white outline marks upgraded hexes:</strong> An <a href="rulebook.html#upgrade-cards">upgraded</a> building now has a white outline around its hex, inside the border that shows who controls the planet. It replaces the two stripes. The line around selected and available hexes is thicker, so it still shows on an upgraded hex.</li>
         <!-- /release:items -->
       </ul>
-      <p>Start a new game for 49.54. Existing tables keep their archived rules. The adopted Balance Package rules are retained. <a href="rulebook.html#free-economy">Current rules</a> · <a href="rules/48.53/">Continue a 48.53 game</a> · <a href="rules/47.52/">Continue a 47.52 game</a> · <a href="rules/46.51/">Continue a 46.51 game</a>.</p>
+      <p>Start a new game for 50.55. Existing tables keep their archived rules. The adopted Balance Package rules are retained. <a href="rulebook.html#free-economy">Current rules</a> · <a href="rules/49.54/">Continue a 49.54 game</a> · <a href="rules/48.53/">Continue a 48.53 game</a> · <a href="rules/47.52/">Continue a 47.52 game</a>.</p>
     </details>
 
     <section class="game-layout">
@@ -235,12 +249,12 @@
           </dl>
           <p>Reach <strong id="victory-target-text">30 Prestige</strong>, set when this game was created. Victory is checked at round end.</p>
         </section>
-        <section class="panel log-panel" id="comms-panel" aria-label="Comms">
+        <section class="panel log-panel" id="comms-panel" aria-label="Log">
           <div class="panel-heading">
-            <div><div class="eyebrow">COMMS FEED</div><h2>Game log</h2></div>
+            <div><div class="eyebrow">THIS GAME</div><h2>Log</h2></div>
           </div>
-          <button type="button" class="log-toggle" id="log-toggle" aria-expanded="false" aria-controls="game-log"><span>Comms</span><small>Show all</small></button>
-          <ol id="game-log" tabindex="0" aria-label="Comms feed" class="game-log" aria-live="polite"></ol>
+          <button type="button" class="log-toggle" id="log-toggle" aria-expanded="false" aria-controls="game-log"><span>Log</span><small>Show all</small></button>
+          <ol id="game-log" tabindex="0" aria-label="Log" class="game-log" aria-live="polite"></ol>
         </section>
         </div>
       </aside>
@@ -381,31 +395,35 @@
     <button class="end-countdown-pause" id="end-countdown-pause" type="button">Click to pause</button>
     <span class="sr-only" id="end-countdown-status" role="status"></span>
   </div>
+  <div class="queued-turn" id="queued-turn" role="status" hidden></div>
   <span class="turn-star" aria-hidden="true"></span>
 
-  <nav class="phone-drawers" aria-label="Table drawers"><button type="button" data-drawer="hand" aria-pressed="false">Hand</button><button type="button" data-drawer="supply" data-supply="market" aria-pressed="false">Market</button><button type="button" data-drawer="supply" data-supply="relics" aria-pressed="false">Relics</button><button type="button" data-drawer="mat" aria-pressed="false">Mat</button><button type="button" data-drawer="comms" aria-pressed="false">Comms</button><button type="button" data-drawer="table" aria-pressed="false">Table</button></nav>
+  <nav class="phone-drawers" aria-label="Table drawers"><button type="button" data-drawer="hand" aria-pressed="false">Hand</button><button type="button" data-drawer="supply" data-supply="market" aria-pressed="false">Market</button><button type="button" data-drawer="supply" data-supply="relics" aria-pressed="false">Relics</button><button type="button" data-drawer="mat" aria-pressed="false">Mat</button><button type="button" data-drawer="comms" aria-pressed="false">Log</button><button type="button" data-drawer="table" aria-pressed="false">Table</button></nav>
 
   <dialog id="new-game-dialog" aria-labelledby="new-game-title">
     <form method="dialog" id="new-game-form">
       <div class="dialog-heading"><div><div class="eyebrow">GAME SETTINGS</div><h2 id="new-game-title">Start a new game</h2></div></div>
       <p>This replaces your current guest save.</p>
-      <label for="new-game-target">Prestige target</label>
-      <select id="new-game-target"></select>
-      <p class="muted">Checked at the end of each round.</p>
-      <div id="new-game-rivals" hidden>
-        <div><label for="new-game-rival-1">Ember Directorate</label><select id="new-game-rival-1"></select></div>
-        <div><label for="new-game-rival-2">Violet Assembly</label><select id="new-game-rival-2"></select></div>
-        <div><label for="new-game-rival-3">Helios Compact</label><select id="new-game-rival-3"></select></div>
+      <div class="ng">
+        <section class="ng-sec"><h3 id="new-game-prestige-title">Prestige</h3>
+          <div class="ng-row"><select id="new-game-target" aria-labelledby="new-game-prestige-title"></select><span class="ng-note">Checked at the end of each round.</span></div></section>
+        <section class="ng-sec"><h3>Rivals</h3>
+          <div id="new-game-rivals" class="ng-rivals" hidden>
+            <div class="ng-rival"><label for="new-game-rival-1">Ember Directorate</label><select id="new-game-rival-1"></select><p id="new-game-about-1" class="ng-about"></p><div id="new-game-level-1" class="ng-level" role="radiogroup" aria-label="Ember Directorate: level"></div></div>
+            <div class="ng-rival"><label for="new-game-rival-2">Violet Assembly</label><select id="new-game-rival-2"></select><p id="new-game-about-2" class="ng-about"></p><div id="new-game-level-2" class="ng-level" role="radiogroup" aria-label="Violet Assembly: level"></div></div>
+            <div class="ng-rival"><label for="new-game-rival-3">Helios Compact</label><select id="new-game-rival-3"></select><p id="new-game-about-3" class="ng-about"></p><div id="new-game-level-3" class="ng-level" role="radiogroup" aria-label="Helios Compact: level"></div></div>
+          </div>
+          <!-- Kept engines use these controls with the current shared markup. -->
+          <div id="new-game-legacy-rivals" hidden>
+            <label><input type="checkbox" id="new-game-maxbot"> Play against MaxBot instead of the Economy rival</label>
+            <label for="new-game-military-profile">Military rival</label>
+            <select id="new-game-military-profile"><option value="military">Military</option><option value="militaryFocused">Military Focused</option></select>
+          </div>
+          <p id="new-game-neighbor" class="new-game-neighbor"></p></section>
+        <!-- Shown only by engines that offer the choice. -->
+        <section id="new-game-portal-option" class="ng-sec" hidden><h3>Portal</h3>
+          <div class="ng-row"><label class="ng-portal"><span>Joins two opposite corners of the map.</span><input type="checkbox" id="new-game-portal" aria-label="Corner portal"></label><a href="rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></div></section>
       </div>
-      <!-- Kept engines use these controls with the current shared markup. -->
-      <div id="new-game-legacy-rivals">
-        <label><input type="checkbox" id="new-game-maxbot"> Play against MaxBot instead of the Economy rival</label>
-        <label for="new-game-military-profile">Military rival</label>
-        <select id="new-game-military-profile"><option value="military">Military</option><option value="militaryFocused">Military Focused</option></select>
-      </div>
-      <!-- Shown only by engines that offer the choice. -->
-      <p id="new-game-portal-option" class="new-game-portal-option" hidden><label><input type="checkbox" id="new-game-portal"> Corner portal</label> <a href="rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></p>
-      <p id="new-game-neighbor" class="new-game-neighbor"></p>
       <div class="dialog-actions"><button class="button button-ghost" value="cancel" type="submit">Cancel</button><button class="button button-primary" value="start" type="submit" id="new-game-start">Start new game</button></div>
     </form>
   </dialog>
@@ -420,7 +438,7 @@
 
   <dialog id="rules-dialog" aria-labelledby="rules-title">
     <div class="dialog-heading"><div><div class="eyebrow">QUICK REFERENCE</div><h2 id="rules-title">How to command your faction</h2></div><button class="button button-ghost dialog-close" id="close-rules" type="button" aria-label="Close rules">Close</button></div>
-    <p><a class="button button-primary" href="rulebook.html" target="_blank" rel="noopener">Read the rulebook · 49.54 ↗</a></p>
+    <p><a class="button button-primary" href="rulebook.html" target="_blank" rel="noopener">Read the rulebook · 50.55 ↗</a></p>
     <div class="rules-grid">
       <section><h3>Your turn</h3><p id="quick-turn-rule">Choose Action (any number of cards), Move (one card) or End round &amp; buy.</p></section>
       <section><h3>Your round</h3><p id="quick-round-rule">Produce, take turns until everyone has bought, then discard and draw five.</p></section>
@@ -502,8 +520,8 @@
 
   <!-- Trade (rules #trade): a panel that pulls out from the table's left edge by its handle. It
        stays open beside the map (non-modal) until the handle, Close or Escape tucks it back. -->
-  <aside class="trade-drawer" id="trade-drawer" aria-label="Trade and Comms">
-    <button class="trade-handle comms-handle" id="open-comms" type="button" aria-expanded="false" aria-controls="comms-panel">Comms</button>
+  <aside class="trade-drawer" id="trade-drawer" aria-label="Trade and Log">
+    <button class="trade-handle comms-handle" id="open-comms" type="button" aria-expanded="false" aria-controls="comms-panel">Log</button>
     <button class="trade-handle" id="open-trade" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="trade-dialog">Trade</button>
     <section id="trade-panel" class="trade-panel" aria-labelledby="trade-dialog-title"></section>
   </aside>
@@ -667,7 +685,7 @@
   <script src="table.js?v=fewer-clicks"></script>
   <script src="tabletop-controls.js"></script>
   <script src="shared.js?v=fewer-clicks"></script>
-  <script src="replay.js?v=playtest-2026-12-28-49-54"></script>
+  <script src="replay.js?v=playtest-2026-12-30-50-55"></script>
   <script src="card-feel.js?v=double-click"></script>
   <script src="tutorial.js?v=fewer-clicks"></script>
   <script src="guide.js?v=fewer-clicks"></script>
@@ -682,7 +700,7 @@
        directory (crates/server/src/tabletop/phones.rs), so it must go whole. Try again reloads the
        page, as the loading screen's does: a module that failed to download stays failed in this page. -->
   <script>(() => { const zk = '/galactic-reach/zk/', status = document.getElementById('chain-status'); const load = () => { document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: zk + 'seat.css' })); import(zk + 'seat.js').catch(error => { console.error(error); const retry = Object.assign(document.createElement('button'), { type: 'button', className: 'button button-ghost', textContent: 'Try again' }); retry.addEventListener('click', () => location.reload()); status.replaceChildren('The Testnet seat did not download. Check the connection, then try again. ', retry); }); }; if (['nido_address', 'nido_connect', 'delegation'].some(key => new URLSearchParams(location.search).has(key))) return load(); try { const open = indexedDB.open('galactic-reach-testnet-seat', 1); open.onupgradeneeded = () => open.transaction.abort(); open.onerror = event => event.preventDefault(); open.onsuccess = () => { const db = open.result; try { const get = db.transaction('kv').objectStore('kv').get('seat'); get.onsuccess = () => { db.close(); if (get.result) load(); }; get.onerror = () => db.close(); } catch { db.close(); } }; } catch { /* no IndexedDB, so no seat */ } })();</script>
-  <script src="playtest-notes.js?v=2" data-game="Heirs Ad Astra" data-rules="49.54"></script>
+  <script src="playtest-notes.js?v=2" data-game="Heirs Ad Astra" data-rules="50.55"></script>
   <script src="change-queue.js?v=1"></script>
   <script src="/galactic-reach/report-issue.js?v=1"></script>
 </body>

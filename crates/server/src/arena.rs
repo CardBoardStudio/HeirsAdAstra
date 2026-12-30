@@ -20,7 +20,7 @@ impl GameKind {
     fn pool(self) -> &'static str {
         match self {
             Self::Voidwright => "voidwright/2:duel:20-rounds:policies-v1",
-            Self::GalacticReach => "galactic-reach/49.54:four-player:placement:browser-v1",
+            Self::GalacticReach => "galactic-reach/50.55:four-player:placement:browser-v1",
         }
     }
     fn seats(self) -> usize {
@@ -101,11 +101,10 @@ pub async fn catalog() -> Json<serde_json::Value> {
         {"game":"voidwright","id":"explorer","version":"explorer/1","name":"Explorer","description":"Experiments with random purchases and sometimes passes."},
         {"game":"voidwright","id":"merchant","version":"merchant/1","name":"Merchant","description":"Builds a resource economy, then buys scoring colonies."},
         {"game":"voidwright","id":"kepler","version":"kepler/1","name":"Kepler","description":"Balances resource growth with a small action engine."}
-        ,{"game":"galactic-reach","id":"gr-military","version":"gr-browser-military/1","name":"Military","description":"Builds warships and shipyards, then moves toward rival colonies."}
-        ,{"game":"galactic-reach","id":"gr-military-focused","version":"gr-browser-military-focused/1","name":"Military Focused","description":"Settles one extra world, then hunts weaker units with cohesive Fleets and immediate small raids from its forward Shipyard."}
-        ,{"game":"galactic-reach","id":"gr-economy","version":"gr-browser-economy/1","name":"Architect","description":"Prioritizes production, storage, and industry."}
-        ,{"game":"galactic-reach","id":"gr-expansion","version":"gr-browser-expansion/1","name":"Pathfinder","description":"Builds Settlers and seeks new colony sites."}
-        ,{"game":"galactic-reach","id":"gr-market","version":"gr-browser-market/1","name":"Market","description":"Prioritizes useful market cards with the browser policy."}
+        ,{"game":"galactic-reach","id":"gr-warlord","version":"gr-browser-warlord/1","name":"Warlord","description":"Builds Destroyers early and hunts enemy Fleets."}
+        ,{"game":"galactic-reach","id":"gr-expansionist","version":"gr-browser-expansionist/1","name":"Expansionist","description":"Settles and captures as many worlds as it can."}
+        ,{"game":"galactic-reach","id":"gr-terraformer","version":"gr-browser-terraformer/1","name":"Terraformer","description":"Grows its economy, fills rings with Terraform and buys Prestige cards."}
+        ,{"game":"galactic-reach","id":"gr-archaeologist","version":"gr-browser-archaeologist/1","name":"Archaeologist","description":"Sends out Archaeologists early and collects relics."}
     ],"pool":GameKind::Voidwright.pool()}))
 }
 #[derive(Serialize)]
@@ -174,11 +173,10 @@ pub async fn create_bot(
     let version = if input.game == GameKind::GalacticReach {
         use galactic_reach::BrowserProfile;
         match input.strategy.as_str() {
-            "gr-military" => BrowserProfile::Military,
-            "gr-military-focused" => BrowserProfile::MilitaryFocused,
-            "gr-economy" => BrowserProfile::Economy,
-            "gr-market" => BrowserProfile::Market,
-            "gr-expansion" => BrowserProfile::Expansion,
+            "gr-warlord" => BrowserProfile::Warlord,
+            "gr-expansionist" => BrowserProfile::Expansionist,
+            "gr-terraformer" => BrowserProfile::Terraformer,
+            "gr-archaeologist" => BrowserProfile::Archaeologist,
             _ => return Err(bad("Choose a current browser rival policy.")),
         }
         .version()
@@ -490,10 +488,10 @@ pub fn calibrate(
     }
     let game = GameKind::GalacticReach;
     let policies: Vec<String> = [
-        "gr-browser-military/1",
-        "gr-browser-economy/1",
-        "gr-browser-expansion/1",
-        "gr-browser-market/1",
+        "gr-browser-warlord/1",
+        "gr-browser-terraformer/1",
+        "gr-browser-expansionist/1",
+        "gr-browser-archaeologist/1",
     ]
     .into_iter()
     .map(String::from)
@@ -550,10 +548,10 @@ pub fn calibrate(
             ));
         }
         for ((id, policy), name) in bots.iter().zip(&policies).zip([
-            "Military baseline",
-            "Economy baseline",
-            "Expansion baseline",
-            "Market baseline",
+            "Warlord baseline",
+            "Terraformer baseline",
+            "Expansionist baseline",
+            "Archaeologist baseline",
         ]) {
             tx.execute("INSERT OR IGNORE INTO accounts(id,name,kind,owner_id,policy,created) VALUES(?,?,'ai',?,?,?)",params![id,name,owner,policy,now()]).map_err(internal)?;
             tx.execute(
@@ -585,6 +583,12 @@ mod calibration_tests {
             galactic_reach::BrowserProfile::Economy,
             galactic_reach::BrowserProfile::Market,
             galactic_reach::BrowserProfile::Expansion,
+            galactic_reach::BrowserProfile::MaxBot,
+            galactic_reach::BrowserProfile::Warlord,
+            galactic_reach::BrowserProfile::Expansionist,
+            galactic_reach::BrowserProfile::Terraformer,
+            galactic_reach::BrowserProfile::Archaeologist,
+            galactic_reach::BrowserProfile::Industrialist,
         ] {
             assert!(
                 GameKind::GalacticReach
