@@ -2066,12 +2066,12 @@ function createGalacticReach(options = {}) {
 
   // Rules #resources: a starter converts only while its resource has room under the limit.
   function remainingResourceRoom(playerId) {
-    const held=state.players[playerId].resources,limits=resourceLimits(playerId);
-    return Object.fromEntries(RESOURCES.map(r=>[r,Math.max(0,limits[r]-held[r])]));
+    const {resources:held,setAside}=state.players[playerId],limits=resourceLimits(playerId);
+    return Object.fromEntries(RESOURCES.map(r=>[r,Math.max(0,limits[r]-held[r]-(setAside?.[r]||0))]));
   }
   function conversionFits(playerId, card) {
-    const gain=cardResources(card),held=state.players[playerId].resources,limits=resourceLimits(playerId);
-    return canConvertCard(card) && RESOURCES.every(r=>!gain[r]||held[r]+gain[r]<=limits[r]);
+    const gain=cardResources(card),room=remainingResourceRoom(playerId);
+    return canConvertCard(card) && RESOURCES.every(r=>!gain[r]||gain[r]<=room[r]);
   }
 
   function cardResources(card) {
@@ -2422,7 +2422,7 @@ function createGalacticReach(options = {}) {
     // The standings keep each faction's last turn type until it chooses again.
     const lastChoices={...previous.lastChoices,...previous.choices};
     state.parallelTurns={
-      serial, round:state.round, number:previous.round===state.round?(previous.number||1)+1:1, emptyLanes, lastChoices, foundedOwners:{}, choices:{}, contexts:{}, moves:[], buys:[], waits:{}, nextWait:0, rewards:[],
+      serial, round:state.round, number:previous.round===state.round?(previous.number||1)+1:1, emptyLanes, lastChoices, foundedOwners:{}, choices:{}, contexts:{}, moves:[], buys:[], waits:{}, nextWait:0, plans:{}, rewards:[],
       colonyOwners:Object.fromEntries(Object.values(state.planets).filter(p=>p.hasColony).map(p=>[p.cluster,p.owner]))
     };
     state.phase='choose';
@@ -2473,19 +2473,114 @@ function createGalacticReach(options = {}) {
     if(battle)return 'combat';
     if(turns.repick?.seat===seat)return 'relic';
     const wait=turns.waits[seat];
-    if(wait&&(wait.owner!==undefined&&parallelActionPending(wait.owner)
-      ||wait.combat?.some(id=>parallelBattleAt(id))))return null;
+    if(wait?.combat?.some(id=>parallelBattleAt(id)))return null;
     if(parallelActionPending(seat))return 'action';
-    if(turns.moves.find(id=>!turns.contexts[id].finished
-      &&(turns.waits[id]?.owner===undefined||!parallelActionPending(turns.waits[id].owner)))===seat
+    // Rules #parallel-move: Moves run in turn order once every Action turn is over.
+    if(!parallelOrder().some(parallelActionPending)&&turns.moves.find(id=>!turns.contexts[id].finished)===seat
       &&!turns.moves.some(id=>turns.contexts[id].pendingCombat))return 'move';
     if(turns.buys.find(id=>!turns.contexts[id].finished)===seat)return 'buy';
     return null;
   }
 
+  // Rules #parallel-queue: a mover or buyer whose turn has not come may line up its choice.
+  // Plans stay in `plans` until they run: nothing on the table changes, and only their owner sees them.
+  function parallelPlanLane(seat) {
+    const turns=state.parallelTurns, lane=turns?.choices[seat];
+    if(!['move','buy'].includes(lane)||state.winner!==null||turns.contexts[seat]?.finished||turns.waits[seat]
+      ||parallelSeatStatus(seat))return null;
+    return lane;
+  }
+  // A chosen Move, or a Buy turn already ended, only waits. Its owner may still take it back.
+  const parallelPlanHeld = seat => {
+    const plan=state.parallelTurns?.plans?.[seat];
+    return !!(plan?.move||plan?.end);
+  };
+  // What a lined-up Move depends on: units, buildings, Colonies and Terraform along its way.
+  function moveSurroundings({path,destination}) {
+    const world=state.clusters[state.planets[destination]?.cluster];
+    return JSON.stringify([world?.kind==='world'?colonyOwner(world.id):null,...path.map(coord=>{
+      const planet=state.planets[coord], units=state.fleets[coord]||{};
+      return [coord,planet?[planet.type,planet.owner,!!planet.hasColony,planet.upgrade||null,planet.upgradeLevel||0,!!planet.improved,!!planet.terraformed,!!planet.relicClaimed]:null,
+        Object.keys(units).filter(id=>fleetCount(units[id])).sort().map(id=>[id,units[id].settler||0,units[id].explorer||0,units[id].fleet||0])];
+    })]);
+  }
+  function plannedMovePath(seat, action) {
+    if(action.type!=='move')return [action.source,action.destination];
+    const card=state.players[seat].hand.find(item=>item.id===action.card);
+    const routes=movementRoutes(action.source,seat,movementRange(action.units,card),avoidsHostile(ALL_CARDS[card.key].tag,action.units));
+    const path=[];
+    for(let at=action.destination;at!=null;at=routes.get(at)?.previous)path.unshift(at);
+    return path;
+  }
+  const plannedPurchase = action => action.type==='buy'&&['market','capacity'].includes(action.source)||action.type==='relic'&&action.ability==='keepers';
+  // True when the action only lines something up. Everything else a waiting player may do touches
+  // that player alone, so it happens at once.
+  function parallelPlans(seat, action) {
+    const lane=parallelPlanLane(seat), turns=state.parallelTurns, plan=turns?.plans?.[seat];
+    if(!lane)return false;
+    if(['end_turn','finish_buy'].includes(action.type))return !turns.revealed||!!plan?.buys?.length;
+    return lane==='move'?action.type==='move'||action.type==='relic':plannedPurchase(action);
+  }
+  function planParallel(seat, action) {
+    const turns=state.parallelTurns, plan=(turns.plans||={})[seat]||={};
+    delete plan.changed;
+    const {plan:_,...chosen}=clone(action);
+    if(action.type==='finish_buy')plan.end=true;
+    else if(action.type==='end_turn')plan.move={action:chosen};
+    else if(turns.choices[seat]==='move') {
+      const move={action:chosen,destination:chosen.destination,path:plannedMovePath(seat,chosen)};
+      plan.move={...move,seen:moveSurroundings(move)};
+    } else {
+      const card=action.type==='relic'?action.purchase:action.source==='market'?state.market[action.index].id:null;
+      (plan.buys||=[]).push({action:chosen,key:action.key,card});
+    }
+  }
+  function unplanParallel(seat, item) {
+    const plan=state.parallelTurns.plans[seat];
+    if(item!==undefined)plan.buys.splice(item,1);
+    else {delete plan.move;delete plan.end;}
+  }
+  // A waiting buyer decides with what its lined-up cards leave. The table itself is not touched:
+  // `projectPlan` changes the position it is given, and withParallelPlan puts it back.
+  function projectPlan(position, seat, plan) {
+    const player=position.players[seat];
+    // Resources set aside still take up room until the card is bought (conversionFits).
+    const setAside=(r,n)=>{player.resources[r]-=n;player.setAside[r]=(player.setAside[r]||0)+n;};
+    if(plan?.buys?.length)player.setAside={};
+    for(const {action} of plan?.buys||[]) {
+      if(action.source==='capacity') {
+        position.capacitySupply-=1;
+        for(const [r,n] of Object.entries(storageUpgradeCost(seat)))setAside(r,n);
+        continue;
+      }
+      const cost=purchaseCost(player,action.key);
+      for(const r of RESOURCES)setAside(r,Math.max(0,(cost[r]||0)-(action.discount?.[r]||0)));
+      player.buyDiscountEach=0;
+      if(player.buyHubDiscounts>0)player.buyHubDiscounts-=1;
+      if(action.type==='relic')player.hand=player.hand.filter(card=>card.id!==action.card);
+    }
+    const moving=plan?.move?.action.card;
+    if(moving)player.hand=player.hand.filter(card=>card.id!==moving);
+  }
+  function withParallelPlan(seat, callback) {
+    const player=state.players[seat],saved={resources:player.resources,hand:player.hand,buyDiscountEach:player.buyDiscountEach,buyHubDiscounts:player.buyHubDiscounts},supply=state.capacitySupply;
+    player.resources={...player.resources};
+    try {projectPlan(state,seat,state.parallelTurns.plans?.[seat]);return callback();}
+    finally {Object.assign(player,saved);delete player.setAside;state.capacitySupply=supply;}
+  }
+  // The seats a waiting player waits for: every Action turn first, then whoever is ahead in its own queue.
+  function parallelWaitingFor(seat) {
+    const turns=state.parallelTurns,lane=parallelPlanLane(seat);
+    if(!lane||!turns.revealed)return [];
+    const acting=lane==='move'?parallelOrder().filter(parallelActionPending):[];
+    if(acting.length)return acting;
+    const queue=lane==='move'?turns.moves:turns.buys;
+    return queue.slice(0,queue.indexOf(seat)).filter(id=>!turns.contexts[id].finished);
+  }
+
   function withParallelSeat(seat, callback, mode=parallelSeatStatus(seat)) {
     if(projectingParallelTurn||!state.parallelTurns||state.winner!==null)return callback();
-    if(!state.parallelTurns.revealed&&mode!=='action')return callback();
+    if(!state.parallelTurns.revealed&&!['action','plan'].includes(mode))return callback();
     const turns=state.parallelTurns;
     const battle=mode==='combat'?parallelBattleAt(seat):null;
     const owner=battle?Number(battle[0]):seat;
@@ -2527,49 +2622,69 @@ function createGalacticReach(options = {}) {
       else turns.emptyLanes[seat]=[...new Set([...(turns.emptyLanes[seat]||[]),turns.choices[seat]])];
     }
     delete turns.waits[seat];
+    if(turns.plans)delete turns.plans[seat];
   }
 
+  // A build that starts a battle may have to wait: for the reveal, or for another battle to end.
   function parallelWaitForOrder(seat, action) {
-    const turns=state.parallelTurns, lane=turns.choices[seat];
-    const moving=lane==='move'&&(action.type==='move'||action.type==='relic');
-    const building=['build','second_build','colony_build'].includes(action.type);
-    if(!moving&&!building)return false;
-    const destination=action.destination??action.coord;
-    const queue=reason=>{turns.waits[seat]={...reason,action:clone(action),at:turns.nextWait++};};
-    const cluster=state.clusters[state.planets[destination]?.cluster];
-    const owner=cluster?.kind==='world'?colonyOwner(cluster.id):null;
-    // Gravity Scepter moves another faction's ships. The waiting rule follows the
-    // faction that played the Move turn, including when its ships stay put.
-    if(moving&&owner!==null&&owner!==seat&&parallelActionPending(owner)) {
-      queue({owner});
-      turns.moves=turns.moves.filter(id=>id!==seat).concat(seat);
-      return true;
-    }
-    const mover=action.ability==='gravity'?action.owner:seat;
-    const defender=moving?findDefender(destination,mover)
-      :building&&(action.kind==='starbase'||SHIP_STATS[action.kind])
-        ?findDefender(destination,seat):null;
+    const turns=state.parallelTurns;
+    if(!['build','second_build','colony_build'].includes(action.type))return false;
+    const defender=action.kind==='starbase'||SHIP_STATS[action.kind]?findDefender(action.coord,seat):null;
+    const queue=reason=>{turns.waits[seat]={...reason,action:clone(action),at:turns.nextWait++};return true;};
     // Nobody is pulled into a battle while choosing a turn (rules #parallel-early-action).
-    if(defender!==null&&!turns.revealed) {
-      queue({reveal:true});
-      return true;
-    }
-    if(defender!==null&&[mover,defender].some(id=>parallelBattleAt(id))) {
-      queue({combat:[mover,defender]});
-      return true;
-    }
+    if(defender!==null&&!turns.revealed)return queue({reveal:true});
+    if(defender!==null&&[seat,defender].some(id=>parallelBattleAt(id)))return queue({combat:[seat,defender]});
     delete turns.waits[seat];
     return false;
   }
 
+  // The next choice that can run by itself: {seat, action}, plus `purchase` for a lined-up card.
   function nextParallelOrder() {
     const turns=state.parallelTurns;
+    if(state.winner!==null)return null;
     const queued=Object.entries(turns.waits).sort(([,a],[,b])=>a.at-b.at)
       .find(([id,wait])=>wait.action&&['move','action'].includes(parallelSeatStatus(Number(id))));
-    if(!queued)return null;
-    const [id,wait]=queued;
-    delete turns.waits[id];
-    return {seat:Number(id),action:wait.action};
+    if(queued) {
+      const [id,wait]=queued;
+      delete turns.waits[id];
+      return {seat:Number(id),action:wait.action};
+    }
+    return turns.revealed?nextParallelPlan():null;
+  }
+  function nextParallelPlan() {
+    const turns=state.parallelTurns,acting=parallelOrder().some(parallelActionPending);
+    for(const seat of parallelOrder()) {
+      const plan=turns.plans?.[seat],status=parallelSeatStatus(seat);
+      if(!plan||status==='combat')continue;
+      if(plan.move) {
+        // Ending without a Move changes nothing for anyone, so it never has to wait.
+        if(plan.move.action.type==='end_turn'){delete turns.plans[seat];return {seat,action:plan.move.action};}
+        // Rules #parallel-changed: ask as soon as the Action turns are over, not only when the turn comes.
+        if(!acting&&moveSurroundings(plan.move)!==plan.move.seen){refuseParallelPlan(seat,plan.move.action);continue;}
+        if(status==='move'){delete turns.plans[seat];return {seat,action:plan.move.action};}
+      } else if(status==='buy') {
+        while(plan.buys?.length) {
+          const {action,key,card}=plan.buys.shift();
+          const index=card?state.market.findIndex(item=>item.id===card):0;
+          if(index>=0)return {seat,purchase:key,action:action.source==='market'?{...action,index}:action};
+          refuseParallelPlan(seat,null,key);
+        }
+        const end=plan.end;
+        delete plan.end;
+        if(end&&!plan.missed)return {seat,action:{type:'finish_buy'}};
+      } else if(!status&&plan.end&&!plan.buys?.length) {
+        delete plan.end;
+        return {seat,action:{type:'finish_buy'}};
+      }
+    }
+    return null;
+  }
+  // Something changed: the choice comes back to its player, who has lost nothing.
+  function refuseParallelPlan(seat, action, purchase=null) {
+    const plan=(state.parallelTurns.plans||={})[seat]||={};
+    delete plan.move;
+    if(purchase)plan.missed=[...(plan.missed||[]),purchase];
+    else plan.changed=clone(action);
   }
 
   function dealRelicRow() {
@@ -2609,8 +2724,9 @@ function createGalacticReach(options = {}) {
     const turns=state.parallelTurns;
     if(!turns?.revealed)return;
     settleParallelRewards();
-    const next=turns.buys.find(id=>!turns.contexts[id].finished);
-    if(next!==undefined&&parallelSeatStatus(next)==='buy')withParallelSeat(next,()=>openParallelBuy(next));
+    // Every buyer opens its Buy at once: those further back use what they own, and line up cards.
+    for(const id of turns.buys)if(!turns.contexts[id].finished&&!turns.contexts[id].started&&(parallelSeatStatus(id)==='buy'||parallelPlanLane(id)))
+      withParallelSeat(id,()=>openParallelBuy(id),'plan');
     if(turns.rewards.length||Object.values(turns.contexts).some(context=>!context.finished||context.pendingCombat))return;
     if(state.players.every(player=>player.passed))cleanupRound();
     else startParallelSet();
@@ -3116,7 +3232,6 @@ function createGalacticReach(options = {}) {
       completeAction(seat,`${p.name} redistributed its capacity with Prismatic Reservoir.`);render();return true;
     }
     const card=p.hand.find(c=>c.id===action.card),def=ALL_CARDS[card.key];
-    if(state.parallelTurns&&parallelWaitForOrder(seat,action))return true;
     if(action.ability==='reservoir'){state.pendingRelic={playerId:seat,card:card.id,limits:clone(resourceLimits(seat))};clearAction();render();saveGame();return true;}
     removeHandCard(p,card.id);
     if(action.ability==='echoes')for(const id of action.cards){const at=p.inPlay.findIndex(c=>c.id===id);p.hand.push(...p.inPlay.splice(at,1));}
@@ -4559,10 +4674,6 @@ function createGalacticReach(options = {}) {
     if (!tutorialAllows(playerId, 'move', { source, coord: destination, card, units: moving })) return false;
     const route=movementRoutes(source,playerId,movementRange(moving,card),avoidsHostile(options.tag,moving)).get(destination);
     if(!route)return false;
-    if(state.parallelTurns&&parallelWaitForOrder(playerId,{
-      type:'move',card:card.id,key:card.key,source,destination,units:moving,
-      moveGroup:moving.explorer?'explorer':'ships'
-    }))return true;
     state.pendingMove={playerId,source,destination,cardId:card.id,movementCost:route.cost,portalCrossings:route.portals,message:source===destination?`${state.players[playerId].name} spent Move to stay at ${nameForCoord(source)}${hostileAt(source,playerId)?' and fight again':''}.`:`${state.players[playerId].name} moved ${formatFleet(moving)} from ${nameForCoord(source)} to ${nameForCoord(destination)}${route.portals?' via the corner portal (2 movement to cross)':''}.`};
     removeHandCard(state.players[playerId],card.id);
     drawStarterBonus(playerId,card);
@@ -6341,8 +6452,11 @@ function createGalacticReach(options = {}) {
     beginRound();
   }
 
+  const beforeReveal = () => !headless && !!state.parallelTurns?.planning && !state.parallelTurns.revealed;
   function canManageResources(playerId) {
     if (state.pendingCombat || state.pendingRelic || state.pendingCombatReport || replayMode || overflowPlayer() >= 0 || state.pendingConsortium || state.winner !== null || !state.players[playerId]) return false;
+    // Rules #parallel-queue: before the reveal nothing on the table may move, or it would show the choice.
+    if (beforeReveal()) return false;
     if (state.phase === 'buy') return true;
     return state.phase === 'operations' && (state.activePlayer!==playerId || headless || playerId!==ME || ['prep','action','bonus-build','construct-again','terraform-again'].includes(state.turnStage));
   }
@@ -6458,7 +6572,8 @@ function createGalacticReach(options = {}) {
 
   function canBankTrade(playerId, giveType, getType) {
     return canManageResources(playerId) && RESOURCES.includes(giveType) && RESOURCES.includes(getType)
-      && giveType !== getType && state.players[playerId].resources[giveType] >= bankTradeRate(playerId,giveType);
+      && giveType !== getType && state.players[playerId].resources[giveType] >= bankTradeRate(playerId,giveType)
+      && !(state.players[playerId].setAside && remainingResourceRoom(playerId)[getType] < 1);
   }
 
   function bankTrade(playerId, giveType, getType) {
@@ -7126,6 +7241,8 @@ function createGalacticReach(options = {}) {
       board.dataset.built='1';
     }
     renderRingOutlines(board);
+    // Your lined-up Move shows where it leaves from and where it goes (rules #parallel-queue).
+    const queuedMove = replayMode ? null : state.parallelTurns?.plan?.move;
     $$('.hex').forEach(hex => {
       const key = hex.dataset.coord;
       const planet = state.planets[key];
@@ -7139,6 +7256,8 @@ function createGalacticReach(options = {}) {
       if (state.selected && portalExit(state.selected)===key) hex.classList.add('portal-pair');
       if (state.selected === key) hex.classList.add('selected');
       if (state.moveSource === key) hex.classList.add('source');
+      if (queuedMove?.source === key) hex.classList.add('source');
+      if (queuedMove?.destination === key) hex.classList.add('queued-target');
       const buildWorld = Boolean(known && planet && buildWorlds.has(colonyId(planet.cluster)));
       hex.classList.toggle('build-world', buildWorld);
       if (known && planet) hex.dataset.world = colonyId(planet.cluster);
@@ -8008,9 +8127,13 @@ function createGalacticReach(options = {}) {
       const cards=state.market.map((card,index)=>({card,index,tier})).filter(slot=>marketTier(slot.card.key)===tier.id);
       return [...cards,...Array.from({length:Math.max(0,MARKET_TIER_SLOTS-cards.length)},()=>({tier}))];
     });
+    const linedUp=(replayMode?null:state.parallelTurns?.plan?.buys||[])?.map(item=>item.card)||[];
     const marketDrawn=drawSupply($('#market-row'),replayMode?'<p class="muted">Replays record purchases in the game log, not the market row.</p>':slots.map(({card,index,tier})=>{
       if(!card)return `<div class="game-card unavailable market-empty" data-market-tier="${tier.id}" role="note" aria-label="${tier.name} deck empty: this slot stays empty"><span class="card-type">${tier.name}</span><span class="card-name">Deck empty</span></div>`;
       const cost=purchaseCost(me0,card.key);
+      // Rules #parallel-buy: a lined-up card stays on display. Choosing it again takes it out.
+      const line=!keeper&&!state.parallelTurns?.held?linedUp.indexOf(card.id):-1;
+      if(linedUp.includes(card.id))return marketCardMarkup(card,{...tier,name:tier.name+' market'},cost,line>=0,'Lined up',`data-market-tier="${tier.id}" data-card-id="${card.id}" data-lined-up ${line>=0?`data-unplan-market="${line}" aria-pressed="true"`:''}`);
       const enabled=keeper?keeperOffers.has(card.id):shop&&canAfford(me0,cost);
       const reason=marketBlockReason(me0,cost,shop);
       const why=enabled?'':keeper?'No affordable purchase with Keepers’ Archive.':[reason.turn,reason.card].filter(Boolean).join(' ')||'You cannot buy this card now.';
@@ -8021,6 +8144,7 @@ function createGalacticReach(options = {}) {
       if(notBuyTurn())return;
       if(buyCard(ME,'market',Number(button.dataset.buyMarket))){render();saveGame();}
     }));
+    if (marketDrawn) $$('[data-unplan-market]').forEach(button=>button.addEventListener('click',()=>unplanQueued(button.dataset.unplanMarket)));
     $('#finish-buy-button').hidden=!humanBuy;
     $('#hand-finish-buy-button').hidden=!humanBuy;
     for (const id of ['turn-notice','market-notice']) { const notice=$(`#${id}`); notice.hidden=replayMode||!autoNotice; notice.textContent=replayMode?'':autoNotice; }
@@ -8426,6 +8550,49 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     primary.dataset.target = end ? 'end-turn-button' : pass ? 'pass-button' : 'hand-finish-buy-button';
   }
 
+  // Rules #parallel-queue: a bar over the map says what you have lined up, what it waits for, and
+  // when a change brought it back to you.
+  function queuedTurnText() {
+    const turns = state.parallelTurns, plan = turns?.plan, moving = turns?.choices?.[ME] === 'move';
+    const names = (turns?.waitingFor || []).map(id => state.players[id].name);
+    const ahead = names.length > 1 ? `${names.slice(0,-1).join(', ')} and ${names.at(-1)}` : names[0];
+    const waits = !turns?.revealed ? 'everyone to choose' : `${ahead || 'your turn'}${moving && names.length && turns.waitingFor.some(id => turns.choices[id] === 'action') ? ' to finish Action' : ''}`;
+    if (turns?.held) return {text:`${moving ? 'Your Move is lined up' : plan?.buys?.length ? 'Your Buy is lined up' : 'Your Buy ends by itself'}. Waiting for ${waits}.`,held:true};
+    if (plan?.changed) return {text:serverHints.again ? 'The board changed. Confirm your Move or pick another.' : 'The board changed, so that Move is gone. Pick another.',changed:true};
+    if (plan?.missed?.length && !turns.planning) return {text:`${plan.missed.map(key => ALL_CARDS[key].name).join(' and ')} ${plan.missed.length > 1 ? 'were' : 'was'} no longer there. You paid nothing for ${plan.missed.length > 1 ? 'them' : 'it'}.`,changed:true};
+    if (turns?.planning) return {text:moving ? `Pick your Move now. It waits for ${waits}.` : `Line up cards now. They wait for ${waits}.`};
+    return {text:''};
+  }
+  function renderQueuedTurn() {
+    const bar = $('#queued-turn');
+    if (!bar?.style || typeof document.querySelector !== 'function') return;
+    const turns = state.parallelTurns, plan = turns?.plan;
+    const shown = !replayMode && !!turns && state.winner === null && !state.pendingCombat && !network?.initial?.watching && (turns.planning || turns.held || plan?.changed || plan?.missed?.length);
+    const {text = '', held = false, changed = false} = shown ? queuedTurnText() : {};
+    const buys = shown ? plan?.buys || [] : [];
+    const markup = !shown || !text ? '' : `<span class="queued-turn-text">${esc(text)}</span>${buys.map(({key},item) => {
+      const name = ALL_CARDS[key].name;
+      return held ? `<span class="queued-card">${name}</span>` : `<button type="button" class="queued-card" data-unplan="${item}" aria-label="Take ${name} out of the line" title="Take it out">${name} <span aria-hidden="true">×</span></button>`;
+    }).join('')}${plan?.changed && serverHints.again ? '<button type="button" class="button button-primary" data-again>Move anyway</button>' : ''}${held ? '<button type="button" class="button" data-unplan="">Change</button>' : ''}`;
+    if (bar.drawnMarkup !== markup) {
+      bar.drawnMarkup = markup;
+      bar.innerHTML = markup;
+      bar.classList.toggle('changed', changed);
+      bar.querySelector('[data-again]')?.addEventListener('click', () => serverHints.again && network.act([serverHints.again]));
+      for (const button of bar.querySelectorAll('[data-unplan]')) button.addEventListener('click', () => unplanQueued(button.dataset.unplan));
+    }
+    bar.hidden = !markup;
+    const board = $('#galaxy-board')?.getBoundingClientRect?.();
+    if (markup && board?.width) {
+      bar.style.setProperty('--queued-x', `${board.left + board.width / 2}px`);
+      bar.style.setProperty('--queued-width', `${Math.max(260, board.width - 24)}px`);
+      // Just above your hand, over the foot of the map: clear of the standings and the market.
+      const hand = $('#hand-row')?.getBoundingClientRect?.();
+      bar.style.setProperty('--queued-bottom', `${hand?.height && hand.top > innerHeight / 2 ? innerHeight - hand.top + 10 : 10}px`);
+    }
+  }
+  const unplanQueued = item => network.act([{type:'unplan',...(item === '' ? {} : {item:Number(item)})}]);
+
   let sunTurn = null;
   function renderHeader() {
     $('#round-value').textContent=state.round;
@@ -8456,10 +8623,10 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     if(parallel) {
       const status=parallel.status;
       instruction=status==='action'?'Play non-movement actions, then end your turn.'
+        :parallel.planning||parallel.held?queuedTurnText().text
         :status==='move'?'Take one Move, or end your turn.'
         :status==='choose'?'Choose your turn in secret.'
         :status==='relic'?'Choose a remaining relic reward.'
-        :parallel.ownerWait!==undefined?`Waiting for ${state.players[parallel.ownerWait].name} to finish Action.`
         :parallel.revealWait?'Your order starts a battle, so it waits until everyone has chosen a turn.'
         :status==='buy'?instruction
         :!parallel.revealed&&TURN_LABELS[parallel.choices?.[ME]]&&!parallel.done?.[ME]?`${TURN_LABELS[parallel.choices[ME]]} chosen. Waiting for the others to choose.`
@@ -9147,7 +9314,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     $('#round-goal').textContent=`${victoryTarget()} Prestige`;
     // Each part of the table draws on its own: one failing part must never blank the market,
     // the relics or the turn's buttons. Failures are logged, shown once, and fail the checks.
-    drawEach({renderHeader, renderScoreboard, renderBoard, renderResources, renderInspector, renderLog, renderHand, renderMarket, renderMilitaryPile, renderTrade, renderRelicRow, renderOverflow, renderCombat, renderCombatReport, renderRelicChoice, renderBoardPrimary, renderEndCountdown, renderParallelChoice, renderConstructAgain, renderGameEnd});
+    drawEach({renderHeader, renderScoreboard, renderBoard, renderResources, renderInspector, renderLog, renderHand, renderMarket, renderMilitaryPile, renderTrade, renderRelicRow, renderOverflow, renderCombat, renderCombatReport, renderRelicChoice, renderBoardPrimary, renderEndCountdown, renderQueuedTurn, renderParallelChoice, renderConstructAgain, renderGameEnd});
     drawEach({fitMarket, stackLeft, fitMap});
     settleFit();
     drawEach({syncPlaysHere, positionSectorScan, settleSectorScan});
@@ -10593,10 +10760,11 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     offerTrade = (id, terms) => mine(id) && canOfferTrade(ME,terms) && send({type:'trade_offer',giveType:terms.giveType,getType:terms.getType,giveAmount:terms.giveAmount,getAmount:terms.getAmount});
     respondTrade = (id, offer, response) => mine(id) && send({type:response === 'accept' ? 'trade_accept' : 'trade_reject',offer});
     cancelTrade = (id, offer) => mine(id) && send({type:'trade_cancel',offer});
-    buyCard = (id, source, indexOrKey) => mine(id) && send(source === 'market' ? {type:'buy',source,index:indexOrKey} : {type:'buy',source,key:indexOrKey});
-    upgradeStarter = (id, card, resource) => mine(id) && send({type:'upgrade',card,resource});
-    useBuyEffect = (card, id = ME) => { if (mine(id)) send({type:'buy_effect',card}); };
-    decommission = (id, card, resource) => mine(id) && send({type:'decommission',card,resource});
+    buyCard = (id, source, indexOrKey) => mine(id) && (source !== 'starter' || revealed()) && send(source === 'market' ? {type:'buy',source,index:indexOrKey} : {type:'buy',source,key:indexOrKey});
+    const revealed = () => { if (beforeReveal()) toast('Wait until everyone has chosen a turn.'); return !beforeReveal(); };
+    upgradeStarter = (id, card, resource) => mine(id) && revealed() && send({type:'upgrade',card,resource});
+    useBuyEffect = (card, id = ME) => { if (mine(id) && revealed()) send({type:'buy_effect',card}); };
+    decommission = (id, card, resource) => mine(id) && revealed() && send({type:'decommission',card,resource});
     applyRelicAction = (id, action) => mine(id) && send(action);
     commitReservoirAllocation = commands => send(...commands);
     applyCombatAction = (id, action) => mine(id) && send(action);
@@ -10654,6 +10822,8 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       }
       lastSharedRender = {seq:view.seq,snapshot};
     }
+    // What a lined-up choice sets aside is already gone from your own mat and hand (rules #parallel-queue).
+    if (next.parallelTurns?.plan) projectPlan(next,ME,next.parallelTurns.plan.move ? {...next.parallelTurns.plan,move:{action:next.parallelTurns.plan.move}} : next.parallelTurns.plan);
     const myTurn = next.winner === null && next.activePlayer === ME;
     const sameTurn = !!previous && myTurn && previous.winner === null && previous.activePlayer === ME && previous.phase === next.phase && previous.round === next.round && previous.operationsTurn?.serial===next.operationsTurn?.serial;
     const keepOrder = sameTurn && !!previous.actionCardId && previous.turnStage === 'action' && !next.pendingConsortium && !next.pendingColonyBuild && !next.pendingConstruct && !next.pendingTerraform
@@ -10717,6 +10887,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       boardKeys: ()=>{const keys=[];for(let q=-BOARD_RADIUS;q<=BOARD_RADIUS;q++)for(let r=-BOARD_RADIUS;r<=BOARD_RADIUS;r++)if(boardHas(coordKey(q,r)))keys.push(coordKey(q,r));return keys;},
       lookFor: seat=>maxBotPlays(seat)?maxBot(seat).look:null,
       withParallelSeat, parallelSeatStatus, chooseParallelTurn, advanceParallelTurns, parallelWaitForOrder,
+      parallelPlanLane, parallelPlanHeld, parallelPlans, planParallel, unplanParallel, withParallelPlan, parallelWaitingFor, refuseParallelPlan,
       parallelBotLane, runParallelAiMove, nextParallelOrder,
       parallelOrder, runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
       operationAllowed, operationsUsed, movementOperation, canEndOperationsTurn, endOperationsTurn, humanBuyHasChoice, bankPlanForCost,
