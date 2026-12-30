@@ -42,7 +42,7 @@ impl BrowserProfile {
             Self::Expansionist => "Expansionist",
             Self::Terraformer => "Terraformer",
             Self::Archaeologist => "Archaeologist",
-            Self::Industrialist => "Industrialist",
+            Self::Industrialist => "Terraformer",
         }
     }
     pub fn version(self) -> &'static str {

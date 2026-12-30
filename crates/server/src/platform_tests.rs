@@ -430,7 +430,7 @@ async fn heavy_galactic_reach_arena_series_rotations_and_ratings() {
     let mut bots = vec![];
     for strategy in [
         "gr-warlord",
-        "gr-industrialist",
+        "gr-terraformer",
         "gr-expansionist",
         "gr-maxbot",
     ] {

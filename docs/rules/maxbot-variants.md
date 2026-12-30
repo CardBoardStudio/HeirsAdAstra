@@ -8,11 +8,12 @@ Every computer rival is [MaxBot](../../prototypes/galactic-reach/rulebook.html#m
 | --- | --- |
 | Warlord | Raids, captures and battle cards first, values Victory Doctrine, leaves Terraform to others |
 | Expansionist | Settlers first in the Move order after relics, captures from round 8, Genesis Charter |
-| Terraformer | No Settlers, Terraform and Matter Creation first, saving up for them when needed |
 | Archaeologist | Two Archaeologists, relics ahead of everything else, trims its deck |
-| Industrialist | No Settlers, hardly any Destroyers, saves up for Terraform and Prestige cards such as Ascendancy Codex |
+| Terraformer | No Settlers, hardly any Destroyers, saves up for Terraform and Prestige cards such as Ascendancy Codex |
 
-All five skip bank-exchange cards, which lowered every variant's win rate in the study.
+There used to be a sixth rival. On December 30 the Terraformer, which put Terraform ahead of everything, was removed because it played so much like the Industrialist, and the Industrialist took its name. The tables below that list both use the old names. A game saved with either one goes on with the new Terraformer.
+
+All four skip bank-exchange cards, which lowered every variant's win rate in the study.
 
 ## Terraform by rings
 

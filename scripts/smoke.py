@@ -151,7 +151,7 @@ print('Platform smoke passed: account recovery, AI accounts, paired matches, per
 status, _, retired = request('/api/arena/bots', {'name': 'Retired', 'strategy': 'gr-wanderer', 'game': 'galactic-reach'}, account_cookie)
 assert status == 400, retired
 gr_bots = []
-for policy in ['gr-warlord', 'gr-industrialist', 'gr-expansionist', 'gr-maxbot']:
+for policy in ['gr-warlord', 'gr-terraformer', 'gr-expansionist', 'gr-maxbot']:
     status, _, bot = request('/api/arena/bots', {'name': policy, 'strategy': policy, 'game': 'galactic-reach'}, account_cookie)
     assert status == 200, bot
     gr_bots.append(bot['id'])

@@ -1628,7 +1628,7 @@ test('point buttons show all scoring components and ignore yards and purchases',
 });
 
 test('faction names inspect the assigned rival profile and distinguish human seats without changing the save',()=>{
- const labels={maxbot:'MaxBot',warlord:'Warlord',expansionist:'Expansionist',terraformer:'Terraformer',archaeologist:'Archaeologist',industrialist:'Industrialist',economy:'Economy'};
+ const labels={maxbot:'MaxBot',warlord:'Warlord',expansionist:'Expansionist',terraformer:'Terraformer',archaeologist:'Archaeologist',economy:'Economy'};
  for(const [strategy,label] of Object.entries(labels)){
   const storage=createStorage(),state=boot(storage).saved();state.players[1].strategy=strategy;state.players[1].name='Renamed rival';writeSave(storage,state);
   const game=boot(storage),before=storage.snapshot(),rng=game.randomCalls();
@@ -1647,7 +1647,7 @@ test('export downloads a private read-only report without using RNG or changing 
  assert.equal(report.rulesVersion,`galactic-reach/${formatVersion}.${CURRENT_RULES_REVISION}`);
  assert(report.coverage.complete);assert(report.save.gameHistory.initialState);
  assert.deepEqual(report.save.state,game.saved());assert.equal(report.factions.length,4);
- assert.equal(report.factions[1].botProfile.strategy,game.saved().players[1].strategy);assert.deepEqual(report.factions.slice(1).map(f=>f.botProfile.strategy).sort(),['expansionist','industrialist','warlord']);assert.equal(report.factions[0].points.total,3);
+ assert.equal(report.factions[1].botProfile.strategy,game.saved().players[1].strategy);assert.deepEqual(report.factions.slice(1).map(f=>f.botProfile.strategy).sort(),['expansionist','terraformer','warlord']);assert.equal(report.factions[0].points.total,3);
  assert(report.logText.includes('planet hexes produced'));assert(report.logText.includes('+1 Matter'));
  // Rules #setup: the private opening hand is dealt at setup, so the report's initial position holds it.
  assert.equal(report.save.gameHistory.initialState.players[0].hand.length,5);assert.equal(report.save.gameHistory.initialState.players[0].deck.length,1);
@@ -1705,7 +1705,7 @@ test('New game offers the corner portal, off by default', () => {
 
 // Rules #solo-seating: preview and log follow physical home assignment, which survives reload.
 test('New solo games randomize all four starting positions and name the actual neighbor', () => {
- const storage=createStorage(),game=boot(storage),profiles={'Ember Directorate':'warlord','Violet Assembly':'industrialist','Helios Compact':'expansionist'};
+ const storage=createStorage(),game=boot(storage),profiles={'Ember Directorate':'warlord','Violet Assembly':'terraformer','Helios Compact':'expansionist'};
  const check=s=>{assert.deepEqual(s.players.slice(1).map(p=>p.name).sort(),Object.keys(profiles).sort());s.players.slice(1).forEach(p=>assert.equal(p.strategy,profiles[p.name]));assert.equal(s.firstPlayer,0);};
  const neighbor=s=>s.players[s.homeOrder.indexOf(s.homeOrder[0]^1)];
  check(game.saved());assert(game.saved().log.some(e=>String(e.text||e).includes(`Your neighbor this game is ${neighbor(game.saved()).name}`)));
@@ -2158,7 +2158,7 @@ test('MaxBot is optional, previewed by name and retained through reload',()=>{
  game.click('new-game-button');game.dom.element('new-game-rival-2').value='maxbot';game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
  const max=game.saved().players.find(p=>p.strategy==='maxbot');assert(max);assert.equal(max.name,'MaxBot');assert.equal(game.saved().players.filter(p=>p.strategy==='maxbot').length,1);
  const reload=boot(storage);assert.equal(reload.saved().players[max.id].name,'MaxBot');reload.click('new-game-button');assert.equal(reload.dom.element('new-game-rival-2').value,'maxbot');
- reload.dom.element('new-game-rival-2').value='industrialist';reload.dialog('new-game').returnValue='start';reload.dialog('new-game').close();reload.settle();assert(!reload.saved().players.some(p=>p.strategy==='maxbot'));
+ reload.dom.element('new-game-rival-2').value='terraformer';reload.dialog('new-game').returnValue='start';reload.dialog('new-game').close();reload.settle();assert(!reload.saved().players.some(p=>p.strategy==='maxbot'));
 });
 test('New game defaults to Warlord and independently selects, previews and restores all rivals',()=>{
  const storage=createStorage(),game=boot(storage);assert(game.saved().players.some(p=>p.strategy==='warlord'));
@@ -2180,7 +2180,11 @@ test('New game defaults to Warlord and independently selects, previews and resto
 test('A saved game with a retired bot keeps it, and New game offers only current bots',()=>{
  const storage=createStorage(),state=boot(storage).saved();state.players[1].strategy='militaryFocused';writeSave(storage,state);
  const game=boot(storage);assert.equal(game.saved().players[1].strategy,'militaryFocused');game.click('new-game-button');
- for(const faction of [1,2,3]){const select=game.dom.element(`new-game-rival-${faction}`);assert.equal((select.innerHTML.match(/<option/g)||[]).length,6);assert(!select.innerHTML.includes('militaryFocused'));assert.notEqual(select.value,'militaryFocused');}
+ for(const faction of [1,2,3]){const select=game.dom.element(`new-game-rival-${faction}`);assert.equal((select.innerHTML.match(/<option/g)||[]).length,5);assert(!select.innerHTML.includes('militaryFocused'));assert.notEqual(select.value,'militaryFocused');}
+ // The Industrialist became the Terraformer: the same bot, so New game keeps it.
+ const renamed=boot(storage).saved();renamed.players[1].strategy='industrialist';const faction=renamed.players[1].color;writeSave(storage,renamed);
+ const after=boot(storage);assert.equal(after.saved().players[1].strategy,'industrialist');after.click('new-game-button');
+ assert([1,2,3].some(n=>after.dom.element(`new-game-rival-${n}`).value==='terraformer'),'faction '+faction);
 });
 
 test('shared timers animate authority totals from receipt time without commands or device clock offsets',()=>{

@@ -521,7 +521,7 @@ async function launch(chrome) {
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
     return result.result.value;
   };
-  return { send, navigate, evaluate, errors, close: () => { ws.close(); proc.kill(); fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } };
+  return { send, navigate, evaluate, errors, close: () => { ws.close(); proc.kill(); proc.stderr.destroy(); fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } };
 }
 
 // Runs in the page: everything a player needs must be inside the viewport and unclipped.
