@@ -528,12 +528,112 @@ function createGalacticAdapter(e) {
     const actions=legalActions(seat);
     return { auto:automaticTurnAction(seat), idle:idleTurn(seat), marketAvailable:actions.some(a=>['buy','upgrade','decommission','buy_effect'].includes(a.type)||a.type==='relic'&&a.ability==='keepers'), parallel:actions.filter(a=>['choose_turn','pick_relic','end_turn'].includes(a.type)), probe: actions.filter(a => a.type === 'probe').map(a => ({card: a.card, coord: a.coord})), relics:actions.filter(a=>a.type==='relic'||a.type.startsWith('relic_')) };
   }
+  // Looking ahead (rulebook.html#rivals-look-ahead). From round `look.from` a variant plays the rest of the round out on a
+  // private copy of the table, once with its usual step and once with each of a few others, and takes the one that leaves it
+  // furthest ahead. Rivals only finish the round there. The copy holds nothing its seat may not know: other hands, every deck,
+  // choices not yet shown, unfound relics and hidden moons are dealt again at random. The table's own dice are never used, so
+  // the same position always gives the same step.
+  const LOOK_STEPS=600,LOOK_MARGIN=.9;
+  let lookGame=null; // one private table, set up anew for every play-out
+  const lookDice=seed=>{let x=seed>>>0;return ()=>((x=(Math.imul(x,1664525)+1013904223)>>>0)/2**32);};
+  const lookShuffle=(cards,dice)=>{for(let i=cards.length-1;i>0;i--){const j=Math.floor(dice()*(i+1));[cards[i],cards[j]]=[cards[j],cards[i]];}return cards;};
+  // Hidden cards are sorted before they are dealt again, so nothing depends on their real order or on who holds them.
+  const lookKey=card=>typeof card==='string'?card:`${card.key} ${card.id}`;
+  const lookDeal=(cards,dice)=>lookShuffle(cards.sort((a,b)=>lookKey(a)<lookKey(b)?-1:lookKey(a)>lookKey(b)?1:0),dice);
+  function lookTable(snapshot,seat,dice) {
+    const copy=e.clone(snapshot),state=copy.state,turns=state.parallelTurns;
+    if(turns&&state.phase==='operations'&&state.players.some((player,id)=>!player.passed&&!turns.choices[id]))for(const id of Object.keys(turns.choices))if(Number(id)!==seat)delete turns.choices[id];
+    state.players.forEach((player,id)=>{
+      if(player.controller)player.controller='ai';
+      if(id===seat){lookDeal(player.deck,dice);return;}
+      const pool=lookDeal(player.hand.concat(player.deck),dice),held=player.hand.length;
+      player.hand=pool.slice(0,held);player.deck=pool.slice(held);
+    });
+    for(const tier of Object.keys(state.marketDecks))lookDeal(state.marketDecks[tier],dice);
+    lookDeal(state.relicDeck,dice);
+    // What it has not found is put somewhere else at random: the relic of a world, and a whole moon.
+    const pick=list=>list[Math.floor(dice()*list.length)],moons=[];
+    for(const cluster of state.clusters) {
+      if(cluster.kind==='moon'&&cluster.joined===undefined&&!e.clusterKnown(cluster,seat)&&!e.relicKnown(cluster,seat)) {
+        const from=cluster.center,moon=state.planets[from];
+        if(!moon||moon.owner!==null||moon.relicClaimed)continue;
+        delete state.planets[from];moons.push([cluster,moon]);
+      } else if(cluster.kind==='world'&&!e.relicKnown(cluster,seat)) {
+        const from=cluster.coords.find(key=>state.planets[key].special==='relic');
+        if(from===undefined||state.planets[from].relicClaimed)continue;
+        state.planets[from].special=null;state.planets[pick(cluster.coords)].special='relic';
+      }
+    }
+    for(const [cluster,moon] of moons) {
+      const at=pick(e.boardKeys().filter(key=>!state.planets[key]));
+      [moon.q,moon.r]=at.split(',').map(Number);
+      state.planets[at]=moon;cluster.center=at;cluster.coords=[at];
+    }
+    return copy;
+  }
+  function lookOutcome(snapshot,seat,profile,action,seed) {
+    const dice=lookDice(seed),copy=lookTable(snapshot,seat,dice),table=lookGame;
+    if(table)table.lookRestore(copy,dice);
+    const played=table||(lookGame=e.lookahead(copy,dice)),round=snapshot.state.round;
+    try {
+      if(action)played.applyAction(seat,action);else played.browserStep(seat,profile);
+      for(let steps=0;steps<LOOK_STEPS;steps++) {
+        const now=played.lookStatus();
+        if(now.winner!==null)return now.winner===seat?100:-100;
+        if(now.round>round)return now.points[seat]-.5*Math.max(...now.points.filter((_,id)=>id!==seat));
+        const next=played.activeSeat();
+        if(next===null)return null;
+        if(next!==seat&&played.lookSkip(next))continue;
+        played.browserStep(next,now.profiles[next]);
+      }
+    } catch(error) { lookGame=null;return null; }
+    return null;
+  }
+  // Yields the standing after every play-out and returns the action to take instead of the usual step, or null.
+  function* lookSearch(seat,profile) {
+    const state=s(),look=e.lookFor?.(seat);
+    if(!look||!e.lookahead||state.round<look.from||state.winner!==null||e.overflowPlayer()>=0)return null;
+    const legal=legalActions(seat).filter(action=>!/^(trade_|bank_|discard_|combat_|relic_|pick_relic|convert)/.test(action.type));
+    if(legal.length<2||state.pendingCombat||state.pendingRelic)return null;
+    const snapshot=snapshotState();
+    const seed=[state.round,seat,e.turnSerial,e.cardSerial,legal.length].reduce((sum,value)=>(Math.imul(sum,31)+value)>>>0,2166136261);
+    const usual=lookOutcome(snapshot,seat,profile,null,seed);
+    if(usual===null||usual===100)return null;
+    yield usual;
+    // Ending the turn, then a few actions of every kind.
+    const dice=lookDice(seed^0x9e3779b9),kinds=new Map(),tried=legal.filter(action=>['end_turn','pass','finish_buy'].includes(action.type)).slice(0,1);
+    for(const action of legal){if(tried.includes(action))continue;const kind=`${action.type}/${action.kind||action.lane||''}`;if(!kinds.has(kind))kinds.set(kind,[]);kinds.get(kind).push(action);}
+    const groups=[...kinds.values()].map(group=>lookShuffle(group,dice));
+    while(tried.length<look.actions&&groups.some(group=>group.length)){const group=groups[Math.floor(dice()*groups.length)];if(group.length)tried.push(group.pop());}
+    let best=null;
+    for(const action of tried) {
+      const outcome=lookOutcome(snapshot,seat,profile,action,seed);
+      if(outcome!==null&&outcome>usual+LOOK_MARGIN&&(!best||outcome>best.outcome))best={action,outcome};
+      if(best?.outcome===100)break;
+      yield outcome;
+    }
+    return best&&best.action;
+  }
+  // Rivals only finish the round. A pending choice of theirs, such as a battle, is still played.
+  function lookSkip(seat) {
+    const state=s();
+    if(state.pendingCombat||state.pendingRelic)return false;
+    const legal=legalActions(seat),action=['finish_buy','pass','end_turn'].map(type=>legal.find(a=>a.type===type)).find(Boolean)||legal.find(a=>a.type==='choose_turn'&&a.lane==='buy');
+    if(!action)return false;
+    applyAction(seat,action);return true;
+  }
+  const lookRestore=(saved,dice)=>{cached=null;e.restore(saved,dice);};
+  const lookStatus=()=>({round:s().round,winner:s().winner,points:s().players.map((_,id)=>e.calculatePrestige(id)),profiles:s().players.map(player=>player.strategy||'maxbot')});
   // Server-only entry point: a registered AI seat uses the unmodified browser policy.
   // Invalidate cached native commands before and after direct browser mutations.
-  function browserStep(seat, profile) {
+  // `looked` is what lookSearch returned, if the caller already ran it.
+  function browserStep(seat, profile, looked) {
     if (activeSeat() !== seat || !['military','militaryFocused','economy','market','expansion','maxbot','warlord','expansionist','terraformer','archaeologist','industrialist'].includes(profile)) throw new Error('Invalid browser policy seat or profile');
     cached = null;
     s().players[seat].strategy = profile;
+    if(looked===undefined){const search=lookSearch(seat,profile);let step=search.next();while(!step.done)step=search.next();looked=step.value;}
+    cached=null;
+    if(looked){applyAction(seat,looked);cached=null;return;}
     try {
       if(s().parallelTurns){stepParallelBot(seat);return;}
       if (s().pendingCombat) e.applyCombatAction(seat, e.chooseCombatAction(e.combatView(seat), e.combatActions(seat)));
@@ -563,6 +663,6 @@ function createGalacticAdapter(e) {
     const seat = activeSeat();
     return { active: seat, observation: seat === null ? null : observe(seat), legal: legalActions(seat), scores: scores() };
   }
-  return { automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/49.54', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
+  return { lookStatus, lookSkip, lookRestore, lookTable, lookSearch, automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/49.54', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = createGalacticAdapter;

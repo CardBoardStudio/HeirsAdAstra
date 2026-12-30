@@ -6,10 +6,10 @@ Every computer rival is [MaxBot](../../prototypes/galactic-reach/rulebook.html#m
 
 | Rival | What it does differently |
 | --- | --- |
-| Warlord | Destroyers before other builds, raids from round 7, values battle cards and Victory Doctrine, captures |
-| Expansionist | Two Settlers at a time, Settlers first in the Move order after relics, captures from round 8, Genesis Charter |
+| Warlord | Raids, captures and battle cards first, values Victory Doctrine, leaves Terraform to others |
+| Expansionist | Settlers first in the Move order after relics, captures from round 8, Genesis Charter |
 | Terraformer | No Settlers, Terraform and Matter Creation first, saving up for them when needed |
-| Archaeologist | Up to three Archaeologists, relics ahead of everything else |
+| Archaeologist | Two Archaeologists, relics ahead of everything else, trims its deck |
 | Industrialist | No Settlers, hardly any Destroyers, saves up for Terraform and Prestige cards such as Ascendancy Codex |
 
 All five skip bank-exchange cards, which lowered every variant's win rate in the study.
@@ -26,16 +26,52 @@ Four games lost to a player also gave the variants new habits, chosen from about
 - `trashSpent`: trashes cards that did all their work when bought
 - `shipUpgrades`: upgrades Move only with a ship to move
 
-With the ring rule, when Terraform still joined free worlds to a Colony, every set of four from the six rivals played 60 games on fresh seeds: 900 games, 600 per rival, none unfinished. Under the earlier rule Terraformer won 45% with these habits and longer bridges. The values have not been tuned further for the ring rule. These games had Matter Creation at 3 Matter; it now costs 5.
+Tuning for 30 Prestige and separate worlds added five more:
+
+- `lanes`: takes an Action turn for an excavation or relic it can use now (1), or for any card left in hand (2), before it goes to Buy
+- `defense`: worth of a Destroyer for a Colony in danger
+- `buyFloor`: the least worth of a card it buys with what is left
+- `movesKept`, `constructsKept`: how many plain Moves and Constructs it keeps when it trashes
+
+The most useful single change was the same for almost every variant: valuing cards that give Data.
+
+## Looking ahead
+
+[Looking ahead](../../prototypes/galactic-reach/rulebook.html#rivals-look-ahead) (`look`, `lookSearch` in `adapter.js`) helps every variant. From round 9, before each step, a variant plays the round out on private copies of the table: once with its usual step and once with each of up to 8 other legal actions. Rivals only finish the round there. It takes another action when that leaves its Prestige, minus half of its best rival's, at least 0.9 higher.
+
+- **Fair.** The copies hold nothing the seat may not know. Other hands, every deck, choices not yet shown, unfound relics and hidden moons are dealt again at random, from a sorted list, so their real order cannot matter. `scripts/test-rival-look-ahead.cjs` changes all of these and requires the same copy, the same scores and the same choice.
+- **Repeatable.** It never uses the dice of the table, so the same position gives the same step.
+- **Solo games only** (`rivalsLookAhead`). A game takes about 10 seconds of thinking per variant. The page does it in slices of about 25 ms within the 250 ms pause before each rival's step, so nothing waits. Shared tables run the rules in a slower engine and leave it off.
+- Trying 16 or 28 actions helped only the Archaeologist, looking from round 5 or 7 helped nobody clearly, and looking two rounds ahead was worse.
+
+## Evidence
+
+Parallel turns, target 30, four seats, full per-game archives, seeds not used for any choice, the code as shipped. An even share is 25%; ± is a 95% interval. About 136,000 tuning games at 30 Prestige came first.
+
+Every set of four from the six rivals played 200 games: 3,000 games, 2,000 per rival, none unfinished.
 
 | Rival | Wins | Prestige | Worlds, with home | Rings | Relics | Decisive victories | Card Prestige |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Industrialist | 33.0% ± 3.8 | 84 | 2.1 | 1.7 | 2.4 | 0.1 | 22 |
-| Terraformer | 32.2% ± 3.7 | 84 | 2.2 | 2.1 | 2.0 | 1.3 | 14 |
-| Archaeologist | 31.2% ± 3.7 | 86 | 3.0 | 0.1 | 4.7 | 0.7 | 12 |
-| Expansionist | 24.7% ± 3.4 | 84 | 4.5 | 0.0 | 2.4 | 0.5 | 10 |
-| Warlord | 16.2% ± 2.9 | 75 | 2.9 | 0.1 | 2.8 | 2.3 | 8 |
-| MaxBot | 12.8% ± 2.7 | 74 | 3.1 | 0.1 | 2.7 | 0.9 | 12 |
+| Expansionist | 38.4% ± 2.1 | 26.5 | 4.1 | 0.1 | 3.3 | 0.3 | 4.2 |
+| Archaeologist | 29.3% ± 2.0 | 25.2 | 3.1 | 0.1 | 4.3 | 0.5 | 3.6 |
+| Industrialist | 28.5% ± 2.0 | 25.1 | 2.2 | 1.2 | 2.8 | 0.2 | 5.0 |
+| Warlord | 27.6% ± 2.0 | 25.1 | 3.7 | 0.1 | 3.6 | 0.4 | 3.0 |
+| Terraformer | 23.4% ± 1.9 | 24.6 | 2.1 | 1.8 | 2.5 | 0.5 | 2.6 |
+| MaxBot | 2.8% ± 0.7 | 17.8 | 2.6 | 0.1 | 2.2 | 0.4 | 2.2 |
+
+Each version in the same seat against the new rivals, on the same 240 maps:
+
+| Seat | New | New without looking ahead | Before this change |
+| --- | ---: | ---: | ---: |
+| Archaeologist | 27.5% | 22.1% | 22.5% |
+| Expansionist | 36.2% | 26.7% | 14.6% |
+| Industrialist | 27.5% | 13.8% | 15.4% |
+| Terraformer | 25.4% | 15.8% | 15.4% |
+| Warlord | 27.5% | 16.7% | 10.0% |
+
+Each of these is ± 4 to 6 points.
+
+After those two tests the Archaeologist got two changed values: a first draw each turn is worth more to it, and capturing ships is worth moving for. In its own seat, on the same fresh maps, that won 34.8% against 30.9% before (771 paired games, +4.0 ± 3.6), so the tables above slightly understate it. The best guesses for the other four seats showed no clear gain in 400 to 800 games each and were left out.
 
 ## Evidence before the ring rule
 
@@ -70,4 +106,4 @@ Earlier bots in the seat of the variant that replaces them, against the same fin
 
 ## Option: a stronger MaxBot
 
-MaxBot with only the general habits the variants share (`harvesters` 6, `relicMove` 90, `drawSchedule` [2,4,8], `favor` {biomass:6}, exchange cards -10) won 28.8% ± 2.6 in another 1,800 games with all six rivals. The variants then won 21.8% to 27.1%. It is not part of this change.
+MaxBot is unchanged and now falls behind: 4.2% ± 2.5 in the test above. Looking ahead alone gives it 6.7% ± 3.2, and looking ahead with the general habits the variants share (Data cards, Upgrades from round 5, 8 Harvesters, no exchange cards) 16.7% ± 4.7. It is not part of this change.
