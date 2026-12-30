@@ -124,6 +124,8 @@
     }
   }
   addEventListener('resize', () => requestAnimationFrame(placeSlots));
+  // A card still turning into the fan is measured too early: measure again where it comes to rest.
+  document.addEventListener('transitionend', event => { if (event.target.matches?.('#hand-row > .game-card')) requestAnimationFrame(placeSlots); });
 
   // ---- Inspect: pointing at a hand card (or focusing it) raises that card itself into the whole
   // card, in place above the hand (CSS); there is no separate copy beside the map. ----

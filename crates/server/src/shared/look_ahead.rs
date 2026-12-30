@@ -97,7 +97,10 @@ impl LookAhead {
     async fn ask(&self, position: Position) -> Result<Value, String> {
         let answer = {
             let mut state = self.state.lock().await;
-            if state.rests_until.is_some_and(|until| Instant::now() < until) {
+            if state
+                .rests_until
+                .is_some_and(|until| Instant::now() < until)
+            {
                 return Ok(Value::Null);
             }
             state.rests_until = None;
@@ -142,7 +145,10 @@ impl LookAhead {
         let mut state = self.state.lock().await;
         // Every decision that was waiting reports the same failure.
         if state.rests_until.is_none() {
-            tracing::warn!(error, "the look-ahead helper failed; Hard bots play on as Moderate");
+            tracing::warn!(
+                error,
+                "the look-ahead helper failed; Hard bots play on as Moderate"
+            );
             state.helper = None;
             state.rests_until = Some(Instant::now() + REST);
         }

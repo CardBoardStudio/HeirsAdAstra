@@ -50,11 +50,8 @@ pub const BOTS: [(BrowserProfile, &str); 4] = [
 ];
 /// How well a bot plays (rules #bot-levels). Hard is a bot's plain name; it looks ahead in the
 /// server's helper process (shared/look_ahead.rs).
-pub const LEVELS: [(&str, &str); 3] = [
-    ("easy", "Easy"),
-    ("moderate", "Moderate"),
-    ("hard", "Hard"),
-];
+pub const LEVELS: [(&str, &str); 3] =
+    [("easy", "Easy"), ("moderate", "Moderate"), ("hard", "Hard")];
 /// A new room's bots. The empty seats take them in order, so a friend who joins replaces the last.
 pub const DEFAULT_BOTS: [BrowserProfile; 3] = [
     BrowserProfile::Warlord,
