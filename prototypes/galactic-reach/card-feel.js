@@ -619,16 +619,3 @@
 
   globalThis.galacticReachCardFeel = { attach(next) { api = next; }, beforeRender, rendered };
 })();
-// Reference visibility belongs to this browser, never a saved table or another player.
-(() => {
-  const init=()=>{
-    for(const [id,css,label] of [['statistics-toggle','hide-statistics','Statistics table'],['symbol-legend-toggle','hide-symbol-legend','Symbol legend']]){
-      const button=document.getElementById(id);if(!button)continue;
-      const key='galactic-reach-'+id;let visible=true;
-      try{visible=localStorage.getItem(key)!=='off';}catch{}
-      const render=()=>{document.body.classList.toggle(css,!visible);button.setAttribute('aria-pressed',String(visible));button.textContent=label+': '+(visible?'on':'off');window.dispatchEvent(new Event('resize'));};
-      button.addEventListener('click',()=>{visible=!visible;try{localStorage.setItem(key,visible?'on':'off');}catch{}render();});render();
-    }
-  };
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
-})();

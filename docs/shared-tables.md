@@ -11,6 +11,17 @@ Two to four people play one Heirs Ad Astra game in separate browsers; AI rivals 
 
 A table is an append-only log, and the live position is `fold(log)`.
 
+## Looking ahead
+
+Hard bots [look ahead](../prototypes/galactic-reach/rulebook.html#rivals-look-ahead) from round 9. The tables' QuickJS engine takes over a second for one such decision, and every table on the server waits for it. So the server keeps one helper process: Node running `crates/server/src/shared/look_ahead.js`, started by `look_ahead.rs` at the first Hard decision. It runs `lookSearch` from the table's own `adapter.js` and `app.js`, as a solo game does.
+
+- **Private.** The position goes from the server to its helper and nowhere else. The search deals everything the bot may not know again at random before it plays anything out.
+- **Never in the way.** The table thread only writes the position out and later plays the answer. Decisions of several tables take turns in the helper, one play-out each, at a lower priority than the server.
+- **Always a move.** A decision may take 5 seconds. Without an answer, or after another choice changed the table for 10 seconds on end, the bot takes its usual step, which is how Moderate plays. A helper that fails rests for a minute.
+- **In the log.** The step is logged as usual; the better action is in the event's private part (`looked`), so a table refolds without the helper.
+
+The Docker image has Node. A server run without Docker needs `node` on its `PATH`, or its Hard bots play as Moderate. `node scripts/check-look-ahead-helper.cjs` compares the helper's choices with a solo game's and times it; `LOOK_AHEAD_COMMAND='docker exec -i <container> node'` runs it in a container.
+
 ## Rules revisions and snapshots
 
 A shared table keeps the rules revision it was dealt with, as solo tables do. `galactic_reach::SHARED_RULES` lists the revisions shared play can run: the current rules and every archived engine (`crates/galactic-reach/rules/vNN-*`) that carries the shared-table hooks. A table on an archived revision folds on that archive, and its browser is the archived copy (`/galactic-reach/rules/<revision>/`; the view's `client_path` tells `shared.js` where to go). At a release that changes rules, `scripts/release.cjs cut` archives the outgoing engine and adds its revision to `SHARED_RULES` ([release process](release.md)). Unfinished tables then keep playing. On the dev channel, a table dealt with a `+dev.<n>` revision runs on that revision's engine sources, which the server keeps in `gr_rule_builds` (`crates/server/src/shared/channel.rs`); see [the dev channel](release.md#dev-channel).

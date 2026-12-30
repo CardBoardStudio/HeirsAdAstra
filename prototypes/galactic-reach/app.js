@@ -9264,7 +9264,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const preferredY = viewport.clientHeight * .20;
     const padding = 12;
     const minY = height / 2 + padding, maxY = viewport.clientHeight - minY;
-    const panels = '#resource-grid, #market-handles, #guide-switch, #prestige-track, #hand-panel, .topbar, #market-panel, #relics-panel, #upgrade-group';
+    const panels = '#resource-grid, #market-handles, #prestige-track, #hand-panel, .topbar, #market-panel, #relics-panel, #upgrade-group';
     const occupied = [...document.querySelectorAll(`#galaxy-board .hex, ${panels}`)]
       .map(tableRect).filter(box => box.width && box.height)
       .sort((a, b) => a.left - b.left);
@@ -9844,9 +9844,9 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
   let tableRectScale = 1;
   function tableRect(element) {
     const box = element?.getBoundingClientRect?.();
-    // These fixed controls cancel the table zoom in CSS and already use viewport pixels.
+    // This fixed row cancels the table zoom in CSS and already uses viewport pixels.
     if (!box || tableRectScale === 1 || !element.closest?.('.app-shell') ||
-        element.closest?.('body.parallel-play .market-handles, body.parallel-play #guide-switch')) return box;
+        element.closest?.('body.parallel-play .market-handles')) return box;
     return new DOMRect(box.x * tableRectScale, box.y * tableRectScale,
       box.width * tableRectScale, box.height * tableRectScale);
   }
@@ -9992,7 +9992,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const symbol = Math.ceil(hex.height / (Number(document.documentElement.style.getPropertyValue('--table-zoom')) || 1));
     if (!tableLayout()) { setScoreboard('side', symbol); return; }
     const hexes = [...document.querySelectorAll('#galaxy-board .hex')].map(tableRect);
-    const tools = [...document.querySelectorAll('.map-tools > :not([hidden]), #guide-switch')].map(tableRect).filter(r => r.width);
+    const tools = [...document.querySelectorAll('.map-tools > :not([hidden])')].map(tableRect).filter(r => r.width);
     const meets = (a, z) => a.left < z.right + 6 && a.right > z.left - 6 && a.top < z.bottom + 6 && a.bottom > z.top - 6;
     for (const layout of SCOREBOARD_LAYOUTS) {
       setScoreboard(layout, symbol);
@@ -10032,7 +10032,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     // An open comms log lies over the map on purpose; the map keeps clear of the closed card.
     const log = () => { if (document.body.classList.contains('comms-tab-ready')) return null; if (!$('.log-panel.open')) fitMapLog = rect($('.log-panel')); return fitMapLog; };
     // The bottom band's pieces too: the map reaches down between your hand, piles, buttons and mat.
-    const fixedBlocks = () => [log(), rect($('.phase-stepper')), rect($('.map-tools')), rect($('#guide-switch')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
+    const fixedBlocks = () => [log(), rect($('.phase-stepper')), rect($('.map-tools')), rect($('#map-legend-corner')), sheet ? null : rect($('#market-handles')),
       ...[...document.querySelectorAll('.pile-stats > button[id], .table-menu-button')].map(e => rect(e))].filter(Boolean);
     const handBlocks = () => [...document.querySelectorAll('#hand-row, #resource-grid, #hand-panel .hand-tools > :not([hidden])')].map(e => rect(e)).filter(Boolean);
     let fixed = fixedBlocks();
@@ -10086,7 +10086,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       return { free, fitted: fitted <= width + 0.5 ? fitted : 0, kept: kept && fitted <= width + 0.5 };
     };
     let reference = null;
-    const key = [fitKey(box), zoom, state.players.length, sheet, document.body.classList.contains('hide-statistics')].join();
+    const key = [fitKey(box), zoom, state.players.length, sheet].join();
     // A later fit in the same window keeps the layout found (the column was stacked around it).
     // While the table or its fonts are still loading, the panels have no settled size: the
     // scoreboard takes the current map's hex and waits for the search until they do.

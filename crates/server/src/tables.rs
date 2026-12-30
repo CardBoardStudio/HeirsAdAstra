@@ -700,26 +700,19 @@ mod tests {
                 .map(|seat| seat["bot"].clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(bots(&joined), ["warlord-moderate", "terraformer-moderate"]);
-        assert_eq!(
-            bots(&room),
-            [
-                "warlord-moderate",
-                "terraformer-moderate",
-                "expansionist-moderate"
-            ]
-        );
-        let chosen = json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["warlord-easy","warlord-easy","archaeologist"]});
+        assert_eq!(bots(&joined), ["warlord", "terraformer"]);
+        assert_eq!(bots(&room), ["warlord", "terraformer", "expansionist"]);
+        let chosen = json!({"ai_rivals":3,"difficulty":"standard","bot_profiles":["warlord-easy","warlord-moderate","archaeologist"]});
         let room = call(&a, "POST", &format!("{lobby}/settings"), &host, chosen)
             .await
             .2;
-        // Hard is not offered at a shared table, so a plain name plays Moderate.
+        // Hard is a bot's plain name.
         assert_eq!(
             bots(&room),
-            ["warlord-easy", "warlord-easy", "archaeologist-moderate"]
+            ["warlord-easy", "warlord-moderate", "archaeologist"]
         );
         assert_eq!(room["bots"].as_array().unwrap().len(), 4);
-        assert_eq!(room["levels"].as_array().unwrap().len(), 2);
+        assert_eq!(room["levels"].as_array().unwrap().len(), 3);
         assert_eq!(room["difficulty"], "standard");
         assert!(room["blocked"].is_null());
         for choice in [
@@ -773,7 +766,7 @@ mod tests {
         assert_eq!(started["corner_portal"], true);
         assert_eq!(
             bots(&started),
-            ["warlord-easy", "warlord-easy", "archaeologist-moderate"],
+            ["warlord-easy", "warlord-moderate", "archaeologist"],
             "other settings leave the bots alone"
         );
         assert_eq!(

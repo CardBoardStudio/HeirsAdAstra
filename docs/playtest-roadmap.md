@@ -39,13 +39,6 @@ Implemented checklist (includes the earlier messages and the attached large-hand
 
 Rules decisions: capacity gains stop at 15 per resource; a module allocates only the remaining total headroom when fewer than four points fit. Gravity Scepter may land on the caster’s ships on a building-free hex; the displaced owner attacks and the caster defends, and the caster’s Operations action finishes after combat. The new behavior goes to fresh games; existing tables keep their dealt engine. Oracle continues to buy a real remaining deck copy at normal cost; an exhausted design is unavailable even if affordable. Keepers keeps its existing player-chosen two-resource discount. See the canonical rules sections #resources, #storage-allocation, #alien-relics, #relic-targeting, #relic-purchases, #victory and #computer-rivals.
 
-## Developer change queue
-
-- Add a desktop administrator side panel for requested changes stored as GitHub issues, with linked implementation PRs, current checks and exact-head previews.
-- Use a temporary per-administrator GitHub connection; explicit approval merges a reviewed head into main after fresh server checks. Show deployment separately.
-
-Status: implemented on a separate PR from the now-stable 27.32 main. Rust workspace tests, Clippy, formatting, source rulebook/rules-contract checks and client reference/origin validation pass. Twenty desktop browser audits report zero axe or supplementary contrast failures; manual request/link/connection/approval and keyboard checks pass against local fixtures. Publication and native image checks are tracked in the PR. This tool changes no game rules or saves. See [developer queue specification](developer-change-queue.md).
-
 ## Tabletop interface in 27.32
 
 - Give the shared galaxy a printed board treatment, put faction standings and references in reserved board corners, and group the human hand, resource tokens and card piles into one player mat.
