@@ -31,7 +31,7 @@ for (const [key, def] of Object.entries(cards)) {
   assert.equal(!!def.military, def.code[0] === 'M');
 }
 for (const tier of ['medium', 'cheap']) assert(Object.entries(catalog.MARKET_CARDS).some(([key, def]) => catalog.marketTier(key) === tier && affordable(def.cost)), `the starting limits buy something from ${tier}`);
-assert.equal(catalog.rulesVersion, 'galactic-reach/49.54');
+assert.equal(catalog.rulesVersion, 'galactic-reach/50.55');
 
 // Setup: nine face-up cards (three per price tier) from a supply that mixes both decks; target defaults to 30.
 {
