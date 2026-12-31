@@ -792,6 +792,11 @@ const MEASURE = `(() => {
           const [relics, market] = controls.map(e => e.getBoundingClientRect());
           if (!(Math.abs(relics.top - market.top) <= 1 && relics.right < market.left && market.top < innerHeight / 4 && market.left > innerWidth / 2))
             problems.push('Relics and Market should share a row in the upper-right corner');
+          if (document.body.classList.contains('parallel-play')) {
+            const entries = [...card.querySelectorAll('.dial-legend > span')].map(e => e.getBoundingClientRect());
+            if (entries.length !== 4 || entries.some((r, i) => i && (r.top < entries[i - 1].bottom - 1 || Math.abs(r.left - entries[0].left) > 1))) problems.push('the resource key does not stand its four entries one above another');
+            if (market.top < 0 || market.bottom > c.top + 1) problems.push('Relics and Market do not stand on screen above the resource tracker');
+          }
         }
       }
     }

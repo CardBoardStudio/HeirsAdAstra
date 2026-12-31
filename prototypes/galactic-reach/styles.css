@@ -4242,6 +4242,20 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
     flex-direction: column; flex-wrap: nowrap !important; box-sizing: border-box; width: var(--resource-tracker-width) !important; height: auto !important;
     margin: calc(var(--card-top) + var(--dial-legend-space, 0px)) 0 0 0 !important;
   }
+  /* Turns taken at the same time have no sun in the corner: the key's four entries stand one above
+     another in larger type, centred as a block with their markers in line, and the card grows upward by the key's extra height, so its foot stays
+     put and Relics and Market (placed from its top, app.js alignSupplyHandles) move up with it. */
+  :root body.parallel-play {
+    --dial-legend-line: clamp(16px, 2.16vh, 20.8px);
+    --dial-legend-font: calc(var(--dial-legend-line) * .77);
+    --dial-legend-foot: calc(var(--dial-legend-line) / 3);
+    --resource-key-height: calc(4 * var(--dial-legend-line) + var(--dial-legend-foot) + 12px);
+  }
+  :root body.parallel-play .dial-legend { grid-template-columns: max-content; justify-content: center; gap: 0; padding-bottom: calc(3px + var(--dial-legend-foot)); }
+  :root body.parallel-play .dial-legend > span { gap: 7px; }
+  :root:root body.parallel-play #resource-grid.resource-card {
+    margin-top: calc(var(--card-top) + 92px - var(--resource-key-height)) !important;
+  }
   :root:root body #deck-button { margin-left: var(--pile-start) !important; }
   :root:root body #in-play-button { margin-left: calc(var(--pile-start) + var(--pile-w) + var(--pile-gap)) !important; }
   :root:root body #military-button { margin-left: calc(var(--pile-start) + 2 * (var(--pile-w) + var(--pile-gap))) !important; }
