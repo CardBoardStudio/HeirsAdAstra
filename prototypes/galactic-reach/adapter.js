@@ -499,7 +499,7 @@ function createGalacticAdapter(e) {
   // player views: either approach can disclose a private signal or a new field.
   function publicState() {
     const state = s();
-    const cards = list => list.map(c => ({key:c.key, name:e.ALL_CARDS[c.key]?.name || c.key, level:c.level || 1, ...(c.availableRound!==undefined?{availableRound:c.availableRound}:{})}));
+    const cards = list => list.map(c => ({key:c.key, name:e.ALL_CARDS[c.key]?.name || c.key, level:c.level || 1, ...(c.availableRound!==undefined?{availableRound:c.availableRound}:{}),...(c.availableTurn!==undefined?{availableTurn:c.availableTurn}:{})}));
     const known = c => c.kind !== 'moon' || [0,1,2,3].every(seat => e.clusterRevealed(c, seat));
     const located = c => [0,1,2,3].every(seat => e.relicKnown(c, seat));
     const turns=state.parallelTurns;
