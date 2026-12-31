@@ -87,12 +87,19 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
 {
  const g=battle({attackCards:['crownOfTheUsurper'],attacker:1,defender:2});assert.equal(g.s.pendingCombat.stage,'opening');act(g,'combat_relic',a=>a.ability==='crown');assert.equal(g.s.fleets[g.coord][0].fleet,2);assert.equal(g.s.fleets[g.coord][1].fleet,1);assert.equal(g.s.pendingCombat.stage,'tactic');checkpoint(g);
 }
-// Crown is symmetrical; the five-Fleet hex cap still applies, and Fleets elsewhere never count.
+// Crown is symmetrical; past the five-Fleet hex cap the Fleet taken is removed, and Fleets elsewhere never count.
 {
  const defending=battle({defendCards:['crownOfTheUsurper'],attacker:2,defender:1});
  act(defending,'combat_relic',a=>a.ability==='crown',1);assert.equal(defending.s.fleets[defending.coord][1].fleet,2);
  const full=battle({attackCards:['crownOfTheUsurper'],attacker:5,defender:3});
- assert(!legal(full).some(a=>a.ability==='crown'));assert(full.p.hand.some(c=>c.key==='crownOfTheUsurper'));
+ act(full,'combat_relic',a=>a.ability==='crown');assert.equal(full.s.fleets[full.coord][0].fleet,5,'You stay at five');assert.equal(full.s.fleets[full.coord][1].fleet,2,'The enemy still loses one');
+ assert.equal(full.s.pendingCombat.attackerPieces.filter(piece=>piece.type==='fleet').length,5);checkpoint(full);
+ // Taking the only enemy Destroyer ends the battle as a decisive victory, for either side and at five.
+ for(const [cards,attacker,winner,left] of [['attackCards',1,0,2],['attackCards',5,0,5],['defendCards',1,1,2]]){
+  const g=battle({[cards]:['crownOfTheUsurper'],attacker,defender:1});act(g,'combat_relic',a=>a.ability==='crown',winner);
+  assert(!g.s.pendingCombat);assert.equal(g.s.lastCombat.prestigeWinner,winner);assert.equal(g.s.lastCombat.forces[winner?'attacker':'defender'].taken,1);assert.equal(g.s.players[winner].combatVictories,1);assert.equal(g.s.players[1-winner].combatVictories||0,0);
+  assert.equal(g.s.fleets[g.coord][winner].fleet,left);assert(!g.s.fleets[g.coord][1-winner]);
+ }
  const limit=battle({attackCards:['crownOfTheUsurper'],attacker:4,defender:3}),home=limit.s.clusters[0];
  limit.s.fleets[home.coords[1]]={0:{fleet:3}};limit.s.fleets[home.coords[2]]={0:{fleet:3}};
  assert(legal(limit).some(a=>a.ability==='crown'));
@@ -161,7 +168,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
  const g=setup('crownOfTheUsurper'),at=g.s.clusters[4].center,near=Object.keys(g.s.planets).find(c=>c!==at&&g.e.travelDistance(c,at)<=6);
  g.s.players[1].hand=[card('horizonSail')];g.s.fleets[at]={0:{fleet:1,explorer:0,settler:0},1:{fleet:1,explorer:0,settler:0}};g.s.fleets[near]={1:{fleet:2,explorer:0,settler:0}};
  g.e.executeMove(0,at,at,{units:{fleet:1,explorer:0,settler:0},moveGroup:'ships'});act(g,'combat_relic',a=>a.ability==='crown');assert.equal(g.e.combatView(1).crown,'attacker');assert.equal(g.e.combatActor(),1);assert.equal(g.s.pendingCombat.stage,'opening');act(g,'combat_relic',a=>a.ability==='horizon'&&a.units.fleet===2,1);assert.equal(g.s.pendingCombat.defenderPieces.length,2);assert.equal(g.s.pendingCombat.stage,'tactic');
- const sole=battle({attackCards:['crownOfTheUsurper'],attacker:1,defender:1});act(sole,'combat_relic',a=>a.ability==='crown');assert(!sole.s.pendingCombat);assert.equal(sole.s.lastCombat.volleys.length,0);assert.equal(sole.s.lastCombat.prestigeWinner,null);
+ const sole=battle({attackCards:['crownOfTheUsurper'],attacker:1,defender:1});act(sole,'combat_relic',a=>a.ability==='crown');assert(!sole.s.pendingCombat);assert.equal(sole.s.lastCombat.volleys.length,0);assert.equal(sole.s.lastCombat.prestigeWinner,0);
 }
 // A Reservoir rival finishes its private allocation instead of stalling its turn.
 {

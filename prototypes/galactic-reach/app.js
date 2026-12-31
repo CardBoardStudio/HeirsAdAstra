@@ -625,7 +625,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Crown of the Usurper",
     "affinity": "Military",
-    "text": "Start of battle: take one enemy Destroyer for good, if you have fewer than 5 here.",
+    "text": "Start of battle: take one enemy Destroyer for good. If you already have 5 here, it is removed instead.",
     "relicAbility": "crown",
     "order": "special",
     "battleRelic": true,
@@ -3272,7 +3272,7 @@ function createGalacticReach(options = {}) {
       const ability=ALL_CARDS[card.key]?.relicAbility;
       const add=choice=>actions.push({type:'combat_relic',card:card.id,ability,...choice});
       if(b.stage==='opening'&&!b.relicDone?.[side]) {
-        if(ability==='crown'&&canJoinFleet(b.coord,seat,{fleet:1})&&aliveCombatPieces(b[`${other}Pieces`]).some(piece=>piece.type==='fleet'))add({});
+        if(ability==='crown'&&aliveCombatPieces(b[`${other}Pieces`]).some(piece=>piece.type==='fleet'))add({});
         if(ability==='eclipse')add({});
         if(ability==='horizon'&&side==='defender')for(const [source,group] of Object.entries(state.fleets))if(source!==b.coord&&hexDistance(source,b.coord)<=6)
           for(const units of relicGroups(group[seat]))if(canJoinFleet(b.coord,seat,units,source))add({source,units});
@@ -3312,10 +3312,15 @@ function createGalacticReach(options = {}) {
     const b=state.pendingCombat,side=combatSide(seat),other=side==='attacker'?'defender':'attacker';
     if(!battleRelicActions(seat).some(a=>sameRelicCommand(a,action)))return false;
     const p=state.players[seat],card=removeHandCard(p,action.card),def=ALL_CARDS[card.key];
+    let crownNote=null;
     if(action.ability==='crown') {
       const at=b[`${other}Pieces`].findIndex(piece=>piece.type==='fleet'&&piece.damage<piece.hull);
-      b[`${side}Pieces`].push(b[`${other}Pieces`].splice(at,1)[0]);
-      b.crown=side;
+      const [taken]=b[`${other}Pieces`].splice(at,1);
+      // A sixth Destroyer has no room here: it leaves the enemy without joining you. Taking one counts
+      // as beating a Destroyer for a decisive victory (rules #relic-timing).
+      if(canJoinFleet(b.coord,seat,{fleet:1}))b[`${side}Pieces`].push(taken);
+      else crownNote=`${p.name} already had ${MAX_FLEETS_PER_GROUP} Destroyers here, so the one taken was removed.`;
+      b.crown=side;(b.crowned ||= {})[side]=true;
       syncCombatPieces(b[`${other}Id`],b.coord,b[`${other}Pieces`]);syncCombatPieces(seat,b.coord,b[`${side}Pieces`]);
     } else if(action.ability==='eclipse') {b.taking=side;b.seen[side]=true;} // #eclipse: the cards are shown, then one is taken.
     else if(action.ability==='warsong') {b.used[side].splice(b.used[side].indexOf(action.tactic),1);b.hands[side][action.tactic]=(b.hands[side][action.tactic]||0)+1;}
@@ -3330,6 +3335,7 @@ function createGalacticReach(options = {}) {
       b.aftermathDone[side]=true;
     }
     b.summary.push(`${p.name} played ${def.name}${action.tactic?` (${MILITARY_CARDS[action.tactic].name})`:''}.`);
+    if(crownNote)b.summary.push(crownNote);
     appendHistory(b.summary[b.summary.length-1],{kind:'combat-relic',actor:seat,action:clone(action),coordinate:b.coord});
     advanceBattleRelics();
     return true;
@@ -4347,11 +4353,11 @@ function createGalacticReach(options = {}) {
       const loserSide=winnerSide==='attacker'?'defender':'attacker';
       const enemyUnits=b[`${loserSide}Pieces`].filter(piece=>SHIP_STATS[piece.type]);
       // Archaeologists that paid to escape have left the battle and do not count (rules #decisive-victory).
-      if (enemyUnits.some(piece=>piece.type==='fleet') && enemyUnits.every(piece=>piece.damage>=piece.hull)) {
+      if ((b.crowned?.[winnerSide] || enemyUnits.some(piece=>piece.type==='fleet')) && enemyUnits.every(piece=>piece.damage>=piece.hull)) {
         prestigeWinner=b[`${winnerSide}Id`];
         const player=state.players[prestigeWinner];
         player.combatVictories=(player.combatVictories||0)+1;
-        b.summary.push(`${player.name} gained ${COMBAT_VICTORY_PRESTIGE} Prestige for destroying every opposing unit in the battle.`);
+        b.summary.push(`${player.name} gained ${COMBAT_VICTORY_PRESTIGE} Prestige for defeating every opposing unit in the battle.`);
       } else b.summary.push('No Prestige: no enemy Destroyer took part.');
     } else b.summary.push(`No Prestige: ${survivingAttackers?'both sides had survivors':'both sides were wiped out'}.`);
     // Military-deck cards with after-battle effects (Boarding Marines, Victory Doctrine).
@@ -4382,7 +4388,7 @@ function createGalacticReach(options = {}) {
         units[piece.type]||={total:0,lost:0};units[piece.type].total++;
         if(piece.damage>=piece.hull)units[piece.type].lost++;
       }
-      return [side,{units,escaped:b.escapedUnits?.[side]||0}];
+      return [side,{units,escaped:b.escapedUnits?.[side]||0,...(b.crowned?.[side==='attacker'?'defender':'attacker']?{taken:1}:{})}];
     }));
     state.lastCombat={attackerId,defenderId,coord,summary:b.summary,volleys:b.volleys,outcome,prestigeWinner,forces,system:'battle-deck'};
     if(state.parallelTurns) {
@@ -9119,18 +9125,18 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     // The title already says who won.
     const result=victor!==null&&why?'':winner===null?report.outcome:`${state.players[winner].name} gains ${total} Prestige`;
     const rows=!report.forces?[]:sides.map(side=>{
-      const {units,escaped}=report.forces[side], pieces=['fleet','settler','explorer','starbase'].flatMap(type=>{
+      const {units,escaped,taken}=report.forces[side], pieces=['fleet','settler','explorer','starbase'].flatMap(type=>{
         const {total:n=0,lost=0}=units[type]||{};
         return Array.from({length:n},(_,index)=>({type,lost:index>=n-lost}));
       });
       const left=pieces.filter(piece=>!piece.lost).length;
-      return `<div class="report-force" style="--force:${playerColor(seat(side))}"><strong>${seat(side)===ME?'You':esc(name(side))}</strong><div class="report-units${pieces.length>4?' many':''}" aria-hidden="true">${pieces.map(piece=>`<span class="report-unit${piece.lost?' lost':''}">${boardGlyph(piece.type,false)}</span>`).join('')}</div><span class="report-left"><b${left?'':' class="none"'}>${left}</b> of ${pieces.length} left${escaped?`<small>${escaped} escaped</small>`:''}</span></div>`;
+      return `<div class="report-force" style="--force:${playerColor(seat(side))}"><strong>${seat(side)===ME?'You':esc(name(side))}</strong><div class="report-units${pieces.length>4?' many':''}" aria-hidden="true">${pieces.map(piece=>`<span class="report-unit${piece.lost?' lost':''}">${boardGlyph(piece.type,false)}</span>`).join('')}</div><span class="report-left"><b${left?'':' class="none"'}>${left}</b> of ${pieces.length} left${escaped?`<small>${escaped} escaped</small>`:''}${taken?`<small>${taken} taken</small>`:''}</span></div>`;
     });
     const cell=result=>`<td><b>${result.damage}</b> ${esc(MILITARY_CARDS[result.tactic]?.name||'')}</td>`;
     const volleys=report.volleys?.length?`<table class="report-volleys"><thead><tr><th scope="col"><span class="sr-only">Volley</span></th>${sides.map(side=>`<th scope="col">${seat(side)===ME?'Your':esc(name(side))} damage</th>`).join('')}</tr></thead><tbody>${report.volleys.map(volley=>`<tr><th scope="row"><span class="sr-only">Volley </span>${volley.number}</th>${sides.map(side=>cell(volley[side])).join('')}</tr>`).join('')}</tbody></table>`:'';
     // Everything else the battle did: relics, escapes, an Emergency Jump, gains. The volleys and the Prestige are shown above.
     const notes=(report.summary||[]).filter(line=>!/^Volley \d+:/.test(line)&&!/ gained \d+ (more )?Prestige /.test(line)&&line!==why);
-    if(winnerSide)notes.push(`Prestige: ${COMBAT_VICTORY_PRESTIGE} for destroying the whole enemy fleet${bonuses.map(card=>`, ${card.victoryPrestige} from ${card.name}`).join('')}.`);
+    if(winnerSide)notes.push(`Prestige: ${COMBAT_VICTORY_PRESTIGE} for defeating the whole enemy fleet${bonuses.map(card=>`, ${card.victoryPrestige} from ${card.name}`).join('')}.`);
     return {title,award:winner===ME?total:0,result,why,rows,volleys,notes};
   }
 
