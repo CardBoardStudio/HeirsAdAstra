@@ -1598,6 +1598,16 @@ test('Buildings have no upgrade actions; Shipyard still offers commissions', () 
  assert.equal(harvester.dom.contextButton('Upgrade Harvester to II'),undefined);
 });
 
+test('a won battle without Prestige says so, and why', () => {
+ const storage=combatStorage(0,'tactic'),state=JSON.parse(storage.getItem(SAVE_KEY));
+ state.pendingCombat.defenderPieces=[{type:'settler',hull:1,power:0,damage:0}];state.pendingCombat.hands.defender={flankingManeuver:3};
+ state.fleets['9,-10'][1]={settler:1,explorer:0,fleet:0};writeSave(storage,state);
+ const game=boot(storage);let choices=0;
+ while(game.saved().pendingCombat){assert(choices++<8);continueCombat(game);}
+ assert.equal(game.saved().lastCombat.prestigeWinner,null);assert.equal(game.saved().players[0].combatVictories,0);
+ assert.equal(game.dom.element('message-title').textContent,'You won the battle');
+ assert.match(game.dom.element('message-details').innerHTML,/report-result">No Prestige: no enemy Destroyer took part\./);
+});
 test('decisive combat awards Prestige once and the saved report preserves it', () => {
  const storage=combatStorage(0,'tactic'),state=JSON.parse(storage.getItem(SAVE_KEY));
  state.pendingCombat.defenderPieces=[{type:'fleet',hull:3,power:1,damage:2}];state.pendingCombat.hands.defender={flankingManeuver:3};

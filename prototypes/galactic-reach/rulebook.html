@@ -615,11 +615,12 @@
         <h3>Ending a battle</h3>
         <p>A battle ends after three volleys, or sooner if a side has no pieces left or nobody has a Destroyer or defending Shipyard to deal a hit. If defenders survive, the attackers must <strong>retreat</strong> together to an adjacent hex free of enemies with room for their Destroyers: their starting hex if possible, otherwise the first such hex going anticlockwise from the one to the right. <strong>If there is none, they are destroyed.</strong></p>
         <h3 id="decisive-victory">Decisive victory</h3>
-        <p>Gain <strong>3 permanent Prestige</strong> when your side survives and destroys <strong>every opposing unit that took part</strong>, including at least one Destroyer. Either side can earn it.</p>
+        <p>Gain <strong>3 permanent Prestige</strong> when your side survives and destroys <strong>every opposing unit in the battle</strong>, including at least one Destroyer. Either side can earn it. Archaeologists that <a href="#explorer-escape">escaped</a> before the first volley do not count, so their escape does not cost you the victory.</p>
         <div class="book-table rb-fit" tabindex="0" role="region" aria-label="When a battle is a decisive victory">
           <table><thead><tr><th>The battle ends with…</th><th>Decisive?</th></tr></thead><tbody>
             <tr><th>Opposing survivors destroyed because they could not retreat</th><td><span class="rb-yes">Yes</span></td></tr>
-            <tr><th>Any opposing unit escaped or retreated</th><td><span class="rb-no">No</span></td></tr>
+            <tr><th>Opposing Archaeologists escaped, and everything that stayed was destroyed</th><td><span class="rb-yes">Yes</span></td></tr>
+            <tr><th>Any opposing unit survived or retreated</th><td><span class="rb-no">No</span></td></tr>
             <tr><th>Both sides wiped out</th><td><span class="rb-no">No</span>, for either side</td></tr>
             <tr><th>No enemy Destroyer took part</th><td><span class="rb-no">No</span></td></tr>
           </tbody></table>
