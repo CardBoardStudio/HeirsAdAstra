@@ -6911,10 +6911,10 @@ function createGalacticReach(options = {}) {
     if (relic) pieces.push([RELIC_ICON,'var(--gold)',1]);
     const columns = pieces.length <= 1 ? 1 : pieces.length <= 4 ? 2 : 3;
     const marks = (owner === null ? '' : ring(hexagon,'scan-hex-casing')+ring(hexagon,'scan-hex-owner'))
-      + (known && planet.improved ? ring(improvedOutline(Array(6).fill(owner !== null)),'improved-casing')+ring(improvedOutline(Array(6).fill(owner !== null)),'improved-line') : '')
+      + (known && planet.improved ? ring('50,17.32 85,37.53 85,77.94 50,98.15 15,77.94 15,37.53','scan-hex-upgraded') : '')
       + (portalExit(key) ? ring('50,5 95,31 95,84.5 50,110.5 5,84.5 5,31','portal-ring-base')+ring('50,5 95,31 95,84.5 50,110.5 5,84.5 5,31','portal-ring-line') : '');
     return `<div class="scan-hex ${known ? planet.type : relic ? 'fog' : 'space'}${known && planet.improved ? ' improved' : ''}${owner === null ? '' : ' owned'}" data-pieces="${pieces.length}" style="--columns:${columns}${owner === null ? '' : `;--territory:${playerColor(owner)}`}">`
-      + `<svg class="scan-hex-marks improved-mark" viewBox="0 0 100 115.47" focusable="false">${ring(hexagon,'scan-hex-fill')}${marks}</svg>`
+      + `<svg class="scan-hex-marks" viewBox="0 0 100 115.47" focusable="false">${ring(hexagon,'scan-hex-fill')}${marks}</svg>`
       + `<div class="scan-hex-pieces">${pieces.map(([glyph,color,count]) => `<span class="scan-hex-piece" style="color:${color}">${glyph}${count > 1 ? `<b data-count="${count}"></b>` : ''}</span>`).join('')}</div></div>`;
   }
   // Facts for a charted planet: its owner, then its building, or else that a Colony may be founded here.
@@ -6938,30 +6938,69 @@ function createGalacticReach(options = {}) {
 
   // Edge i of a pointy-top hex faces DIRECTIONS[i], in the 100×115.47 hex box.
   const HEX_EDGES = [[100,28.87,100,86.6],[50,0,100,28.87],[0,28.87,50,0],[0,86.6,0,28.87],[50,115.47,0,86.6],[100,86.6,50,115.47]];
-  const TERRITORY_SVG = `<svg class="territory-edge" viewBox="0 0 100 115.47" preserveAspectRatio="none" aria-hidden="true" focusable="false">${HEX_EDGES.map(([x1,y1,x2,y2],i)=>`<line class="territory-casing" data-edge="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`).join('')}${HEX_EDGES.map(([x1,y1,x2,y2],i)=>`<line class="territory-line" data-edge="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`).join('')}</svg>`;
-
-  // A white outline inside the hex marks an upgraded building (rules #upgrade-cards). It follows the
-  // hex's edges and moves in only where the planet's border runs. The first shape is the ring that
-  // shows a selected or available hex around it.
-  const IMPROVED_MARK = '<svg class="improved-mark" viewBox="0 0 100 115.47" preserveAspectRatio="none" aria-hidden="true" focusable="false"><polygon class="improved-state"></polygon><polygon class="improved-casing"></polygon><polygon class="improved-line"></polygon></svg>';
-  const EDGE_NORMALS = [0,-60,-120,180,120,60].map(angle => [Math.cos(angle*Math.PI/180),Math.sin(angle*Math.PI/180)]);
-  function improvedOutline(edges) {
-    const reach = i => 50 - (edges[i] ? 12.4 : 6.6);
-    return EDGE_NORMALS.map(([ax,ay],i) => {
-      const next = (i+1)%6, [bx,by] = EDGE_NORMALS[next], area = ax*by-ay*bx, a = reach(i), b = reach(next);
-      return `${(50+(a*by-b*ay)/area).toFixed(2)},${(57.735+(ax*b-bx*a)/area).toFixed(2)}`;
-    }).join(' ');
-  }
-
   const TERRITORY_SWATCH = `<span class="territory-swatch" aria-hidden="true">${PLAYER_COLORS.map(color=>`<i style="--territory:${color}"></i>`).join('')}</span>`;
 
-  // One outline around a world and the hexes added to it. Worlds that touch keep their own.
-  function territoryEdges(key, cluster) {
-    const [q,r] = key.split(',').map(Number), id = colonyId(cluster.id);
-    return DIRECTIONS.map(([dq,dr]) => {
-      const next = state.planets[coordKey(q+dq,r+dr)];
-      return !next || colonyId(next.cluster) !== id;
-    });
+  // One outline around each world and the hexes added to it, in its owner's colour (rules
+  // #ownership-colours). It runs outside the hexes, so it covers none of them. Worlds that touch keep
+  // their own: there each line stays on its own side of the gap between the hexes.
+  const EDGE_NORMALS = [0,-60,-120,180,120,60].map(angle => [Math.cos(angle*Math.PI/180),Math.sin(angle*Math.PI/180)]);
+  const TERRITORY_WIDTH = 7, TERRITORY_CASING = 2.5;
+  function territoryPaths(area, beside) {
+    const next = new Map(), at = point => point.map(Math.round).join(' ');
+    for (const key of area) {
+      const [q,r] = parseCoord(key), x = (q+r/2+BOARD_RADIUS)*100, y = (r+BOARD_RADIUS)*86.6;
+      HEX_EDGES.forEach(([x1,y1,x2,y2],i) => {
+        const other = coordKey(q+DIRECTIONS[i][0],r+DIRECTIONS[i][1]);
+        if (!area.has(other)) next.set(at([x+x1,y+y1]),{x:x+x1,y:y+y1,to:at([x+x2,y+y2]),normal:EDGE_NORMALS[i],beside:beside(other)});
+      });
+    }
+    // How far the line's inner and outer sides lie from the hexes' edge.
+    const reach = {space:[0,TERRITORY_WIDTH],free:[-2,4],held:[-4,0]}, loops = [];
+    while (next.size) {
+      const loop = [];
+      for (let point = next.keys().next().value; next.has(point);) { const edge = next.get(point); next.delete(point); loop.push(edge); point = edge.to; }
+      loops.push(loop);
+    }
+    const side = distance => loops.map(loop => 'M'+loop.map((edge,i) => {
+      const before = loop.at(i-1), [ax,ay] = before.normal, [bx,by] = edge.normal, area = ax*by-ay*bx, a = distance(before), b = distance(edge);
+      return `${(edge.x+(a*by-b*ay)/area).toFixed(1)} ${(edge.y+(ax*b-bx*a)/area).toFixed(1)}`;
+    }).join('L')+'Z').join('');
+    const inner = side(edge => reach[edge.beside][0]);
+    return {line:inner+side(edge => reach[edge.beside][1]),casing:inner+side(edge => reach[edge.beside][1]+(edge.beside === 'held' ? 0 : TERRITORY_CASING))};
+  }
+  function renderTerritory(board, buildWorlds) {
+    let svg = board.querySelector?.('.territory-outlines');
+    if (!svg) {
+      board.insertAdjacentHTML?.('beforeend',`<svg class="territory-outlines" viewBox="0 0 ${(BOARD_RADIUS*2+1)*100} ${BOARD_RADIUS*173.2+115.47}" aria-hidden="true" focusable="false"><g class="territory-casings"></g><g class="territory-lines"></g></svg>`);
+      svg = board.querySelector?.('.territory-outlines');
+    }
+    const [casings,lines] = svg?.children || [];
+    if (!lines) return; // a test page without a full DOM
+    const areas = new Map();
+    for (const [key,planet] of Object.entries(state.planets)) {
+      const cluster = state.clusters[planet.cluster];
+      if (!cluster || !knownToViewer(cluster)) continue;
+      const world = colonyId(cluster.id);
+      if (!areas.has(world)) areas.set(world,{owner:territoryOwner(cluster),keys:new Set()});
+      areas.get(world).keys.add(key);
+    }
+    const beside = key => {
+      const cluster = state.clusters[state.planets[key]?.cluster];
+      return !cluster || !knownToViewer(cluster) ? 'space' : territoryOwner(cluster) === null ? 'free' : 'held';
+    };
+    // Elements are kept from one drawing to the next, so a world lit while you aim a card stays lit.
+    for (const group of [casings,lines]) for (const path of [...group.children]) if (!areas.has(Number(path.dataset.world))) path.remove();
+    for (const [world,{owner,keys}] of areas) {
+      const shape = territoryPaths(keys,beside);
+      for (const [group,name,d] of [[casings,'territory-casing',shape.casing],[lines,'territory-line',shape.line]]) {
+        let path = group.querySelector(`[data-world="${world}"]`);
+        if (!path) { group.insertAdjacentHTML('beforeend',`<path class="${name}" data-world="${world}" fill-rule="evenodd"></path>`); path = group.lastElementChild; }
+        if (path.getAttribute('d') !== d) path.setAttribute('d',d);
+        path.classList.toggle('held',owner !== null);
+        path.classList.toggle('build-world',buildWorlds.has(world));
+        path.style.setProperty('--territory',owner === null ? '' : playerColor(owner));
+      }
+    }
   }
 
   // Rules #terraform-cards: a dashed line around each of your worlds and the ring it fills now, while you
@@ -7317,13 +7356,14 @@ function createGalacticReach(options = {}) {
           button.addEventListener('focus',()=>pointAtHex(key));
           button.addEventListener('pointerleave',()=>pointAtHex(null,key));
           button.addEventListener('blur',()=>pointAtHex(null,key));
-          button.innerHTML=TERRITORY_SVG+'<svg class="portal-ring" viewBox="0 0 100 116" aria-hidden="true" focusable="false"><polygon class="portal-ring-base" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon><polygon class="portal-ring-line" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon></svg><span class="hex-pieces"><span class="hex-fleets"></span><span class="hex-buildings"></span><span class="special"></span></span>';
+          button.innerHTML='<svg class="portal-ring" viewBox="0 0 100 116" aria-hidden="true" focusable="false"><polygon class="portal-ring-base" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon><polygon class="portal-ring-line" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon></svg><span class="hex-pieces"><span class="hex-fleets"></span><span class="hex-buildings"></span><span class="special"></span></span>';
           row.appendChild(button);
         }
         board.appendChild(row);
       }
       board.dataset.built='1';
     }
+    renderTerritory(board,buildWorlds);
     renderRingOutlines(board);
     // Your lined-up Move shows where it leaves from and where it goes (rules #parallel-queue).
     const queuedMove = replayMode ? null : state.parallelTurns?.plan?.move;
@@ -7355,20 +7395,9 @@ function createGalacticReach(options = {}) {
       hex.dataset.markers=String(markers);
       hex.style.setProperty('--marker-columns',columns);
       hex.style.setProperty('--marker-rows',Math.ceil(markers/columns)||1);
-      const territory = known ? territoryOwner(cluster) : null;
-      const edges = known && cluster ? territoryEdges(key,cluster) : [];
-      hex.classList.toggle('territory',territory !== null);
-      hex.style.setProperty('--territory',territory === null ? '' : playerColor(territory));
-      hex.querySelectorAll('.territory-edge line').forEach(line => line.classList.toggle('outer',Boolean(edges[Number(line.dataset.edge)])));
       const builder = known && hasBuilding(planet) && planet.owner !== null ? planet.owner : null;
       buildings.classList.toggle('owned',builder !== null);
-      const improved = Boolean(known && planet?.improved);
-      hex.classList.toggle('improved',improved);
-      if (improved) {
-        if (!hex.querySelector('.improved-mark')) hex.querySelector('.hex-pieces').insertAdjacentHTML('beforebegin',IMPROVED_MARK);
-        const outline = improvedOutline(edges);
-        hex.querySelectorAll('.improved-mark polygon').forEach(shape => shape.setAttribute('points',outline));
-      } else hex.querySelector('.improved-mark')?.remove();
+      hex.classList.toggle('improved',Boolean(known && planet?.improved)); // a black centre (rules #upgrade-cards)
       buildings.style.setProperty('--building-owner',builder === null ? '' : playerColor(builder));
       fleets.innerHTML = fleetSymbolsAt(key);
       if (planet) {
