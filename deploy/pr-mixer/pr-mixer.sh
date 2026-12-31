@@ -96,7 +96,7 @@ cmd_gate() {
   docker rm -f "$GATE" >/dev/null 2>&1 || true
   docker run -d --name "$GATE" --restart unless-stopped --label "commit=$commit" \
     -p "127.0.0.1:$port:3000" -v "$GATE:/app/data" \
-    -e "APP_ORIGIN=$GATE_ORIGIN" -e ACCESS=invite-only -e "NIDO_WALLET_HOST=${NIDO_WALLET_HOST:-test.nido.fyi}" \
+    -e "APP_ORIGIN=$GATE_ORIGIN" -e ACCESS=invite-only \
     -e GALACTIC_REACH_CHANNEL=dev -e "GIT_COMMIT=$commit" "$GATE:${commit:0:12}" >/dev/null
   for _ in $(seq 60); do curl -fsS --user-agent "$HEALTH_CHECK_USER_AGENT" "http://127.0.0.1:$port/api/health" >/dev/null 2>&1 && break; sleep 1; done
   docker exec "$GATE" drawing-board grant-admin "$wallet"

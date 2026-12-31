@@ -17,55 +17,36 @@ pub fn load_config() -> Result<Config, Box<dyn std::error::Error>> {
         Ok("1") | Err(_) => true,
         _ => return Err("NIDO_AUTH must be 0 or 1".into()),
     };
-    let config = Config::new(
+    if let Ok(host) = std::env::var("NIDO_WALLET_HOST")
+        && host != WALLET_HOST
+    {
+        tracing::warn!(
+            host,
+            "NIDO_WALLET_HOST is retired and ignored; Nido sign-in uses {WALLET_HOST}. Remove it."
+        );
+    }
+    Config::new(
         enabled,
         std::env::var("NIDO_RPC_URL")
             .unwrap_or_else(|_| "https://soroban-testnet.stellar.org".into()),
-    )?;
-    match std::env::var("NIDO_WALLET_HOST") {
-        Ok(host) => config.with_wallet_host(&host),
-        Err(_) => Ok(config),
-    }
+    )
 }
 
-/// Nido's production testnet wallet.
-pub const DEFAULT_WALLET_HOST: &str = "test.nido.fyi";
+/// Nido's testnet wallet. Every wallet URL is derived from it: the connect
+/// page, and each account's pages at `<account>.test.nido.fyi`.
+pub const WALLET_HOST: &str = "test.nido.fyi";
 
-/// Every wallet URL is derived from one host. Account pages are
-/// `<account>.<host>`, except on a numbered PR preview (`362.test.nido.fyi`),
-/// where they are `<account>--362.test.nido.fyi`.
 impl Config {
-    pub fn with_wallet_host(mut self, host: &str) -> Result<Self, Box<dyn std::error::Error>> {
-        let parsed = url::Url::parse(&format!("https://{host}/"))
-            .map_err(|_| format!("NIDO_WALLET_HOST must be a host name, got {host:?}"))?;
-        if parsed.host_str() != Some(host) || parsed.port().is_some() || !host.contains('.') {
-            return Err(format!(
-                "NIDO_WALLET_HOST must be a lowercase host name such as test.nido.fyi, got {host:?}"
-            )
-            .into());
-        }
-        if host == "nido.fyi" {
-            return Err("NIDO_WALLET_HOST=nido.fyi is Nido mainnet; use test.nido.fyi".into());
-        }
-        self.wallet_host = host.into();
-        Ok(self)
-    }
     pub fn connect_url(&self) -> String {
-        format!("https://{}/connect/", self.wallet_host)
+        format!("https://{WALLET_HOST}/connect/")
     }
     /// WebAuthn RP ID (and origin host) of an account's wallet pages.
     pub fn account_host(&self, account: &str) -> String {
-        let account = account.to_lowercase();
-        match self.wallet_host.split_once('.') {
-            Some((preview, rest)) if preview.bytes().all(|b| b.is_ascii_digit()) => {
-                format!("{account}--{preview}.{rest}")
-            }
-            _ => format!("{account}.{}", self.wallet_host),
-        }
+        format!("{}.{WALLET_HOST}", account.to_lowercase())
     }
     pub fn wallet(&self) -> game::NidoWallet {
         game::NidoWallet {
-            host: self.wallet_host.clone(),
+            host: WALLET_HOST.into(),
             connect_url: self.connect_url(),
             account_url: format!("https://{}", self.account_host("{account}")),
         }
@@ -479,44 +460,14 @@ mod tests {
         }
     }
     #[test]
-    fn wallet_urls_follow_one_host() {
-        let base = || Config::new(true, "https://soroban-testnet.stellar.org".into()).unwrap();
-        let prod = base();
-        assert_eq!(prod.connect_url(), "https://test.nido.fyi/connect/");
-        assert_eq!(prod.account_host("CABC"), "cabc.test.nido.fyi");
-        let preview = base().with_wallet_host("362.test.nido.fyi").unwrap();
-        assert_eq!(preview.connect_url(), "https://362.test.nido.fyi/connect/");
-        assert_eq!(preview.account_host("CABC"), "cabc--362.test.nido.fyi");
+    fn wallet_urls_use_testnet() {
+        let config = Config::new(true, "https://soroban-testnet.stellar.org".into()).unwrap();
+        assert_eq!(config.connect_url(), "https://test.nido.fyi/connect/");
+        assert_eq!(config.account_host("CABC"), "cabc.test.nido.fyi");
         assert_eq!(
-            preview.wallet().account_url,
-            "https://{account}--362.test.nido.fyi"
+            config.wallet().account_url,
+            "https://{account}.test.nido.fyi"
         );
-        for bad in [
-            "https://test.nido.fyi",
-            "test.nido.fyi/",
-            "Test.Nido.fyi",
-            "localhost",
-            "test.nido.fyi:443",
-            "nido.fyi",
-            "",
-        ] {
-            assert!(base().with_wallet_host(bad).is_err(), "{bad}");
-        }
-    }
-    #[test]
-    fn preview_rp_rejects_production_assertion() {
-        let (e, k) = assertion("nonce", "https://ctest.test.nido.fyi", 5);
-        assert!(
-            verify(
-                "ctest--362.test.nido.fyi",
-                "nonce",
-                &e,
-                std::slice::from_ref(&k)
-            )
-            .is_err()
-        );
-        let (e, k) = assertion("nonce", "https://ctest--362.test.nido.fyi", 5);
-        assert!(verify("ctest--362.test.nido.fyi", "nonce", &e, &[k]).is_ok());
     }
 }
 
@@ -707,25 +658,9 @@ mod flow_tests {
         task.abort();
     }
     #[tokio::test]
-    async fn preview_wallet_login_round_trip() {
+    async fn begin_redirects_to_testnet_wallet() {
         let (config, _state, task) = mock().await;
-        let app = app(config.with_wallet_host("362.test.nido.fyi").unwrap());
-        let headers = start(&app).await;
-        let proof = signed(&app, &headers).await;
-        let response = complete(State(app.clone()), headers, Query(proof))
-            .await
-            .ok()
-            .unwrap();
-        assert_eq!(
-            response.headers()[header::LOCATION],
-            "/?game=galactic-reach#arena"
-        );
-        task.abort();
-    }
-    #[tokio::test]
-    async fn begin_redirects_to_configured_wallet() {
-        let (config, _state, task) = mock().await;
-        let app = app(config.with_wallet_host("362.test.nido.fyi").unwrap());
+        let app = app(config);
         let response = begin(State(app), HeaderMap::new(), Query(Start::default()))
             .await
             .ok()
@@ -734,7 +669,7 @@ mod flow_tests {
             response.headers()[header::LOCATION]
                 .to_str()
                 .unwrap()
-                .starts_with("https://362.test.nido.fyi/connect/?dapp=")
+                .starts_with("https://test.nido.fyi/connect/?dapp=")
         );
         task.abort();
     }

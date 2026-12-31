@@ -259,7 +259,7 @@ async function start(mix) {
     const env = cfg.https
       ? ['RENDER=true', 'IS_PULL_REQUEST=true', 'PREVIEW_AUTH=1', `RENDER_EXTERNAL_URL=${cfg.origin}`, `PREVIEW_ACCESS_CODE=${mix.accessCode}`]
       : [`APP_ORIGIN=${cfg.origin}`, `ACCOUNT_REGISTRATION_CODE=${mix.accessCode}`];
-    env.push('GALACTIC_REACH_CHANNEL=dev', `GIT_COMMIT=${mix.mergeSha}`, `NIDO_WALLET_HOST=${cfg.nidoWalletHost}`, 'RUST_LOG=info');
+    env.push('GALACTIC_REACH_CHANNEL=dev', `GIT_COMMIT=${mix.mergeSha}`, 'RUST_LOG=info');
     await docker(['run', '-d', '--name', container, '--label', `pr-mixer.key=${mix.key}`,
       '-p', `127.0.0.1:${mix.port}:3000`,
       '--mount', `type=volume,src=${volume},dst=/app/data`,
