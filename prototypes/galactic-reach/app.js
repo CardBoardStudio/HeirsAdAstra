@@ -4342,13 +4342,14 @@ function createGalacticReach(options = {}) {
     if (winnerSide) {
       const loserSide=winnerSide==='attacker'?'defender':'attacker';
       const enemyUnits=b[`${loserSide}Pieces`].filter(piece=>SHIP_STATS[piece.type]);
-      if (enemyUnits.some(piece=>piece.type==='fleet') && enemyUnits.every(piece=>piece.damage>=piece.hull) && b.escapedUnits?.[loserSide]===0) {
+      // Archaeologists that paid to escape have left the battle and do not count (rules #decisive-victory).
+      if (enemyUnits.some(piece=>piece.type==='fleet') && enemyUnits.every(piece=>piece.damage>=piece.hull)) {
         prestigeWinner=b[`${winnerSide}Id`];
         const player=state.players[prestigeWinner];
         player.combatVictories=(player.combatVictories||0)+1;
-        b.summary.push(`${player.name} gained ${COMBAT_VICTORY_PRESTIGE} Prestige for destroying all opposing units without an enemy escape or retreat.`);
-      }
-    }
+        b.summary.push(`${player.name} gained ${COMBAT_VICTORY_PRESTIGE} Prestige for destroying every opposing unit in the battle.`);
+      } else b.summary.push('No Prestige: no enemy Destroyer took part.');
+    } else b.summary.push(`No Prestige: ${survivingAttackers?'both sides had survivors':'both sides were wiped out'}.`);
     // Military-deck cards with after-battle effects (Boarding Marines, Victory Doctrine).
     for (const side of ['attacker','defender']) {
       const player=state.players[b[`${side}Id`]];
@@ -5924,7 +5925,7 @@ function createGalacticReach(options = {}) {
           const targetMinimum=opportunity?Math.min(minimum,opportunityMinimum):minimum;
           if(fleets<targetMinimum)continue;
           const planet=state.planets[at],yardDefense=planet?.owner===defender&&planet.upgrade==='starbase';
-          const escape=enemy.explorer&&state.players[defender].resources.energy>=1&&adjacentKeys(at).some(next=>!hostileAt(next,defender));
+          const escape=!enemy.fleet&&enemy.explorer&&state.players[defender].resources.energy>=1&&adjacentKeys(at).some(next=>!hostileAt(next,defender));
           const maximum=Math.min(fleets,policy.maxRaid),tried=new Set();
           for(let n=policy.preferFullGroup?maximum:targetMinimum;n<=maximum;n++) {
             const count=Math.min(maximum,n+policy.margin);if(tried.has(count))continue;tried.add(count);
@@ -6052,7 +6053,8 @@ function createGalacticReach(options = {}) {
         for (const [at,other] of Object.entries(state.fleets)) {
           const enemy=Object.entries(other).find(([id,fleet])=>+id!==playerId&&fleetCount(fleet));if (!enemy) continue;
           const [owner,fleet]=enemy,canEscape=fleet.explorer && state.players[owner].resources.energy>=fleet.explorer;
-          if (canEscape || !aiCanFight(playerId,hunters,at)) continue;
+          // Civilians that can leave score nothing; a Destroyer beside them stays and scores.
+          if (canEscape && !fleet.fleet || !aiCanFight(playerId,hunters,at)) continue;
           add(source,hunters,at,(military?39:29)+(fleet.fleet?AI_VICTORY_WORTH:0),'ships',avoidsHostile(card.tag||ALL_CARDS[card.key]?.tag));
         }
         if (countPlacedShips(playerId,'settler')||habits.siegeFirst&&military) for (const c of state.clusters.filter(c=>aiColonyTarget(playerId,c)&&!freeWorld(c))) {
@@ -9064,13 +9066,13 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     if (headless || replayMode || !state.pendingCombatReport || state.pendingCombat || overflowPlayer()>=0) return;
     const report=state.pendingCombatReport;
     displayingCombatReport=true;
-    const {title,award,result,rows,volleys,notes}=combatReportParts(report);
+    const {title,award,result,why,rows,volleys,notes}=combatReportParts(report);
     const place=state.planets[report.coord]?`Battle at ${nameForCoord(report.coord)}`:'Battle in empty space';
     // The report is a drawing, with the volleys on request.
     showMessage(place, title, [report.outcome, ...report.summary].join('\n\n'));
     $('#message-dialog').classList.add('battle-report');
     $('#message-dialog').classList.toggle('battle-won', report.prestigeWinner===ME);
-    $('#message-details').innerHTML=`${award?`<p class="report-award">${icon('prestige')}<span>+${award} Prestige</span></p>`:`<p class="report-result">${esc(result)}</p>`}${rows.length?`<div class="report-forces">${rows.join('')}</div>`:''}`;
+    $('#message-details').innerHTML=`${award?`<p class="report-award">${icon('prestige')}<span>+${award} Prestige</span></p>`:`<p class="report-result">${esc([result,why].filter(Boolean).join(' '))}</p>`}${rows.length?`<div class="report-forces">${rows.join('')}</div>`:''}`;
     const more=$('#message-more'), body=$('#message-more-body');
     body.innerHTML=`${volleys}${notes.map(line=>`<p>${esc(line)}</p>`).join('')}`;
     const show=open=>{combatReportOpen=open;body.hidden=!open;more.setAttribute('aria-expanded',String(open));more.textContent=`${open?'Hide':'Show'} ${report.volleys?.length?'volleys':'details'}`;};
@@ -9088,8 +9090,13 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const winnerSide=winner===null?null:winner===report.attackerId?'attacker':'defender';
     const bonuses=winnerSide?(report.volleys||[]).map(volley=>MILITARY_CARDS[volley[winnerSide]?.tactic]).filter(card=>card?.victoryPrestige):[];
     const total=winnerSide?COMBAT_VICTORY_PRESTIGE+bonuses.reduce((n,card)=>n+card.victoryPrestige,0):0;
-    const title=winner===null?'Battle ended':winner===ME?'You won the battle':'You lost the battle';
-    const result=winner===null?report.outcome:`${state.players[winner].name} gains ${total} Prestige`;
+    // A battle can be won without Prestige: the report says so, and why.
+    const alive=side=>Object.values(report.forces?.[side]?.units||{}).some(({total:n=0,lost=0})=>n>lost);
+    const victor=winner!==null?winner:!report.forces||alive(sides[0])===alive(sides[1])?null:seat(sides.find(alive));
+    const why=winner===null?(report.summary||[]).find(line=>line.startsWith('No Prestige: '))||'':'';
+    const title=victor===null?'Battle ended':victor===ME?'You won the battle':'You lost the battle';
+    // The title already says who won.
+    const result=victor!==null&&why?'':winner===null?report.outcome:`${state.players[winner].name} gains ${total} Prestige`;
     const rows=!report.forces?[]:sides.map(side=>{
       const {units,escaped}=report.forces[side], pieces=['fleet','settler','explorer','starbase'].flatMap(type=>{
         const {total:n=0,lost=0}=units[type]||{};
@@ -9101,9 +9108,9 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const cell=result=>`<td><b>${result.damage}</b> ${esc(MILITARY_CARDS[result.tactic]?.name||'')}</td>`;
     const volleys=report.volleys?.length?`<table class="report-volleys"><thead><tr><th scope="col"><span class="sr-only">Volley</span></th>${sides.map(side=>`<th scope="col">${seat(side)===ME?'Your':esc(name(side))} damage</th>`).join('')}</tr></thead><tbody>${report.volleys.map(volley=>`<tr><th scope="row"><span class="sr-only">Volley </span>${volley.number}</th>${sides.map(side=>cell(volley[side])).join('')}</tr>`).join('')}</tbody></table>`:'';
     // Everything else the battle did: relics, escapes, an Emergency Jump, gains. The volleys and the Prestige are shown above.
-    const notes=(report.summary||[]).filter(line=>!/^Volley \d+:/.test(line)&&!/ gained \d+ (more )?Prestige /.test(line));
+    const notes=(report.summary||[]).filter(line=>!/^Volley \d+:/.test(line)&&!/ gained \d+ (more )?Prestige /.test(line)&&line!==why);
     if(winnerSide)notes.push(`Prestige: ${COMBAT_VICTORY_PRESTIGE} for destroying the whole enemy fleet${bonuses.map(card=>`, ${card.victoryPrestige} from ${card.name}`).join('')}.`);
-    return {title,award:winner===ME?total:0,result,rows,volleys,notes};
+    return {title,award:winner===ME?total:0,result,why,rows,volleys,notes};
   }
 
   function acknowledgeCombatReport() {

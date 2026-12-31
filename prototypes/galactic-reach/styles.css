@@ -3986,7 +3986,7 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
 :root body #message-dialog .report-award { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; color: #f0d497; font-size: 26px; font-weight: 700; }
 :root body .battle-report .report-award svg { width: 30px; height: 30px; }
 :root body #message-dialog .report-result { margin: 12px 0 0; color: #c6d2e6; font-size: 18px; line-height: 1.4; }
-.report-forces { margin-top: 22px; border-bottom: 1px solid #2c3c56; }
+.report-forces { margin-top: 16px; border-bottom: 1px solid #2c3c56; }
 .report-force { display: grid; grid-template-columns: 154px minmax(0, 1fr) 92px; align-items: center; column-gap: 16px; min-height: 78px; padding: 8px 0; border-top: 1px solid #2c3c56; }
 .report-force > strong { color: var(--force); font-size: 17px; font-weight: 650; line-height: 1.25; }
 .report-units { display: flex; flex-wrap: wrap; gap: 4px 8px; }
@@ -3999,11 +3999,11 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
 .report-left b { color: #f0f4fb; font-size: 30px; }
 .report-left b.none { color: #a9b9d2; }
 .report-left small { display: block; font-size: 14px; }
-.battle-report .message-actions { display: flex; gap: 12px; margin-top: 22px; }
+.battle-report .message-actions { display: flex; gap: 12px; margin-top: 16px; }
 .battle-report .message-actions .button { min-height: 48px; margin: 0; border-radius: 8px; font-size: 16px; }
 .battle-report #message-continue { flex: 1; width: auto; }
 .battle-report #message-more { width: 150px; border-color: #6f8fba; background: transparent; color: #e6edf8; font-size: 15px; }
-:root body .battle-report #message-more-body { margin-top: 20px; }
+:root body .battle-report #message-more-body { margin-top: 14px; }
 .report-volleys { width: 100%; border-collapse: collapse; table-layout: fixed; color: #a9b9d2; font-size: 14px; text-align: left; }
 .report-volleys th { padding: 0 0 7px; font-weight: 400; }
 .report-volleys th:first-child { width: 40px; }
