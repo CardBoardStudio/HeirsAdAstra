@@ -4246,7 +4246,7 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
      another in larger type, centred as a block with their markers in line, and the card grows upward by the key's extra height, so its foot stays
      put and Relics and Market (placed from its top, app.js alignSupplyHandles) move up with it. */
   :root body.parallel-play {
-    --dial-legend-line: clamp(20px, 2.7vh, 26px);
+    --dial-legend-line: clamp(16px, 2.16vh, 20.8px);
     --dial-legend-font: calc(var(--dial-legend-line) * .77);
     --dial-legend-foot: calc(var(--dial-legend-line) / 3);
     --resource-key-height: calc(4 * var(--dial-legend-line) + var(--dial-legend-foot) + 6px);
