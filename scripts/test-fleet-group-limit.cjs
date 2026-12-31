@@ -60,7 +60,7 @@ function volley(g,tactic='concentratedFire'){for(const seat of [0,1])assert(g.e.
  const allowed=choices.find(a=>a.units.fleet===1);assert(g.e.applyRelicAction(0,allowed));assert.equal(g.s.fleets[home][0].fleet,5);
 }
 {
- for(const n of [4,5]){const g=game();g.p.hand=[card('crownOfTheUsurper')];const at=battle(g,n,2),choices=g.e.combatActions(0).filter(a=>a.ability==='crown');assert.equal(choices.length,n===4?1:0);if(n===4){assert(g.e.applyCombatAction(0,choices[0]));assert.equal(g.s.fleets[at][0].fleet,5);}}
+ for(const n of [4,5]){const g=game();g.p.hand=[card('crownOfTheUsurper')];const at=battle(g,n,2),choices=g.e.combatActions(0).filter(a=>a.ability==='crown');assert.equal(choices.length,1);assert(g.e.applyCombatAction(0,choices[0]));assert.equal(g.s.fleets[at][0].fleet,5,'Crown never makes a sixth');assert.equal(g.s.fleets[at][1].fleet,1);}
 }
 {
  const g=game();g.s.players[1].hand=[card('horizonSail')];const at=battle(g,1,4);g.s.fleets['1,0']={1:ships(3)};

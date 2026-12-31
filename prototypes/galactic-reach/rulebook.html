@@ -615,7 +615,7 @@
         <h3>Ending a battle</h3>
         <p>A battle ends after three volleys, or sooner if a side has no pieces left or nobody has a Destroyer or defending Shipyard to deal a hit. If defenders survive, the attackers must <strong>retreat</strong> together to an adjacent hex free of enemies with room for their Destroyers: their starting hex if possible, otherwise the first such hex going anticlockwise from the one to the right. <strong>If there is none, they are destroyed.</strong></p>
         <h3 id="decisive-victory">Decisive victory</h3>
-        <p>Gain <strong>3 permanent Prestige</strong> when your side survives and destroys <strong>every opposing unit in the battle</strong>, including at least one Destroyer. Either side can earn it. Archaeologists that <a href="#explorer-escape">escaped</a> before the first volley do not count, so their escape does not cost you the victory.</p>
+        <p>Gain <strong>3 permanent Prestige</strong> when your side survives and destroys <strong>every opposing unit in the battle</strong>, including at least one Destroyer. A Destroyer you took with <a href="#relic-timing">Crown of the Usurper</a> counts as destroyed. Either side can earn it. Archaeologists that <a href="#explorer-escape">escaped</a> before the first volley do not count, so their escape does not cost you the victory.</p>
         <div class="book-table rb-fit" tabindex="0" role="region" aria-label="When a battle is a decisive victory">
           <table><thead><tr><th>The battle ends with…</th><th>Decisive?</th></tr></thead><tbody>
             <tr><th>Opposing survivors destroyed because they could not retreat</th><td><span class="rb-yes">Yes</span></td></tr>
@@ -776,7 +776,7 @@
 <tr data-card="foldedWarehouse"><th>Folded Warehouse<small>R13</small></th><td>Settlement · Operations</td><td>Raise each resource limit by 1. Draw two cards.</td></tr>
 <tr data-card="keepersArchive"><th>Keepers’ Archive<small>R15</small></th><td>Settlement · Buy</td><td>Buy turn: buy one market card for 3 fewer resources of your choice.</td></tr>
 <tr data-card="prismaticReservoir"><th>Prismatic Reservoir<small>R16</small></th><td>Settlement · Operations</td><td>Move capacity between your resource limits. None may drop below 4 or what you hold.</td></tr>
-<tr data-card="crownOfTheUsurper"><th>Crown of the Usurper<small>R18</small></th><td>Military · Start of battle</td><td>Start of battle: take one enemy Destroyer for good, if you have fewer than 5 here.</td></tr>
+<tr data-card="crownOfTheUsurper"><th>Crown of the Usurper<small>R18</small></th><td>Military · Start of battle</td><td>Start of battle: take one enemy Destroyer for good. If you already have 5 here, it is removed instead.</td></tr>
 <tr data-card="phoenixCrucible"><th>Phoenix Crucible<small>R19</small></th><td>Military · After battle</td><td>After a battle: rebuild the ships you lost in it for free, at one of your Shipyards with no enemies. They bring no cards.</td></tr>
 <tr data-card="worldseed"><th>Worldseed<small>R20</small></th><td>Settlement · Operations</td><td>Found a Colony on an unoccupied neutral world for 5 Life, without a Settler.</td></tr>
 <tr data-card="theSilentHour"><th>The Silent Hour<small>R21</small></th><td>Military · In battle, before your card</td><td>Before you commit a battle card: your side takes no damage this volley.</td></tr>
@@ -788,10 +788,10 @@
         <p><strong>Timing.</strong> Play battle relics from your regular hand; they are optional, and do not replace your battle card.</p>
         <ul>
         <li>Before escapes, the attacker and then the defender may play start-of-battle relics. Only the defender may play Horizon Sail then</li>
-        <li>A Destroyer you take with Crown of the Usurper no longer counts as the enemy’s for a decisive victory</li>
+        <li>A Destroyer you take with Crown of the Usurper counts as one you destroyed for a <a href="#decisive-victory">decisive victory</a>, so taking the enemy’s last unit wins the battle and scores. If you already have 5 Destroyers there, it is removed and does not join you</li>
         <li>The Silent Hour stops even Phase Lance, Flanking Maneuver and hits that strike first, so all your Destroyers fire</li>
         <li>With Eclipse Regalia you must take a card, and only you see the four. If you play it, it goes to its owner’s battle discard; if not, back to their deck</li>
-        <li>After the battle, the attacker and then the defender may play Phoenix Crucible. A Destroyer you took with Crown of the Usurper counts as yours, and one taken from you does not. Unit limits still apply</li>
+        <li>After the battle, the attacker and then the defender may play Phoenix Crucible. A Destroyer you took with Crown of the Usurper counts as yours if it joined you, and one taken from you does not. Unit limits still apply</li>
         </ul>
         </div>
         <p id="relic-targeting"><strong>Moving with relics.</strong> Distances ignore anything in between. Choose how many ships of each type to move.</p>
