@@ -1833,7 +1833,7 @@ async function runCase(browser, origin, testCase, viewport) {
   if (testCase.expect === 'aimed') problems.push(...await browser.evaluate(`(() => {
     const problems = [], lit = document.querySelectorAll('.hex.cf-drop-target');
     if (!lit.length) problems.push('Use order lit no hexes');
-    const borders = [...document.querySelectorAll('.hex.cf-build-world .territory-line.outer')];
+    const borders = [...document.querySelectorAll('.territory-line.cf-build-world')];
     if (!borders.length || borders.some(edge => getComputedStyle(edge).animationName !== 'build-perimeter')) problems.push('Construct did not pulse the outer world borders');
     if ([...lit].some(hex => getComputedStyle(hex).animationName !== 'none' || getComputedStyle(hex, '::before').animationName !== 'none')) problems.push('Construct pulsed a hex instead of its world border');
     if (!document.querySelector('#hand-row .game-card.cf-aiming.order-selected')) problems.push('the chosen card is not marked as in play');

@@ -465,8 +465,8 @@
   function highlightBuildWorlds(card, hexes) {
     if (card.dataset.order !== 'construct') return [];
     const worlds = new Set(hexes.map(hex => hex.dataset.world).filter(Boolean));
-    const outlined = $$('.hex[data-world]').filter(hex => worlds.has(hex.dataset.world));
-    outlined.forEach(hex => hex.classList.add('cf-build-world'));
+    const outlined = $$('.hex[data-world], .territory-outlines [data-world]').filter(part => worlds.has(part.dataset.world));
+    outlined.forEach(part => part.classList.add('cf-build-world'));
     return outlined;
   }
 
