@@ -4243,14 +4243,15 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
     margin: calc(var(--card-top) + var(--dial-legend-space, 0px)) 0 0 0 !important;
   }
   /* Turns taken at the same time have no sun in the corner: the key's four entries stand one above
-     another in larger type, and the card grows upward by the key's extra height, so its foot stays
+     another in larger type, centred as a block with their markers in line, and the card grows upward by the key's extra height, so its foot stays
      put and Relics and Market (placed from its top, app.js alignSupplyHandles) move up with it. */
   :root body.parallel-play {
     --dial-legend-line: clamp(20px, 2.7vh, 26px);
     --dial-legend-font: calc(var(--dial-legend-line) * .77);
-    --resource-key-height: calc(4 * var(--dial-legend-line) + 6px);
+    --dial-legend-foot: calc(var(--dial-legend-line) / 3);
+    --resource-key-height: calc(4 * var(--dial-legend-line) + var(--dial-legend-foot) + 6px);
   }
-  :root body.parallel-play .dial-legend { grid-template-columns: max-content; justify-content: start; gap: 0; }
+  :root body.parallel-play .dial-legend { grid-template-columns: max-content; justify-content: center; gap: 0; padding-bottom: calc(3px + var(--dial-legend-foot)); }
   :root body.parallel-play .dial-legend > span { gap: 7px; }
   :root:root body.parallel-play #resource-grid.resource-card {
     margin-top: calc(var(--card-top) + 92px - var(--resource-key-height)) !important;
