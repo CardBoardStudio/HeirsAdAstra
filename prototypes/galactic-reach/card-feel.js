@@ -87,10 +87,13 @@
     // The arc comes from each card's height, not a shift: a card further out is shorter, so its top
     // sits lower while its foot stays on the hand's floor, and the corner its turn lowers stays above it.
     cards.forEach(card => card.style.removeProperty('--fan-h'));
-    const floor = cards[0].offsetHeight;
+    // A raised card stands at its reading height, so the floor is read from a resting one. With none
+    // resting, each card keeps the stylesheet's own height.
+    const floor = cards.find(card => !raisedNow(card))?.offsetHeight;
     cards.forEach((card, index) => {
       const offset = index - mid, angle = offset * turn * Math.PI / 180, sag = mid && !scroll ? FAN_SAG * (offset / mid) ** 2 : 0;
       card.style.setProperty('--cf-fan', `${(offset * turn).toFixed(2)}deg`);
+      if (!floor) { card.style.setProperty('--cf-arc', '0px'); return; }
       const height = Math.max(0, (floor - sag - width / 2 * Math.abs(Math.sin(angle))) / Math.cos(angle));
       card.style.setProperty('--fan-h', `${height.toFixed(1)}px`);
       // Bottom-aligned, the card's top would sit at floor - height: lift it to sit at its sag.

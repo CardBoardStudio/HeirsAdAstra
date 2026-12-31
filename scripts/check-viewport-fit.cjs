@@ -348,6 +348,7 @@ const CASES = [
   // it in its hex's Sector Scan (a tap on touch) keeps it beside the scan until it is closed.
   { name: 'a pointed-at Fleet shows its information beside its hex', save: withFleet(operationsState(['move', 'construct', 'probe', 'construct', 'move'])), hover: '.hex-pieces [data-piece="fleet"][data-owner="0"]', expect: 'pieceHover', guidanceOff: true },
   { name: 'an Explorer chosen in the Sector Scan shows its information until closed', save: withFleet(operationsState(['move', 'construct', 'probe', 'construct', 'move'])), expect: 'piecePinned', guidanceOff: true, devices: true },
+  { name: 'operations, the hand keeps its size when redrawn under a pointed-at first card', save: operationsState(['move', 'construct', 'probe', 'construct', 'move']), hover: '#hand-row .game-card:first-child', expect: 'handKeepsSize' },
   { name: 'operations, pointed-at last of 8 cards opens whole', save: operationsState(longHand), hover: '#hand-row .game-card:last-child', expect: 'inspect' },
   { name: 'operations, drag Move onto your units', save: withFleet(operationsState(['move', 'construct', 'move'])), drag: '#hand-row .game-card[data-order="move"]', expect: 'dragged', devices: 'tablet' },
   { name: 'operations, move one of two Archaeologists', expect: 'splitMove', devices: true, guidanceOff: true, save: splitMoveState() },
@@ -1653,6 +1654,15 @@ async function runCase(browser, origin, testCase, viewport) {
     const strip = document.querySelector('#hand-row').getBoundingClientRect();
     if (Math.abs(r.bottom - strip.bottom) > 24) problems.push('raised card does not rise from the hand');
     return problems;
+  })()`));
+  if (testCase.expect === 'handKeepsSize') problems.push(...await browser.evaluate(`(async () => {
+    const resting = () => [...document.querySelectorAll('#hand-row > .game-card:not(:hover, :focus-within)')].map(card => card.offsetHeight);
+    if (!document.querySelector('#hand-row > .game-card:first-child:hover')) return ['the pointed-at card did not raise'];
+    const before = resting();
+    dispatchEvent(new Event('gr-market-settled')); // Lays the hand out again, as every redraw does.
+    await new Promise(r => setTimeout(r, 400));
+    const after = resting();
+    return after.length === before.length && after.every((height, i) => Math.abs(height - before[i]) <= 1) ? [] : ['resting cards changed height from ' + before + ' to ' + after];
   })()`));
   if (steps.playsHere) problems.push(...await browser.evaluate(`(() => {
     const problems = [], { card, coord } = ${JSON.stringify(steps.playsHere)};
