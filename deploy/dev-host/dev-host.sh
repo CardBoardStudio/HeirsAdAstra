@@ -14,8 +14,8 @@
 #   dev-host.sh config    # print the resolved names; changes nothing
 #
 # Settings live in $ROOT/dev-host.conf (BRANCH, PORT, IMAGE, CONTAINER) and the
-# server's environment in $ROOT/<instance>.env (APP_ORIGIN, ACCESS,
-# NIDO_WALLET_HOST, ...). Only the instance's container, image, units and $ROOT
+# server's environment in $ROOT/<instance>.env (APP_ORIGIN, ACCESS, ...).
+# Only the instance's container, image, units and $ROOT
 # belong to this script; it never touches other containers or services.
 set -euo pipefail
 
@@ -60,8 +60,8 @@ cmd_install() {
   [ -f "$ROOT/dev-host.conf" ] || printf 'BRANCH=%s\nPORT=%s\n' "$BRANCH" "$PORT" > "$ROOT/dev-host.conf"
   if [ ! -f "$ROOT/$ENV_FILE" ]; then
     # Invite-only by default: Nido accounts with an invitation (docs/invite-only.md).
-    (umask 077; printf 'APP_ORIGIN=%s\nACCESS=%s\nNIDO_WALLET_HOST=%s\nRUST_LOG=info\n' \
-      "$APP_ORIGIN" "${ACCESS:-invite-only}" "${NIDO_WALLET_HOST:-test.nido.fyi}" > "$ROOT/$ENV_FILE")
+    (umask 077; printf 'APP_ORIGIN=%s\nACCESS=%s\nRUST_LOG=info\n' \
+      "$APP_ORIGIN" "${ACCESS:-invite-only}" > "$ROOT/$ENV_FILE")
   fi
   install -m 755 "$0" "$ROOT/bin/dev-host.sh"
   local src; src=$(cd "$(dirname "$0")" && pwd)

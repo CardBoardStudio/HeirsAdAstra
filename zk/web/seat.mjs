@@ -83,9 +83,8 @@ function describe(e) {
 }
 
 // ---- Nido round trips (full-page redirects; the tabletop saves locally) ------
-// The wallet is whatever the server signs in with (NIDO_WALLET_HOST, published
-// in /api/session), so a Nido PR preview such as 362.test.nido.fyi needs no
-// rebuild. Served without the app (zk/web/serve.mjs), it is test.nido.fyi.
+// The wallet is the one the server signs in with (published in /api/session).
+// Served without the app (zk/web/serve.mjs), it is test.nido.fyi.
 const WALLET_DEFAULT = { host: 'test.nido.fyi', connect_url: 'https://test.nido.fyi/connect/', account_url: 'https://{account}.test.nido.fyi' };
 let wallet = WALLET_DEFAULT;
 const walletReady = fetch('/api/session', { credentials: 'same-origin' })

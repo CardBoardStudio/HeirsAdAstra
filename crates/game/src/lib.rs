@@ -377,7 +377,7 @@ pub struct SessionInfo {
     pub nido_available: bool,
     #[serde(default)]
     pub registration_available: bool,
-    /// The Nido wallet this host signs in with (`NIDO_WALLET_HOST`), so pages
+    /// The Nido wallet this host signs in with (`test.nido.fyi`), so pages
     /// link to the same wallet the server verifies against.
     #[serde(default)]
     pub nido_wallet: Option<NidoWallet>,

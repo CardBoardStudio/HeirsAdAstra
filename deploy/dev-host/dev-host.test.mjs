@@ -162,7 +162,7 @@ test('installing dev writes the dev units and env file', () => {
     assert.match(service, new RegExp(`^ExecStart=${root}/bin/dev-host.sh update$`, 'm'));
     assert.match(m.etc('drawing-board-dev-update.timer'), /^Description=Check for a new Drawing Board main every minute$/m);
     assert.equal(readFileSync(join(root, 'dev.env'), 'utf8'),
-      'APP_ORIGIN=https://dev.play.example.com\nACCESS=invite-only\nNIDO_WALLET_HOST=test.nido.fyi\nRUST_LOG=info\n');
+      'APP_ORIGIN=https://dev.play.example.com\nACCESS=invite-only\nRUST_LOG=info\n');
     assert.equal(readFileSync(join(root, 'dev-host.conf'), 'utf8'), 'BRANCH=main\nPORT=3200\n');
     assert.match(m.log(), /systemctl enable --now drawing-board-dev-update\.timer/);
     assert.match(r.out, /https:\/\/dev\.play\.example\.com from http:\/\/127\.0\.0\.1:3200/);
@@ -175,7 +175,7 @@ test('installing stable beside dev writes only its own files and units', () => {
   const m = machine();
   try {
     const root = join(m.dir, 'stable');
-    const r = m.install({ DEV_HOST_INSTANCE: 'stable', DEV_HOST_ROOT: root, APP_ORIGIN: 'https://play.example.com', NIDO_WALLET_HOST: 'wallet.example' });
+    const r = m.install({ DEV_HOST_INSTANCE: 'stable', DEV_HOST_ROOT: root, APP_ORIGIN: 'https://play.example.com', ACCESS: 'open' });
     assert.equal(r.code, 0, r.err);
     assert.deepEqual(readdirSync(join(m.dir, 'etc')).sort(), ['drawing-board-stable-update.service', 'drawing-board-stable-update.timer']);
     const service = m.etc('drawing-board-stable-update.service');
@@ -183,7 +183,7 @@ test('installing stable beside dev writes only its own files and units', () => {
     assert.match(service, new RegExp(`^Environment=DEV_HOST_INSTANCE=stable DEV_HOST_ROOT=${root}$`, 'm'));
     assert.deepEqual(readdirSync(root).sort(), ['bin', 'data', 'dev-host.conf', 'repo', 'stable.env']);
     assert.equal(readFileSync(join(root, 'stable.env'), 'utf8'),
-      'APP_ORIGIN=https://play.example.com\nACCESS=invite-only\nNIDO_WALLET_HOST=wallet.example\nRUST_LOG=info\n');
+      'APP_ORIGIN=https://play.example.com\nACCESS=open\nRUST_LOG=info\n');
     assert.equal(readFileSync(join(root, 'dev-host.conf'), 'utf8'), 'BRANCH=stable\nPORT=3201\n');
     assert.doesNotMatch(m.log(), /drawing-board-dev/);
   } finally {

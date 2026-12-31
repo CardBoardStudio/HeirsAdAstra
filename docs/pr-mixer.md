@@ -156,7 +156,7 @@ player identity and phone-pairing rules. Keep an existing installation's
 
 The following alternative keeps the default Nido administrator policy:
 
-The same service runs on a Mac with Docker (OrbStack or Docker Desktop), Node 20+ and Tailscale. There is no dev site on the Mac, so `pr-mixer.sh gate` runs one to sign in to: `main` in Docker as container `pr-mixer-gate`, invite-only (Nido accounts only), with its own volume, and the given wallet as its administrator. Rerun it to move it to the newest `main`, add another administrator, or change `NIDO_WALLET_HOST` (default `test.nido.fyi`; use the wallet host your passkey was created on, [Nido authentication](nido-auth.md#host-setup)); accounts and sessions persist in the volume.
+The same service runs on a Mac with Docker (OrbStack or Docker Desktop), Node 20+ and Tailscale. There is no dev site on the Mac, so `pr-mixer.sh gate` runs one to sign in to: `main` in Docker as container `pr-mixer-gate`, invite-only (Nido accounts only), with its own volume, and the given wallet as its administrator. Rerun it to move it to the newest `main` or add another administrator; accounts and sessions persist in the volume. The administrator's wallet must be a `test.nido.fyi` wallet ([Nido authentication](nido-auth.md#host-setup)).
 
 ```sh
 deploy/pr-mixer/pr-mixer.sh check

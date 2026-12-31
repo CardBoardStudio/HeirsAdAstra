@@ -56,7 +56,6 @@ export function config(env) {
     buildCache: env.MIXER_BUILD_CACHE ?? '30gb',
     memory: env.MIXER_MEMORY ?? '1g',
     cpus: env.MIXER_CPUS ?? '2',
-    nidoWalletHost: env.NIDO_WALLET_HOST ?? 'test.nido.fyi',
   };
 }
 

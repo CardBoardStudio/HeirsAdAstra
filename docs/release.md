@@ -155,7 +155,7 @@ APP_ORIGIN=https://dev.example.com /tmp/drawing-board/deploy/dev-host/dev-host.s
 # then route https://dev.example.com to http://127.0.0.1:3200
 ```
 
-`install` refuses an `APP_ORIGIN` that is missing or not `https://`. It creates the directories, writes `dev.env` with `ACCESS=invite-only` ([invite-only hosting](invite-only.md)) and `NIDO_WALLET_HOST=test.nido.fyi` (pass `ACCESS` or `NIDO_WALLET_HOST` to `install` to change either), and enables the `drawing-board-dev-update.timer` systemd timer. Every minute the timer runs `dev-host.sh update`, which fetches `origin/<BRANCH>`. On a new commit it builds the repository's Dockerfile and only then replaces the `drawing-board-dev` container. The container is bound to `127.0.0.1:<PORT>`, mounts the same `data/` directory, and runs with `GALACTIC_REACH_CHANNEL=dev` and `GIT_COMMIT`. A failed build leaves the running server alone. The three newest images are kept for a manual rollback.
+`install` refuses an `APP_ORIGIN` that is missing or not `https://`. It creates the directories, writes `dev.env` with `ACCESS=invite-only` ([invite-only hosting](invite-only.md); pass `ACCESS` to `install` to change it), and enables the `drawing-board-dev-update.timer` systemd timer. Every minute the timer runs `dev-host.sh update`, which fetches `origin/<BRANCH>`. On a new commit it builds the repository's Dockerfile and only then replaces the `drawing-board-dev` container. The container is bound to `127.0.0.1:<PORT>`, mounts the same `data/` directory, and runs with `GALACTIC_REACH_CHANNEL=dev` and `GIT_COMMIT`. A failed build leaves the running server alone. The three newest images are kept for a manual rollback.
 
 - Status: `/opt/drawing-board-dev/bin/dev-host.sh status`. Logs: `journalctl -u drawing-board-dev-update` and `docker logs drawing-board-dev`. `dev-host.sh config` prints the names and paths an instance uses without changing anything.
 - Accounts: the dev host admits only Nido accounts that hold an invitation. Make yourself administrator once with `docker exec drawing-board-dev drawing-board grant-admin <your Nido wallet address>`, then invite testers from **Invitations** ([invite-only hosting](invite-only.md)). A host installed before invite-only mode needs `ACCESS=invite-only` added to `dev.env`; its old `ACCOUNT_REGISTRATION_CODE` then has no effect. Do this before the tunnel or proxy makes the host reachable.
@@ -192,7 +192,7 @@ DEV_HOST_INSTANCE=stable APP_ORIGIN=https://play.example.com \
 docker exec drawing-board-stable drawing-board grant-admin <your Nido wallet address>
 ```
 
-A new stable instance starts with an empty database: no accounts, invitations or tables. It defaults to `ACCESS=invite-only` and `NIDO_WALLET_HOST=test.nido.fyi`, like dev. Its commands take the same variable: `DEV_HOST_INSTANCE=stable /opt/drawing-board-stable/bin/dev-host.sh status`. An installed copy run without it refuses to act, rather than reaching the dev instance.
+A new stable instance starts with an empty database: no accounts, invitations or tables. It defaults to `ACCESS=invite-only`, like dev. Its commands take the same variable: `DEV_HOST_INSTANCE=stable /opt/drawing-board-stable/bin/dev-host.sh status`. An installed copy run without it refuses to act, rather than reaching the dev instance.
 
 One tunnel can serve both: route each hostname to its instance's port. The two timers are independent, so a release that moves `main` and `stable` together builds both images at once.
 
@@ -204,7 +204,7 @@ An instance serves one origin at a time. The server accepts state-changing reque
 
 - **signs everyone out.** Session cookies belong to the old origin.
 - **leaves browser-only play behind.** Guest games and anything else a browser saved locally stay under the old origin.
-- **keeps the server's data.** Accounts, invitations, shared tables and account-saved private tables stay in `data/`. Accounts are Nido wallets whose passkeys belong to the wallet host (`NIDO_WALLET_HOST`), not to `APP_ORIGIN`, so players sign in again at the new origin with the same wallet.
+- **keeps the server's data.** Accounts, invitations, shared tables and account-saved private tables stay in `data/`. Accounts are Nido wallets whose passkeys belong to the wallet host (`test.nido.fyi`), not to `APP_ORIGIN`, so players sign in again at the new origin with the same wallet.
 
 Docker reads the env file only when it creates the container, so recreate it:
 
