@@ -695,7 +695,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Oracle of the Unmade",
     "affinity": "Exploration",
-    "text": "Buy any one card left in a market deck. It goes to your hand, or your military deck.",
+    "text": "Buy any one card left in a market deck. It goes to your hand, or joins your military deck next turn.",
     "relicAbility": "oracle",
     "order": "special",
     "newRelic": true
@@ -3220,7 +3220,7 @@ function createGalacticReach(options = {}) {
     const cost=purchaseCost(p,card.key);
     payCost(p,Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)-action.discount[r]])));
     if(action.ability==='keepers')fillMarket();
-    if(def.military)gainMilitaryCard(p,card);else if(action.ability==='oracle')p.hand.push(card);else gainCard(p,card);
+    if(def.military)gainMilitaryCard(p,card,action.ability==='oracle');else if(action.ability==='oracle')p.hand.push(card);else gainCard(p,card);
     p.cardsPurchased=(p.cardsPurchased||0)+1;p.bought++;
     p.buyDiscountEach=0;if(p.buyHubDiscounts>0)p.buyHubDiscounts--;
     if(def.gainPrestige)awardCardPrestige(seat,card.key,def.gainPrestige);
@@ -3574,7 +3574,7 @@ function createGalacticReach(options = {}) {
     const oldPositions=new Map([...dialog.querySelectorAll('.card-choice-row')].map(row=>[row.dataset.row,row.scrollLeft]));
     dialog.dataset.card=relicChoiceCard;dialog.dataset.mode=mode;
     $('#relic-card-title').textContent=ALL_CARDS[card.key].name;
-    $('#relic-card-help').textContent=mode==='oracle'?'Browse designs with a copy left in a market deck. Buy one at normal cost; normal cards enter your hand.':mode==='keepers'?`Choose a face-up market card, then choose how to reduce its price by ${state.parallelTurns?'three':'two'}.`:'Select up to two other cards In play to return to your hand.';
+    $('#relic-card-help').textContent=mode==='oracle'?'Browse designs with a copy left in a market deck. Buy one at normal cost; normal cards enter your hand, and military cards join your military deck next turn.':mode==='keepers'?`Choose a face-up market card, then choose how to reduce its price by ${state.parallelTurns?'three':'two'}.`:'Select up to two other cards In play to return to your hand.';
     const offers=mode==='oracle'?(network?state.oracleMarketKeys||[]:[...new Set(Object.values(state.marketDecks).flat().map(c=>c.key))].sort()).filter(key=>MARKET_CARDS[key]).map(key=>({key})):mode==='keepers'?[...new Map(state.market.map(c=>[c.key,c])).values()]:player.inPlay.filter(c=>c.id!==relicChoiceCard);
     const tiers=mode==='echoes'?[{id:'in-play',name:'In play'}]:MARKET_TIERS;
     $('#relic-card-options').innerHTML=tiers.map(tier=>{
@@ -4610,12 +4610,20 @@ function createGalacticReach(options = {}) {
     },600);
   }
 
-  function gainMilitaryCard(player, card) {
-    player.military.push(state.parallelTurns?{...card,availableRound:state.round+1}:card);
+  // A bought card joins the battle deck next round, or already next turn when Oracle of the Unmade
+  // bought it (rules #military-deck).
+  function gainMilitaryCard(player, card, nextTurn=false) {
+    const turns=state.parallelTurns;
+    player.military.push(!turns?card:nextTurn?{...card,availableRound:state.round,availableTurn:(turns.number||1)+1}:{...card,availableRound:state.round+1});
   }
 
   function militaryCardAvailable(card) {
-    return card.availableRound===undefined||card.availableRound<=state.round;
+    if(card.availableRound===undefined||card.availableRound<state.round)return true;
+    return card.availableRound===state.round&&(card.availableTurn===undefined||(state.parallelTurns?.number||1)>=card.availableTurn);
+  }
+  // Oracle's card can fight this round, but like any other bought this round it cannot be trashed yet.
+  function militaryBoughtThisRound(card) {
+    return card.availableTurn!==undefined&&card.availableRound===state.round;
   }
 
   // The starting battle cards a faction still has: each copy has an id, and a trashed one is listed
@@ -6328,7 +6336,7 @@ function createGalacticReach(options = {}) {
     return battleStarters(player.id).length + player.military.length <= BATTLE_DRAW ? 'Four card minimum' : '';
   }
   function battleTrashPile(player) {
-    return [...battleStarters(player.id), ...player.military.filter(card => militaryCardAvailable(card) && (player.buyStartMilitaryIds || []).includes(card.id))];
+    return [...battleStarters(player.id), ...player.military.filter(card => militaryCardAvailable(card) && !militaryBoughtThisRound(card) && (player.buyStartMilitaryIds || []).includes(card.id))];
   }
   function trashableBattleCards(player) {
     return battleTrashBlock(player) ? [] : battleTrashPile(player);
@@ -8544,7 +8552,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const side = battleSideOf(viewSeat), left = side ? state.pendingCombat.hands?.[side] : null;
     const counts = countCards(battleDeck(viewSeat)), played = countCards(player.battleDiscard || []);
     const waiting = (player.military || []).filter(card=>!militaryCardAvailable(card)), leaving = leavingBattleCards(viewSeat);
-    const waitingCounts = countCards(waiting.map(card=>card.key)), leavingCounts = countCards(leaving.map(card=>card.key));
+    const nextTurn = waiting.filter(militaryBoughtThisRound), nextRound = waiting.filter(card=>!militaryBoughtThisRound(card)), leavingCounts = countCards(leaving.map(card=>card.key));
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0), toDraw = battlePile(viewSeat).length;
     const unused = left ? Object.values(left).reduce((sum, count) => sum + count, 0) : total;
     $('#military-count').textContent = unused;
@@ -8553,16 +8561,16 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
     const who = replayMode ? `${player.name}’s` : 'Your';
     button.setAttribute('aria-label', `${who} military deck: ${total} cards${left ? `, ${unused} in hand in this battle` : ''}. Inspect`);
     $('#military-dialog-count').textContent = total + waiting.length;
-    $('#military-dialog-help').textContent = `Draw ${BATTLE_DRAW} each battle, play up to ${BATTLE_VOLLEYS}. ${toDraw} of ${total} left to draw.${waiting.length ? ` ${waiting.length} available next round.` : ''}${leaving.length ? ` ${leaving.length} trashed, gone next round.` : ''}`;
+    $('#military-dialog-help').textContent = `Draw ${BATTLE_DRAW} each battle, play up to ${BATTLE_VOLLEYS}. ${toDraw} of ${total} left to draw.${nextTurn.length ? ` ${nextTurn.length} available next turn.` : ''}${nextRound.length ? ` ${nextRound.length} available next round.` : ''}${leaving.length ? ` ${leaving.length} trashed, gone next round.` : ''}`;
     $('#military-row').innerHTML = Object.entries(counts).map(([key, count]) => {
       const used = Math.min(count, played[key] || 0), held = left?.[key] || 0;
       const basic = BASIC_TACTICS[key];
       const face = basic ? `<article class="game-card face-card">${cardFace(basic, {}, { price: null })}</article>` : cardMarkup({ key }, 'military');
       const note = [held ? `${held} in hand` : '', used ? `${used} played` : '', leavingCounts[key] ? `${leavingCounts[key]} gone next round` : ''].filter(Boolean).join(' · ');
       return `<div class="deck-card-group${used === count ? ' spent' : ''}"><strong class="deck-card-count">${count}×</strong>${face}${note ? `<small class="military-used">${note}</small>` : ''}</div>`;
-    }).join('') + Object.entries(waitingCounts).map(([key,count]) =>
-      `<div class="deck-card-group spent"><strong class="deck-card-count">${count}×</strong>${cardMarkup({key}, 'military')}<small class="military-used">Available next round</small></div>`
-    ).join('');
+    }).join('') + [[nextTurn,'turn'],[nextRound,'round']].flatMap(([cards,when]) => Object.entries(countCards(cards.map(card=>card.key))).map(([key,count]) =>
+      `<div class="deck-card-group spent"><strong class="deck-card-count">${count}×</strong>${cardMarkup({key}, 'military')}<small class="military-used">Available next ${when}</small></div>`
+    )).join('');
   }
 
   function renderTrade() {

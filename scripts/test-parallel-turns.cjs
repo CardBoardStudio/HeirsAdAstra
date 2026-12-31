@@ -351,6 +351,26 @@ for(const key of ['colonize','worldseed']) {
   assert(restored.engine.battleDeck(0).includes('railBattery'));
 }
 
+{
+  // A military card Oracle buys waits only for the next turn.
+  const {game,state,engine}=fixture();
+  const buyer=state.players[0];
+  buyer.hand.push({key:'oracleOfTheUnmade',id:'oracle-fixture'});
+  for(const r of Object.keys(buyer.resources)){buyer.resources[r]=20;buyer.resourceLimits[r]=20;}
+  choose(game,['action','action','action','action']);
+  const number=state.parallelTurns.number;
+  play(game,0,'relic',a=>a.ability==='oracle'&&engine.ALL_CARDS[a.key].military);
+  const bought=buyer.military.at(-1);
+  assert.deepEqual([bought.availableRound,bought.availableTurn],[state.round,number+1]);
+  assert(!engine.battleDeck(0).includes(bought.key),'not in the turn that bought it');
+  assert.equal(game.privateState(1).players[0].military.at(-1).availableTurn,number+1,'every seat sees when it joins');
+  const later=fixture(game.snapshotState());
+  later.state.parallelTurns.number++;
+  assert(later.engine.battleDeck(0).includes(bought.key),'in the deck from the next turn');
+  later.state.round++;later.state.parallelTurns.number=1;
+  assert(later.engine.battleDeck(0).includes(bought.key),'and still there next round');
+}
+
 // #parallel-early-action: an Action turn starts before the others have chosen; nothing else does.
 {
   const {game,engine,state}=fixture();
