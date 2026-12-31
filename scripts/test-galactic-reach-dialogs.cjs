@@ -261,7 +261,7 @@ function continueCombat(game) {
 
 // A stock that leaves Buy no choice (no starter upgrade or two-resource exchange card is
 // affordable), so a turn that passes into Buy finishes it at once. Tests of what follows a turn pin it.
-const NO_BUY_CHOICE = { matter: 1, energy: 0, biomass: 0, data: 1 };
+const NO_BUY_CHOICE = { matter: 0, energy: 0, biomass: 1, data: 1 };
 const tests = [];
 function test(name, body) {
  if(name.startsWith('Seed Ark ')||name.startsWith('Shared-table Seed Ark')){
@@ -1436,10 +1436,10 @@ test('A relic takes one click: the only located site is chosen for you, and a se
   const after=game.saved();assert(after.planets[coord].relicClaimed);
   assert(after.players[0].discard.some(card=>card.id===second.dataset.excavateRelic));
 });
-test('Buy turn: Move I and Construct I sell for 2 Energy and 2 Matter, in any number',()=>{
+test('Buy turn: Move I and Construct I sell for 1 Energy and 1 Matter, in any number',()=>{
   const storage=createStorage(),state=boot(storage).saved();
   Object.assign(state,{phase:'buy',activePlayer:0,market:[]});
-  state.players[0].resources={matter:2,energy:4,biomass:0,data:0};writeSave(storage,state);
+  state.players[0].resources={matter:1,energy:2,biomass:0,data:0};writeSave(storage,state);
   const game=boot(storage),before=game.saved().players[0].discard.length;
   const offer=key=>game.dom.lastQuery('[data-starter-offer]').find(b=>b.dataset.starterOffer===key);
   offer('move').click();game.settle();offer('move').click();game.settle();

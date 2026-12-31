@@ -6550,7 +6550,7 @@ function createGalacticReach(options = {}) {
 
   // Rules #buy: Move I and Construct I are always for sale at a fixed price, in any number. Each
   // bought copy is a level I starter: it converts and upgrades like the ones you began with.
-  const STARTER_PRICES = { move: { energy: 2 }, construct: { matter: 2 } };
+  const STARTER_PRICES = { move: { energy: 1 }, construct: { matter: 1 } };
   function canBuyStarter(playerId, key) {
     const player = state.players[playerId];
     return !!player && Object.hasOwn(STARTER_PRICES,key) && state.phase === 'buy' && state.activePlayer === playerId && !replayMode && overflowPlayer() < 0

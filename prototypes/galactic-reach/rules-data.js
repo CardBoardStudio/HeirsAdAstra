@@ -112,9 +112,9 @@ globalThis.heirsRules = {
     // The most any resource's limit may reach.
     max_limit: 16,
     // Energy, the price of another level I Move.
-    move_price: 2,
+    move_price: 1,
     // Matter, the price of another level I Construct.
-    construct_price: 2,
+    construct_price: 1,
     // Of any one resource, the price of upgrading a level I starter to level II.
     upgrade_price: 2,
     // Of any one resource, the price of upgrading a level II starter to level III.

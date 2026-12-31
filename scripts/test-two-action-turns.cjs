@@ -44,11 +44,13 @@ for(const relic of ['gravityScepter','starfarersCompass','horizonSail']){
 {
  const g=game();g.s.phase='buy';g.s.turnStage='buy';g.p.passed=true;g.s.market=[];g.s.marketDecks={};g.s.capacitySupply=0;g.p.hand=[card('phoenixCrucible')];g.p.resources={matter:0,energy:0,biomass:4,data:0};
  assert.equal(g.a().automaticTurnAction(0),null,'A battle card can be trashed');g.p.trashedBattleCards=['battle-flankingManeuver-1','battle-flankingManeuver-2'];
- assert.equal(g.a().automaticTurnAction(0).type,'finish_buy','A bank exchange alone is not a Buy choice');
+ assert.equal(g.a().automaticTurnAction(0),null,'Four Life trade for a Matter or an Energy, which buys a starter card');
+ g.p.resources.biomass=2;assert.equal(g.a().automaticTurnAction(0).type,'finish_buy','Too little to trade leaves no Buy choice');
  const c={...card('construct'),starter:true};g.p.discard=[c];g.p.resources={matter:0,energy:0,biomass:0,data:0};assert.equal(g.a().automaticTurnAction(0).type,'finish_buy','Unaffordable upgrades finish Buy');
  g.p.resources.matter=2;assert.equal(g.a().automaticTurnAction(0),null,'Affordable upgrades remain available');
  g.p.discard=[];g.p.hand=[];assert.equal(g.a().automaticTurnAction(0),null,'A Construct I to buy holds Buy open');
- g.p.resources={matter:1,energy:1,biomass:0,data:0};assert.equal(g.a().automaticTurnAction(0).type,'finish_buy','One Matter and one Energy buy nothing');
+ g.p.resources={matter:0,energy:1,biomass:0,data:0};assert.equal(g.a().automaticTurnAction(0),null,'So does a Move I');
+ g.p.resources={matter:0,energy:0,biomass:1,data:1};assert.equal(g.a().automaticTurnAction(0).type,'finish_buy','One Life and one Data buy nothing');
 }
 {
  const g=game();g.p.hand=[card('construct')];g.p.resources.matter=4;const before=JSON.stringify(g.a().snapshotState());
