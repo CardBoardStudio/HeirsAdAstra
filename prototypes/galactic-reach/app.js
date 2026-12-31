@@ -147,7 +147,7 @@ function createGalacticReach(options = {}) {
   const SHIP_STATS = {
     settler: { name: 'Settler', move: 1, power: 0, hull: 1, cost: {"matter": 1, "biomass": 2} },
     explorer: { name: 'Archaeologist', move: 3, power: 0, hull: 1, civilian: true, cost: { energy: 1, data: 2 } },
-    fleet: { name: 'Destroyer', move: 2, power: 1, hull: 3, cost: {"matter": 2, "energy": 2} },
+    fleet: { name: 'Destroyer', move: 2, power: 1, hull: 3, cost: {"matter": 2, "energy": 1} },
   };
   // Battle cards (rules #volley). attack: hits per Destroyer. shield: hits blocked per Destroyer.
   // only: its hits land only against that card, which does not block them. pierce: no card blocks
@@ -182,7 +182,7 @@ function createGalacticReach(options = {}) {
   const UPGRADE_PRESTIGE = 1;
   const UPGRADE_PRODUCTION = 1;
   const UPGRADE_SHIP_DISCOUNT = 1;
-  const UPGRADED_SHIP_SAVES = { settler: 'biomass', explorer: 'data', fleet: 'energy' };
+  const UPGRADED_SHIP_SAVES = { settler: 'biomass', explorer: 'data', fleet: 'matter' };
   // A ship's price at an upgraded Shipyard.
   function upgradedShipCost(type, cost = SHIP_STATS[type].cost, by = UPGRADE_SHIP_DISCOUNT) {
     const saves = UPGRADED_SHIP_SAVES[type];
@@ -194,7 +194,7 @@ function createGalacticReach(options = {}) {
   const RING_PRESTIGE = 5;
   const MAX_RINGS = 3;
   const EXCAVATED_RELIC_PRESTIGE = 2;
-  const COMBAT_VICTORY_PRESTIGE = 2;
+  const COMBAT_VICTORY_PRESTIGE = 3;
   const RELIC_STORAGE_POINTS = 4;
   // What each piece does, one short fact per line (rules #piece-info). A {name} is one of the
   // rules' numbers or an upgraded Shipyard's price, filled in by legendPieces.

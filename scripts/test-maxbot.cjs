@@ -43,7 +43,7 @@ function game(){const c=vm.createContext({});let e,n=73;vm.runInContext(read('ad
  p.resourceLimits={matter:4,energy:8,biomass:4,data:8};p.resources={matter:4,energy:8,biomass:4,data:8};
  for(const tier of Object.keys(s.marketDecks))s.marketDecks[tier]=[];s.market=[{id:'dyson',key:'dysonLattice'}];
  const world=s.clusters.find(c=>c.kind==='world'&&s.planets[c.center].owner===null);Object.assign(s.planets[world.center],{owner:2,originalFounder:2,hasColony:true});s.fleets[world.coords[1]]={0:{settler:0,explorer:0,fleet:2}};
- assert(e.aiImmediateProtection(2).energy>=2,'A ship reserve competes with the card');
+ assert(e.aiImmediateProtection(2).energy>=1,'A ship reserve competes with the card');
  assert.equal(e.aiTargetCard(2).key,'dysonLattice');
  const cost=e.purchaseCost(p,'dysonLattice');let plan=e.aiBuyInvestment(2);assert.equal(plan.key,'dysonLattice');assert(!plan.saving);for(const r of e.RESOURCES)assert.equal(plan.cost[r]||0,cost[r]||0);
  // Two productions short: keep what is held toward it instead of spending it on routine builds.
