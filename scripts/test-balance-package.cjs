@@ -70,14 +70,14 @@ for (const key of ['colonize', 'colonyPods']) {
   assert(!move || move.source !== center || move.units?.fleet === 0, 'The escort stays on the capturable center');
 }
 
-// #victory: a qualifying decisive combat victory is worth 2 Prestige.
+// #victory: a qualifying decisive combat victory is worth 3 Prestige.
 {
   const g = game(), { s, e } = g;
-  assert.equal(e.COMBAT_VICTORY_PRESTIGE, 2);
+  assert.equal(e.COMBAT_VICTORY_PRESTIGE, 3);
   s.players[0].combatVictories = 3; assert.equal(plain(e.state.players[0]).combatVictories, 3);
-  assert.equal(e.calculatePrestige(0), 3 + 6, 'Home Colony 3 + three qualifying decisive wins at 2');
+  assert.equal(e.calculatePrestige(0), 3 + 9, 'Home Colony 3 + three qualifying decisive wins at 3');
   const view = g.adapter().observe(0);
-  assert.equal(view.combatVictoryPrestige, 2); assert.equal(view.captureNeedsFleet, true);
+  assert.equal(view.combatVictoryPrestige, 3); assert.equal(view.captureNeedsFleet, true);
 }
 
 // #cards: printed values of the trimmed Wonders and reworked cheap cards.

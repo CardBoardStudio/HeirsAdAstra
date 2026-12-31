@@ -244,6 +244,8 @@ for(const key of ['colonize','worldseed']) {
   buyer.resources={matter:0,energy:0,biomass:0,data:0};
   state.market=[];
   choose(game,['buy','action','action','action']);
+  // The Move I in hand converted into 1 Energy as Buy began, which would buy another.
+  buyer.resources.energy=0;
   assert.equal(game.hints(0).marketAvailable,false);
   buyer.resources.matter=2;
   assert(game.legalActions(0).some(a=>a.type==='upgrade'));
@@ -263,21 +265,23 @@ for(const key of ['colonize','worldseed']) {
   buyer.hand=[];buyer.discard=[];buyer.inPlay=[];
   buyer.resources={matter:0,energy:1,biomass:0,data:0};
   choose(game,['buy','action','action','action']);
-  assert.equal(game.hints(0).idle,true,'one resource buys nothing');
-  buyer.resources.energy=0;
+  assert.equal(game.hints(0).idle,false,'1 Energy buys a Move I');
+  buyer.resources={matter:0,energy:0,biomass:1,data:0};
+  assert.equal(game.hints(0).idle,true,'1 Life buys nothing');
+  buyer.resources.biomass=0;
   assert.equal(game.hints(0).idle,true,'no resources');
   buyer.resources={matter:0,energy:0,biomass:1,data:1};
   assert.equal(game.hints(0).marketAvailable,false);
   assert.equal(game.hints(0).idle,true,'two resources that buy nothing do not hold the turn');
-  // The reported table: 1 Matter and 1 Data, 2:1 on Life and Data, Genesis Charter in hand.
+  // The reported table, with Life for its Matter (1 Matter now buys a Construct I): 1 Life and 1 Data, 2:1 on both, Genesis Charter in hand.
   buyer.hand=[{key:'genesisCharter',id:'charter'}];
   buyer.bankExchangeResources=['biomass','data'];
-  buyer.resources={matter:1,energy:0,biomass:0,data:1};
-  assert.equal(game.hints(0).idle,true,'1 Matter and 1 Data trade for nothing, even at 2:1');
-  buyer.resources={matter:1,energy:0,biomass:0,data:2};
+  buyer.resources={matter:0,energy:0,biomass:1,data:1};
+  assert.equal(game.hints(0).idle,true,'1 Life and 1 Data trade for nothing, even at 2:1');
+  buyer.resources={matter:0,energy:0,biomass:1,data:2};
   assert(game.legalActions(0).some(a=>a.type==='bank_trade'));
   assert.equal(game.hints(0).idle,false,'2 Data still trade at 2:1');
-  buyer.resources={matter:1,energy:0,biomass:1,data:1};
+  buyer.resources={matter:0,energy:0,biomass:1,data:1};
   buyer.hand=[];state.market=[];
   buyer.bankExchangeResources=[];
   // A 2:1 card without a pair to trade does not hold the count; with a pair it does.
@@ -289,7 +293,7 @@ for(const key of ['colonize','worldseed']) {
   buyer.hand.pop();
   buyer.resources={matter:0,energy:0,biomass:2,data:0};
   assert.equal(game.hints(0).idle,false,'a pair can be traded 2:1');
-  buyer.resources={matter:0,energy:1,biomass:0,data:0};
+  buyer.resources={matter:0,energy:0,biomass:1,data:0};
   buyer.hand=[{key:'move',id:'convertible',starter:true}];
   assert.equal(game.hints(0).idle,false,'a Move I can still be converted');
   buyer.hand=[{key:'procurementHub',id:'buy-card'}];

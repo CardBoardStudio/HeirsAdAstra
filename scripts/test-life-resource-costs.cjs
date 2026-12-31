@@ -43,7 +43,7 @@ for(const kind of ['settler','fleet','starbase']){
  const g=buildFixture(kind,prices[kind]);const action=g.api.legalActions(0).find(a=>a.type==='build'&&a.kind===kind&&a.coord===g.coord);assert(action,kind+' exact revised payment is legal');g.api.applyAction(0,action);
  assert(g.e.RESOURCES.every(r=>g.p.resources[r]===0),kind+' charges exactly its revised cost');
 }
-for(const [kind,funds] of [['settler',{matter:1,energy:1,biomass:1}],['fleet',{matter:2,energy:1,biomass:1}],['starbase',{matter:2,energy:1,biomass:1,data:1}]]){
+for(const [kind,funds] of [['settler',{matter:1,energy:1,biomass:1}],['fleet',{matter:1,energy:2,biomass:1}],['starbase',{matter:2,energy:1,biomass:1,data:1}]]){
  const g=buildFixture(kind,funds),before=JSON.stringify(g.s);assert(!g.api.legalActions(0).some(a=>a.type==='build'&&a.kind===kind&&a.coord===g.coord),kind+' former price no longer funds a build');assert.equal(JSON.stringify(g.s),before,'Failed affordability is pure');
 }
 function colonyFixture(life,key='colonize',capture=false){

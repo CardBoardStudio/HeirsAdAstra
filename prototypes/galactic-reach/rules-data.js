@@ -100,7 +100,7 @@ globalThis.heirsRules = {
     // Energy each Explorer pays to escape a battle.
     escape_cost: 1,
     // Permanent Prestige a decisive victory scores.
-    victory_prestige: 2,
+    victory_prestige: 3,
     // Face-up cards in each market row.
     market_slots: 3,
     // Capacity Modules in the supply the table shares.
@@ -112,9 +112,9 @@ globalThis.heirsRules = {
     // The most any resource's limit may reach.
     max_limit: 16,
     // Energy, the price of another level I Move.
-    move_price: 2,
+    move_price: 1,
     // Matter, the price of another level I Construct.
-    construct_price: 2,
+    construct_price: 1,
     // Of any one resource, the price of upgrading a level I starter to level II.
     upgrade_price: 2,
     // Of any one resource, the price of upgrading a level II starter to level III.
@@ -155,7 +155,7 @@ globalThis.heirsRules = {
     BuildShipyard: { title: "Build Shipyard", section: "building", cost: { matter: 2, energy: 2, data: 1 } },
     CommissionSettler: { title: "Commission Settler", section: "building", cost: { matter: 1, biomass: 2 } },
     CommissionExplorer: { title: "Commission Explorer", section: "building", cost: { energy: 1, data: 2 } },
-    CommissionFleet: { title: "Commission Fleet", section: "building", cost: { matter: 2, energy: 2 } },
+    CommissionFleet: { title: "Commission Fleet", section: "building", cost: { matter: 2, energy: 1 } },
     Move: { title: "Move", section: "movement", cost: {} },
     Probe: { title: "Probe", section: "probe", cost: {} },
     Excavate: { title: "Excavate", section: "excavation", cost: {} },

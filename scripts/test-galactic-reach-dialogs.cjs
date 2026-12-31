@@ -261,7 +261,7 @@ function continueCombat(game) {
 
 // A stock that leaves Buy no choice (no starter upgrade or two-resource exchange card is
 // affordable), so a turn that passes into Buy finishes it at once. Tests of what follows a turn pin it.
-const NO_BUY_CHOICE = { matter: 1, energy: 0, biomass: 0, data: 1 };
+const NO_BUY_CHOICE = { matter: 0, energy: 0, biomass: 1, data: 1 };
 const tests = [];
 function test(name, body) {
  if(name.startsWith('Seed Ark ')||name.startsWith('Shared-table Seed Ark')){
@@ -1071,13 +1071,13 @@ test('The score card shows Prestige by source and the military deck is a pile of
   // Prestige by source only, no counts.
   const game=boot(storage),shared=game.dom.element('prestige-track').innerHTML;
   assert(shared.includes('role="table"')&&shared.includes('aria-label="Prestige by source'),'The score card is a table of Prestige by source');
-  for(const tooltip of ['Prestige from worlds · 3 per Colony, 5 per full ring and 1 per upgraded Colony','Prestige from relics · 2 per relic you excavate','Prestige from battles · 2 per decisive victory','Prestige from cards · amount shown on each card']){
+  for(const tooltip of ['Prestige from worlds · 3 per Colony, 5 per full ring and 1 per upgraded Colony','Prestige from relics · 2 per relic you excavate','Prestige from battles · 3 per decisive victory','Prestige from cards · amount shown on each card']){
     assert(shared.includes(`aria-label="${tooltip}"`),`${tooltip} column`);
     assert(shared.includes(`data-tooltip="${tooltip}"`),`${tooltip} tooltip`);
   }
   for(const label of ['Settlers','Archaeologists','Destroyers','Harvesters','Shipyards','Cards bought'])assert(!shared.includes(`aria-label="${label}"`),`No ${label} count on the score card`);
   const sharedRow=shared.split('role="row"').find(part=>part.includes(`<span class="sr-only">${state.players[1].name}</span>`));
-  for(const [label,value] of [['Prestige from relics',2],['Prestige from battles',4]])
+  for(const [label,value] of [['Prestige from relics',2],['Prestige from battles',6]])
     assert(sharedRow.includes(`: ${value} ${label}"`),`${label} is ${value}`);
   // Rules #scoring: the points from worlds and from cards list what they are made of.
   assert(sharedRow.includes(': 3 Prestige from worlds. 1 World 3"'),'Prestige from worlds is 3, by source');
@@ -1436,10 +1436,10 @@ test('A relic takes one click: the only located site is chosen for you, and a se
   const after=game.saved();assert(after.planets[coord].relicClaimed);
   assert(after.players[0].discard.some(card=>card.id===second.dataset.excavateRelic));
 });
-test('Buy turn: Move I and Construct I sell for 2 Energy and 2 Matter, in any number',()=>{
+test('Buy turn: Move I and Construct I sell for 1 Energy and 1 Matter, in any number',()=>{
   const storage=createStorage(),state=boot(storage).saved();
   Object.assign(state,{phase:'buy',activePlayer:0,market:[]});
-  state.players[0].resources={matter:2,energy:4,biomass:0,data:0};writeSave(storage,state);
+  state.players[0].resources={matter:1,energy:2,biomass:0,data:0};writeSave(storage,state);
   const game=boot(storage),before=game.saved().players[0].discard.length;
   const offer=key=>game.dom.lastQuery('[data-starter-offer]').find(b=>b.dataset.starterOffer===key);
   offer('move').click();game.settle();offer('move').click();game.settle();
@@ -1606,7 +1606,7 @@ test('decisive combat awards Prestige once and the saved report preserves it', (
  while(game.saved().pendingCombat){assert(choices++<8);continueCombat(game);}
  assert.equal(game.saved().players[0].combatVictories,1);
  assert.equal(game.saved().lastCombat.prestigeWinner,0);
- assert.match(game.dom.element('message-body').textContent,/gained 2 Prestige/);
+ assert.match(game.dom.element('message-body').textContent,/gained 3 Prestige/);
  assert(game.dialog('message').open);
  const reloaded=boot(storage);assert(reloaded.dialog('message').open);
  assert.equal(reloaded.saved().players[0].combatVictories,1);
@@ -1624,10 +1624,10 @@ test('point buttons show all scoring components and ignore yards and purchases',
  const game=boot(storage),before=storage.snapshot(),randomBefore=game.randomCalls();
  const button=game.dom.lastQuery('[data-score-player]').find(b=>b.dataset.scorePlayer==='0');
  assert(button);button.click();assert(game.dialog('prestige').open);
- assert.match(game.dom.element('prestige-title').textContent,/15 Prestige/,'A qualifying decisive win scores 2');
+ assert.match(game.dom.element('prestige-title').textContent,/16 Prestige/,'A qualifying decisive win scores 3');
  const rows=game.dom.element('prestige-breakdown').innerHTML;
  assert.match(rows,/Worlds, Terraform and Upgrades<\/dt><dd>9<\/dd><\/div><div class="prestige-card-source"><dt>3 Worlds<\/dt><dd>9/);assert(!rows.includes('Expansion bonus'));
- assert.match(rows,/Excavated relics · 2 each<\/dt><dd>4/);assert.match(rows,/Decisive combat victories · 2 each<\/dt><dd>2/);
+ assert.match(rows,/Excavated relics · 2 each<\/dt><dd>4/);assert.match(rows,/Decisive combat victories · 3 each<\/dt><dd>3/);
  assert(!/Shipyard|Purchased/.test(rows));game.click('close-prestige');
  assert.deepEqual(storage.snapshot(),before);assert.equal(game.randomCalls(),randomBefore);
 });

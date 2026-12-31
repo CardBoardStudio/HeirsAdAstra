@@ -39,7 +39,7 @@ const buy = g => {
 {
   const g=game();g.p.resources={matter:1,energy:3,biomass:0,data:0};buy(g);
   const before=JSON.stringify(g.a.snapshotState());
-  assert(!g.a.legalActions(0).some(a=>a.type==='buy'),'Insufficient resources still prevent another purchase');
+  assert(!g.a.legalActions(0).some(a=>a.type==='buy'&&a.source!=='starter'),'Insufficient resources still prevent another purchase');
   assert(!g.e.buyCard(0,'market',0));assert.equal(JSON.stringify(g.a.snapshotState()),before);
   g.p.resources.energy=10;g.p.resources.data=5;g.s.activePlayer=1;
   assert(!g.e.buyCard(0,'market',0),'Cannot buy during another seat’s Buy turn');

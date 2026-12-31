@@ -184,7 +184,7 @@ function buyers() {
   const {game,state} = buyers();
   state.players[2].resources = {matter:4,energy:4,biomass:0,data:1};
   play(game, 2, 'buy', a => a.source === 'starter' && a.key === 'move');
-  assert.equal(state.players[2].resources.energy, 2);
+  assert.equal(state.players[2].resources.energy, 3);
   play(game, 2, 'buy', a => a.source === 'starter' && a.key === 'construct');
   state.players[2].resources = {matter:0,energy:4,biomass:0,data:1};
   play(game, 2, 'buy', a => a.key === 'tradeSyndicate');

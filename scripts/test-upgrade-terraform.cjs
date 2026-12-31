@@ -92,14 +92,14 @@ function start(seed, options) { const g = table({ seed, ...options }); for (cons
   const full = Object.fromEntries(Object.keys(g.e.SHIP_STATS).map(k => [k, g.e.constructionCost(seat, yard, k)]));
   act(g, seat, { type: 'improve', card: cards[2].id, coord: yard });
   assert.equal(total(g.e.aiIncome(seat)), total(later), 'a Shipyard makes no more');
-  assert.deepEqual(full, { settler: { matter: 1, biomass: 2 }, explorer: { energy: 1, data: 2 }, fleet: { matter: 2, energy: 2 } });
-  assert.deepEqual(plain(Object.fromEntries(Object.keys(full).map(k => [k, g.e.constructionCost(seat, yard, k)]))), { settler: { matter: 1, biomass: 1 }, explorer: { energy: 1, data: 1 }, fleet: { matter: 2, energy: 1 } });
+  assert.deepEqual(full, { settler: { matter: 1, biomass: 2 }, explorer: { energy: 1, data: 2 }, fleet: { matter: 2, energy: 1 } });
+  assert.deepEqual(plain(Object.fromEntries(Object.keys(full).map(k => [k, g.e.constructionCost(seat, yard, k)]))), { settler: { matter: 1, biomass: 1 }, explorer: { energy: 1, data: 1 }, fleet: { matter: 1, energy: 1 } });
   assert.deepEqual(plain(g.e.constructionCost(seat, yard, 'fleet', 'free')), {});
   assert(!can(g, seat, { type: 'improve', card: extra.id }), 'one upgrade per building');
   // The price is really charged.
   const build = give(g, seat, 'construct'), stock = plain(p.resources);
   act(g, seat, { type: 'build', card: build.id, coord: yard, kind: 'fleet' });
-  assert.deepEqual(plain(p.resources), { ...stock, matter: stock.matter - 2, energy: stock.energy - 1 });
+  assert.deepEqual(plain(p.resources), { ...stock, matter: stock.matter - 1, energy: stock.energy - 1 });
   // Two Data buy one of anything else, now and on every later turn.
   const held = plain(p.resources); assert(g.e.canBankTrade(seat, 'data', 'matter') || held.matter === p.resourceLimits.matter);
 }
