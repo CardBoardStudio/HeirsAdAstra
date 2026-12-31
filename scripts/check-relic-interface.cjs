@@ -32,7 +32,7 @@ function fixture(kind){const g=game(),{s,p,e}=g;
   for(const at of ['0,0','2,0'])if(s.planets[at])Object.assign(s.planets[at],{owner:null,hasColony:false,upgrade:null});
   s.fleets['0,0']={1:{settler:2,explorer:3,fleet:5}};
  }
- if(kind==='worldseed'){p.hand=[card('worldseed')];p.resources.biomass=3;const blocked=s.clusters.find(c=>c.kind==='world'&&s.planets[c.center].owner===null).center;s.fleets[blocked]={1:{fleet:1,explorer:0,settler:0}};}
+ if(kind==='worldseed'){p.hand=[card('worldseed')];p.resources.biomass=5;p.resourceLimits.biomass=5;const blocked=s.clusters.find(c=>c.kind==='world'&&s.planets[c.center].owner===null).center;s.fleets[blocked]={1:{fleet:1,explorer:0,settler:0}};}
  if(kind==='choose-reward'){
   const at=Object.keys(s.planets).find(coord=>s.planets[coord].special==='relic');
   s.clusters[s.planets[at].cluster].scannedBy=[0];
@@ -235,6 +235,13 @@ async function main(){const chrome=findChrome();assert(chrome,'Chrome is require
     await pointer('#relic-map-cancel',touch);assert.deepEqual(await saved(),before,'Cancel preserves the card and Life');
     await click('[data-order-card]');await pointer(`.hex[data-coord="${targets[0]}"]`,touch);await pointer('#relic-map-confirm',touch);await wait('document.querySelector("#relic-map-controls").hidden');
     const after=await saved();assert.equal(after.planets[targets[0]].owner,0);assert(after.planets[targets[0]].hasColony);assert.equal(after.players[0].resources.biomass,0);assert(!after.players[0].hand.some(c=>c.key==='worldseed'));assert.equal(after.operationsTurn.used,1);
+    // Clicking a free world's center offers Worldseed there, with its price, and one click founds.
+    await load('worldseed');const held=(await saved()).players;await pointer(`.hex[data-coord="${targets[0]}"]`,touch);await wait('document.querySelector("#sector-popover").matches(":popover-open") && document.querySelector(".scan-order.scan-colonize")');
+    assert.match(await evaluate('document.querySelector(".scan-colonize").getAttribute("aria-label")'),/Worldseed: 5 Life$/);
+    assert.deepEqual((await saved()).players,held,'Opening the world spends nothing');
+    await shot(`worldseed-hex-${width}x${height}`);
+    await pointer('.scan-order.scan-colonize',touch);await wait('!document.querySelector("#sector-popover").matches(":popover-open")');
+    const clicked=await saved();assert.equal(clicked.planets[targets[0]].owner,0);assert(clicked.planets[targets[0]].hasColony);assert.equal(clicked.players[0].resources.biomass,0);assert(!clicked.players[0].hand.some(c=>c.key==='worldseed'));
     console.log(`ok - Worldseed map selection, cancel and colony payment ${width}×${height}`);
    }
    if(process.env.CHECK_WORLDSEED_ONLY)continue;

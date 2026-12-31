@@ -1135,14 +1135,14 @@ test('Rules data: the engine plays with the rules crate\'s prices and limits', (
   const data = rulesData(), start = source.indexOf('\n  if (headless) {\n    state = newState();');
   assert(start > 0, 'the headless start of app.js');
   const context = vm.createContext({});
-  vm.runInContext(`${adapterSource}\n${source.slice(0, start)}\nreturn { SHIP_STATS, STRUCTURES, colonyTerms, COLONY_LIFE_COST, MAX_FLEETS_PER_GROUP, HARVESTER_YIELD, MAX_RESOURCE_LIMIT, STARTER_PRICES, canPlaceShip, newState, set state(next) { state = next; } };\n}`, context);
+  vm.runInContext(`${adapterSource}\n${source.slice(0, start)}\nreturn { SHIP_STATS, STRUCTURES, colonyTerms, COLONY_LIFE_COST, WORLDSEED_LIFE_COST, MAX_FLEETS_PER_GROUP, HARVESTER_YIELD, MAX_RESOURCE_LIMIT, STARTER_PRICES, canPlaceShip, newState, set state(next) { state = next; } };\n}`, context);
   const engine = context.createGalacticReach({ headless: true, random: seededRandom(1) }), plain = value => JSON.parse(JSON.stringify(value));
   const prices = {
     Colonize: { biomass: engine.colonyTerms(null, false).biomass }, Capture: { biomass: engine.colonyTerms(null, true).biomass },
     BuildHarvester: engine.STRUCTURES.harvester.cost, BuildShipyard: engine.STRUCTURES.starbase.cost,
     CommissionSettler: engine.SHIP_STATS.settler.cost, CommissionExplorer: engine.SHIP_STATS.explorer.cost, CommissionFleet: engine.SHIP_STATS.fleet.cost,
     // Playing a Move, Probe or Excavate costs nothing: movement is paid in steps.
-    Move: {}, Probe: {}, Excavate: {}, Worldseed: { biomass: engine.COLONY_LIFE_COST },
+    Move: {}, Probe: {}, Excavate: {}, Worldseed: { biomass: engine.WORLDSEED_LIFE_COST },
     // Upgrade and Terraform cards cost nothing to play.
     UpgradeBuilding: {}, Terraform: {}
   };

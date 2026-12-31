@@ -228,7 +228,8 @@ for(const key of ['colonize','worldseed']) {
   const world=state.clusters.find(c=>c.kind==='world'&&state.planets[c.center].owner===null);
   if(key==='colonize')state.fleets[world.center]={0:{settler:1}};
   state.players[0].hand.push({key,id:'founding-fixture'});
-  state.players[0].resources={matter:4,energy:4,biomass:4,data:4};
+  state.players[0].resources={matter:4,energy:4,biomass:5,data:4};
+  state.players[0].resourceLimits.biomass=5;
   choose(game,['action','action','buy','buy']);
   play(game,0,key==='colonize'?'colonize':'relic',a=>(a.coord??a.destination)===world.center);
   play(game,0,'build',a=>world.coords.includes(a.coord)&&a.kind==='harvester');
