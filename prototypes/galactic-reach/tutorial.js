@@ -165,7 +165,7 @@
   const seen = el => Boolean(el && globalThis.galacticReachGuide.shown(el) && el.getBoundingClientRect().width > 40);
   const autoPassNotice = () => [$('#market-notice'), $('#turn-notice'), ...$$('#game-log .log-entry')].find(el => seen(el) && /no cards left/i.test(el.textContent)) || null;
   // Only an open Sector Scan offers a choice (a closed one keeps its last buttons in the page).
-  const scanButton = pattern => () => (scanOpen() && $$('#sector-popover button').find(b => !b.disabled && pattern.test(b.textContent.trim()))) || null;
+  const scanButton = pattern => () => (scanOpen() && $$('#sector-popover button').find(b => !b.disabled && !b.dataset?.piece && pattern.test(b.textContent.trim()))) || null;
   const passForDraw = state => myBuy(state)
     ? globalThis.galacticReachGuide.turnButton()
     : globalThis.galacticReachGuide.firstShown?.('#board-primary[data-target="pass-button"]:not([hidden])', '#pass-button:not([hidden])', '#pass-rest-button:not([hidden])')

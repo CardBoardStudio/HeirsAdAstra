@@ -5311,3 +5311,46 @@ body .combat-many-ships .combat-unit figcaption { gap:0; }
 
 /* A window with nothing to explain leaves no gap where its help would be. */
 :is(#relic-row-help, #storage-allocation-help, #combat-help):empty { display: none; }
+
+/* ==== The Sector Scan's picture (rules #shared-board): the chosen hex enlarged, and beside it a
+   list of what is on it. Phones keep the short line of symbols. ==== */
+.scan-picture, .scan-words { display: none; }
+@media (min-width: 600px) and (min-height: 600px) {
+  #sector-popover .scan-body { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
+  #sector-popover .scan-body > :not(.scan-picture, .panel-heading) { grid-column: 1 / -1; }
+  .scan-picture { display: block; }
+  .scan-picture:empty { display: none; }
+  .scan-picture:empty + .panel-heading { grid-column: 1 / -1; }
+  #sector-popover .panel-heading { margin: 0; }
+  #sector-popover .scan-title-line h2 { flex: 1 1 0; }
+  #sector-popover .scan-facts { flex: 1 0 100%; display: grid; gap: 3px; }
+  :root body #sector-popover .scan-symbol { display: flex; gap: 7px; min-height: 20px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 13px; line-height: 1.25; }
+  #sector-popover .scan-symbol > :is(svg, .vocab-icon, .hx-icon, .board-glyph), #sector-popover .scan-symbol .board-icon { flex: none; width: 18px; height: 18px; }
+  #sector-popover .scan-symbol .board-icon .board-glyph { width: 100%; height: 100%; }
+  #sector-popover .scan-owner i, #sector-popover .scan-ship b { display: none; }
+  .scan-words { display: inline; color: var(--coach-ink); }
+  .scan-owner .scan-words, .scan-owner-name { color: var(--scan-owner); font-weight: 600; }
+  :root body #sector-popover .scan-fleet { display: grid; gap: 3px; justify-items: start; }
+  #sector-popover .scan-symbol .scan-piece { gap: 7px; margin: 0 0 0 -2px; text-align: left; }
+}
+.scan-hex { position: relative; width: 124px; aspect-ratio: 100 / 115.47; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.scan-hex.matter { --scan-fill: var(--matter-tile); }
+.scan-hex.energy { --scan-fill: var(--energy-tile); }
+.scan-hex.biomass { --scan-fill: var(--biomass-tile); }
+.scan-hex.data { --scan-fill: var(--data-tile); }
+.scan-hex.moon { --scan-fill: #747b7c; }
+.scan-hex-marks { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
+.scan-hex-fill { fill: var(--scan-fill, #192d33); stroke: #7598c3; stroke-width: 3; }
+.scan-hex.fog .scan-hex-fill { fill: #182434; }
+.scan-hex-casing { stroke: #07101a; stroke-width: 20; }
+.scan-hex-owner { stroke: var(--territory); stroke-width: 15; }
+.scan-hex-pieces { position: absolute; inset: 22% 14%; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 3px; }
+.scan-hex[data-pieces="1"] .scan-hex-pieces { inset: 18% 15%; }
+.scan-hex.improved .scan-hex-pieces { inset: 25% 19%; }
+.scan-hex-piece { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; }
+.scan-hex-piece > svg { width: 100%; height: 100%; min-height: 0; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(1px 0 0 #07101a) drop-shadow(-1px 0 0 #07101a) drop-shadow(0 1px 0 #07101a) drop-shadow(0 -1px 0 #07101a); }
+.scan-hex-piece > .hx-icon { fill: currentColor; stroke: none; }
+.scan-hex[data-pieces="3"] .scan-hex-piece:last-child { grid-column: 1 / -1; }
+.scan-hex-piece > b { position: absolute; right: -2px; bottom: -2px; min-width: 14px; padding: 0 2px; border-radius: 4px; background: #fff7df; color: #102126; box-shadow: 0 0 0 1px #07101a; font: 800 12px/15px ui-sans-serif, system-ui, sans-serif; text-align: center; }
+.scan-hex-piece > b::after { content: attr(data-count); }

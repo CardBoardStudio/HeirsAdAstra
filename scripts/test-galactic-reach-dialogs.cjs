@@ -1509,6 +1509,11 @@ test('units and buildings carry their information on the map and in the Sector S
   for(const [piece,label] of [['fleet','2 Destroyers'],['explorer','Archaeologist'],['colony','Colony']])
     assert.match(facts,new RegExp(`<button type="button" class="[^"]*scan-piece" data-piece="${piece}" data-owner="0"[^>]*aria-label="${label}: price and details"`),`${piece} is a button in the scan`);
   assert.match(facts,/class="scan-symbol scan-fleet" role="group"/,'a fact holding buttons is a group');
+  const picture=game.dom.element('inspect-hex').innerHTML;
+  assert.match(picture,/data-pieces="3"/);assert.match(picture,/<b data-count="2">/,'the enlarged hex counts the ships');
+  assert.match(picture,/class="scan-hex-owner"/,'an owned hex has its owner’s colour all the way around');
+  const empty=['2,0','0,2','-2,0','0,-2'].find(key=>!state.planets[key]);game.dom.hex(empty).click();
+  assert.doesNotMatch(game.dom.element('inspect-hex').innerHTML,/scan-hex-owner/,'open space has no owner');
 });
 
 test('development reveal exposes moons and relics then restores normal public-world visibility', () => {

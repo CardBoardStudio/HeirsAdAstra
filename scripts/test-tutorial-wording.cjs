@@ -126,6 +126,10 @@ const port = state => ({ state, colonyCost: 3, excavationCost: { energy: 1, data
   tutorial.tip(port(state), null);
   assert.match(step.text(state, port(state)), /^Drag Colonize onto your Settler/);
   open_ = true;
+  // A unit or building in the scan's list is information, not an order.
+  button.dataset = { piece: 'colony' };
+  assert.match(step.text(state, port(state)), /^Drag Colonize onto your Settler/);
+  delete button.dataset;
   assert.match(step.text(state, port(state)), /3 Life.*3 Prestige.*uses up the Settler.*trashes Colonize/);
 }
 // An order aimed with its corner button: the note says what is left (choose the ringed hex), not the
