@@ -6886,21 +6886,47 @@ function createGalacticReach(options = {}) {
     const name = count > 1 ? `${count} ${PIECE_PLURALS[type] || LEGEND_NAMES[type]}` : LEGEND_NAMES[type];
     return `<button type="button" class="${className} scan-piece" data-piece="${type}" data-owner="${owner}" data-count="${count}" aria-label="${esc(`${name}: price and details`)}" title="${esc(`${name}: price and details`)}" aria-controls="piece-popover" aria-expanded="false">${inner}</button>`;
   }
+  const scanWords = words => `<span class="scan-words">${esc(words)}</span>`;
   function scanFleetSymbols(key) {
     return Object.entries(state.fleets[key] || {}).filter(([,fleet]) => fleetCount(fleet)).map(([owner,fleet]) => {
-      const ships = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => scanPiece(type, Number(owner), fleet[type], `${BOARD_ICONS[type]}${fleet[type] > 1 ? `<b>${fleet[type]}</b>` : ''}`, 'scan-ship')).join('');
-      return scanSymbol(`${state.players[owner].name}: ${formatFleet(fleet)}`, ships, 'scan-fleet', Number(owner), 'group');
+      const ships = Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => scanPiece(type, Number(owner), fleet[type], `${BOARD_ICONS[type]}${fleet[type] > 1 ? `<b>${fleet[type]}</b>` : ''}${scanWords(fleet[type] > 1 ? `${fleet[type]} ${PIECE_PLURALS[type]}` : LEGEND_NAMES[type])}`, 'scan-ship')).join('');
+      // The ships' owner is named unless the hex's owner, named just above, is the same.
+      const named = territoryAt(key) === Number(owner) ? '' : scanWords(state.players[owner].name).replace('scan-words','scan-words scan-owner-name');
+      return scanSymbol(`${state.players[owner].name}: ${formatFleet(fleet)}`, named + ships, 'scan-fleet', Number(owner), 'group');
     }).join('');
+  }
+  // Who controls a hex you can see: its world's Colony, or the building on a moon.
+  function territoryAt(key) {
+    const cluster = state.clusters[state.planets[key]?.cluster];
+    return cluster && knownToViewer(cluster) ? territoryOwner(cluster) : null;
+  }
+  // The hex enlarged, with the map's own terrain, symbols and counts. Unlike the map, where a world
+  // has one outline, the owner's colour goes all the way around.
+  function scanHexPicture(key) {
+    const planet = state.planets[key], cluster = planet ? state.clusters[planet.cluster] : null;
+    const known = Boolean(planet && knownToViewer(cluster)), relic = relicKnownToViewer(planet), owner = territoryAt(key);
+    const ring = (points, name) => `<polygon class="${name}" points="${points}"></polygon>`, hexagon = '50,0 100,28.87 100,86.6 50,115.47 0,86.6 0,28.87';
+    const pieces = Object.entries(state.fleets[key] || {}).flatMap(([seat,fleet]) => Object.keys(SHIP_STATS).filter(type => fleet[type] > 0).map(type => [boardGlyph(type,true),playerColor(Number(seat)),fleet[type]]));
+    if (known && hasBuilding(planet)) pieces.push([boardGlyph(planet.hasColony ? 'colony' : planet.upgrade,true),planet.owner === null ? '#f7fbff' : playerColor(planet.owner),1]);
+    if (relic) pieces.push([RELIC_ICON,'var(--gold)',1]);
+    const columns = pieces.length <= 1 ? 1 : pieces.length <= 4 ? 2 : 3;
+    const marks = (owner === null ? '' : ring(hexagon,'scan-hex-casing')+ring(hexagon,'scan-hex-owner'))
+      + (known && planet.improved ? ring(improvedOutline(Array(6).fill(owner !== null)),'improved-casing')+ring(improvedOutline(Array(6).fill(owner !== null)),'improved-line') : '')
+      + (portalExit(key) ? ring('50,5 95,31 95,84.5 50,110.5 5,84.5 5,31','portal-ring-base')+ring('50,5 95,31 95,84.5 50,110.5 5,84.5 5,31','portal-ring-line') : '');
+    return `<div class="scan-hex ${known ? planet.type : relic ? 'fog' : 'space'}${known && planet.improved ? ' improved' : ''}${owner === null ? '' : ' owned'}" data-pieces="${pieces.length}" style="--columns:${columns}${owner === null ? '' : `;--territory:${playerColor(owner)}`}">`
+      + `<svg class="scan-hex-marks improved-mark" viewBox="0 0 100 115.47" focusable="false">${ring(hexagon,'scan-hex-fill')}${marks}</svg>`
+      + `<div class="scan-hex-pieces">${pieces.map(([glyph,color,count]) => `<span class="scan-hex-piece" style="color:${color}">${glyph}${count > 1 ? `<b data-count="${count}"></b>` : ''}</span>`).join('')}</div></div>`;
   }
   // Facts for a charted planet: its owner, then its building, or else that a Colony may be founded here.
   function scanPlanetSymbols(key, planet) {
     const parts = [];
-    if (planet.owner !== null) parts.push(scanSymbol(`Owner: ${state.players[planet.owner].name}`, '<i></i>', 'scan-owner', planet.owner));
+    const owner = territoryAt(key) ?? planet.owner;
+    if (owner !== null) parts.push(scanSymbol(`Owner: ${state.players[owner].name}`, `<i></i>${scanWords(state.players[owner].name)}`, 'scan-owner', owner));
     if (hasBuilding(planet)) {
-      const type = planet.hasColony ? 'colony' : planet.upgrade;
-      parts.push(scanSymbol(buildingLabel(planet), scanPiece(type, planet.owner, 1, BOARD_ICONS[type], 'scan-building-piece'), 'scan-building', planet.owner, 'group'));
+      const type = planet.hasColony ? 'colony' : planet.upgrade, label = buildingLabel(planet);
+      parts.push(scanSymbol(label, scanPiece(type, planet.owner, 1, BOARD_ICONS[type]+scanWords(label[0].toUpperCase()+label.slice(1)), 'scan-building-piece'), 'scan-building', planet.owner, 'group'));
     }
-    else if (isColonySite(key)) parts.push(scanSymbol('Colony site: a Settler can found a Colony here', VOCAB_ICONS.colonize, 'scan-site'));
+    else if (isColonySite(key)) parts.push(scanSymbol('Colony site: a Settler can found a Colony here', VOCAB_ICONS.colonize+scanWords('Colony site'), 'scan-site'));
     return parts.join('');
   }
 
@@ -7739,7 +7765,7 @@ function createGalacticReach(options = {}) {
   function renderInspector() {
     const key = state.selected;
     const title = $('#inspect-title'); const scanKind = $('#inspect-kind'); const detail = $('#inspect-detail'); const facts = $('#inspect-facts'); const actions = $('#context-actions');
-    actions.innerHTML=''; scanKind.innerHTML=''; detail.textContent=''; facts.innerHTML='';
+    actions.innerHTML=''; scanKind.innerHTML=''; detail.textContent=''; facts.innerHTML=''; $('#inspect-hex').innerHTML=key?scanHexPicture(key):'';
     const close = $('#close-sector-scan');
     const closeLabel = scanCanCancelOrder() ? 'Cancel order' : 'Close';
     close.setAttribute('aria-label',closeLabel);
@@ -7748,8 +7774,8 @@ function createGalacticReach(options = {}) {
     renderContextOrders(actions,key);
     const actualPlanet = state.planets[key];
     const planet = actualPlanet && (knownToViewer(state.clusters[actualPlanet.cluster]) || relicKnownToViewer(actualPlanet)) ? actualPlanet : null;
-    const exit=portalExit(key),portalFact=exit?scanSymbol(`Corner portal: aligned exit ${exit}, crossing costs 2 movement`,PORTAL_GLYPH,'scan-portal'):'';
-    const relicFact=planet&&relicKnownToViewer(planet)?scanSymbol(knownToViewer(state.clusters[planet.cluster])?'Relic site: available':'Relic site: located privately, available',RELIC_ICON,'scan-relic'):'';
+    const exit=portalExit(key),portalFact=exit?scanSymbol(`Corner portal: aligned exit ${exit}, crossing costs 2 movement`,PORTAL_GLYPH+scanWords('Corner portal'),'scan-portal'):'';
+    const relicFact=planet&&relicKnownToViewer(planet)?scanSymbol(knownToViewer(state.clusters[planet.cluster])?'Relic site: available':'Relic site: located privately, available',RELIC_ICON+scanWords('Relic site'),'scan-relic'):'';
     if (planet && !knownToViewer(state.clusters[planet.cluster])) {
       title.textContent = 'Alien relic signal';
       detail.textContent = 'The surrounding terrain remains unknown.';
