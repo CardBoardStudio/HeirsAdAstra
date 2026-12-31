@@ -56,7 +56,7 @@ for(const relic of ['gravityScepter','starfarersCompass','horizonSail']){
  const g=game();g.p.hand=[card('construct')];g.p.resources.matter=4;const before=JSON.stringify(g.a().snapshotState());
  assert.equal(g.a().automaticTurnAction(0).type,'pass','An exchange that cannot fund any legal order does not hold Operations open');assert.equal(JSON.stringify(g.a().snapshotState()),before,'Funding hints leave resources, state and counters untouched');
  g.p.resources.matter=9;assert.equal(g.a().automaticTurnAction(0),null,'Two bank exchanges can fund a concrete build');
- const h=game();h.p.hand=[card('worldseed')];h.p.resources={matter:8,energy:0,biomass:1,data:0};assert.equal(h.a().automaticTurnAction(0),null,'Worldseed waits for bank funding');
+ const h=game();h.p.hand=[card('worldseed')];h.p.resources={matter:8,energy:0,biomass:3,data:0};assert.equal(h.a().automaticTurnAction(0),null,'Worldseed waits for bank funding');
 }
 {
  const g=game(),cards=Array.from({length:50},()=>({...card('construct'),starter:true,upgraded:true,level:3}));g.p.hand=[...cards];g.p.deck=Array.from({length:50},()=>card('dysonLattice'));movement(g).starter=true;const serial=g.e.turnSerial;

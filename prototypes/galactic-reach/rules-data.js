@@ -159,7 +159,7 @@ globalThis.heirsRules = {
     Move: { title: "Move", section: "movement", cost: {} },
     Probe: { title: "Probe", section: "probe", cost: {} },
     Excavate: { title: "Excavate", section: "excavation", cost: {} },
-    Worldseed: { title: "Worldseed", section: "relic-targeting", cost: { biomass: 3 } },
+    Worldseed: { title: "Worldseed", section: "relic-targeting", cost: { biomass: 5 } },
     UpgradeBuilding: { title: "Upgrade Building", section: "upgrade-cards", cost: {} },
     Terraform: { title: "Terraform", section: "terraform-cards", cost: {} },
   },

@@ -285,7 +285,7 @@ function createGalacticAdapter(e) {
       let cost;
       if(action.type==='build')cost=e.constructionCost(seat,action.coord,action.kind,action.discountResource);
       else if(action.type==='colonize')cost={biomass:e.colonyTerms(def.tag,state.planets[action.coord].owner!==null).biomass};
-      else if(action.type==='relic'&&action.ability==='worldseed')cost={biomass:e.COLONY_LIFE_COST};
+      else if(action.type==='relic'&&action.ability==='worldseed')cost={biomass:e.WORLDSEED_LIFE_COST};
       else if(action.type==='relic'&&['keepers','oracle'].includes(action.ability))cost=Object.fromEntries(e.RESOURCES.map(r=>[r,Math.max(0,(e.purchaseCost(p,action.key)[r]||0)-(action.discount[r]||0))]));
       return cost&&e.bankPlanForCost(p,cost)!==null;
     });

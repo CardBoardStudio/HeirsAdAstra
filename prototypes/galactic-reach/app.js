@@ -48,6 +48,8 @@ function createGalacticReach(options = {}) {
   if (options.storageKeys === true) return {save:SAVE_KEY,turnHistory:TURN_HISTORY_KEY,history:HISTORY_KEY};
   if (CHANNEL && typeof document !== 'undefined') document.querySelectorAll('.rules-badge').forEach(badge => { badge.textContent = CHANNEL.label; });
   const COLONY_LIFE_COST = 3;
+  // What Worldseed pays to found a Colony without a Settler (rules #relic-targeting).
+  const WORLDSEED_LIFE_COST = 5;
   // The most any resource's limit may reach (rulebook #storage-pile).
   const MAX_RESOURCE_LIMIT = 16;
   const MAX_FLEETS_PER_GROUP = 5;
@@ -647,7 +649,7 @@ function createGalacticReach(options = {}) {
     "accent": "var(--gold)",
     "name": "Worldseed",
     "affinity": "Settlement",
-    "text": "Found a Colony on an unoccupied neutral world for 3 Life, without a Settler.",
+    "text": `Found a Colony on an unoccupied neutral world for ${WORLDSEED_LIFE_COST} Life, without a Settler.`,
     "relicAbility": "worldseed",
     "order": "special",
     "newRelic": true
@@ -949,7 +951,7 @@ function createGalacticReach(options = {}) {
   // Card data only, for the card gallery page: no galaxy, state, timers or storage.
   if (options.catalog === true) return {
     rulesVersion: `galactic-reach/${SAVE_FORMAT_VERSION}.${RULES_REVISION}`, MARKET_CARDS, ADVANCED_CARDS, MARKET_MILITARY, BASIC_TACTICS, BASIC_CARDS, RELIC_CARDS:EXPERIMENT_RELIC_CARDS,
-    MARKET_SIZE, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, marketCopies, STARTING_LIMIT, SHIP_STATS, STRUCTURES, COLONY_LIFE_COST, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
+    MARKET_SIZE, MARKET_TIERS, MARKET_TIER_SLOTS, marketTier, marketCopies, STARTING_LIMIT, SHIP_STATS, STRUCTURES, COLONY_LIFE_COST, WORLDSEED_LIFE_COST, DEFAULT_VICTORY_TARGET, VICTORY_TARGET_CHOICES, RESOURCES, RESOURCE_NAMES,
     // Shared, state-free presentation for the gallery's costs and card descriptions.
     resourceDots, iconText, BOARD_ICONS, boardGlyph, cardSymbols, cornerDots, costClusters, cardEffectParts, cardEffectLabel, cardFace, cardArtFocusCss, SUPPLY_CARDS, sortedHand
   };
@@ -3172,10 +3174,7 @@ function createGalacticReach(options = {}) {
           for(const discount of discounts)if(RESOURCES.every(r=>discount[r]<=(cost[r]||0))&&canAfford(p,Object.fromEntries(RESOURCES.map(r=>[r,(cost[r]||0)-discount[r]]))))add({purchase:offer.id,key:offer.key,discount});
         }
       } else if(ability==='worldseed') {
-        if(canAfford(p,{biomass:COLONY_LIFE_COST}))for(const coord of coords) {
-          const planet=state.planets[coord];
-          if(isColonySite(coord)&&planet.owner===null&&!hasBuilding(planet)&&!Object.values(state.fleets[coord]||{}).some(fleetCount))add({destination:coord});
-        }
+        if(canAfford(p,{biomass:WORLDSEED_LIFE_COST}))for(const coord of coords)if(isWorldseedSite(coord))add({destination:coord});
       } else if(ability==='compass'||ability==='horizon') {
         const destinations=ability==='compass'?remainingRelicSites().filter(site=>relicKnown(site.cluster,seat)&&!hostileAt(site.coord,seat)).map(site=>site.coord)
           :coords.filter(at=>!hostileAt(at,seat)&&(fleetCount(getFleet(at,seat))||state.planets[at].owner===seat&&(state.planets[at].hasColony||state.planets[at].upgrade==='starbase')));
@@ -3250,7 +3249,7 @@ function createGalacticReach(options = {}) {
       if(action.ability==='keepers'&&state.parallelTurns){render();saveGame();return true;}
     }
     else if(action.ability==='worldseed') {
-      payCost(p,{biomass:COLONY_LIFE_COST});
+      payCost(p,{biomass:WORLDSEED_LIFE_COST});
       Object.assign(state.planets[action.destination],{owner:seat,originalFounder:seat,hasColony:true,conquest:false});
       if(state.parallelTurns)state.parallelTurns.foundedOwners[state.planets[action.destination].cluster]=seat;
       revealClusterAt(action.destination,seat);
@@ -3356,6 +3355,11 @@ function createGalacticReach(options = {}) {
     const p=state.players[seat],income=aiIncome(seat),target=aiTargetCard(seat),cost=target?purchaseCost(p,target.key):{};
     return RESOURCES.reduce((n,r)=>n+Math.min(limits[r],Math.max(STARTING_LIMIT,p.resources[r],Math.min(income[r]*2,12),cost[r]||0))*4,0);
   }
+  // The center of a free world with no ships on it, which Worldseed can settle (rules #relic-targeting).
+  function isWorldseedSite(coord) {
+    const planet=state.planets[coord];
+    return !!planet&&isColonySite(coord)&&planet.owner===null&&!hasBuilding(planet)&&!Object.values(state.fleets[coord]||{}).some(fleetCount);
+  }
   // Worldseed founds a Colony anywhere: prefer a world near the seat's own Colonies, and leave a world its Settler can take next to that Settler.
   function worldseedReach(seat,destination) {
     const near=Math.min(20,...colonyPlanets(seat).map(([at])=>travelDistance(at,destination)));
@@ -3440,7 +3444,7 @@ function createGalacticReach(options = {}) {
     const d=relicMapDraft,actions=availableRelicChoices().filter(a=>a.card===relicChoiceCard);
     if(!actions.length){relicMapDraft=null;relicChoiceCard=null;panel.hidden=true;return;}
     if(d.anchor&&!actions.some(a=>a.destination===d.anchor))d.anchor=null;
-    panel.innerHTML=`<strong>Worldseed</strong><span role="status">${d.anchor?`Colonize ${esc(nameForCoord(d.anchor))} (${esc(d.anchor)}) for ${COLONY_LIFE_COST} Life.`:'Choose a highlighted neutral world on the map.'}</span>${d.anchor?'<button type="button" class="button button-primary" id="relic-map-confirm">Found colony</button>':''}<button type="button" class="button" id="relic-map-cancel">Cancel</button>`;
+    panel.innerHTML=`<strong>Worldseed</strong><span role="status">${d.anchor?`Colonize ${esc(nameForCoord(d.anchor))} (${esc(d.anchor)}) for ${WORLDSEED_LIFE_COST} Life.`:'Choose a highlighted neutral world on the map.'}</span>${d.anchor?'<button type="button" class="button button-primary" id="relic-map-confirm">Found colony</button>':''}<button type="button" class="button" id="relic-map-cancel">Cancel</button>`;
     $('#relic-map-cancel').onclick=()=>{relicMapDraft=null;relicChoiceCard=null;clearAction();render();};
     if(d.anchor){
       $('#relic-map-confirm').onclick=()=>{
@@ -7674,6 +7678,7 @@ function createGalacticReach(options = {}) {
       if (known && def.order === 'colonize' && isColonySite(coord) && fleet?.settler > 0
         && (planet.owner === null && !hasBuilding(planet) || canCaptureAt(coord,ME)))
         add('colonize',planet.owner === null ? 'Found Colony' : 'Capture Colony');
+      if (def.relicAbility === 'worldseed' && isWorldseedSite(coord)) add('worldseed','Found Colony');
     }
     return orders;
   }
@@ -7682,6 +7687,14 @@ function createGalacticReach(options = {}) {
     const order = availableContextOrders(coord,cardId).find(item => item.group === group);
     if (!order) return false;
     state.selected = coord;
+    if (order.type === 'worldseed') {
+      // Dropped on a world: that world is chosen, and Found colony confirms it.
+      openRelicChoice(cardId);
+      if (!availableRelicChoices().some(action=>action.destination===coord)) { relicChoiceCard=null; toast(`Worldseed needs ${WORLDSEED_LIFE_COST} Life.`); render(); return false; }
+      relicMapDraft={ability:'worldseed',anchor:coord,target:null};
+      render();
+      return true;
+    }
     if (state.actionCardId !== cardId || state.actionMode!==order.type) playOrder(cardId,order.type);
     if (state.actionCardId !== cardId || !state.actionMode) return false;
     if (order.type === 'move') prepareHumanMove(coord,group);
@@ -7704,6 +7717,14 @@ function createGalacticReach(options = {}) {
   function colonizeFromMap(cardId, coord) {
     if (state.pendingCombat || state.activePlayer !== ME) return;
     if (!actFromScan(() => applyColonizeOrder(ME,coord,state.players[ME].hand.find(card => card.id === cardId)), cardPlayed(cardId))) toast('You need an eligible Settler on the world’s center hex and the required resources.');
+  }
+
+  // The same for Worldseed, which needs no Settler (rules #relic-targeting).
+  function worldseedFromMap(cardId, coord) {
+    if (state.pendingCombat || state.activePlayer !== ME) return;
+    const chosen = (network ? serverHints.relics||[] : relicOperations(ME)).find(action => action.card === cardId && action.ability === 'worldseed' && action.destination === coord);
+    if (!chosen || !actFromScan(() => applyRelicAction(ME,chosen), cardPlayed(cardId))) { toast(`Worldseed needs a free world with no ships and ${WORLDSEED_LIFE_COST} Life.`); return; }
+    render(); saveGame();
   }
 
   // Your Move turn, a hex with your units, and one kind of Move card in hand: that card is chosen
@@ -7751,14 +7772,14 @@ function createGalacticReach(options = {}) {
       button.setAttribute('aria-label', order.label);
       if (def?.accent) button.style.setProperty('--card-accent', def.accent);
       button.innerHTML = `<span class="scan-order-art">${def ? cardIllustration(def) : ''}</span><span class="scan-order-text"><strong>${esc(order.action)}</strong>${order.name===order.action?'':`<small>${esc(order.name)}</small>`}</span>`;
-      if (order.type === 'colonize') {
+      if (['colonize','worldseed'].includes(order.type)) {
         // Colonizing has nothing more to choose: this button shows the price and founds at once.
-        const cost = { biomass: colonyTerms(def.tag,state.planets[coord].owner !== null).biomass }, have = state.players[ME].resources.biomass;
+        const cost = { biomass: order.type === 'worldseed' ? WORLDSEED_LIFE_COST : colonyTerms(def.tag,state.planets[coord].owner !== null).biomass }, have = state.players[ME].resources.biomass;
         button.classList.add('scan-colonize');
         button.disabled = have < cost.biomass;
         button.setAttribute('aria-label', `${order.label}: ${cost.biomass ? `${cost.biomass} Life` : 'free'}${button.disabled ? `, you have ${have}` : ''}`);
         button.insertAdjacentHTML('beforeend', button.disabled ? `<span class="scan-colonize-price">${resourceDots(cost)}<small>You have ${have}</small></span>` : `<span class="scan-colonize-price">${resourceDots(cost)}</span>`);
-        button.addEventListener('click', () => colonizeFromMap(order.card, coord));
+        button.addEventListener('click', () => (order.type === 'worldseed' ? worldseedFromMap : colonizeFromMap)(order.card, coord));
       } else button.addEventListener('click', () => {
         // Probe and Upgrade have nothing more to choose, so they are done with this click; the others go on from here.
         if (['probe','improve'].includes(order.type)) actFromScan(() => { startContextOrder(order.card, coord, order.group); }, cardPlayed(order.card));
@@ -11033,7 +11054,7 @@ ${trashRow('action', 'Action deck', '', actionButtons)}${trashRow('military', 'M
       parallelOrder, runAiOperation, runAiBuy, chooseCombatAction, aiIncome, relicOperations, relicDraftActions, applyRelicAction,
       operationAllowed, operationsUsed, movementOperation, canEndOperationsTurn, endOperationsTurn, humanBuyHasChoice, bankPlanForCost,
       advanceTurnClock, turnClockSeat, turnTimeMs, formatTurnTime,
-      clone, deckContents, canPlayExchange, canImprove, exchangeResources, colonyTradeChoices, COLONY_LIFE_COST, RING_PRESTIGE, MAX_RINGS, fullRings, colonyTerms, colonyId, colonyOwner, canBuildStructureAt, worldsHeld, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, nearestProbeRelic,
+      clone, deckContents, canPlayExchange, canImprove, exchangeResources, colonyTradeChoices, COLONY_LIFE_COST, WORLDSEED_LIFE_COST, RING_PRESTIGE, MAX_RINGS, fullRings, colonyTerms, colonyId, colonyOwner, canBuildStructureAt, worldsHeld, aiTradeGoals, aiGoalTradePlan, aiExchangeResource, aiTryExchange, catalogMarketEnabled, marketOffers, marketCopiesRemaining, bankTradeRate, ALL_CARDS, MARKET_TIERS, marketTier, BASIC_CARDS, RELIC_CARDS, STRUCTURES, SHIP_STATS, RESOURCES, STORAGE_UPGRADE, RELIC_STORAGE_POINTS, CAPACITY_SUPPLY, SUPPLY_CARDS, storageUpgradeCost, nearestProbeRelic,
       canAfford, canConvertCard, conversionFits, cardResources, resourceGainTotal, remainingResourceCapacity, addResources,
       removeHandCard, passOperations, completeAction, nextBuyPlayer, buyCard, upgradeStarter,
       decommission, trashEligibleCards, excavatedRelicCount, useBuyEffect, resolveHumanSpecial,

@@ -135,7 +135,7 @@ function tactics(g,t0='concentratedFire',t1='concentratedFire'){
  const skipped=checkpoint(g);act(skipped,'combat_continue');assert(skipped.s.players[0].hand.some(c=>c.key==='phoenixCrucible'));assert(!skipped.s.fleets[yard]);
 }
 {
- const g=setup('worldseed'),at=g.s.clusters.find(c=>c.kind==='world'&&g.s.planets[c.center].owner===null).center;assert(!legal(g).some(a=>a.ability==='worldseed'));g.p.resources.biomass=3;act(g,'relic',a=>a.ability==='worldseed'&&a.destination===at);assert.equal(g.p.resources.biomass,0);assert(g.s.planets[at].hasColony);assert.equal(g.s.planets[at].owner,0);assert(Object.values(g.s.fleets).every(group=>!group[0]?.settler));checkpoint(g);
+ const g=setup('worldseed'),at=g.s.clusters.find(c=>c.kind==='world'&&g.s.planets[c.center].owner===null).center;g.p.resources.biomass=4;assert(!legal(g).some(a=>a.ability==='worldseed'));g.p.resources.biomass=5;act(g,'relic',a=>a.ability==='worldseed'&&a.destination===at);assert.equal(g.p.resources.biomass,0);assert(g.s.planets[at].hasColony);assert.equal(g.s.planets[at].owner,0);assert(Object.values(g.s.fleets).every(group=>!group[0]?.settler));checkpoint(g);
 }
 {
  const g=setup('gravityScepter'),from=g.s.clusters[4].center;g.s.fleets[from]={1:{settler:1,explorer:1,fleet:1}};const a=act(g,'relic',a=>a.ability==='gravity'&&a.source===from);assert(!g.s.fleets[from]?.[1]);assert.deepEqual(plain(g.s.fleets[a.destination][1]),{settler:1,explorer:1,fleet:1});checkpoint(g);
@@ -174,7 +174,7 @@ for(const key of ['firstDawnEchoes','worldseed','hourglassOfTwoSuns','keepersArc
 }
 // #rival-worldseed: rivals found the closest safe world, and leave one their own Settler is reaching.
 for(const strategy of ['maxbot','economy','expansion']){
- const run=ship=>{const g=setup('worldseed');g.p.strategy=strategy;for(const r of g.e.RESOURCES)g.p.resources[r]=4;const home=g.s.clusters.find(c=>c.kind==='world'&&g.s.planets[c.center].owner===0).center;
+ const run=ship=>{const g=setup('worldseed');g.p.strategy=strategy;for(const r of g.e.RESOURCES)g.p.resources[r]=5;const home=g.s.clusters.find(c=>c.kind==='world'&&g.s.planets[c.center].owner===0).center;
   if(ship)g.s.fleets[ship]={0:{fleet:0,settler:1,explorer:0}};const free=g.s.clusters.filter(c=>c.kind==='world'&&g.s.planets[c.center].owner===null).map(c=>c.center),far=at=>g.e.travelDistance(home,at);
   g.e.runAiOperation();return {far,free,best:Math.min(...free.map(far)),took:free.filter(at=>g.s.planets[at].owner===0)};};
  const plainRun=run(null);assert.equal(plainRun.took.length,1,strategy);assert.equal(plainRun.far(plainRun.took[0]),plainRun.best,`${strategy} founds a closest world`);
