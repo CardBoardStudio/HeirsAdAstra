@@ -42,5 +42,5 @@ for (const file of ['/lab/heirs-emblem.svg', '/lab/heirs-emblem-round.svg', '/la
   assert.ok(read('crates/server/src/access.rs').includes(`"${file}"`), `${file} must be public: the invite-only landing page shows it`);
 console.log('Emblem: speed lines match the resource colours', colours.join(' '), '| mark and favicon rims match the round emblem');
 
-// The game's twenty symbols are checked in the same CI step: scripts/check-icons.cjs.
+// The game's twenty-one symbols are checked in the same CI step: scripts/check-icons.cjs.
 require('./check-icons.cjs');

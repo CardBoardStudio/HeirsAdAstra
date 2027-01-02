@@ -119,6 +119,15 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
             "ALTER TABLE gr_lobbies ADD COLUMN corner_portal INTEGER NOT NULL DEFAULT 0;",
         )?;
     }
+    let has_engine = db
+        .prepare("PRAGMA table_info(gr_lobbies)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .any(|c| c.as_deref() == Ok("dormant_engine"));
+    if !has_engine {
+        db.execute_batch(
+            "ALTER TABLE gr_lobbies ADD COLUMN dormant_engine INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
     let has_bots = db
         .prepare("PRAGMA table_info(gr_lobbies)")?
         .query_map([], |r| r.get::<_, String>(1))?
@@ -142,7 +151,8 @@ pub fn table_settings(db: &Connection, table_id: &str) -> ApiResult<Option<serde
     let settings = db
         .query_row(
             "SELECT coalesce((SELECT victory_target FROM gr_lobbies WHERE table_id=t.id),t.victory_target),t.bot_profiles,
-                coalesce((SELECT corner_portal FROM gr_lobbies WHERE table_id=t.id),t.corner_portal)
+                coalesce((SELECT corner_portal FROM gr_lobbies WHERE table_id=t.id),t.corner_portal),
+                coalesce((SELECT dormant_engine FROM gr_lobbies WHERE table_id=t.id),t.dormant_engine)
          FROM solo_tables t WHERE t.id=?",
             [table_id],
             |r| {
@@ -150,15 +160,16 @@ pub fn table_settings(db: &Connection, table_id: &str) -> ApiResult<Option<serde
                     r.get::<_, Option<u32>>(0)?,
                     r.get::<_, Option<String>>(1)?,
                     r.get::<_, bool>(2)?,
+                    r.get::<_, bool>(3)?,
                 ))
             },
         )
         .optional()
         .map_err(internal)?;
-    let Some((target, profiles, portal)) = settings else {
+    let Some((target, profiles, portal, engine)) = settings else {
         return Ok(None);
     };
-    if target.is_none() && profiles.is_none() && !portal {
+    if target.is_none() && profiles.is_none() && !portal && !engine {
         return Ok(None);
     }
     let profiles = profiles
@@ -166,7 +177,7 @@ pub fn table_settings(db: &Connection, table_id: &str) -> ApiResult<Option<serde
         .transpose()
         .map_err(internal)?;
     Ok(Some(
-        json!({"victory_target":target,"bot_profiles":profiles,"corner_portal":portal}),
+        json!({"victory_target":target,"bot_profiles":profiles,"corner_portal":portal,"dormant_engine":engine}),
     ))
 }
 
@@ -240,6 +251,7 @@ struct Lobby {
     difficulty: String,
     victory_target: u32,
     corner_portal: bool,
+    dormant_engine: bool,
     /// The host's bots, in the order the empty seats take them.
     bots: [BrowserProfile; 3],
     status: String,
@@ -277,13 +289,13 @@ impl Lobby {
 fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
     let found = db
         .query_row(
-            "SELECT t.name,t.owner_id,a.name,l.invite,l.ai_rivals,l.difficulty,l.status,l.victory_target,l.corner_portal,l.bot_profiles
+            "SELECT t.name,t.owner_id,a.name,l.invite,l.ai_rivals,l.difficulty,l.status,l.victory_target,l.corner_portal,l.dormant_engine,l.bot_profiles
              FROM gr_lobbies l JOIN solo_tables t ON t.id=l.table_id JOIN accounts a ON a.id=t.owner_id
              WHERE l.table_id=?",
             [id],
             |r| {
                 let status: String = r.get(6)?;
-                let bots: Option<String> = r.get(9)?;
+                let bots: Option<String> = r.get(10)?;
                 Ok(Lobby {
                     name: r.get(0)?,
                     owner: (r.get(1)?, r.get(2)?),
@@ -292,6 +304,7 @@ fn load(db: &Connection, id: &str) -> ApiResult<Lobby> {
                     difficulty: r.get(5)?,
                     victory_target: r.get(7)?,
                     corner_portal: r.get(8)?,
+                    dormant_engine: r.get(9)?,
                     bots: if status == "waiting" {
                         waiting_bots(bots.as_deref())
                     } else {
@@ -347,7 +360,7 @@ fn view(app: &App, id: &str, lobby: &Lobby, me: &str) -> serde_json::Value {
         "id":id,"name":lobby.name,"status":lobby.status,"host":host,"member":lobby.member(me),
         "rules_version":galactic_reach::RULES,"ai_rivals":lobby.ai_rivals,"difficulty":lobby.difficulty,
         "victory_target":lobby.victory_target,"victory_targets":VICTORY_TARGETS,
-        "corner_portal":lobby.corner_portal,
+        "corner_portal":lobby.corner_portal,"dormant_engine":lobby.dormant_engine,
         "bot_profiles":lobby.bots.map(|bot|bot.name()),
         "bots":BOTS.map(|(bot,about)|json!({"id":bot.name(),"name":bot.title(),"about":about})),
         "levels":LEVELS.map(|(id,name)|json!({"id":id,"name":name})),
@@ -366,6 +379,7 @@ pub fn choices(db: &Connection, id: &str) -> ApiResult<serde_json::Value> {
     let bots: Vec<_> = lobby.seated_bots().iter().map(|bot| bot.title()).collect();
     Ok(json!({
         "bots":bots,"victory_target":lobby.victory_target,"corner_portal":lobby.corner_portal,
+        "dormant_engine":lobby.dormant_engine,
     }))
 }
 
@@ -467,6 +481,8 @@ pub struct Settings {
     victory_target: u32,
     #[serde(default)]
     corner_portal: bool,
+    #[serde(default)]
+    dormant_engine: bool,
     /// Every bot the room keeps, also those a friend has replaced; left out, they stay.
     #[serde(default)]
     bot_profiles: Option<[String; 3]>,
@@ -504,7 +520,8 @@ pub async fn settings(
         ));
     }
     // The host's table choices: the Prestige target (rules #victory-target), the
-    // corner portal (rules #corner-portals) and the bots (rules #shared-tables).
+    // corner portal (rules #corner-portals), the Dormant Engine (rules #dormant-engine)
+    // and the bots (rules #shared-tables).
     if !VICTORY_TARGETS.contains(&input.victory_target) {
         return Err(bad("Choose a listed Prestige target."));
     }
@@ -515,8 +532,14 @@ pub async fn settings(
     };
     let bots = serde_json::to_string(&bots.map(|bot| bot.name())).map_err(internal)?;
     db.execute(
-        "UPDATE gr_lobbies SET victory_target=?,corner_portal=?,bot_profiles=? WHERE table_id=?",
-        params![input.victory_target, input.corner_portal, bots, id],
+        "UPDATE gr_lobbies SET victory_target=?,corner_portal=?,dormant_engine=?,bot_profiles=? WHERE table_id=?",
+        params![
+            input.victory_target,
+            input.corner_portal,
+            input.dormant_engine,
+            bots,
+            id
+        ],
     )
     .map_err(internal)?;
     Ok(Json(view(&app, &id, &load(&db, &id)?, &u.id)))
@@ -567,6 +590,7 @@ pub async fn start(
                 seats,
                 victory_target: lobby.victory_target,
                 corner_portal: lobby.corner_portal,
+                dormant_engine: lobby.dormant_engine,
                 committed_only: false,
                 parallel_turns: true,
             })

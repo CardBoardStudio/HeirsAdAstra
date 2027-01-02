@@ -228,13 +228,17 @@ function soloRivalSettings() {
 function portalSetting(id, on) {
   return `<section class="ng-sec"><h3>Portal</h3><div class="ng-row"><label class="ng-portal"><span>Joins two opposite corners of the map.</span><input type="checkbox" id="${id}" name="corner_portal" aria-label="Corner portal"${on ? " checked" : ""}></label><a href="/galactic-reach/rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></div></section>`;
 }
+// So is the Dormant Engine (rules #dormant-engine).
+function engineSetting(id, on) {
+  return `<section class="ng-sec"><h3>Dormant Engine</h3><div class="ng-row"><label class="ng-portal"><span>Whoever holds the center planet at the end of a round gains 1 Prestige.</span><input type="checkbox" id="${id}" name="dormant_engine" aria-label="Dormant Engine"${on ? " checked" : ""}></label><a href="/galactic-reach/rulebook.html#dormant-engine" target="_blank" rel="noopener">What it does</a></div></section>`;
+}
 function targetSetting(id, targets, chosen) {
   return `<section class="ng-sec"><h3 id="${id}-title">Prestige</h3><div class="ng-row"><select id="${id}" name="victory_target" aria-labelledby="${id}-title">${targets.map(n => `<option value="${n}" ${n === chosen ? "selected" : ""}>${n} Prestige${n === DEFAULT_TARGET ? " (default)" : ""}</option>`).join("")}</select><span class="ng-note">The first faction at or above this when a round ends wins.</span></div></section>`;
 }
 function aloneView() {
   const intro = head("PLAY ALONE", "You against three computer rivals.", "Every game has four factions. Ember Directorate, Violet Assembly and Helios Compact play the other three.");
   if (!profile) return intro + `<section class="panel alone-panel"><p>Without an account, your game is saved in this browser.</p><a class="primary" href="/galactic-reach/?new=1">Choose the settings and start →</a><p class="form-note"><a class="text-link" href="#account">Sign in</a> to keep games in your account instead.</p></section>`;
-  return intro + `<section class="panel alone-panel"><form id="alone-form"><div class="ng">${targetSetting("alone-target", VICTORY_TARGETS, DEFAULT_TARGET)}<section class="ng-sec"><h3>Rivals</h3>${soloRivalSettings()}</section>${portalSetting("alone-portal", false)}</div><button class="primary">Start the game →</button><p class="form-note">Saved to your account, so you can continue from any browser.</p></form></section><p><a class="text-link" href="#library">← Back</a></p>`;
+  return intro + `<section class="panel alone-panel"><form id="alone-form"><div class="ng">${targetSetting("alone-target", VICTORY_TARGETS, DEFAULT_TARGET)}<section class="ng-sec"><h3>Rivals</h3>${soloRivalSettings()}</section><div class="ng-options">${portalSetting("alone-portal", false)}${engineSetting("alone-engine", false)}</div></div><button class="primary">Start the game →</button><p class="form-note">Saved to your account, so you can continue from any browser.</p></form></section><p><a class="text-link" href="#library">← Back</a></p>`;
 }
 // Read the current rules from the server's engine, never a hard-coded label.
 function rulesHint() {
@@ -261,8 +265,8 @@ function lobbyView() {
       }).join("")}</div><p class="ng-note">A friend who joins replaces the last bot.</p></section>` : "";
   // 31.36 #victory-target: the host chooses the Prestige target before Start.
   const target = lobby.victory_targets && lobby.host && !started
-    ? `<form id="lobby-settings" class="lobby-settings ng">${targetSetting("lobby-target", lobby.victory_targets, lobby.victory_target)}${bots}${portalSetting("lobby-portal", lobby.corner_portal)}</form>`
-    : lobby.victory_target ? `<p class="form-note">Race to ${lobby.victory_target} Prestige${lobby.corner_portal ? ", with the corner portal" : ""}.</p>` : "";
+    ? `<form id="lobby-settings" class="lobby-settings ng">${targetSetting("lobby-target", lobby.victory_targets, lobby.victory_target)}${bots}<div class="ng-options">${portalSetting("lobby-portal", lobby.corner_portal)}${engineSetting("lobby-engine", lobby.dormant_engine)}</div></form>`
+    : lobby.victory_target ? `<p class="form-note">Race to ${lobby.victory_target} Prestige${lobby.corner_portal || lobby.dormant_engine ? `, with ${[lobby.corner_portal && "the corner portal", lobby.dormant_engine && "the Dormant Engine"].filter(Boolean).join(" and ")}` : ""}.</p>` : "";
   const invite = lobby.host && !started ? `<div class="lobby-invite"><label for="lobby-invite-link">Invite link</label><div class="lobby-invite-row"><input id="lobby-invite-link" readonly value="${esc(lobby.invite_url)}"><button class="secondary" id="copy-lobby-invite" type="button">Copy link</button></div><p class="form-note">Anyone with this link can take a seat after signing in. Share it privately.</p></div>` : "";
   // Played with others, Start waits for a second person (rules #shared-tables): say so,
   // and offer the game alone instead of a Start the server refuses.
@@ -519,7 +523,7 @@ function bind() {
   // Alone: a game of its own, never a waiting room or an invitation.
   onForm("#alone-form", async body => {
     const when = new Date().toLocaleString(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
-    const table = await api("/api/tables", {game:arenaGame, name:`Alone · ${when}`, victory_target:Number(body.victory_target), corner_portal:!!body.corner_portal, bot_profiles:SOLO_RIVALS.map((_,i)=>leveledBot(body[`bot_profile_${i+1}`],body[`bot_level_${i+1}`]))});
+    const table = await api("/api/tables", {game:arenaGame, name:`Alone · ${when}`, victory_target:Number(body.victory_target), corner_portal:!!body.corner_portal, dormant_engine:!!body.dormant_engine, bot_profiles:SOLO_RIVALS.map((_,i)=>leveledBot(body[`bot_profile_${i+1}`],body[`bot_level_${i+1}`]))});
     location.assign(table.url);
   });
   $("#alone-form")?.addEventListener("change", ({target}) => {
@@ -535,7 +539,7 @@ function bind() {
   onClick("#lobby-leave", async () => { await api(room("/leave"), {}); location.hash = "#tables"; });
   // The table's settings save on their own and redraw only the room (rules #victory-target, #corner-portals).
   $("#lobby-settings")?.addEventListener("change", async () => {
-    const body = {ai_rivals:lobby.ai_rivals, difficulty:lobby.difficulty, victory_target:Number($("#lobby-target").value), corner_portal:$("#lobby-portal").checked,
+    const body = {ai_rivals:lobby.ai_rivals, difficulty:lobby.difficulty, victory_target:Number($("#lobby-target").value), corner_portal:$("#lobby-portal").checked, dormant_engine:$("#lobby-engine").checked,
       bot_profiles:lobby.bot_profiles.map((bot, i) => $(`#lobby-bot-${i + 1}`) ? leveledBot($(`#lobby-bot-${i + 1}`).value, $(`input[name=lobby-level-${i + 1}]:checked`)?.value || splitBot(bot)[1]) : bot)};
     try { lobby = await api(room("/settings"), body); notice(""); }
     catch (e) { notice(e.message, true); await loadLobby(); }

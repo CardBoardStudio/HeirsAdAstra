@@ -480,6 +480,7 @@ fn fold(
             &seats,
             table.victory_target,
             table.corner_portal,
+            table.dormant_engine,
             resume,
             table.parallel_turns,
             shuffle,
@@ -490,6 +491,7 @@ fn fold(
             &seats,
             table.victory_target,
             table.corner_portal,
+            table.dormant_engine,
             resume,
             table.parallel_turns,
             shuffle,
@@ -998,6 +1000,7 @@ impl Tables {
                 "controllers": live.table.seats.iter().map(|s| if s.human() { "human" } else { "ai" }).collect::<Vec<_>>(),
                 "victoryTarget": live.table.victory_target,
                 "cornerPortal": live.table.corner_portal,
+                "dormantEngine": live.table.dormant_engine,
             }),
         }))
     }

@@ -230,7 +230,7 @@
             <li><span class="resource-swatch biomass" aria-hidden="true"></span>Life</li>
             <li><span class="resource-swatch data" aria-hidden="true"></span>Data</li>
           </ul>
-          <p>Worlds are public. Moons and unlocated relics stay hidden.</p><p class="territory-key"><span class="territory-swatch" aria-hidden="true"><i style="--territory:#55d9f4"></i><i style="--territory:#ff9f6e"></i><i style="--territory:#a58cff"></i><i style="--territory:#f2cf66"></i></span>A ring in a faction’s colour marks its planets; buildings wear their owner’s colour.</p><p class="portal-key"><span aria-hidden="true">⇄</span> Marked corner portals: 2 movement to cross.</p>
+          <p>Worlds are public. Moons and unlocated relics stay hidden.</p><p class="territory-key"><span class="territory-swatch" aria-hidden="true"><i style="--territory:#55d9f4"></i><i style="--territory:#ff9f6e"></i><i style="--territory:#a58cff"></i><i style="--territory:#f2cf66"></i></span>A ring in a faction’s colour marks its planets; buildings wear their owner’s colour.</p><p class="portal-key"><span aria-hidden="true">⇄</span> Marked corner portals: 2 movement to cross.</p><p class="engine-key" hidden><span data-hx-slot="engine" aria-hidden="true"></span> Dormant Engine: whoever holds the center planet at the end of a round gains 1 Prestige.</p>
           <a href="rulebook.html#movement" target="_blank" rel="noopener">Reading the galaxy ↗</a>
         </section>
         <div class="board-reference">
@@ -419,8 +419,10 @@
           </div>
           <p id="new-game-neighbor" class="new-game-neighbor"></p></section>
         <!-- Shown only by engines that offer the choice. -->
-        <section id="new-game-portal-option" class="ng-sec" hidden><h3>Portal</h3>
+        <div class="ng-options"><section id="new-game-portal-option" class="ng-sec" hidden><h3>Portal</h3>
           <div class="ng-row"><label class="ng-portal"><span>Joins two opposite corners of the map.</span><input type="checkbox" id="new-game-portal" aria-label="Corner portal"></label><a href="rulebook.html#corner-portals" target="_blank" rel="noopener">What it does</a></div></section>
+        <section id="new-game-engine-option" class="ng-sec" hidden><h3>Dormant Engine</h3>
+          <div class="ng-row"><label class="ng-portal"><span>Whoever holds the center planet at the end of a round gains 1 Prestige.</span><input type="checkbox" id="new-game-engine" aria-label="Dormant Engine"></label><a href="rulebook.html#dormant-engine" target="_blank" rel="noopener">What it does</a></div></section></div>
       </div>
       <div class="dialog-actions"><button class="button button-ghost" value="cancel" type="submit">Cancel</button><button class="button button-primary" value="start" type="submit" id="new-game-start">Start new game</button></div>
     </form>

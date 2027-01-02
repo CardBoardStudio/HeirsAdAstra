@@ -1,11 +1,11 @@
-// The game has its twenty symbols, uses every one, and draws no other version of them.
-//   1. prototypes/galactic-reach/icons.js defines exactly the twenty, each with stars in both renderings.
+// The game has its twenty-one symbols, uses every one, and draws no other version of them.
+//   1. prototypes/galactic-reach/icons.js defines exactly the twenty-one, each with stars in both renderings.
 //   2. The rulebook's sprite and the design exports (design/icons/) are generated from it and current.
 //   3. The game references every one: app.js names each, the engine's catalog draws them, the
 //      rulebook's sprite carries them all and the card gallery lists them.
 //   4. No earlier drawing of a symbol remains in a shipped page.
 //   5. No interface control takes a game symbol: the table's own glyphs (portal, limit lock, the
-//      comms events outside the twenty, the walkthrough pointer) keep their drawings, and only
+//      comms events outside the twenty-one, the walkthrough pointer) keep their drawings, and only
 //      buttons whose symbol means that game thing (card corners, cards, resource choices, the
 //      Relics bank) may draw one.
 //   node scripts/check-icons.cjs   (CI runs it from scripts/check-emblem.cjs)
@@ -19,13 +19,13 @@ const { execFileSync } = require('node:child_process');
 const root = path.join(__dirname, '..');
 const game = path.join(root, 'prototypes/galactic-reach');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
-const TWENTY = ['matter', 'energy', 'life', 'data', 'move', 'build', 'colonize', 'draw', 'prestige', 'hit', 'shield', 'limit', 'trade',
-  'settler', 'explorer', 'fleet', 'colony', 'harvester', 'shipyard', 'excavate'];
+const SYMBOLS = ['matter', 'energy', 'life', 'data', 'move', 'build', 'colonize', 'draw', 'prestige', 'hit', 'shield', 'limit', 'trade',
+  'settler', 'explorer', 'fleet', 'colony', 'harvester', 'shipyard', 'excavate', 'engine'];
 
 // 1. The source of truth.
 const icons = require('../prototypes/galactic-reach/icons.js');
-assert.deepEqual([...icons.NAMES], TWENTY, 'icons.js defines exactly the twenty symbols, in order');
-for (const name of TWENTY) {
+assert.deepEqual([...icons.NAMES], SYMBOLS, 'icons.js defines exactly the twenty-one symbols, in order');
+for (const name of SYMBOLS) {
   assert.ok(icons.LABELS[name], `${name} has a name`);
   for (const small of [false, true]) {
     const svg = icons.svg(name, { small });
@@ -46,8 +46,8 @@ for (const table of ['BOARD_ICON_NAMES', 'LOG_STAR_ICONS']) {
   assert.ok(body, `app.js defines ${table}`);
   for (const m of body.matchAll(/:\s*'([a-z]+)'/g)) named.add(m[1]);
 }
-for (const name of TWENTY) assert.ok(named.has(name), `app.js never draws the ${name} icon`);
-for (const name of named) assert.ok(TWENTY.includes(name), `app.js draws an unknown icon ${name}`);
+for (const name of SYMBOLS) assert.ok(named.has(name), `app.js never draws the ${name} icon`);
+for (const name of named) assert.ok(SYMBOLS.includes(name), `app.js draws an unknown icon ${name}`);
 // The engine draws them: its catalog (the gallery's engine) renders resources, units and card text with them.
 const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(game, 'icons.js'), 'utf8'), context);
@@ -59,10 +59,10 @@ assert.deepEqual([...drawn(Object.values(catalog.BOARD_ICONS).join(''))].sort(),
 const vocab = drawn(catalog.iconText('Build or commission. Move one group, +1 movement. Colonize. Add 2 hits. Prevent 1 hit. Draw two cards. Gain 2 Prestige. Raise each resource limit by 1.'));
 for (const name of ['build', 'move', 'colonize', 'hit', 'shield', 'draw', 'prestige', 'limit']) assert.ok(vocab.has(name), `card text draws ${name}`);
 // Pages that cannot run the module: the rulebook (and the docs site built from it) carries the
-// whole sprite, and loads no icon that is not one of the twenty.
+// whole sprite, and loads no icon that is not one of the twenty-one.
 const rulebook = read('prototypes/galactic-reach/rulebook.html');
-for (const name of TWENTY) for (const id of [`icon-${name}`, `icon-${name}-small`]) assert.ok(rulebook.includes(`<symbol id="${id}"`), `rulebook sprite lacks ${id}`);
-for (const [, id] of rulebook.matchAll(/href="#(icon-[a-z-]+)"/g)) assert.ok(TWENTY.some(n => id === `icon-${n}` || id === `icon-${n}-small`), `rulebook uses a symbol outside the set: ${id}`);
+for (const name of SYMBOLS) for (const id of [`icon-${name}`, `icon-${name}-small`]) assert.ok(rulebook.includes(`<symbol id="${id}"`), `rulebook sprite lacks ${id}`);
+for (const [, id] of rulebook.matchAll(/href="#(icon-[a-z-]+)"/g)) assert.ok(SYMBOLS.some(n => id === `icon-${n}` || id === `icon-${n}-small`), `rulebook uses a symbol outside the set: ${id}`);
 // Pages that draw symbols load icons.js before the scripts that draw.
 for (const [page, before] of [['prototypes/galactic-reach/index.html', 'app.js'], ['prototypes/galactic-reach/cards.html', 'app.js'], ['prototypes/tabletop/board.html', 'board.js'], ['prototypes/lab/index.html', '/lab/lab.js']]) {
   const html = read(page), at = html.search(/<script[^>]*src="(\/galactic-reach\/)?icons\.js/);
@@ -102,18 +102,18 @@ assert.deepEqual(left, [], `old symbols remain:\n  ${left.join('\n  ')}`);
 // The walkthrough draws its ★ and ◈ through the icon set.
 assert.match(read('prototypes/galactic-reach/guide.js'), /heirsIcons\.glyphs\(/, 'guide.js draws ★ and ◈ as icons');
 
-// 5. An interface control never takes a game symbol. The twenty stand for game things; the
+// 5. An interface control never takes a game symbol. The twenty-one stand for game things; the
 //    table's own controls and marks keep their own drawings.
-//    a. The interface glyphs that are not among the twenty draw nothing from the set.
-const DRAWS_FROM_SET = /hx-|data-hx-slot|\bicon\(|boardGlyph|boardIcon|vocabIcon|resourceDots?\(|cornerDots|cardSymbol|BOARD_ICONS|VOCAB_ICONS|RELIC_ICON|PRESTIGE_MARK|heirsIcons/;
+//    a. The interface glyphs that are not among the twenty-one draw nothing from the set.
+const DRAWS_FROM_SET = /hx-|data-hx-slot|\bicon\(|boardGlyph|boardIcon|vocabIcon|resourceDots?\(|cornerDots|cardSymbol|BOARD_ICONS|VOCAB_ICONS|RELIC_ICON|ENGINE_ICON|PRESTIGE_MARK|heirsIcons/;
 const constant = (file, name) => read(file).match(new RegExp(`const ${name} = (\\{[\\s\\S]*?\\n  \\};|[^\\n]*;)`))?.[1];
 for (const [file, name, what] of [['prototypes/galactic-reach/app.js', 'PORTAL_GLYPH', 'the corner portal ring'], ['prototypes/galactic-reach/app.js', 'LOCK_ICON', 'the limit lock on a price chip'],
-  ['prototypes/galactic-reach/app.js', 'LOG_ICONS', 'comms events with no counterpart among the twenty']]) {
+  ['prototypes/galactic-reach/app.js', 'LOG_ICONS', 'comms events with no counterpart among the twenty-one']]) {
   const body = constant(file, name);
   assert.ok(body, `${file} defines ${name} (${what})`);
   assert.doesNotMatch(body, DRAWS_FROM_SET, `${name} (${what}) is an interface glyph and must keep its own drawing`);
 }
-// The comms feed draws a star icon only for events that are one of the twenty.
+// The comms feed draws a star icon only for events that are one of the twenty-one.
 assert.deepEqual(Object.keys(vm.runInNewContext(`(${constant('prototypes/galactic-reach/app.js', 'LOG_ICONS').slice(0, -1)})`)).sort(), ['buy', 'convert', 'event', 'pass', 'production', 'trash', 'upgrade'], 'LOG_ICONS keeps only the events with no star icon');
 assert.match(read('prototypes/galactic-reach/guide.js'), /pointer\.innerHTML = '<svg viewBox="0 0 28 30">/, 'the walkthrough pointer keeps its arrow');
 //    b. Every button that draws a game symbol is one whose symbol means that game thing: card
@@ -141,7 +141,7 @@ for (const file of ['prototypes/galactic-reach/app.js', 'prototypes/galactic-rea
   }
 }
 //    c. A static page fills symbol slots only where its symbol is that game thing.
-const SLOTS = { 'prototypes/galactic-reach/index.html': ['excavate'] };
-for (const [page, names] of Object.entries(SLOTS)) assert.deepEqual([...read(page).matchAll(/data-hx-slot="([a-z]+)"/g)].map(m => m[1]), names, `${page}: the one symbol slot is the map key's located relic`);
+const SLOTS = { 'prototypes/galactic-reach/index.html': ['engine', 'excavate'] };
+for (const [page, names] of Object.entries(SLOTS)) assert.deepEqual([...read(page).matchAll(/data-hx-slot="([a-z]+)"/g)].map(m => m[1]), names, `${page}: the symbol slots are the map key's located relic and Dormant Engine`);
 
-console.log(`Icons: all ${TWENTY.length} defined, generated copies current, each drawn by the game; no old symbol in ${SHIPPED.length} shipped files.`);
+console.log(`Icons: all ${SYMBOLS.length} defined, generated copies current, each drawn by the game; no old symbol in ${SHIPPED.length} shipped files.`);

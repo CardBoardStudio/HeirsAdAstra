@@ -1718,6 +1718,17 @@ test('New game offers the corner portal, off by default', () => {
  game.click('new-game-button');assert.equal(box().checked,true,'The window starts from the current game');
 });
 
+// Rules #dormant-engine: off by default, chosen for the new game and kept with it.
+test('New game offers the Dormant Engine, off by default', () => {
+ const storage=createStorage(),game=boot(storage),box=()=>game.dom.element('new-game-engine');
+ assert.equal(game.saved().dormantEngine,undefined);assert.doesNotMatch(game.dom.element('prestige-track').innerHTML,/Dormant Engine/);
+ game.click('new-game-button');assert.equal(game.dom.element('new-game-engine-option').hidden,false);assert.equal(box().checked,false);
+ box().checked=true;game.dialog('new-game').returnValue='start';game.dialog('new-game').close();game.settle();
+ assert.equal(game.saved().dormantEngine,true);assert.equal(boot(storage).saved().dormantEngine,true,'The option stays with the saved game');
+ assert.match(game.dom.element('prestige-track').innerHTML,/Prestige from the Dormant Engine/,'The standings show it as a source');
+ game.click('new-game-button');assert.equal(box().checked,true,'The window starts from the current game');
+});
+
 // Rules #solo-seating: preview and log follow physical home assignment, which survives reload.
 test('New solo games randomize all four starting positions and name the actual neighbor', () => {
  const storage=createStorage(),game=boot(storage),profiles={'Ember Directorate':'warlord','Violet Assembly':'terraformer','Helios Compact':'expansionist'};

@@ -1,4 +1,4 @@
-// Heirs Ad Astra's twenty symbols, drawn as constellations: four-point stars joined by dotted
+// Heirs Ad Astra's twenty-one symbols, drawn as constellations: four-point stars joined by dotted
 // "ghost" lines. This file is the one source of truth for every symbol the game, the card
 // gallery, the rulebook (scripts/icons.cjs writes its sprite) and the design exports
 // (design/icons/) draw. Each icon is a list of stars on a 24-unit grid: [x, y, radius] plus an
@@ -72,6 +72,8 @@
     shipyard: { label: 'Shipyard', stars: [[3.5, 8, DOT], [7, 19, DOT], [17, 19, DOT], [20.5, 8, DOT], [12, 12.5, 4]], joins: [[0, 1], [1, 2], [2, 3]] },
     // A plain diamond of stars.
     excavate: { label: 'Excavate', stars: [[12, 3, LG], [20, 12, SM], [12, 21, LG], [4, 12, SM]], joins: loop(4) },
+    // A turbine: a bright hub and three bent blades.
+    engine: { label: 'Dormant Engine', stars: [[12, 12, HERO], [12, 2.5, DOT], [18.5, 5.5, DOT], [20.2, 16.7, DOT], [14.4, 20.9, DOT], [3.8, 16.7, DOT], [3, 9.5, DOT]], joins: [[0, 1], [1, 2], [0, 3], [3, 4], [0, 5], [5, 6]] },
   };
   const NAMES = Object.keys(ICONS);
   // The game's own keys for three of them.
