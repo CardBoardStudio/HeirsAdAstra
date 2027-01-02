@@ -38,6 +38,15 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
             "ALTER TABLE solo_tables ADD COLUMN corner_portal INTEGER NOT NULL DEFAULT 0;",
         )?;
     }
+    let has_engine = db
+        .prepare("PRAGMA table_info(solo_tables)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .any(|c| c.as_deref() == Ok("dormant_engine"));
+    if !has_engine {
+        db.execute_batch(
+            "ALTER TABLE solo_tables ADD COLUMN dormant_engine INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
     let has_profiles = db
         .prepare("PRAGMA table_info(solo_tables)")?
         .query_map([], |r| r.get::<_, String>(1))?
@@ -136,6 +145,9 @@ pub struct Create {
     /// room's host chooses it in the room.
     #[serde(default)]
     corner_portal: bool,
+    /// Played alone: turn on the Dormant Engine (rules #dormant-engine).
+    #[serde(default)]
+    dormant_engine: bool,
     /// Solo setup only: profiles for Ember, Violet and Helios (rules #solo-seating).
     #[serde(default)]
     bot_profiles: Option<Vec<String>>,
@@ -210,8 +222,8 @@ pub async fn create(
     let id = uuid::Uuid::new_v4().simple().to_string();
     // Played alone, this row is the whole game: no waiting room, invitation or shared table.
     db.execute(
-        "INSERT INTO solo_tables(id,owner_id,name,created,updated,rules_version,victory_target,bot_profiles,corner_portal) VALUES(?,?,?,?,?,?,?,?,?)",
-        params![id, u.id, name, now(), now(),galactic_reach::RULES,input.victory_target,bot_profiles,input.corner_portal],
+        "INSERT INTO solo_tables(id,owner_id,name,created,updated,rules_version,victory_target,bot_profiles,corner_portal,dormant_engine) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        params![id, u.id, name, now(), now(),galactic_reach::RULES,input.victory_target,bot_profiles,input.corner_portal,input.dormant_engine],
     )
     .map_err(internal)?;
     if input.lobby {
@@ -510,7 +522,7 @@ mod tests {
             "POST",
             "/api/tables",
             &me,
-            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":40,"corner_portal":true,"bot_profiles":["warlord","warlord-easy","archaeologist-moderate"]}),
+            json!({"game":"galactic-reach","name":"Alone · Nov 21","victory_target":40,"corner_portal":true,"dormant_engine":true,"bot_profiles":["warlord","warlord-easy","archaeologist-moderate"]}),
         )
         .await;
         assert_eq!(s, StatusCode::OK, "{t}");
@@ -523,6 +535,7 @@ mod tests {
         assert!(table["shared_url"].is_null(), "{table}");
         assert_eq!(table["settings"]["victory_target"], 40);
         assert_eq!(table["settings"]["corner_portal"], true);
+        assert_eq!(table["settings"]["dormant_engine"], true);
         assert_eq!(
             table["settings"]["bot_profiles"],
             json!(["warlord", "warlord-easy", "archaeologist-moderate"])
@@ -752,7 +765,7 @@ mod tests {
             "POST",
             &format!("{lobby}/settings"),
             &host,
-            json!({"ai_rivals":3,"difficulty":"standard","victory_target":30,"corner_portal":true}),
+            json!({"ai_rivals":3,"difficulty":"standard","victory_target":30,"corner_portal":true,"dormant_engine":true}),
         )
         .await;
         assert_eq!(
@@ -765,6 +778,7 @@ mod tests {
         assert_eq!(started["table_url"], format!("/galactic-reach/?table={id}"));
         assert_eq!(started["victory_target"], 30);
         assert_eq!(started["corner_portal"], true);
+        assert_eq!(started["dormant_engine"], true);
         assert_eq!(
             bots(&started),
             ["warlord-easy", "warlord-moderate", "archaeologist"],

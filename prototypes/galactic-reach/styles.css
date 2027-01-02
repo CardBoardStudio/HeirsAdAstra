@@ -1286,6 +1286,12 @@ summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px 
 }
 .hex .hex-pieces .special:empty { display:none; }
 .hex[data-markers="3"] .hex-pieces > .special:not(:empty) { grid-column:1 / -1; width:50%; }
+/* The Dormant Engine lies on the center hex: gray, then its holder's colour, outlined like a building. */
+.hex .hex-pieces .hex-engine-slot { display:grid; place-items:center; width:100%; height:100%; min-width:0; min-height:0; }
+.hex .hex-pieces .hex-engine-slot:empty { display:none; }
+.hex-engine { display:block; width:78%; max-height:100%; aspect-ratio:1; color:var(--engine); }
+.hex-engine .hx-icon { display:block; width:100%; height:100%;
+  filter:drop-shadow(1px 0 0 #07101a) drop-shadow(-1px 0 0 #07101a) drop-shadow(0 1px 0 #07101a) drop-shadow(0 -1px 0 #07101a) drop-shadow(0 1px 1px #000a); }
 
 /* Readable table labels and card text at ordinary desktop zoom. */
 @media (min-width:761px) {
@@ -1344,6 +1350,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px 
 .portal-ring-line { stroke:#ffe09f; stroke-width:2.8; stroke-dasharray:7 4; }
 .hex.portal-pair .portal-ring-line { stroke:#fff9df; stroke-width:4; stroke-dasharray:none; }
 .portal-key { color:var(--gold); }
+.engine-key[hidden] { display:none !important; }
+.map-key-dialog .engine-key .hx-icon { width:1.3em; height:1.3em; vertical-align:-.3em; color:#d3d7dd; }
 .portal-fact strong { color:var(--gold); }
 
 /* Unavailable market cards are shaded but stay readable; the reason is in the note and on hover. */

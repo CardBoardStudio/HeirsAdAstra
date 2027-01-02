@@ -236,6 +236,7 @@
       // A new game uses the table's waiting-room settings (rules #victory: Prestige target).
       const newGameSettings = table.settings?.victory_target ? {victoryTarget:table.settings.victory_target} : {};
       newGameSettings.cornerPortal=table.settings?.corner_portal===true;
+      newGameSettings.dormantEngine=table.settings?.dormant_engine===true;
       if(table.settings?.bot_profiles)newGameSettings.botProfiles=table.settings.bot_profiles;
       globalThis.createGalacticReach({storage,parallelTurns:true,requireSave:!!save,newTable:leave,newGameSettings,paused:()=>conflict,onSave:value=>{
         if (conflict) return;

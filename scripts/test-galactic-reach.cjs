@@ -108,6 +108,7 @@ require('./test-strategic-bot-study.cjs');
 require('./test-bot-search-cache.cjs');
 
 require('./test-corner-portals.cjs');
+require('./test-dormant-engine.cjs');
 
 require('./test-construct-iii-draw.cjs');
 require('./test-seed-ark-choice.cjs');

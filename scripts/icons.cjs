@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes everything drawn from prototypes/galactic-reach/icons.js, the one source of the twenty
+// Writes everything drawn from prototypes/galactic-reach/icons.js, the one source of the twenty-one
 // star icons, that cannot read it at run time:
 //   design/icons/<name>.svg, <name>.small.svg   standalone files for the design tools, one per
 //                                               icon and rendering, in the palette's colours

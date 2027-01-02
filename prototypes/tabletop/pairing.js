@@ -152,7 +152,7 @@
     return level === 'hard' ? bot : `${bot}-${level}`;
   };
   const saveSettings = event => action(async () => {
-    room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked, bot_profiles:room.bot_profiles.map(chosenBot)});
+    room = await api(`/api/tables/${id}/lobby/settings`, {ai_rivals:room.ai_rivals, difficulty:room.difficulty, victory_target:Number($('target').value), corner_portal:$('portal').checked, dormant_engine:$('engine').checked, bot_profiles:room.bot_profiles.map(chosenBot)});
     const kept = event.target.id || event.target.name && `${event.target.name}:${event.target.value}`;
     event.target.blur(); await refreshHost();
     // Drawing the bots again must not lose a keyboard user's place.
@@ -199,6 +199,9 @@
     const portal = $('portal');
     if (document.activeElement !== portal) portal.checked = !!room.corner_portal;
     portal.disabled = !waiting;
+    const engine = $('engine');
+    if (document.activeElement !== engine) engine.checked = !!room.dormant_engine;
+    engine.disabled = !waiting;
     $('game-settings').hidden = !waiting; $('rivals').hidden = !rivals;
     const bots = room.seats.filter(s => s.kind === 'ai'), botState = JSON.stringify(bots);
     if (waiting && botState !== botsKey && !document.activeElement?.matches('#bots select')) {
@@ -272,7 +275,7 @@
     $('next').textContent = 'This screen updates by itself. Keep it open.';
     if (view.status === 'pending') { joining(false); $('status').textContent = 'Waiting for the host to let you in. They will check your name and code.'; }
     else if (view.status === 'closed') { $('join').hidden = true; $('status').textContent = 'This game started before you joined.'; $('next').textContent = 'Ask the host to include you in the next game.'; }
-    else if (view.status === 'waiting') { joining(false); $('status').textContent = 'You’re in. The game opens here when the host starts it.'; $('next').textContent = 'On a phone, turn it sideways to play.'; if (view.room) $('room').textContent = [`Race to ${view.room.victory_target} Prestige`, view.room.bots.length && `Bots: ${view.room.bots.join(', ')}`, view.room.corner_portal && 'Corner portal'].filter(Boolean).join(' · '); }
+    else if (view.status === 'waiting') { joining(false); $('status').textContent = 'You’re in. The game opens here when the host starts it.'; $('next').textContent = 'On a phone, turn it sideways to play.'; if (view.room) $('room').textContent = [`Race to ${view.room.victory_target} Prestige`, view.room.bots.length && `Bots: ${view.room.bots.join(', ')}`, view.room.corner_portal && 'Corner portal', view.room.dormant_engine && 'Dormant Engine'].filter(Boolean).join(' · '); }
     else if (view.client_path && !entering) {
       $('join').hidden = true;
       if (!choice) choose('game');

@@ -31,4 +31,7 @@
 .ng .ng-level input:disabled + span { cursor: default; }
 .ng .ng-portal { display: inline-flex; align-items: center; gap: 10px; margin: 0; font-size: 14px; color: var(--ng-text); cursor: pointer; }
 .ng .ng-portal input { flex: none; width: 14px; height: 14px; min-width: 0; min-height: 0; margin: 0; padding: 0; accent-color: var(--ng-gold); }
+/* The new-game options stand side by side where there is room. */
+.ng .ng-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); column-gap: 28px; }
+.ng .ng-options .ng-sec:first-child { padding-top: 14px; border-top: 1px solid var(--ng-line); }
 @media (max-width: 600px) { .ng .ng-rivals { grid-template-columns: minmax(0, 1fr); } }

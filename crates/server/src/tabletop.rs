@@ -359,6 +359,7 @@ mod tests {
                 ]),
                 victory_target: 30,
                 corner_portal: false,
+                dormant_engine: false,
                 committed_only: false,
                 parallel_turns: false,
             })

@@ -70,6 +70,7 @@ fn table(id: &str, people: &[(&str, &str)]) -> Table {
         seats: seats(&people),
         victory_target: 40,
         corner_portal: false,
+        dormant_engine: false,
         committed_only: false,
         parallel_turns: false,
     }
@@ -954,6 +955,7 @@ async fn a_live_view_streams_the_current_seat_view_first() {
             seats: seats(&ids),
             victory_target: 40,
             corner_portal: false,
+            dormant_engine: false,
             committed_only: false,
             parallel_turns: false,
         })
@@ -2006,6 +2008,31 @@ async fn a_shared_move_uses_the_aligned_corner_portal() {
     assert_eq!(after["state"]["fleets"]["8,-10"]["0"]["fleet"], 1);
 }
 
+/// #dormant-engine: the host's choice is stored with the table and reaches its engine.
+#[tokio::test]
+async fn a_shared_table_keeps_the_dormant_engine_option() {
+    let log = Arc::new(SqliteTableLog(store_with(&["a", "b"])));
+    let service = Service::start(log.clone(), Arc::new(TrustedAuthority), Duration::ZERO);
+    for (id, dormant_engine) in [("with", true), ("without", false)] {
+        service
+            .open(Table {
+                dormant_engine,
+                ..table(id, &[("a", "Ada"), ("b", "Bo")])
+            })
+            .await
+            .unwrap();
+    }
+    for service in [
+        service,
+        Service::start(log, Arc::new(TrustedAuthority), Duration::ZERO),
+    ] {
+        let with = service.view("with", "a").await.unwrap();
+        assert_eq!(with["state"]["dormantEngine"], true);
+        let without = service.view("without", "a").await.unwrap();
+        assert!(without["state"]["dormantEngine"].is_null());
+    }
+}
+
 /// docs/release.md#dev-channel: on a dev server (every merge to main deploys),
 /// a table keeps the engine it was dealt with when a rules-changing merge
 /// deploys, a save-compatible merge reaches tables at once, and a kept revision
@@ -2531,6 +2558,7 @@ async fn watched_table(rules: &str) -> (App, String, [String; 3]) {
             seats: seats(&ids),
             victory_target: 40,
             corner_portal: false,
+            dormant_engine: false,
             committed_only: false,
             parallel_turns: false,
         })
