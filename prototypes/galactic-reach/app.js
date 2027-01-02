@@ -7470,7 +7470,7 @@ function createGalacticReach(options = {}) {
           button.addEventListener('focus',()=>pointAtHex(key));
           button.addEventListener('pointerleave',()=>pointAtHex(null,key));
           button.addEventListener('blur',()=>pointAtHex(null,key));
-          button.innerHTML='<svg class="portal-ring" viewBox="0 0 100 116" aria-hidden="true" focusable="false"><polygon class="portal-ring-base" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon><polygon class="portal-ring-line" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon></svg><span class="hex-pieces"><span class="hex-fleets"></span><span class="hex-buildings"></span><span class="special"></span><span class="hex-engine-slot"></span></span>';
+          button.innerHTML='<svg class="portal-ring" viewBox="0 0 100 116" aria-hidden="true" focusable="false"><polygon class="portal-ring-base" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon><polygon class="portal-ring-line" points="50,3 97,30 97,86 50,113 3,86 3,30"></polygon></svg><span class="hex-pieces"><span class="hex-fleets"></span><span class="hex-buildings"></span><span class="special"></span>'+(key===ENGINE_COORD?'<span class="hex-engine-slot"></span>':'')+'</span>';
           row.appendChild(button);
         }
         board.appendChild(row);
@@ -7526,7 +7526,7 @@ function createGalacticReach(options = {}) {
         hex.setAttribute('aria-label',`Space ${key}${fleetText?', fleet '+fleetText:''}`);
       }
       if (engineAt(key)) hex.setAttribute('aria-label',`${hex.getAttribute('aria-label')}, ${engineWords()}`);
-      hex.querySelector('.hex-engine-slot').innerHTML = engineAt(key) ? `<span class="hex-engine" style="--engine:${engineColor()}">${ENGINE_ICON}</span>` : '';
+      if (key === ENGINE_COORD) hex.querySelector('.hex-engine-slot').innerHTML = engineAt(key) ? `<span class="hex-engine" style="--engine:${engineColor()}">${ENGINE_ICON}</span>` : '';
       if (portalExit(key)) hex.setAttribute('aria-label',hex.getAttribute('aria-label')+`, corner portal to ${portalExit(key)}, crossing costs 2 movement`);
       hex.querySelectorAll('.hex-pieces .board-icon').forEach((piece,index)=>{piece.dataset.markerRow=String(Math.floor(index/columns));});
     });
