@@ -2,6 +2,23 @@
 
 Newest first. Each section is written by `node scripts/release.cjs cut` from the `changes/` entries merged since the previous release ([release process](release.md)). Releases before this file existed are described in the [rules maintenance guide](rules/README.md).
 
+## 51.56 · Playtest 2026-12-30
+
+<!-- release after dc329e5e8b4508318abcf82ecc1de0f6bd8e4ab3 -->
+Rules-changing release: start a new game. Unfinished 50.55 games and tables keep the archived 50.55 Playtest 2026-12-30 engine.
+- **Larger key on your resource card**: On a wide screen, Stored, Room left, Next gain and Overflow now stand one above another in larger type at the top of your resource card, with Relics and Market moved up. [Resources](rulebook.html#resources).
+- **Your hand no longer swells up**: Pointing at the leftmost card in your hand while the table changed made every card tall, and they stayed that way until the next change. Only the card you point at grows now.
+- **Cheaper Destroyers and starter cards, and decisive victories score 3** (rules change): A Destroyer costs 2 Matter and 1 Energy, one Energy less than before. At an [upgraded Shipyard](rulebook.html#upgrade-cards) it costs 1 Matter and 1 Energy. A [decisive victory](rulebook.html#decisive-victory) scores 3 Prestige instead of 2. In Buy, [Move I costs 1 Energy and Construct I costs 1 Matter](rulebook.html#buy-starters) instead of 2. New games only.
+- **Crown of the Usurper scores, and works with 5 Destroyers** (rules change): A Destroyer you take with [Crown of the Usurper](rulebook.html#relic-timing) now counts as destroyed for a [decisive victory](rulebook.html#decisive-victory), so taking an enemy's only Destroyer can win the battle and its 3 Prestige. You can also use it with 5 Destroyers on the hex: the enemy loses one, and you stay at 5. New games only.
+- **The Dormant Engine, a new-game option** (rules change): Turn on the [Dormant Engine](rulebook.html#dormant-engine) for a new game and the center planet matters: whoever holds it at the end of a round gains 1 Prestige for good. Its symbol is gray until someone holds the planet, then takes their color. Off by default.
+- **Moderate rivals are slightly easier** (rules change): Moderate rivals now buy their draw cards later. Hard and Easy rivals play as before. [Levels](rulebook.html#bot-levels).
+- **An escaping Archaeologist no longer cancels a victory** (rules change): A [decisive victory](rulebook.html#decisive-victory) scores its 3 Prestige even if an enemy Archaeologist paid to escape first, as long as every enemy unit that stayed is destroyed, with a Destroyer among them. The battle report now says why a battle scored no Prestige. New games only.
+- **See a hex up close**: Select a hex and its Sector Scan now shows the hex enlarged, with its owner’s color all the way around, beside a list of the buildings, ships and relic on it. [The shared board](rulebook.html#shared-board).
+- **Hard bots with friends, and a shorter game menu**: Bots in a game with friends can now play Hard, the new default there. The Guidance switch moved from the table to the game menu. The Statistics table and Symbol legend always show, and Max's tutorial starts from the home page. [Levels](rulebook.html#bot-levels).
+- **Oracle's military cards are ready next turn** (rules change): A military card you buy with [Oracle of the Unmade](rulebook.html#relic-purchases) joins your [military deck](rulebook.html#military-deck) on the next turn, instead of waiting for the next round. Military cards bought any other way still wait for the next round. New games only.
+- **Black centers and outlines outside the hexes**: An upgraded hex now has a black center, with its resource color as a rim, instead of the white outline. The line in the owner's color runs around the outside of each Colony's hexes and no longer covers part of them. [Upgrade cards](rulebook.html#upgrade-cards).
+- **Worldseed costs 5 Life, and works by clicking a world** (rules change): [Worldseed](rulebook.html#relic-targeting) costs 5 Life to found its Colony instead of 3. With it in your hand, click the center of a free world with no ships and choose Found Colony. New games only.
+
 ## 50.55 · Playtest 2026-12-30
 
 <!-- release after dfbdc728b21d1858fcf8df7ee1ad6e9edb212bb3 -->

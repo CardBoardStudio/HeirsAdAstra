@@ -699,6 +699,6 @@ function createGalacticAdapter(e) {
     const seat = activeSeat();
     return { active: seat, observation: seat === null ? null : observe(seat), legal: legalActions(seat), scores: scores() };
   }
-  return { lookStatus, lookSkip, lookRestore, lookTable, lookSearch, automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/50.55', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
+  return { lookStatus, lookSkip, lookRestore, lookTable, lookSearch, automaticTurnAction, browserStep, rulesVersion: 'galactic-reach/51.56', activeSeat, observe, legalActions, applyAction, scores, standings, snapshot, privateState, publicState, hints, undoMark, snapshotState };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = createGalacticAdapter;
